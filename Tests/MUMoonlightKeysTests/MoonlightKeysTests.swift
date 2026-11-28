@@ -301,6 +301,11 @@ final class MoonlightKeysTests: XCTestCase {
         let sink = FakeSink()
         XCTAssertEqual(MoonlightScreenshot.delivered(image, moonlightWasFront: true, sink: sink),
                        "Скопировано на Mac. На ПК — после связи с Mac Utils Share", "связи нет — на ПК не отправляем")
+        sink.needsUpdate = true
+        XCTAssertEqual(MoonlightScreenshot.delivered(image, moonlightWasFront: true, sink: sink),
+                       "Скопировано на Mac. Чтобы и на ПК — обновите Mac Utils Share на ПК", "на связи, но Share без clip-image")
+        XCTAssertEqual(sink.sent, 0)
+        sink.needsUpdate = false
         sink.isLinked = true
         XCTAssertEqual(MoonlightScreenshot.delivered(image, moonlightWasFront: true, sink: sink), "Скопировано на Mac и на ПК")
         XCTAssertEqual(sink.sent, 1)
@@ -335,6 +340,7 @@ final class MoonlightKeysTests: XCTestCase {
 @MainActor
 private final class FakeSink: PCClipboardSink {
     var isLinked = false
+    var needsUpdate = false
     var sent = 0
     func sendImage(_ image: CGImage) { sent += 1 }
 }
@@ -394,12 +400,21 @@ final class MoonlightSafetyTests: XCTestCase {
         XCTAssertFalse(MoonlightKeys.isOwn(userData: 0, sourcePID: 7, ownPID: 42), "чужая программа")
     }
 
-    func testLoopFuseTripsOnBurstOnly() {
-        var fuse = LoopFuse()
-        for i in 0..<LoopFuse.limit { XCTAssertFalse(fuse.record(at: 10 + Double(i) * 0.01)) }
-        XCTAssertTrue(fuse.record(at: 10.3), "больше 20 своих последовательностей за 1 с — петля")
+    func testLoopFuseTripsOnLoopOnly() {
+        // Петля — сотни своих последовательностей в секунду.
+        var loop = LoopFuse()
+        var tripped = false
+        for i in 0..<300 where !tripped { tripped = loop.record(at: 10 + Double(i) * 0.002) }
+        XCTAssertTrue(tripped, "петля — срабатывает")
+        // Удержание замены (⌘Z) с самым быстрым автоповтором — 30 мс, 3 с: автоповтор не считается вовсе.
+        var held = LoopFuse()
+        XCTAssertFalse(held.record(at: 0), "первое нажатие")
+        for i in 0..<100 { XCTAssertFalse(held.record(at: 0.5 + Double(i) * 0.03, autorepeat: true), "автоповтор \(i)") }
+        // И даже если пометки автоповтора нет — 33 в секунду ниже порога.
+        var unmarked = LoopFuse()
+        for i in 0..<100 { XCTAssertFalse(unmarked.record(at: Double(i) * 0.03), "повтор без пометки \(i)") }
         var typing = LoopFuse()
-        for i in 0..<100 { XCTAssertFalse(typing.record(at: Double(i) * 0.1), "обычный набор: 10 замен в секунду") }
+        for i in 0..<100 { XCTAssertFalse(typing.record(at: Double(i) * 0.1), "обычный набор") }
     }
 
     func testNotchFullScreenCoversMostOfDisplay() {

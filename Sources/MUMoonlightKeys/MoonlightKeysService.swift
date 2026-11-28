@@ -23,8 +23,8 @@ package final class MoonlightKeysService: ObservableObject {
 
     private var tap: MoonlightKeysTap?
     private var activation: NSObjectProtocol?
-    /// Петля своих событий выключила перехват — до перезапуска Mac Utils не включать снова.
-    private var loopTripped = false
+    /// Петля своих событий выключила перехват — до перезапуска Mac Utils не включать снова (на странице — своя строка).
+    @Published package private(set) var loopTripped = false
 
     private init() {
         overrides = UserDefaults.standard.dictionary(forKey: Pref.moonlightKeysOverrides) as? [String: Bool] ?? [:]
@@ -142,7 +142,13 @@ package final class MoonlightKeysService: ObservableObject {
 @MainActor
 package protocol PCClipboardSink: AnyObject {
     var isLinked: Bool { get }
+    /// ПК на связи, но его Mac Utils Share старый и картинки в буфер не принимает.
+    var needsUpdate: Bool { get }
     func sendImage(_ image: CGImage)
+}
+
+extension PCClipboardSink {
+    package var needsUpdate: Bool { false }
 }
 
 /// Снимок экрана Mac Utils, сделанный поверх Moonlight (дополнение 28.11): в буфер Mac (как всегда) и в буфер ПК.
@@ -150,6 +156,7 @@ package protocol PCClipboardSink: AnyObject {
 package enum MoonlightScreenshot {
     package static weak var sink: PCClipboardSink?
     package static let notLinkedText = "Скопировано на Mac. На ПК — после связи с Mac Utils Share"
+    package static let updateShareText = "Скопировано на Mac. Чтобы и на ПК — обновите Mac Utils Share на ПК"
     package static let linkedText = "Скопировано на Mac и на ПК"
 
     /// Подпись тоста: nil — снимок не для ПК (впереди был не Moonlight), обычная подпись.
@@ -159,7 +166,7 @@ package enum MoonlightScreenshot {
 
     package static func delivered(_ image: CGImage, moonlightWasFront: Bool, sink: PCClipboardSink?) -> String? {
         guard moonlightWasFront else { return nil }
-        guard let sink, sink.isLinked else { return notLinkedText }
+        guard let sink, sink.isLinked else { return sink?.needsUpdate == true ? updateShareText : notLinkedText }
         sink.sendImage(image)
         return linkedText
     }

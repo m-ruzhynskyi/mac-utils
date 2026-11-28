@@ -40,7 +40,8 @@ package enum MoonlightWindowMode: Equatable, Sendable {
         if full { return .fullScreen }
         if real.isEmpty { return frontmost ? .fullScreen : .none }
         // Экран с вырезом: полноэкранное окно ниже выреза, на 32–38 pt ниже рамки дисплея. Впереди и накрывает ≥ 95 %
-        // дисплея — тоже «на весь экран».
+        // дисплея — тоже «на весь экран». Окно, распахнутое почти на весь экран (без строки меню, ~97 %), тоже попадёт сюда:
+        // это только сведение для журнала, на замены режим окна не влияет.
         if frontmost, real.contains(where: { window in screens.contains { coverage(window.frame, of: $0) >= 0.95 } }) { return .fullScreen }
         return .windowed
     }
@@ -150,6 +151,10 @@ package final class MoonlightFrontDetector {
                 MainActor.assumeIsolated {
                     guard let self, bundle == self.target else { return }
                     self.refreshRunning()
+                    // В момент didTerminate система может ещё отдавать уходящий процесс — перечитать через 0,5 с.
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
+                        MainActor.assumeIsolated { self?.refreshRunning() }
+                    }
                 }
             })
         }
@@ -307,7 +312,8 @@ package final class MoonlightKeysTap {
             event.flags = CGEventFlags(rawValue: out.flags)
             return true
         case let .replace(strokes):
-            if !strokes.isEmpty, fuse.record(at: ProcessInfo.processInfo.systemUptime) {
+            let autorepeat = event.getIntegerValueField(.keyboardEventAutorepeat) == 1
+            if !strokes.isEmpty, fuse.record(at: ProcessInfo.processInfo.systemUptime, autorepeat: autorepeat) {
                 // Свои события вернулись к нам как настоящие и порождают новые: снять перехват, ничего не слать.
                 loopTripped = true
                 stop()
@@ -326,16 +332,18 @@ package final class MoonlightKeysTap {
 }
 
 /// Предохранитель от петли (ревью #231, п. 2): больше `limit` своих последовательностей за `window` секунд — снять перехват.
-/// Обычный набор не даёт больше нескольких замен в секунду; петля — сотни.
+/// Петля — сотни в секунду. Автоповтор удержанной замены (⌘Z, ⌘V, ⌘⌫) не считается вовсе: свои события, вернувшиеся
+/// петлёй, автоповтором не помечены. Порог с запасом и над самым быстрым повтором (KeyRepeat 1 — ~66/с), если пометки нет.
 package struct LoopFuse: Equatable, Sendable {
-    package static let limit = 20
+    package static let limit = 120
     package static let window: TimeInterval = 1
     private var times: [TimeInterval] = []
 
     package init() {}
 
-    /// Записать отправку; true — порог превышен.
-    package mutating func record(at now: TimeInterval) -> Bool {
+    /// Записать отправку; true — порог превышен. Автоповтор (`keyboardEventAutorepeat == 1`) не считается.
+    package mutating func record(at now: TimeInterval, autorepeat: Bool = false) -> Bool {
+        guard !autorepeat else { return false }
         times.append(now)
         times.removeAll { now - $0 > Self.window }
         return times.count > Self.limit

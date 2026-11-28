@@ -54,7 +54,13 @@ struct MoonlightKeysPage: View {
                     Spacer(minLength: DS.Space.m)
                     Toggle("Клавиатура Mac в Moonlight", isOn: $enabled).toggleStyle(.graphite)
                 }
-                if enabled {
+                if enabled, service.loopTripped {
+                    ListCard {
+                        Row("Перехват выключен из-за петли своих событий — перезапустите Mac Utils",
+                            subtitle: "Mac Utils заметил, что его же замены возвращаются к нему по кругу, и снял перехват. Пришлите журнал.",
+                            systemImage: "exclamationmark.triangle", tile: .record) { EmptyView() }
+                    }
+                } else if enabled {
                     ListCard { AccessibilityStatusRow(running: service.isRunning, readyText: "Работает, когда впереди Moonlight") }
                 }
                 ForEach(MoonlightShortcut.Group.allCases, id: \.self) { group in
