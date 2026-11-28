@@ -235,7 +235,10 @@ package struct MoonlightShortcut: Equatable, Sendable, Identifiable {
         // 3. Окна и система
         MoonlightShortcut("quit", "⌘Q — ничего (Moonlight не закрывается)", .system, key: KeyCode.q, mods: .command, output: .block),
         MoonlightShortcut("lock", "⌃⌘Q → Win+L", .system, key: KeyCode.q, mods: [.command, .control], output: .strokes(winL)),
-        MoonlightShortcut("snip", "⇧⌘4 → Win+Shift+S", .system, key: KeyCode.four, mods: [.command, .shift], output: .strokes(winShiftS)),
+        // ⇧⌘4 — ещё и системный снимок Mac: по умолчанию выключено, пока пользователь не решит по прототипу
+        // (в прототипе включено — `MoonlightKeysProbe`).
+        MoonlightShortcut("snip", "⇧⌘4 → Win+Shift+S", .system, key: KeyCode.four, mods: [.command, .shift], output: .strokes(winShiftS),
+                          on: false),
     ]
 
     /// Остаются на Mac (на ПК не идут): ⌘Tab, ⌘Space, ⌘H, ⌘M. ⌃⌥P (Рабочий стол ПК) — без ⌘, его ловит своя клавиша.
@@ -299,12 +302,17 @@ package enum ReservedHandling: String, Sendable {
 /// Режим `pass` (для прототипа) ⌘ не придерживает — чтобы сравнить.
 package struct MoonlightKeysMachine: Sendable {
     package enum CommandMode: String, Sendable { case hide, pass }
+    /// Как передать Ctrl замены: `flags` — флаг в самом событии клавиши; `press` — настоящее нажатие Ctrl
+    /// (`flagsChanged` до клавиши и после неё): SDL в Moonlight берёт модификаторы из своего состояния, а оно
+    /// обновляется по `flagsChanged` (ревью #227, п. 2). Прототип сравнивает оба.
+    package enum ControlMode: String, Sendable { case flags, press }
 
     package var enabled: Set<String>
     package var commandMode: CommandMode
     /// Горячие клавиши Mac Utils (текущие значения из настроек) — вне таблицы замен.
     package var reserved: [MoonlightReservedKey] = []
     package var reservedHandling: ReservedHandling = .pass
+    package var controlMode: ControlMode = .flags
     private var capturedKeys: Set<Int64> = []
     /// Свои горячие клавиши, пропущенные как есть: их отпускание — тоже как есть.
     private var passedKeys: Set<Int64> = []
@@ -334,7 +342,7 @@ package struct MoonlightKeysMachine: Sendable {
         // Отпускание заменённой клавиши — той же заменой, даже если Moonlight уже не впереди или ⌘ отпущена раньше.
         if stroke.kind == .up, let shortcut = held.removeValue(forKey: stroke.keyCode) {
             // Последовательность (⌘⌫, Win+L) уже отправлена целиком, ⌘Q не отправляется — отпускание поглощаем.
-            return shortcut.translated(stroke).map(MoonlightKeyAction.modify) ?? .replace([])
+            return shortcut.translated(stroke).map(deliver) ?? .replace([])
         }
         guard front else {
             commandHeld = nil
@@ -361,7 +369,7 @@ package struct MoonlightKeysMachine: Sendable {
                 if usesCommand { commandUsed = true }
                 held[stroke.keyCode] = shortcut
                 switch shortcut.output {
-                case .combo: return shortcut.translated(stroke).map(MoonlightKeyAction.modify) ?? .pass
+                case .combo: return shortcut.translated(stroke).map(deliver) ?? .pass
                 case let .strokes(list): return .replace(list)
                 case .block: return .replace([])
                 }
@@ -380,6 +388,17 @@ package struct MoonlightKeysMachine: Sendable {
         case .up:
             if commandHeld != nil { return .modify(KeyStroke(.up, stroke.keyCode, stroke.flags & ~KeyFlags.commandBits)) }
             return .pass
+        }
+    }
+
+    /// Заменённая клавиша: флагом в событии или (`press`) с настоящим нажатием Ctrl вокруг неё.
+    private func deliver(_ out: KeyStroke) -> MoonlightKeyAction {
+        guard controlMode == .press, KeyFlags.has(out.flags, KeyFlags.control) else { return .modify(out) }
+        let others = out.flags & ~(KeyFlags.control | KeyFlags.leftControl)
+        switch out.kind {
+        case .down: return .replace([KeyStroke(.flags, KeyCode.leftControl, out.flags), out])
+        case .up: return .replace([out, KeyStroke(.flags, KeyCode.leftControl, others)])
+        case .flags: return .modify(out)
         }
     }
 

@@ -91,7 +91,8 @@ final class MoonlightKeysTests: XCTestCase {
         var lock = MoonlightKeysMachine()
         XCTAssertEqual(chord(KeyCode.q, cmdCtrl, machine: &lock)[1], .replace(MoonlightShortcut.winL), "⌃⌘Q → Win+L")
         XCTAssertEqual(MoonlightShortcut.winL.first, KeyStroke(.flags, KeyCode.leftControl, 0), "Ctrl на ПК сначала отпустить")
-        var snip = MoonlightKeysMachine()
+        XCTAssertFalse(MoonlightShortcut.defaultEnabled.contains("snip"), "⇧⌘4 по умолчанию выключено (снимок Mac), в прототипе — включено")
+        var snip = MoonlightKeysMachine(enabled: MoonlightShortcut.defaultEnabled.union(["snip"]))
         XCTAssertEqual(chord(KeyCode.four, cmdShift, machine: &snip)[1], .replace(MoonlightShortcut.winShiftS))
     }
 
@@ -212,5 +213,39 @@ final class MoonlightKeysTests: XCTestCase {
         XCTAssertEqual(actions[1], .hotKey(2), "ловим tap и вызываем снимок сами")
         XCTAssertEqual(actions[2], .replace([]), "отпускание тоже поглощаем")
         XCTAssertEqual(actions[3], .replace([]))
+    }
+
+    // MARK: Ревью #227
+
+    func testLogSkipsPlainTyping() {
+        XCTAssertFalse(MoonlightProbeOptions.shouldLog(down(KeyCode.c, 0), action: .pass), "буква — никогда (пароль)")
+        XCTAssertFalse(MoonlightProbeOptions.shouldLog(down(KeyCode.c, KeyMods.shift.flags), action: .pass), "заглавная — тоже")
+        XCTAssertFalse(MoonlightProbeOptions.shouldLog(down(KeyCode.c, 0), action: nil), "и у наблюдателя")
+        XCTAssertTrue(MoonlightProbeOptions.shouldLog(down(KeyCode.c, cmd), action: .pass))
+        XCTAssertTrue(MoonlightProbeOptions.shouldLog(down(KeyCode.left, opt), action: nil))
+        XCTAssertTrue(MoonlightProbeOptions.shouldLog(cmdDown, action: .pass), "смена модификатора")
+        XCTAssertTrue(MoonlightProbeOptions.shouldLog(up(KeyCode.c, 0), action: .modify(up(KeyCode.c, KeyMods.control.flags))),
+                      "заменённое — пишем")
+    }
+
+    func testPressModeSendsRealControlPress() {
+        var machine = MoonlightKeysMachine()
+        machine.controlMode = .press
+        let ctrl = KeyMods.control.flags
+        let actions = chord(KeyCode.c, cmd, machine: &machine)
+        XCTAssertEqual(actions[1], .replace([KeyStroke(.flags, KeyCode.leftControl, ctrl), KeyStroke(.down, KeyCode.c, ctrl)]),
+                       "Ctrl нажимается настоящим flagsChanged до клавиши")
+        XCTAssertEqual(actions[2], .replace([KeyStroke(.up, KeyCode.c, ctrl), KeyStroke(.flags, KeyCode.leftControl, 0)]),
+                       "и отпускается после неё")
+        XCTAssertEqual(actions[3], .replace([]))
+        // Без Ctrl в замене (⌘← → Home) — как в режиме flags.
+        var home = MoonlightKeysMachine()
+        home.controlMode = .press
+        XCTAssertEqual(chord(KeyCode.left, cmd, machine: &home)[1], .modify(KeyStroke(.down, KeyCode.home, 0)))
+    }
+
+    func testProbeControlFlag() {
+        XCTAssertEqual(MoonlightProbeOptions.parse(["--moonlight-keys-probe"])?.control, .flags)
+        XCTAssertEqual(MoonlightProbeOptions.parse(["--moonlight-keys-probe", "--moonlight-keys-ctrl=press"])?.control, .press)
     }
 }

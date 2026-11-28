@@ -4,7 +4,8 @@ import MUDesign
 import SwiftUI
 
 /// Ключи прототипа (`open -n … --args --moonlight-keys-probe [--moonlight-keys-tap=session|hid] [--moonlight-keys-cmd=hide|pass]
-/// [--moonlight-keys-post=pid|hid|session] [--moonlight-keys-shot=pass|capture]`). Без `--moonlight-keys-probe` — nil.
+/// [--moonlight-keys-post=pid|hid|session] [--moonlight-keys-shot=pass|capture] [--moonlight-keys-ctrl=flags|press]`).
+/// Без `--moonlight-keys-probe` — nil.
 package struct MoonlightProbeOptions: Equatable, Sendable {
     package static let flag = "--moonlight-keys-probe"
 
@@ -13,6 +14,8 @@ package struct MoonlightProbeOptions: Equatable, Sendable {
     package var route: MoonlightPostRoute = .pid
     /// Горячие клавиши Mac Utils (скриншот): оставить системной горячей клавише или ловить tap и вызывать самим.
     package var shot: ReservedHandling = .pass
+    /// Ctrl замены: флагом в событии или настоящим нажатием (ревью #227, п. 2).
+    package var control: MoonlightKeysMachine.ControlMode = .flags
 
     package init() {}
 
@@ -27,10 +30,20 @@ package struct MoonlightProbeOptions: Equatable, Sendable {
             case "--moonlight-keys-cmd": options.commandMode = MoonlightKeysMachine.CommandMode(rawValue: parts[1]) ?? options.commandMode
             case "--moonlight-keys-post": options.route = MoonlightPostRoute(rawValue: parts[1]) ?? options.route
             case "--moonlight-keys-shot": options.shot = ReservedHandling(rawValue: parts[1]) ?? options.shot
+            case "--moonlight-keys-ctrl": options.control = MoonlightKeysMachine.ControlMode(rawValue: parts[1]) ?? options.control
             default: continue
             }
         }
         return options
+    }
+
+    /// Писать ли событие в журнал: только с ⌘/⌥/⌃, смена модификаторов и всё, что заменено или поглощено. Простые
+    /// буквы (и с одним ⇧) — никогда: иначе в журнал попадает набранный текст, например пароль (ревью #227, п. 1).
+    package static func shouldLog(_ stroke: KeyStroke, action: MoonlightKeyAction?) -> Bool {
+        if stroke.kind == .flags { return true }
+        if let action, action != .pass { return true }
+        return KeyFlags.has(stroke.flags, KeyFlags.command) || KeyFlags.has(stroke.flags, KeyFlags.option)
+            || KeyFlags.has(stroke.flags, KeyFlags.control)
     }
 
     /// Строка журнала для события, пока впереди Moonlight (только коды).
@@ -75,8 +88,10 @@ package final class MoonlightKeysProbe {
 
     init(options: MoonlightProbeOptions) {
         self.options = options
-        var machine = MoonlightKeysMachine(commandMode: options.commandMode)
+        // В прототипе ⇧⌘4 → Win+Shift+S включено: проверить, кто сработает первым (в функции по умолчанию выключено).
+        var machine = MoonlightKeysMachine(enabled: MoonlightShortcut.defaultEnabled.union(["snip"]), commandMode: options.commandMode)
         machine.reservedHandling = options.shot
+        machine.controlMode = options.control
         tap = MoonlightKeysTap(level: options.level, route: options.route, machine: machine)
     }
 
@@ -87,9 +102,10 @@ package final class MoonlightKeysProbe {
 
     private func start() {
         let capture = MoonlightSystem.capturesSystemKeys().map { $0 ? "1" : "0" } ?? "не задан"
-        log("клавиши Moonlight, прототип: замена на уровне \(options.level.rawValue), ⌘ \(options.commandMode.rawValue), свои события \(options.route.rawValue); capturesyskeys=\(capture); доступ к Accessibility: \(Permissions.accessibility ? "да" : "НЕТ")")
+        log("клавиши Moonlight, прототип: замена на уровне \(options.level.rawValue), ⌘ \(options.commandMode.rawValue), Ctrl \(options.control.rawValue), свои события \(options.route.rawValue); capturesyskeys=\(capture); доступ к Accessibility: \(Permissions.accessibility ? "да" : "НЕТ")")
         tap.onEvent = { [weak self] stroke, action in
-            guard let self, let pid = MoonlightSystem.front?.processIdentifier else { return }
+            guard let self, let pid = MoonlightSystem.front?.processIdentifier,
+                  MoonlightProbeOptions.shouldLog(stroke, action: action) else { return }
             self.log(MoonlightProbeOptions.line(tap: self.options.level.rawValue, stroke: stroke, action: action, mode: MoonlightSystem.windowMode(pid: pid)))
         }
         tap.reservedKeys = { MoonlightKeysProbe.reservedKeys() }
@@ -109,7 +125,7 @@ package final class MoonlightKeysProbe {
                   event.getIntegerValueField(.eventSourceUserData) != MoonlightKeys.marker else { return true }
             let kind: KeyStroke.Kind = type == .keyDown ? .down : type == .keyUp ? .up : .flags
             let stroke = KeyStroke(kind, event.getIntegerValueField(.keyboardEventKeycode), event.flags.rawValue)
-            if KeyFlags.has(stroke.flags, KeyFlags.command) || stroke.kind == .flags {
+            if MoonlightProbeOptions.shouldLog(stroke, action: nil) {
                 self.log(MoonlightProbeOptions.line(tap: other.rawValue, stroke: stroke, action: nil, mode: MoonlightSystem.windowMode(pid: pid)))
             }
             return true
@@ -127,7 +143,7 @@ package final class MoonlightKeysProbe {
         model.status = moonlight.map { app in
             "Moonlight: \(MoonlightSystem.front != nil ? "впереди" : "не впереди"), \(MoonlightSystem.windowMode(pid: app.processIdentifier).title)"
         } ?? "Moonlight не запущен"
-        model.setup = "Замена: \(options.level.rawValue) · ⌘: \(options.commandMode.rawValue) · свои события: \(options.route.rawValue) · скриншот: \(options.shot.rawValue)"
+        model.setup = "Замена: \(options.level.rawValue) · ⌘: \(options.commandMode.rawValue) · Ctrl: \(options.control.rawValue) · свои события: \(options.route.rawValue) · скриншот: \(options.shot.rawValue)"
     }
 
     /// Горячая клавиша Mac Utils сработала (из приложения): видно, срабатывает ли она поверх Moonlight.

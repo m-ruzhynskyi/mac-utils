@@ -65,10 +65,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         observeSystemShutdown()
         PanelTabs.migrate()
         hiddenScreenDebug = HiddenScreenDebugSession.startIfRequested()
-        // Прототип клавиш Moonlight (MOON-2): только ключом запуска `--moonlight-keys-probe`. Горячие клавиши Mac Utils
-        // (снимок экрана, распознать текст) — текущие значения из настроек: в Moonlight они не заменяются.
+        // Прототип клавиш Moonlight (MOON-2): только ключом запуска `--moonlight-keys-probe`. Все горячие клавиши Mac Utils
+        // (снимок экрана, настройки и другие) — текущие значения из настроек: в Moonlight они не заменяются и не уходят на ПК.
         MoonlightKeysProbe.reservedKeys = {
-            [HotKeyAction.screenshot, .screenshotOCR].map { action in
+            HotKeyAction.allCases.map { action in
                 let combo = HotKeyRegistry.combo(for: action)
                 return MoonlightReservedKey(id: action.hotKeyID, keyCode: combo.keyCode, carbonModifiers: combo.modifiers)
             }
