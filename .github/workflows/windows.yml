@@ -6,11 +6,22 @@ name: Windows
 # Права (аудит M4): сборка — только чтение, токен не остаётся в .git/config (npm-пакеты сборки его не прочтут); право записи —
 # только у задачи публикации, которая не ставит пакетов и не запускает кода из репозитория: берёт готовые файлы сборки.
 # Публикация — только с ветки windows: ветки fix/** (и ручной запуск на другой ветке) собирают и тестируют, релиз не трогают.
+# Бета (docs/VERSIONING.md §2): PR в windows собирает установщик MacUtilsShare-Beta-Setup.exe артефактом CI; ручной запуск
+# с beta=true на ветке, кроме windows, кладёт его в отдельный pre-release «windows-beta». Канал «windows-latest» и
+# автообновление установленных копий бета не трогает: у неё нет latest.yml.
 on:
   push:
     branches: [windows, "fix/**"]
     paths: ["windows/**", ".github/workflows/windows.yml"]
+  pull_request:
+    branches: [windows]
+    paths: ["windows/**", ".github/workflows/windows.yml", "docs/mu-link-protocol.md", "Tests/Fixtures/mu-link/**"]
   workflow_dispatch:
+    inputs:
+      beta:
+        description: "Бета для своего ПК: pre-release windows-beta (только не на ветке windows)"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -52,8 +63,22 @@ jobs:
           npm version "$VERSION" --no-git-tag-version
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
       - name: Сборка установщика
+        if: github.ref == 'refs/heads/windows'
         run: npx electron-builder --win nsis --publish never
+      # Не ветка windows (PR, fix/**, ручной запуск) — бета: другое имя файла, latest.yml не публикуется нигде.
+      - name: Сборка беты
+        if: github.ref != 'refs/heads/windows'
+        run: npx electron-builder --win nsis --publish never -c.win.artifactName=MacUtilsShare-Beta-Setup.exe
+      - name: Бета — артефакт CI
+        if: github.ref != 'refs/heads/windows'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: windows-beta-installer
+          path: windows/dist/MacUtilsShare-Beta-Setup.exe
+          if-no-files-found: error
+          retention-days: 14
       - name: Файлы для публикации
+        if: github.ref == 'refs/heads/windows'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: windows-installer
@@ -88,3 +113,33 @@ jobs:
             gh release create windows-latest --title "Mac Utils Share для Windows $VERSION" --notes "$NOTES" --prerelease --target "$GITHUB_SHA"
           fi
           gh release upload windows-latest dist/MacUtilsShare-Setup.exe dist/MacUtilsShare-Setup.exe.blockmap dist/latest.yml --clobber
+
+  # Бета только для своего ПК: ручной запуск (beta=true) не на ветке windows. Отдельный pre-release «windows-beta»
+  # (тег не начинается с v — Mac-Updater его не видит), только установщик, без latest.yml: установленные у всех копии
+  # Share обновляются из «windows-latest», как раньше. Ставится вручную; потом бета сама уйдёт на обычный канал, когда
+  # в windows-latest выйдет версия новее.
+  beta:
+    needs: build
+    if: github.event_name == 'workflow_dispatch' && inputs.beta && github.ref != 'refs/heads/windows'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: windows-beta-installer
+          path: dist
+      - name: Pre-release windows-beta
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ needs.build.outputs.version }}
+          REF: ${{ github.ref_name }}
+        run: |
+          NOTES="Бета Mac Utils Share для Windows $VERSION (ветка $REF) — только для проверки на своём ПК. Ставится вручную поверх установленного Share; обычные обновления не меняются."
+          if gh release view windows-beta >/dev/null 2>&1; then
+            gh release edit windows-beta --title "Mac Utils Share для Windows — бета $VERSION" --notes "$NOTES" --prerelease
+          else
+            gh release create windows-beta --title "Mac Utils Share для Windows — бета $VERSION" --notes "$NOTES" --prerelease --target "$GITHUB_SHA"
+          fi
+          gh release upload windows-beta dist/MacUtilsShare-Beta-Setup.exe --clobber

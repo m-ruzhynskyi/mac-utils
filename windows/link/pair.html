@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'">
+<title>Mac Utils Share · Связать с Mac</title>
+<link rel="stylesheet" href="pair.css">
+</head>
+<body>
+<main>
+  <header>
+    <div class="tile">⇄</div>
+    <div>
+      <h1>Связать с Mac</h1>
+      <p class="mute">Один раз: дальше Mac и этот ПК узнают друг друга сами, напрямую через Tailscale.</p>
+    </div>
+  </header>
+
+  <section class="card">
+    <div class="label">Код для Mac</div>
+    <div id="code" class="code mono" aria-live="polite">— — —</div>
+    <div id="codeNote" class="mute"></div>
+    <button id="newCode" class="btn" type="button">Новый код</button>
+    <p class="mute small">На Mac: Mac Utils → Настройки → <b>Windows-ПК</b> → «Адрес ПК» и этот код → «Связать».</p>
+    <div id="address" class="small"></div>
+  </section>
+
+  <div id="problem" class="banner" hidden></div>
+
+  <section class="card">
+    <label class="label" for="name">Имя этого ПК</label>
+    <div class="row">
+      <input id="name" maxlength="60" autocomplete="off" spellcheck="false">
+      <button id="saveName" class="btn c" type="button">Сохранить</button>
+    </div>
+    <p class="mute small">Так этот ПК подписан на Mac. По умолчанию — имя компьютера Windows.</p>
+  </section>
+
+  <section class="card">
+    <div class="label">Связанные Mac</div>
+    <ul id="macs"></ul>
+    <p id="noMacs" class="mute small">Пока нет. Без связанного Mac блокировка, выключение, файлы и ссылки с Mac выключены.</p>
+  </section>
+
+  <details class="small">
+    <summary>Mac пишет «не отвечает: брандмауэр или Norton»</summary>
+    <ul>
+      <li>Брандмауэр Windows при первом связывании спросит про Mac Utils Share — разрешите «Частные сети».</li>
+      <li>Norton: «Настройки» → «Брандмауэр» → «Управление программами» → Mac Utils Share → «Разрешить».</li>
+      <li>После загрузки ПК Tailscale подключается не сразу — Share ждёт адрес 100.x и подключится сам.</li>
+    </ul>
+  </details>
+</main>
+<script src="pair.js"></script>
+</body>
+</html>

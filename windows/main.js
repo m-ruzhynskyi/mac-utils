@@ -16,6 +16,7 @@ const RELAY = guard.RELAY;
 let window = null;
 let chosen = null; // { source, audio }
 let remoteConnections = null; // модуль «Удалённые подключения» (remote/index.js)
+let muLink = null; // MU Link — прямой канал с Mac через Tailscale (link/index.js)
 let broadcasting = false; // идёт эфир: захват начат и страница не сообщила `stopped`
 let pendingUpdate = null; // обновление скачано во время эфира: окно — после его конца
 let nextSource = null; // монитор, выбранный зрителем (switchTo): его отдаст следующий getDisplayMedia страницы
@@ -760,7 +761,17 @@ app.whenReady().then(() => {
   // copyText — только для ID TeamViewer, когда подключение не подтвердилось; пароли через буфер не идут. Запись в буфер в Electron 44
   // асинхронная: Promise<boolean>, ошибка — false.
   const copyText = (text) => Promise.resolve().then(() => clipboard.writeText(String(text))).then(() => true, () => false);
-  try { remoteConnections = require("./remote").init(require("electron"), { icon: path.join(__dirname, "assets", "icon.png"), copyText }); } catch (_) {}
+  // MU Link: «Связать с Mac…» в трее. Без связанного Mac порт закрыт и ключ не создаётся — Share работает как раньше.
+  // Журнал — только шаги и числа: %APPDATA%\Mac Utils Share\logs\mu-link.log.
+  const linkLog = (line) => { try { fs.appendFileSync(path.join(app.getPath("logs"), "mu-link.log"), `${new Date().toISOString()} ${line}\n`); } catch (_) {} };
+  try {
+    muLink = require("./link").init(require("electron"), { icon: path.join(__dirname, "assets", "icon.png"), version: app.getVersion(), log: linkLog,
+      onTrayChange: () => remoteConnections?.refreshTray?.() });
+  } catch (e) { linkLog(`link: не запустился: ${e && e.message}`); }
+  try {
+    remoteConnections = require("./remote").init(require("electron"), { icon: path.join(__dirname, "assets", "icon.png"), copyText,
+      trayExtras: () => (muLink ? muLink.trayItems() : []) });
+  } catch (_) {}
   checkForUpdates();
   setInterval(checkForUpdates, 6 * 60 * 60 * 1000);
 });
@@ -779,6 +790,7 @@ const QUIT_WAIT_MS = 3000;
 let disposed = false;
 app.on("will-quit", (event) => {
   stopAudio(); hideOverlay();
+  try { muLink?.dispose(); } catch (_) {}
   if (disposed || !remoteConnections) return;
   disposed = true;
   event.preventDefault();

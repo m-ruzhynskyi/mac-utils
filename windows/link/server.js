@@ -1,0 +1,285 @@
+"use strict";
+// MU Link, сторона ПК (docs/mu-link-protocol.md): слушает только на адресах Tailscale и только когда это нужно (есть
+// связанный Mac или открыто «Связать с Mac»). Сопряжение кодом, подписи при каждом подключении, пульс, status, lock → ack.
+// Удалённые функции — только связанному Mac после `ready` (§6.1). Логика без Electron: тесты — node --test с двойником Mac.
+const http = require("http");
+const os = require("os");
+const { EventEmitter } = require("events");
+const P = require("./protocol");
+const { acceptUpgrade } = require("./ws");
+const { Pairing } = require("./pairing");
+
+const STATUS_EVERY_MS = 30000;
+const PING_EVERY_MS = 5000;
+// Tailscale после загрузки ПК поднимается не сразу: раз в 5 с первые 2 мин после запуска, потом раз в 30 с.
+const SCAN_FAST_MS = 5000, SCAN_FAST_WINDOW_MS = 120000, SCAN_SLOW_MS = 30000;
+
+/** Понятная причина, почему порт не открылся. */
+function portProblem(code, port) {
+  if (code === "EADDRINUSE") return `Порт ${port} занят другой программой`;
+  return `Порт ${port} закрыт или занят`;
+}
+
+class LinkServer extends EventEmitter {
+  /**
+   * identity: { publicKey, sign(message) }; store: LinkStore; version — версия Share.
+   * lock(): Promise<null | string> — null: Windows заблокирована, строка — причина отказа.
+   * addresses(): адреса, на которых слушать (по умолчанию — Tailscale из os.networkInterfaces()).
+   * allowRemote(address): кого пускать (по умолчанию — только Tailscale).
+   */
+  constructor(options) {
+    super();
+    const o = options || {};
+    this.identity = o.identity;
+    this.store = o.store;
+    this.version = o.version || "";
+    this.app = "Mac Utils Share";
+    this.osName = o.osName || `Windows ${os.release()}`;
+    this.uptime = o.uptime || (() => Math.round(os.uptime()));
+    this.lockWindows = o.lock || (async () => "unsupported");
+    this.addresses = o.addresses || (() => P.tailscaleAddresses(os.networkInterfaces()));
+    this.allowRemote = o.allowRemote || P.isTailscale;
+    this.port = o.port ?? P.PORT;
+    this.now = o.now || (() => Date.now());
+    this.log = o.log || (() => {});
+    this.timing = { handshake: P.HANDSHAKE_MS, silence: P.SILENCE_MS, ping: PING_EVERY_MS, status: STATUS_EVERY_MS, ...(o.timing || {}) };
+    this.scanDelays = { fast: SCAN_FAST_MS, window: SCAN_FAST_WINDOW_MS, slow: SCAN_SLOW_MS, ...(o.scanDelays || {}) };
+    this.pairing = new Pairing({ now: this.now, newCode: o.newCode });
+    this.servers = new Map(); // адрес → http.Server
+    this.sessions = new Set();
+    this.problem = null; // причина для окна: порт закрыт, нет Tailscale
+    this.running = false;
+    this.scanTimer = null;
+    this.pairTimer = null;
+  }
+
+  start() {
+    if (this.running) return;
+    this.running = true;
+    this.startedAt = this.now();
+    this.reconcile();
+  }
+
+  stop() {
+    this.running = false;
+    clearTimeout(this.scanTimer); this.scanTimer = null;
+    clearTimeout(this.pairTimer); this.pairTimer = null;
+    for (const s of this.sessions) s.ws.close(P.CLOSE.normal);
+    this.sessions.clear();
+    for (const srv of this.servers.values()) try { srv.close(); } catch (_) {}
+    this.servers.clear();
+  }
+
+  /** Нужно ли слушать: есть связанный Mac или открыто окно связывания. Без этого порт закрыт, Share — как раньше. */
+  get wanted() { return this.running && (this.store.hasPairs || this.pairing.isOpen); }
+
+  /** Пересчитать сокеты и запланировать следующую проверку адресов. */
+  reconcile() {
+    clearTimeout(this.scanTimer); this.scanTimer = null;
+    const want = this.wanted ? this.addresses() : [];
+    for (const [addr, srv] of this.servers) {
+      if (!want.includes(addr)) { try { srv.close(); } catch (_) {} this.servers.delete(addr); this.log(`link: не слушаю ${addr}`); }
+    }
+    if (!this.wanted) { this.problem = null; this.emitState(); return; }
+    this.problem = want.length ? null : "tailscale";
+    for (const addr of want) if (!this.servers.has(addr)) this.listen(addr);
+    const fast = this.now() - this.startedAt < this.scanDelays.window;
+    const delay = !want.length || this.problem ? (fast ? this.scanDelays.fast : this.scanDelays.slow) : this.scanDelays.slow;
+    this.scanTimer = setTimeout(() => this.reconcile(), delay);
+    this.scanTimer.unref?.();
+    this.emitState();
+  }
+
+  listen(addr) {
+    const srv = http.createServer((req, res) => { res.writeHead(426, { Connection: "close" }); res.end(); });
+    srv.on("upgrade", (req, socket, head) => this.accept(req, socket, head));
+    srv.on("error", (e) => {
+      this.servers.delete(addr);
+      this.problem = portProblem(e.code, this.port);
+      this.log(`link: порт ${this.port} на ${addr}: ${e.code}`);
+      this.emitState();
+    });
+    srv.listen(this.port, addr, () => this.log(`link: слушаю ${addr}:${this.port}`));
+    this.servers.set(addr, srv);
+  }
+
+  accept(req, socket, head) {
+    // Только узлы Tailscale (в тестах — петля). Остальных — сразу закрыть, без ответа.
+    if (!this.allowRemote(socket.remoteAddress)) { socket.destroy(); return; }
+    const ws = acceptUpgrade(req, socket, head, { path: P.PATH, maxMessage: P.MAX_FRAME });
+    if (!ws) return;
+    const s = { ws, serverNonce: P.newNonce(), hello: null, ready: false, lastSeen: this.now(), rtt: null, pings: new Map() };
+    this.sessions.add(s);
+    s.handshakeTimer = setTimeout(() => { if (!s.ready) this.fail(s, "timeout", "Рукопожатие не закончилось", P.CLOSE.timeout); }, this.timing.handshake);
+    s.handshakeTimer.unref?.();
+    ws.on("text", (text) => this.onText(s, text));
+    ws.on("binary", () => { s.lastSeen = this.now(); }); // версия 1: двоичные кадры не используются (§7)
+    ws.on("close", () => this.drop(s));
+  }
+
+  drop(s) {
+    clearTimeout(s.handshakeTimer); clearInterval(s.pulse); clearInterval(s.statusTimer);
+    if (this.sessions.delete(s) && s.ready) { this.log(`link: Mac «${s.hello?.name || "?"}» отключился`); this.emitState(); }
+  }
+
+  send(s, type, fields, id) { s.ws.send(P.encode(type, fields, id)); }
+
+  fail(s, code, message, close, extra = {}) {
+    this.send(s, "error", { code, message, ...extra });
+    s.ws.close(close);
+  }
+
+  clientMessage(s) { return P.message("client", s.hello.pub, this.identity.publicKey, s.hello.nonce, s.serverNonce); }
+
+  async onText(s, text) {
+    s.lastSeen = this.now();
+    let f;
+    try { f = P.decode(text); } catch (e) { return this.fail(s, "protocol", `Кадр не разобран: ${e.message}`, P.CLOSE.protocol); }
+    switch (f.type) {
+      case "hello": {
+        if (s.hello) return;
+        if (f.v < 1) return this.fail(s, "bad-version", "Версия протокола не поддерживается", P.CLOSE.protocol);
+        const pub = P.fromB64u(f.pub);
+        if (!pub || pub.length !== 32 || !P.fromB64u(f.nonce)) return this.fail(s, "protocol", "Нет ключа или nonce", P.CLOSE.protocol);
+        s.hello = { pub: f.pub, nonce: f.nonce, name: String(f.name || "Mac").slice(0, 60) };
+        const sig = this.identity.sign(P.message("server", f.pub, this.identity.publicKey, f.nonce, s.serverNonce));
+        return this.send(s, "hello", { role: "pc", app: this.app, version: this.version, name: this.store.name, caps: P.CAPS,
+          pub: this.identity.publicKey, nonce: s.serverNonce, paired: this.store.isKnown(f.pub), sig });
+      }
+      case "auth": {
+        if (!s.hello || s.ready) return this.fail(s, "protocol", "auth до hello", P.CLOSE.protocol);
+        if (!this.store.isKnown(s.hello.pub)) return this.fail(s, "unknown-key", "Этот Mac не связан с ПК", P.CLOSE.auth);
+        if (!P.verify(s.hello.pub, f.sig, this.clientMessage(s))) return this.fail(s, "bad-signature", "Подпись Mac не сходится", P.CLOSE.auth);
+        return this.becomeReady(s);
+      }
+      case "pair": {
+        if (!s.hello || s.ready) return this.fail(s, "protocol", "pair до hello", P.CLOSE.protocol);
+        const msg = P.message("pair-mac", s.hello.pub, this.identity.publicKey, s.hello.nonce, s.serverNonce);
+        const r = this.pairing.check(f.proof, msg);
+        if (r === "closed") return this.fail(s, "pairing-closed", "На ПК не открыто «Связать с Mac» или код истёк", P.CLOSE.pairing);
+        if (r === "burned") {
+          this.log("link: код сгорел после 5 неверных попыток");
+          this.fail(s, "code-burned", "Код сгорел — откройте «Связать с Mac» заново", P.CLOSE.pairing, { attemptsLeft: 0 });
+          this.reconcile();
+          return;
+        }
+        if (r !== "ok") return this.fail(s, "bad-code", "Неверный код", P.CLOSE.pairing, { attemptsLeft: r.badCode });
+        if (!P.verify(s.hello.pub, f.sig, this.clientMessage(s))) return this.fail(s, "bad-signature", "Подпись Mac не сходится", P.CLOSE.auth);
+        const code = this.pairing.complete();
+        this.store.add(s.hello.pub, s.hello.name);
+        this.log(`link: связан с Mac «${s.hello.name}», ключ ${P.fingerprint(s.hello.pub)}`);
+        this.send(s, "paired", { proof: P.proof(code, P.message("pair-pc", s.hello.pub, this.identity.publicKey, s.hello.nonce, s.serverNonce)) });
+        this.emit("paired", { pub: s.hello.pub, name: s.hello.name });
+        return this.becomeReady(s);
+      }
+      case "ping": return s.ready ? this.send(s, "pong", { t: f.t }, f.id) : undefined;
+      case "pong": {
+        const sent = s.pings.get(f.id);
+        if (sent !== undefined) { s.pings.delete(f.id); s.rtt = Math.max(0, this.now() - sent); this.emitState(); }
+        return;
+      }
+      case "lock": {
+        // Удалённые функции — только связанному Mac после ready (§6.1).
+        if (!this.remoteAllowed(s)) return this.send(s, "error", { code: "not-paired", message: "Команда только от связанного Mac" });
+        let error = null;
+        try { error = await this.lockWindows(); } catch (e) { error = String(e && e.message || e); }
+        this.log(`link: lock от «${s.hello.name}»: ${error ? "не вышло (" + error + ")" : "Windows заблокирована"}`);
+        return this.send(s, "ack", error ? { ok: false, error } : { ok: true }, f.id);
+      }
+      case "unpair": {
+        if (!this.remoteAllowed(s)) return;
+        this.log(`link: Mac «${s.hello.name}» отвязал этот ПК`);
+        this.store.remove(s.hello.pub);
+        s.ready = false;
+        s.ws.close(P.CLOSE.normal);
+        this.emit("unpaired", { pub: s.hello.pub });
+        return this.reconcile();
+      }
+      default:
+        // Незнакомые типы (новая версия Mac) и не к месту пришедшие — молча мимо, связь не рвётся.
+        return;
+    }
+  }
+
+  remoteAllowed(s) { return !!(s.ready && s.hello && this.store.isKnown(s.hello.pub)); }
+
+  becomeReady(s) {
+    s.ready = true;
+    clearTimeout(s.handshakeTimer);
+    // Новое подключение того же Mac заменяет старое.
+    for (const other of this.sessions) {
+      if (other !== s && other.ready && other.hello?.pub === s.hello.pub) { other.ready = false; other.ws.close(P.CLOSE.replaced); }
+    }
+    this.send(s, "ready", {});
+    this.send(s, "status", this.status());
+    s.pulse = setInterval(() => {
+      if (this.now() - s.lastSeen > this.timing.silence) { s.ws.close(P.CLOSE.timeout); return; }
+      const id = P.newId();
+      s.pings.set(id, this.now());
+      if (s.pings.size > 8) s.pings.delete(s.pings.keys().next().value);
+      this.send(s, "ping", { t: this.now() }, id);
+    }, this.timing.ping);
+    s.pulse.unref?.();
+    s.statusTimer = setInterval(() => this.send(s, "status", this.status()), this.timing.status);
+    s.statusTimer.unref?.();
+    this.log(`link: на связи с Mac «${s.hello.name}»`);
+    this.emitState();
+  }
+
+  status() {
+    return { name: this.store.name, os: this.osName, uptime: this.uptime(), app: this.app, version: this.version,
+      power: { source: "unknown", percent: null, minutesLeft: null } };
+  }
+
+  // MARK: управление из окна и трея
+
+  openPairing() {
+    const code = this.pairing.open();
+    clearTimeout(this.pairTimer);
+    this.pairTimer = setTimeout(() => this.reconcile(), this.pairing.expires - this.now() + 50);
+    this.pairTimer.unref?.();
+    this.log("link: открыто «Связать с Mac»");
+    this.reconcile();
+    return code;
+  }
+
+  closePairing() { this.pairing.close(); this.reconcile(); }
+
+  /** «Отвязать» на ПК: Mac на связи получает unpair, ключ забывается, удалённые функции снова выключены. */
+  unpair(pub) {
+    this.store.remove(pub);
+    for (const s of this.sessions) {
+      if (s.hello?.pub === pub) { if (s.ready) this.send(s, "unpair", {}); s.ready = false; s.ws.close(P.CLOSE.normal); }
+    }
+    this.log(`link: отвязан Mac ${P.fingerprint(pub)}`);
+    this.reconcile();
+  }
+
+  /** «Имя этого ПК» в настройках: связанные Mac получают новое имя сразу. */
+  rename(name) {
+    const n = this.store.setName(name);
+    for (const s of this.sessions) if (s.ready) this.send(s, "status", this.status());
+    this.emitState();
+    return n;
+  }
+
+  get state() {
+    const online = new Map();
+    for (const s of this.sessions) if (s.ready) online.set(s.hello.pub, s.rtt);
+    return {
+      name: this.store.name,
+      // Ключ ПК создаётся лениво: без связи и без окна связывания его не трогаем.
+      fingerprint: this.wanted || this.store.hasPairs ? P.fingerprint(this.identity.publicKey) : null,
+      port: this.port,
+      listening: [...this.servers.keys()],
+      problem: this.problem,
+      pairing: { open: this.pairing.isOpen, code: this.pairing.isOpen ? this.pairing.code : null, secondsLeft: this.pairing.secondsLeft,
+        ended: this.pairing.ended },
+      macs: this.store.macs.map((m) => ({ ...m, fingerprint: P.fingerprint(m.pub), online: online.has(m.pub), rtt: online.get(m.pub) ?? null })),
+    };
+  }
+
+  emitState() { this.emit("state", this.state); }
+}
+
+module.exports = { LinkServer, portProblem, SCAN_FAST_MS, SCAN_FAST_WINDOW_MS, SCAN_SLOW_MS };

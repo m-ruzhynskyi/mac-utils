@@ -1,0 +1,124 @@
+"use strict";
+// MU Link, версия 1 — сторона ПК. Описание: docs/mu-link-protocol.md (одинаковый файл в ветках Mac и Windows),
+// общие векторы: Tests/Fixtures/mu-link/vectors.json. Строки подписи и кодирование совпадают с Sources/MULink байт в байт.
+const crypto = require("crypto");
+
+const VERSION = 1;
+const PORT = 47130;
+const PATH = "/mu-link";
+const MAX_FRAME = 1 << 20;
+const CLOSE = { normal: 1000, protocol: 4400, auth: 4401, pairing: 4403, timeout: 4408, replaced: 4409 };
+// Что умеет ПК версии 1 (§6). «clip-image» появится вместе с картинкой в буфер (§6.2).
+const CAPS = ["lock"];
+const SILENCE_MS = 15000;
+const HANDSHAKE_MS = 10000;
+
+// MARK: base64url (строго, как ShareIdentity и relay/src/auth.js)
+
+const B64U = /^[A-Za-z0-9_-]*$/;
+function b64u(buf) { return Buffer.from(buf).toString("base64url"); }
+/** Строго: только алфавит base64url, без `=`, длина не 4k+1, канонические хвостовые биты. null — не подходит. */
+function fromB64u(text) {
+  if (typeof text !== "string" || !text || !B64U.test(text) || text.length % 4 === 1) return null;
+  const buf = Buffer.from(text, "base64url");
+  return b64u(buf) === text ? buf : null;
+}
+
+// MARK: ключи и подписи (Ed25519)
+
+const PKCS8_ED25519 = Buffer.from("302e020100300506032b657004220420", "hex");
+function privateKeyFromSeed(seed) {
+  return crypto.createPrivateKey({ key: Buffer.concat([PKCS8_ED25519, Buffer.from(seed)]), format: "der", type: "pkcs8" });
+}
+function publicKeyOf(privateKey) { return crypto.createPublicKey(privateKey).export({ format: "jwk" }).x; }
+
+/** Подпись устройства: ключ — `crypto.KeyObject`, строка — UTF-8. */
+function sign(privateKey, message) { return b64u(crypto.sign(null, Buffer.from(message, "utf8"), privateKey)); }
+
+/** Проверка подписи Ed25519; любая ошибка — false. */
+function verify(pub, sig, message) {
+  try {
+    const p = fromB64u(pub), s = fromB64u(sig);
+    if (!p || p.length !== 32 || !s || s.length !== 64) return false;
+    const key = crypto.createPublicKey({ key: { kty: "OKP", crv: "Ed25519", x: pub }, format: "jwk" });
+    return crypto.verify(null, Buffer.from(message, "utf8"), key, s);
+  } catch (_) {
+    return false;
+  }
+}
+
+/** `mu-link/1\n<kind>\n<macPub>\n<pcPub>\n<clientNonce>\n<serverNonce>`; kind: server | client | pair-mac | pair-pc. */
+function message(kind, macPub, pcPub, clientNonce, serverNonce) {
+  return `mu-link/1\n${kind}\n${macPub}\n${pcPub}\n${clientNonce}\n${serverNonce}`;
+}
+
+/** Доказательство кода: HMAC-SHA256 строки ключом «6 цифр кода» (UTF-8). */
+function proof(code, msg) { return b64u(crypto.createHmac("sha256", Buffer.from(String(code), "utf8")).update(msg, "utf8").digest()); }
+function proofMatches(given, code, msg) {
+  const a = fromB64u(given);
+  if (!a || a.length !== 32) return false;
+  return crypto.timingSafeEqual(a, Buffer.from(proof(code, msg), "base64url"));
+}
+
+function newNonce() { return b64u(crypto.randomBytes(32)); }
+function newCode() { return String(crypto.randomInt(0, 1000000)).padStart(6, "0"); }
+function newId() { return crypto.randomBytes(8).toString("hex"); }
+
+/** Отпечаток `a1b2-c3d4-e5f6-0718`: первые 8 байт SHA-256 ключа. */
+function fingerprint(pub) {
+  const raw = fromB64u(pub);
+  if (!raw || raw.length !== 32) return null;
+  const hex = crypto.createHash("sha256").update(raw).digest("hex").slice(0, 16);
+  return hex.match(/.{4}/g).join("-");
+}
+
+// MARK: кадры
+
+/** Разбор текстового кадра. Бросает Error с понятным текстом; незнакомый type — не ошибка (вызывающий его пропускает). */
+function decode(text) {
+  if (typeof text !== "string" || Buffer.byteLength(text) > MAX_FRAME) throw new Error("слишком большой кадр");
+  let o;
+  try { o = JSON.parse(text); } catch (_) { throw new Error("не JSON"); }
+  if (!o || typeof o !== "object" || Array.isArray(o)) throw new Error("не JSON-объект");
+  if (typeof o.type !== "string" || !o.type) throw new Error("нет type");
+  if (!Number.isInteger(o.v)) throw new Error("нет v");
+  if (o.type === "hello" && (typeof o.pub !== "string" || typeof o.nonce !== "string" || typeof o.role !== "string")) throw new Error("hello: нет pub, nonce или role");
+  if ((o.type === "auth") && typeof o.sig !== "string") throw new Error("auth: нет sig");
+  if (o.type === "pair" && (typeof o.proof !== "string" || typeof o.sig !== "string")) throw new Error("pair: нет proof или sig");
+  if (o.type === "paired" && typeof o.proof !== "string") throw new Error("paired: нет proof");
+  o.id = typeof o.id === "string" ? o.id.slice(0, 64) : "";
+  return o;
+}
+
+function encode(type, fields = {}, id = newId()) {
+  return JSON.stringify({ v: VERSION, type, id, ...fields });
+}
+
+// MARK: адреса Tailscale
+
+/** 100.64.0.0/10 (в том числе `::ffff:100.x` — IPv4 в IPv6-сокете) или fd7a:115c:a1e0::/48. */
+function isTailscale(address) {
+  if (typeof address !== "string") return false;
+  let a = address.toLowerCase();
+  if (a.startsWith("::ffff:")) a = a.slice(7);
+  if (a.startsWith("fd7a:115c:a1e0:")) return true;
+  const p = a.split(".");
+  if (p.length !== 4 || p.some((x) => !/^\d{1,3}$/.test(x))) return false;
+  const [x, y] = p.map(Number);
+  return x === 100 && y >= 64 && y <= 127;
+}
+
+/** Адреса Tailscale этого ПК из `os.networkInterfaces()` (без «внутренних»). */
+function tailscaleAddresses(interfaces) {
+  const out = [];
+  for (const list of Object.values(interfaces || {})) {
+    for (const i of list || []) if (!i.internal && isTailscale(i.address)) out.push(i.address);
+  }
+  return [...new Set(out)].sort();
+}
+
+module.exports = {
+  VERSION, PORT, PATH, MAX_FRAME, CLOSE, CAPS, SILENCE_MS, HANDSHAKE_MS,
+  b64u, fromB64u, privateKeyFromSeed, publicKeyOf, sign, verify, message, proof, proofMatches,
+  newNonce, newCode, newId, fingerprint, decode, encode, isTailscale, tailscaleAddresses,
+};
