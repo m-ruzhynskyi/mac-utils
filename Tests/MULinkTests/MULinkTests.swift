@@ -59,7 +59,7 @@ final class MULinkTests: XCTestCase {
         XCTAssertEqual(try LinkCodec.decode(frame("unpair")).message, .unpair)
         XCTAssertEqual(try LinkCodec.decode(frame("burned")).message, .error(code: "code-burned", message: "Код сгорел — откройте «Связать с Mac» заново", attemptsLeft: 0))
         guard case .hello(let pc) = try LinkCodec.decode(frame("helloPc")).message else { return XCTFail("hello") }
-        XCTAssertEqual(pc.caps, ["lock"])
+        XCTAssertEqual(pc.caps, LinkPCCore.defaultCaps, "caps ПК: lock и clip-image")
         XCTAssertEqual(try LinkCodec.decode(frame("auth")).message, .auth(sig: v("clientSig"), name: "MacBook Air"))
         XCTAssertEqual(try LinkCodec.decode(frame("ready")).message, .ready(name: "Рабочий ПК"))
         guard case .status(let s) = try LinkCodec.decode(frame("status")).message else { return XCTFail("status") }

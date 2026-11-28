@@ -35,7 +35,7 @@ const out = {
   })(),
   frames: {
     helloMac: { v: 1, type: "hello", id: "h1", role: "mac", app: "Mac Utils", version: "1.0.0", caps: [], pub: mac.pub, nonce: clientNonce },
-    helloPc: { v: 1, type: "hello", id: "h2", role: "pc", app: "Mac Utils Share", version: "1.3.0", caps: ["lock"], pub: pc.pub, nonce: serverNonce, sig: sign(pc, msg("server")) },
+    helloPc: { v: 1, type: "hello", id: "h2", role: "pc", app: "Mac Utils Share", version: "1.3.0", caps: ["lock", "clip-image"], pub: pc.pub, nonce: serverNonce, sig: sign(pc, msg("server")) },
     pair: { v: 1, type: "pair", id: "p1", proof: hmac(msg("pair-mac")), sig: sign(mac, msg("client")), name: "MacBook Air" },
     paired: { v: 1, type: "paired", id: "p2", proof: hmac(msg("pair-pc")) },
     auth: { v: 1, type: "auth", id: "a1", sig: sign(mac, msg("client")), name: "MacBook Air" },
