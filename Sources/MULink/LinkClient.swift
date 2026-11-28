@@ -77,6 +77,8 @@ package final class LinkClient: ObservableObject, @unchecked Sendable {
         case noAnswer
         case notConnected
         case unsupported
+        /// Картинку в буфер ПК вытеснил снимок новее (§6.2).
+        case superseded
 
         package var text: String {
             switch self {
@@ -85,6 +87,7 @@ package final class LinkClient: ObservableObject, @unchecked Sendable {
             case .noAnswer: return "ПК не подтвердил"
             case .notConnected: return "Нет связи с ПК"
             case .unsupported: return "Mac Utils Share на ПК этого не умеет — обновите его"
+            case .superseded: return "Заменено новым снимком"
             }
         }
 
@@ -92,6 +95,8 @@ package final class LinkClient: ObservableObject, @unchecked Sendable {
         package var clipImageProblem: String? {
             switch self {
             case .done: return nil
+            // Вытеснен новым снимком: в буфере Mac уже новый, а на ПК уходит он же — говорить нечего.
+            case .superseded: return nil
             case .notConnected: return "Нет связи с ПК — снимок только в буфере Mac"
             case .noAnswer: return "ПК не подтвердил снимок — он только в буфере Mac"
             case .unsupported: return "Mac Utils Share на ПК не принимает снимки — обновите его. Снимок в буфере Mac"
@@ -143,10 +148,14 @@ package final class LinkClient: ObservableObject, @unchecked Sendable {
     private var qState: State = .notPaired
     private var pcCaps: [String] = []
     private var commands: [String: (timer: DispatchWorkItem, done: (CommandResult) -> Void)] = [:]
-    /// Картинка в буфер ПК: одна за раз; после обрыва ждёт переподключения (один повтор, пока снимку < 30 с).
-    private struct ClipJob { var png: Data; var width: Int; var height: Int; var takenAt: Date; var retried: Bool; var done: (CommandResult) -> Void }
-    private var waitingClip: ClipJob?
+    /// Картинка в буфер ПК: в пути всегда одна — последняя по `takenAt`. После обрыва ждёт переподключения
+    /// (один повтор, пока снимку < 30 с). Ответ (`done`) каждая получает ровно один раз.
+    private struct ClipJob { var serial: Int; var png: Data; var width: Int; var height: Int; var takenAt: Date; var retried: Bool; var done: (CommandResult) -> Void }
+    private var clip: ClipJob?
+    /// id команды `clip-image`, пока картинка идёт по текущему соединению (куски или ожидание `ack`); nil — ждёт переподключения.
+    private var clipCommand: String?
     private var clipExpiry: DispatchWorkItem?
+    private var clipSerial = 0
     private let commandTimeout: TimeInterval
     private let clipAckTimeout: TimeInterval
     private let clipRetryWindow: TimeInterval
@@ -179,7 +188,7 @@ package final class LinkClient: ObservableObject, @unchecked Sendable {
     }
 
     package func stop() {
-        queue.sync { running = false; teardown(); retryTimer?.cancel(); retryTimer = nil }
+        queue.sync { running = false; endClip(.notConnected); teardown(); retryTimer?.cancel(); retryTimer = nil }
     }
 
     /// Повторить сейчас (пробуждение Mac, смена сети, кнопка «Повторить»).
@@ -197,6 +206,8 @@ package final class LinkClient: ObservableObject, @unchecked Sendable {
     package func forget() {
         queue.async { [self] in
             if isReady, let c = connection { c.send(LinkCodec.encode(.unpair)) }
+            // Снимок не ждёт переподключения: пары больше нет, и другому ПК он уйти не должен.
+            endClip(.notConnected)
             teardown(); retryTimer?.cancel(); retryTimer = nil
             try? storage.clear()
             publish { $0.pair = nil; $0.status = nil }
@@ -236,18 +247,20 @@ package final class LinkClient: ObservableObject, @unchecked Sendable {
 
     /// Картинка в буфер ПК (§6.2): PNG кусками по 256 КиБ, ответ `ack` до 10 с после последнего куска.
     /// Обрыв посреди передачи — один повтор после переподключения, если снимку меньше 30 с.
+    /// В пути всегда одна картинка: новая вытесняет прежнюю (и ждущую, и уже отправленную) — прежней `.superseded`;
+    /// пришедшая позже, но снятая раньше той, что уже в пути, сразу получает `.superseded`.
     package func sendClipImage(png: Data, width: Int, height: Int, takenAt: Date = Date(),
                                completion: @escaping @Sendable (CommandResult) -> Void) {
         queue.async { [self] in
-            if let problem = LinkClipImage.problem(png: png, width: width, height: height) {
-                DispatchQueue.main.async { completion(.failed(problem)) }
-                return
+            let done: (CommandResult) -> Void = { r in DispatchQueue.main.async { completion(r) } }
+            if let problem = LinkClipImage.problem(png: png, width: width, height: height) { return done(.failed(problem)) }
+            if let current = clip, current.takenAt > takenAt {
+                log("картинка в буфер ПК: в пути снимок новее — этот не отправляю")
+                return done(.superseded)
             }
-            // Новый снимок вытесняет ждущий: в буфер ПК — последний.
-            if let old = waitingClip { waitingClip = nil; clipExpiry?.cancel(); old.done(.failed("заменён новым снимком")) }
-            let job = ClipJob(png: png, width: width, height: height, takenAt: takenAt, retried: false,
-                              done: { r in DispatchQueue.main.async { completion(r) } })
-            startClip(job)
+            if clip != nil { log("картинка в буфер ПК: прежний снимок заменён новым"); endClip(.superseded) }
+            clipSerial += 1
+            startClip(ClipJob(serial: clipSerial, png: png, width: width, height: height, takenAt: takenAt, retried: false, done: done))
         }
     }
 
@@ -256,48 +269,67 @@ package final class LinkClient: ObservableObject, @unchecked Sendable {
     }
 
     private func startClip(_ job: ClipJob) {
-        guard isReady, let c = connection else { return clipFinished(job, .notConnected) }
-        guard pcCaps.contains(LinkWire.Cap.clipImage) else { return job.done(.unsupported) }
+        clip = job
+        guard isReady, let c = connection else { return clipFinished(job.serial, .notConnected) }
+        guard pcCaps.contains(LinkWire.Cap.clipImage) else { return endClip(.unsupported) }
         let id = LinkCodec.newID(), transfer = UUID()
         let timer = DispatchWorkItem { [weak self] in self?.finishCommand(id, .noAnswer) }
-        commands[id] = (timer, { [weak self] r in self?.clipFinished(job, r) })
+        commands[id] = (timer, { [weak self] r in self?.clipFinished(job.serial, r) })
+        clipCommand = id
         c.send(LinkCodec.encode(.clipImage(transfer: transfer.uuidString.lowercased(), size: job.png.count,
                                            sha256: LinkClipImage.sha256Hex(job.png), width: job.width, height: job.height), id: id))
-        let chunks = LinkChunk.split(job.png, kind: .clipImage, transfer: transfer)
-        log("картинка в буфер ПК: \(job.png.count) байт, \(job.width)×\(job.height), кусков \(chunks.count)")
-        // Ожидание ответа — с момента, когда последний кусок ушёл в сокет.
-        let queue = self.queue
-        let boxedTimer = UncheckedSendable(timer)
-        let startWaiting: @Sendable () -> Void = { [weak self] in
+        let count = (job.png.count + LinkChunk.maxData - 1) / LinkChunk.maxData
+        log("картинка в буфер ПК: \(job.png.count) байт, \(job.width)×\(job.height), кусков \(count)")
+        sendChunk(from: 0, of: job.png, transfer: transfer, id: id, on: c)
+    }
+
+    /// Кусок за куском: следующий — когда предыдущий отдан в сокет. В памяти один закодированный кусок,
+    /// а `ping` и `lock` встают между кусками, а не за всей картинкой.
+    private func sendChunk(from offset: Int, of png: Data, transfer: UUID, id: String, on c: LinkConnection) {
+        let end = min(offset + LinkChunk.maxData, png.count)
+        let chunk = LinkChunk(kind: .clipImage, transfer: transfer, offset: UInt64(offset),
+                              data: png.subdata(in: png.startIndex + offset ..< png.startIndex + end))
+        let queue = self.queue, boxed = UncheckedSendable(c)
+        c.sendBinary(chunk.encoded) { [weak self] in
             queue.async {
-                guard let self, self.commands[id] != nil else { return }
-                queue.asyncAfter(deadline: .now() + self.clipAckTimeout, execute: boxedTimer.value)
+                // Вытеснена, связь оборвалась или ПК уже ответил — дальше не слать.
+                guard let self, self.clipCommand == id, let entry = self.commands[id], self.connection === boxed.value else { return }
+                if end < png.count {
+                    self.sendChunk(from: end, of: png, transfer: transfer, id: id, on: boxed.value)
+                } else {
+                    // Ожидание ответа — с момента, когда последний кусок ушёл в сокет.
+                    queue.asyncAfter(deadline: .now() + self.clipAckTimeout, execute: entry.timer)
+                }
             }
-        }
-        for (k, chunk) in chunks.enumerated() {
-            c.sendBinary(chunk.encoded, sent: k == chunks.count - 1 ? startWaiting : nil)
         }
     }
 
-    /// Итог картинки: обрыв — ждать переподключения (один раз, пока снимку < 30 с), иначе — ответ вызвавшему.
-    private func clipFinished(_ job: ClipJob, _ result: CommandResult) {
+    /// Итог картинки на соединении: обрыв — ждать переподключения (один раз, пока снимку < 30 с), иначе — ответ вызвавшему.
+    private func clipFinished(_ serial: Int, _ result: CommandResult) {
+        guard var job = clip, job.serial == serial else { return }
+        clipCommand = nil
         let age = Date().timeIntervalSince(job.takenAt)
-        guard result == .notConnected, !job.retried, age < clipRetryWindow, storage.load() != nil else {
-            return job.done(result)
-        }
-        var again = job
-        again.retried = true
-        waitingClip = again
+        guard result == .notConnected, !job.retried, age < clipRetryWindow, storage.load() != nil else { return endClip(result) }
+        job.retried = true
+        clip = job
         clipExpiry?.cancel()
         let expiry = DispatchWorkItem { [weak self] in
-            guard let self, let waiting = self.waitingClip else { return }
-            self.waitingClip = nil
-            self.log("картинка в буфер ПК: связь не вернулась за 30 с — только в буфере Mac")
-            waiting.done(.notConnected)
+            guard let self, self.clip?.serial == serial, self.clipCommand == nil else { return }
+            self.log("картинка в буфер ПК: связь не вернулась за \(Int(self.clipRetryWindow)) с — только в буфере Mac")
+            self.endClip(.notConnected)
         }
         clipExpiry = expiry
         queue.asyncAfter(deadline: .now() + max(0, clipRetryWindow - age), execute: expiry)
         log("картинка в буфер ПК: связь оборвалась, повторю после переподключения")
+    }
+
+    /// Снять картинку с пути (если есть) и ответить вызвавшему. Ожидание `ack` и повтора отменяются.
+    private func endClip(_ result: CommandResult) {
+        guard let job = clip else { return }
+        clip = nil
+        clipExpiry?.cancel(); clipExpiry = nil
+        if let id = clipCommand { clipCommand = nil; commands.removeValue(forKey: id)?.timer.cancel() }
+        job.done(result)
     }
 
     private func finishCommand(_ id: String, _ result: CommandResult) {
@@ -315,6 +347,8 @@ package final class LinkClient: ObservableObject, @unchecked Sendable {
                 DispatchQueue.main.async { completion(.failed(.protocolError(digits.count == 6 ? "неверный адрес" : "код — 6 цифр"))) }
                 return
             }
+            // Снимок прежнему ПК новому не уходит.
+            endClip(.notConnected)
             // Связать с другим (или тем же) ПК: прежний ПК сначала отвязывается, старая пара стирается.
             if storage.load() != nil {
                 if isReady, let c = connection { c.send(LinkCodec.encode(.unpair)); log("связываю заново: прежний ПК отвязан") }
@@ -446,7 +480,7 @@ package final class LinkClient: ObservableObject, @unchecked Sendable {
             log("на связи с «\(pcName)»")
             startPing()
             // Картинка, оборвавшаяся при прошлом подключении, — повтор (один раз).
-            if let waiting = waitingClip { waitingClip = nil; clipExpiry?.cancel(); startClip(waiting) }
+            if let waiting = clip, clipCommand == nil { clipExpiry?.cancel(); clipExpiry = nil; startClip(waiting) }
 
         case (.ready, .ping(let t)):
             c.send(LinkCodec.encode(.pong(t: t), id: frame.id))
@@ -466,6 +500,7 @@ package final class LinkClient: ObservableObject, @unchecked Sendable {
         case (.ready, .unpair):
             // ПК отвязал этот Mac: пары больше нет, повторов нет.
             log("ПК отвязал этот Mac")
+            endClip(.notConnected)
             try? storage.clear()
             publish { $0.pair = nil; $0.status = nil }
             teardown(); retryTimer?.cancel(); retryTimer = nil

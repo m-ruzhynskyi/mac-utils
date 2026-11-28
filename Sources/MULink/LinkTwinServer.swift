@@ -26,6 +26,9 @@ package final class LinkPCCore: @unchecked Sendable {
     /// Картинка, положенная «в буфер ПК» последней (двойник буфера не трогает), и сколько их было.
     package private(set) var clipboardImage: Data?
     package private(set) var clipCount = 0
+    /// Сколько передач `clip-image` началось (каждый повтор после обрыва +1).
+    package var clipStarts: Int { lock.withLock { starts } }
+    private var starts = 0
     /// Тесты: что ответит ПК на запись в буфер (nil — успех).
     package var clipError: String?
     /// Тесты: не отвечать на картинку (Mac должен дождаться 10 с и сказать «не подтвердил»).
@@ -55,6 +58,7 @@ package final class LinkPCCore: @unchecked Sendable {
             return nil
         }
     }
+    package func noteClipStart() { lock.withLock { starts += 1 } }
     package func isKnown(_ pub: String) -> Bool { lock.withLock { knownMacs[pub] != nil } }
 
     package enum PairCheck: Equatable { case ok, closed, burned, badCode(attemptsLeft: Int) }
@@ -177,7 +181,9 @@ package struct LinkPCSession {
                 clip = nil
                 return [.send(LinkCodec.encode(.ack(ok: false, error: "too-large"), id: frame.id))]
             }
+            // Новая передача выбрасывает недособранную прежнюю (как на Windows).
             clip = (frame.id, id, size, sha256.lowercased(), Data())
+            core.noteClipStart()
             return []
 
         case .unpair:
@@ -230,6 +236,10 @@ package final class LinkTwinServer: @unchecked Sendable {
     private var sessions: [ObjectIdentifier: (LinkConnection, LinkPCSession)] = [:]
     /// Тесты: отвечать на `ping` (false — ПК «завис», Mac должен заметить тишину).
     package var answersPing = true
+    /// Тесты: оборвать соединения (как обрыв сети), получив столько кусков картинки с начала передачи; `dropsLeft` — сколько раз.
+    package var dropAtChunk: Int?
+    package var dropsLeft = 1
+    private var chunksInTransfer = 0
     package private(set) var port: UInt16 = 0
     /// Сколько раз Mac дошёл до `ready` (каждое переподключение +1).
     package private(set) var readyCount = 0
@@ -309,6 +319,14 @@ package final class LinkTwinServer: @unchecked Sendable {
 
     private func handleBinary(_ data: Data, id: ObjectIdentifier) {
         guard var entry = sessions[id] else { return }
+        chunksInTransfer += 1
+        if let n = dropAtChunk, chunksInTransfer >= n, dropsLeft > 0 {
+            dropsLeft -= 1
+            chunksInTransfer = 0
+            for (c, _) in sessions.values { c.cancel() }
+            sessions = [:]
+            return
+        }
         let outputs = entry.1.handleBinary(data)
         sessions[id] = entry
         for case .send(let s) in outputs { entry.0.send(s) }
@@ -318,7 +336,9 @@ package final class LinkTwinServer: @unchecked Sendable {
         guard let entry = sessions[id] else { return }
         let connection = entry.0
         var session = entry.1
-        if !answersPing, case .ping? = (try? LinkCodec.decode(text))?.message { return }
+        let message = (try? LinkCodec.decode(text))?.message
+        if !answersPing, case .ping? = message { return }
+        if case .clipImage? = message { chunksInTransfer = 0 }
         let outputs = session.handle(text)
         sessions[id] = (connection, session)
         for output in outputs {
