@@ -20,7 +20,19 @@ package final class LinkPCCore: @unchecked Sendable {
 
     package static let pairingLifetime: TimeInterval = 120
     package static let maxAttempts = 5
-    package static let caps = [LinkWire.Cap.lock]
+    package static let defaultCaps = [LinkWire.Cap.lock, LinkWire.Cap.clipImage]
+    /// Что умеет двойник (тесты: ПК без `clip-image` — старый Share).
+    package var caps = LinkPCCore.defaultCaps
+    /// Картинка, положенная «в буфер ПК» последней (двойник буфера не трогает), и сколько их было.
+    package private(set) var clipboardImage: Data?
+    package private(set) var clipCount = 0
+    /// Сколько передач `clip-image` началось (каждый повтор после обрыва +1).
+    package var clipStarts: Int { lock.withLock { starts } }
+    private var starts = 0
+    /// Тесты: что ответит ПК на запись в буфер (nil — успех).
+    package var clipError: String?
+    /// Тесты: не отвечать на картинку (Mac должен дождаться 10 с и сказать «не подтвердил»).
+    package var ignoresClip = false
 
     package init(key: LinkSigner, name: String, version: String) { self.key = key; self.name = name; self.version = version }
 
@@ -39,6 +51,14 @@ package final class LinkPCCore: @unchecked Sendable {
     package func forgetAll() { lock.withLock { knownMacs = [:] } }
     package func forget(_ pub: String) { lock.withLock { knownMacs[pub] = nil } }
     package func performLock() -> String? { lock.withLock { lockCount += 1; return lockError } }
+    package func writeClipboard(_ png: Data) -> String? {
+        lock.withLock {
+            if let clipError { return clipError }
+            clipboardImage = png; clipCount += 1
+            return nil
+        }
+    }
+    package func noteClipStart() { lock.withLock { starts += 1 } }
     package func isKnown(_ pub: String) -> Bool { lock.withLock { knownMacs[pub] != nil } }
 
     package enum PairCheck: Equatable { case ok, closed, burned, badCode(attemptsLeft: Int) }
@@ -85,6 +105,8 @@ package struct LinkPCSession {
     package private(set) var isReady = false
     package var macPub: String? { macHello?.pub }
     private var macName = ""
+    /// Принимаемая картинка: id команды, передача, размер, sha256 и собранные байты.
+    private var clip: (id: String, transfer: UUID, size: Int, sha256: String, data: Data)?
     private let uptime: () -> Int
 
     package init(core: LinkPCCore, uptime: @escaping () -> Int = { Int(ProcessInfo.processInfo.systemUptime) }) {
@@ -109,7 +131,7 @@ package struct LinkPCSession {
             macHello = hello
             let message = LinkCrypto.message(.server, macPub: hello.pub, pcPub: core.key.publicKey, clientNonce: hello.nonce, serverNonce: serverNonce)
             // Без имени ПК и без «знаю ли этот ключ»: это — только после проверки Mac (ready, error).
-            let reply = LinkHello(role: "pc", app: "Mac Utils Share", version: core.version, caps: LinkPCCore.caps, pub: core.key.publicKey,
+            let reply = LinkHello(role: "pc", app: "Mac Utils Share", version: core.version, caps: core.caps, pub: core.key.publicKey,
                                   nonce: serverNonce, sig: core.key.sign(link: message))
             return [.send(LinkCodec.encode(.hello(reply)))]
 
@@ -150,6 +172,20 @@ package struct LinkPCSession {
             let error = core.performLock()
             return [.send(LinkCodec.encode(.ack(ok: error == nil, error: error), id: frame.id))]
 
+        case let .clipImage(transfer, size, sha256, width, height):
+            guard isReady, let mac = macHello, core.isKnown(mac.pub) else {
+                return [.send(LinkCodec.encode(.error(code: "not-paired", message: "Команда только от связанного Mac", attemptsLeft: nil)))]
+            }
+            guard size <= LinkClipImage.maxBytes, size > 0, width <= LinkClipImage.maxSide, height <= LinkClipImage.maxSide,
+                  let id = UUID(uuidString: transfer) else {
+                clip = nil
+                return [.send(LinkCodec.encode(.ack(ok: false, error: "too-large"), id: frame.id))]
+            }
+            // Новая передача выбрасывает недособранную прежнюю (как на Windows).
+            clip = (frame.id, id, size, sha256.lowercased(), Data())
+            core.noteClipStart()
+            return []
+
         case .unpair:
             guard isReady, let mac = macHello else { return [] }
             core.forget(mac.pub)
@@ -160,6 +196,24 @@ package struct LinkPCSession {
             // Незнакомые и прочие сообщения — без ответа и без разрыва.
             return []
         }
+    }
+
+    /// Двоичный кадр (§7): кусок картинки буфера — по порядку, без пропусков; собрали `size` — проверка и `ack`.
+    package mutating func handleBinary(_ frame: Data) -> [Output] {
+        guard isReady, var c = clip, let chunk = LinkChunk(frame), chunk.kind == .clipImage, chunk.transfer == c.transfer else { return [] }
+        guard chunk.offset == UInt64(c.data.count), c.data.count + chunk.data.count <= c.size else {
+            clip = nil
+            return [.send(LinkCodec.encode(.ack(ok: false, error: "bad-image"), id: c.id))]
+        }
+        c.data.append(chunk.data)
+        guard c.data.count == c.size else { clip = c; return [] }
+        clip = nil
+        if core.ignoresClip { return [] }
+        guard LinkClipImage.isPNG(c.data), LinkClipImage.sha256Hex(c.data) == c.sha256 else {
+            return [.send(LinkCodec.encode(.ack(ok: false, error: "bad-image"), id: c.id))]
+        }
+        let error = core.writeClipboard(c.data)
+        return [.send(LinkCodec.encode(.ack(ok: error == nil, error: error), id: c.id))]
     }
 
     private func clientMessage(_ mac: LinkHello) -> String {
@@ -182,6 +236,10 @@ package final class LinkTwinServer: @unchecked Sendable {
     private var sessions: [ObjectIdentifier: (LinkConnection, LinkPCSession)] = [:]
     /// Тесты: отвечать на `ping` (false — ПК «завис», Mac должен заметить тишину).
     package var answersPing = true
+    /// Тесты: оборвать соединения (как обрыв сети), получив столько кусков картинки с начала передачи; `dropsLeft` — сколько раз.
+    package var dropAtChunk: Int?
+    package var dropsLeft = 1
+    private var chunksInTransfer = 0
     package private(set) var port: UInt16 = 0
     /// Сколько раз Mac дошёл до `ready` (каждое переподключение +1).
     package private(set) var readyCount = 0
@@ -254,15 +312,33 @@ package final class LinkTwinServer: @unchecked Sendable {
         let id = ObjectIdentifier(connection)
         sessions[id] = (connection, LinkPCSession(core: core))
         connection.onText = { [weak self] text in self?.handle(text, id: id) }
+        connection.onBinary = { [weak self] data in self?.handleBinary(data, id: id) }
         connection.onClose = { [weak self] _, _ in self?.sessions[id] = nil }
         connection.start()
+    }
+
+    private func handleBinary(_ data: Data, id: ObjectIdentifier) {
+        guard var entry = sessions[id] else { return }
+        chunksInTransfer += 1
+        if let n = dropAtChunk, chunksInTransfer >= n, dropsLeft > 0 {
+            dropsLeft -= 1
+            chunksInTransfer = 0
+            for (c, _) in sessions.values { c.cancel() }
+            sessions = [:]
+            return
+        }
+        let outputs = entry.1.handleBinary(data)
+        sessions[id] = entry
+        for case .send(let s) in outputs { entry.0.send(s) }
     }
 
     private func handle(_ text: String, id: ObjectIdentifier) {
         guard let entry = sessions[id] else { return }
         let connection = entry.0
         var session = entry.1
-        if !answersPing, case .ping? = (try? LinkCodec.decode(text))?.message { return }
+        let message = (try? LinkCodec.decode(text))?.message
+        if !answersPing, case .ping? = message { return }
+        if case .clipImage? = message { chunksInTransfer = 0 }
         let outputs = session.handle(text)
         sessions[id] = (connection, session)
         for output in outputs {

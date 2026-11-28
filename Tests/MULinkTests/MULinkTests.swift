@@ -1,3 +1,4 @@
+import CoreGraphics
 import XCTest
 @testable import MULink
 
@@ -58,7 +59,7 @@ final class MULinkTests: XCTestCase {
         XCTAssertEqual(try LinkCodec.decode(frame("unpair")).message, .unpair)
         XCTAssertEqual(try LinkCodec.decode(frame("burned")).message, .error(code: "code-burned", message: "Код сгорел — откройте «Связать с Mac» заново", attemptsLeft: 0))
         guard case .hello(let pc) = try LinkCodec.decode(frame("helloPc")).message else { return XCTFail("hello") }
-        XCTAssertEqual(pc.caps, ["lock"])
+        XCTAssertEqual(pc.caps, LinkPCCore.defaultCaps, "caps ПК: lock и clip-image")
         XCTAssertEqual(try LinkCodec.decode(frame("auth")).message, .auth(sig: v("clientSig"), name: "MacBook Air"))
         XCTAssertEqual(try LinkCodec.decode(frame("ready")).message, .ready(name: "Рабочий ПК"))
         guard case .status(let s) = try LinkCodec.decode(frame("status")).message else { return XCTFail("status") }
@@ -330,5 +331,251 @@ final class MULinkTests: XCTestCase {
         let mirror = Mirror(reflecting: h).children.compactMap(\.label)
         XCTAssertFalse(mirror.contains("name"))
         XCTAssertFalse(mirror.contains("paired"))
+    }
+
+    // MARK: - Картинка в буфер ПК (§6.2)
+
+    /// «PNG» для протокола: подпись PNG, метка и нули (двойник проверяет подпись и sha256, не декодирует).
+    private func fakePNG(_ size: Int, tag: UInt8 = 0) -> Data {
+        var d = Data(count: size)
+        d.replaceSubrange(0..<8, with: LinkClipImage.pngSignature)
+        if size > 8 { d[8] = tag }
+        if size > 9 { d[size - 1] = tag }
+        return d
+    }
+
+    func testChunkHeaderMatchesVectorsAndRoundTrips() throws {
+        let vec = try XCTUnwrap(Self.vectors["chunk"] as? [String: Any])
+        let transfer = try XCTUnwrap(UUID(uuidString: vec["transfer"] as? String ?? ""))
+        let payload = Data((vec["payloadHex"] as? String ?? "").hexBytes)
+        let chunk = LinkChunk(kind: .clipImage, transfer: transfer, offset: UInt64(vec["offset"] as? Int ?? -1), data: payload)
+        XCTAssertEqual(chunk.encoded.hex, vec["frameHex"] as? String, "заголовок совпадает с Windows байт в байт")
+        XCTAssertEqual(LinkChunk(chunk.encoded), chunk)
+        XCTAssertNil(LinkChunk(Data([0x4D, 0x4C, 2, 2])), "короткий")
+        XCTAssertNil(LinkChunk(Data([0x00] + chunk.encoded.dropFirst())), "чужая подпись")
+        // Нарезка: по 256 КиБ, по порядку.
+        let parts = LinkChunk.split(fakePNG(600_000), kind: .clipImage, transfer: transfer)
+        XCTAssertEqual(parts.map(\.offset), [0, 262_144, 524_288])
+        XCTAssertEqual(parts.map(\.data.count), [262_144, 262_144, 75_712])
+        XCTAssertEqual(try LinkCodec.decode(frame("clipImage")).message,
+                       .clipImage(transfer: vec["transfer"] as? String ?? "", size: 1234, sha256: String(repeating: "ab", count: 32), width: 1920, height: 1080))
+    }
+
+    func testClipImageLimitsAndTexts() {
+        XCTAssertNil(LinkClipImage.problem(png: fakePNG(100), width: 1920, height: 1080))
+        XCTAssertEqual(LinkClipImage.problem(png: Data([1, 2, 3]), width: 10, height: 10), "bad-image")
+        XCTAssertEqual(LinkClipImage.problem(png: fakePNG(100), width: 16_385, height: 10), "too-large")
+        XCTAssertEqual(LinkClipImage.problem(png: fakePNG(LinkClipImage.maxBytes + 1), width: 10, height: 10), "too-large")
+        XCTAssertNil(LinkClient.CommandResult.done.clipImageProblem)
+        XCTAssertEqual(LinkClient.CommandResult.notConnected.clipImageProblem, "Нет связи с ПК — снимок только в буфере Mac")
+        XCTAssertTrue(LinkClient.CommandResult.failed("clipboard-busy").clipImageProblem?.contains("Буфер ПК занят") == true)
+        // Настоящий снимок кодируется в PNG.
+        let ctx = CGContext(data: nil, width: 4, height: 2, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(),
+                            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+        let png = LinkClipImage.png(from: ctx.makeImage()!)
+        XCTAssertTrue(png.map(LinkClipImage.isPNG) == true)
+    }
+
+    @MainActor
+    private func pairedClient(_ twin: LinkTwinServer, clipAck: TimeInterval = 1, clipWindow: TimeInterval = 5) async -> LinkClient {
+        let client = LinkClient(signer: LinkKey(), storage: MemoryLinkPairStorage(), appVersion: "1.0.0", macName: "Тестовый Mac",
+                                port: twin.port, retryDelays: [0.1, 0.2], pingInterval: 0.2, silenceTimeout: 1, handshakeTimeout: 2,
+                                commandTimeout: 0.5, clipAckTimeout: clipAck, clipRetryWindow: clipWindow, log: { _ in })
+        addTeardownBlock { client.stop() }
+        client.start()
+        _ = twin.core.openPairing(code: "777777")
+        _ = await client.pair(host: "127.0.0.1", code: "777777")
+        await wait(3, "на связи") { isOnline(client) }
+        return client
+    }
+
+    @MainActor
+    func testClipImageDeliveredInChunksWithAck() async throws {
+        let twin = try makeTwin()
+        let client = await pairedClient(twin)
+        XCTAssertTrue(client.canSendClipImage)
+        let png = fakePNG(700_000)
+        let r1 = await client.sendClipImage(png: png, width: 2560, height: 1664)
+        XCTAssertEqual(r1, .done)
+        XCTAssertEqual(twin.core.clipboardImage, png, "собрано байт в байт")
+        // Ошибка записи в буфер на ПК — ack ok:false с причиной.
+        twin.core.clipError = "clipboard-busy"
+        let r2 = await client.sendClipImage(png: fakePNG(1000), width: 10, height: 10)
+        XCTAssertEqual(r2, .failed("clipboard-busy"))
+        // Слишком большая — отказ на Mac, на ПК ничего не уходит.
+        twin.core.clipError = nil
+        let r3 = await client.sendClipImage(png: fakePNG(100), width: 20_000, height: 10)
+        XCTAssertEqual(r3, .failed("too-large"))
+        XCTAssertEqual(twin.core.clipCount, 1)
+    }
+
+    @MainActor
+    func testClipImageNoAnswerAndOldPC() async throws {
+        let twin = try makeTwin()
+        let client = await pairedClient(twin, clipAck: 0.4)
+        twin.core.ignoresClip = true
+        let r1 = await client.sendClipImage(png: fakePNG(5000), width: 10, height: 10)
+        XCTAssertEqual(r1, .noAnswer, "нет ack за отведённое время")
+
+        // ПК без clip-image (старый Share): Mac не шлёт и говорит честно.
+        let old = try makeTwin()
+        old.core.caps = [LinkWire.Cap.lock]
+        let oldClient = await pairedClient(old)
+        XCTAssertFalse(oldClient.canSendClipImage)
+        let r2 = await oldClient.sendClipImage(png: fakePNG(100), width: 10, height: 10)
+        XCTAssertEqual(r2, .unsupported)
+    }
+
+    @MainActor
+    func testClipImageRetriedOnceAfterReconnect() async throws {
+        let twin = try makeTwin()
+        let client = await pairedClient(twin)
+        let port = twin.port
+        twin.stop()
+        await wait(5, "обрыв") { if case .offline = client.state { return true }; return false }
+        XCTAssertFalse(client.canSendClipImage)
+        let png = fakePNG(300_000)
+        let pending = Task { @MainActor in await client.sendClipImage(png: png, width: 100, height: 100) }
+        try await Task.sleep(nanoseconds: 300_000_000)
+        try twin.start(port: port)
+        let r = await pending.value
+        XCTAssertEqual(r, .done, "после переподключения снимок доставлен")
+        XCTAssertEqual(twin.core.clipboardImage, png)
+    }
+
+    /// Ответы на картинки: каждый вызов — ровно один ответ (иначе висит `Task` с PNG в памяти).
+    private final class Answers: @unchecked Sendable {
+        private let lock = NSLock()
+        private var items: [String: [LinkClient.CommandResult]] = [:]
+        func add(_ key: String, _ r: LinkClient.CommandResult) { lock.withLock { items[key, default: []].append(r) } }
+        subscript(key: String) -> [LinkClient.CommandResult] { lock.withLock { items[key] ?? [] } }
+    }
+
+    @MainActor
+    func testClipImageRetriedOnceAfterDropMidTransfer() async throws {
+        let twin = try makeTwin()
+        let client = await pairedClient(twin)
+        // Обрыв на втором куске из четырёх — повтор после переподключения, картинка целиком.
+        twin.dropAtChunk = 2
+        let png = fakePNG(1_000_000, tag: 7)
+        let r = await client.sendClipImage(png: png, width: 100, height: 100)
+        XCTAssertEqual(r, .done)
+        XCTAssertEqual(twin.core.clipboardImage, png)
+        XCTAssertEqual(twin.core.clipStarts, 2, "первая попытка и один повтор")
+        XCTAssertEqual(twin.core.clipCount, 1)
+    }
+
+    @MainActor
+    func testClipImageNoSecondRetry() async throws {
+        let twin = try makeTwin()
+        let client = await pairedClient(twin)
+        // Рвётся и первая попытка, и повтор: второго повтора нет.
+        twin.dropAtChunk = 2
+        twin.dropsLeft = 2
+        let r = await client.sendClipImage(png: fakePNG(1_000_000), width: 100, height: 100)
+        XCTAssertEqual(r, .notConnected)
+        XCTAssertEqual(twin.core.clipStarts, 2)
+        await wait(3, "снова на связи") { isOnline(client) }
+        try await Task.sleep(nanoseconds: 300_000_000)
+        XCTAssertEqual(twin.core.clipStarts, 2, "после ответа больше не шлёт")
+        XCTAssertNil(twin.core.clipboardImage)
+    }
+
+    @MainActor
+    func testClipImageGivesUpAfterRetryWindow() async throws {
+        let twin = try makeTwin()
+        let client = await pairedClient(twin, clipWindow: 0.6)
+        let port = twin.port
+        twin.stop()
+        await wait(5, "обрыв") { if case .offline = client.state { return true }; return false }
+        let started = Date()
+        let r = await client.sendClipImage(png: fakePNG(1000), width: 10, height: 10)
+        XCTAssertEqual(r, .notConnected)
+        XCTAssertGreaterThan(Date().timeIntervalSince(started), 0.4, "ждал окна повтора")
+        // ПК вернулся после окна — старый снимок не уходит.
+        try twin.start(port: port)
+        await wait(5, "снова на связи") { isOnline(client) }
+        try await Task.sleep(nanoseconds: 300_000_000)
+        XCTAssertEqual(twin.core.clipStarts, 0)
+    }
+
+    @MainActor
+    func testNewerShotSupersedesInFlightOneAndLatestArrivesAfterDrop() async throws {
+        let twin = try makeTwin()
+        let client = await pairedClient(twin, clipAck: 3)
+        let answers = Answers()
+        let now = Date()
+        let old = fakePNG(600_000, tag: 1), new = fakePNG(600_000, tag: 2), older = fakePNG(1000, tag: 3)
+        // ПК молчит: первая картинка отправлена и ждёт ack, когда приходит вторая.
+        twin.core.ignoresClip = true
+        client.sendClipImage(png: old, width: 10, height: 10, takenAt: now.addingTimeInterval(-1)) { answers.add("old", $0) }
+        await wait(3, "первая ушла") { twin.core.clipStarts == 1 }
+        client.sendClipImage(png: new, width: 10, height: 10, takenAt: now) { answers.add("new", $0) }
+        await wait(3, "первая вытеснена") { answers["old"] == [.superseded] }
+        // Снятая раньше, но пришедшая позже (кодирование PNG медленнее) — сразу вытеснена.
+        client.sendClipImage(png: older, width: 10, height: 10, takenAt: now.addingTimeInterval(-0.5)) { answers.add("older", $0) }
+        await wait(3, "запоздавшая вытеснена") { answers["older"] == [.superseded] }
+        await wait(3, "вторая ушла") { twin.core.clipStarts == 2 }
+        // Обрыв, ПК снова отвечает: доставлена последняя.
+        twin.core.ignoresClip = false
+        twin.dropConnections()
+        await wait(5, "последняя доставлена") { answers["new"] == [.done] }
+        XCTAssertEqual(twin.core.clipboardImage, new)
+        XCTAssertEqual(twin.core.clipCount, 1)
+        try await Task.sleep(nanoseconds: 300_000_000)
+        XCTAssertEqual(answers["old"], [.superseded], "ровно один ответ")
+        XCTAssertEqual(answers["older"], [.superseded])
+        XCTAssertEqual(answers["new"], [.done])
+        XCTAssertNil(LinkClient.CommandResult.superseded.clipImageProblem, "вытеснение — без тоста")
+    }
+
+    @MainActor
+    func testWaitingShotDoesNotGoToAnotherPCAfterForgetOrRepair() async throws {
+        let twin = try makeTwin()
+        let client = await pairedClient(twin)
+        let answers = Answers()
+        twin.stop()
+        await wait(5, "обрыв") { if case .offline = client.state { return true }; return false }
+        // Ждёт переподключения — и пару забыли.
+        client.sendClipImage(png: fakePNG(1000, tag: 1), width: 10, height: 10) { answers.add("forget", $0) }
+        try await Task.sleep(nanoseconds: 200_000_000)
+        client.forget()
+        await wait(2, "ответ сразу после отвязки") { answers["forget"] == [.notConnected] }
+
+        // Связали снова, ПК пропал, снимок ждёт — и Mac связывают с другим ПК (тот же адрес).
+        let port = twin.port
+        try twin.start(port: port)
+        _ = twin.core.openPairing(code: "777777")
+        let again = await client.pair(host: "127.0.0.1", code: "777777")
+        XCTAssertEqual(again, .paired(pcName: "Рабочий ПК"))
+        twin.stop()
+        await wait(5, "обрыв") { if case .offline = client.state { return true }; return false }
+        client.sendClipImage(png: fakePNG(1000, tag: 2), width: 10, height: 10) { answers.add("repair", $0) }
+        try await Task.sleep(nanoseconds: 200_000_000)
+        let other = LinkTwinServer(core: LinkPCCore(key: LinkKey(), name: "Другой ПК", version: "1.3.0"))
+        try other.start(port: port)
+        addTeardownBlock { other.stop() }
+        _ = other.core.openPairing(code: "888888")
+        let paired = await client.pair(host: "127.0.0.1", code: "888888")
+        XCTAssertEqual(paired, .paired(pcName: "Другой ПК"))
+        XCTAssertEqual(answers["repair"], [.notConnected], "ответ — при новом связывании")
+        await wait(3, "на связи с другим ПК") { isOnline(client) }
+        try await Task.sleep(nanoseconds: 300_000_000)
+        XCTAssertEqual(other.core.clipStarts, 0, "снимок прежнему ПК новому не ушёл")
+        XCTAssertEqual(answers["forget"], [.notConnected])
+        XCTAssertEqual(answers["repair"], [.notConnected])
+    }
+}
+
+private extension Data {
+    var hex: String { map { String(format: "%02x", $0) }.joined() }
+}
+
+private extension String {
+    var hexBytes: [UInt8] {
+        var out: [UInt8] = []
+        var i = startIndex
+        while i < endIndex, let j = index(i, offsetBy: 2, limitedBy: endIndex), let b = UInt8(self[i..<j], radix: 16) { out.append(b); i = j }
+        return out
     }
 }

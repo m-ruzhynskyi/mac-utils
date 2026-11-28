@@ -1,5 +1,8 @@
+import CoreGraphics
 import CryptoKit
 import Foundation
+import ImageIO
+import UniformTypeIdentifiers
 
 /// Протокол MU Link, версия 1. Описание — `docs/mu-link-protocol.md` (одинаковый файл в ветках Mac и Windows),
 /// общие векторы — `Tests/Fixtures/mu-link/vectors.json`.
@@ -14,7 +17,11 @@ package enum LinkWire {
     /// Сколько ждать `ack` на команду (`lock`): нет ответа — «ПК не подтвердил».
     package static let commandTimeout: TimeInterval = 3
     /// Что умеет ПК версии 1.
-    package enum Cap { package static let lock = "lock" }
+    package enum Cap {
+        package static let lock = "lock"
+        /// Картинка в буфер ПК (§6.2).
+        package static let clipImage = "clip-image"
+    }
     /// Пауза перед повтором: 1, 2, 5, 10, 30, 30… с. Сбрасывается после `ready`.
     package static let retryDelays: [TimeInterval] = [1, 2, 5, 10, 30]
     /// Самый длинный текстовый кадр.
@@ -102,6 +109,8 @@ package enum LinkMessage: Equatable, Sendable {
     case ack(ok: Bool, error: String?)
     /// Отвязка: получивший стирает пару и закрывает соединение.
     case unpair
+    /// Mac → ПК: картинка в буфер (§6.2); следом двоичные кадры вида 2 с тем же `transfer`. Ответ — `ack` с тем же `id`.
+    case clipImage(transfer: String, size: Int, sha256: String, width: Int, height: Int)
     case error(code: String, message: String, attemptsLeft: Int?)
     /// Незнакомый тип (новая версия протокола): игнорируется, связь не рвётся.
     case unknown(type: String)
@@ -119,6 +128,7 @@ package enum LinkMessage: Equatable, Sendable {
         case .lock: return "lock"
         case .ack: return "ack"
         case .unpair: return "unpair"
+        case .clipImage: return "clip-image"
         case .error: return "error"
         case .unknown(let type): return type
         }
@@ -178,6 +188,11 @@ package enum LinkCodec {
         case "lock": message = .lock
         case "ack": message = .ack(ok: (o["ok"] as? Bool) ?? false, error: o["error"] as? String)
         case "unpair": message = .unpair
+        case "clip-image":
+            guard let size = int(o["size"]), let width = int(o["width"]), let height = int(o["height"]) else {
+                throw LinkDecodeError.malformed("clip-image: нет size, width или height")
+            }
+            message = .clipImage(transfer: try str("transfer"), size: size, sha256: try str("sha256"), width: width, height: height)
         case "error":
             message = .error(code: (o["code"] as? String) ?? "protocol", message: (o["message"] as? String) ?? "",
                              attemptsLeft: int(o["attemptsLeft"]))
@@ -197,6 +212,8 @@ package enum LinkCodec {
         case .paired(let proof): o["proof"] = proof
         case .ready(let name): o["name"] = name
         case .unknown, .lock, .unpair: break
+        case let .clipImage(transfer, size, sha256, width, height):
+            o.merge(["transfer": transfer, "size": size, "sha256": sha256, "width": width, "height": height]) { $1 }
         case let .ack(ok, error): o["ok"] = ok; if let error { o["error"] = error }
         case .ping(let t), .pong(let t): o["t"] = t
         case .status(let s):
@@ -316,5 +333,81 @@ package enum LinkCrypto {
         var base64 = text.replacingOccurrences(of: "-", with: "+").replacingOccurrences(of: "_", with: "/")
         base64 += String(repeating: "=", count: (4 - base64.utf8.count % 4) % 4)
         return Data(base64Encoded: base64)
+    }
+}
+
+// MARK: - Двоичные кадры (§7)
+
+/// Двоичный кадр: «ML», версия 1, вид, UUID передачи (16 байт), смещение (uint64 big-endian), данные до 256 КиБ.
+package struct LinkChunk: Equatable, Sendable {
+    package enum Kind: UInt8, Sendable { case file = 1, clipImage = 2 }
+    package static let headerSize = 28
+    package static let maxData = 256 * 1024
+
+    package var kind: Kind
+    package var transfer: UUID
+    package var offset: UInt64
+    package var data: Data
+
+    package init(kind: Kind, transfer: UUID, offset: UInt64, data: Data) {
+        self.kind = kind; self.transfer = transfer; self.offset = offset; self.data = data
+    }
+
+    package var encoded: Data {
+        var out = Data([0x4D, 0x4C, 1, kind.rawValue])
+        withUnsafeBytes(of: transfer.uuid) { out.append(contentsOf: $0) }
+        withUnsafeBytes(of: offset.bigEndian) { out.append(contentsOf: $0) }
+        out.append(data)
+        return out
+    }
+
+    /// nil — не наш кадр (подпись, версия, вид), короткий или слишком длинный.
+    package init?(_ frame: Data) {
+        let b = [UInt8](frame.prefix(LinkChunk.headerSize))
+        guard b.count == LinkChunk.headerSize, b[0] == 0x4D, b[1] == 0x4C, b[2] == 1, let kind = Kind(rawValue: b[3]),
+              frame.count - LinkChunk.headerSize <= LinkChunk.maxData else { return nil }
+        let u = Array(b[4..<20])
+        transfer = UUID(uuid: (u[0], u[1], u[2], u[3], u[4], u[5], u[6], u[7], u[8], u[9], u[10], u[11], u[12], u[13], u[14], u[15]))
+        offset = b[20..<28].reduce(UInt64(0)) { $0 << 8 | UInt64($1) }
+        self.kind = kind
+        data = frame.dropFirst(LinkChunk.headerSize).withUnsafeBytes { Data($0) }
+    }
+
+    /// Куски картинки по порядку (§6.2).
+    package static func split(_ data: Data, kind: Kind, transfer: UUID) -> [LinkChunk] {
+        stride(from: 0, to: data.count, by: maxData).map { start in
+            LinkChunk(kind: kind, transfer: transfer, offset: UInt64(start),
+                      data: data.subdata(in: data.startIndex + start ..< data.startIndex + min(start + maxData, data.count)))
+        }
+    }
+}
+
+/// Пределы картинки в буфер ПК (§6.2).
+package enum LinkClipImage {
+    package static let maxBytes = 32 * 1024 * 1024
+    package static let maxSide = 16_384
+    /// Ответ ПК после последнего куска — до 10 с.
+    package static let ackTimeout: TimeInterval = 10
+    /// Повтор после обрыва — один раз и только если снимку меньше 30 с.
+    package static let retryWindow: TimeInterval = 30
+    package static let pngSignature: [UInt8] = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]
+
+    package static func isPNG(_ data: Data) -> Bool { data.prefix(8).elementsEqual(pngSignature) }
+
+    package static func sha256Hex(_ data: Data) -> String { SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined() }
+
+    /// Снимок → PNG для буфера ПК (Windows кладёт его в буфер как изображение). nil — не закодировался.
+    package static func png(from image: CGImage) -> Data? {
+        let out = NSMutableData()
+        guard let dest = CGImageDestinationCreateWithData(out, UTType.png.identifier as CFString, 1, nil) else { return nil }
+        CGImageDestinationAddImage(dest, image, nil)
+        return CGImageDestinationFinalize(dest) ? out as Data : nil
+    }
+
+    /// nil — можно слать; иначе код ошибки протокола (`too-large`, `bad-image`).
+    package static func problem(png: Data, width: Int, height: Int) -> String? {
+        guard isPNG(png) else { return "bad-image" }
+        guard png.count <= maxBytes, width > 0, height > 0, width <= maxSide, height <= maxSide else { return "too-large" }
+        return nil
     }
 }

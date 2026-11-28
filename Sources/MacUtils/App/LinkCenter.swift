@@ -1,6 +1,8 @@
 import AppKit
 import Foundation
 import MUCore
+import CoreGraphics
+import MUDesign
 import MULink
 import MUScreenShare
 import SystemConfiguration
@@ -41,6 +43,33 @@ enum LinkCenter {
                                                log: { Log.link.info("\($0, privacy: .public)") })
             Log.link.info("самопроверка: выход (\(steps.filter(\.ok).count, privacy: .public)/\(steps.count, privacy: .public) ok)")
             AppTermination.terminate()
+        }
+    }
+}
+
+/// Снимок экрана Mac Utils поверх Moonlight → буфер ПК (MU Link, протокол §6.2). Буфер Mac — как всегда, это делает
+/// сам снимок. Методы — те же, что у `PCClipboardSink` из MOON-2 (#231): после его слияния здесь появляется
+/// соответствие протоколу, а в AppDelegate — `MoonlightScreenshot.sink = LinkPCClipboard.shared`.
+@MainActor
+final class LinkPCClipboard {
+    static let shared = LinkPCClipboard()
+
+    /// На связи с ПК, и ПК принимает картинки (`clip-image` в его caps).
+    var isLinked: Bool { LinkCenter.client.canSendClipImage }
+
+    /// Отправить снимок. Тост «Скопировано на Mac и на ПК» показывает снимок сразу; если до ПК не дошло — второй тост с причиной.
+    func sendImage(_ image: CGImage) {
+        let takenAt = Date()
+        let box = UncheckedSendable(image)
+        Task.detached(priority: .userInitiated) {
+            // PNG большого экрана кодируется сотни миллисекунд — не на главном потоке.
+            guard let png = LinkClipImage.png(from: box.value) else {
+                await MainActor.run { _ = Toast.show("Снимок не закодировался для ПК — он только в буфере Mac", symbol: "exclamationmark.triangle.fill", tint: .orange) }
+                return
+            }
+            let result = await LinkCenter.client.sendClipImage(png: png, width: box.value.width, height: box.value.height, takenAt: takenAt)
+            guard let problem = result.clipImageProblem else { return }
+            await MainActor.run { _ = Toast.show(problem, symbol: "exclamationmark.triangle.fill", tint: .orange) }
         }
     }
 }
