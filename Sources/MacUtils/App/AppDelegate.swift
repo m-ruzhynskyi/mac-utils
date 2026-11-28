@@ -71,6 +71,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let reserved: () -> [MoonlightReservedKey] = { MoonlightKeysGlue.reservedKeys() }
         MoonlightKeysService.shared.reservedKeys = reserved
         MoonlightKeysService.shared.runHotKey = { id in AppRouter.shared.runHotKey(id) }
+        MoonlightScreenshot.sink = LinkPCClipboard.shared
         ScreenshotHooks.copied = { image in
             MoonlightScreenshot.delivered(image, moonlightWasFront: MoonlightKeysService.shared.moonlightWasFront)
         }

@@ -28,6 +28,8 @@ package enum Pref {
     package static let moonlightKeysShot = "moonlightKeysShot"
     /// Ctrl замены: «flags» — флагом в событии, «press» — настоящим нажатием (по результату прототипа).
     package static let moonlightKeysCtrl = "moonlightKeysCtrl"
+    /// ⌘ при замене: «hide» — придерживать, пока не ясно, будет ли замена; «pass» — как есть (запасной вариант).
+    package static let moonlightKeysCmd = "moonlightKeysCmd"
 
     package static let smoothScroll = "smoothScrollEnabled"
     package static let smoothSpeed = "smoothScrollSpeed"

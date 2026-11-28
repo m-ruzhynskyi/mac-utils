@@ -126,7 +126,8 @@ package final class MoonlightKeysProbe {
         let witness = EventTap(types: [.keyDown, .keyUp, .flagsChanged], listenOnly: true,
                                location: other == .hid ? .cghidEventTap : .cgSessionEventTap) { [weak self] type, event in
             guard let self, MoonlightSystem.frontPID != nil,
-                  event.getIntegerValueField(.eventSourceUserData) != MoonlightKeys.marker else { return true }
+                  !MoonlightKeys.isOwn(userData: event.getIntegerValueField(.eventSourceUserData),
+                                       sourcePID: event.getIntegerValueField(.eventSourceUnixProcessID)) else { return true }
             let kind: KeyStroke.Kind = type == .keyDown ? .down : type == .keyUp ? .up : .flags
             let stroke = KeyStroke(kind, event.getIntegerValueField(.keyboardEventKeycode), event.flags.rawValue)
             if MoonlightProbeOptions.shouldLog(stroke, action: nil) {
@@ -144,8 +145,9 @@ package final class MoonlightKeysProbe {
 
     private func refresh() {
         let state = MoonlightFrontDetector.shared.state
-        if let app = MoonlightSystem.running {
-            let info = MoonlightSystem.windowInfo(pid: app.processIdentifier, frontmost: state.pid != nil)
+        // Окно того процесса, что впереди; при двух процессах Moonlight — не фонового (ревью #231, п. 6).
+        if let pid = state.pid ?? MoonlightSystem.running?.processIdentifier {
+            let info = MoonlightSystem.windowInfo(pid: pid, frontmost: state.pid != nil)
             windowText = "\(info.mode.title) (\(info.summary))"
         } else {
             windowText = "Moonlight не запущен"

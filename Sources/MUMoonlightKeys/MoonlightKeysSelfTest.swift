@@ -153,8 +153,8 @@ package enum MoonlightKeysCLI {
                 detector.refresh()
                 let state = detector.state
                 let window: String
-                if let app = NSRunningApplication.runningApplications(withBundleIdentifier: detector.target).first {
-                    let info = MoonlightSystem.windowInfo(pid: app.processIdentifier, frontmost: state.pid != nil)
+                if let pid = state.pid ?? NSRunningApplication.runningApplications(withBundleIdentifier: detector.target).first?.processIdentifier {
+                    let info = MoonlightSystem.windowInfo(pid: pid, frontmost: state.pid != nil)
                     window = "\(info.mode.title) (\(info.summary))"
                 } else {
                     window = "—"

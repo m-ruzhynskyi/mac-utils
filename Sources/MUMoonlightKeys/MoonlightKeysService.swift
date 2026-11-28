@@ -1,14 +1,17 @@
 import AppKit
 import MUCore
 
-/// Клавиатура Mac в Moonlight (MOON-2): включается настройкой, работает только когда впереди Moonlight.
-/// Уровень перехвата — сеанс; `--moonlight-keys-tap=hid` — HID (выбор по прототипу). Пока идёт прототип
-/// (`--moonlight-keys-probe`), сервис не включается: два перехвата заменяли бы одно и то же дважды.
+/// Клавиатура Mac в Moonlight (MOON-2): включается настройкой, работает только когда впереди Moonlight. Перехват
+/// клавиатуры создаётся, только пока Moonlight запущен, и снимается после его выхода (ревью #231): без Moonlight Mac Utils
+/// клавиатуру не перехватывает. Пока идёт прототип (`--moonlight-keys-probe`), сервис не включается.
 @MainActor
 package final class MoonlightKeysService: ObservableObject {
     package static let shared = MoonlightKeysService()
 
+    /// Включено и есть «Универсальный доступ» (перехват появится, когда запустится Moonlight) — для строки состояния.
     @Published package private(set) var isRunning = false
+    /// Перехват клавиатуры сейчас стоит (Moonlight запущен).
+    package private(set) var isTapActive = false
     @Published package private(set) var overrides: [String: Bool]
     @Published package private(set) var quitSendsAltF4: Bool
     /// Горячие клавиши Mac Utils (скриншот и др.), текущие значения из настроек — даёт приложение.
@@ -20,11 +23,17 @@ package final class MoonlightKeysService: ObservableObject {
 
     private var tap: MoonlightKeysTap?
     private var activation: NSObjectProtocol?
+    /// Петля своих событий выключила перехват — до перезапуска Mac Utils не включать снова.
+    private var loopTripped = false
 
     private init() {
         overrides = UserDefaults.standard.dictionary(forKey: Pref.moonlightKeysOverrides) as? [String: Bool] ?? [:]
         quitSendsAltF4 = UserDefaults.standard.string(forKey: Pref.moonlightKeysQuit) == "altF4"
         lastUserFrontBundleID = NSWorkspace.shared.frontmostApplication?.bundleIdentifier
+        MoonlightFrontDetector.shared.onTargetRunningChanged = { [weak self] running in
+            Log.moonlight.info("клавиши Moonlight: Moonlight \(running ? "запущен — перехват ставлю" : "вышел — перехват снимаю", privacy: .public)")
+            self?.sync()
+        }
         activation = NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didActivateApplicationNotification,
                                                                        object: nil, queue: .main) { [weak self] note in
             let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
@@ -56,26 +65,37 @@ package final class MoonlightKeysService: ObservableObject {
 
     package func sync(arguments: [String] = CommandLine.arguments) {
         let wanted = UserDefaults.standard.bool(forKey: Pref.moonlightKeys) && Permissions.accessibility
-            && MoonlightKeysProbe.current == nil && !AppEnvironment.isRunningTests
-        guard wanted else {
+            && MoonlightKeysProbe.current == nil && !AppEnvironment.isRunningTests && !loopTripped
+        isRunning = wanted
+        guard wanted, MoonlightFrontDetector.shared.isTargetRunning else {
+            if tap != nil { Log.moonlight.info("клавиши Moonlight: перехват снят") }
             tap?.stop()
             tap = nil
-            isRunning = false
+            isTapActive = false
             return
         }
         if tap == nil {
             let options = Self.options(defaults: .standard, arguments: arguments)
-            var machine = MoonlightKeysMachine(enabled: enabledShortcuts)
+            var machine = MoonlightKeysMachine(enabled: enabledShortcuts, commandMode: options.commandMode)
             machine.reservedHandling = options.shot
             machine.controlMode = options.control
             let tap = MoonlightKeysTap(level: options.level, route: options.route, machine: machine)
             tap.reservedKeys = { [weak self] in self?.reservedKeys() ?? [] }
             tap.onHotKey = { [weak self] id in self?.runHotKey(id) }
+            tap.onLoop = { [weak self] in
+                self?.loopTripped = true
+                self?.sync()
+            }
             self.tap = tap
-            Log.moonlight.info("клавиши Moonlight: включено, перехват \(options.level.rawValue, privacy: .public), Ctrl \(options.control.rawValue, privacy: .public), скриншот \(options.shot.rawValue, privacy: .public)")
+            Log.moonlight.info("клавиши Moonlight: включено — \(Self.summary(options), privacy: .public)")
         }
         applyConfig()
-        isRunning = tap?.start() ?? false
+        isTapActive = tap?.start() ?? false
+    }
+
+    /// Итоговая комбинация для журнала: перехват, Ctrl, свои события, ⌘, скриншот.
+    package static func summary(_ options: MoonlightProbeOptions) -> String {
+        "перехват \(options.level.rawValue), Ctrl \(options.control.rawValue), свои события \(options.route.rawValue), ⌘ \(options.commandMode.rawValue), скриншот \(options.shot.rawValue)"
     }
 
     /// Уровень перехвата, путь своих событий и режим горячих клавиш Mac Utils: внутренние настройки (`Pref.moonlightKeysTap` …),
@@ -88,12 +108,16 @@ package final class MoonlightKeysService: ObservableObject {
         if let control = defaults.string(forKey: Pref.moonlightKeysCtrl).flatMap(MoonlightKeysMachine.ControlMode.init(rawValue:)) {
             options.control = control
         }
+        if let command = defaults.string(forKey: Pref.moonlightKeysCmd).flatMap(MoonlightKeysMachine.CommandMode.init(rawValue:)) {
+            options.commandMode = command
+        }
         guard let launch = MoonlightProbeOptions.parse(arguments + [MoonlightProbeOptions.flag]) else { return options }
         let present = { (key: String) in arguments.contains { $0.hasPrefix(key + "=") } }
         if present("--moonlight-keys-tap") { options.level = launch.level }
         if present("--moonlight-keys-post") { options.route = launch.route }
         if present("--moonlight-keys-shot") { options.shot = launch.shot }
         if present("--moonlight-keys-ctrl") { options.control = launch.control }
+        if present("--moonlight-keys-cmd") { options.commandMode = launch.commandMode }
         return options
     }
 

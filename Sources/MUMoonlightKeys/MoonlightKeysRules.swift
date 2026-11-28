@@ -9,6 +9,12 @@ package enum MoonlightKeys {
     package static let marker: Int64 = 0x4D_55_4D_4C  // «MUML»
 
     package static let keyLeftCommand: Int64 = 55
+
+    /// Своё событие: пометка в `eventSourceUserData` или (второй признак, если пометка не дошла через HID) отправитель —
+    /// этот процесс (`eventSourceUnixProcessID`). Свои события перехват не трогает — без петли.
+    package static func isOwn(userData: Int64, sourcePID: Int64, ownPID: Int64 = Int64(getpid())) -> Bool {
+        userData == marker || (sourcePID != 0 && sourcePID == ownPID)
+    }
     package static let keyRightCommand: Int64 = 54
 }
 

@@ -384,3 +384,45 @@ final class MoonlightFrontTests: XCTestCase {
         XCTAssertNil(MoonlightKeysCLI.run(arguments: ["MacUtils"], reserved: { [] }, output: { printed.append($0) }), "обычный запуск")
     }
 }
+
+/// Ревью #231: петля, свои события, экран с вырезом, итоговая строка, ⌘-режим сервиса.
+final class MoonlightSafetyTests: XCTestCase {
+    func testOwnEventBySecondSign() {
+        XCTAssertTrue(MoonlightKeys.isOwn(userData: MoonlightKeys.marker, sourcePID: 0, ownPID: 42))
+        XCTAssertTrue(MoonlightKeys.isOwn(userData: 0, sourcePID: 42, ownPID: 42), "пометка потерялась через HID — узнаём по отправителю")
+        XCTAssertFalse(MoonlightKeys.isOwn(userData: 0, sourcePID: 0, ownPID: 42), "событие с клавиатуры")
+        XCTAssertFalse(MoonlightKeys.isOwn(userData: 0, sourcePID: 7, ownPID: 42), "чужая программа")
+    }
+
+    func testLoopFuseTripsOnBurstOnly() {
+        var fuse = LoopFuse()
+        for i in 0..<LoopFuse.limit { XCTAssertFalse(fuse.record(at: 10 + Double(i) * 0.01)) }
+        XCTAssertTrue(fuse.record(at: 10.3), "больше 20 своих последовательностей за 1 с — петля")
+        var typing = LoopFuse()
+        for i in 0..<100 { XCTAssertFalse(typing.record(at: Double(i) * 0.1), "обычный набор: 10 замен в секунду") }
+    }
+
+    func testNotchFullScreenCoversMostOfDisplay() {
+        let screen = CGRect(x: 0, y: 0, width: 1710, height: 1112)
+        let belowNotch = CGRect(x: 0, y: 37, width: 1710, height: 1075)
+        typealias W = MoonlightWindowMode.Window
+        XCTAssertEqual(MoonlightWindowMode.of(frontmost: true, windows: [W(layer: 0, frame: belowNotch)], screens: [screen]), .fullScreen,
+                       "окно под вырезом (−37 pt) — всё равно на весь экран")
+        XCTAssertEqual(MoonlightWindowMode.of(frontmost: false, windows: [W(layer: 0, frame: belowNotch)], screens: [screen]), .windowed)
+        XCTAssertGreaterThanOrEqual(MoonlightWindowMode.coverage(belowNotch, of: screen), 0.95)
+        XCTAssertLessThan(MoonlightWindowMode.coverage(CGRect(x: 0, y: 0, width: 1280, height: 800), of: screen), 0.95)
+    }
+
+    @MainActor
+    func testServiceReadsCommandModeAndLogsFullCombination() throws {
+        let name = "moonlight-cmd-\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: name))
+        defer { defaults.removePersistentDomain(forName: name) }
+        XCTAssertEqual(MoonlightKeysService.options(defaults: defaults, arguments: []).commandMode, .hide)
+        defaults.set("pass", forKey: "moonlightKeysCmd")
+        XCTAssertEqual(MoonlightKeysService.options(defaults: defaults, arguments: []).commandMode, .pass)
+        XCTAssertEqual(MoonlightKeysService.options(defaults: defaults, arguments: ["--moonlight-keys-cmd=hide"]).commandMode, .hide)
+        XCTAssertEqual(MoonlightKeysService.summary(MoonlightProbeOptions()),
+                       "перехват hid, Ctrl press, свои события hid, ⌘ hide, скриншот pass")
+    }
+}

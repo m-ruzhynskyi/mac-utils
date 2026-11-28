@@ -39,7 +39,18 @@ package enum MoonlightWindowMode: Equatable, Sendable {
         }
         if full { return .fullScreen }
         if real.isEmpty { return frontmost ? .fullScreen : .none }
+        // Экран с вырезом: полноэкранное окно ниже выреза, на 32–38 pt ниже рамки дисплея. Впереди и накрывает ≥ 95 %
+        // дисплея — тоже «на весь экран».
+        if frontmost, real.contains(where: { window in screens.contains { coverage(window.frame, of: $0) >= 0.95 } }) { return .fullScreen }
         return .windowed
+    }
+
+    /// Какую долю площади дисплея накрывает окно.
+    package static func coverage(_ window: CGRect, of screen: CGRect) -> Double {
+        let area = screen.width * screen.height
+        guard area > 0 else { return 0 }
+        let overlap = window.intersection(screen)
+        return overlap.isNull ? 0 : Double(overlap.width * overlap.height / area)
     }
 
     /// Для журнала: сколько окон у pid и их слои (без заголовков).
@@ -88,6 +99,8 @@ package final class MoonlightFrontDetector {
 
     private init() {
         refresh()
+        isTargetRunning = !NSRunningApplication.runningApplications(withBundleIdentifier: target).filter { !$0.isTerminated }.isEmpty
+        watchLifecycle()
         token = NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didActivateApplicationNotification,
                                                                   object: nil, queue: .main) { [weak self] note in
             let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
@@ -103,13 +116,43 @@ package final class MoonlightFrontDetector {
         let app = NSWorkspace.shared.frontmostApplication
         frontBundle = app?.bundleIdentifier
         frontPID = app?.processIdentifier
+        refreshRunning()
     }
 
     package var front: (bundle: String?, pid: pid_t?) { (frontBundle, frontPID) }
 
+    /// Решение на каждое нажатие: сначала дешёвое сравнение закэшированного bundle id; список процессов — только когда
+    /// впереди программа с нужным bundle id (ревью #231, п. 1б).
     package var state: MoonlightFront {
+        guard frontBundle == target else { return isTargetRunning ? .runningNotFront : .notRunning }
         let running = NSRunningApplication.runningApplications(withBundleIdentifier: target).filter { !$0.isTerminated }.map(\.processIdentifier)
         return MoonlightFront.decide(frontBundle: frontBundle, frontPID: frontPID, running: running, target: target)
+    }
+
+    /// Запущен ли Moonlight — по уведомлениям о запуске и выходе программ (не на каждое нажатие).
+    package private(set) var isTargetRunning = false
+    private var lifecycle: [NSObjectProtocol] = []
+    /// Moonlight запустился или вышел — для сервиса: перехват только пока Moonlight запущен.
+    package var onTargetRunningChanged: ((Bool) -> Void)?
+
+    private func refreshRunning() {
+        let now = !NSRunningApplication.runningApplications(withBundleIdentifier: target).filter { !$0.isTerminated }.isEmpty
+        guard now != isTargetRunning else { return }
+        isTargetRunning = now
+        onTargetRunningChanged?(now)
+    }
+
+    private func watchLifecycle() {
+        let center = NSWorkspace.shared.notificationCenter
+        for name in [NSWorkspace.didLaunchApplicationNotification, NSWorkspace.didTerminateApplicationNotification] {
+            lifecycle.append(center.addObserver(forName: name, object: nil, queue: .main) { [weak self] note in
+                let bundle = (note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication)?.bundleIdentifier
+                MainActor.assumeIsolated {
+                    guard let self, bundle == self.target else { return }
+                    self.refreshRunning()
+                }
+            })
+        }
     }
 
     /// pid Moonlight, если он впереди.
@@ -213,6 +256,10 @@ package final class MoonlightKeysTap {
     package var reservedKeys: () -> [MoonlightReservedKey] = { [] }
     /// Своя горячая клавиша поймана tap (`ReservedHandling.capture`) — выполнить действие.
     package var onHotKey: ((UInt32) -> Void)?
+    /// Предохранитель сработал — перехват снят (петля своих событий).
+    package var onLoop: (() -> Void)?
+    package private(set) var loopTripped = false
+    private var fuse = LoopFuse()
     private var tap: EventTap?
 
     package init(level: Level, route: MoonlightPostRoute = .pid, machine: MoonlightKeysMachine = MoonlightKeysMachine()) {
@@ -223,6 +270,7 @@ package final class MoonlightKeysTap {
 
     @discardableResult
     package func start() -> Bool {
+        guard !loopTripped else { return false }
         let tap = tap ?? EventTap(types: [.keyDown, .keyUp, .flagsChanged], location: level == .hid ? .cghidEventTap : .cgSessionEventTap) {
             [weak self] type, event in self?.handle(type: type, event: event) ?? true
         }
@@ -245,7 +293,8 @@ package final class MoonlightKeysTap {
         default: return true
         }
         let stroke = KeyStroke(kind, event.getIntegerValueField(.keyboardEventKeycode), event.flags.rawValue)
-        let synthetic = event.getIntegerValueField(.eventSourceUserData) == MoonlightKeys.marker
+        let synthetic = MoonlightKeys.isOwn(userData: event.getIntegerValueField(.eventSourceUserData),
+                                            sourcePID: event.getIntegerValueField(.eventSourceUnixProcessID))
         let front = MoonlightSystem.frontPID
         if front != nil, kind == .down { machine.reserved = reservedKeys() }
         let action = machine.process(stroke, front: front != nil, synthetic: synthetic)
@@ -258,11 +307,37 @@ package final class MoonlightKeysTap {
             event.flags = CGEventFlags(rawValue: out.flags)
             return true
         case let .replace(strokes):
+            if !strokes.isEmpty, fuse.record(at: ProcessInfo.processInfo.systemUptime) {
+                // Свои события вернулись к нам как настоящие и порождают новые: снять перехват, ничего не слать.
+                loopTripped = true
+                stop()
+                machine.reset()
+                Log.moonlight.error("клавиши Moonlight: петля, перехват выключен (больше \(LoopFuse.limit) своих последовательностей за \(Int(LoopFuse.window)) с)")
+                onLoop?()
+                return true
+            }
             MoonlightSystem.post(strokes, route: route, pid: front)
             return false
         case let .hotKey(id):
             onHotKey?(id)
             return false
         }
+    }
+}
+
+/// Предохранитель от петли (ревью #231, п. 2): больше `limit` своих последовательностей за `window` секунд — снять перехват.
+/// Обычный набор не даёт больше нескольких замен в секунду; петля — сотни.
+package struct LoopFuse: Equatable, Sendable {
+    package static let limit = 20
+    package static let window: TimeInterval = 1
+    private var times: [TimeInterval] = []
+
+    package init() {}
+
+    /// Записать отправку; true — порог превышен.
+    package mutating func record(at now: TimeInterval) -> Bool {
+        times.append(now)
+        times.removeAll { now - $0 > Self.window }
+        return times.count > Self.limit
     }
 }

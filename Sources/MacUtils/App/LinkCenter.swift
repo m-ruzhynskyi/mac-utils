@@ -48,8 +48,7 @@ enum LinkCenter {
 }
 
 /// Снимок экрана Mac Utils поверх Moonlight → буфер ПК (MU Link, протокол §6.2). Буфер Mac — как всегда, это делает
-/// сам снимок. Методы — те же, что у `PCClipboardSink` из MOON-2 (#231): после его слияния здесь появляется
-/// соответствие протоколу, а в AppDelegate — `MoonlightScreenshot.sink = LinkPCClipboard.shared`.
+/// сам снимок. Соответствие `PCClipboardSink` (MOON-2) — в `MoonlightKeysGlue.swift`, подключение — в AppDelegate.
 @MainActor
 final class LinkPCClipboard {
     static let shared = LinkPCClipboard()
