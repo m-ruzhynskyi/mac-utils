@@ -67,3 +67,16 @@ test("адреса Tailscale: только 100.64.0.0/10 и fd7a:115c:a1e0::/48"
   });
   assert.deepEqual(list, ["100.110.229.14", "fd7a:115c:a1e0::5"]);
 });
+
+test("двоичный кадр §7 (кусок картинки буфера) — те же байты, что на Mac", () => {
+  const c = v.chunk;
+  const frame = P.encodeChunk(P.CHUNK.kindClip, c.transfer, c.offset, Buffer.from(c.payloadHex, "hex"));
+  assert.equal(frame.toString("hex"), c.frameHex);
+  const back = P.decodeChunk(frame);
+  assert.deepEqual([back.kind, back.transfer, back.offset, back.data.toString("hex")], [2, c.transfer, c.offset, c.payloadHex]);
+  assert.equal(P.decodeChunk(Buffer.from("4d4c0102", "hex")), null, "короткий");
+  assert.equal(P.decodeChunk(Buffer.concat([Buffer.from([0]), frame.subarray(1)])), null, "чужая подпись");
+  const cf = P.decode(JSON.stringify(v.frames.clipImage));
+  assert.deepEqual([cf.type, cf.size, cf.width, cf.height], ["clip-image", 1234, 1920, 1080]);
+  assert.deepEqual(P.CAPS, ["lock", "clip-image"]);
+});

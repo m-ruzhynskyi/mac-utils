@@ -22,6 +22,25 @@ function lockWindows(run = spawn) {
   });
 }
 
+/**
+ * Картинка в буфер Windows как изображение (§6.2): одна запись, буфер не держится и не отслеживается.
+ * Буфер занят другой программой — 3 попытки с паузой 100 мс, потом `clipboard-busy`. null — положено.
+ */
+async function writeClipboardImage(electron, png, attempts = 3) {
+  const image = electron.nativeImage.createFromBuffer(png);
+  if (image.isEmpty()) return "bad-image";
+  for (let i = 0; i < attempts; i++) {
+    try {
+      // Electron 44: запись в буфер асинхронная.
+      await electron.clipboard.writeImage(image);
+      return null;
+    } catch (_) {
+      await new Promise((r) => setTimeout(r, 100));
+    }
+  }
+  return "clipboard-busy";
+}
+
 /** Ключ ПК создаётся при первой нужде (связывание), а не при запуске Share у всех. */
 function lazyIdentity(file) {
   let id = null;
@@ -48,7 +67,8 @@ function init(electron, options = {}) {
   const log = options.log || (() => {});
   const store = new LinkStore(path.join(userData, "mu-link.json"));
   const identity = lazyIdentity(path.join(userData, "mu-link-identity.json"));
-  const server = new LinkServer({ identity, store, version: options.version || app.getVersion(), lock: () => lockWindows(), log });
+  const server = new LinkServer({ identity, store, version: options.version || app.getVersion(), lock: () => lockWindows(), log,
+    writeImage: (png) => writeClipboardImage(electron, png) });
   let win = null;
   const alive = (w) => w && !w.isDestroyed();
   const trusted = (event) => alive(win) && event?.sender === win.webContents;
@@ -91,4 +111,4 @@ function init(electron, options = {}) {
   return { server, store, trayItems, openWindow, view, dispose() { server.stop(); } };
 }
 
-module.exports = { init, lockWindows, describe, lazyIdentity };
+module.exports = { init, lockWindows, describe, lazyIdentity, writeClipboardImage };

@@ -40,6 +40,8 @@ class LinkServer extends EventEmitter {
     this.osName = o.osName || `Windows ${os.release()}`;
     this.uptime = o.uptime || (() => Math.round(os.uptime()));
     this.lockWindows = o.lock || (async () => "unsupported");
+    // Картинка в буфер Windows (PNG): null — положено, строка — причина (`clipboard-busy`).
+    this.writeClipboardImage = o.writeImage || (async () => "unsupported");
     this.addresses = o.addresses || (() => P.tailscaleAddresses(os.networkInterfaces()));
     this.allowRemote = o.allowRemote || P.isTailscale;
     this.port = o.port ?? P.PORT;
@@ -120,7 +122,7 @@ class LinkServer extends EventEmitter {
     s.handshakeTimer = setTimeout(() => { if (!s.ready) this.fail(s, "timeout", "Рукопожатие не закончилось", P.CLOSE.timeout); }, this.timing.handshake);
     s.handshakeTimer.unref?.();
     ws.on("text", (text) => this.onText(s, text));
-    ws.on("binary", () => { s.lastSeen = this.now(); }); // версия 1: двоичные кадры не используются (§7)
+    ws.on("binary", (buf) => { s.lastSeen = this.now(); this.onBinary(s, buf); });
     ws.on("close", () => this.drop(s));
   }
 
@@ -197,6 +199,18 @@ class LinkServer extends EventEmitter {
         this.log(`link: lock от «${s.hello.name}»: ${error ? "не вышло (" + error + ")" : "Windows заблокирована"}`);
         return this.send(s, "ack", error ? { ok: false, error } : { ok: true }, f.id);
       }
+      case "clip-image": {
+        // Удалённые функции — только связанному Mac после ready (§6.1).
+        if (!this.remoteAllowed(s)) return this.send(s, "error", { code: "not-paired", message: "Команда только от связанного Mac" });
+        s.clip = null;
+        const size = f.size, w = f.width, h = f.height;
+        const okNumbers = [size, w, h].every((n) => Number.isInteger(n) && n > 0);
+        if (!okNumbers || size > P.CLIP.maxBytes || w > P.CLIP.maxSide || h > P.CLIP.maxSide || typeof f.transfer !== "string") {
+          return this.send(s, "ack", { ok: false, error: "too-large" }, f.id);
+        }
+        s.clip = { id: f.id, transfer: f.transfer.toLowerCase(), size, sha256: String(f.sha256 || "").toLowerCase(), parts: [], got: 0 };
+        return;
+      }
       case "unpair": {
         if (!this.remoteAllowed(s)) return;
         this.log(`link: Mac «${s.hello.name}» отвязал этот ПК`);
@@ -210,6 +224,28 @@ class LinkServer extends EventEmitter {
         // Незнакомые типы (новая версия Mac) и не к месту пришедшие — молча мимо, связь не рвётся.
         return;
     }
+  }
+
+  /** Кусок картинки буфера (§6.2): по порядку и без пропусков; собрали size — sha256, подпись PNG, буфер Windows, ack. */
+  async onBinary(s, buf) {
+    const c = s.clip;
+    const chunk = P.decodeChunk(buf);
+    if (!c || !chunk || chunk.kind !== P.CHUNK.kindClip || chunk.transfer !== c.transfer || !this.remoteAllowed(s)) return;
+    if (chunk.offset !== c.got || c.got + chunk.data.length > c.size) {
+      s.clip = null;
+      return this.send(s, "ack", { ok: false, error: "bad-image" }, c.id);
+    }
+    c.parts.push(Buffer.from(chunk.data));
+    c.got += chunk.data.length;
+    if (c.got < c.size) return;
+    s.clip = null;
+    const png = Buffer.concat(c.parts);
+    const sha = require("crypto").createHash("sha256").update(png).digest("hex");
+    if (sha !== c.sha256 || !png.subarray(0, 8).equals(P.CLIP.png)) return this.send(s, "ack", { ok: false, error: "bad-image" }, c.id);
+    let error = null;
+    try { error = await this.writeClipboardImage(png); } catch (e) { error = String(e && e.message || e); }
+    this.log(`link: картинка от «${s.hello.name}» (${png.length} байт): ${error ? "не положена (" + error + ")" : "в буфере Windows"}`);
+    this.send(s, "ack", error ? { ok: false, error } : { ok: true }, c.id);
   }
 
   remoteAllowed(s) { return !!(s.ready && s.hello && this.store.isKnown(s.hello.pub)); }

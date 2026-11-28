@@ -56,7 +56,7 @@ test("5 неверных кодов — код сгорает; верный по
   assert.equal(st.name, "TEST-PC");
   assert.equal(st.uptime, 42);
   assert.deepEqual(st.power, { source: "unknown", percent: null, minutesLeft: null });
-  assert.deepEqual(m.pc.caps, ["lock"]);
+  assert.deepEqual(m.pc.caps, ["lock", "clip-image"]);
   assert.ok(store.isKnown(m.key.publicKey));
   assert.equal(store.nameOf(m.key.publicKey), "Mac для теста");
   assert.equal(server.pairing.isOpen, false, "код использован");
@@ -206,4 +206,64 @@ test("не больше 16 соединений без рукопожатия; �
   const { m } = await pairMac(server);
   await m.waitFor((f) => f.type === "ready");
   assert.equal(require("../../link/server").MAX_PENDING, 16);
+});
+
+// MARK: картинка в буфер ПК (§6.2)
+
+function fakePNG(size) {
+  return Buffer.concat([P.CLIP.png, crypto.randomBytes(size - 8)]);
+}
+
+function sendClip(m, png, { id = "c9", transfer = crypto.randomUUID(), width = 100, height = 100, sha = null, chunks = null } = {}) {
+  m.send("clip-image", { transfer, size: png.length, sha256: sha || crypto.createHash("sha256").update(png).digest("hex"), width, height }, id);
+  const parts = chunks || [];
+  if (!chunks) for (let off = 0; off < png.length; off += P.CHUNK.maxData) parts.push([off, png.subarray(off, off + P.CHUNK.maxData)]);
+  for (const [off, data] of parts) m.conn.sendBinary(P.encodeChunk(P.CHUNK.kindClip, transfer, off, data));
+}
+
+test("картинка кусками → буфер Windows (PNG как есть) → ack с id команды", async (t) => {
+  const written = [];
+  const { server } = setup(t, { writeImage: async (png) => { written.push(png); return null; } });
+  const { m } = await pairMac(server);
+  const png = fakePNG(700000);
+  sendClip(m, png, { id: "c1" });
+  const ack = await m.waitFor((f) => f.type === "ack" && f.id === "c1", 5000, "ack");
+  assert.equal(ack.ok, true);
+  assert.equal(written.length, 1);
+  assert.ok(written[0].equals(png), "собрано байт в байт");
+});
+
+test("картинка: не тот sha256 или не PNG — bad-image; не по порядку — bad-image; велика — too-large; буфер занят — clipboard-busy", async (t) => {
+  let busy = false;
+  const { server } = setup(t, { writeImage: async () => (busy ? "clipboard-busy" : null) });
+  const { m } = await pairMac(server);
+  sendClip(m, fakePNG(1000), { id: "s1", sha: "00".repeat(32) });
+  assert.equal((await m.waitFor((f) => f.id === "s1")).error, "bad-image");
+  const notPng = crypto.randomBytes(1000);
+  sendClip(m, notPng, { id: "s2" });
+  assert.equal((await m.waitFor((f) => f.id === "s2")).error, "bad-image");
+  const png = fakePNG(600000);
+  sendClip(m, png, { id: "s3", chunks: [[262144, png.subarray(262144, 524288)]] });
+  assert.equal((await m.waitFor((f) => f.id === "s3")).error, "bad-image");
+  m.send("clip-image", { transfer: crypto.randomUUID(), size: P.CLIP.maxBytes + 1, sha256: "", width: 10, height: 10 }, "s4");
+  assert.equal((await m.waitFor((f) => f.id === "s4")).error, "too-large");
+  m.send("clip-image", { transfer: crypto.randomUUID(), size: 10, sha256: "", width: 20000, height: 10 }, "s5");
+  assert.equal((await m.waitFor((f) => f.id === "s5")).error, "too-large");
+  busy = true;
+  sendClip(m, fakePNG(500), { id: "s6" });
+  assert.equal((await m.waitFor((f) => f.id === "s6")).error, "clipboard-busy");
+  assert.equal(m.closed, null, "связь не рвётся");
+});
+
+test("картинка — только связанному Mac после ready", async (t) => {
+  const written = [];
+  const { server } = setup(t, { writeImage: async (png) => { written.push(png); return null; } });
+  server.openPairing();
+  const early = await mac(server, { raw: true });
+  early.send("hello", { role: "mac", app: "Mac Utils", version: "1", pub: fromSeed(crypto.randomBytes(32)).publicKey, nonce: P.newNonce() });
+  await early.waitFor((f) => f.type === "hello");
+  sendClip(early, fakePNG(100), { id: "e1" });
+  assert.equal((await early.waitFor((f) => f.type === "error")).code, "not-paired");
+  await sleep(100);
+  assert.equal(written.length, 0);
 });

@@ -30,3 +30,18 @@ test("в коде MU Link нет городов и личных названий
     assert.ok(!/ки[еї]в|kyiv|kiev/i.test(text), f);
   }
 });
+
+test("запись картинки в буфер Windows: изображение, 3 попытки с паузой, потом clipboard-busy", async () => {
+  const { writeClipboardImage } = require("../../link/index");
+  let calls = 0, fail = 2;
+  const electron = {
+    nativeImage: { createFromBuffer: (b) => ({ isEmpty: () => b.length === 0, buf: b }) },
+    clipboard: { writeImage: async () => { calls++; if (calls <= fail) throw new Error("busy"); } },
+  };
+  assert.equal(await writeClipboardImage(electron, Buffer.from([1])), null, "третья попытка удалась");
+  assert.equal(calls, 3);
+  calls = 0; fail = 5;
+  assert.equal(await writeClipboardImage(electron, Buffer.from([1])), "clipboard-busy");
+  assert.equal(calls, 3);
+  assert.equal(await writeClipboardImage(electron, Buffer.alloc(0)), "bad-image");
+});

@@ -8,8 +8,30 @@ const PORT = 47130;
 const PATH = "/mu-link";
 const MAX_FRAME = 1 << 20;
 const CLOSE = { normal: 1000, protocol: 4400, auth: 4401, pairing: 4403, timeout: 4408, replaced: 4409 };
-// Что умеет ПК версии 1 (§6). «clip-image» появится вместе с картинкой в буфер (§6.2).
-const CAPS = ["lock"];
+// Что умеет ПК версии 1 (§6): блокировка и картинка в буфер (§6.2).
+const CAPS = ["lock", "clip-image"];
+// Картинка в буфер ПК (§6.2).
+const CLIP = { maxBytes: 32 * 1024 * 1024, maxSide: 16384, png: Buffer.from("89504e470d0a1a0a", "hex") };
+// Двоичный кадр (§7): «ML», версия 1, вид (1 — файл, 2 — кусок картинки буфера), UUID (16 байт), смещение uint64 BE, данные.
+const CHUNK = { header: 28, maxData: 256 * 1024, kindFile: 1, kindClip: 2 };
+
+/** Разбор двоичного кадра; null — не наш (подпись, версия, вид, длина). */
+function decodeChunk(buf) {
+  if (!Buffer.isBuffer(buf) || buf.length < CHUNK.header || buf.length - CHUNK.header > CHUNK.maxData) return null;
+  if (buf[0] !== 0x4d || buf[1] !== 0x4c || buf[2] !== 1 || (buf[3] !== CHUNK.kindFile && buf[3] !== CHUNK.kindClip)) return null;
+  const hex = buf.subarray(4, 20).toString("hex");
+  const transfer = `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+  return { kind: buf[3], transfer, offset: Number(buf.readBigUInt64BE(20)), data: buf.subarray(CHUNK.header) };
+}
+
+/** Двоичный кадр (двойник Mac в тестах). */
+function encodeChunk(kind, transfer, offset, data) {
+  const head = Buffer.alloc(CHUNK.header);
+  head[0] = 0x4d; head[1] = 0x4c; head[2] = 1; head[3] = kind;
+  Buffer.from(transfer.replace(/-/g, ""), "hex").copy(head, 4);
+  head.writeBigUInt64BE(BigInt(offset), 20);
+  return Buffer.concat([head, Buffer.from(data)]);
+}
 const SILENCE_MS = 15000;
 const HANDSHAKE_MS = 10000;
 
@@ -118,7 +140,7 @@ function tailscaleAddresses(interfaces) {
 }
 
 module.exports = {
-  VERSION, PORT, PATH, MAX_FRAME, CLOSE, CAPS, SILENCE_MS, HANDSHAKE_MS,
+  VERSION, PORT, PATH, MAX_FRAME, CLOSE, CAPS, CLIP, CHUNK, decodeChunk, encodeChunk, SILENCE_MS, HANDSHAKE_MS,
   b64u, fromB64u, privateKeyFromSeed, publicKeyOf, sign, verify, message, proof, proofMatches,
   newNonce, newCode, newId, fingerprint, decode, encode, isTailscale, tailscaleAddresses,
 };
