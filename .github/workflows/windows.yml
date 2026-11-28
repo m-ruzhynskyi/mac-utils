@@ -68,7 +68,7 @@ jobs:
       # Не ветка windows (PR, fix/**, ручной запуск) — бета: другое имя файла, latest.yml не публикуется нигде.
       - name: Сборка беты
         if: github.ref != 'refs/heads/windows'
-        run: npx electron-builder --win nsis --publish never -c.win.artifactName=MacUtilsShare-Beta-Setup.exe
+        run: npx electron-builder --win nsis --publish never --config.win.artifactName=MacUtilsShare-Beta-Setup.exe
       - name: Бета — артефакт CI
         if: github.ref != 'refs/heads/windows'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
