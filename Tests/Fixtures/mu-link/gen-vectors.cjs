@@ -24,6 +24,15 @@ const out = {
   serverSig: sign(pc, msg("server")), clientSig: sign(mac, msg("client")),
   pairMacMessage: msg("pair-mac"), pairPcMessage: msg("pair-pc"),
   pairMacProof: hmac(msg("pair-mac")), pairPcProof: hmac(msg("pair-pc")),
+  // Двоичный кадр §7 (вид 2 — кусок картинки буфера): заголовок 28 байт + данные.
+  chunk: (() => {
+    const transfer = "3f2504e0-4f89-11d3-9a0c-0305e82c3301", offset = 262144, payload = Buffer.from("89504e47", "hex");
+    const head = Buffer.alloc(28);
+    head[0] = 0x4d; head[1] = 0x4c; head[2] = 1; head[3] = 2;
+    Buffer.from(transfer.replace(/-/g, ""), "hex").copy(head, 4);
+    head.writeBigUInt64BE(BigInt(offset), 20);
+    return { transfer, offset, payloadHex: payload.toString("hex"), frameHex: Buffer.concat([head, payload]).toString("hex") };
+  })(),
   frames: {
     helloMac: { v: 1, type: "hello", id: "h1", role: "mac", app: "Mac Utils", version: "1.0.0", caps: [], pub: mac.pub, nonce: clientNonce },
     helloPc: { v: 1, type: "hello", id: "h2", role: "pc", app: "Mac Utils Share", version: "1.3.0", caps: ["lock"], pub: pc.pub, nonce: serverNonce, sig: sign(pc, msg("server")) },
@@ -41,6 +50,7 @@ const out = {
     ack: { v: 1, type: "ack", id: "c1", ok: true },
     ackFailed: { v: 1, type: "ack", id: "c2", ok: false, error: "unsupported" },
     unpair: { v: 1, type: "unpair", id: "u1" },
+    clipImage: { v: 1, type: "clip-image", id: "c3", transfer: "3f2504e0-4f89-11d3-9a0c-0305e82c3301", size: 1234, sha256: "ab".repeat(32), width: 1920, height: 1080 },
     future: { v: 2, type: "clipboard", id: "f1", items: [{ kind: "text", text: "привет" }], extra: { nested: true } },
   },
 };

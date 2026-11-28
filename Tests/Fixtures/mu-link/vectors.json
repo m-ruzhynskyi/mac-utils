@@ -15,6 +15,12 @@
   "pairPcMessage": "mu-link/1\npair-pc\nTsMaieuS8ZHIx-PuoQR2q_TxOvqCpuD8yfOAUhocr6w\nkrihszRtEtXQuZAgcm3C60rFCiq9HMfEtX5lCudbH7s\nHE3y1_MJTlMvM01FYxxfV3G1xGP8_cmxCY031ZHPQSk\nItoEiTLFcotOnN6H7QZurOaB8ZQmQlNuV2ABrqrYaAg",
   "pairMacProof": "BE_xMNItszeZXsnD4Mur1BuIvnrcouGzeTC7zW_io9w",
   "pairPcProof": "YgH_r_kk-xFBqw-6ncHumPyWiaVtcngFpkCFsCp2QOI",
+  "chunk": {
+    "transfer": "3f2504e0-4f89-11d3-9a0c-0305e82c3301",
+    "offset": 262144,
+    "payloadHex": "89504e47",
+    "frameHex": "4d4c01023f2504e04f8911d39a0c0305e82c3301000000000004000089504e47"
+  },
   "frames": {
     "helloMac": {
       "v": 1,
@@ -133,6 +139,16 @@
       "v": 1,
       "type": "unpair",
       "id": "u1"
+    },
+    "clipImage": {
+      "v": 1,
+      "type": "clip-image",
+      "id": "c3",
+      "transfer": "3f2504e0-4f89-11d3-9a0c-0305e82c3301",
+      "size": 1234,
+      "sha256": "abababababababababababababababababababababababababababababababab",
+      "width": 1920,
+      "height": 1080
     },
     "future": {
       "v": 2,

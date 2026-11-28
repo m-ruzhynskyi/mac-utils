@@ -83,6 +83,8 @@ package final class LinkConnection: @unchecked Sendable {
     private let queue: DispatchQueue
     package var onReady: (() -> Void)?
     package var onText: ((String) -> Void)?
+    /// Двоичный кадр (§7): куски картинки буфера и, позже, файлов.
+    package var onBinary: ((Data) -> Void)?
     /// Конец соединения: код закрытия от другой стороны (если пришёл) и описание ошибки сети.
     package var onClose: ((_ code: UInt16?, _ error: String?) -> Void)?
     private var finished = false
@@ -133,6 +135,14 @@ package final class LinkConnection: @unchecked Sendable {
         connection.send(content: Data(text.utf8), contentContext: context, isComplete: true, completion: .contentProcessed { _ in })
     }
 
+    /// Двоичный кадр; `sent` — когда Network.framework отдал его в сокет (для отсчёта ожидания ответа).
+    package func sendBinary(_ data: Data, sent: (@Sendable () -> Void)? = nil) {
+        guard !finished else { return }
+        let metadata = NWProtocolWebSocket.Metadata(opcode: .binary)
+        let context = NWConnection.ContentContext(identifier: "binary", metadata: [metadata])
+        connection.send(content: data, contentContext: context, isComplete: true, completion: .contentProcessed { _ in sent?() })
+    }
+
     /// Закрыть с кодом: кадр close, затем разрыв.
     package func close(code: UInt16 = LinkWire.Close.normal) {
         guard !finished else { return }
@@ -161,7 +171,9 @@ package final class LinkConnection: @unchecked Sendable {
                 self.closeCode = metadata.map { Self.code($0.closeCode) }
                 self.connection.cancel()
                 return
-            default: break // двоичные кадры в версии 1 игнорируются, ping/pong отвечает Network.framework
+            case .binary?:
+                if let data { self.onBinary?(data) }
+            default: break // ping/pong отвечает Network.framework
             }
             if !self.finished { self.receive() }
         }
@@ -171,7 +183,7 @@ package final class LinkConnection: @unchecked Sendable {
         guard !finished else { return }
         finished = true
         let handler = onClose
-        onClose = nil; onText = nil; onReady = nil
+        onClose = nil; onText = nil; onReady = nil; onBinary = nil
         connection.cancel()
         handler?(closeCode, error)
     }

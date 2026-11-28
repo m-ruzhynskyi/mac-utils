@@ -1,3 +1,4 @@
+import CoreGraphics
 import Foundation
 
 /// Самопроверка MU Link без ПК (`--mu-link-selftest`): в процессе поднимается двойник ПК на 127.0.0.1, клиент проходит
@@ -73,6 +74,17 @@ package enum LinkSelfTest {
         let lockResult = await client.lock()
         step("команда lock", lockResult == .done && core.lockCount == 1, "\(lockResult.text), ПК заблокирован раз: \(core.lockCount)")
 
+        // 5а. Снимок в буфер ПК: PNG кусками, ack.
+        let shot = testImage(width: 640, height: 400)
+        if let png = shot.flatMap(LinkClipImage.png(from:)) {
+            let t2 = Date()
+            let clip = await client.sendClipImage(png: png, width: 640, height: 400)
+            step("снимок в буфер ПК", clip == .done && core.clipboardImage == png,
+                 "\(clip.text), \(png.count) байт, \(LinkChunk.split(png, kind: .clipImage, transfer: UUID()).count) кусков, за \(ms(since: t2)) мс")
+        } else {
+            step("снимок в буфер ПК", false, "PNG не закодировался")
+        }
+
         // 6. Чужой ключ: ПК не знает этот Mac — отказ, без повторов.
         let strangerStore = MemoryLinkPairStorage(LinkPair(host: "127.0.0.1", pcKey: core.key.publicKey, pcName: core.name))
         let stranger = LinkClient(signer: LinkKey(), storage: strangerStore, appVersion: appVersion, macName: "чужой Mac",
@@ -97,6 +109,17 @@ package enum LinkSelfTest {
         let failed = steps.filter { !$0.ok }.count
         log("самопроверка: итог — \(failed == 0 ? "всё в порядке" : "сбоев: \(failed)") (\(steps.count) шагов)")
         return steps
+    }
+
+    /// Картинка для проверки: полосы, чтобы PNG был не крошечным.
+    private static func testImage(width: Int, height: Int) -> CGImage? {
+        guard let ctx = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
+                                  space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
+        for x in stride(from: 0, to: width, by: 8) {
+            ctx.setFillColor(red: CGFloat(x % 255) / 255, green: CGFloat((x * 7) % 255) / 255, blue: 0.5, alpha: 1)
+            ctx.fill(CGRect(x: x, y: 0, width: 8, height: height))
+        }
+        return ctx.makeImage()
     }
 
     private static func ms(since date: Date) -> Int { Int((Date().timeIntervalSince(date) * 1000).rounded()) }
