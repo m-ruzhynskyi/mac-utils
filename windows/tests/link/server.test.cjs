@@ -66,18 +66,20 @@ test("связанный Mac входит по подписи; чужой и с 
   const { server } = setup(t);
   const { key } = await pairMac(server);
   const again = await mac(server, { key });
-  await again.waitFor((f) => f.type === "ready");
-  assert.equal(again.pc.paired, true);
+  const ready = await again.waitFor((f) => f.type === "ready");
+  assert.equal(ready.name, "TEST-PC", "имя ПК — только в ready");
+  assert.equal(again.pc.name, undefined, "в hello имени ПК нет");
+  assert.equal(again.pc.paired, undefined, "в hello нет признака «знаю ли этот ключ»");
 
   const stranger = await mac(server);
   const e = await stranger.waitFor((f) => f.type === "error");
   assert.equal(e.code, "unknown-key");
   await until(() => stranger.closed !== null);
   assert.equal(stranger.closed, P.CLOSE.auth);
-  assert.equal(stranger.pc.paired, false);
+  assert.equal(stranger.frames.find((f) => f.type === "status"), undefined, "чужому — ни имени, ни статуса");
 
   const forged = await mac(server, { key, raw: true });
-  forged.send("hello", { role: "mac", app: "Mac Utils", version: "1", name: "x", pub: key.publicKey, nonce: P.newNonce() });
+  forged.send("hello", { role: "mac", app: "Mac Utils", version: "1", pub: key.publicKey, nonce: P.newNonce() });
   await forged.waitFor((f) => f.type === "hello");
   forged.send("auth", { sig: key.sign("mu-link/1\nclient\nдругая строка") });
   assert.equal((await forged.waitFor((f) => f.type === "error")).code, "bad-signature");
@@ -88,7 +90,7 @@ test("lock: только связанному Mac после ready; ack с те�
   // До ready (сопряжение открыто, но Mac не связан) — not-paired, Windows не блокируется.
   server.openPairing();
   const early = await mac(server, { raw: true });
-  early.send("hello", { role: "mac", app: "Mac Utils", version: "1", name: "x", pub: fromSeed(crypto.randomBytes(32)).publicKey, nonce: P.newNonce() });
+  early.send("hello", { role: "mac", app: "Mac Utils", version: "1", pub: fromSeed(crypto.randomBytes(32)).publicKey, nonce: P.newNonce() });
   await early.waitFor((f) => f.type === "hello");
   early.send("lock", {}, "c0");
   assert.equal((await early.waitFor((f) => f.type === "error")).code, "not-paired");
@@ -189,4 +191,19 @@ test("переименование ПК сразу уходит связанно
   // Двойник Mac не отвечает на ping ПК — через тишину ПК закрывает соединение.
   await until(() => second.closed !== null, 3000, "тишина");
   assert.equal(second.closed, P.CLOSE.timeout);
+});
+
+test("не больше 16 соединений без рукопожатия; после ready место освобождается", async (t) => {
+  const { server } = setup(t, { limits: { pending: 3 } });
+  server.openPairing();
+  const raw = [];
+  for (let i = 0; i < 3; i++) raw.push(await mac(server, { raw: true }));
+  await until(() => server.sessions.size === 3);
+  const port = await portOf(server);
+  await assert.rejects(ws.connect({ host: "127.0.0.1", port, path: P.PATH, timeoutMs: 1000 }), "четвёртое — сразу закрыто");
+  for (const r of raw) r.conn.destroy();
+  await until(() => server.sessions.size === 0);
+  const { m } = await pairMac(server);
+  await m.waitFor((f) => f.type === "ready");
+  assert.equal(require("../../link/server").MAX_PENDING, 16);
 });

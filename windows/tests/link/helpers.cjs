@@ -52,15 +52,15 @@ async function mac(server, { key = fromSeed(crypto.randomBytes(32)), code = null
   if (raw) return state;
   const nonce = P.newNonce();
   state.nonce = nonce;
-  state.send("hello", { role: "mac", app: "Mac Utils", version: "1.0.0", name, caps: [], pub: key.publicKey, nonce });
+  state.send("hello", { role: "mac", app: "Mac Utils", version: "1.0.0", caps: [], pub: key.publicKey, nonce });
   const pc = await state.waitFor((f) => f.type === "hello", 3000, "hello ПК");
   state.pc = pc;
   if (!P.verify(pc.pub, pc.sig, P.message("server", key.publicKey, pc.pub, nonce, pc.nonce))) throw new Error("подпись ПК");
   const clientSig = key.sign(P.message("client", key.publicKey, pc.pub, nonce, pc.nonce));
   if (code !== null) {
-    state.send("pair", { proof: P.proof(code, P.message("pair-mac", key.publicKey, pc.pub, nonce, pc.nonce)), sig: clientSig });
+    state.send("pair", { proof: P.proof(code, P.message("pair-mac", key.publicKey, pc.pub, nonce, pc.nonce)), sig: clientSig, name });
   } else {
-    state.send("auth", { sig: clientSig });
+    state.send("auth", { sig: clientSig, name });
   }
   return state;
 }

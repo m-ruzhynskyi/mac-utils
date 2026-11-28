@@ -8,8 +8,11 @@ const { EventEmitter } = require("events");
 const P = require("./protocol");
 const { acceptUpgrade } = require("./ws");
 const { Pairing } = require("./pairing");
+const { cleanName } = require("./store");
 
 const STATUS_EVERY_MS = 30000;
+// Одновременно не больше 16 соединений без законченного рукопожатия (каждое держит сокет до 10 с).
+const MAX_PENDING = 16;
 const PING_EVERY_MS = 5000;
 // Tailscale после загрузки ПК поднимается не сразу: раз в 5 с первые 2 мин после запуска, потом раз в 30 с.
 const SCAN_FAST_MS = 5000, SCAN_FAST_WINDOW_MS = 120000, SCAN_SLOW_MS = 30000;
@@ -42,6 +45,7 @@ class LinkServer extends EventEmitter {
     this.port = o.port ?? P.PORT;
     this.now = o.now || (() => Date.now());
     this.log = o.log || (() => {});
+    this.limits = { pending: MAX_PENDING, ...(o.limits || {}) };
     this.timing = { handshake: P.HANDSHAKE_MS, silence: P.SILENCE_MS, ping: PING_EVERY_MS, status: STATUS_EVERY_MS, ...(o.timing || {}) };
     this.scanDelays = { fast: SCAN_FAST_MS, window: SCAN_FAST_WINDOW_MS, slow: SCAN_SLOW_MS, ...(o.scanDelays || {}) };
     this.pairing = new Pairing({ now: this.now, newCode: o.newCode });
@@ -106,6 +110,9 @@ class LinkServer extends EventEmitter {
   accept(req, socket, head) {
     // Только узлы Tailscale (в тестах — петля). Остальных — сразу закрыть, без ответа.
     if (!this.allowRemote(socket.remoteAddress)) { socket.destroy(); return; }
+    let pending = 0;
+    for (const x of this.sessions) if (!x.ready) pending++;
+    if (pending >= (this.limits?.pending ?? MAX_PENDING)) { this.log("link: слишком много соединений без рукопожатия — закрываю"); socket.destroy(); return; }
     const ws = acceptUpgrade(req, socket, head, { path: P.PATH, maxMessage: P.MAX_FRAME });
     if (!ws) return;
     const s = { ws, serverNonce: P.newNonce(), hello: null, ready: false, lastSeen: this.now(), rtt: null, pings: new Map() };
@@ -141,15 +148,18 @@ class LinkServer extends EventEmitter {
         if (f.v < 1) return this.fail(s, "bad-version", "Версия протокола не поддерживается", P.CLOSE.protocol);
         const pub = P.fromB64u(f.pub);
         if (!pub || pub.length !== 32 || !P.fromB64u(f.nonce)) return this.fail(s, "protocol", "Нет ключа или nonce", P.CLOSE.protocol);
-        s.hello = { pub: f.pub, nonce: f.nonce, name: String(f.name || "Mac").slice(0, 60) };
+        // Имя Mac придёт в auth/pair, после проверки подписи ПК.
+        s.hello = { pub: f.pub, nonce: f.nonce, name: "Mac" };
         const sig = this.identity.sign(P.message("server", f.pub, this.identity.publicKey, f.nonce, s.serverNonce));
-        return this.send(s, "hello", { role: "pc", app: this.app, version: this.version, name: this.store.name, caps: P.CAPS,
-          pub: this.identity.publicKey, nonce: s.serverNonce, paired: this.store.isKnown(f.pub), sig });
+        // Без имени ПК и без «знаю ли этот ключ»: до проверки Mac этого никому не отдаём (§4).
+        return this.send(s, "hello", { role: "pc", app: this.app, version: this.version, caps: P.CAPS,
+          pub: this.identity.publicKey, nonce: s.serverNonce, sig });
       }
       case "auth": {
         if (!s.hello || s.ready) return this.fail(s, "protocol", "auth до hello", P.CLOSE.protocol);
         if (!this.store.isKnown(s.hello.pub)) return this.fail(s, "unknown-key", "Этот Mac не связан с ПК", P.CLOSE.auth);
         if (!P.verify(s.hello.pub, f.sig, this.clientMessage(s))) return this.fail(s, "bad-signature", "Подпись Mac не сходится", P.CLOSE.auth);
+        s.hello.name = cleanName(f.name) || this.store.nameOf(s.hello.pub) || "Mac";
         return this.becomeReady(s);
       }
       case "pair": {
@@ -165,6 +175,7 @@ class LinkServer extends EventEmitter {
         }
         if (r !== "ok") return this.fail(s, "bad-code", "Неверный код", P.CLOSE.pairing, { attemptsLeft: r.badCode });
         if (!P.verify(s.hello.pub, f.sig, this.clientMessage(s))) return this.fail(s, "bad-signature", "Подпись Mac не сходится", P.CLOSE.auth);
+        s.hello.name = cleanName(f.name) || "Mac";
         const code = this.pairing.complete();
         this.store.add(s.hello.pub, s.hello.name);
         this.log(`link: связан с Mac «${s.hello.name}», ключ ${P.fingerprint(s.hello.pub)}`);
@@ -210,7 +221,7 @@ class LinkServer extends EventEmitter {
     for (const other of this.sessions) {
       if (other !== s && other.ready && other.hello?.pub === s.hello.pub) { other.ready = false; other.ws.close(P.CLOSE.replaced); }
     }
-    this.send(s, "ready", {});
+    this.send(s, "ready", { name: this.store.name });
     this.send(s, "status", this.status());
     s.pulse = setInterval(() => {
       if (this.now() - s.lastSeen > this.timing.silence) { s.ws.close(P.CLOSE.timeout); return; }
@@ -282,4 +293,4 @@ class LinkServer extends EventEmitter {
   emitState() { this.emit("state", this.state); }
 }
 
-module.exports = { LinkServer, portProblem, SCAN_FAST_MS, SCAN_FAST_WINDOW_MS, SCAN_SLOW_MS };
+module.exports = { LinkServer, portProblem, MAX_PENDING, SCAN_FAST_MS, SCAN_FAST_WINDOW_MS, SCAN_SLOW_MS };

@@ -26,6 +26,8 @@ class WsConnection extends EventEmitter {
     this.remoteAddress = socket.remoteAddress;
     socket.setNoDelay(true);
     socket.on("data", (d) => this._data(d));
+    // Другая сторона закрыла сокет без кадра close (обрыв, destroy): закрываем и свою половину, иначе сессия висит.
+    socket.on("end", () => { try { socket.destroy(); } catch (_) {} });
     socket.on("error", () => this._finish(1006));
     socket.on("close", () => this._finish(1006));
     if (this.buffer.length) setImmediate(() => this._parse());

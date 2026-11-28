@@ -75,20 +75,24 @@ Nonce — 32 случайных байта в base64url, новые на каж�
 ## 4. Рукопожатие (каждое подключение)
 
 ```
-Mac → ПК  hello  {role:"mac", app, version, name, caps, pub:macPub, nonce:clientNonce}
-ПК  → Mac hello  {role:"pc",  app, version, name, caps, pub:pcPub,  nonce:serverNonce, paired, sig:sign_pc(server)}
-Mac → ПК  auth   {sig: sign_mac(client)}            — обычное подключение
-          pair   {proof: HMAC(code, pair-mac), sig: sign_mac(client)}   — сопряжение
+Mac → ПК  hello  {role:"mac", app, version, caps, pub:macPub, nonce:clientNonce}
+ПК  → Mac hello  {role:"pc",  app, version, caps, pub:pcPub,  nonce:serverNonce, sig:sign_pc(server)}
+Mac → ПК  auth   {sig: sign_mac(client), name}       — обычное подключение
+          pair   {proof: HMAC(code, pair-mac), sig: sign_mac(client), name}   — сопряжение
 ПК  → Mac paired {proof: HMAC(code, pair-pc)}      — только после pair
-ПК  → Mac ready  {}
+ПК  → Mac ready  {name}
 ПК  → Mac status {…}
 ```
+
+**Имена — только после проверки.** В `hello` ни одна сторона не называет себя: любой узел tailnet по введённому адресу
+получил бы имя. Mac шлёт своё имя в `auth`/`pair` — после того как проверил подпись ПК. ПК шлёт своё в `ready` и
+`status` — после того как проверил Mac. Признак «знаю ли я этот ключ» до проверки тоже не отдаётся.
 
 **Mac, получив `hello` ПК:**
 - проверяет `sig`;
 - если пара уже есть — требует `pub` ПК равным сохранённому. Иначе — «На этом адресе другой ПК», закрытие 4401,
   повтор по обычному расписанию;
-- `paired: false` при сохранённой паре означает, что ПК забыл этот Mac: состояние «ПК не знает этот Mac —
+- ответ `error` `unknown-key` на `auth` означает, что ПК забыл этот Mac: состояние «ПК не знает этот Mac —
   свяжите заново», без повторов.
 
 **ПК, получив `auth`:**
@@ -97,6 +101,7 @@ Mac → ПК  auth   {sig: sign_mac(client)}            — обычное по�
 
 **Таймауты и замены:**
 - рукопожатие должно закончиться за 10 с, иначе закрытие 4408;
+- одновременно не больше 16 соединений без законченного рукопожатия; лишние ПК закрывает сразу;
 - новое подключение того же Mac закрывает старое с кодом 4409.
 
 ## 5. Сопряжение (один раз)
@@ -130,6 +135,9 @@ Mac → ПК  auth   {sig: sign_mac(client)}            — обычное по�
 - ПК раскрывает своё доказательство только тому, кто уже доказал код. Значит, посторонний узел tailnet, который
   подключится к ПК, ничего не узнает о коде.
 
+**Связать с другим ПК** (или тем же заново): Mac сначала отвязывается от прежнего — шлёт ему `unpair`, если связь есть,
+и стирает старую пару, затем связывается с новым.
+
 **Отвязать можно с любой стороны:**
 - Mac — «Отвязать ПК»: если связь есть, Mac сначала шлёт `unpair`, ПК забывает этот Mac;
 - ПК — «Отвязать» у Mac в окне Share: ПК шлёт `unpair` (если Mac на связи) и забывает его;
@@ -140,10 +148,10 @@ Mac → ПК  auth   {sig: sign_mac(client)}            — обычное по�
 
 | Тип | Кто | Поля | Когда |
 |---|---|---|---|
-| `hello` | оба | `role` (`mac` \| `pc`), `app`, `version`, `name`, `caps`, `pub`, `nonce`; у ПК ещё `paired`, `sig` | первым после открытия |
-| `auth` | Mac | `sig` | вместо `pair`, если пара есть |
-| `pair` / `paired` | Mac / ПК | `proof`, у `pair` ещё `sig` | §5 |
-| `ready` | ПК | — | канал готов |
+| `hello` | оба | `role` (`mac` \| `pc`), `app`, `version`, `caps`, `pub`, `nonce`; у ПК ещё `sig`. Без имён (§4) | первым после открытия |
+| `auth` | Mac | `sig`, `name` (имя Mac) | вместо `pair`, если пара есть |
+| `pair` / `paired` | Mac / ПК | `proof`, у `pair` ещё `sig` и `name` | §5 |
+| `ready` | ПК | `name` (имя ПК) | канал готов |
 | `ping` / `pong` | оба | `t` — время отправителя `ping`, мс (в `pong` — то же) | Mac шлёт `ping` раз в 5 с, ПК отвечает сразу |
 | `status` | ПК | `name` (`os.hostname()`), `os` (`Windows <версия ядра>`), `uptime` (с, `os.uptime()`), `app`, `version` (Share), `power` | после `ready`, раз в 30 с и при изменении |
 | `lock` | Mac | — | заблокировать Windows (`LockWorkStation`). Только связанный Mac после `ready` |
@@ -258,7 +266,7 @@ Mac → ПК  auth   {sig: sign_mac(client)}            — обычное по�
 - Пробуждение Mac или смена сети — повтор сразу.
 - Когда ПК вернулся (свет, перезагрузка), связь поднимается сама при очередном повторе, без действий пользователя.
 - **Не повторяем** до действия пользователя:
-  - ПК не знает этот Mac (`paired: false`, `unknown-key` или пришёл `unpair`);
+  - ПК не знает этот Mac (`unknown-key` или пришёл `unpair`);
   - пары нет.
 - Отказ соединения или тишина — «Mac Utils Share на ПК не отвечает: брандмауэр или Norton».
 
