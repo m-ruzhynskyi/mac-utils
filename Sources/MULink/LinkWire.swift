@@ -11,6 +11,10 @@ package enum LinkWire {
     package static let pingInterval: TimeInterval = 5
     package static let silenceTimeout: TimeInterval = 15
     package static let handshakeTimeout: TimeInterval = 10
+    /// Сколько ждать `ack` на команду (`lock`): нет ответа — «ПК не подтвердил».
+    package static let commandTimeout: TimeInterval = 3
+    /// Что умеет ПК версии 1.
+    package enum Cap { package static let lock = "lock" }
     /// Пауза перед повтором: 1, 2, 5, 10, 30, 30… с. Сбрасывается после `ready`.
     package static let retryDelays: [TimeInterval] = [1, 2, 5, 10, 30]
     /// Самый длинный текстовый кадр.
@@ -92,7 +96,13 @@ package enum LinkMessage: Equatable, Sendable {
     case ping(t: Int64)
     case pong(t: Int64)
     case status(LinkStatus)
-    case error(code: String, message: String, attemptsLeft: Int?, retryAfter: Int?)
+    /// Mac → ПК: заблокировать Windows. Ответ — `ack` с тем же `id`.
+    case lock
+    /// Ответ на команду: `ok` и причина, если не вышло (`unsupported`, `not-paired`, код ошибки Windows).
+    case ack(ok: Bool, error: String?)
+    /// Отвязка: получивший стирает пару и закрывает соединение.
+    case unpair
+    case error(code: String, message: String, attemptsLeft: Int?)
     /// Незнакомый тип (новая версия протокола): игнорируется, связь не рвётся.
     case unknown(type: String)
 
@@ -106,6 +116,9 @@ package enum LinkMessage: Equatable, Sendable {
         case .ping: return "ping"
         case .pong: return "pong"
         case .status: return "status"
+        case .lock: return "lock"
+        case .ack: return "ack"
+        case .unpair: return "unpair"
         case .error: return "error"
         case .unknown(let type): return type
         }
@@ -163,9 +176,12 @@ package enum LinkCodec {
             message = .status(LinkStatus(name: (o["name"] as? String) ?? "", os: (o["os"] as? String) ?? "",
                                          uptime: int(o["uptime"]) ?? 0, app: (o["app"] as? String) ?? "",
                                          version: (o["version"] as? String) ?? "", power: power))
+        case "lock": message = .lock
+        case "ack": message = .ack(ok: (o["ok"] as? Bool) ?? false, error: o["error"] as? String)
+        case "unpair": message = .unpair
         case "error":
             message = .error(code: (o["code"] as? String) ?? "protocol", message: (o["message"] as? String) ?? "",
-                             attemptsLeft: int(o["attemptsLeft"]), retryAfter: int(o["retryAfter"]))
+                             attemptsLeft: int(o["attemptsLeft"]))
         default: message = .unknown(type: type)
         }
         return LinkFrame(v: v, id: id, message: message)
@@ -181,16 +197,16 @@ package enum LinkCodec {
         case .auth(let sig): o["sig"] = sig
         case let .pair(proof, sig): o["proof"] = proof; o["sig"] = sig
         case .paired(let proof): o["proof"] = proof
-        case .ready, .unknown: break
+        case .ready, .unknown, .lock, .unpair: break
+        case let .ack(ok, error): o["ok"] = ok; if let error { o["error"] = error }
         case .ping(let t), .pong(let t): o["t"] = t
         case .status(let s):
             o.merge(["name": s.name, "os": s.os, "uptime": s.uptime, "app": s.app, "version": s.version,
                      "power": ["source": s.power.source.rawValue, "percent": s.power.percent as Any? ?? NSNull(),
                                "minutesLeft": s.power.minutesLeft as Any? ?? NSNull()]]) { $1 }
-        case let .error(code, message, attemptsLeft, retryAfter):
+        case let .error(code, message, attemptsLeft):
             o["code"] = code; o["message"] = message
             if let attemptsLeft { o["attemptsLeft"] = attemptsLeft }
-            if let retryAfter { o["retryAfter"] = retryAfter }
         }
         let data = (try? JSONSerialization.data(withJSONObject: o, options: [.sortedKeys, .withoutEscapingSlashes])) ?? Data("{}".utf8)
         return String(decoding: data, as: UTF8.self)

@@ -21,7 +21,7 @@ enum LinkCenter {
     static func start() {
         client.start()
         wakeObserver = NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { _ in
-            client.retryNow()
+            MainActor.assumeIsolated { client.retryNow() }
         }
     }
 

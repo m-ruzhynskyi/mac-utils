@@ -1,0 +1,298 @@
+import XCTest
+@testable import MULink
+
+/// MU Link: общие векторы с Windows (`Tests/Fixtures/mu-link/vectors.json`), кадры, подписи, сопряжение и связь
+/// с двойником ПК на 127.0.0.1 (только петля — окна брандмауэра нет). Протокол — `docs/mu-link-protocol.md`.
+final class MULinkTests: XCTestCase {
+    private static let vectors: [String: Any] = {
+        let url = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Fixtures/mu-link/vectors.json")
+        let data = (try? Data(contentsOf: url)) ?? Data("{}".utf8)
+        return (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] ?? [:]
+    }()
+
+    private func v(_ key: String) -> String { Self.vectors[key] as? String ?? "" }
+    private func frame(_ key: String) throws -> String {
+        let frames = try XCTUnwrap(Self.vectors["frames"] as? [String: Any])
+        let o = try XCTUnwrap(frames[key])
+        return String(decoding: try JSONSerialization.data(withJSONObject: o), as: UTF8.self)
+    }
+
+    // MARK: - Векторы (совместимость с Windows)
+
+    func testVectorKeysAndCanonicalStrings() throws {
+        let mac = try XCTUnwrap(LinkKey(seed: XCTUnwrap(LinkCrypto.data(fromBase64url: v("macSeed")))))
+        let pc = try XCTUnwrap(LinkKey(seed: XCTUnwrap(LinkCrypto.data(fromBase64url: v("pcSeed")))))
+        XCTAssertEqual(mac.publicKey, v("macPub"))
+        XCTAssertEqual(pc.publicKey, v("pcPub"))
+        let args = (macPub: v("macPub"), pcPub: v("pcPub"), c: v("clientNonce"), s: v("serverNonce"))
+        XCTAssertEqual(LinkCrypto.message(.server, macPub: args.macPub, pcPub: args.pcPub, clientNonce: args.c, serverNonce: args.s), v("serverMessage"))
+        XCTAssertEqual(LinkCrypto.message(.client, macPub: args.macPub, pcPub: args.pcPub, clientNonce: args.c, serverNonce: args.s), v("clientMessage"))
+        XCTAssertEqual(LinkCrypto.message(.pairMac, macPub: args.macPub, pcPub: args.pcPub, clientNonce: args.c, serverNonce: args.s), v("pairMacMessage"))
+        XCTAssertEqual(LinkCrypto.message(.pairPC, macPub: args.macPub, pcPub: args.pcPub, clientNonce: args.c, serverNonce: args.s), v("pairPcMessage"))
+    }
+
+    func testVectorSignaturesAndProofsVerify() {
+        XCTAssertTrue(LinkCrypto.verify(pub: v("pcPub"), sig: v("serverSig"), message: v("serverMessage")), "подпись Node проходит на Mac")
+        XCTAssertTrue(LinkCrypto.verify(pub: v("macPub"), sig: v("clientSig"), message: v("clientMessage")))
+        XCTAssertFalse(LinkCrypto.verify(pub: v("macPub"), sig: v("serverSig"), message: v("serverMessage")), "чужой ключ")
+        XCTAssertFalse(LinkCrypto.verify(pub: v("pcPub"), sig: v("serverSig"), message: v("clientMessage")), "другая строка")
+        XCTAssertEqual(LinkCrypto.proof(code: v("code"), message: v("pairMacMessage")), v("pairMacProof"))
+        XCTAssertEqual(LinkCrypto.proof(code: v("code"), message: v("pairPcMessage")), v("pairPcProof"))
+        XCTAssertTrue(LinkCrypto.proofMatches(v("pairMacProof"), code: v("code"), message: v("pairMacMessage")))
+        XCTAssertFalse(LinkCrypto.proofMatches(v("pairMacProof"), code: "000000", message: v("pairMacMessage")))
+        // Подпись Mac (CryptoKit) проверяется тем же ключом.
+        let mac = LinkKey(seed: LinkCrypto.data(fromBase64url: v("macSeed"))!)!
+        XCTAssertTrue(LinkCrypto.verify(pub: mac.publicKey, sig: mac.sign(link: v("clientMessage")), message: v("clientMessage")))
+    }
+
+    func testAllVectorFramesDecodeAndUnknownTypeIsIgnorable() throws {
+        let frames = try XCTUnwrap(Self.vectors["frames"] as? [String: Any])
+        XCTAssertGreaterThanOrEqual(frames.count, 15)
+        for key in frames.keys { XCTAssertNoThrow(try LinkCodec.decode(frame(key)), key) }
+        XCTAssertEqual(try LinkCodec.decode(frame("future")).message, .unknown(type: "clipboard"))
+        XCTAssertEqual(try LinkCodec.decode(frame("future")).v, 2)
+        XCTAssertEqual(try LinkCodec.decode(frame("lock")).message, .lock)
+        XCTAssertEqual(try LinkCodec.decode(frame("ack")).message, .ack(ok: true, error: nil))
+        XCTAssertEqual(try LinkCodec.decode(frame("ackFailed")).message, .ack(ok: false, error: "unsupported"))
+        XCTAssertEqual(try LinkCodec.decode(frame("unpair")).message, .unpair)
+        XCTAssertEqual(try LinkCodec.decode(frame("burned")).message, .error(code: "code-burned", message: "Код сгорел — откройте «Связать с Mac» заново", attemptsLeft: 0))
+        guard case .hello(let pc) = try LinkCodec.decode(frame("helloPc")).message else { return XCTFail("hello") }
+        XCTAssertEqual(pc.caps, ["lock"])
+        XCTAssertEqual(pc.paired, false)
+        guard case .status(let s) = try LinkCodec.decode(frame("status")).message else { return XCTFail("status") }
+        XCTAssertEqual(s.uptime, 11520)
+        XCTAssertEqual(s.power, LinkPower(source: .unknown))
+    }
+
+    func testCodecRoundTripAndMalformed() throws {
+        let messages: [LinkMessage] = [
+            .hello(LinkHello(role: "mac", app: "Mac Utils", version: "1.0.0", name: "Mac", caps: ["x"], pub: "p", nonce: "n")),
+            .auth(sig: "s"), .pair(proof: "p", sig: "s"), .paired(proof: "p"), .ready, .ping(t: 42), .pong(t: 42),
+            .status(LinkStatus(name: "ПК", os: "Windows", uptime: 7, app: "Mac Utils Share", version: "1.0.0",
+                               power: LinkPower(source: .battery, percent: 80, minutesLeft: 6))),
+            .lock, .ack(ok: false, error: "x"), .unpair, .error(code: "bad-code", message: "m", attemptsLeft: 2),
+        ]
+        for m in messages {
+            let decoded = try LinkCodec.decode(LinkCodec.encode(m, id: "i1"))
+            XCTAssertEqual(decoded.message, m)
+            XCTAssertEqual(decoded.id, "i1")
+        }
+        for bad in ["", "[]", "{\"v\":1}", "{\"type\":\"ping\"}", "{\"v\":true,\"type\":\"ping\"}", "{\"v\":1,\"type\":\"hello\"}", "не json"] {
+            XCTAssertThrowsError(try LinkCodec.decode(bad), bad)
+        }
+        XCTAssertThrowsError(try LinkCodec.decode(String(repeating: " ", count: LinkWire.maxFrameBytes + 1)))
+    }
+
+    func testURLAndSigningDomain() {
+        XCTAssertEqual(LinkWire.url(host: " 100.110.229.14 ")?.absoluteString, "ws://100.110.229.14:47130/mu-link")
+        XCTAssertEqual(LinkWire.url(host: "fd7a:115c:a1e0::1")?.absoluteString, "ws://[fd7a:115c:a1e0::1]:47130/mu-link")
+        XCTAssertEqual(LinkWire.url(host: "pc.tailnet.ts.net", port: 5)?.absoluteString, "ws://pc.tailnet.ts.net:5/mu-link")
+        XCTAssertNil(LinkWire.url(host: ""))
+        XCTAssertNil(LinkWire.url(host: "a/b"))
+        XCTAssertEqual(LinkCrypto.fingerprint(v("macPub"))?.count, 19)
+        XCTAssertEqual(LinkCrypto.newCode().count, 6)
+    }
+
+    func testPairDisplayNameHasNoDefaultCity() {
+        XCTAssertEqual(LinkPair(host: "h", pcKey: "k", pcName: "").displayName, "ПК")
+        XCTAssertEqual(LinkPair(host: "h", pcKey: "k", pcName: "Рабочий ПК").displayName, "Рабочий ПК")
+        XCTAssertEqual(LinkPair(host: "h", pcKey: "k", pcName: "Рабочий ПК", customName: " Игровой ").displayName, "Игровой")
+    }
+
+    // MARK: - Сторона ПК без сети
+
+    func testCodeBurnsAfterFiveWrongAttemptsWithoutTimeBlock() {
+        let core = LinkPCCore(key: LinkKey(), name: "ПК", version: "1")
+        let code = core.openPairing(code: "123456")
+        let message = "mu-link/1\npair-mac\nx"
+        let wrong = LinkCrypto.proof(code: "000000", message: message)
+        XCTAssertEqual((1...4).map { _ in core.checkPair(proof: wrong, message: message) }, [4, 3, 2, 1].map { .badCode(attemptsLeft: $0) })
+        XCTAssertEqual(core.checkPair(proof: wrong, message: message), .burned)
+        XCTAssertEqual(core.checkPair(proof: LinkCrypto.proof(code: code, message: message), message: message), .closed, "верный код после сгорания не действует")
+        // Новый код — сразу, без ожидания.
+        let fresh = core.openPairing(code: "654321")
+        XCTAssertEqual(core.checkPair(proof: LinkCrypto.proof(code: fresh, message: message), message: message), .ok)
+        // Код живёт 2 минуты.
+        _ = core.openPairing(now: Date(timeIntervalSinceNow: -121), code: "111111")
+        XCTAssertEqual(core.checkPair(proof: LinkCrypto.proof(code: "111111", message: message), message: message), .closed)
+    }
+
+    func testRemoteCommandsOnlyFromPairedMacAfterReady() throws {
+        let core = LinkPCCore(key: LinkKey(), name: "ПК", version: "1")
+        let mac = LinkKey()
+        var session = LinkPCSession(core: core)
+        let nonce = LinkCrypto.newNonce()
+        _ = session.handle(LinkCodec.encode(.hello(LinkHello(role: "mac", app: "Mac Utils", version: "1", name: "Mac", pub: mac.publicKey, nonce: nonce))))
+        // До ready — команда не выполняется.
+        let early = session.handle(LinkCodec.encode(.lock, id: "c1"))
+        XCTAssertEqual(core.lockCount, 0)
+        guard case .send(let text)? = early.first, case .error("not-paired", _, _) = try LinkCodec.decode(text).message else {
+            return XCTFail("ожидался not-paired: \(early)")
+        }
+        // Несвязанный Mac с верной подписью — отказ unknown-key.
+        let auth = session.handle(LinkCodec.encode(.auth(sig: "x")))
+        XCTAssertTrue(auth.contains(.close(LinkWire.Close.auth)))
+        XCTAssertEqual(core.lockCount, 0)
+    }
+
+    // MARK: - Клиент против двойника ПК (127.0.0.1)
+
+    private func makeTwin() throws -> LinkTwinServer {
+        let twin = LinkTwinServer(core: LinkPCCore(key: LinkKey(), name: "Рабочий ПК", version: "1.3.0"))
+        try twin.start()
+        addTeardownBlock { twin.stop() }
+        return twin
+    }
+
+    private func makeClient(_ twin: LinkTwinServer, key: LinkSigner = LinkKey(), storage: LinkPairStorage = MemoryLinkPairStorage(),
+                            delays: [TimeInterval] = [0.1, 0.2, 0.3], ping: TimeInterval = 0.2, silence: TimeInterval = 1) -> LinkClient {
+        let client = LinkClient(signer: key, storage: storage, appVersion: "1.0.0", macName: "Тестовый Mac", port: twin.port,
+                                retryDelays: delays, pingInterval: ping, silenceTimeout: silence, handshakeTimeout: 2,
+                                commandTimeout: 0.5, log: { _ in })
+        addTeardownBlock { client.stop() }
+        client.start()
+        return client
+    }
+
+    /// Ждать условие на главной очереди (там меняются `@Published`).
+    @MainActor
+    private func wait(_ seconds: TimeInterval = 5, _ what: String, _ condition: @MainActor () -> Bool) async {
+        let end = Date().addingTimeInterval(seconds)
+        while Date() < end {
+            if condition() { return }
+            try? await Task.sleep(nanoseconds: 20_000_000)
+        }
+        XCTAssertTrue(condition(), what)
+    }
+
+    private func isOnline(_ c: LinkClient) -> Bool { if case .online = c.state { return true }; return false }
+
+    @MainActor
+    func testPairPingStatusLockAndReconnectAfterPCComesBack() async throws {
+        let twin = try makeTwin()
+        let storage = MemoryLinkPairStorage()
+        let client = makeClient(twin, storage: storage)
+        XCTAssertEqual(client.state, .notPaired)
+
+        let wrong = await client.pair(host: "127.0.0.1", code: twin.core.openPairing(code: "222222") == "222222" ? "333333" : "222222")
+        XCTAssertEqual(wrong, .badCode(attemptsLeft: 4))
+        XCTAssertNil(storage.load(), "неверный код ничего не сохраняет")
+
+        let outcome = await client.pair(host: "127.0.0.1", code: "222222")
+        XCTAssertEqual(outcome, .paired(pcName: "Рабочий ПК"))
+        XCTAssertEqual(storage.load()?.pcKey, twin.core.key.publicKey)
+        XCTAssertEqual(twin.core.knownMacs.count, 1)
+
+        await wait(3, "на связи") { isOnline(client) }
+        await wait(3, "status") { client.status?.name == "Рабочий ПК" }
+        await wait(3, "пинг измерен") { if case .online(let p?) = client.state { return p >= 0 }; return false }
+
+        let r1 = await client.lock()
+        XCTAssertEqual(r1, .done)
+        XCTAssertEqual(twin.core.lockCount, 1)
+        twin.core.lockError = "access-denied"
+        let r2 = await client.lock()
+        XCTAssertEqual(r2, .failed("access-denied"))
+        twin.core.lockError = nil
+
+        // ПК «выключили» и включили на том же порту — связь поднимается сама.
+        let port = twin.port
+        let before = twin.readyCount
+        twin.stop()
+        await wait(5, "обрыв замечен") { if case .offline(.unreachable, _) = client.state { return true }; return false }
+        XCTAssertEqual(client.state.text.hasPrefix("Mac Utils Share на ПК не отвечает: брандмауэр или Norton"), true)
+        try twin.start(port: port)
+        await wait(10, "переподключение") { isOnline(client) && twin.readyCount > before }
+        let r3 = await client.lock()
+        XCTAssertEqual(r3, .done, "после переподключения команды снова идут")
+    }
+
+    @MainActor
+    func testStrangerAndOtherPCAreRefused() async throws {
+        let twin = try makeTwin()
+        // Чужой Mac с «парой» к этому ПК: ПК его не знает → отказ без повторов.
+        let stranger = makeClient(twin, storage: MemoryLinkPairStorage(LinkPair(host: "127.0.0.1", pcKey: twin.core.key.publicKey, pcName: "ПК")))
+        await wait(5, "чужой отклонён") { stranger.state == .offline(.forgotten, retryIn: nil) }
+        XCTAssertEqual(twin.readyCount, 0)
+        let r4 = await stranger.lock()
+        XCTAssertEqual(r4, .notConnected)
+        XCTAssertEqual(twin.core.lockCount, 0, "команда от несвязанного не выполнена")
+
+        // По адресу отвечает ПК с другим ключом — «другой ПК», повторы продолжаются.
+        let other = makeClient(twin, storage: MemoryLinkPairStorage(LinkPair(host: "127.0.0.1", pcKey: LinkKey().publicKey, pcName: "ПК")))
+        await wait(5, "другой ПК") { if case .offline(.otherPC, let retry) = other.state { return retry != nil }; return false }
+    }
+
+    @MainActor
+    func testFiveWrongCodesBurnTheCode() async throws {
+        let twin = try makeTwin()
+        let client = makeClient(twin)
+        let code = twin.core.openPairing(code: "424242")
+        var results: [LinkClient.PairOutcome] = []
+        for _ in 1...5 { results.append(await client.pair(host: "127.0.0.1", code: "000000")) }
+        XCTAssertEqual(results, [4, 3, 2, 1].map { .badCode(attemptsLeft: $0) } + [.codeBurned])
+        let r5 = await client.pair(host: "127.0.0.1", code: code)
+        XCTAssertEqual(r5, .closed)
+        XCTAssertEqual(client.state, .notPaired)
+    }
+
+    @MainActor
+    func testUnpairFromEitherSide() async throws {
+        let twin = try makeTwin()
+        let storage = MemoryLinkPairStorage()
+        let client = makeClient(twin, storage: storage)
+        _ = twin.core.openPairing(code: "135790")
+        let r6 = await client.pair(host: "127.0.0.1", code: "135790")
+        XCTAssertEqual(r6, .paired(pcName: "Рабочий ПК"))
+        await wait(3, "на связи") { isOnline(client) }
+
+        // Mac отвязывает: ПК забывает этот Mac.
+        client.forget()
+        await wait(3, "ПК забыл Mac") { twin.core.knownMacs.isEmpty }
+        XCTAssertNil(storage.load())
+        XCTAssertEqual(client.state, .notPaired)
+
+        // Снова связать, затем отвязать на ПК: Mac стирает пару, без повторов.
+        _ = twin.core.openPairing(code: "246802")
+        let r7 = await client.pair(host: "127.0.0.1", code: "246802")
+        XCTAssertEqual(r7, .paired(pcName: "Рабочий ПК"))
+        await wait(3, "на связи") { isOnline(client) }
+        let mac = try XCTUnwrap(twin.core.knownMacs.keys.first)
+        twin.unpair(mac)
+        await wait(3, "Mac забыл пару") { client.state == .notPaired && client.pair == nil }
+        XCTAssertNil(storage.load())
+    }
+
+    @MainActor
+    func testSilenceTriggersReconnectAndRenameIsLocal() async throws {
+        let twin = try makeTwin()
+        let storage = MemoryLinkPairStorage()
+        let client = makeClient(twin, storage: storage)
+        _ = twin.core.openPairing(code: "112233")
+        _ = await client.pair(host: "127.0.0.1", code: "112233")
+        await wait(3, "на связи") { isOnline(client) }
+
+        client.rename("Игровой ПК")
+        await wait(2, "имя") { client.pair?.displayName == "Игровой ПК" }
+        XCTAssertEqual(storage.load()?.pcName, "Рабочий ПК", "имя от ПК не меняется")
+
+        // ПК перестал отвечать на ping: через тишину Mac переподключается.
+        twin.answersPing = false
+        let before = twin.readyCount
+        await wait(6, "переподключение после тишины") { twin.readyCount > before }
+        twin.answersPing = true
+        await wait(3, "снова на связи") { isOnline(client) }
+        XCTAssertEqual(client.pair?.displayName, "Игровой ПК", "своё имя пережило переподключение")
+    }
+
+    @MainActor
+    func testSelfTestPassesAllSteps() async {
+        var lines: [String] = []
+        let steps = await LinkSelfTest.run(signer: LinkKey(), appVersion: "1.0.0", macName: "Тестовый Mac",
+                                           log: { lines.append($0) }, timeScale: 0.05)
+        XCTAssertGreaterThanOrEqual(steps.count, 9)
+        for step in steps { XCTAssertTrue(step.ok, "\(step.name): \(step.detail)") }
+        XCTAssertTrue(lines.contains { $0.contains("итог — всё в порядке") }, lines.joined(separator: "\n"))
+    }
+}

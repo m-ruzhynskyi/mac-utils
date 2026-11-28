@@ -12,42 +12,44 @@ package final class LinkPCCore: @unchecked Sendable {
     private var pairingCode: String?
     private var pairingExpires = Date.distantPast
     private var attempts = 0
-    private var blockedUntil = Date.distantPast
     private let lock = NSLock()
+    /// Сколько раз ПК «заблокировал Windows» (двойник ничего не блокирует, только считает).
+    package private(set) var lockCount = 0
+    /// Тесты: что ответит ПК на `lock` (nil — успех).
+    package var lockError: String?
 
     package static let pairingLifetime: TimeInterval = 120
     package static let maxAttempts = 5
-    package static let blockSeconds: TimeInterval = 300
+    package static let caps = [LinkWire.Cap.lock]
 
     package init(key: LinkSigner, name: String, version: String) { self.key = key; self.name = name; self.version = version }
 
-    /// «Связать с Mac»: новый код на 2 минуты. Во время блокировки — nil.
-    package func openPairing(now: Date = Date(), code: String = LinkCrypto.newCode()) -> String? {
+    /// «Связать с Mac»: новый код на 2 минуты.
+    package func openPairing(now: Date = Date(), code: String = LinkCrypto.newCode()) -> String {
         lock.withLock {
-            guard now >= blockedUntil else { return nil }
             pairingCode = code; pairingExpires = now.addingTimeInterval(Self.pairingLifetime); attempts = 0
             return code
         }
     }
 
+    /// Окно сопряжения открыто и код ещё действует.
+    package var pairingOpen: Bool { lock.withLock { pairingCode != nil && Date() < pairingExpires } }
+
     package func closePairing() { lock.withLock { pairingCode = nil } }
     package func forgetAll() { lock.withLock { knownMacs = [:] } }
+    package func forget(_ pub: String) { lock.withLock { knownMacs[pub] = nil } }
+    package func performLock() -> String? { lock.withLock { lockCount += 1; return lockError } }
     package func isKnown(_ pub: String) -> Bool { lock.withLock { knownMacs[pub] != nil } }
 
-    package enum PairCheck: Equatable { case ok, closed, blocked(retryAfter: Int), badCode(attemptsLeft: Int) }
+    package enum PairCheck: Equatable { case ok, closed, burned, badCode(attemptsLeft: Int) }
 
-    /// Проверка доказательства кода. Пятая ошибка сжигает код и блокирует приём на 5 минут.
+    /// Проверка доказательства кода. Пятая ошибка сжигает код: нужен новый, блокировки по времени нет.
     package func checkPair(proof: String, message: String, now: Date = Date()) -> PairCheck {
         lock.withLock {
-            if now < blockedUntil { return .blocked(retryAfter: Int(blockedUntil.timeIntervalSince(now).rounded(.up))) }
             guard let code = pairingCode, now < pairingExpires else { pairingCode = nil; return .closed }
             if LinkCrypto.proofMatches(proof, code: code, message: message) { return .ok }
             attempts += 1
-            if attempts >= Self.maxAttempts {
-                pairingCode = nil
-                blockedUntil = now.addingTimeInterval(Self.blockSeconds)
-                return .blocked(retryAfter: Int(Self.blockSeconds))
-            }
+            if attempts >= Self.maxAttempts { pairingCode = nil; return .burned }
             return .badCode(attemptsLeft: Self.maxAttempts - attempts)
         }
     }
@@ -88,8 +90,8 @@ package struct LinkPCSession {
         self.core = core; self.uptime = uptime
     }
 
-    private func fail(_ code: String, _ message: String, close: UInt16, extra: (Int?, Int?) = (nil, nil)) -> [Output] {
-        [.send(LinkCodec.encode(.error(code: code, message: message, attemptsLeft: extra.0, retryAfter: extra.1))), .close(close)]
+    private func fail(_ code: String, _ message: String, close: UInt16, attemptsLeft: Int? = nil) -> [Output] {
+        [.send(LinkCodec.encode(.error(code: code, message: message, attemptsLeft: attemptsLeft))), .close(close)]
     }
 
     package mutating func handle(_ text: String, now: Date = Date()) -> [Output] {
@@ -105,7 +107,7 @@ package struct LinkPCSession {
             }
             macHello = hello
             let message = LinkCrypto.message(.server, macPub: hello.pub, pcPub: core.key.publicKey, clientNonce: hello.nonce, serverNonce: serverNonce)
-            let reply = LinkHello(role: "pc", app: "Mac Utils Share", version: core.version, name: core.name, pub: core.key.publicKey,
+            let reply = LinkHello(role: "pc", app: "Mac Utils Share", version: core.version, name: core.name, caps: LinkPCCore.caps, pub: core.key.publicKey,
                                   nonce: serverNonce, paired: core.isKnown(hello.pub), sig: core.key.sign(link: message))
             return [.send(LinkCodec.encode(.hello(reply)))]
 
@@ -122,8 +124,8 @@ package struct LinkPCSession {
             let pairMessage = LinkCrypto.message(.pairMac, macPub: mac.pub, pcPub: core.key.publicKey, clientNonce: mac.nonce, serverNonce: serverNonce)
             switch core.checkPair(proof: proof, message: pairMessage, now: now) {
             case .closed: return fail("pairing-closed", "На ПК не открыто «Связать с Mac»", close: LinkWire.Close.pairing)
-            case .blocked(let after): return fail("pairing-blocked", "Слишком много неверных кодов", close: LinkWire.Close.pairing, extra: (nil, after))
-            case .badCode(let left): return fail("bad-code", "Неверный код", close: LinkWire.Close.pairing, extra: (left, nil))
+            case .burned: return fail("code-burned", "Код сгорел — откройте «Связать с Mac» заново", close: LinkWire.Close.pairing, attemptsLeft: 0)
+            case .badCode(let left): return fail("bad-code", "Неверный код", close: LinkWire.Close.pairing, attemptsLeft: left)
             case .ok: break
             }
             guard LinkCrypto.verify(pub: mac.pub, sig: sig, message: clientMessage(mac)),
@@ -135,6 +137,20 @@ package struct LinkPCSession {
 
         case .ping(let t):
             return isReady ? [.send(LinkCodec.encode(.pong(t: t), id: frame.id))] : []
+
+        case .lock:
+            // Удалённые функции — только связанному Mac после `ready` (§6.1).
+            guard isReady, let mac = macHello, core.isKnown(mac.pub) else {
+                return [.send(LinkCodec.encode(.error(code: "not-paired", message: "Команда только от связанного Mac", attemptsLeft: nil)))]
+            }
+            let error = core.performLock()
+            return [.send(LinkCodec.encode(.ack(ok: error == nil, error: error), id: frame.id))]
+
+        case .unpair:
+            guard isReady, let mac = macHello else { return [] }
+            core.forget(mac.pub)
+            isReady = false
+            return [.close(LinkWire.Close.normal)]
 
         default:
             // Незнакомые и прочие сообщения — без ответа и без разрыва.
@@ -213,6 +229,18 @@ package final class LinkTwinServer: @unchecked Sendable {
 
     package var connectionCount: Int { queue.sync { sessions.count } }
 
+    /// «Отвязать» на ПК: Mac на связи получает `unpair`, ключ забывается.
+    package func unpair(_ macPub: String) {
+        queue.sync {
+            core.forget(macPub)
+            for (id, (c, s)) in sessions where s.macPub == macPub {
+                if s.isReady { c.send(LinkCodec.encode(.unpair)) }
+                c.close(code: LinkWire.Close.normal)
+                sessions[id] = nil
+            }
+        }
+    }
+
     private func accept(_ nw: NWConnection) {
         // Только петля: всё остальное — сразу закрыть.
         if case let .hostPort(host, _) = nw.endpoint, !"\(host)".hasPrefix("127.0.0.1"), !"\(host)".hasPrefix("::1") {
@@ -227,7 +255,9 @@ package final class LinkTwinServer: @unchecked Sendable {
     }
 
     private func handle(_ text: String, id: ObjectIdentifier) {
-        guard var (connection, session) = sessions[id] else { return }
+        guard let entry = sessions[id] else { return }
+        let connection = entry.0
+        var session = entry.1
         if !answersPing, case .ping? = (try? LinkCodec.decode(text))?.message { return }
         let outputs = session.handle(text)
         sessions[id] = (connection, session)

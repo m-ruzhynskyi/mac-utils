@@ -18,7 +18,8 @@ package final class LinkClient: ObservableObject, @unchecked Sendable {
 
         package var text: String {
             switch self {
-            case .unreachable(let detail): return detail.map { "ПК не отвечает (\($0))" } ?? "ПК не отвечает"
+            // Причину сети (отказ, тайм-аут) пишем в журнал; человеку — что проверить.
+            case .unreachable: return "Mac Utils Share на ПК не отвечает: брандмауэр или Norton"
             case .otherPC: return "По этому адресу другой ПК"
             case .forgotten: return "ПК не знает этот Mac — свяжите заново"
             case .protocolError(let message): return "Ошибка связи: \(message)"
@@ -52,7 +53,8 @@ package final class LinkClient: ObservableObject, @unchecked Sendable {
     package enum PairOutcome: Equatable, Sendable {
         case paired(pcName: String)
         case badCode(attemptsLeft: Int?)
-        case blocked(retryAfter: Int?)
+        /// Пятая неверная попытка: код на ПК сгорел, нужен новый.
+        case codeBurned
         case closed
         case failed(Reason)
 
@@ -60,9 +62,29 @@ package final class LinkClient: ObservableObject, @unchecked Sendable {
             switch self {
             case .paired(let name): return "Связано с «\(name)»"
             case .badCode(let left): return left.map { "Неверный код, осталось попыток: \($0)" } ?? "Неверный код"
-            case .blocked(let after): return "Слишком много неверных кодов. Попробуйте через \(((after ?? 300) + 59) / 60) мин"
+            case .codeBurned: return "Код сгорел после 5 неверных попыток. На ПК снова откройте «Связать с Mac» — появится новый код"
             case .closed: return "На ПК не открыто «Связать с Mac» или код истёк"
             case .failed(let reason): return reason.text
+            }
+        }
+    }
+
+    /// Итог команды (`lock`).
+    package enum CommandResult: Equatable, Sendable {
+        case done
+        case failed(String)
+        /// ПК не ответил за 3 с.
+        case noAnswer
+        case notConnected
+        case unsupported
+
+        package var text: String {
+            switch self {
+            case .done: return "Готово"
+            case .failed(let why): return "ПК не выполнил команду (\(why))"
+            case .noAnswer: return "ПК не подтвердил"
+            case .notConnected: return "Нет связи с ПК"
+            case .unsupported: return "Mac Utils Share на ПК этого не умеет — обновите его"
             }
         }
     }
@@ -98,16 +120,20 @@ package final class LinkClient: ObservableObject, @unchecked Sendable {
     private var phase = Phase.idle
     private var lastError: LinkMessage?
     private var qState: State = .notPaired
+    private var pcCaps: [String] = []
+    private var commands: [String: (timer: DispatchWorkItem, done: (CommandResult) -> Void)] = [:]
+    private let commandTimeout: TimeInterval
 
     private enum Phase { case idle, waitHello(nonce: String), waitPaired(pc: LinkHello, nonce: String), waitReady(pc: LinkHello), ready }
 
     package init(signer: LinkSigner, storage: LinkPairStorage, appVersion: String, macName: String,
                  port: UInt16 = LinkWire.port, retryDelays: [TimeInterval] = LinkWire.retryDelays,
                  pingInterval: TimeInterval = LinkWire.pingInterval, silenceTimeout: TimeInterval = LinkWire.silenceTimeout,
-                 handshakeTimeout: TimeInterval = LinkWire.handshakeTimeout, log: @escaping (String) -> Void = { Log.link.info("\($0, privacy: .public)") }) {
+                 handshakeTimeout: TimeInterval = LinkWire.handshakeTimeout, commandTimeout: TimeInterval = LinkWire.commandTimeout, log: @escaping (String) -> Void = { Log.link.info("\($0, privacy: .public)") }) {
         self.signer = signer; self.storage = storage; self.appVersion = appVersion; self.macName = macName; self.port = port
         self.retryDelays = retryDelays.isEmpty ? LinkWire.retryDelays : retryDelays
-        self.pingInterval = pingInterval; self.silenceTimeout = silenceTimeout; self.handshakeTimeout = handshakeTimeout; self.log = log
+        self.pingInterval = pingInterval; self.silenceTimeout = silenceTimeout; self.handshakeTimeout = handshakeTimeout
+        self.commandTimeout = commandTimeout; self.log = log
         let stored = storage.load()
         pair = stored
         state = stored == nil ? .notPaired : .connecting(attempt: 0)
@@ -139,15 +165,52 @@ package final class LinkClient: ObservableObject, @unchecked Sendable {
         }
     }
 
-    /// Забыть ПК: пара стирается, связь рвётся.
+    /// Отвязать ПК: если связь есть, ПК тоже забывает этот Mac (`unpair`); пара стирается, связь рвётся.
     package func forget() {
         queue.async { [self] in
+            if isReady, let c = connection { c.send(LinkCodec.encode(.unpair)) }
             teardown(); retryTimer?.cancel(); retryTimer = nil
             try? storage.clear()
             publish { $0.pair = nil; $0.status = nil }
             setState(.notPaired)
             log("пара забыта")
         }
+    }
+
+    /// Своё имя ПК на этом Mac («Переименовать»); пустое — вернуть имя от ПК.
+    package func rename(_ name: String) {
+        queue.async { [self] in
+            guard var stored = storage.load() else { return }
+            let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+            stored.customName = trimmed.isEmpty ? nil : String(trimmed.prefix(60))
+            try? storage.save(stored)
+            publish { $0.pair = stored }
+        }
+    }
+
+    /// Заблокировать Windows на ПК (`lock`). Ответ — за 3 с, иначе `.noAnswer`.
+    package func lock(completion: @escaping @Sendable (CommandResult) -> Void) {
+        queue.async { [self] in
+            guard isReady, let c = connection else { DispatchQueue.main.async { completion(.notConnected) }; return }
+            guard pcCaps.contains(LinkWire.Cap.lock) else { DispatchQueue.main.async { completion(.unsupported) }; return }
+            let id = LinkCodec.newID()
+            let timer = DispatchWorkItem { [weak self] in self?.finishCommand(id, .noAnswer) }
+            commands[id] = (timer, { r in DispatchQueue.main.async { completion(r) } })
+            queue.asyncAfter(deadline: .now() + commandTimeout, execute: timer)
+            log("команда lock отправлена")
+            c.send(LinkCodec.encode(.lock, id: id))
+        }
+    }
+
+    package func lock() async -> CommandResult {
+        await withCheckedContinuation { c in lock { c.resume(returning: $0) } }
+    }
+
+    private func finishCommand(_ id: String, _ result: CommandResult) {
+        guard let entry = commands.removeValue(forKey: id) else { return }
+        entry.timer.cancel()
+        log("команда: \(result.text)")
+        entry.done(result)
     }
 
     /// Сопряжение: адрес ПК и код с экрана ПК. Текущая связь (если была) рвётся; при неудаче старая пара остаётся.
@@ -159,6 +222,7 @@ package final class LinkClient: ObservableObject, @unchecked Sendable {
                 return
             }
             teardown(); retryTimer?.cancel(); retryTimer = nil
+            running = true
             pendingPair = (host.trimmingCharacters(in: .whitespacesAndNewlines), digits, { outcome in DispatchQueue.main.async { completion(outcome) } })
             setState(.pairing)
             open(host: host)
@@ -252,7 +316,10 @@ package final class LinkClient: ObservableObject, @unchecked Sendable {
                                                                                                clientNonce: nonce, serverNonce: pc.nonce)) else {
                 return protocolFailure(c, "ПК не подтвердил код", close: LinkWire.Close.pairing)
             }
-            let newPair = LinkPair(host: pending.host, pcKey: pc.pub, pcName: pc.name)
+            // Тот же ПК связан заново — своё имя на Mac сохраняется.
+            let previous = storage.load()
+            let newPair = LinkPair(host: pending.host, pcKey: pc.pub, pcName: pc.name,
+                                   customName: previous?.pcKey == pc.pub ? previous?.customName : nil)
             do { try storage.save(newPair) } catch {
                 log("пару не сохранить: \(error)")
                 return protocolFailure(c, "пару не сохранить")
@@ -265,6 +332,7 @@ package final class LinkClient: ObservableObject, @unchecked Sendable {
 
         case let (.waitReady(pc), .ready):
             phase = .ready
+            pcCaps = pc.caps
             handshakeTimer?.cancel(); handshakeTimer = nil
             attempt = 0
             if var stored = storage.load(), stored.pcName != pc.name, !pc.name.isEmpty {
@@ -287,7 +355,18 @@ package final class LinkClient: ObservableObject, @unchecked Sendable {
         case (_, .status(let s)):
             publish { $0.status = s }
 
-        case (_, .error(let code, let message, _, _)):
+        case (.ready, .ack(let ok, let error)):
+            finishCommand(frame.id, ok ? .done : (error == "unsupported" ? .unsupported : .failed(error ?? "без причины")))
+
+        case (.ready, .unpair):
+            // ПК отвязал этот Mac: пары больше нет, повторов нет.
+            log("ПК отвязал этот Mac")
+            try? storage.clear()
+            publish { $0.pair = nil; $0.status = nil }
+            teardown(); retryTimer?.cancel(); retryTimer = nil
+            setState(.notPaired)
+
+        case (_, .error(let code, let message, _)):
             lastError = frame.message
             log("ПК: ошибка \(code) — \(message)")
 
@@ -312,10 +391,10 @@ package final class LinkClient: ObservableObject, @unchecked Sendable {
             pendingPair = nil
             let outcome: PairOutcome
             switch lastError {
-            case let .error("bad-code", _, left, _)?: outcome = .badCode(attemptsLeft: left)
-            case let .error("pairing-blocked", _, _, after)?: outcome = .blocked(retryAfter: after)
-            case .error("pairing-closed", _, _, _)?: outcome = .closed
-            case let .error(code, message, _, _)?: outcome = .failed(.protocolError(message.isEmpty ? code : message))
+            case let .error("bad-code", _, left)?: outcome = .badCode(attemptsLeft: left)
+            case .error("code-burned", _, _)?: outcome = .codeBurned
+            case .error("pairing-closed", _, _)?: outcome = .closed
+            case let .error(code, message, _)?: outcome = .failed(.protocolError(message.isEmpty ? code : message))
             default: outcome = .failed(.unreachable(error))
             }
             log("сопряжение не вышло: \(outcome.text)")
@@ -323,7 +402,7 @@ package final class LinkClient: ObservableObject, @unchecked Sendable {
             afterPairing()
             return
         }
-        if case let .error(errCode, _, _, _)? = lastError, errCode == "unknown-key" {
+        if case let .error(errCode, _, _)? = lastError, errCode == "unknown-key" {
             return fail(.forgotten, detail: nil)
         }
         let reason: Reason = code == LinkWire.Close.replaced ? .protocolError("подключился другой экземпляр") : .unreachable(error)
@@ -391,6 +470,8 @@ package final class LinkClient: ObservableObject, @unchecked Sendable {
         pingTimer?.cancel(); pingTimer = nil
         handshakeTimer?.cancel(); handshakeTimer = nil
         pings = [:]
+        // Связь оборвалась — ждать подтверждения команд больше нечего.
+        for id in Array(commands.keys) { finishCommand(id, .notConnected) }
     }
 
     private func teardown() {

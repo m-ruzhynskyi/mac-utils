@@ -1,6 +1,7 @@
 import AppKit
 import Carbon.HIToolbox
 import MUCore
+import MULink
 import MUDesign
 import MUCutPaste
 import MUWinKeys
@@ -93,6 +94,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if let selfTest = CopilotSelfTest.options(CommandLine.arguments) {
             DispatchQueue.main.async { Task { @MainActor in await CopilotSelfTest.run(selfTest) } }
         }
+        // MU Link: связь с ПК держится, только если ПК уже связан. Самопроверка (`--mu-link-selftest`) — без настоящей сети.
+        if CommandLine.arguments.contains(LinkSelfTest.flag) { LinkCenter.runSelfTestIfRequested() } else { LinkCenter.start() }
 
         NotificationCenter.default.addObserver(
             self, selector: #selector(defaultsChanged),
@@ -356,6 +359,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         hiddenScreenDebug?.stop()
         // Камера закрывается, сервер Syphon уходит из списка OBS.
         GazeService.shared.shutdown()
+        LinkCenter.stop()
     }
 
     @objc private func defaultsChanged() {

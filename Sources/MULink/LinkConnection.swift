@@ -7,10 +7,20 @@ import Network
 package struct LinkPair: Codable, Equatable, Sendable {
     package var host: String
     package var pcKey: String
+    /// Имя, которое сообщил ПК (из его настроек).
     package var pcName: String
+    /// Своё имя ПК на этом Mac («Переименовать»); nil — как сообщил ПК.
+    package var customName: String?
     package var pairedAt: Date
-    package init(host: String, pcKey: String, pcName: String, pairedAt: Date = Date()) {
-        self.host = host; self.pcKey = pcKey; self.pcName = pcName; self.pairedAt = pairedAt
+    package init(host: String, pcKey: String, pcName: String, customName: String? = nil, pairedAt: Date = Date()) {
+        self.host = host; self.pcKey = pcKey; self.pcName = pcName; self.customName = customName; self.pairedAt = pairedAt
+    }
+
+    /// Как показывать ПК: своё имя, иначе имя от ПК, иначе «ПК».
+    package var displayName: String {
+        let custom = customName?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        if !custom.isEmpty { return custom }
+        return pcName.isEmpty ? "ПК" : pcName
     }
 }
 

@@ -38,11 +38,15 @@ package enum LinkSelfTest {
         defer { client.stop() }
         client.start()
 
-        // 1. Неверный код — отказ с числом оставшихся попыток.
-        guard let code = core.openPairing() else { step("код сопряжения", false, "двойник заблокирован"); return steps }
-        let wrong = code == "000000" ? "111111" : "000000"
-        let bad = await client.pair(host: "127.0.0.1", code: wrong)
-        step("неверный код отклонён", bad == .badCode(attemptsLeft: LinkPCCore.maxAttempts - 1), bad.text)
+        // 1. Неверный код: 4 отказа с числом оставшихся попыток, пятый — код сгорел; верный после этого не принимается.
+        let burnt = core.openPairing()
+        let wrong = burnt == "000000" ? "111111" : "000000"
+        var answers: [String] = []
+        for _ in 1...LinkPCCore.maxAttempts { answers.append((await client.pair(host: "127.0.0.1", code: wrong)).shortName) }
+        let afterBurn = await client.pair(host: "127.0.0.1", code: burnt)
+        step("5 неверных — код сгорел", answers == ["4", "3", "2", "1", "сгорел"] && afterBurn == .closed,
+             "ответы: \(answers.joined(separator: ", ")); верный код после этого: \(afterBurn.text)")
+        let code = core.openPairing()
 
         // 2. Сопряжение верным кодом.
         let t0 = Date()
@@ -65,7 +69,11 @@ package enum LinkSelfTest {
         let pinged = await wait(LinkWire.pingInterval * timeScale + 5) { if case .online(let p?) = client.state { return p >= 0 }; return false }
         step("пульс", pinged, client.state.text)
 
-        // 5. Чужой ключ: ПК не знает этот Mac — отказ, без повторов.
+        // 5. Блокировка Windows: `lock` → `ack` за 3 с.
+        let lockResult = await client.lock()
+        step("команда lock", lockResult == .done && core.lockCount == 1, "\(lockResult.text), ПК заблокирован раз: \(core.lockCount)")
+
+        // 6. Чужой ключ: ПК не знает этот Mac — отказ, без повторов.
         let strangerStore = MemoryLinkPairStorage(LinkPair(host: "127.0.0.1", pcKey: core.key.publicKey, pcName: core.name))
         let stranger = LinkClient(signer: LinkKey(), storage: strangerStore, appVersion: appVersion, macName: "чужой Mac",
                                   port: twin.port, retryDelays: delays, log: { log("чужой: \($0)") })
@@ -74,7 +82,7 @@ package enum LinkSelfTest {
         step("чужой ключ отклонён", refused, stranger.state.text)
         stranger.stop()
 
-        // 6. ПК «выключился» и вернулся на том же адресе — связь поднимается сама.
+        // 7. ПК «выключился» и вернулся на том же адресе — связь поднимается сама.
         let readyBefore = twin.readyCount
         let port = twin.port
         twin.stop()
@@ -102,5 +110,18 @@ package enum LinkSelfTest {
             try? await Task.sleep(nanoseconds: 50_000_000)
         }
         return condition()
+    }
+}
+
+extension LinkClient.PairOutcome {
+    /// Для журнала самопроверки: «4» (попыток осталось), «сгорел», «закрыто», «связано».
+    var shortName: String {
+        switch self {
+        case .badCode(let left): return left.map(String.init) ?? "?"
+        case .codeBurned: return "сгорел"
+        case .closed: return "закрыто"
+        case .paired: return "связано"
+        case .failed(let r): return r.text
+        }
     }
 }

@@ -28,7 +28,7 @@ package enum SettingsGroup: String, CaseIterable, Identifiable {
         case .capture: return [.screenshot, .shots, .annotate, .qr, .meetings, .copilot, .gaze]
         case .windowsInput: return [.switcher, .windows, .volume, .layout, .smoothScroll, .cutPaste, .winKeys, .textInput]
         case .filesSystem: return [.shelf, .downloads, .textEditor, .videoPlayer, .cheatSheet, .uninstaller, .cleanup, .monitor, .tasks]
-        case .more: return [.wellbeing, .focus, .music, .share, .pc, .hiddenScreen, .remote, .ai]
+        case .more: return [.wellbeing, .focus, .music, .share, .hiddenScreen, .remote, .pc, .ai]
         }
     }
 }

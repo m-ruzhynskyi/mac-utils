@@ -12,6 +12,8 @@ package struct LinkSettingsView: View {
     @State private var busy = false
     @State private var result: LinkClient.PairOutcome?
     @State private var showForm = false
+    @State private var renaming = false
+    @State private var newName = ""
 
     /// `defaultHost` — адрес ПК из Moonlight (если есть), подставляется в «Адрес ПК».
     package init(client: LinkClient, defaultHost: String?) {
@@ -24,13 +26,15 @@ package struct LinkSettingsView: View {
         ListCard {
             FeatureStatusRow(tone: tone, label: client.state.text, detail: detail)
             if let pair = client.pair {
-                Row(pair.pcName.isEmpty ? "ПК" : pair.pcName,
+                Row(pair.displayName,
                     subtitle: "\(pair.host) · ключ \(LinkCrypto.fingerprint(pair.pcKey) ?? "?")", systemImage: "pc") {
                     HStack(spacing: 8) {
                         if case .offline = client.state {
                             Button("Повторить") { client.retryNow() }.buttonStyle(.graphite(.secondary, size: .compact))
                         }
-                        Button("Забыть ПК") { client.forget(); showForm = true }.buttonStyle(.graphite(.secondary, size: .compact))
+                        Button("Переименовать") { newName = pair.displayName; renaming = true }
+                            .buttonStyle(.graphite(.secondary, size: .compact))
+                        Button("Отвязать") { client.forget(); showForm = true }.buttonStyle(.graphite(.secondary, size: .compact))
                     }
                 }
             }
@@ -65,18 +69,28 @@ package struct LinkSettingsView: View {
                 }
             }
         }
-        Footnote("Связь идёт напрямую Mac ↔ ПК через Tailscale, без серверов. Mac только подключается к ПК; Sunshine, AnyDesk и Tailscale Mac Utils не меняет.")
+        Footnote("Связь идёт напрямую Mac ↔ ПК через Tailscale, без серверов. Mac только подключается к ПК; Sunshine, AnyDesk и Tailscale Mac Utils не меняет. Выключение, файлы, ссылки и блокировка на ПК работают только с этим связанным Mac.")
             .onAppear { if host.isEmpty { host = client.pair?.host ?? defaultHost ?? "" } }
+            .alert("Имя ПК на этом Mac", isPresented: $renaming) {
+                TextField("Например, Рабочий ПК", text: $newName)
+                Button("Сохранить") { client.rename(newName) }
+                Button("Как на ПК") { client.rename("") }
+                Button("Отмена", role: .cancel) {}
+            } message: {
+                Text("Видно только на этом Mac. Пусто — имя из настроек Mac Utils Share на ПК.")
+            }
     }
 
     private func pair() {
         guard !busy, code.count == 6 else { return }
         busy = true
         result = nil
-        client.pair(host: host, code: code) { outcome in
+        let (host, code) = (host, code)
+        Task { @MainActor in
+            let outcome = await client.pair(host: host, code: code)
             busy = false
             result = outcome
-            if outcome.isSuccess { code = ""; showForm = false }
+            if outcome.isSuccess { self.code = ""; showForm = false }
         }
     }
 
