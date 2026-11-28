@@ -3,6 +3,8 @@
 #   SHORT=1.4.3  BUILD=1004003  CHANNEL=release|dev  COMMIT=abc1234[-dirty]|unknown  SINCE=12|0|?
 #   ./scripts/version.sh               — dev: наибольший тег vX.Y.* линии из Info.plist (или X.Y.0)
 #   MU_RELEASE=1 ./scripts/version.sh  — release: наибольший тег линии + 1 (или X.Y.0), только на чистом дереве
+#   MU_TEST_BUILD=1 ./scripts/version.sh — тестовая сборка (не выпуск): версия последнего выпуска vX.Y.Z, канал release,
+#                                          строка TEST=1 (см. docs/VERSIONING.md, «Тестовая сборка»)
 # Ошибка — ненулевой код выхода и сообщение в stderr.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -23,6 +25,9 @@ BASE="$MAJOR.$MINOR"
 
 RELEASE=0
 [[ "${MU_RELEASE:-}" == "1" ]] && RELEASE=1
+TEST_BUILD=0
+[[ "${MU_TEST_BUILD:-}" == "1" ]] && TEST_BUILD=1
+(( RELEASE && TEST_BUILD )) && die "MU_TEST_BUILD=1 и MU_RELEASE=1 вместе нельзя: тестовая сборка — не выпуск"
 
 format() {  # <PATCH> <CHANNEL> <COMMIT> <SINCE>
     printf 'SHORT=%s.%s\nBUILD=%s\nCHANNEL=%s\nCOMMIT=%s\nSINCE=%s\n' \
@@ -32,6 +37,7 @@ format() {  # <PATCH> <CHANNEL> <COMMIT> <SINCE>
 # Без git (архив исходников): версия линии, dev.
 if ! git rev-parse --git-dir >/dev/null 2>&1; then
     (( RELEASE == 0 )) || die "MU_RELEASE=1 требует git-репозиторий"
+    (( TEST_BUILD == 0 )) || die "MU_TEST_BUILD=1 требует git-репозиторий с тегами релизов"
     format 0 dev unknown '?'
     exit 0
 fi
@@ -45,6 +51,25 @@ if [[ -n "$LINE_TAGS" ]]; then
 fi
 
 COMMIT="$(git rev-parse --short HEAD 2>/dev/null)" || COMMIT="unknown"
+
+# Тестовая сборка (ручной запуск test-build.yml): версия последнего выпуска, а не линии из Info.plist.
+#  - Не новее выпуска: Updater не предложит «обновиться» на ту же или старую версию, а следующий выпуск (новее) поставит
+#    сам — канал release, автообновление у пользователя не ломается.
+#  - Ветка новой, ещё не выпущенной линии X.Y.0 тоже получает номер последнего выпуска: иначе будущий X.Y.0 оказался бы
+#    «не новее» тестовой сборки и не встал бы.
+#  - CFBundleVersion — по той же формуле, без суффиксов (их запрещает §1). Отличие от выпуска — ключ MUTestBuild.
+if (( TEST_BUILD )); then
+    [[ "$(git rev-parse --is-shallow-repository)" == "false" ]] || die "неполная история (shallow): нужен checkout с fetch-depth: 0, иначе теги могут быть не видны"
+    [[ -n "$STRICT_TAGS" ]] || die "нет ни одного выпуска vX.Y.Z: тестовой сборке нужна версия последнего выпуска"
+    TOP="$(printf '%s\n' "$STRICT_TAGS" | sed 's/^v//' | sort -t. -k1,1n -k2,2n -k3,3n | tail -1)"
+    IFS=. read -r T_MAJOR T_MINOR T_PATCH <<< "$TOP"
+    SINCE='?'
+    git merge-base --is-ancestor "v$TOP" HEAD 2>/dev/null && SINCE="$(git rev-list --count "v$TOP..HEAD" 2>/dev/null || echo '?')"
+    [[ -z "$(git status --porcelain --untracked-files=no)" ]] || COMMIT="$COMMIT-dirty"
+    printf 'SHORT=%s\nBUILD=%s\nCHANNEL=release\nCOMMIT=%s\nSINCE=%s\nTEST=1\n' \
+        "$TOP" "$(( T_MAJOR * 1000000 + T_MINOR * 1000 + T_PATCH ))" "$COMMIT" "$SINCE"
+    exit 0
+fi
 
 if (( RELEASE )); then
     [[ "$(git rev-parse --is-shallow-repository)" == "false" ]] || die "неполная история (shallow): нужен checkout с fetch-depth: 0, иначе теги могут быть не видны"

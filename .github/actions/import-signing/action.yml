@@ -1,0 +1,62 @@
+name: Import «Mac Utils Signing»
+description: >-
+  Импорт сертификата «Mac Utils Signing» из секретов во временную связку ключей раннера и SIGN_IDENTITY для build.sh.
+  Общий шаг релиза (build.yml) и тестовой сборки (test-build.yml).
+inputs:
+  p12:
+    description: secrets.SIGNING_P12 (base64)
+    required: false
+  password:
+    description: secrets.SIGNING_PASSWORD
+    required: false
+  require:
+    description: "true — без секретов шаг падает (тестовая сборка); false — предупреждение и signed=false (релиз)"
+    required: false
+    default: "false"
+outputs:
+  signed:
+    description: "true — сертификат импортирован"
+    value: ${{ steps.import.outputs.signed }}
+runs:
+  using: composite
+  steps:
+    - id: import
+      shell: bash
+      env:
+        SIGNING_P12: ${{ inputs.p12 }}
+        SIGNING_PASSWORD: ${{ inputs.password }}
+        REQUIRE: ${{ inputs.require }}
+      run: |
+        if [[ -z "$SIGNING_P12" ]]; then
+          if [[ "$REQUIRE" == "true" ]]; then
+            echo "::error::Нет секретов SIGNING_P12/SIGNING_PASSWORD — без постоянной подписи сборка бесполезна (сбросит разрешения)."
+            exit 1
+          fi
+          echo "::warning::Нет секретов SIGNING_P12/SIGNING_PASSWORD — релиз не публикуется."
+          echo "signed=false" >> "$GITHUB_OUTPUT"
+          exit 0
+        fi
+        KEYCHAIN="$RUNNER_TEMP/signing.keychain-db"
+        P12="$RUNNER_TEMP/signing.p12"
+        echo "$SIGNING_P12" | base64 --decode > "$P12"
+        # «Связка ключей» в новых macOS шифрует .p12 так, что `security` на раннере его
+        # не читает. Проверяем пароль OpenSSL 3 и перепаковываем в совместимый формат.
+        OPENSSL="$(brew --prefix openssl@3 2>/dev/null)/bin/openssl"
+        [[ -x "$OPENSSL" ]] || OPENSSL=openssl
+        # -legacy: «Связка ключей» может шифровать старым RC2, его OpenSSL 3 читает только так.
+        if ! "$OPENSSL" pkcs12 -legacy -in "$P12" -passin env:SIGNING_PASSWORD -noout; then
+          echo "::error::SIGNING_PASSWORD не подходит к SIGNING_P12 — загрузите секреты заново."
+          exit 1
+        fi
+        "$OPENSSL" pkcs12 -legacy -in "$P12" -passin env:SIGNING_PASSWORD -nodes -out "$RUNNER_TEMP/signing.pem"
+        "$OPENSSL" pkcs12 -export -legacy -in "$RUNNER_TEMP/signing.pem" -out "$RUNNER_TEMP/legacy.p12" \
+          -passout env:SIGNING_PASSWORD -name "Mac Utils Signing"
+        rm -f "$RUNNER_TEMP/signing.pem"
+        security create-keychain -p ci "$KEYCHAIN"
+        security set-keychain-settings -lut 3600 "$KEYCHAIN"
+        security unlock-keychain -p ci "$KEYCHAIN"
+        security import "$RUNNER_TEMP/legacy.p12" -k "$KEYCHAIN" -P "$SIGNING_PASSWORD" -T /usr/bin/codesign
+        security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k ci "$KEYCHAIN" > /dev/null
+        security list-keychains -d user -s "$KEYCHAIN" $(security list-keychains -d user | tr -d '"')
+        echo "SIGN_IDENTITY=Mac Utils Signing" >> "$GITHUB_ENV"
+        echo "signed=true" >> "$GITHUB_OUTPUT"

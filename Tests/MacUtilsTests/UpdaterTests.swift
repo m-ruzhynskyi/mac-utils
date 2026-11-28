@@ -655,6 +655,24 @@ final class UpdaterChannelTests: XCTestCase {
         XCTAssertFalse(Updater.Channel.dev.installsAutomatically)
     }
 
+    /// Тестовая сборка из CI (MU_TEST_BUILD=1): номер последнего выпуска и канал release. Updater не предлагает «обновиться»
+    /// на тот же выпуск, а следующий ставит сам — проверка архива (версия и номер сборки) проходит.
+    func testTestBuildKeepsAutoUpdate() throws {
+        typealias U = Updater
+        XCTAssertEqual(U.displayVersion(short: "1.11.1", channel: .release, commit: "abc1234", since: "?", testBuild: true), "1.11.1 · тест abc1234")
+        XCTAssertEqual(U.displayVersion(short: "1.11.1", channel: .release, commit: nil, since: nil, testBuild: true), "1.11.1 · тест")
+        XCTAssertTrue(U.isTestBuild("1")); XCTAssertTrue(U.isTestBuild(true)); XCTAssertFalse(U.isTestBuild(nil)); XCTAssertFalse(U.isTestBuild("0"))
+        XCTAssertTrue(Updater.Channel(infoValue: "release").installsAutomatically, "тестовая сборка — канал release")
+        // Тот же и старый выпуск — не «новее».
+        XCTAssertFalse(U.isVersion("1.11.1", newerThan: "1.11.1"))
+        XCTAssertFalse(U.isVersion("1.11.0", newerThan: "1.11.1"))
+        // Следующий выпуск (и следующая линия) — новее, архив проходит проверку номеров.
+        XCTAssertTrue(U.isVersion("1.11.2", newerThan: "1.11.1"))
+        XCTAssertNoThrow(try U.checkVersions(bundleShort: "1.11.2", bundleBuild: "1011002", release: "1.11.2", currentShort: "1.11.1", currentBuild: "1011001"))
+        XCTAssertNoThrow(try U.checkVersions(bundleShort: "1.12.0", bundleBuild: "1012000", release: "1.12.0", currentShort: "1.11.1", currentBuild: "1011001"))
+        XCTAssertThrowsError(try U.checkVersions(bundleShort: "1.11.1", bundleBuild: "1011001", release: "1.11.1", currentShort: "1.11.1", currentBuild: "1011001"))
+    }
+
     func testDisplayVersion() {
         typealias U = Updater
         XCTAssertEqual(U.displayVersion(short: "1.4.3", channel: .release, commit: "abc1234", since: "12"), "1.4.3")
