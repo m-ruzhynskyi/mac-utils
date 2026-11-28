@@ -66,14 +66,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         observeSystemShutdown()
         PanelTabs.migrate()
         hiddenScreenDebug = HiddenScreenDebugSession.startIfRequested()
-        // Прототип клавиш Moonlight (MOON-2): только ключом запуска `--moonlight-keys-probe`. Все горячие клавиши Mac Utils
-        // (снимок экрана, настройки и другие) — текущие значения из настроек: в Moonlight они не заменяются и не уходят на ПК.
-        MoonlightKeysProbe.reservedKeys = {
-            HotKeyAction.allCases.map { action in
-                let combo = HotKeyRegistry.combo(for: action)
-                return MoonlightReservedKey(id: action.hotKeyID, keyCode: combo.keyCode, carbonModifiers: combo.modifiers)
-            }
+        // Клавиатура Mac в Moonlight (MOON-2). Все горячие клавиши Mac Utils (снимок экрана, настройки и другие) — текущие
+        // значения из настроек: в Moonlight они не заменяются и не уходят на ПК. Снимок поверх Moonlight — подпись тоста про ПК.
+        let reserved: () -> [MoonlightReservedKey] = { MoonlightKeysGlue.reservedKeys() }
+        MoonlightKeysService.shared.reservedKeys = reserved
+        MoonlightKeysService.shared.runHotKey = { id in AppRouter.shared.runHotKey(id) }
+        ScreenshotHooks.copied = { image in
+            MoonlightScreenshot.delivered(image, moonlightWasFront: MoonlightKeysService.shared.moonlightWasFront)
         }
+        // Прототип: только ключом запуска `--moonlight-keys-probe` (пока он идёт, сервис выключен).
+        MoonlightKeysProbe.reservedKeys = reserved
         MoonlightKeysProbe.runHotKey = { id in AppRouter.shared.runHotKey(id) }
         if MoonlightKeysProbe.startIfRequested() != nil {
             let run = AppRouter.shared.runHotKey
@@ -394,6 +396,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func syncFeatures() {
         FinderCutPaste.shared.sync()
         WinKeys.shared.sync()
+        MoonlightKeysService.shared.sync()
         CopilotGlue.shared.registerHotKeys()
         HiddenScreenUI.controller = HiddenScreenEngine.shared
         HiddenScreenGlue.shared.sync()

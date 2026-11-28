@@ -9,13 +9,16 @@ import SwiftUI
 package struct MoonlightProbeOptions: Equatable, Sendable {
     package static let flag = "--moonlight-keys-probe"
 
-    package var level: MoonlightKeysTap.Level = .session
+    // Умолчания — под полноэкранный стрим с «захватом системных сочетаний» (28.11, `.audit/moonlight.md`):
+    // HID — раньше любого tap сеанса (и tap Moonlight, созданного позже нашего); свои события — тоже через HID, тем же
+    // путём, что с клавиатуры; Ctrl — настоящим нажатием (SDL берёт модификаторы из flagsChanged, а не из флагов клавиши).
+    package var level: MoonlightKeysTap.Level = .hid
     package var commandMode: MoonlightKeysMachine.CommandMode = .hide
-    package var route: MoonlightPostRoute = .pid
+    package var route: MoonlightPostRoute = .hid
     /// Горячие клавиши Mac Utils (скриншот): оставить системной горячей клавише или ловить tap и вызывать самим.
     package var shot: ReservedHandling = .pass
     /// Ctrl замены: флагом в событии или настоящим нажатием (ревью #227, п. 2).
-    package var control: MoonlightKeysMachine.ControlMode = .flags
+    package var control: MoonlightKeysMachine.ControlMode = .press
 
     package init() {}
 
@@ -47,7 +50,7 @@ package struct MoonlightProbeOptions: Equatable, Sendable {
     }
 
     /// Строка журнала для события, пока впереди Moonlight (только коды).
-    package static func line(tap: String, stroke: KeyStroke, action: MoonlightKeyAction?, mode: MoonlightWindowMode) -> String {
+    package static func line(tap: String, stroke: KeyStroke, action: MoonlightKeyAction?, window: String) -> String {
         let result: String
         switch action {
         case .none: result = "наблюдатель"
@@ -56,7 +59,7 @@ package struct MoonlightProbeOptions: Equatable, Sendable {
         case let .replace(list)?: result = list.isEmpty ? "поглощено" : "вместо него: " + list.map(\.description).joined(separator: ", ")
         case let .hotKey(id)?: result = "горячая клавиша Mac Utils \(id) — поймана tap, вызываю сам"
         }
-        return "клавиши Moonlight: tap \(tap) увидел \(stroke) — \(result); окно \(mode.title)"
+        return "клавиши Moonlight: tap \(tap) увидел \(stroke) — \(result); окно \(window)"
     }
 }
 
@@ -77,6 +80,8 @@ package final class MoonlightKeysProbe {
     private let model = MoonlightProbeModel()
     private var panel: NSPanel?
     private var timer: Timer?
+    /// Режим окна Moonlight и окна pid — раз в 0,5 с, а не на каждое нажатие (список окон дорогой).
+    private var windowText = "окна нет"
 
     package static func startIfRequested(arguments: [String] = CommandLine.arguments) -> MoonlightKeysProbe? {
         guard !AppEnvironment.isRunningTests, let options = MoonlightProbeOptions.parse(arguments) else { return nil }
@@ -104,9 +109,8 @@ package final class MoonlightKeysProbe {
         let capture = MoonlightSystem.capturesSystemKeys().map { $0 ? "1" : "0" } ?? "не задан"
         log("клавиши Moonlight, прототип: замена на уровне \(options.level.rawValue), ⌘ \(options.commandMode.rawValue), Ctrl \(options.control.rawValue), свои события \(options.route.rawValue); capturesyskeys=\(capture); доступ к Accessibility: \(Permissions.accessibility ? "да" : "НЕТ")")
         tap.onEvent = { [weak self] stroke, action in
-            guard let self, let pid = MoonlightSystem.front?.processIdentifier,
-                  MoonlightProbeOptions.shouldLog(stroke, action: action) else { return }
-            self.log(MoonlightProbeOptions.line(tap: self.options.level.rawValue, stroke: stroke, action: action, mode: MoonlightSystem.windowMode(pid: pid)))
+            guard let self, MoonlightSystem.frontPID != nil, MoonlightProbeOptions.shouldLog(stroke, action: action) else { return }
+            self.log(MoonlightProbeOptions.line(tap: self.options.level.rawValue, stroke: stroke, action: action, window: self.windowText))
         }
         tap.reservedKeys = { MoonlightKeysProbe.reservedKeys() }
         tap.onHotKey = { [weak self] id in
@@ -121,12 +125,12 @@ package final class MoonlightKeysProbe {
         let other: MoonlightKeysTap.Level = options.level == .hid ? .session : .hid
         let witness = EventTap(types: [.keyDown, .keyUp, .flagsChanged], listenOnly: true,
                                location: other == .hid ? .cghidEventTap : .cgSessionEventTap) { [weak self] type, event in
-            guard let self, let pid = MoonlightSystem.front?.processIdentifier,
+            guard let self, MoonlightSystem.frontPID != nil,
                   event.getIntegerValueField(.eventSourceUserData) != MoonlightKeys.marker else { return true }
             let kind: KeyStroke.Kind = type == .keyDown ? .down : type == .keyUp ? .up : .flags
             let stroke = KeyStroke(kind, event.getIntegerValueField(.keyboardEventKeycode), event.flags.rawValue)
             if MoonlightProbeOptions.shouldLog(stroke, action: nil) {
-                self.log(MoonlightProbeOptions.line(tap: other.rawValue, stroke: stroke, action: nil, mode: MoonlightSystem.windowMode(pid: pid)))
+                self.log(MoonlightProbeOptions.line(tap: other.rawValue, stroke: stroke, action: nil, window: self.windowText))
             }
             return true
         }
@@ -139,32 +143,36 @@ package final class MoonlightKeysProbe {
     }
 
     private func refresh() {
-        let moonlight = MoonlightSystem.running
-        model.status = moonlight.map { app in
-            "Moonlight: \(MoonlightSystem.front != nil ? "впереди" : "не впереди"), \(MoonlightSystem.windowMode(pid: app.processIdentifier).title)"
-        } ?? "Moonlight не запущен"
+        let state = MoonlightFrontDetector.shared.state
+        if let app = MoonlightSystem.running {
+            let info = MoonlightSystem.windowInfo(pid: app.processIdentifier, frontmost: state.pid != nil)
+            windowText = "\(info.mode.title) (\(info.summary))"
+        } else {
+            windowText = "Moonlight не запущен"
+        }
+        model.status = "Moonlight: \(state.title), окно \(windowText)"
         model.setup = "Замена: \(options.level.rawValue) · ⌘: \(options.commandMode.rawValue) · Ctrl: \(options.control.rawValue) · свои события: \(options.route.rawValue) · скриншот: \(options.shot.rawValue)"
     }
 
     /// Горячая клавиша Mac Utils сработала (из приложения): видно, срабатывает ли она поверх Moonlight.
     package func noteHotKey(_ id: UInt32) {
-        let moonlight = MoonlightSystem.front
-        log("клавиши Moonlight: горячая клавиша Mac Utils \(id) сработала; Moonlight \(moonlight != nil ? "впереди" : "не впереди"), окно \(moonlight.map { MoonlightSystem.windowMode(pid: $0.processIdentifier).title } ?? "—")")
+        log("клавиши Moonlight: горячая клавиша Mac Utils \(id) сработала; Moonlight \(MoonlightFrontDetector.shared.state.title), окно \(windowText)")
     }
 
-    /// «Win+L в стрим» через 5 с — за это время вернуться в окно Moonlight.
+    /// «Win+L в стрим»: отсчёт 5 с (вернуться в окно Moonlight) и отправка, только если Moonlight впереди
+    /// (28.11 кнопки слали, пока впереди был не Moonlight).
     fileprivate func sendWinL(route: MoonlightPostRoute) {
         log("клавиши Moonlight: Win+L (\(route.rawValue)) через 5 с — вернитесь в окно Moonlight")
         DispatchQueue.main.asyncAfter(deadline: .now() + 5) { [weak self] in
             MainActor.assumeIsolated {
                 guard let self else { return }
-                guard let moonlight = MoonlightSystem.running else {
-                    self.log("клавиши Moonlight: Win+L (\(route.rawValue)) не отправлено — Moonlight не запущен")
+                MoonlightFrontDetector.shared.refresh()
+                guard let pid = MoonlightSystem.frontPID else {
+                    self.log("клавиши Moonlight: Win+L (\(route.rawValue)) не отправлено: Moonlight не впереди (\(MoonlightFrontDetector.shared.state.title))")
                     return
                 }
-                let front = MoonlightSystem.front != nil
-                MoonlightSystem.post(MoonlightShortcut.winL, route: route, pid: moonlight.processIdentifier)
-                self.log("клавиши Moonlight: Win+L отправлено (\(route.rawValue)): \(MoonlightShortcut.winL.map(\.description).joined(separator: ", ")); Moonlight \(front ? "впереди" : "НЕ впереди"), окно \(MoonlightSystem.windowMode(pid: moonlight.processIdentifier).title)")
+                MoonlightSystem.post(MoonlightShortcut.winL, route: route, pid: pid)
+                self.log("клавиши Moonlight: Win+L отправлено (\(route.rawValue)): \(MoonlightShortcut.winL.map(\.description).joined(separator: ", ")); Moonlight впереди, окно \(self.windowText)")
             }
         }
     }

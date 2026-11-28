@@ -17,6 +17,17 @@ package enum Pref {
     package static let winKeysDisabled = "winKeysDisabledShortcuts"
     /// «Скрытый экран»: bundle id программ, окна которых живут на скрытом дисплее. Нет значения — Claude и ChatGPT.
     package static let hiddenScreenApps = "hiddenScreenApps"
+    /// Клавиатура Mac в Moonlight (MOON-2): включено; свои вкл/выкл замен (id → Bool); ⌘Q в окне стрима («none» | «altF4»).
+    package static let moonlightKeys = "moonlightKeysEnabled"
+    package static let moonlightKeysOverrides = "moonlightKeysOverrides"
+    package static let moonlightKeysQuit = "moonlightKeysQuit"
+    /// Внутренние, без интерфейса — до результата проверки пользователя: уровень перехвата («session» | «hid»), путь своих
+    /// событий и Win+L («pid» | «hid» | «session»), горячие клавиши Mac Utils в Moonlight («pass» | «capture»).
+    package static let moonlightKeysTap = "moonlightKeysTapLevel"
+    package static let moonlightKeysPost = "moonlightKeysPostRoute"
+    package static let moonlightKeysShot = "moonlightKeysShot"
+    /// Ctrl замены: «flags» — флагом в событии, «press» — настоящим нажатием (по результату прототипа).
+    package static let moonlightKeysCtrl = "moonlightKeysCtrl"
 
     package static let smoothScroll = "smoothScrollEnabled"
     package static let smoothSpeed = "smoothScrollSpeed"
@@ -306,6 +317,8 @@ package enum Pref {
             cutPaste: true,
             cutPanel: true,
             winKeys: false,
+            moonlightKeys: true,
+            moonlightKeysQuit: "none",
             smoothScroll: true,
             smoothSpeed: 1.0,
             smoothDuration: 0.35,

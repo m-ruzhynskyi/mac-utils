@@ -15,15 +15,104 @@ package enum MoonlightWindowMode: Equatable, Sendable {
         }
     }
 
-    /// `window` — рамка самого большого обычного окна Moonlight, `screens` — рамки дисплеев (одна система координат).
-    package static func of(window: CGRect?, screens: [CGRect]) -> MoonlightWindowMode {
-        guard let window, window.width > 0 else { return .none }
-        let full = screens.contains { screen in
-            abs(screen.minX - window.minX) <= 2 && abs(screen.minY - window.minY) <= 2
-                && abs(screen.width - window.width) <= 2 && abs(screen.height - window.height) <= 2
+    /// Одно окно процесса Moonlight (любой слой, в том числе не на текущем экране).
+    package struct Window: Equatable, Sendable {
+        package var layer: Int
+        package var frame: CGRect
+
+        package init(layer: Int, frame: CGRect) {
+            self.layer = layer
+            self.frame = frame
         }
-        return full ? .fullScreen : .windowed
     }
+
+    /// Режим по окнам процесса. Полноэкранный стрим живёт в своём Space и часто не на слое 0 (SDL поднимает окно выше),
+    /// поэтому смотрим все окна pid на любом слое. Окно ≈ дисплей — «на весь экран». Moonlight впереди, а окна не
+    /// нашлось (28.11: 251 раз «окна нет» в полноэкранном режиме) — тоже «на весь экран».
+    package static func of(frontmost: Bool, windows: [Window], screens: [CGRect]) -> MoonlightWindowMode {
+        let real = windows.filter { $0.frame.width >= 100 && $0.frame.height >= 100 }
+        let full = real.contains { window in
+            screens.contains { screen in
+                abs(screen.minX - window.frame.minX) <= 2 && abs(screen.minY - window.frame.minY) <= 2
+                    && abs(screen.width - window.frame.width) <= 2 && abs(screen.height - window.frame.height) <= 2
+            }
+        }
+        if full { return .fullScreen }
+        if real.isEmpty { return frontmost ? .fullScreen : .none }
+        return .windowed
+    }
+
+    /// Для журнала: сколько окон у pid и их слои (без заголовков).
+    package static func summary(_ windows: [Window]) -> String {
+        windows.isEmpty ? "окон 0" : "окон \(windows.count), слои \(windows.map { String($0.layer) }.joined(separator: ","))"
+    }
+}
+
+/// Решение «Moonlight впереди» — по передней программе: bundle id и pid живого процесса Moonlight. Окно — только
+/// дополнительное сведение (в полноэкранном Space его может не быть в списке окон).
+package enum MoonlightFront: Equatable, Sendable {
+    case front(pid_t)
+    case runningNotFront
+    case notRunning
+
+    package var title: String {
+        switch self {
+        case let .front(pid): return "впереди (pid \(pid))"
+        case .runningNotFront: return "запущен, не впереди"
+        case .notRunning: return "не запущен"
+        }
+    }
+
+    package var pid: pid_t? {
+        if case let .front(pid) = self { return pid }
+        return nil
+    }
+
+    /// `frontBundle`/`frontPID` — передняя программа; `running` — pid запущенных процессов с bundle id `target`.
+    /// Впереди — только если bundle совпал и этот pid среди живых (перезапущенный Moonlight с новым pid — тоже впереди).
+    package static func decide(frontBundle: String?, frontPID: pid_t?, running: [pid_t], target: String) -> MoonlightFront {
+        if frontBundle == target, let frontPID, running.contains(frontPID) { return .front(frontPID) }
+        return running.isEmpty ? .notRunning : .runningNotFront
+    }
+}
+
+/// Передняя программа с кэшем по `didActivateApplicationNotification` (не спрашивать систему на каждое нажатие).
+@MainActor
+package final class MoonlightFrontDetector {
+    package static let shared = MoonlightFrontDetector()
+    /// Чью программу считать «Moonlight» (отладка `--moonlight-keys-target` — только в самопроверке и детекторе).
+    package var target = MoonlightKeys.bundleID
+    private var frontBundle: String?
+    private var frontPID: pid_t?
+    private var token: NSObjectProtocol?
+
+    private init() {
+        refresh()
+        token = NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didActivateApplicationNotification,
+                                                                  object: nil, queue: .main) { [weak self] note in
+            let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
+            MainActor.assumeIsolated {
+                self?.frontBundle = app?.bundleIdentifier
+                self?.frontPID = app?.processIdentifier
+            }
+        }
+    }
+
+    /// Перечитать переднюю программу у системы (при старте и в детекторе).
+    package func refresh() {
+        let app = NSWorkspace.shared.frontmostApplication
+        frontBundle = app?.bundleIdentifier
+        frontPID = app?.processIdentifier
+    }
+
+    package var front: (bundle: String?, pid: pid_t?) { (frontBundle, frontPID) }
+
+    package var state: MoonlightFront {
+        let running = NSRunningApplication.runningApplications(withBundleIdentifier: target).filter { !$0.isTerminated }.map(\.processIdentifier)
+        return MoonlightFront.decide(frontBundle: frontBundle, frontPID: frontPID, running: running, target: target)
+    }
+
+    /// pid Moonlight, если он впереди.
 }
 
 /// Куда отправлять свои события (замены с придержанной ⌘ и «Win+L в стрим»).
@@ -47,29 +136,36 @@ package enum MoonlightPostRoute: String, Sendable, CaseIterable {
 /// Системная часть: Moonlight впереди, его окно, отправка событий. Только чтение, кроме отправки своих событий.
 @MainActor
 package enum MoonlightSystem {
-    package static var front: NSRunningApplication? {
-        guard let app = NSWorkspace.shared.frontmostApplication, app.bundleIdentifier == MoonlightKeys.bundleID else { return nil }
-        return app
-    }
+    /// pid Moonlight, если он впереди (детектор по передней программе).
+    package static var frontPID: pid_t? { MoonlightFrontDetector.shared.state.pid }
 
     package static var running: NSRunningApplication? {
-        NSRunningApplication.runningApplications(withBundleIdentifier: MoonlightKeys.bundleID).first
+        NSRunningApplication.runningApplications(withBundleIdentifier: MoonlightFrontDetector.shared.target).first
     }
 
-    /// Рамка самого большого обычного окна Moonlight (Quartz).
-    package static func windowFrame(pid: pid_t) -> CGRect? {
-        guard let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] else { return nil }
-        return list.compactMap { info -> CGRect? in
-            guard (info[kCGWindowOwnerPID as String] as? pid_t) == pid, (info[kCGWindowLayer as String] as? Int) == 0,
-                  let bounds = info[kCGWindowBounds as String] as? NSDictionary else { return nil }
-            return CGRect(dictionaryRepresentation: bounds)
-        }.max { $0.width * $0.height < $1.width * $1.height }
+    /// Все окна процесса на любом слое, не только на текущем экране (полноэкранный Space).
+    package static func windows(pid: pid_t) -> [MoonlightWindowMode.Window] {
+        guard let list = CGWindowListCopyWindowInfo([.optionAll, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] else { return [] }
+        return list.compactMap { info in
+            guard (info[kCGWindowOwnerPID as String] as? pid_t) == pid, let bounds = info[kCGWindowBounds as String] as? NSDictionary,
+                  let frame = CGRect(dictionaryRepresentation: bounds) else { return nil }
+            return MoonlightWindowMode.Window(layer: info[kCGWindowLayer as String] as? Int ?? 0, frame: frame)
+        }
+    }
+
+    package static func screens() -> [CGRect] {
+        let primary = NSScreen.screens.first?.frame.height ?? 0
+        return NSScreen.screens.map { CGRect(x: $0.frame.minX, y: primary - $0.frame.maxY, width: $0.frame.width, height: $0.frame.height) }
+    }
+
+    /// Режим окна и сведения для журнала («окон 2, слои 0,25»).
+    package static func windowInfo(pid: pid_t, frontmost: Bool) -> (mode: MoonlightWindowMode, summary: String) {
+        let list = windows(pid: pid)
+        return (MoonlightWindowMode.of(frontmost: frontmost, windows: list, screens: screens()), MoonlightWindowMode.summary(list))
     }
 
     package static func windowMode(pid: pid_t) -> MoonlightWindowMode {
-        let primary = NSScreen.screens.first?.frame.height ?? 0
-        let screens = NSScreen.screens.map { CGRect(x: $0.frame.minX, y: primary - $0.frame.maxY, width: $0.frame.width, height: $0.frame.height) }
-        return MoonlightWindowMode.of(window: windowFrame(pid: pid), screens: screens)
+        windowInfo(pid: pid, frontmost: frontPID == pid).mode
     }
 
     /// «Захват системных сочетаний» в настройках Moonlight (`capturesyskeys`, только этот ключ). nil — не задан.
@@ -150,7 +246,7 @@ package final class MoonlightKeysTap {
         }
         let stroke = KeyStroke(kind, event.getIntegerValueField(.keyboardEventKeycode), event.flags.rawValue)
         let synthetic = event.getIntegerValueField(.eventSourceUserData) == MoonlightKeys.marker
-        let front = MoonlightSystem.front
+        let front = MoonlightSystem.frontPID
         if front != nil, kind == .down { machine.reserved = reservedKeys() }
         let action = machine.process(stroke, front: front != nil, synthetic: synthetic)
         if front != nil, !synthetic { onEvent?(stroke, action) }
@@ -162,7 +258,7 @@ package final class MoonlightKeysTap {
             event.flags = CGEventFlags(rawValue: out.flags)
             return true
         case let .replace(strokes):
-            MoonlightSystem.post(strokes, route: route, pid: front?.processIdentifier)
+            MoonlightSystem.post(strokes, route: route, pid: front)
             return false
         case let .hotKey(id):
             onHotKey?(id)

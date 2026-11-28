@@ -155,27 +155,39 @@ final class MoonlightKeysTests: XCTestCase {
     func testProbeOptions() {
         XCTAssertNil(MoonlightProbeOptions.parse(["--moonlight-keys-tap=hid"]))
         let base = MoonlightProbeOptions.parse(["--moonlight-keys-probe"])
-        XCTAssertEqual(base?.level, .session)
+        XCTAssertEqual(base?.level, .hid, "полноэкранный стрим: HID — раньше любого tap сеанса")
         XCTAssertEqual(base?.commandMode, .hide)
-        XCTAssertEqual(base?.route, .pid)
-        let hid = MoonlightProbeOptions.parse(["--moonlight-keys-probe", "--moonlight-keys-tap=hid", "--moonlight-keys-cmd=pass",
-                                               "--moonlight-keys-post=session"])
-        XCTAssertEqual(hid?.level, .hid)
-        XCTAssertEqual(hid?.commandMode, .pass)
-        XCTAssertEqual(hid?.route, .session)
+        XCTAssertEqual(base?.route, .hid, "свои события — тем же путём, что с клавиатуры")
+        XCTAssertEqual(base?.control, .press, "SDL берёт Ctrl из flagsChanged")
+        let other = MoonlightProbeOptions.parse(["--moonlight-keys-probe", "--moonlight-keys-tap=session", "--moonlight-keys-cmd=pass",
+                                                 "--moonlight-keys-post=pid", "--moonlight-keys-ctrl=flags"])
+        XCTAssertEqual(other?.level, .session)
+        XCTAssertEqual(other?.commandMode, .pass)
+        XCTAssertEqual(other?.route, .pid)
+        XCTAssertEqual(other?.control, .flags)
     }
 
     func testProbeLineHasOnlyCodes() {
-        let line = MoonlightProbeOptions.line(tap: "session", stroke: down(KeyCode.c, cmd),
-                                              action: .modify(KeyStroke(.down, KeyCode.c, KeyMods.control.flags)), mode: .fullScreen)
-        XCTAssertEqual(line, "клавиши Moonlight: tap session увидел вниз 8 ⌘ — заменено → вниз 8 Ctrl; окно на весь экран")
+        let line = MoonlightProbeOptions.line(tap: "hid", stroke: down(KeyCode.c, cmd),
+                                              action: .modify(KeyStroke(.down, KeyCode.c, KeyMods.control.flags)), window: "на весь экран (окон 1, слои 0)")
+        XCTAssertEqual(line, "клавиши Moonlight: tap hid увидел вниз 8 ⌘ — заменено → вниз 8 Ctrl; окно на весь экран (окон 1, слои 0)")
     }
 
     func testWindowMode() {
         let screen = CGRect(x: 0, y: 0, width: 1710, height: 1112)
-        XCTAssertEqual(MoonlightWindowMode.of(window: screen, screens: [screen]), .fullScreen)
-        XCTAssertEqual(MoonlightWindowMode.of(window: CGRect(x: 100, y: 80, width: 1280, height: 800), screens: [screen]), .windowed)
-        XCTAssertEqual(MoonlightWindowMode.of(window: nil, screens: [screen]), .none)
+        typealias W = MoonlightWindowMode.Window
+        XCTAssertEqual(MoonlightWindowMode.of(frontmost: true, windows: [W(layer: 0, frame: screen)], screens: [screen]), .fullScreen)
+        XCTAssertEqual(MoonlightWindowMode.of(frontmost: true, windows: [W(layer: 25, frame: screen)], screens: [screen]), .fullScreen,
+                       "полноэкранное окно SDL на другом слое")
+        XCTAssertEqual(MoonlightWindowMode.of(frontmost: true, windows: [], screens: [screen]), .fullScreen,
+                       "впереди, а окна в списке нет (полноэкранный Space, 28.11) — на весь экран")
+        XCTAssertEqual(MoonlightWindowMode.of(frontmost: false, windows: [], screens: [screen]), .none)
+        XCTAssertEqual(MoonlightWindowMode.of(frontmost: true, windows: [W(layer: 0, frame: CGRect(x: 100, y: 80, width: 1280, height: 800))],
+                                              screens: [screen]), .windowed)
+        XCTAssertEqual(MoonlightWindowMode.of(frontmost: true, windows: [W(layer: 0, frame: CGRect(x: 0, y: 0, width: 10, height: 10))],
+                                              screens: [screen]), .fullScreen, "служебные крошечные окна не считаем")
+        XCTAssertEqual(MoonlightWindowMode.summary([W(layer: 0, frame: screen), W(layer: 25, frame: screen)]), "окон 2, слои 0,25")
+        XCTAssertEqual(MoonlightWindowMode.summary([]), "окон 0")
     }
 
     // MARK: Скриншот Mac Utils (дополнение 28.11)
@@ -245,7 +257,130 @@ final class MoonlightKeysTests: XCTestCase {
     }
 
     func testProbeControlFlag() {
-        XCTAssertEqual(MoonlightProbeOptions.parse(["--moonlight-keys-probe"])?.control, .flags)
-        XCTAssertEqual(MoonlightProbeOptions.parse(["--moonlight-keys-probe", "--moonlight-keys-ctrl=press"])?.control, .press)
+        XCTAssertEqual(MoonlightProbeOptions.parse(["--moonlight-keys-probe"])?.control, .press)
+        XCTAssertEqual(MoonlightProbeOptions.parse(["--moonlight-keys-probe", "--moonlight-keys-ctrl=flags"])?.control, .flags)
+    }
+
+    // MARK: Функция: выключатели, ⌘Q, самопроверка, снимок для ПК
+
+    func testOverridesTurnShortcutsOffAndOn() {
+        let enabled = MoonlightShortcut.enabled(overrides: ["copy": false, "unknown": true])
+        XCTAssertFalse(enabled.contains("copy"))
+        XCTAssertTrue(enabled.contains("paste"))
+        XCTAssertEqual(MoonlightShortcut.enabled(overrides: [:]), MoonlightShortcut.defaultEnabled)
+        XCTAssertEqual(MoonlightShortcut.all.count, 36, "вся утверждённая таблица")
+    }
+
+    func testQuitSendsAltF4WhenChosen() {
+        var machine = MoonlightKeysMachine()
+        machine.quitSendsAltF4 = true
+        XCTAssertEqual(chord(KeyCode.q, cmd, machine: &machine)[1], .replace(MoonlightShortcut.altF4))
+        XCTAssertEqual(MoonlightShortcut.altF4, [KeyStroke(.down, KeyCode.f4, KeyMods.option.flags), KeyStroke(.up, KeyCode.f4, KeyMods.option.flags)])
+    }
+
+    func testSelfTestTableHasEveryShortcutWithoutSystem() {
+        XCTAssertEqual(MoonlightKeysSelfTest.failures(reserved: [screenshot]), [], "вся таблица в обоих режимах Ctrl")
+        let lines = MoonlightKeysSelfTest.lines(reserved: [screenshot], control: .press)
+        XCTAssertEqual(lines.count, MoonlightShortcut.all.count + 4)
+        XCTAssertEqual(lines.first { $0.contains("⌘C → Ctrl+C:") },
+                       "клавиши Moonlight, самопроверка (Ctrl press): ⌘C → Ctrl+C: модификатор 59 Ctrl, вниз 8 Ctrl, вверх 8 Ctrl, модификатор 59 —",
+                       "Ctrl нажимается настоящим событием, ⌘ на ПК не уходит")
+        XCTAssertEqual(MoonlightKeysSelfTest.lines(reserved: [], control: .flags).first { $0.contains("⌘C → Ctrl+C:") },
+                       "клавиши Moonlight, самопроверка (Ctrl flags): ⌘C → Ctrl+C: вниз 8 Ctrl, вверх 8 Ctrl")
+        XCTAssertEqual(lines.first { $0.contains("⌘ отдельно → Win") },
+                       "клавиши Moonlight, самопроверка (Ctrl press): ⌘ отдельно → Win: модификатор 55 ⌘, модификатор 55 —")
+    }
+
+    @MainActor
+    func testScreenshotToastBeforeAndAfterLink() throws {
+        let image = try XCTUnwrap(CGContext(data: nil, width: 2, height: 2, bitsPerComponent: 8, bytesPerRow: 8,
+                                            space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)?.makeImage())
+        XCTAssertNil(MoonlightScreenshot.delivered(image, moonlightWasFront: false, sink: nil), "снимок не из Moonlight — обычный тост")
+        XCTAssertEqual(MoonlightScreenshot.delivered(image, moonlightWasFront: true, sink: nil),
+                       "Скопировано на Mac. На ПК — после связи с Mac Utils Share")
+        let sink = FakeSink()
+        XCTAssertEqual(MoonlightScreenshot.delivered(image, moonlightWasFront: true, sink: sink),
+                       "Скопировано на Mac. На ПК — после связи с Mac Utils Share", "связи нет — на ПК не отправляем")
+        sink.isLinked = true
+        XCTAssertEqual(MoonlightScreenshot.delivered(image, moonlightWasFront: true, sink: sink), "Скопировано на Mac и на ПК")
+        XCTAssertEqual(sink.sent, 1)
+    }
+
+    @MainActor
+    func testInternalOptionsAndLaunchKeys() throws {
+        let name = "moonlight-\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: name))
+        defer { defaults.removePersistentDomain(forName: name) }
+        let base = MoonlightKeysService.options(defaults: defaults, arguments: [])
+        XCTAssertEqual(base.level, .hid)
+        XCTAssertEqual(base.route, .hid)
+        XCTAssertEqual(base.control, .press)
+        XCTAssertEqual(base.shot, .pass)
+        defaults.set("hid", forKey: "moonlightKeysTapLevel")
+        defaults.set("session", forKey: "moonlightKeysPostRoute")
+        defaults.set("capture", forKey: "moonlightKeysShot")
+        let stored = MoonlightKeysService.options(defaults: defaults, arguments: [])
+        XCTAssertEqual(stored.level, .hid)
+        XCTAssertEqual(stored.route, .session)
+        XCTAssertEqual(stored.shot, .capture)
+        let launched = MoonlightKeysService.options(defaults: defaults, arguments: ["--moonlight-keys-tap=session"])
+        XCTAssertEqual(launched.level, .session, "ключ запуска важнее")
+        defaults.set("flags", forKey: "moonlightKeysCtrl")
+        XCTAssertEqual(MoonlightKeysService.options(defaults: defaults, arguments: []).control, .flags)
+        XCTAssertEqual(MoonlightKeysService.options(defaults: defaults, arguments: ["--moonlight-keys-ctrl=press"]).control, .press)
+        XCTAssertEqual(launched.shot, .capture)
+    }
+}
+
+@MainActor
+private final class FakeSink: PCClipboardSink {
+    var isLinked = false
+    var sent = 0
+    func sendImage(_ image: CGImage) { sent += 1 }
+}
+
+/// Детектор «Moonlight впереди» и ключи проверки без Moonlight (28.11, полноэкранный режим).
+final class MoonlightFrontTests: XCTestCase {
+    let moonlight = MoonlightKeys.bundleID
+
+    func testFrontByBundleAndLivePID() {
+        XCTAssertEqual(MoonlightFront.decide(frontBundle: moonlight, frontPID: 500, running: [500], target: moonlight), .front(500))
+        XCTAssertEqual(MoonlightFront.decide(frontBundle: "com.apple.finder", frontPID: 77, running: [500], target: moonlight), .runningNotFront)
+        XCTAssertEqual(MoonlightFront.decide(frontBundle: "com.apple.finder", frontPID: 77, running: [], target: moonlight), .notRunning)
+    }
+
+    func testTwoProcessesAndChangedPID() {
+        XCTAssertEqual(MoonlightFront.decide(frontBundle: moonlight, frontPID: 601, running: [500, 601], target: moonlight), .front(601),
+                       "два процесса Moonlight — впереди тот, что спереди")
+        XCTAssertEqual(MoonlightFront.decide(frontBundle: moonlight, frontPID: 500, running: [601], target: moonlight), .runningNotFront,
+                       "Moonlight перезапущен: старый pid в кэше уже мёртв — не впереди, пока не придёт новая активация")
+        XCTAssertEqual(MoonlightFront.decide(frontBundle: moonlight, frontPID: nil, running: [601], target: moonlight), .runningNotFront)
+        XCTAssertEqual(MoonlightFront.decide(frontBundle: "com.apple.Terminal", frontPID: 9, running: [9], target: "com.apple.Terminal"), .front(9),
+                       "цель для отладки (--moonlight-keys-target)")
+    }
+
+    func testCLIRequest() {
+        XCTAssertNil(MoonlightKeysCLI.parse([]))
+        XCTAssertNil(MoonlightKeysCLI.parse(["--moonlight-keys-target=com.apple.Terminal"]), "цель одна — обычный запуск")
+        XCTAssertEqual(MoonlightKeysCLI.parse(["--moonlight-keys-selftest"])?.selfTest, true)
+        let detect = MoonlightKeysCLI.parse(["--moonlight-keys-detect=10", "--moonlight-keys-target=com.apple.Terminal"])
+        XCTAssertEqual(detect?.detectSeconds, 10)
+        XCTAssertEqual(detect?.target, "com.apple.Terminal")
+        XCTAssertNil(MoonlightKeysCLI.parse(["--moonlight-keys-detect=0"]))
+        XCTAssertEqual(MoonlightKeysCLI.parse(["--moonlight-keys-detect=99999"])?.detectSeconds, 600)
+    }
+
+    func testDetectLine() {
+        XCTAssertEqual(MoonlightKeysCLI.detectLine(front: (moonlight, 500), state: .front(500), window: "на весь экран (окон 1, слои 0)"),
+                       "детектор: впереди com.moonlight-stream.Moonlight pid 500 → Moonlight впереди (pid 500); окно на весь экран (окон 1, слои 0)")
+    }
+
+    @MainActor
+    func testSelfTestRunPrintsAndExitsZero() {
+        var printed: [String] = []
+        let code = MoonlightKeysCLI.run(arguments: ["MacUtils", "--moonlight-keys-selftest"], reserved: { [] }, output: { printed.append($0) })
+        XCTAssertEqual(code, 0)
+        XCTAssertEqual(printed.last, "самопроверка: всё верно (\(MoonlightShortcut.all.count) замен, оба режима Ctrl)")
+        XCTAssertNil(MoonlightKeysCLI.run(arguments: ["MacUtils"], reserved: { [] }, output: { printed.append($0) }), "обычный запуск")
     }
 }

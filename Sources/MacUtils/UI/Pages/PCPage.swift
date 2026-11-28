@@ -5,19 +5,30 @@ import MULink
 
 // MARK: - Windows-ПК
 
-/// Макет: доска «Настройки» (`Main.dc.html`), раздел «Windows-ПК». Здесь — MU Link: связь с Mac Utils Share на ПК.
-/// Остальные блоки страницы (Moonlight, буфер, файлы, ссылки) добавятся своими задачами.
+/// Макет: доска «Настройки» (`Main.dc.html`), раздел «Windows-ПК». Здесь — MU Link: связь с Mac Utils Share на ПК,
+/// и клавиатура Mac в Moonlight (MOON-2, подстраница). Остальные блоки (буфер, файлы, ссылки) добавятся своими задачами.
 struct PCPage: View {
     @State private var moonlightHost: String?
+    /// Подстраница «Клавиатура Mac в Moonlight» (MOON-2) открыта.
+    @State private var showKeys: Bool
     private let keyPersistent = ShareIdentitySigner.isPersistent
 
+    init(showKeys: Bool = false) {
+        _showKeys = State(initialValue: showKeys)
+    }
+
     var body: some View {
-        SettingsPage(.pc, subtitle: SettingsSection.pc.subtitle) {
-            if !keyPersistent {
-                Banner(.warning, title: "Ключ этого Mac не сохраняется.", message: "Связать с ПК можно будет после перезапуска Mac Utils.") { EmptyView() }
+        if showKeys {
+            MoonlightKeysPage(back: { showKeys = false })
+        } else {
+            SettingsPage(.pc, subtitle: SettingsSection.pc.subtitle) {
+                if !keyPersistent {
+                    Banner(.warning, title: "Ключ этого Mac не сохраняется.", message: "Связать с ПК можно будет после перезапуска Mac Utils.") { EmptyView() }
+                }
+                LinkSettingsView(client: LinkCenter.client, defaultHost: moonlightHost)
+                MoonlightKeysRow(open: { showKeys = true })
             }
-            LinkSettingsView(client: LinkCenter.client, defaultHost: moonlightHost)
+            .onAppear { if moonlightHost == nil { moonlightHost = MoonlightHosts.defaultAddress() } }
         }
-        .onAppear { if moonlightHost == nil { moonlightHost = MoonlightHosts.defaultAddress() } }
     }
 }

@@ -105,7 +105,7 @@ package enum KeyCode {
     package static let t: Int64 = 17, four: Int64 = 21, equal: Int64 = 24, minus: Int64 = 27, zero: Int64 = 29, o: Int64 = 31
     package static let u: Int64 = 32, i: Int64 = 34, p: Int64 = 35, l: Int64 = 37, k: Int64 = 40, slash: Int64 = 44, n: Int64 = 45
     package static let m: Int64 = 46, tab: Int64 = 48, space: Int64 = 49, backspace: Int64 = 51
-    package static let home: Int64 = 115, end: Int64 = 119
+    package static let home: Int64 = 115, end: Int64 = 119, f4: Int64 = 118
     package static let left: Int64 = 123, right: Int64 = 124, down: Int64 = 125, up: Int64 = 126
     package static let leftControl: Int64 = 59
 }
@@ -248,6 +248,14 @@ package struct MoonlightShortcut: Equatable, Sendable, Identifiable {
 
     package static var defaultEnabled: Set<String> { Set(all.filter(\.enabledByDefault).map(\.id)) }
 
+    /// Включённые замены: по умолчанию и свои вкл/выкл пользователя (id → Bool; незнакомые id не мешают).
+    package static func enabled(overrides: [String: Bool]) -> Set<String> {
+        Set(all.filter { overrides[$0.id] ?? $0.enabledByDefault }.map(\.id))
+    }
+
+    /// Alt+F4 на ПК — вариант для ⌘Q.
+    package static let altF4: [KeyStroke] = press(KeyCode.f4, .option)
+
     /// Замена для нажатия: модификаторы совпадают точно (⇧ — необязательна, если `keepsShift`).
     package static func match(keyCode: Int64, flags: UInt64, enabled: Set<String>, table: [MoonlightShortcut] = all) -> MoonlightShortcut? {
         let mods = KeyMods(flags: flags)
@@ -311,6 +319,8 @@ package struct MoonlightKeysMachine: Sendable {
     package var commandMode: CommandMode
     /// Горячие клавиши Mac Utils (текущие значения из настроек) — вне таблицы замен.
     package var reserved: [MoonlightReservedKey] = []
+    /// ⌘Q в окне стрима: false — ничего, true — Alt+F4 на ПК.
+    package var quitSendsAltF4 = false
     package var reservedHandling: ReservedHandling = .pass
     package var controlMode: ControlMode = .flags
     private var capturedKeys: Set<Int64> = []
@@ -371,7 +381,7 @@ package struct MoonlightKeysMachine: Sendable {
                 switch shortcut.output {
                 case .combo: return shortcut.translated(stroke).map(deliver) ?? .pass
                 case let .strokes(list): return .replace(list)
-                case .block: return .replace([])
+                case .block: return .replace(shortcut.id == "quit" && quitSendsAltF4 ? MoonlightShortcut.altF4 : [])
                 }
             }
             if commandHeld != nil, MoonlightShortcut.staysOnMac(keyCode: stroke.keyCode, flags: stroke.flags) {
