@@ -1,0 +1,85 @@
+name: Test build
+
+# Тестовая сборка Mac Utils для проверки на Mac пользователя (docs/VERSIONING.md, «Тестовая сборка»). НЕ выпуск:
+#  - только ручной запуск (Actions → «Test build» → Run workflow), любая ветка;
+#  - arm64, подпись тем же «Mac Utils Signing», что и релиз: designated requirement совпадает, разрешения macOS
+#    («Универсальный доступ», «Мониторинг ввода») не сбрасываются;
+#  - только артефакт MacUtils-test-<коммит>.zip на 7 дней: без тега, без GitHub Release, без автообновления у других;
+#  - версия — последнего выпуска (MU_TEST_BUILD=1, scripts/version.sh), канал release: Updater не предложит «обновиться»
+#    на ту же или старую версию, а следующий выпуск поставит как обычно.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: test-build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test-build:
+    runs-on: macos-26
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          # Все теги: версия тестовой сборки — номер последнего выпуска.
+          fetch-depth: 0
+      - name: Import signing certificate
+        uses: ./.github/actions/import-signing
+        with:
+          p12: ${{ secrets.SIGNING_P12 }}
+          password: ${{ secrets.SIGNING_PASSWORD }}
+          require: "true"
+      - name: Toolchain
+        id: toolchain
+        # SDK macOS 26 обязателен: на SDK 15 код SpeechAnalyzer (`#if compiler(>=6.2)`) выпадает из сборки (COPILOT-41).
+        run: |
+          xcodebuild -version; swift --version; echo "SDK macOS $(xcrun --sdk macosx --show-sdk-version)"
+          sdk=$(xcrun --sdk macosx --show-sdk-version)
+          [[ "${sdk%%.*}" -ge 26 ]] || { echo "::error::SDK macOS $sdk — нужен 26+"; exit 1; }
+          echo "id=$( (swift --version; xcodebuild -version) 2>&1 | shasum | cut -c1-12 )" >> "$GITHUB_OUTPUT"
+      # Кэш только читается: тестовая сборка его не сохраняет.
+      - name: Restore build cache
+        uses: actions/cache/restore@0400d5f644dc74513175e3cd8d07132dd4860809 # v4.2.4
+        with:
+          path: .build
+          key: build-v1-${{ steps.toolchain.outputs.id }}-${{ hashFiles('Package.swift', 'Package.resolved') }}-${{ github.sha }}
+          restore-keys: |
+            build-v1-${{ steps.toolchain.outputs.id }}-${{ hashFiles('Package.swift', 'Package.resolved') }}-
+      - name: File times from content
+        run: python3 scripts/ci-restore-mtime.py
+      - name: Build app
+        env:
+          MU_TEST_BUILD: "1"
+        run: |
+          ./build.sh
+          ./scripts/check-arm64-only.sh "build/Mac Utils.app"
+          ./scripts/check-speech-analyzer.sh "build/Mac Utils.app"
+      - name: Verify signature
+        uses: ./.github/actions/verify-signing
+      - name: Version
+        id: version
+        run: |
+          PLIST="build/Mac Utils.app/Contents/Info.plist"
+          pb() { /usr/libexec/PlistBuddy -c "Print :$1" "$PLIST"; }
+          VERSION=$(pb CFBundleShortVersionString)
+          TOP=$(git tag -l 'v*' | grep -E '^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$' | sed 's/^v//' | sort -t. -k1,1n -k2,2n -k3,3n | tail -1)
+          [[ "$VERSION" == "$TOP" ]] || { echo "::error::Версия $VERSION ≠ последнему выпуску $TOP"; exit 1; }
+          [[ "$(pb MUTestBuild)" == "1" ]] || { echo "::error::Нет ключа MUTestBuild"; exit 1; }
+          [[ "$(pb MUReleaseChannel)" == "release" ]] || { echo "::error::MUReleaseChannel=$(pb MUReleaseChannel), ожидалось release"; exit 1; }
+          echo "short=$(git rev-parse --short HEAD)" >> "$GITHUB_OUTPUT"
+          {
+            echo "### Тестовая сборка Mac Utils (не выпуск)"
+            echo "- Ветка \`${GITHUB_REF_NAME}\`, коммит \`$(git rev-parse --short HEAD)\`; версия $VERSION · тест (номер последнего выпуска)."
+            echo "- Артефакт \`MacUtils-test-$(git rev-parse --short HEAD)\` хранится 7 дней. Тег и релиз не создавались."
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Zip
+        run: cd build && ditto -c -k --keepParent "Mac Utils.app" "MacUtils-test-${{ steps.version.outputs.short }}.zip"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: MacUtils-test-${{ steps.version.outputs.short }}
+          path: build/MacUtils-test-${{ steps.version.outputs.short }}.zip
+          if-no-files-found: error
+          retention-days: 7

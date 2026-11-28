@@ -1,0 +1,34 @@
+name: Verify «Mac Utils Signing»
+description: >-
+  Подпись бандла: целостность, Hardened Runtime на приложении и вложенном коде, листовой сертификат «Mac Utils Signing»
+  (на нём держится designated requirement: разрешения macOS и автообновление). Общий шаг релиза и тестовой сборки.
+inputs:
+  app:
+    description: Путь к .app
+    required: false
+    default: build/Mac Utils.app
+  leaf-sha1:
+    # Единственное место: на этом сертификате держится designated requirement (разрешения macOS, автообновление).
+    description: SHA-1 листового сертификата «Mac Utils Signing»
+    required: false
+    default: b05f5c70f24685c18a6d61e2fb9b1ec60d9f713f
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        APP: ${{ inputs.app }}
+        EXPECTED_LEAF_SHA1: ${{ inputs.leaf-sha1 }}
+      run: |
+        # Как в прежнем шаге релиза (bash -e без pipefail): `grep -q` закрывает канал раньше codesign.
+        set +o pipefail
+        codesign --verify --deep --strict "$APP"
+        for item in "$APP" "$APP/Contents/Resources/Инструменты.app" "$APP/Contents/Resources/MUNowPlaying.dylib" "$APP/Contents/MacOS/HiddenScreenHelper"; do
+          codesign -dv "$item" 2>&1 | grep -Eq "flags=0x[0-9a-f]+\([^)]*runtime" || { echo "::error::Нет Hardened Runtime: $item"; exit 1; }
+        done
+        if ! codesign -dr - "$APP" 2>&1 | grep -q "certificate leaf = H\"$EXPECTED_LEAF_SHA1\""; then
+          echo "::error::Не подписано сертификатом «Mac Utils Signing» ($EXPECTED_LEAF_SHA1)"
+          codesign -dr - "$APP" 2>&1 || true
+          exit 1
+        fi
+        codesign -dr - "$APP" 2>&1 | sed -n 's/^designated => /designated requirement: /p'
