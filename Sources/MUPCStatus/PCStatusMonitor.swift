@@ -51,6 +51,8 @@ package enum PCStatusPrefs {
     package static let preset = "pcStatus.preset"
     /// «Свой» пресет, JSON.
     package static let customPreset = "pcStatus.customPreset"
+    /// Имя ПК на этом Mac без MU Link («Переименовать»); пусто — `customname` Moonlight или «ПК».
+    package static let name = "pcStatus.name"
 
     package static func bool(_ key: String, default value: Bool, in defaults: UserDefaults = .standard) -> Bool {
         defaults.object(forKey: key) as? Bool ?? value
@@ -101,6 +103,8 @@ package final class PCStatusMonitor: ObservableObject {
     private let log: (String) -> Void
     private var machine: PCStatusMachine
     private var loop: Task<Void, Never>?
+    /// `start()` вызван (а `stop()` — нет): после сна проверки возобновляются.
+    private var wanted = false
     private var checking = false
     private var again = false
     private var tcpMs: Int?
@@ -117,12 +121,26 @@ package final class PCStatusMonitor: ObservableObject {
     }
 
     package var isRunning: Bool { loop != nil }
+    package var isStarted: Bool { wanted }
 
     /// Начать проверки (раз в `interval`, первая — сразу).
     package func start() {
-        guard loop == nil else { return }
+        guard !wanted else { return }
+        wanted = true
         network?.onChange = { [weak self] _ in Task { @MainActor in self?.checkNow() } }
         network?.start()
+        startLoop()
+    }
+
+    package func stop() {
+        wanted = false
+        loop?.cancel(); loop = nil
+        network?.stop()
+        network?.onChange = nil
+    }
+
+    private func startLoop() {
+        guard loop == nil else { return }
         let interval = interval
         loop = Task { [weak self] in
             while !Task.isCancelled {
@@ -132,17 +150,16 @@ package final class PCStatusMonitor: ObservableObject {
         }
     }
 
-    package func stop() {
+    /// Mac засыпает (`willSleep`): проверки на паузу — проверка в момент сна или в тёмном пробуждении не нужна.
+    package func sleep() {
         loop?.cancel(); loop = nil
-        network?.stop()
-        network?.onChange = nil
     }
 
-    /// Mac проснулся: сначала проверка, время сна — не тишина ПК.
+    /// Mac проснулся (`didWake`): сначала проверка, время сна — не тишина ПК; проверки — снова по расписанию.
     package func wake() {
         machine.wake(now: now())
         publish()
-        checkNow()
+        if wanted, loop == nil { startLoop() } else { checkNow() }
     }
 
     /// Проверить сейчас (вне расписания).
@@ -167,11 +184,13 @@ package final class PCStatusMonitor: ObservableObject {
         checkNow()
     }
 
-    /// Адрес: вручную → Moonlight → MU Link. Имя: MU Link («Переименовать») → `customname` Moonlight → «ПК».
+    /// Адрес: вручную → Moonlight → MU Link. Имя: MU Link («Переименовать» там) → своё («Переименовать» здесь,
+    /// без MU Link) → `customname` Moonlight → «ПК».
     package func resolveTarget() -> PCTarget? {
         let manual = (defaults.string(forKey: PCStatusPrefs.address) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         let moon = MoonlightPrefs.defaultHost(read: moonlight)
-        let name = link.name ?? moon?.name ?? "ПК"
+        let own = (defaults.string(forKey: PCStatusPrefs.name) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        let name = link.name ?? (own.isEmpty ? nil : String(own.prefix(60))) ?? moon?.name ?? "ПК"
         if !manual.isEmpty { return PCTarget(host: MoonlightPrefs.stripPort(manual), name: name, source: .manual) }
         if let moon { return PCTarget(host: moon.address, name: name, source: .moonlight) }
         if let host = link.host, !host.isEmpty { return PCTarget(host: host, name: name, source: .link) }
@@ -212,7 +231,13 @@ package final class PCStatusMonitor: ObservableObject {
             tcpMs = ms
             p.sunshine = ms != nil
             // Tailscale спрашиваем, только когда порт молчит: отличить «Sunshine не отвечает» от «пропал».
-            if ms == nil { p.tailscale = await tailscale.peerOnline(address: target.host) }
+            if ms == nil, let report = await tailscale.status(address: target.host) {
+                p.tailscale = report.peerOnline
+                // Wi-Fi есть, а интернета нет: сам Mac не в сети Tailscale — про ПК сказать нечего.
+                if report.selfOnline == false, report.running { p.macOnline = false }
+                // Tailscale на Mac выключен, а ПК — по адресу Tailscale: ПК не виноват.
+                if !report.running, !TailscaleStatus.isLocalAddress(target.host) { p.macTailscaleOff = true }
+            }
         }
         // Пока шла проверка, адрес могли сменить — результат не про тот ПК.
         guard target == self.target else { return }
@@ -243,6 +268,7 @@ package final class PCStatusMonitor: ObservableObject {
         case .sunshineDown: return "Sunshine не отвечает"
         case .gone: return "пропал — похоже, нет света"
         case .macOffline: return "нет интернета на Mac"
+        case .tailscaleOff: return "Tailscale на Mac выключен"
         }
     }
 
@@ -255,6 +281,7 @@ package final class PCStatusMonitor: ObservableObject {
         case .sunshineDown: return "Sunshine молчит"
         case .gone: return "Пропал"
         case .macOffline: return "Нет интернета"
+        case .tailscaleOff: return "Tailscale выкл."
         }
     }
 
@@ -268,6 +295,7 @@ package final class PCStatusMonitor: ObservableObject {
         case .sunshineDown: return "Sunshine на ПК не отвечает"
         case .gone: return since.map { "Нет \(pcDuration(t.timeIntervalSince($0))) — похоже, нет света" } ?? "Пропал — похоже, нет света"
         case .macOffline: return "Нет интернета на Mac"
+        case .tailscaleOff: return "Tailscale на Mac выключен"
         }
     }
 
@@ -285,6 +313,7 @@ package final class PCStatusMonitor: ObservableObject {
             let when = lastHeard.map { " с \(Self.clock($0))" } ?? ""
             return (lastProbe?.tailscale != nil ? "Молчат и ПК, и его Tailscale" : "ПК не отвечает") + when
         case .macOffline: return "Про ПК узнаем, когда сеть вернётся"
+        case .tailscaleOff: return "ПК доступен через Tailscale — включите его на Mac"
         case .checking: return target.map { "\($0.host), порт \(PCPorts.moonlight)" } ?? ""
         case .noAddress: return "Добавьте ПК в Moonlight или задайте адрес в настройках «Windows-ПК»"
         }

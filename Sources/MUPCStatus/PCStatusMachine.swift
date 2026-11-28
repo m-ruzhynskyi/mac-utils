@@ -12,8 +12,10 @@ package enum PCState: Equatable, Sendable {
     case sunshineDown
     /// Молчат и ПК, и его Tailscale дольше 60 с — похоже, нет света.
     case gone
-    /// У самого Mac нет сети — про ПК ничего сказать нельзя.
+    /// У самого Mac нет сети (или Wi-Fi без интернета: Tailscale на Mac не в сети) — про ПК ничего сказать нельзя.
     case macOffline
+    /// На Mac выключен Tailscale — адрес ПК в Tailscale недоступен, но ПК тут ни при чём.
+    case tailscaleOff
 }
 
 /// Результат одной проверки.
@@ -26,9 +28,12 @@ package struct PCProbe: Equatable, Sendable {
     package var tailscale: Bool?
     /// MU Link на связи (Mac Utils Share на ПК отвечает).
     package var link: Bool
+    /// Tailscale на самом Mac выключен (`BackendState` не `Running`), а адрес ПК — в Tailscale.
+    package var macTailscaleOff: Bool
 
-    package init(macOnline: Bool = true, sunshine: Bool, tailscale: Bool? = nil, link: Bool = false) {
+    package init(macOnline: Bool = true, sunshine: Bool, tailscale: Bool? = nil, link: Bool = false, macTailscaleOff: Bool = false) {
         self.macOnline = macOnline; self.sunshine = sunshine; self.tailscale = tailscale; self.link = link
+        self.macTailscaleOff = macTailscaleOff
     }
 
     /// Хоть что-то от ПК отвечает.
@@ -49,8 +54,14 @@ package enum PCEvent: Equatable, Sendable {
 package struct PCStatusMachine: Sendable {
     /// Сколько тишины от всех сигналов ПК считается «пропал».
     package static let goneAfter: TimeInterval = 60
-    /// Сколько Sunshine может молчать при живом ПК до окна «Sunshine не отвечает» (после загрузки он стартует позже).
+    /// Сколько Sunshine может молчать при живом ПК до окна «Sunshine не отвечает», если ПК жив по MU Link
+    /// (надёжно: Mac Utils Share отвечает сам). После загрузки ПК Sunshine стартует позже.
     package static let sunshineGrace: TimeInterval = 30
+    /// То же, если живость — только по Tailscale: `Online` пира отстаёт от пропажи ПК на десятки секунд,
+    /// а при пропаже света Sunshine останавливается раньше Tailscale — иначе первым было бы ложное окно.
+    package static let sunshineGraceTailscaleOnly: TimeInterval = 150
+    /// Разрыв между проверками больше этого (3 интервала по 10 с) — Mac спал: тишина не считается.
+    package static let wakeGap: TimeInterval = 30
 
     package private(set) var state: PCState = .checking
     /// С какого момента текущее состояние: «в сети с …», «нет с …».
@@ -67,6 +78,8 @@ package struct PCStatusMachine: Sendable {
     private var seenAlive = false
     private var sunshineLostAt: Date?
     private var sunshineAnnounced = false
+    /// Время прошлой проверки: большой разрыв — сон Mac (в том числе тёмное пробуждение без `didWake`).
+    private var lastUpdate: Date?
 
     package init(now: Date) { silenceFrom = now }
 
@@ -76,17 +89,24 @@ package struct PCStatusMachine: Sendable {
         since = nil
         silenceFrom = now
         sunshineLostAt = nil
+        lastUpdate = now
     }
 
     /// Очередная проверка. Возвращает события для окон (обычно пусто).
     package mutating func update(_ probe: PCProbe, now: Date) -> [PCEvent] {
-        guard probe.macOnline else {
-            if state != .macOffline { state = .macOffline; since = now }
+        defer { lastUpdate = now }
+        if let last = lastUpdate, now.timeIntervalSince(last) > Self.wakeGap {
+            // Проверки не было дольше трёх интервалов — Mac спал. Как после `wake`: сначала проверка, без окон.
+            wake(now: now)
+        }
+        guard probe.macOnline, !probe.macTailscaleOff else {
+            let blind: PCState = probe.macOnline ? .tailscaleOff : .macOffline
+            if state != blind { state = blind; since = now }
             silenceFrom = now
             sunshineLostAt = nil
             return []
         }
-        if state == .macOffline { state = .checking; since = nil }
+        if state == .macOffline || state == .tailscaleOff { state = .checking; since = nil }
         var events: [PCEvent] = []
         if probe.pcAlive {
             lastHeard = now
@@ -105,7 +125,8 @@ package struct PCStatusMachine: Sendable {
             if state != .sunshineDown { since = now }
             if sunshineLostAt == nil { sunshineLostAt = now }
             state = .sunshineDown
-            if !sunshineAnnounced, let lost = sunshineLostAt, now.timeIntervalSince(lost) >= Self.sunshineGrace {
+            let grace = probe.link ? Self.sunshineGrace : Self.sunshineGraceTailscaleOnly
+            if !sunshineAnnounced, let lost = sunshineLostAt, now.timeIntervalSince(lost) >= grace {
                 sunshineAnnounced = true
                 events.append(.sunshineDown)
             }

@@ -8,7 +8,7 @@ extension PCState {
         switch self {
         case .online: return .success
         case .sunshineDown: return .warning
-        case .gone, .macOffline, .checking, .noAddress: return .neutral
+        case .gone, .macOffline, .tailscaleOff, .checking, .noAddress: return .neutral
         }
     }
 
@@ -112,6 +112,9 @@ package struct PCStatusSettingsView: View {
     @State private var editingAddress = false
     @State private var draftAddress = ""
     @State private var showPresets = false
+    @State private var renaming = false
+    @State private var newName = ""
+    @AppStorage(PCStatusPrefs.name) private var ownName = ""
 
     package init(monitor: PCStatusMonitor, actions: PCStatusActions) {
         self.monitor = monitor
@@ -123,7 +126,14 @@ package struct PCStatusSettingsView: View {
         ListCard {
             if let target = monitor.target {
                 Row(target.name, subtitle: "\(monitor.headline) · \(monitor.detail)", systemImage: "pc") {
-                    Pill(monitor.state.tone, monitor.pillText)
+                    HStack(spacing: 8) {
+                        // С MU Link имя меняется в блоке «Связь с ПК»; без него — здесь.
+                        if monitor.link.host == nil {
+                            Button("Переименовать") { newName = target.name; renaming = true }
+                                .buttonStyle(.graphite(.secondary, size: .compact))
+                        }
+                        Pill(monitor.state.tone, monitor.pillText)
+                    }
                 }
                 let preset = monitor.selectedPreset
                 Row("Подключить в Moonlight", subtitle: "Пресет «\(preset.name)» · \(preset.summary)", systemImage: "play") {
@@ -148,6 +158,14 @@ package struct PCStatusSettingsView: View {
         }
         Footnote("Проверка — раз в 10 с: подключение к порту Moonlight (\(PCPorts.moonlight)) и, если он молчит, состояние ПК в Tailscale (только чтение). Sunshine, Tailscale и Moonlight Mac Utils не меняет.")
             .sheet(isPresented: $showPresets) { PCPresetsSheet(monitor: monitor, done: { showPresets = false }) }
+            .alert("Имя ПК на этом Mac", isPresented: $renaming) {
+                TextField("Например, Рабочий ПК", text: $newName)
+                Button("Сохранить") { ownName = String(newName.trimmingCharacters(in: .whitespacesAndNewlines).prefix(60)); monitor.settingsChanged() }
+                Button("Как в Moonlight") { ownName = ""; monitor.settingsChanged() }
+                Button("Отмена", role: .cancel) {}
+            } message: {
+                Text("Видно только на этом Mac: в строке меню, окнах и настройках.")
+            }
     }
 
     @ViewBuilder private var addressRow: some View {

@@ -75,11 +75,48 @@ package enum TailscaleStatus {
         }
         return nil
     }
+
+    /// Всё нужное из одного `status --json`: работает ли Tailscale на Mac, в сети ли сам Mac, в сети ли пир ПК.
+    package struct Report: Equatable, Sendable {
+        /// `BackendState == "Running"`. Иначе (`Stopped`, `NeedsLogin`, `Starting`…) — Tailscale на Mac выключен.
+        package var running: Bool
+        /// `Self.Online`: false — Mac не достучался до Tailscale (обычно нет интернета, хоть Wi-Fi и подключён).
+        package var selfOnline: Bool?
+        /// `Online` пира ПК; nil — пир не найден.
+        package var peerOnline: Bool?
+
+        package init(running: Bool, selfOnline: Bool?, peerOnline: Bool?) {
+            self.running = running; self.selfOnline = selfOnline; self.peerOnline = peerOnline
+        }
+    }
+
+    /// nil — не JSON или нет `BackendState`.
+    package static func report(json: Data, address: String) -> Report? {
+        guard let root = try? JSONSerialization.jsonObject(with: json) as? [String: Any],
+              let backend = root["BackendState"] as? String else { return nil }
+        let me = root["Self"] as? [String: Any]
+        return Report(running: backend == "Running", selfOnline: me?["Online"] as? Bool,
+                      peerOnline: peerOnline(json: json, address: address))
+    }
+
+    /// Адрес домашней сети (не Tailscale): выключенный Tailscale на Mac его не касается.
+    package static func isLocalAddress(_ host: String) -> Bool {
+        let h = host.lowercased()
+        if h.hasSuffix(".local") || h.hasPrefix("fe80:") || h.hasPrefix("fd") && !h.hasPrefix("fd7a:115c:a1e0:") { return true }
+        let p = h.split(separator: ".").compactMap { Int($0) }
+        guard p.count == 4 else { return false }
+        return p[0] == 10 || p[0] == 127 || (p[0] == 172 && (16...31).contains(p[1])) || (p[0] == 192 && p[1] == 168) || (p[0] == 169 && p[1] == 254)
+    }
 }
 
-/// Чтение состояния Tailscale: nil — нет CLI, ошибка, не уложились во время или пира нет.
+/// Чтение состояния Tailscale: nil — нет CLI, ошибка или не уложились во время.
 package protocol TailscaleReading: Sendable {
-    func peerOnline(address: String) async -> Bool?
+    func status(address: String) async -> TailscaleStatus.Report?
+}
+
+extension TailscaleReading {
+    /// Только `Online` пира ПК.
+    package func peerOnline(address: String) async -> Bool? { await status(address: address)?.peerOnline }
 }
 
 /// Запуск `Tailscale status --json` (только чтение, ничего не меняет), не дольше `timeout`.
@@ -94,7 +131,7 @@ package struct TailscaleCLI: TailscaleReading {
 
     package var isInstalled: Bool { FileManager.default.isExecutableFile(atPath: path) }
 
-    package func peerOnline(address: String) async -> Bool? {
+    package func status(address: String) async -> TailscaleStatus.Report? {
         guard isInstalled else { return nil }
         let (path, timeout) = (path, timeout)
         let data: Data? = await withCheckedContinuation { continuation in
@@ -102,7 +139,7 @@ package struct TailscaleCLI: TailscaleReading {
                 continuation.resume(returning: Self.run(path: path, timeout: timeout))
             }
         }
-        return data.flatMap { TailscaleStatus.peerOnline(json: $0, address: address) }
+        return data.flatMap { TailscaleStatus.report(json: $0, address: address) }
     }
 
     private static func run(path: String, timeout: TimeInterval) -> Data? {

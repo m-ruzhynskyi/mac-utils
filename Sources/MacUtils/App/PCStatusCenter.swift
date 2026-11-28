@@ -16,6 +16,7 @@ enum PCStatusCenter {
     private static let item = PCStatusItem(monitor: monitor)
     private static var observers: Set<AnyCancellable> = []
     private static var wakeObserver: NSObjectProtocol?
+    private static var sleepObserver: NSObjectProtocol?
 
     static let moonlightBundleID = "com.moonlight-stream.Moonlight"
 
@@ -44,6 +45,10 @@ enum PCStatusCenter {
             if AppStatusItem.shared.isShowingTools(section: .pc) { AppStatusItem.shared.closeTools() }
             else { AppStatusItem.shared.showTools(section: .pc, from: button) }
         }
+        // Сон: проверки на паузу; пробуждение — сначала проверка, время сна не считается тишиной ПК.
+        sleepObserver = NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.willSleepNotification, object: nil, queue: .main) { _ in
+            MainActor.assumeIsolated { monitor.sleep() }
+        }
         wakeObserver = NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { _ in
             MainActor.assumeIsolated { monitor.wake() }
         }
@@ -55,8 +60,9 @@ enum PCStatusCenter {
         monitor.stop()
         item.stop()
         observers.removeAll()
-        if let wakeObserver { NSWorkspace.shared.notificationCenter.removeObserver(wakeObserver) }
+        for observer in [wakeObserver, sleepObserver].compactMap({ $0 }) { NSWorkspace.shared.notificationCenter.removeObserver(observer) }
         wakeObserver = nil
+        sleepObserver = nil
     }
 
     /// Что сказать о ПК от MU Link. Имя — только своё («Переименовать») или от ПК; «ПК» по умолчанию сюда не идёт.
@@ -122,7 +128,7 @@ enum PCStatusCenter {
             Toast.show("Адрес ПК не годится для Moonlight", symbol: "exclamationmark.triangle.fill", tint: .orange, duration: 5)
             return
         }
-        Log.pcStatus.info("подключаю: \(MoonlightCommand.shellLine(arguments), privacy: .public)")
+        Log.pcStatus.info("подключаю: \(MoonlightCommand.shellLine(arguments), privacy: .private)")
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/usr/bin/open")
         process.arguments = arguments
@@ -145,18 +151,21 @@ enum PCStatusCenter {
         defaults.set(tabs.joined(separator: ","), forKey: Pref.toolsPanelTabs)
     }
 
-    /// `--pc-status-selftest`: адрес, одна TCP-проверка, Tailscale, команда «Подключить» (не выполняется). Затем выход.
-    static func runSelfTestIfRequested() -> Bool {
-        guard CommandLine.arguments.contains(PCStatusSelfTest.flag) else { return false }
+    /// `--pc-status-selftest`: адрес, одна TCP-проверка, Tailscale, команда «Подключить» (не выполняется) — в журнал и в
+    /// stdout, затем выход. Вызывается из `main.swift` до запуска приложения: без значков, горячих клавиш и перехватов,
+    /// запущенный Mac Utils не трогается.
+    static func runSelfTestAndExitIfRequested() {
+        guard CommandLine.arguments.contains(PCStatusSelfTest.flag) else { return }
         Task { @MainActor in
             let network = MacNetworkMonitor()
             network.start()
             try? await Task.sleep(nanoseconds: 500_000_000)
-            _ = await PCStatusSelfTest.run(monitor: monitor, macOnline: network.isOnline,
-                                           log: { Log.pcStatus.info("\($0, privacy: .public)") })
-            network.stop()
-            AppTermination.terminate()
+            let report = await PCStatusSelfTest.run(monitor: monitor, macOnline: network.isOnline,
+                                                    log: { Log.pcStatus.info("\($0, privacy: .private)") })
+            for line in report.lines { print(line) }
+            fflush(stdout)
+            exit(0)
         }
-        return true
+        RunLoop.main.run()
     }
 }

@@ -10,7 +10,7 @@ package final class PCStatusItem {
     private let monitor: PCStatusMonitor
     private let defaults: UserDefaults
     private var item: NSStatusItem?
-    private var dot: NSView?
+    private var dot: StatusDot?
     private var observers: Set<AnyCancellable> = []
     private var defaultsObserver: NSObjectProtocol?
     private let handler = ClickHandler()
@@ -67,9 +67,7 @@ package final class PCStatusItem {
         button.imagePosition = .imageLeading
         button.target = handler
         button.action = #selector(ClickHandler.clicked(_:))
-        let dot = NSView(frame: .zero)
-        dot.wantsLayer = true
-        dot.layer?.cornerRadius = 3.5
+        let dot = StatusDot(frame: .zero)
         dot.translatesAutoresizingMaskIntoConstraints = false
         button.addSubview(dot)
         NSLayoutConstraint.activate([
@@ -85,7 +83,7 @@ package final class PCStatusItem {
 
     private func update() {
         guard let button = item?.button else { return }
-        dot?.layer?.backgroundColor = Self.dotColor(monitor.state).cgColor
+        dot?.color = Self.dotColor(monitor.state)
         let name = monitor.target?.name ?? "ПК"
         let text = "\(name): \(PCStatusMonitor.describe(monitor.state))"
         button.toolTip = text
@@ -96,7 +94,7 @@ package final class PCStatusItem {
         switch state {
         case .online: return .systemGreen
         case .sunshineDown: return .systemYellow
-        case .gone, .macOffline, .checking, .noAddress: return .systemGray
+        case .gone, .macOffline, .tailscaleOff, .checking, .noAddress: return .systemGray
         }
     }
 
@@ -104,6 +102,31 @@ package final class PCStatusItem {
         if let item { NSStatusBar.system.removeStatusItem(item) }
         item = nil
         dot = nil
+    }
+}
+
+/// Точка состояния: цвет пересчитывается при смене светлой и тёмной темы (системные цвета зависят от вида).
+private final class StatusDot: NSView {
+    var color: NSColor = .systemGray { didSet { needsDisplay = true } }
+
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        wantsLayer = true
+        layer?.cornerRadius = 3.5
+    }
+
+    required init?(coder: NSCoder) { nil }
+
+    override var wantsUpdateLayer: Bool { true }
+
+    override func updateLayer() {
+        // Внутри updateLayer текущий вид — вид этого окна: cgColor берётся для него.
+        layer?.backgroundColor = color.cgColor
+    }
+
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        needsDisplay = true
     }
 }
 

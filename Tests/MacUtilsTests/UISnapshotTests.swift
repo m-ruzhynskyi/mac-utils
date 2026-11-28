@@ -527,7 +527,7 @@ final class UISnapshotTests: XCTestCase {
             func probe(host: String, port: UInt16, timeout: TimeInterval) async -> Int? { ms }
         }
         final class DemoTailscale: TailscaleReading, @unchecked Sendable {
-            func peerOnline(address: String) async -> Bool? { false }
+            func status(address: String) async -> TailscaleStatus.Report? { .init(running: true, selfOnline: true, peerOnline: false) }
         }
         final class Clock: @unchecked Sendable { var now = Date() }
         let prefs: [String: Any] = ["hosts.size": NSNumber(value: 1), "hosts.1.manualaddress": "100.101.102.103",

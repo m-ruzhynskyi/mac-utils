@@ -9,6 +9,8 @@ MainActor.assumeIsolated {
                                        output: { print($0); fflush(stdout) }) {
         exit(code)
     }
+    // ПК в строке меню: `--pc-status-selftest` — печать и выход до запуска приложения.
+    PCStatusCenter.runSelfTestAndExitIfRequested()
     let delegate = AppDelegate()
     let app = NSApplication.shared
     app.delegate = delegate

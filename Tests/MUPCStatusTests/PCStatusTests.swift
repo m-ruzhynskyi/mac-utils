@@ -8,6 +8,14 @@ final class PCStatusTests: XCTestCase {
     private let t0 = Date(timeIntervalSince1970: 1_800_000_000)
     private func at(_ s: TimeInterval) -> Date { t0.addingTimeInterval(s) }
 
+    /// Проверки раз в 10 с, как в настоящем цикле, с `from` по `to` включительно; события — подряд.
+    private func run(_ m: inout PCStatusMachine, _ probe: PCProbe, from: TimeInterval, to: TimeInterval) -> [PCEvent] {
+        var events: [PCEvent] = []
+        var t = from
+        while t <= to { events += m.update(probe, now: at(t)); t += 10 }
+        return events
+    }
+
     // MARK: - Переходы состояний
 
     func testOnlineThenGoneAfterSixtySecondsOfSilence() {
@@ -31,20 +39,63 @@ final class PCStatusTests: XCTestCase {
         XCTAssertEqual(m.since, at(3600))
     }
 
-    func testSunshineDownWhenTailscaleOrLinkAliveAnnouncedAfterGrace() {
+    func testSunshineDownWithLinkAnnouncedAfterThirtySeconds() {
+        var m = PCStatusMachine(now: t0)
+        _ = m.update(PCProbe(sunshine: true, link: true), now: at(0))
+        XCTAssertEqual(m.update(PCProbe(sunshine: false, link: true), now: at(10)), [])
+        XCTAssertEqual(m.state, .sunshineDown, "жёлтая точка — сразу")
+        XCTAssertEqual(m.update(PCProbe(sunshine: false, link: true), now: at(30)), [])
+        XCTAssertEqual(m.update(PCProbe(sunshine: false, link: true), now: at(40)), [.sunshineDown], "MU Link надёжен — окно через 30 с")
+        XCTAssertEqual(m.update(PCProbe(sunshine: false, link: true), now: at(50)), [], "одно окно")
+        // Sunshine поднялся — снова в сети, без окна «вернулся» (ПК не пропадал).
+        XCTAssertEqual(m.update(PCProbe(sunshine: true, link: true), now: at(60)), [])
+        XCTAssertEqual(m.state, .online)
+    }
+
+    /// Свет пропал: Sunshine остановился, а `Online` пира в Tailscale ещё 90 с «в сети». Первое окно — «пропал».
+    func testPowerLossWithLaggingTailscaleShowsGoneFirst() {
         var m = PCStatusMachine(now: t0)
         _ = m.update(PCProbe(sunshine: true), now: at(0))
-        XCTAssertEqual(m.update(PCProbe(sunshine: false, tailscale: true), now: at(10)), [])
-        XCTAssertEqual(m.state, .sunshineDown, "жёлтая точка — сразу")
-        XCTAssertEqual(m.update(PCProbe(sunshine: false, tailscale: true), now: at(30)), [])
-        XCTAssertEqual(m.update(PCProbe(sunshine: false, tailscale: true), now: at(40)), [.sunshineDown], "окно — после 30 с")
-        XCTAssertEqual(m.update(PCProbe(sunshine: false, tailscale: true), now: at(200)), [], "одно окно")
-        // Только MU Link жив (без Tailscale CLI) — тоже «Sunshine не отвечает», не «пропал».
+        var events: [PCEvent] = []
+        var t: TimeInterval = 10
+        while t <= 90 { events += m.update(PCProbe(sunshine: false, tailscale: true), now: at(t)); t += 10 }
+        XCTAssertEqual(m.state, .sunshineDown)
+        while t <= 200 { events += m.update(PCProbe(sunshine: false, tailscale: false), now: at(t)); t += 10 }
+        XCTAssertEqual(events, [.gone(lastHeard: at(90))], "без «Sunshine не отвечает» перед «пропал»")
+        // Только Tailscale: окно «Sunshine» — через 150 с.
         var n = PCStatusMachine(now: t0)
-        _ = n.update(PCProbe(sunshine: false, tailscale: nil, link: true), now: at(100))
-        XCTAssertEqual(n.state, .sunshineDown)
-        // Sunshine поднялся — снова в сети, без окна «вернулся» (ПК не пропадал).
-        XCTAssertEqual(m.update(PCProbe(sunshine: true), now: at(210)), [])
+        var out: [PCEvent] = []
+        for k in 0...16 { out += n.update(PCProbe(sunshine: false, tailscale: true), now: at(Double(k) * 10)) }
+        XCTAssertEqual(out, [.sunshineDown])
+        XCTAssertEqual(PCStatusMachine.sunshineGraceTailscaleOnly, 150)
+    }
+
+    func testCheckAfterLongGapWithoutWakeIsSleepNotSilence() {
+        var m = PCStatusMachine(now: t0)
+        _ = m.update(PCProbe(sunshine: true), now: at(0))
+        _ = m.update(PCProbe(sunshine: true), now: at(10))
+        // Проверка через 8 ч без wake() (тёмное пробуждение, проверка раньше didWake) — событий нет.
+        XCTAssertEqual(m.update(PCProbe(sunshine: false, tailscale: false), now: at(8 * 3600)), [])
+        XCTAssertEqual(m.state, .checking)
+        m.wake(now: at(8 * 3600 + 2))
+        XCTAssertEqual(m.update(PCProbe(sunshine: true), now: at(8 * 3600 + 5)), [], "и «снова в сети» тоже нет")
+        XCTAssertEqual(m.state, .online)
+        // ПК действительно выключили во время сна — «пропал» через 60 с после пробуждения.
+        XCTAssertEqual(m.update(PCProbe(sunshine: false, tailscale: false), now: at(9 * 3600)), [])
+        XCTAssertEqual(m.update(PCProbe(sunshine: false, tailscale: false), now: at(9 * 3600 + 10)), [])
+        var t = 9.0 * 3600 + 20, events: [PCEvent] = []
+        while t <= 9 * 3600 + 80 { events += m.update(PCProbe(sunshine: false, tailscale: false), now: at(t)); t += 10 }
+        XCTAssertEqual(events, [.gone(lastHeard: at(8 * 3600 + 5))])
+    }
+
+    func testTailscaleOffOrNoInternetOnMacIsNotGone() {
+        var m = PCStatusMachine(now: t0)
+        _ = m.update(PCProbe(sunshine: true), now: at(0))
+        var events: [PCEvent] = []
+        for k in 1...20 { events += m.update(PCProbe(sunshine: false, macTailscaleOff: true), now: at(Double(k) * 10)) }
+        XCTAssertEqual(events, [])
+        XCTAssertEqual(m.state, .tailscaleOff)
+        XCTAssertEqual(m.update(PCProbe(sunshine: true), now: at(210)), [], "включили Tailscale — в сети, без «вернулся»")
         XCTAssertEqual(m.state, .online)
     }
 
@@ -52,7 +103,7 @@ final class PCStatusTests: XCTestCase {
         var m = PCStatusMachine(now: t0)
         XCTAssertEqual(m.update(PCProbe(sunshine: false, tailscale: false), now: at(10)), [])
         XCTAssertEqual(m.state, .checking)
-        XCTAssertEqual(m.update(PCProbe(sunshine: false, tailscale: false), now: at(61)), [], "с запуска не видели — без окна")
+        XCTAssertEqual(run(&m, PCProbe(sunshine: false, tailscale: false), from: 20, to: 490), [], "с запуска не видели — без окна")
         XCTAssertEqual(m.state, .gone)
         XCTAssertEqual(m.update(PCProbe(sunshine: true), now: at(500)), [.back(away: nil)], "сколько не было — неизвестно")
     }
@@ -60,14 +111,12 @@ final class PCStatusTests: XCTestCase {
     func testNoInternetOnMacIsNotGone() {
         var m = PCStatusMachine(now: t0)
         _ = m.update(PCProbe(sunshine: true), now: at(0))
-        XCTAssertEqual(m.update(PCProbe(macOnline: false, sunshine: false), now: at(10)), [])
-        XCTAssertEqual(m.state, .macOffline)
-        XCTAssertEqual(m.update(PCProbe(macOnline: false, sunshine: false), now: at(600)), [], "час без сети — не «пропал»")
+        XCTAssertEqual(run(&m, PCProbe(macOnline: false, sunshine: false), from: 10, to: 600), [], "10 мин без сети — не «пропал»")
         XCTAssertEqual(m.state, .macOffline)
         // Сеть вернулась, ПК ещё не ответил — сначала проверка, отсчёт 60 с заново.
-        XCTAssertEqual(m.update(PCProbe(sunshine: false, tailscale: false), now: at(610)), [])
+        XCTAssertEqual(run(&m, PCProbe(sunshine: false, tailscale: false), from: 610, to: 660), [])
         XCTAssertEqual(m.state, .checking, "60 с с возврата сети ещё не прошли — проверяем")
-        XCTAssertEqual(m.update(PCProbe(sunshine: false, tailscale: false), now: at(671)), [.gone(lastHeard: at(0))])
+        XCTAssertEqual(m.update(PCProbe(sunshine: false, tailscale: false), now: at(680)), [.gone(lastHeard: at(0))])
     }
 
     func testWakeChecksFirstAndSleepIsNotSilence() {
@@ -81,8 +130,8 @@ final class PCStatusTests: XCTestCase {
         XCTAssertEqual(m.state, .online)
         // Проснулись, а ПК нет: окно через 60 с после пробуждения.
         m.wake(now: at(20 * 3600))
-        XCTAssertEqual(m.update(PCProbe(sunshine: false, tailscale: false), now: at(20 * 3600 + 30)), [])
-        XCTAssertEqual(m.update(PCProbe(sunshine: false, tailscale: false), now: at(20 * 3600 + 61)), [.gone(lastHeard: at(8 * 3600 + 15))])
+        XCTAssertEqual(run(&m, PCProbe(sunshine: false, tailscale: false), from: 20 * 3600 + 10, to: 20 * 3600 + 60), [])
+        XCTAssertEqual(m.update(PCProbe(sunshine: false, tailscale: false), now: at(20 * 3600 + 70)), [.gone(lastHeard: at(8 * 3600 + 15))])
     }
 
     func testDurationTexts() {
@@ -173,6 +222,29 @@ final class PCStatusTests: XCTestCase {
         XCTAssertNil(TailscaleStatus.peerOnline(json: Data("{}".utf8), address: "100.110.229.14"))
     }
 
+    func testTailscaleReportBackendAndSelf() {
+        let running = Data("""
+        {"BackendState":"Running","Self":{"Online":true,"TailscaleIPs":["100.64.0.1"]},
+         "Peer":{"a":{"HostName":"pc","TailscaleIPs":["100.110.229.14"],"Online":true}}}
+        """.utf8)
+        XCTAssertEqual(TailscaleStatus.report(json: running, address: "100.110.229.14"),
+                       TailscaleStatus.Report(running: true, selfOnline: true, peerOnline: true))
+        let stopped = Data(#"{"BackendState":"Stopped","Self":{"Online":false},"Peer":null}"#.utf8)
+        XCTAssertEqual(TailscaleStatus.report(json: stopped, address: "100.110.229.14"),
+                       TailscaleStatus.Report(running: false, selfOnline: false, peerOnline: nil))
+        let noInternet = Data(#"{"BackendState":"Running","Self":{"Online":false},"Peer":{"a":{"TailscaleIPs":["100.110.229.14"],"Online":false}}}"#.utf8)
+        XCTAssertEqual(TailscaleStatus.report(json: noInternet, address: "100.110.229.14")?.selfOnline, false)
+        XCTAssertEqual(TailscaleStatus.report(json: Data(#"{"BackendState":"NeedsLogin"}"#.utf8), address: "x")?.running, false)
+        XCTAssertNil(TailscaleStatus.report(json: Data("{}".utf8), address: "x"))
+        XCTAssertNil(TailscaleStatus.report(json: Data("не json".utf8), address: "x"))
+        XCTAssertTrue(TailscaleStatus.isLocalAddress("192.168.1.20"))
+        XCTAssertTrue(TailscaleStatus.isLocalAddress("10.0.0.5"))
+        XCTAssertTrue(TailscaleStatus.isLocalAddress("desktop.local"))
+        XCTAssertFalse(TailscaleStatus.isLocalAddress("100.110.229.14"))
+        XCTAssertFalse(TailscaleStatus.isLocalAddress("fd7a:115c:a1e0::5"))
+        XCTAssertFalse(TailscaleStatus.isLocalAddress("desktop-pc"), "имя MagicDNS — через Tailscale")
+    }
+
     func testMacNetworkNeedsRealInterfaceNotOnlyTunnel() {
         XCTAssertTrue(MacNetworkMonitor.hasRealNetwork(status: .satisfied, interfaces: [.wifi, .other]))
         XCTAssertTrue(MacNetworkMonitor.hasRealNetwork(status: .satisfied, interfaces: [.wiredEthernet]))
@@ -193,8 +265,13 @@ final class PCStatusTests: XCTestCase {
 
     private final class FakeTailscale: TailscaleReading, @unchecked Sendable {
         var online: Bool?
+        var running = true
+        var selfOnline: Bool? = true
         var asked = 0
-        func peerOnline(address: String) async -> Bool? { asked += 1; return online }
+        func status(address: String) async -> TailscaleStatus.Report? {
+            asked += 1
+            return TailscaleStatus.Report(running: running, selfOnline: selfOnline, peerOnline: online)
+        }
     }
 
     private final class Clock: @unchecked Sendable { var now: Date; init(_ d: Date) { now = d } }
@@ -233,18 +310,42 @@ final class PCStatusTests: XCTestCase {
         monitor.noteLink(PCLinkSnapshot(online: false, host: "100.110.229.14", name: "Офис"))
         probe.answer = nil
         tailscale.online = false
-        clock.now = at(70)
-        await monitor.check()
+        for t in stride(from: 10.0, through: 70, by: 10) { clock.now = at(t); await monitor.check() }
         XCTAssertEqual(monitor.state, .gone)
         XCTAssertEqual(events, [.gone(lastHeard: t0)])
         XCTAssertGreaterThan(tailscale.asked, 0)
         XCTAssertNil(monitor.pingMs)
+
+        // Tailscale на Mac выключен — «Tailscale на Mac выключен», не «пропал»; Wi-Fi без интернета — «Нет интернета на Mac».
+        tailscale.running = false
+        await monitor.check()
+        XCTAssertEqual(monitor.state, .tailscaleOff)
+        XCTAssertEqual(monitor.lastProbe?.macTailscaleOff, true)
+        tailscale.running = true
+        tailscale.selfOnline = false
+        clock.now = at(80)
+        await monitor.check()
+        XCTAssertEqual(monitor.state, .macOffline)
+        XCTAssertEqual(events, [.gone(lastHeard: t0)], "новых окон нет")
+        tailscale.selfOnline = true
 
         // Вручную заданный адрес важнее Moonlight; смена адреса — проверка заново.
         d.set("10.0.0.5", forKey: PCStatusPrefs.address)
         monitor.settingsChanged()
         XCTAssertEqual(monitor.target, PCTarget(host: "10.0.0.5", name: "Офис", source: .manual))
         XCTAssertEqual(monitor.state, .checking)
+        // Домашний адрес: выключенный Tailscale на Mac его не касается.
+        tailscale.running = false
+        clock.now = at(85)
+        await monitor.check()
+        XCTAssertEqual(monitor.lastProbe?.macTailscaleOff, false)
+        tailscale.running = true
+        // Своё имя без MU Link; с MU Link — имя оттуда.
+        d.set("Домашний", forKey: PCStatusPrefs.name)
+        monitor.noteLink(PCLinkSnapshot())
+        XCTAssertEqual(monitor.target?.name, "Домашний")
+        monitor.noteLink(PCLinkSnapshot(host: "100.110.229.14", name: "Офис"))
+        XCTAssertEqual(monitor.target?.name, "Офис")
 
         // Пресеты: «Работа», «Слабый интернет», «Свой»; выбор сохраняется.
         XCTAssertEqual(monitor.presets.map(\.id), ["work", "weak", "custom"])
@@ -282,7 +383,7 @@ final class PCStatusTests: XCTestCase {
             "ПК «ПК», адрес 100.110.229.14 (из настроек Moonlight)",
             "сеть Mac: есть",
             "порт 47989: отвечает, 21 мс",
-            "Tailscale: пир в сети",
+            "Tailscale: работает, Mac в сети, пир ПК в сети",
             "«Подключить» (Работа): open -a Moonlight --args stream 100.110.229.14 Desktop --resolution 2560x1664 --fps 60 --bitrate 25000 — не запускаю",
         ])
         XCTAssertEqual(logged.count, report.lines.count)
