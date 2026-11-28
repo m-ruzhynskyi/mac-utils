@@ -42,23 +42,21 @@ package enum LinkWire {
 
 // MARK: - Кадры
 
-/// `hello`: Mac → ПК и ПК → Mac (у ПК ещё `paired` и `sig`).
+/// `hello`: Mac → ПК и ПК → Mac (у ПК ещё `sig`). Без имён: имена — только после проверки подписи (§4).
 package struct LinkHello: Equatable, Sendable {
     package var role: String
     package var app: String
     package var version: String
-    package var name: String
     package var caps: [String]
     package var pub: String
     package var nonce: String
-    package var paired: Bool?
     package var sig: String?
     package var v: Int = LinkWire.version
 
-    package init(role: String, app: String, version: String, name: String, caps: [String] = [], pub: String, nonce: String,
-                 paired: Bool? = nil, sig: String? = nil, v: Int = LinkWire.version) {
-        self.role = role; self.app = app; self.version = version; self.name = name; self.caps = caps
-        self.pub = pub; self.nonce = nonce; self.paired = paired; self.sig = sig; self.v = v
+    package init(role: String, app: String, version: String, caps: [String] = [], pub: String, nonce: String,
+                 sig: String? = nil, v: Int = LinkWire.version) {
+        self.role = role; self.app = app; self.version = version; self.caps = caps
+        self.pub = pub; self.nonce = nonce; self.sig = sig; self.v = v
     }
 }
 
@@ -89,10 +87,12 @@ package struct LinkStatus: Equatable, Sendable {
 
 package enum LinkMessage: Equatable, Sendable {
     case hello(LinkHello)
-    case auth(sig: String)
-    case pair(proof: String, sig: String)
+    /// Имя Mac — здесь, после проверки подписи ПК, а не в `hello`.
+    case auth(sig: String, name: String)
+    case pair(proof: String, sig: String, name: String)
     case paired(proof: String)
-    case ready
+    /// Имя ПК — после проверки Mac.
+    case ready(name: String)
     case ping(t: Int64)
     case pong(t: Int64)
     case status(LinkStatus)
@@ -160,13 +160,12 @@ package enum LinkCodec {
         switch type {
         case "hello":
             message = .hello(LinkHello(role: try str("role"), app: (o["app"] as? String) ?? "", version: (o["version"] as? String) ?? "",
-                                       name: (o["name"] as? String) ?? "", caps: (o["caps"] as? [Any])?.compactMap { $0 as? String } ?? [],
-                                       pub: try str("pub"), nonce: try str("nonce"), paired: o["paired"] as? Bool,
-                                       sig: o["sig"] as? String, v: v))
-        case "auth": message = .auth(sig: try str("sig"))
-        case "pair": message = .pair(proof: try str("proof"), sig: try str("sig"))
+                                       caps: (o["caps"] as? [Any])?.compactMap { $0 as? String } ?? [],
+                                       pub: try str("pub"), nonce: try str("nonce"), sig: o["sig"] as? String, v: v))
+        case "auth": message = .auth(sig: try str("sig"), name: name(o["name"]))
+        case "pair": message = .pair(proof: try str("proof"), sig: try str("sig"), name: name(o["name"]))
         case "paired": message = .paired(proof: try str("proof"))
-        case "ready": message = .ready
+        case "ready": message = .ready(name: name(o["name"]))
         case "ping": message = .ping(t: int64(o["t"]) ?? 0)
         case "pong": message = .pong(t: int64(o["t"]) ?? 0)
         case "status":
@@ -191,13 +190,13 @@ package enum LinkCodec {
         var o: [String: Any] = ["v": frame.v, "type": frame.message.type, "id": frame.id]
         switch frame.message {
         case .hello(let h):
-            o.merge(["role": h.role, "app": h.app, "version": h.version, "name": h.name, "caps": h.caps, "pub": h.pub, "nonce": h.nonce]) { $1 }
-            if let paired = h.paired { o["paired"] = paired }
+            o.merge(["role": h.role, "app": h.app, "version": h.version, "caps": h.caps, "pub": h.pub, "nonce": h.nonce]) { $1 }
             if let sig = h.sig { o["sig"] = sig }
-        case .auth(let sig): o["sig"] = sig
-        case let .pair(proof, sig): o["proof"] = proof; o["sig"] = sig
+        case let .auth(sig, name): o["sig"] = sig; o["name"] = name
+        case let .pair(proof, sig, name): o["proof"] = proof; o["sig"] = sig; o["name"] = name
         case .paired(let proof): o["proof"] = proof
-        case .ready, .unknown, .lock, .unpair: break
+        case .ready(let name): o["name"] = name
+        case .unknown, .lock, .unpair: break
         case let .ack(ok, error): o["ok"] = ok; if let error { o["error"] = error }
         case .ping(let t), .pong(let t): o["t"] = t
         case .status(let s):
@@ -214,6 +213,11 @@ package enum LinkCodec {
 
     package static func encode(_ message: LinkMessage, id: String = newID()) -> String {
         encode(LinkFrame(id: id, message: message))
+    }
+
+    /// Имя устройства из кадра: строка до 60 символов без управляющих; нет — пусто.
+    private static func name(_ value: Any?) -> String {
+        String(((value as? String) ?? "").unicodeScalars.filter { $0.value >= 0x20 }.prefix(60).map(Character.init))
     }
 
     /// Целое из JSON: `NSNumber` без дробной части (`true`/`false` не считаются числом).

@@ -84,6 +84,7 @@ package struct LinkPCSession {
     private var code: String?
     package private(set) var isReady = false
     package var macPub: String? { macHello?.pub }
+    private var macName = ""
     private let uptime: () -> Int
 
     package init(core: LinkPCCore, uptime: @escaping () -> Int = { Int(ProcessInfo.processInfo.systemUptime) }) {
@@ -107,19 +108,21 @@ package struct LinkPCSession {
             }
             macHello = hello
             let message = LinkCrypto.message(.server, macPub: hello.pub, pcPub: core.key.publicKey, clientNonce: hello.nonce, serverNonce: serverNonce)
-            let reply = LinkHello(role: "pc", app: "Mac Utils Share", version: core.version, name: core.name, caps: LinkPCCore.caps, pub: core.key.publicKey,
-                                  nonce: serverNonce, paired: core.isKnown(hello.pub), sig: core.key.sign(link: message))
+            // Без имени ПК и без «знаю ли этот ключ»: это — только после проверки Mac (ready, error).
+            let reply = LinkHello(role: "pc", app: "Mac Utils Share", version: core.version, caps: LinkPCCore.caps, pub: core.key.publicKey,
+                                  nonce: serverNonce, sig: core.key.sign(link: message))
             return [.send(LinkCodec.encode(.hello(reply)))]
 
-        case .auth(let sig):
+        case let .auth(sig, name):
             guard let mac = macHello, !isReady else { return fail("protocol", "auth до hello", close: LinkWire.Close.protocolError) }
             guard core.isKnown(mac.pub) else { return fail("unknown-key", "Этот Mac не связан с ПК", close: LinkWire.Close.auth) }
             guard LinkCrypto.verify(pub: mac.pub, sig: sig, message: clientMessage(mac)) else {
                 return fail("bad-signature", "Подпись Mac не сходится", close: LinkWire.Close.auth)
             }
+            macName = name
             return becomeReady(mac)
 
-        case let .pair(proof, sig):
+        case let .pair(proof, sig, name):
             guard let mac = macHello, !isReady else { return fail("protocol", "pair до hello", close: LinkWire.Close.protocolError) }
             let pairMessage = LinkCrypto.message(.pairMac, macPub: mac.pub, pcPub: core.key.publicKey, clientNonce: mac.nonce, serverNonce: serverNonce)
             switch core.checkPair(proof: proof, message: pairMessage, now: now) {
@@ -129,9 +132,10 @@ package struct LinkPCSession {
             case .ok: break
             }
             guard LinkCrypto.verify(pub: mac.pub, sig: sig, message: clientMessage(mac)),
-                  let code = core.completePairing(macPub: mac.pub, macName: mac.name) else {
+                  let code = core.completePairing(macPub: mac.pub, macName: name.isEmpty ? "Mac" : name) else {
                 return fail("bad-signature", "Подпись Mac не сходится", close: LinkWire.Close.auth)
             }
+            macName = name
             let pcMessage = LinkCrypto.message(.pairPC, macPub: mac.pub, pcPub: core.key.publicKey, clientNonce: mac.nonce, serverNonce: serverNonce)
             return [.send(LinkCodec.encode(.paired(proof: LinkCrypto.proof(code: code, message: pcMessage))))] + becomeReady(mac)
 
@@ -164,8 +168,8 @@ package struct LinkPCSession {
 
     private mutating func becomeReady(_ mac: LinkHello) -> [Output] {
         isReady = true
-        return [.send(LinkCodec.encode(.ready)), .send(LinkCodec.encode(.status(core.status(uptime: uptime())))),
-                .ready(macPub: mac.pub, macName: mac.name)]
+        return [.send(LinkCodec.encode(.ready(name: core.name))), .send(LinkCodec.encode(.status(core.status(uptime: uptime())))),
+                .ready(macPub: mac.pub, macName: macName)]
     }
 }
 

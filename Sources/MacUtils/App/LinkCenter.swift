@@ -3,6 +3,7 @@ import Foundation
 import MUCore
 import MULink
 import MUScreenShare
+import SystemConfiguration
 
 /// MU Link в приложении: один клиент на весь Mac Utils, ключ устройства — ключ трансляции `ShareIdentity`.
 /// Пара хранится в `~/Library/Application Support/Mac Utils/mu-link.json`. Без пары в сеть не ходит.
@@ -14,8 +15,12 @@ enum LinkCenter {
     private static var wakeObserver: NSObjectProtocol?
 
     static var appVersion: String { Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "" }
-    /// Имя компьютера (как в «Общий доступ»), уходит только на свой связанный ПК.
-    static var macName: String { Host.current().localizedName ?? "Mac" }
+    /// Имя компьютера (как в «Общий доступ»). Уходит только на ПК, чья подпись уже проверена (`auth`/`pair`).
+    /// `SCDynamicStoreCopyComputerName` — быстро и без сети, в отличие от `Host.current()` (секунды на разрешение имён).
+    static var macName: String {
+        let name = (SCDynamicStoreCopyComputerName(nil, nil) as String?)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        return name.isEmpty ? "Mac" : name
+    }
 
     /// Запуск приложения: держать связь, если ПК уже связан. После сна — сразу повтор.
     static func start() {

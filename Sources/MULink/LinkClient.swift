@@ -221,6 +221,12 @@ package final class LinkClient: ObservableObject, @unchecked Sendable {
                 DispatchQueue.main.async { completion(.failed(.protocolError(digits.count == 6 ? "неверный адрес" : "код — 6 цифр"))) }
                 return
             }
+            // Связать с другим (или тем же) ПК: прежний ПК сначала отвязывается, старая пара стирается.
+            if storage.load() != nil {
+                if isReady, let c = connection { c.send(LinkCodec.encode(.unpair)); log("связываю заново: прежний ПК отвязан") }
+                try? storage.clear()
+                publish { $0.pair = nil; $0.status = nil }
+            }
             teardown(); retryTimer?.cancel(); retryTimer = nil
             running = true
             pendingPair = (host.trimmingCharacters(in: .whitespacesAndNewlines), digits, { outcome in DispatchQueue.main.async { completion(outcome) } })
@@ -269,7 +275,8 @@ package final class LinkClient: ObservableObject, @unchecked Sendable {
         let nonce = LinkCrypto.newNonce()
         phase = .waitHello(nonce: nonce)
         lastSeen = Date()
-        c.send(LinkCodec.encode(.hello(LinkHello(role: "mac", app: "Mac Utils", version: appVersion, name: macName,
+        // Имени Mac в hello нет: его получит только ПК, чья подпись проверена (auth/pair).
+        c.send(LinkCodec.encode(.hello(LinkHello(role: "mac", app: "Mac Utils", version: appVersion,
                                                  pub: signer.publicKey, nonce: nonce))))
     }
 
@@ -295,19 +302,16 @@ package final class LinkClient: ObservableObject, @unchecked Sendable {
                 let proof = LinkCrypto.proof(code: pending.code, message: LinkCrypto.message(.pairMac, macPub: signer.publicKey, pcPub: pc.pub,
                                                                                              clientNonce: nonce, serverNonce: pc.nonce))
                 phase = .waitPaired(pc: pc, nonce: nonce)
-                c.send(LinkCodec.encode(.pair(proof: proof, sig: clientSig)))
+                c.send(LinkCodec.encode(.pair(proof: proof, sig: clientSig, name: macName)))
             } else {
                 guard let stored = storage.load() else { return }
                 guard pc.pub == stored.pcKey else {
                     c.close(code: LinkWire.Close.auth)
                     return fail(.otherPC, detail: "ключ \(LinkCrypto.fingerprint(pc.pub) ?? "?")")
                 }
-                guard pc.paired != false else {
-                    c.close(code: LinkWire.Close.auth)
-                    return fail(.forgotten, detail: nil)
-                }
+                // Забыл ли ПК этот Mac, он скажет только на auth (unknown-key) — до проверки Mac он этого не раскрывает.
                 phase = .waitReady(pc: pc)
-                c.send(LinkCodec.encode(.auth(sig: clientSig)))
+                c.send(LinkCodec.encode(.auth(sig: clientSig, name: macName)))
             }
 
         case let (.waitPaired(pc, nonce), .paired(proof)):
@@ -318,30 +322,33 @@ package final class LinkClient: ObservableObject, @unchecked Sendable {
             }
             // Тот же ПК связан заново — своё имя на Mac сохраняется.
             let previous = storage.load()
-            let newPair = LinkPair(host: pending.host, pcKey: pc.pub, pcName: pc.name,
+            // Имя ПК придёт в ready; пока — пустое.
+            let newPair = LinkPair(host: pending.host, pcKey: pc.pub, pcName: "",
                                    customName: previous?.pcKey == pc.pub ? previous?.customName : nil)
             do { try storage.save(newPair) } catch {
                 log("пару не сохранить: \(error)")
                 return protocolFailure(c, "пару не сохранить")
             }
-            pendingPair = nil
             publish { $0.pair = newPair }
-            log("связано с «\(pc.name)», ключ \(LinkCrypto.fingerprint(pc.pub) ?? "?")")
-            pending.done(.paired(pcName: pc.name))
+            log("связано, ключ ПК \(LinkCrypto.fingerprint(pc.pub) ?? "?")")
             phase = .waitReady(pc: pc)
 
-        case let (.waitReady(pc), .ready):
+        case let (.waitReady(pc), .ready(pcName)):
             phase = .ready
             pcCaps = pc.caps
             handshakeTimer?.cancel(); handshakeTimer = nil
             attempt = 0
-            if var stored = storage.load(), stored.pcName != pc.name, !pc.name.isEmpty {
-                stored.pcName = pc.name
+            if var stored = storage.load(), stored.pcName != pcName, !pcName.isEmpty {
+                stored.pcName = pcName
                 try? storage.save(stored)
                 publish { $0.pair = stored }
             }
+            if let pending = pendingPair {
+                pendingPair = nil
+                pending.done(.paired(pcName: pcName.isEmpty ? "ПК" : pcName))
+            }
             setState(.online(pingMs: nil))
-            log("на связи с «\(pc.name)»")
+            log("на связи с «\(pcName)»")
             startPing()
 
         case (.ready, .ping(let t)):
@@ -352,7 +359,8 @@ package final class LinkClient: ObservableObject, @unchecked Sendable {
             let ms = max(0, Int((Date().timeIntervalSince(sent) * 1000).rounded()))
             setState(.online(pingMs: ms))
 
-        case (_, .status(let s)):
+        case (.ready, .status(let s)):
+            // Только после ready: до проверки подписи чужой узел не может показать в настройках своё имя и аптайм.
             publish { $0.status = s }
 
         case (.ready, .ack(let ok, let error)):
