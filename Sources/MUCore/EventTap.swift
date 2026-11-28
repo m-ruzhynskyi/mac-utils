@@ -13,6 +13,7 @@ package final class EventTap {
     private let mask: CGEventMask
     private let handler: Handler
     private let listenOnly: Bool
+    private let location: CGEventTapLocation
 
     /// Вызывается, когда macOS отключила tap (обработчик не уложился во время или пользователь/система его выключили).
     /// За это время события могли пропасть (например, отпускание модификатора), поэтому владелец сбрасывает своё состояние
@@ -21,9 +22,13 @@ package final class EventTap {
 
     /// `listenOnly` — события только наблюдаются: обработчик ничего не может поглотить, система не ждёт его ответа и
     /// не задерживает ввод. Для обработчиков, которые всегда возвращают `true` (мышь для раскладки окон, подсказки).
-    package init(types: [CGEventType], listenOnly: Bool = false, handler: @escaping Handler) {
+    /// `location` — уровень: сеанс (по умолчанию) или HID — раньше всех tap сеанса, в том числе чужих (прототип клавиш
+    /// Moonlight сравнивает оба).
+    package init(types: [CGEventType], listenOnly: Bool = false, location: CGEventTapLocation = .cgSessionEventTap,
+                 handler: @escaping Handler) {
         mask = types.reduce(CGEventMask(0)) { $0 | (CGEventMask(1) << CGEventMask($1.rawValue)) }
         self.listenOnly = listenOnly
+        self.location = location
         self.handler = handler
     }
 
@@ -51,7 +56,7 @@ package final class EventTap {
         }
         let info = Unmanaged.passUnretained(self).toOpaque()
         guard let port = CGEvent.tapCreate(
-            tap: .cgSessionEventTap,
+            tap: location,
             place: .headInsertEventTap,
             options: listenOnly ? .listenOnly : .defaultTap,
             eventsOfInterest: mask,
