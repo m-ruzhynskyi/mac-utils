@@ -4,6 +4,7 @@ import MUCore
 import CoreGraphics
 import MUDesign
 import MULink
+import MUPCStatus
 import MUScreenShare
 import SystemConfiguration
 
@@ -81,34 +82,8 @@ struct ShareIdentitySigner: LinkSigner {
     func sign(link message: String) -> String { ShareIdentity.shared.sign(link: message) }
 }
 
-/// Адрес ПК из Moonlight-qt (`com.moonlight-stream.Moonlight`): только ключи адреса хостов, никогда — сертификаты и ключи пары.
-/// Предпочтение — адресу Tailscale (100.64.0.0/10). Только чтение.
+/// Адрес ПК из Moonlight-qt: чтение — `MoonlightPrefs` (MUPCStatus), только ключи адреса хостов, никогда — сертификаты
+/// и ключи пары. Предпочтение — адресу Tailscale (100.64.0.0/10).
 enum MoonlightHosts {
-    static let domain = "com.moonlight-stream.Moonlight" as CFString
-
-    static func defaultAddress(read: (String) -> String? = { key in CFPreferencesCopyAppValue(key as CFString, domain) as? String },
-                               count: () -> Int = { (CFPreferencesCopyAppValue("hosts.size" as CFString, domain) as? NSNumber)?.intValue ?? 0 }) -> String? {
-        var found: [String] = []
-        for i in 1...max(1, min(count(), 16)) {
-            for key in ["manualaddress", "remoteaddress", "localaddress"] {
-                if let raw = read("hosts.\(i).\(key)") { let a = stripPort(raw); if !a.isEmpty { found.append(a) } }
-            }
-        }
-        return found.first(where: isTailscale) ?? found.first
-    }
-
-    /// `100.110.229.14:47989` → `100.110.229.14`; `[fd7a::1]:47989` → `fd7a::1`.
-    static func stripPort(_ raw: String) -> String {
-        let s = raw.trimmingCharacters(in: .whitespaces)
-        if s.hasPrefix("["), let end = s.firstIndex(of: "]") { return String(s[s.index(after: s.startIndex)..<end]) }
-        if s.filter({ $0 == ":" }).count == 1, let colon = s.firstIndex(of: ":") { return String(s[..<colon]) }
-        return s
-    }
-
-    /// 100.64.0.0/10 или fd7a:115c:a1e0::/48.
-    static func isTailscale(_ address: String) -> Bool {
-        if address.lowercased().hasPrefix("fd7a:115c:a1e0:") { return true }
-        let parts = address.split(separator: ".").compactMap { Int($0) }
-        return parts.count == 4 && parts[0] == 100 && (64...127).contains(parts[1])
-    }
+    static func defaultAddress() -> String? { MoonlightPrefs.defaultHost()?.address }
 }

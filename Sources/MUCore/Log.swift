@@ -20,4 +20,5 @@ package enum Log {
     package static let moonlight = Logger(subsystem: "com.mruzhynskyi.macutils", category: "moonlight")
     /// MU Link (канал Mac ↔ ПК): шаги, коды ошибок, отклик. Без ключей, кодов сопряжения и содержимого.
     package static let link = Logger(subsystem: "com.mruzhynskyi.macutils", category: "link")
+    package static let pcStatus = Logger(subsystem: "com.mruzhynskyi.macutils", category: "pc-status")
 }

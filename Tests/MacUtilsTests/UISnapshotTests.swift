@@ -16,6 +16,7 @@ import XCTest
 @testable import MUScreenShare
 @testable import MUScreenshot
 @testable import MUTextEditor
+@testable import MUPCStatus
 
 /// Снимки интерфейса в PNG, чтобы дизайн можно было посмотреть без запуска приложения.
 /// Работает только с `MU_SNAPSHOTS=<папка>`; без неё тест пропускается.
@@ -516,6 +517,68 @@ final class UISnapshotTests: XCTestCase {
          StepShot(image: demoShot("Демо: настройки", width: 720, height: 760, hue: 0.33, unit: 2), unit: 2, rect: nil,
                   caption: "Включите «Автосохранение»"),
          StepShot(image: demoShot("Демо: готово", width: 420, height: 300, hue: 0.08, unit: 1), unit: 1, rect: nil, caption: "")]
+    }
+
+    /// ПК в строке меню (MOON-3, доски «Строка меню» и «Уведомления»): вкладка «ПК», блоки настроек, окна о ПК.
+    /// Демо: вымышленный ПК и адрес, поддельная проверка порта — ни сети, ни настроек Moonlight этого Mac.
+    func testPCStatusDemo() async {
+        final class DemoProbe: PCPortProbing, @unchecked Sendable {
+            var ms: Int?
+            func probe(host: String, port: UInt16, timeout: TimeInterval) async -> Int? { ms }
+        }
+        final class DemoTailscale: TailscaleReading, @unchecked Sendable {
+            func peerOnline(address: String) async -> Bool? { false }
+        }
+        final class Clock: @unchecked Sendable { var now = Date() }
+        let prefs: [String: Any] = ["hosts.size": NSNumber(value: 1), "hosts.1.manualaddress": "100.101.102.103",
+                                    "hosts.1.customname": "Рабочий ПК", "width": NSNumber(value: 2560), "height": NSNumber(value: 1664),
+                                    "fps": NSNumber(value: 60), "bitrate": NSNumber(value: 25_000)]
+        let actions = PCStatusActions(connect: { _ in }, openSettings: {})
+        func monitor(online: Bool) async -> PCStatusMonitor {
+            let probe = DemoProbe(), clock = Clock()
+            probe.ms = 18
+            let m = PCStatusMonitor(probe: probe, tailscale: DemoTailscale(), network: nil, moonlight: { prefs[$0] }, defaults: suite,
+                                    now: { clock.now })
+            await m.check()
+            m.noteLink(PCLinkSnapshot(online: true, pingMs: 18, uptime: 3 * 3600 + 720, power: "от сети", host: "100.101.102.103"))
+            clock.now = clock.now.addingTimeInterval(3 * 3600 + 720)
+            if !online {
+                m.noteLink(PCLinkSnapshot(online: false, host: "100.101.102.103"))
+                probe.ms = nil
+                clock.now = clock.now.addingTimeInterval(25 * 60)
+                await m.check()
+            }
+            return m
+        }
+        let on = await monitor(online: true), off = await monitor(online: false)
+        let panel = NSSize(width: DS.Size.popover.width, height: 360)
+        bothThemes("pc-status-panel-online", size: panel) {
+            VStack(alignment: .leading, spacing: DS.Space.m) { PCStatusPanel(monitor: on, actions: actions) }
+                .padding(DS.Space.l).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading).background(Color.dsPanel)
+        }
+        bothThemes("pc-status-panel-gone", size: panel) {
+            VStack(alignment: .leading, spacing: DS.Space.m) { PCStatusPanel(monitor: off, actions: actions) }
+                .padding(DS.Space.l).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading).background(Color.dsPanel)
+        }
+        bothThemes("pc-status-settings", size: NSSize(width: 760, height: 560)) {
+            ScrollView {
+                VStack(alignment: .leading, spacing: DS.Space.m) { PCStatusSettingsView(monitor: on, actions: actions) }
+                    .padding(DS.Space.xl)
+            }
+            .background(Color.dsBg)
+        }
+        let gone = PCNotice.text(.gone(lastHeard: Date().addingTimeInterval(-1500)), name: "Рабочий ПК", tailscaleKnown: true)
+        let sunshine = PCNotice.text(.sunshineDown, name: "Рабочий ПК", tailscaleKnown: true)
+        let back = PCNotice.text(.back(away: 3 * 3600 + 23 * 60), name: "Рабочий ПК", tailscaleKnown: true)
+        bothThemes("pc-status-notices", size: NSSize(width: 560, height: 250)) {
+            VStack(alignment: .leading, spacing: 8) {
+                ToastCard(text: gone.title, symbol: gone.symbol, tint: .orange, detail: gone.detail)
+                ToastCard(text: sunshine.title, symbol: sunshine.symbol, tint: .orange, detail: sunshine.detail)
+                ToastCard(text: back.title, symbol: back.symbol, tint: .green, actionTitle: "Подключить", action: {},
+                          detail: back.detail, secondaryTitle: "Позже", secondaryAction: {})
+            }
+            .padding(16).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading).background(Color.dsBg)
+        }
     }
 
     func testStepsCollageScenes() {

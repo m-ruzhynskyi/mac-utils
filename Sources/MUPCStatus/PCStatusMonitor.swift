@@ -1,0 +1,322 @@
+import Combine
+import Foundation
+
+/// Какой ПК проверяем и откуда взят адрес.
+package struct PCTarget: Equatable, Sendable {
+    package enum Source: String, Sendable {
+        case manual, moonlight, link
+        package var text: String {
+            switch self {
+            case .manual: return "задан вручную"
+            case .moonlight: return "из настроек Moonlight"
+            case .link: return "из связи MU Link"
+            }
+        }
+    }
+    package var host: String
+    package var name: String
+    package var source: Source
+
+    package init(host: String, name: String, source: Source) { self.host = host; self.name = name; self.source = source }
+}
+
+/// Что известно от MU Link (связка — в приложении: `LinkClient` → сюда). Модуль от MU Link не зависит.
+package struct PCLinkSnapshot: Equatable, Sendable {
+    package var online = false
+    package var pingMs: Int?
+    /// Аптайм ПК, с.
+    package var uptime: Int?
+    /// «от сети», «от батареи 80 %»; nil — неизвестно.
+    package var power: String?
+    /// Адрес связанного ПК и его имя на этом Mac («Переименовать»); nil — не связан или имени нет.
+    package var host: String?
+    package var name: String?
+
+    package init(online: Bool = false, pingMs: Int? = nil, uptime: Int? = nil, power: String? = nil, host: String? = nil, name: String? = nil) {
+        self.online = online; self.pingMs = pingMs; self.uptime = uptime; self.power = power; self.host = host; self.name = name
+    }
+}
+
+/// Ключи настроек функции (UserDefaults приложения).
+package enum PCStatusPrefs {
+    /// Значок ПК в строке меню (по умолчанию включён; виден, только если адрес ПК известен).
+    package static let icon = "pcStatus.icon"
+    /// Окна «ПК пропал», «Sunshine не отвечает», «снова в сети» (по умолчанию включены).
+    package static let notify = "pcStatus.notify"
+    /// Переподключать Moonlight самому, когда ПК вернулся (по умолчанию выключено).
+    package static let autoConnect = "pcStatus.autoConnect"
+    /// Адрес ПК вручную; пусто — из Moonlight или MU Link.
+    package static let address = "pcStatus.address"
+    /// Выбранный пресет (`MoonlightPreset.id`).
+    package static let preset = "pcStatus.preset"
+    /// «Свой» пресет, JSON.
+    package static let customPreset = "pcStatus.customPreset"
+
+    package static func bool(_ key: String, default value: Bool, in defaults: UserDefaults = .standard) -> Bool {
+        defaults.object(forKey: key) as? Bool ?? value
+    }
+
+    package static func custom(in defaults: UserDefaults = .standard) -> MoonlightPreset {
+        guard let data = defaults.data(forKey: customPreset),
+              var preset = try? JSONDecoder().decode(MoonlightPreset.self, from: data), preset.isValid else { return .customDefault }
+        preset.id = MoonlightPreset.customID
+        return preset
+    }
+
+    package static func saveCustom(_ preset: MoonlightPreset, in defaults: UserDefaults = .standard) {
+        var p = preset
+        p.id = MoonlightPreset.customID
+        if p.name.trimmingCharacters(in: .whitespaces).isEmpty { p.name = MoonlightPreset.customDefault.name }
+        if let data = try? JSONEncoder().encode(p) { defaults.set(data, forKey: customPreset) }
+    }
+}
+
+/// Статус ПК для строки меню: раз в 10 с TCP-проверка порта Moonlight; если молчит — состояние пира Tailscale
+/// (только чтение). Плюс MU Link от приложения. Переходы — `PCStatusMachine`, события — в `onEvent`.
+@MainActor
+package final class PCStatusMonitor: ObservableObject {
+    package nonisolated static let interval: TimeInterval = 10
+    package nonisolated static let probeTimeout: TimeInterval = 3
+
+    @Published package private(set) var state: PCState = .noAddress
+    @Published package private(set) var target: PCTarget?
+    /// С какого момента текущее состояние.
+    @Published package private(set) var since: Date?
+    @Published package private(set) var lastHeard: Date?
+    /// Пинг MU Link, иначе время TCP-подключения к порту Moonlight.
+    @Published package private(set) var pingMs: Int?
+    @Published package private(set) var link = PCLinkSnapshot()
+    /// Последняя проверка (для журнала и самопроверки).
+    @Published package private(set) var lastProbe: PCProbe?
+
+    package var onEvent: ((PCEvent, PCTarget) -> Void)?
+
+    private let probe: PCPortProbing
+    private let tailscale: TailscaleReading
+    private let network: MacNetworkMonitor?
+    private let interval: TimeInterval
+    private let moonlight: MoonlightPrefs.Reader
+    private let defaults: UserDefaults
+    private let now: () -> Date
+    private let log: (String) -> Void
+    private var machine: PCStatusMachine
+    private var loop: Task<Void, Never>?
+    private var checking = false
+    private var again = false
+    private var tcpMs: Int?
+
+    package init(probe: PCPortProbing = TCPPortProbe(), tailscale: TailscaleReading = TailscaleCLI(),
+                 network: MacNetworkMonitor? = MacNetworkMonitor(), interval: TimeInterval = PCStatusMonitor.interval,
+                 moonlight: @escaping MoonlightPrefs.Reader = MoonlightPrefs.system, defaults: UserDefaults = .standard,
+                 now: @escaping () -> Date = Date.init, log: @escaping (String) -> Void = { _ in }) {
+        self.probe = probe; self.tailscale = tailscale; self.network = network; self.interval = interval
+        self.moonlight = moonlight; self.defaults = defaults; self.now = now; self.log = log
+        machine = PCStatusMachine(now: now())
+        target = resolveTarget()
+        state = target == nil ? .noAddress : .checking
+    }
+
+    package var isRunning: Bool { loop != nil }
+
+    /// Начать проверки (раз в `interval`, первая — сразу).
+    package func start() {
+        guard loop == nil else { return }
+        network?.onChange = { [weak self] _ in Task { @MainActor in self?.checkNow() } }
+        network?.start()
+        let interval = interval
+        loop = Task { [weak self] in
+            while !Task.isCancelled {
+                await self?.check()
+                try? await Task.sleep(nanoseconds: UInt64(interval * 1_000_000_000))
+            }
+        }
+    }
+
+    package func stop() {
+        loop?.cancel(); loop = nil
+        network?.stop()
+        network?.onChange = nil
+    }
+
+    /// Mac проснулся: сначала проверка, время сна — не тишина ПК.
+    package func wake() {
+        machine.wake(now: now())
+        publish()
+        checkNow()
+    }
+
+    /// Проверить сейчас (вне расписания).
+    package func checkNow() {
+        Task { await check() }
+    }
+
+    /// Новые сведения от MU Link. Связь появилась или пропала — проверить сразу.
+    package func noteLink(_ snapshot: PCLinkSnapshot) {
+        let old = link
+        link = snapshot
+        pingMs = snapshot.pingMs ?? tcpMs
+        if old.online != snapshot.online || old.host != snapshot.host || old.name != snapshot.name {
+            if old.host != snapshot.host || old.name != snapshot.name { retarget() }
+            checkNow()
+        }
+    }
+
+    /// Адрес в настройках сменился.
+    package func settingsChanged() {
+        retarget()
+        checkNow()
+    }
+
+    /// Адрес: вручную → Moonlight → MU Link. Имя: MU Link («Переименовать») → `customname` Moonlight → «ПК».
+    package func resolveTarget() -> PCTarget? {
+        let manual = (defaults.string(forKey: PCStatusPrefs.address) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        let moon = MoonlightPrefs.defaultHost(read: moonlight)
+        let name = link.name ?? moon?.name ?? "ПК"
+        if !manual.isEmpty { return PCTarget(host: MoonlightPrefs.stripPort(manual), name: name, source: .manual) }
+        if let moon { return PCTarget(host: moon.address, name: name, source: .moonlight) }
+        if let host = link.host, !host.isEmpty { return PCTarget(host: host, name: name, source: .link) }
+        return nil
+    }
+
+    private func retarget() {
+        let next = resolveTarget()
+        guard next != target else { return }
+        if next?.host != target?.host {
+            machine = PCStatusMachine(now: now())
+            tcpMs = nil
+        }
+        target = next
+        publish()
+    }
+
+    /// Одна проверка; параллельные вызовы складываются в одну следующую.
+    package func check() async {
+        if checking { again = true; return }
+        checking = true
+        defer { checking = false }
+        repeat {
+            again = false
+            await checkOnce()
+        } while again
+    }
+
+    private func checkOnce() async {
+        retarget()
+        guard let target else {
+            state = .noAddress; since = nil; pingMs = nil; lastProbe = nil
+            return
+        }
+        var p = PCProbe(macOnline: network?.isOnline ?? true, sunshine: false, tailscale: nil, link: link.online)
+        if p.macOnline {
+            let ms = await probe.probe(host: target.host, port: PCPorts.moonlight, timeout: Self.probeTimeout)
+            tcpMs = ms
+            p.sunshine = ms != nil
+            // Tailscale спрашиваем, только когда порт молчит: отличить «Sunshine не отвечает» от «пропал».
+            if ms == nil { p.tailscale = await tailscale.peerOnline(address: target.host) }
+        }
+        // Пока шла проверка, адрес могли сменить — результат не про тот ПК.
+        guard target == self.target else { return }
+        p.link = link.online
+        lastProbe = p
+        let before = machine.state
+        let events = machine.update(p, now: now())
+        publish()
+        if before != machine.state { log("ПК: \(Self.describe(machine.state)) (порт \(p.sunshine ? "отвечает" : "молчит"), Tailscale \(p.tailscale.map { $0 ? "в сети" : "не в сети" } ?? "—"), MU Link \(p.link ? "на связи" : "—"))") }
+        for event in events { onEvent?(event, target) }
+    }
+
+    private func publish() {
+        if target == nil { state = .noAddress; since = nil; return }
+        state = machine.state
+        since = machine.since
+        lastHeard = machine.lastHeard
+        pingMs = state == .online || state == .sunshineDown ? (link.pingMs ?? tcpMs) : nil
+    }
+
+    // MARK: - Тексты
+
+    package nonisolated static func describe(_ state: PCState) -> String {
+        switch state {
+        case .noAddress: return "адреса ПК нет"
+        case .checking: return "проверяю"
+        case .online: return "в сети"
+        case .sunshineDown: return "Sunshine не отвечает"
+        case .gone: return "пропал — похоже, нет света"
+        case .macOffline: return "нет интернета на Mac"
+        }
+    }
+
+    /// Короткая метка для значка состояния.
+    package var pillText: String {
+        switch state {
+        case .noAddress: return "Нет адреса"
+        case .checking: return "Проверяю"
+        case .online: return "В сети"
+        case .sunshineDown: return "Sunshine молчит"
+        case .gone: return "Пропал"
+        case .macOffline: return "Нет интернета"
+        }
+    }
+
+    /// Заголовок строки: «В сети 3 ч 12 мин», «Нет 25 мин — похоже, нет света».
+    package var headline: String {
+        let t = now()
+        switch state {
+        case .noAddress: return "Адрес ПК не задан"
+        case .checking: return "Проверяю связь с ПК…"
+        case .online: return since.map { "В сети \(pcDuration(t.timeIntervalSince($0)))" } ?? "В сети"
+        case .sunshineDown: return "Sunshine на ПК не отвечает"
+        case .gone: return since.map { "Нет \(pcDuration(t.timeIntervalSince($0))) — похоже, нет света" } ?? "Пропал — похоже, нет света"
+        case .macOffline: return "Нет интернета на Mac"
+        }
+    }
+
+    /// Подпись: «пинг 18 мс · ДБЖ: от сети», «ПК в сети, но Moonlight подключиться не сможет».
+    package var detail: String {
+        switch state {
+        case .online:
+            var parts: [String] = []
+            if let pingMs { parts.append("пинг \(pingMs) мс") }
+            if link.online, let uptime = link.uptime { parts.append("работает \(pcDuration(TimeInterval(uptime)))") }
+            if link.online, let power = link.power { parts.append("ДБЖ: \(power)") }
+            return parts.isEmpty ? "Moonlight может подключиться" : parts.joined(separator: " · ")
+        case .sunshineDown: return "ПК в сети, но Moonlight подключиться не сможет"
+        case .gone:
+            let when = lastHeard.map { " с \(Self.clock($0))" } ?? ""
+            return (lastProbe?.tailscale != nil ? "Молчат и ПК, и его Tailscale" : "ПК не отвечает") + when
+        case .macOffline: return "Про ПК узнаем, когда сеть вернётся"
+        case .checking: return target.map { "\($0.host), порт \(PCPorts.moonlight)" } ?? ""
+        case .noAddress: return "Добавьте ПК в Moonlight или задайте адрес в настройках «Windows-ПК»"
+        }
+    }
+
+    package nonisolated static func clock(_ date: Date) -> String {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "ru_RU")
+        f.dateFormat = Calendar.current.isDateInToday(date) ? "HH:mm" : "d MMM HH:mm"
+        return f.string(from: date)
+    }
+
+    // MARK: - Пресеты
+
+    /// «Работа» (из Moonlight), «Слабый интернет», «Свой».
+    package var presets: [MoonlightPreset] {
+        [MoonlightPreset.work(read: moonlight), .weak, PCStatusPrefs.custom(in: defaults)]
+    }
+
+    package var selectedPreset: MoonlightPreset {
+        let id = defaults.string(forKey: PCStatusPrefs.preset) ?? MoonlightPreset.workID
+        return presets.first { $0.id == id } ?? presets[0]
+    }
+
+    package func select(_ preset: MoonlightPreset) {
+        defaults.set(preset.id, forKey: PCStatusPrefs.preset)
+        objectWillChange.send()
+    }
+
+    /// Аргументы `open` для «Подключить» с выбранным (или данным) пресетом; nil — нет адреса или он негодный.
+    package func connectArguments(_ preset: MoonlightPreset? = nil) -> [String]? {
+        guard let target else { return nil }
+        return MoonlightCommand.openArguments(host: target.host, preset: preset ?? selectedPreset)
+    }
+}
