@@ -27,6 +27,7 @@ import MUScreenshot
 import MUVideoPlayer
 import MUTextEditor
 import MUHiddenScreen
+import MUMoonlightKeys
 import MUGaze
 
 /// Приложение живёт без иконки в Dock и в строке меню (LSUIElement).
@@ -64,6 +65,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         observeSystemShutdown()
         PanelTabs.migrate()
         hiddenScreenDebug = HiddenScreenDebugSession.startIfRequested()
+        // Прототип клавиш Moonlight (MOON-2): только ключом запуска `--moonlight-keys-probe`. Все горячие клавиши Mac Utils
+        // (снимок экрана, настройки и другие) — текущие значения из настроек: в Moonlight они не заменяются и не уходят на ПК.
+        MoonlightKeysProbe.reservedKeys = {
+            HotKeyAction.allCases.map { action in
+                let combo = HotKeyRegistry.combo(for: action)
+                return MoonlightReservedKey(id: action.hotKeyID, keyCode: combo.keyCode, carbonModifiers: combo.modifiers)
+            }
+        }
+        MoonlightKeysProbe.runHotKey = { id in AppRouter.shared.runHotKey(id) }
+        if MoonlightKeysProbe.startIfRequested() != nil {
+            let run = AppRouter.shared.runHotKey
+            AppRouter.shared.runHotKey = { id in
+                MoonlightKeysProbe.current?.noteHotKey(id)
+                run(id)
+            }
+        }
         HotKeyCenter.shared.resolver = { HotKeyRegistry.resolve(id: $0, requested: $1) }
         RemoteConnectionsCenter.addPanelTabOnce()
         MainMenu.install()
