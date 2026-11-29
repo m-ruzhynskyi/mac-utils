@@ -2,9 +2,22 @@ import AppKit
 import Combine
 import MUDesign
 
+/// Подпись рядом со значком ПК («нет 47 мин» про свет дома): что писать, решает приложение.
+package struct PCStatusItemExtra: Equatable, Sendable {
+    package enum Tone: Sendable { case plain, warning, alert, muted }
+    /// nil — подписи нет, но значок нужен.
+    package var text: String?
+    package var tone: Tone
+    package var accessibility: String
+
+    package init(text: String?, tone: Tone = .plain, accessibility: String) {
+        self.text = text; self.tone = tone; self.accessibility = accessibility
+    }
+}
+
 /// Значок ПК в строке меню с точкой состояния (доска «Строка меню»): зелёная — в сети, жёлтая — Sunshine не отвечает,
-/// серая — пропал, нет сети на Mac или ещё проверяем. Виден, только если значок включён и адрес ПК известен.
-/// Клик — `onClick` (приложение открывает поповер Mac Utils на вкладке «ПК» под этим значком).
+/// серая — пропал, нет сети на Mac или ещё проверяем. Виден, если значок включён и адрес ПК известен или есть `extra`
+/// (тогда без адреса — без точки). Клик — `onClick` (приложение открывает свою панель под этим значком).
 @MainActor
 package final class PCStatusItem {
     private let monitor: PCStatusMonitor
@@ -13,6 +26,9 @@ package final class PCStatusItem {
     private var dot: StatusDot?
     private var observers: Set<AnyCancellable> = []
     private var defaultsObserver: NSObjectProtocol?
+    package var extra: PCStatusItemExtra? {
+        didSet { if extra != oldValue, !observers.isEmpty { sync() } }
+    }
     private let handler = ClickHandler()
 
     package var onClick: ((NSStatusBarButton) -> Void)? {
@@ -47,10 +63,13 @@ package final class PCStatusItem {
         remove()
     }
 
-    package nonisolated static func shouldShow(iconOn: Bool, state: PCState) -> Bool { iconOn && state != .noAddress }
+    package nonisolated static func shouldShow(iconOn: Bool, state: PCState, hasExtra: Bool = false) -> Bool {
+        iconOn && (state != .noAddress || hasExtra)
+    }
 
     private func sync() {
-        guard Self.shouldShow(iconOn: PCStatusPrefs.bool(PCStatusPrefs.icon, default: true, in: defaults), state: monitor.state) else {
+        guard Self.shouldShow(iconOn: PCStatusPrefs.bool(PCStatusPrefs.icon, default: true, in: defaults), state: monitor.state,
+                              hasExtra: extra != nil) else {
             return remove()
         }
         if item == nil { create() }
@@ -72,11 +91,10 @@ package final class PCStatusItem {
         button.addSubview(dot)
         NSLayoutConstraint.activate([
             dot.widthAnchor.constraint(equalToConstant: 7), dot.heightAnchor.constraint(equalToConstant: 7),
-            dot.trailingAnchor.constraint(equalTo: button.trailingAnchor, constant: -3),
+            // От левого края: справа может стоять подпись.
+            dot.leadingAnchor.constraint(equalTo: button.leadingAnchor, constant: 20),
             dot.bottomAnchor.constraint(equalTo: button.bottomAnchor, constant: -3),
         ])
-        // Место под точку справа от значка.
-        item.length = 30
         self.dot = dot
         self.item = item
     }
@@ -84,10 +102,39 @@ package final class PCStatusItem {
     private func update() {
         guard let button = item?.button else { return }
         dot?.color = Self.dotColor(monitor.state)
+        dot?.isHidden = monitor.state == .noAddress
         let name = monitor.target?.name ?? "ПК"
-        let text = "\(name): \(PCStatusMonitor.describe(monitor.state))"
+        var parts = monitor.state == .noAddress ? [] : ["\(name): \(PCStatusMonitor.describe(monitor.state))"]
+        if let extra { parts.append(extra.accessibility) }
+        let text = parts.joined(separator: ". ")
         button.toolTip = text
         button.setAccessibilityLabel(text)
+        if let label = extra?.text, let tone = extra?.tone {
+            button.attributedTitle = Self.title(label, tone: tone)
+            item?.length = NSStatusItem.variableLength
+        } else {
+            button.title = ""
+            // Место под точку справа от значка.
+            item?.length = 30
+        }
+    }
+
+    static func title(_ text: String, tone: PCStatusItemExtra.Tone) -> NSAttributedString {
+        var attributes: [NSAttributedString.Key: Any] = [.font: NSFont.monospacedDigitSystemFont(ofSize: 12, weight: .semibold)]
+        switch tone {
+        case .plain: attributes[.foregroundColor] = NSColor.labelColor
+        case .muted: attributes[.foregroundColor] = NSColor.secondaryLabelColor
+        case .warning:
+            attributes[.foregroundColor] = NSColor.black
+            attributes[.backgroundColor] = NSColor.systemYellow
+        case .alert:
+            attributes[.foregroundColor] = NSColor.white
+            attributes[.backgroundColor] = NSColor.systemRed
+        }
+        let out = NSMutableAttributedString(string: " ")
+        let plate = tone == .warning || tone == .alert
+        out.append(NSAttributedString(string: plate ? "\u{2009}\(text)\u{2009}" : text, attributes: attributes))
+        return out
     }
 
     package nonisolated static func dotColor(_ state: PCState) -> NSColor {

@@ -15,8 +15,6 @@ final class AppStatusItem: NSObject {
     private var item: NSStatusItem?
     private var popover: NSPopover?
     private var keepAwakeObserver: NSObjectProtocol?
-    /// Под каким значком открыта панель (свой значок или значок ПК).
-    private weak var anchor: NSStatusBarButton?
 
     func sync() {
         if UserDefaults.standard.bool(forKey: Pref.menuBarIcon) {
@@ -128,26 +126,12 @@ final class AppStatusItem: NSObject {
     /// Показывает панель инструментов под значком; false — значка нет.
     func showTools() -> Bool {
         guard let button = item?.button else { return false }
-        if popover?.isShown == true, anchor !== button { closeTools() }
         show(from: button)
         return true
     }
 
-    /// Панель на вкладке `section` под чужим значком (значок ПК: вкладка «ПК»). Значок Mac Utils для этого не нужен.
-    func showTools(section: SettingsSection, from button: NSStatusBarButton) {
-        UserDefaults.standard.set(section.rawValue, forKey: Pref.toolsTab)
-        if popover?.isShown == true, anchor !== button { closeTools() }
-        show(from: button)
-    }
-
-    /// Панель открыта на вкладке `section`.
-    func isShowingTools(section: SettingsSection) -> Bool {
-        popover?.isShown == true && UserDefaults.standard.string(forKey: Pref.toolsTab) == section.rawValue
-    }
-
     private func show(from button: NSStatusBarButton) {
         let popover = self.popover ?? makePopover()
-        anchor = button
         if !popover.isShown, ScreenOutput.mayShow("Панель в строке меню") {
             ScreenOutput.activateApp()
             popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)

@@ -6,7 +6,7 @@ import MULink
 import MUPCStatus
 import SwiftUI
 
-/// ПК в строке меню (MOON-3) в приложении: монитор `MUPCStatus`, значок с точкой, вкладка «ПК» поповера, окна о ПК,
+/// ПК в строке меню (MOON-3) в приложении: монитор `MUPCStatus`, значок с точкой и его панель, вкладка «ПК» поповера, окна о ПК,
 /// «Подключить в Moonlight». Сведения MU Link (на связи, пинг, аптайм, ДБЖ, имя ПК) — из `LinkCenter.client`.
 @MainActor
 enum PCStatusCenter {
@@ -15,6 +15,16 @@ enum PCStatusCenter {
                                          log: { Log.pcStatus.info("\($0, privacy: .public)") })
     private static let item = PCStatusItem(monitor: monitor)
     private static var observers: Set<AnyCancellable> = []
+    private static let panel = PCPanelController()
+
+    /// Подпись про свет дома у значка ПК.
+    static func lightChanged(_ extra: PCStatusItemExtra?) { item.extra = extra }
+
+    /// Панель значка ПК (из окна уведомления о свете).
+    static func showPanel() {
+        if let button = item.button { panel.show(from: button) }
+        else { SettingsWindowController.shared.show(section: .homeLight) }
+    }
     private static var wakeObserver: NSObjectProtocol?
     private static var sleepObserver: NSObjectProtocol?
 
@@ -39,10 +49,7 @@ enum PCStatusCenter {
             .sink { target in MainActor.assumeIsolated { if target != nil { addPanelTabOnce() } } }
             .store(in: &observers)
         monitor.onEvent = { event, target in show(event, target: target) }
-        item.onClick = { button in
-            if AppStatusItem.shared.isShowingTools(section: .pc) { AppStatusItem.shared.closeTools() }
-            else { AppStatusItem.shared.showTools(section: .pc, from: button) }
-        }
+        item.onClick = { button in panel.toggle(from: button) }
         // Сон: проверки на паузу; пробуждение — сначала проверка, время сна не считается тишиной ПК.
         sleepObserver = NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.willSleepNotification, object: nil, queue: .main) { _ in
             MainActor.assumeIsolated { monitor.sleep() }
@@ -52,10 +59,13 @@ enum PCStatusCenter {
         }
         monitor.start()
         item.start()
+        PowerGlue.start()
     }
 
     static func stop() {
         monitor.stop()
+        PowerGlue.stop()
+        panel.close()
         item.stop()
         observers.removeAll()
         for observer in [wakeObserver, sleepObserver].compactMap({ $0 }) { NSWorkspace.shared.notificationCenter.removeObserver(observer) }

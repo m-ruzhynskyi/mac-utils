@@ -254,7 +254,8 @@ package final class PCStatusMonitor: ObservableObject {
     private func publish() {
         if target == nil { state = .noAddress; since = nil; return }
         state = machine.state
-        since = machine.since
+        // «В сети N» — только когда начало видели: после пробуждения Mac это было бы «меньше минуты» при ПК, работающем часами.
+        since = machine.state == .online && !machine.sawComingOnline ? nil : machine.since
         lastHeard = machine.lastHeard
         pingMs = state == .online || state == .sunshineDown ? (link.pingMs ?? tcpMs) : nil
     }

@@ -43,10 +43,13 @@ package struct PCStatusActions {
 package struct PCStatusPanel: View {
     @ObservedObject private var monitor: PCStatusMonitor
     private let actions: PCStatusActions
+    /// Имя ПК над карточкой; в панели значка ПК его заменяет заголовок раздела.
+    private let showsName: Bool
 
-    package init(monitor: PCStatusMonitor, actions: PCStatusActions) {
+    package init(monitor: PCStatusMonitor, actions: PCStatusActions, showsName: Bool = true) {
         self.monitor = monitor
         self.actions = actions
+        self.showsName = showsName
     }
 
     package var body: some View {
@@ -60,7 +63,7 @@ package struct PCStatusPanel: View {
     }
 
     @ViewBuilder private var content: some View {
-        GroupLabel(monitor.target?.name ?? "ПК")
+        if showsName { GroupLabel(monitor.target?.name ?? "ПК") }
         PCStatusCard(monitor: monitor)
         Button { actions.connect(monitor.selectedPreset) } label: {
             HStack(spacing: 8) {
