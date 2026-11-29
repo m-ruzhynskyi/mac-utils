@@ -1,4 +1,5 @@
 import Foundation
+import MUDesign
 
 /// События передачи от транспорта (MU Link: `LinkFileSender`; связка — в приложении).
 package enum PCFileEvent: Equatable, Sendable {
@@ -54,6 +55,12 @@ package final class PCFileTransfer: ObservableObject {
 
     package func attach(_ transport: PCFileTransport) { self.transport = transport }
 
+    package static let busyText = "Идёт передача — дождитесь или отмените"
+    /// Сказать, что занято (по умолчанию — уведомление Mac Utils).
+    package var busy: (String) -> Void = { Toast.show($0, symbol: "hourglass", tint: .orange) }
+    /// Сколько файлов пакета уже на ПК (номер текущего файла).
+    private var filesDone = 0
+
     package var isActive: Bool {
         switch phase {
         case .confirm, .preparing, .sending, .waiting: return true
@@ -63,7 +70,8 @@ package final class PCFileTransfer: ObservableObject {
 
     /// Перетащили файлы. Большие — сначала спросить («Отправить» → `confirm()`).
     package func start(_ urls: [URL]) {
-        guard !isActive else { return }
+        // Брошенное во время передачи не пропадает молча.
+        guard !isActive else { return busy(Self.busyText) }
         let batch = PCFileBatch.collect(urls)
         guard !batch.items.isEmpty else {
             phase = .failed(batch.unreadable.isEmpty ? "Нечего отправлять: пустые папки" : "Не прочитать: \(batch.unreadable.prefix(3).joined(separator: ", "))")
@@ -107,6 +115,7 @@ package final class PCFileTransfer: ObservableObject {
         bytesPerSecond = nil
         count = batch.items.count
         pendingTotal = batch.total
+        filesDone = 0
         let items = batch.items
         let total = batch.total
         let accepted = transport.send(items) { [weak self] event in self?.handle(event, items: items, total: total) }
@@ -118,7 +127,8 @@ package final class PCFileTransfer: ObservableObject {
         case .preparing(let index):
             if case .sending = phase { return }
             phase = .preparing(name: items[min(index, items.count - 1)].name)
-        case let .progress(bytes, total, _):
+        case let .progress(bytes, total, index):
+            filesDone = index
             speed.add(bytes: bytes, at: clock())
             bytesPerSecond = speed.bytesPerSecond
             phase = .sending(bytes: bytes, total: total)
@@ -138,7 +148,12 @@ package final class PCFileTransfer: ObservableObject {
         case .unsupported:
             phase = .failed("Mac Utils Share на ПК не принимает файлы — обновите его")
         case .failed(let reason):
-            phase = .failed(Self.reasonText(reason))
+            // Место кончилось на середине пакета — часть уже на ПК.
+            if reason == "no-space", filesDone > 0 {
+                phase = .failed("На ПК кончилось место: отправлено \(PCFileText.files(filesDone)) из \(count)")
+            } else {
+                phase = .failed(Self.reasonText(reason))
+            }
         }
     }
 
@@ -150,6 +165,7 @@ package final class PCFileTransfer: ObservableObject {
         case "bad-hash": return "Файл не сошёлся при проверке — попробуйте ещё раз"
         case "read": return "Не прочитать файл на Mac"
         case "disabled": return "На ПК выключен приём файлов"
+        case "stopped": return "Передача остановлена — отправьте файлы ещё раз"
         default: return "ПК не принял файлы (\(code))"
         }
     }

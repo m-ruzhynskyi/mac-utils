@@ -715,6 +715,7 @@ extension MULinkTests {
         XCTAssertEqual(try decode("fileAck"), .fileAck(file: file, offset: 19))
         XCTAssertEqual(try decode("fileDone"), .fileDone(file: file, name: "Отчёты/март (2).xlsx"))
         XCTAssertEqual(try decode("fileCancel"), .fileCancel(file: file, reason: "no-space"))
+        XCTAssertEqual(try decode("fileCancelKey"), .fileCancel(file: file, reason: "cancelled", sha256: vec["sha256"] as? String, size: 19))
         for m in [LinkMessage.fileOffer(file: file, name: "a/b.txt", size: 5_000_000_000, sha256: "ab", mime: "text/plain", batch: "x", batchSize: 6_000_000_000),
                   .fileAccept(file: file, offset: 4_294_967_296, name: nil), .fileAck(file: file, offset: 1), .fileDone(file: file, name: nil),
                   .fileCancel(file: file, reason: "cancelled")] {
@@ -844,6 +845,68 @@ extension MULinkTests {
         XCTAssertTrue(oldClient.files.send(try makeFiles(["d.txt": Data("d".utf8)])) { unsupported.add($0) })
         await wait(5, "старый ПК") { unsupported.result != nil }
         XCTAssertEqual(unsupported.result, .unsupported)
+    }
+
+    /// Файл вырос после броска: уходит ровно `size` байт, пакет не обрывается.
+    @MainActor
+    func testGrownFileSendsExactlyOfferedSize() async throws {
+        let twin = try makeTwin()
+        let client = await pairedClient(twin)
+        let items = try makeFiles(["журнал.log": blob(600_000, tag: 4), "после.txt": Data("ещё".utf8)])
+        let grownURL = items.first { $0.name == "журнал.log" }!.url
+        // Пакет собран, когда файл был 600 000 байт; потом в него дописали.
+        let handle = try FileHandle(forWritingTo: grownURL)
+        try handle.seekToEnd()
+        try handle.write(contentsOf: blob(300_000, tag: 9))
+        try handle.close()
+        let events = Events()
+        XCTAssertTrue(client.files.send(items) { events.add($0) })
+        await wait(10, "пакет") { events.result != nil }
+        XCTAssertEqual(events.result, .done(names: ["журнал.log", "после.txt"], skipped: []))
+        XCTAssertEqual(twin.core.receivedFiles["журнал.log"], blob(600_000, tag: 4), "ровно предложенные байты")
+        XCTAssertEqual(twin.core.receivedFiles["после.txt"], Data("ещё".utf8), "остальные файлы пакета дошли")
+        // Файл стал меньше заявленного — понятный отказ «read», а не «io» от ПК.
+        let shrunk = try makeFiles(["мал.bin": blob(1000, tag: 1)])
+        try Data(count: 10).write(to: shrunk[0].url)
+        let small = Events()
+        XCTAssertTrue(client.files.send(shrunk) { small.add($0) })
+        await wait(5, "отказ") { small.result != nil }
+        XCTAssertEqual(small.result, .failed("read"))
+    }
+
+    /// «Отменить» без связи: после переподключения ПК убирает недокачанное (`file-cancel` с sha256 и size).
+    @MainActor
+    func testCancelWithoutLinkRemovesPartialAfterReconnect() async throws {
+        let twin = try makeTwin()
+        let client = await pairedClient(twin)
+        let port = twin.port
+        twin.core.holdFileAcks = true
+        let events = Events()
+        XCTAssertTrue(client.files.send(try makeFiles(["большой.bin": blob(20_000_000, tag: 2)])) { events.add($0) })
+        await wait(10, "окно 16 МиБ на ПК") { twin.core.partialFiles.values.contains { $0.count == LinkFile.window } }
+        twin.stop()
+        await wait(5, "ждём ПК") { events.all.contains(.waiting) }
+        client.files.cancel()
+        await wait(3, "отменено") { events.result != nil }
+        XCTAssertEqual(events.result, .cancelled)
+        XCTAssertEqual(twin.core.partialFiles.count, 1, "без связи ПК ещё не знает")
+        try twin.start(port: port)
+        await wait(10, "недокачанное убрано после переподключения") { twin.core.partialFiles.isEmpty }
+        twin.core.holdFileAcks = false
+    }
+
+    /// Прогресс — не на каждый кусок: не чаще 10 раз в секунду, последнее значение — всегда.
+    @MainActor
+    func testProgressIsThrottled() async throws {
+        let twin = try makeTwin()
+        let client = await pairedClient(twin)
+        let events = Events()
+        let size = 8_000_000
+        XCTAssertTrue(client.files.send(try makeFiles(["восемь.bin": blob(size, tag: 5)])) { events.add($0) })
+        await wait(10, "доставлен") { events.result != nil }
+        let progress = events.all.compactMap { e -> Int? in if case .progress(let b, _, _) = e { return b }; return nil }
+        XCTAssertLessThan(progress.count, 20, "было 33 на 8 МБ — по событию на кусок")
+        XCTAssertEqual(progress.last, size)
     }
 
     @MainActor

@@ -151,7 +151,9 @@ package enum LinkMessage: Equatable, Sendable {
     /// ПК → Mac: sha256 сошёлся, файл на месте под именем `name`.
     case fileDone(file: String, name: String?)
     /// Любая сторона: отказ или отмена (`cancelled`, `not-paired`, `no-space`, `bad-name`, `bad-hash`, `io`).
-    case fileCancel(file: String, reason: String)
+    /// С `sha256` и `size` (Mac → ПК) — удалить недокачанное с этим ключом, даже если файл не идёт в этом подключении
+    /// (отменили без связи — Mac говорит после переподключения).
+    case fileCancel(file: String, reason: String, sha256: String? = nil, size: Int? = nil)
     case error(code: String, message: String, attemptsLeft: Int?)
     /// Незнакомый тип (новая версия протокола): игнорируется, связь не рвётся.
     case unknown(type: String)
@@ -258,7 +260,8 @@ package enum LinkCodec {
         case "file-ack":
             message = .fileAck(file: try str("file"), offset: max(0, int(o["offset"]) ?? 0))
         case "file-done": message = .fileDone(file: try str("file"), name: o["name"] as? String)
-        case "file-cancel": message = .fileCancel(file: try str("file"), reason: (o["reason"] as? String) ?? "")
+        case "file-cancel":
+            message = .fileCancel(file: try str("file"), reason: (o["reason"] as? String) ?? "", sha256: o["sha256"] as? String, size: int(o["size"]))
         case "error":
             message = .error(code: (o["code"] as? String) ?? "protocol", message: (o["message"] as? String) ?? "",
                              attemptsLeft: int(o["attemptsLeft"]))
@@ -290,7 +293,10 @@ package enum LinkCodec {
         case let .fileAccept(file, offset, name): o["file"] = file; o["offset"] = offset; if let name { o["name"] = name }
         case let .fileAck(file, offset): o["file"] = file; o["offset"] = offset
         case let .fileDone(file, name): o["file"] = file; if let name { o["name"] = name }
-        case let .fileCancel(file, reason): o["file"] = file; o["reason"] = reason
+        case let .fileCancel(file, reason, sha256, size):
+            o["file"] = file; o["reason"] = reason
+            if let sha256 { o["sha256"] = sha256 }
+            if let size { o["size"] = size }
         case let .ack(ok, error): o["ok"] = ok; if let error { o["error"] = error }
         case .ping(let t), .pong(let t): o["t"] = t
         case .status(let s):

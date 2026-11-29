@@ -108,6 +108,23 @@ final class PCFilesTests: XCTestCase {
         XCTAssertEqual(transport.cancelled, 1)
         XCTAssertEqual(transfer.phase, .idle)
 
+        // Бросили во время передачи — не молча.
+        var said: [String] = []
+        transfer.busy = { said.append($0) }
+        transfer.start([a])
+        transport.onEvent?(.progress(bytes: 0, total: 9_200_000, index: 0))
+        transfer.start([b])
+        XCTAssertEqual(said, ["Идёт передача — дождитесь или отмените"])
+        XCTAssertEqual(transport.sent.count, 3, "второй пакет не ушёл")
+        transfer.cancel()
+        // Место кончилось на 2-м файле — 1 уже на ПК.
+        transfer.start([a, b])
+        transport.onEvent?(.progress(bytes: 9_200_000, total: 18_400_000, index: 1))
+        transport.onEvent?(.failed("no-space"))
+        XCTAssertEqual(transfer.title, "На ПК кончилось место: отправлено 1 файл из 2")
+        transfer.dismiss()
+        XCTAssertEqual(PCFileTransfer.reasonText("stopped"), "Передача остановлена — отправьте файлы ещё раз")
+
         // Отказ ПК — понятный текст.
         transfer.start([a])
         transport.onEvent?(.failed("no-space"))

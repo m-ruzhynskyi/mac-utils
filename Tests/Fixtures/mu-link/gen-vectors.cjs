@@ -74,6 +74,8 @@ function addFiles(o) {
     fileAck: { v: 1, type: "file-ack", id: "f4", file, offset: 19 },
     fileDone: { v: 1, type: "file-done", id: "f5", file, name: "Отчёты/март (2).xlsx" },
     fileCancel: { v: 1, type: "file-cancel", id: "f6", file, reason: "no-space" },
+    // Отмена без связи — после переподключения, по ключу недокачанного (§7.2).
+    fileCancelKey: { v: 1, type: "file-cancel", id: "f7", file, reason: "cancelled", sha256: sha, size: 19 },
   });
   // Двоичный кадр §7, вид 1 — кусок файла.
   const payload = Buffer.from("привет, ПК\n"), offset = 0;

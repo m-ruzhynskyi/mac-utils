@@ -9,19 +9,24 @@ package enum LinkFile {
     /// Больше этого — предупредить человека до начала (предела размера нет).
     package static let warnBytes: Int64 = 2 * 1024 * 1024 * 1024
 
-    /// SHA-256 файла потоком (1 МиБ за раз); nil — не прочитать. `cancelled` проверяется между кусками.
-    package static func sha256Hex(of url: URL, cancelled: () -> Bool = { false }) -> String? {
+    /// SHA-256 первых `limit` байт файла (nil — всего файла) потоком по 1 МиБ. nil — не прочитать или файл короче
+    /// `limit` (стал меньше после броска). `cancelled` проверяется между кусками.
+    package static func sha256Hex(of url: URL, limit: Int? = nil, cancelled: () -> Bool = { false }) -> String? {
         guard let handle = try? FileHandle(forReadingFrom: url) else { return nil }
         defer { try? handle.close() }
         var hasher = SHA256()
-        while true {
+        var read = 0
+        while limit.map({ read < $0 }) ?? true {
             if cancelled() { return nil }
             // nil — конец файла; ошибка чтения — исключение.
+            let want = limit.map { min(1 << 20, $0 - read) } ?? (1 << 20)
             let chunk: Data?
-            do { chunk = try handle.read(upToCount: 1 << 20) } catch { return nil }
+            do { chunk = try handle.read(upToCount: want) } catch { return nil }
             guard let data = chunk, !data.isEmpty else { break }
             hasher.update(data: data)
+            read += data.count
         }
+        if let limit, read < limit { return nil }
         return hasher.finalize().map { String(format: "%02x", $0) }.joined()
     }
 }
@@ -93,6 +98,12 @@ package final class LinkFileSender: @unchecked Sendable {
     private var fileIDs: [Int: String] = [:]
     /// Считается sha256 файла с этим индексом (второй раз не запускать).
     private var hashingIndex: Int?
+    /// Предложенный ПК и ещё не законченный файл: его недокачанное на ПК надо убрать при отмене.
+    private var offered: (file: String, sha: String, size: Int)?
+    /// Отменили без связи — сказать ПК после переподключения (`file-cancel` с `sha256` и `size`).
+    private var pendingCancels: [(file: String, sha: String, size: Int)] = []
+    /// Прогресс — не чаще 10 раз в секунду.
+    private var lastReport: TimeInterval = 0
     private let hashQueue = DispatchQueue(label: "com.mruzhynskyi.macutils.link.files.hash", qos: .utility)
 
     init(client: LinkClient) { self.client = client }
@@ -123,6 +134,10 @@ package final class LinkFileSender: @unchecked Sendable {
     // MARK: - Связь (вызывает LinkClient на своей очереди)
 
     func linkUp() {
+        // Отменённое без связи — убрать недокачанное на ПК (по ключу sha256 + size).
+        for c in pendingCancels { client.sendFileMessage(.fileCancel(file: c.file, reason: "cancelled", sha256: c.sha, size: c.size)) }
+        if !pendingCancels.isEmpty { client.fileLog("файлы на ПК: отменённое без связи — убрать недокачанное (\(pendingCancels.count))") }
+        pendingCancels = []
         guard batch != nil else { return }
         current = nil
         startFile()
@@ -137,6 +152,8 @@ package final class LinkFileSender: @unchecked Sendable {
 
     /// Пары больше нет (отвязали, связали с другим ПК) или клиент остановлен — пакет не ждёт.
     func abort(_ reason: String) {
+        // Пары больше нет — отложенные отмены другому ПК не нужны.
+        pendingCancels = []
         guard batch != nil else { return }
         finish(.failed(reason), tellPC: nil)
     }
@@ -166,11 +183,13 @@ package final class LinkFileSender: @unchecked Sendable {
             let item = batch!.items[batch!.index]
             try? cur.handle?.close()
             current = nil
+            offered = nil
             batch!.names.append(name ?? item.name)
             nextFile(after: item)
-        case let .fileCancel(file, reason) where file == cur.fileID:
+        case let .fileCancel(file, reason, _, _) where file == cur.fileID:
             try? cur.handle?.close()
             current = nil
+            offered = nil  // ПК сам убрал недокачанное
             let item = batch!.items[batch!.index]
             switch reason {
             case "bad-name":
@@ -202,13 +221,15 @@ package final class LinkFileSender: @unchecked Sendable {
             guard hashingIndex != index else { return }
             hashingIndex = index
             b.onEvent(.preparing(index: index))
-            let url = item.url
+            let url = item.url, size = item.size, batchID = b.id
             hashQueue.async { [weak self] in
-                let sha = LinkFile.sha256Hex(of: url) { self?.isCancelled ?? true }
+                // Ровно `size` байт: файл, выросший после броска, уходит таким, каким его бросили.
+                let sha = LinkFile.sha256Hex(of: url, limit: size) { self?.isCancelled ?? true }
                 self?.queue.async {
                     guard let self else { return }
                     if self.hashingIndex == index { self.hashingIndex = nil }
-                    guard self.batch?.index == index, self.batch?.cancelled == false else { return }
+                    // Тот же пакет (а не только тот же номер файла): отменили и сразу бросили новый — чужой хеш не берём.
+                    guard self.batch?.id == batchID, self.batch?.index == index, self.batch?.cancelled == false else { return }
                     guard let sha else { return self.failFile("read") }
                     self.batch?.hashes[index] = sha
                     self.startFile(retriedHash: retriedHash)
@@ -219,6 +240,7 @@ package final class LinkFileSender: @unchecked Sendable {
         let fileID = fileIDs[index] ?? UUID().uuidString.lowercased()
         fileIDs[index] = fileID
         current = Current(fileID: fileID, sha: sha, generation: client.linkGeneration, retriedHash: retriedHash)
+        offered = (fileID, sha, item.size)
         let remaining = b.items[index...].reduce(0) { $0 + $1.size }
         client.sendFileMessage(.fileOffer(file: fileID, name: item.name, size: item.size, sha256: sha, mime: nil,
                                           batch: b.id, batchSize: remaining))
@@ -232,7 +254,10 @@ package final class LinkFileSender: @unchecked Sendable {
         guard var cur = current, cur.accepted, !cur.sending, let b = batch, !b.cancelled else { return }
         let item = b.items[b.index]
         guard cur.next < item.size, cur.next - cur.acked < LinkFile.window, cur.generation == client.linkGeneration else { return }
-        guard let data = try? cur.handle?.read(upToCount: LinkChunk.maxData), !data.isEmpty else { return failFile("read") }
+        // Не больше `size`: файл мог вырасти после броска — уходит ровно то, что предложили.
+        guard let data = try? cur.handle?.read(upToCount: min(LinkChunk.maxData, item.size - cur.next)), !data.isEmpty else {
+            return failFile("read")
+        }
         guard let uuid = UUID(uuidString: cur.fileID) else { return failFile("read") }
         let chunk = LinkChunk(kind: .file, transfer: uuid, offset: UInt64(cur.next), data: data)
         cur.next += data.count
@@ -252,6 +277,7 @@ package final class LinkFileSender: @unchecked Sendable {
         b.doneBytes += item.size
         b.index += 1
         batch = b
+        report(force: true)
         if b.index >= b.items.count {
             client.fileLog("файлы на ПК: готово, \(b.names.count) шт.")
             return finish(.done(names: b.names, skipped: b.skipped), tellPC: nil)
@@ -263,8 +289,11 @@ package final class LinkFileSender: @unchecked Sendable {
         finish(.failed(reason), tellPC: "cancelled")
     }
 
-    private func report() {
+    private func report(force: Bool = false) {
         guard let b = batch else { return }
+        let now = ProcessInfo.processInfo.systemUptime
+        guard force || now - lastReport >= 0.1 else { return }
+        lastReport = now
         let total = b.items.reduce(0) { $0 + $1.size }
         let inFile = current.map { min($0.next, b.items[b.index].size) } ?? 0
         b.onEvent(.progress(bytes: b.doneBytes + inFile, total: total, index: b.index))
@@ -273,7 +302,15 @@ package final class LinkFileSender: @unchecked Sendable {
     private func finish(_ result: Result, tellPC reason: String?) {
         guard var b = batch else { return }
         b.cancelled = true
-        if let reason, let cur = current { client.sendFileMessage(.fileCancel(file: cur.fileID, reason: reason)) }
+        if let reason, let o = offered {
+            if client.filesReady, current != nil {
+                client.sendFileMessage(.fileCancel(file: o.file, reason: reason, sha256: o.sha, size: o.size))
+            } else {
+                // Связи нет — ПК не узнает; скажем после переподключения, чтобы недокачанное не осталось на Рабочем столе.
+                pendingCancels.append(o)
+            }
+        }
+        offered = nil
         try? current?.handle?.close()
         current = nil
         batch = nil

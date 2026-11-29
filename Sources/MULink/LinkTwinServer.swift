@@ -314,8 +314,11 @@ package struct LinkPCSession {
             if accepted.offset == size { out += finishFile() }
             return out
 
-        case let .fileCancel(fileID, _):
+        case let .fileCancel(fileID, _, sha256, size):
+            guard isReady, let mac = macHello, core.isKnown(mac.pub) else { return [] }
             if let f = file, f.id.uuidString.lowercased() == fileID.lowercased() { core.dropPart(key: f.key); file = nil }
+            // Отменили без связи — недокачанное по ключу, даже если в этом подключении файл не шёл.
+            if let sha256, let size { core.dropPart(key: "\(sha256.lowercased())-\(size)") }
             return []
 
         case .unpair:
