@@ -170,6 +170,12 @@ final class UISnapshotTests: XCTestCase {
         }
     }
 
+    /// «Windows-ПК» (строка клавиатуры рядом с MU Link) и подстраница «Клавиатура Mac в Moonlight» (MOON-2).
+    func testPCKeyboardPages() {
+        bothThemes("settings-pc-keys", size: NSSize(width: 760, height: 3150)) { PCPage(showKeys: true) }
+        bothThemes("settings-window-pc", size: DS.Size.settingsWindow, settle: 0.6) { SettingsView(selection: .pc) }
+    }
+
     func testSettingsWindowWithSidebar() {
         // Окно настроек целиком — только стартовый раздел «Общие»: переключение разделов в боковой панели требует кликов.
         bothThemes("settings-window", size: DS.Size.settingsWindow, settle: 0.6) { SettingsView() }

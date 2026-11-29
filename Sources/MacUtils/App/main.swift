@@ -1,6 +1,14 @@
 import AppKit
+import Darwin
+import MUMoonlightKeys
 
 MainActor.assumeIsolated {
+    // Проверка клавиш Moonlight без Moonlight (`--moonlight-keys-selftest`, `--moonlight-keys-detect=<с>`): печать и выход
+    // до запуска приложения — без перехвата, горячих клавиш, меню и диалогов; запущенный Mac Utils не трогается.
+    if let code = MoonlightKeysCLI.run(arguments: CommandLine.arguments, reserved: { MoonlightKeysGlue.reservedKeys() },
+                                       output: { print($0); fflush(stdout) }) {
+        exit(code)
+    }
     let delegate = AppDelegate()
     let app = NSApplication.shared
     app.delegate = delegate

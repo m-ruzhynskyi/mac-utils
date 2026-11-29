@@ -226,7 +226,7 @@ package final class ScreenshotService: ObservableObject {
     package func copy(_ image: CGImage) {
         close()
         complete(image, prefix: "Снимок экрана", clipboard: true, folder: false) { _, copied in
-            if copied { Toast.show("Снимок скопирован", symbol: "doc.on.clipboard.fill", tint: .accentColor) }
+            if copied { Toast.show(ScreenshotHooks.copied(image) ?? "Снимок скопирован", symbol: "doc.on.clipboard.fill", tint: .accentColor) }
         }
     }
 
@@ -324,7 +324,8 @@ package final class ScreenshotService: ObservableObject {
         complete(image, prefix: prefix, clipboard: true, folder: true) { saved, copied in
             switch saved {
             case .success? where copied:
-                Toast.show("\(what) скопирован и сохранён", symbol: "checkmark.circle.fill", tint: .green)
+                Toast.show(ScreenshotHooks.copied(image).map { "\($0). Файл сохранён" } ?? "\(what) скопирован и сохранён",
+                           symbol: "checkmark.circle.fill", tint: .green)
             case .success?:
                 // Пока кодировался этот снимок, в буфер скопировали более новый: этот только сохранён.
                 Toast.show("\(what) сохранён", symbol: "checkmark.circle.fill", tint: .green)
