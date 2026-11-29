@@ -216,7 +216,8 @@ package struct MoonlightShortcut: Equatable, Sendable, Identifiable {
 
     package var oncePerPress: Bool {
         switch output {
-        case .combo: return false
+        // ⌥Tab: ⌥ держат, каждое нажатие Tab — ровно один шаг Alt+Tab; автоповтор гнал выбор окна на ПК.
+        case .combo: return id == "altTab"
         case .strokes: return id != "deleteLine"
         case .block, .mac: return true
         }

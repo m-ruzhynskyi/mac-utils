@@ -77,9 +77,13 @@ package enum MoonlightKeysSelfTest {
         let table: [Case] = MoonlightShortcut.all.map { ($0.title, $0.keyCode, $0.mods, $0, .keyboard) }
         let tab = MoonlightShortcut.all.first { $0.id == "appSwitch" }
         let quit = MoonlightShortcut.all.first { $0.id == "quit" }
+        let altTab = MoonlightShortcut.all.first { $0.id == "altTab" }
         let extra: [Case] = [("⇧⌘Tab → программы Mac обратно (на ПК ничего)", KeyCode.tab, [.command, .shift], tab, .keyboard),
                              ("⌘Tab из Logi (сеанс) → программы Mac", KeyCode.tab, .command, tab, .injected),
                              ("⌘Q удержан (4 автоповтора) → Alt+F4 один раз", KeyCode.q, .command, quit, .held(repeats: 4)),
+                             ("⌥Tab: Tab удержан (4 автоповтора) → Alt+Tab один шаг", KeyCode.tab, .option, altTab, .held(repeats: 4)),
+                             ("⇧⌥Tab: Tab удержан (4 автоповтора) → Alt+Shift+Tab один шаг", KeyCode.tab, [.option, .shift], altTab, .held(repeats: 4)),
+                             ("⌘Tab: Tab удержан (4 автоповтора) → переключатель Mac один шаг", KeyCode.tab, .command, tab, .held(repeats: 4)),
                              ("⌘ отдельно → Win", -1, .command, nil, .keyboard), ("⌘E вне таблицы → Win+E", 14, .command, nil, .keyboard),
                              ("как есть: ⌥⇧ отдельно → Alt+Shift на ПК (раскладка Windows)", -1, [.option, .shift], nil, .keyboard)]
         // ⌥ + клавиша, которая не горячая клавиша Mac Utils: ⌥ придержан и уходит перед ней — Alt+клавиша, как было.
@@ -145,6 +149,11 @@ package enum MoonlightKeysSelfTest {
             for item in cases(reserved: reserved) {
                 let (out, actions) = run(item, control: control, reserved: reserved)
                 let tag = "Ctrl \(control.rawValue), \(item.title)"
+                // Удержание: автоповтор на ПК не уходит — клавиша нажата там один раз.
+                if case .held = item.source {
+                    let downs = out.filter { $0.kind == .down && $0.keyCode == item.key }.count
+                    if downs > 1 { problems.append("\(tag): автоповтор ушёл на ПК (\(downs) нажатий)") }
+                }
                 if let shortcut = item.shortcut {
                     switch shortcut.output {
                     case .combo:

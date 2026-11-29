@@ -38,4 +38,15 @@ final class SwitcherHoldTests: XCTestCase {
                       "Moonlight впереди, его убрали из исключений — ⌥Tab всё равно Alt+Tab на ПК")
         XCTAssertTrue(SwitcherHold.leavesTabToFront(excluded: true, keepsTab: false))
     }
+
+    /// Удержание ⌘Tab не гонит выбор: шаг — только на настоящее нажатие Tab; стрелки повторяются.
+    func testTabStepsOncePerPress() {
+        XCTAssertEqual(SwitcherHold.step(key: AppSwitcher.Key.tab, shift: false, isRepeat: false), 1)
+        XCTAssertEqual(SwitcherHold.step(key: AppSwitcher.Key.tab, shift: true, isRepeat: false), -1)
+        XCTAssertEqual(SwitcherHold.step(key: AppSwitcher.Key.tab, shift: false, isRepeat: true), 0)
+        XCTAssertEqual(SwitcherHold.step(key: AppSwitcher.Key.tab, shift: true, isRepeat: true), 0)
+        XCTAssertEqual(SwitcherHold.step(key: AppSwitcher.Key.left, shift: false, isRepeat: true), -1)
+        XCTAssertEqual(SwitcherHold.step(key: AppSwitcher.Key.right, shift: false, isRepeat: true), 1)
+        XCTAssertNil(SwitcherHold.step(key: AppSwitcher.Key.escape, shift: false, isRepeat: false))
+    }
 }
