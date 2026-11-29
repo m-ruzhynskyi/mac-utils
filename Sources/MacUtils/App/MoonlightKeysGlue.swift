@@ -2,6 +2,7 @@ import MUAppSwitcher
 import MUCore
 import MULink
 import MUMoonlightKeys
+import MUScreenshot
 
 /// Снимок поверх Moonlight → буфер ПК через MU Link (`.audit/mu-link-shot-hook.md`): те же методы, что у `PCClipboardSink`.
 extension LinkPCClipboard: PCClipboardSink {
@@ -25,6 +26,9 @@ enum MoonlightKeysGlue {
 
     /// Moonlight впереди — Tab ему: ⌥Tab уходит на ПК как Alt+Tab, переключатель Mac Utils его не открывает.
     static func frontKeepsTab() -> Bool { MoonlightSystem.frontPID != nil }
+
+    /// Перехват Moonlight пропускает клавиши как есть: открыт переключатель программ или оверлей снимка экрана.
+    static func bypass() -> Bool { AppSwitcher.shared.isActive || ScreenshotService.shared.isOverlayOpen }
 
     /// ⌘Tab при Moonlight впереди: переключатель Mac Utils с ⌘ (системный выключен захватом Moonlight); переключатель
     /// выключен в настройках — сразу прошлая программа Mac, как быстрый ⌘Tab.
