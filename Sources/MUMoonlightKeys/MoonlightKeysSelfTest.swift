@@ -159,6 +159,12 @@ package enum MoonlightKeysSelfTest {
                     case .combo:
                         guard let expected = shortcut.translated(KeyStroke(.down, item.key, item.mods.flags)) else { continue }
                         if !out.contains(expected) { problems.append("\(tag): нет \(expected)") }
+                        // Тап (⌥Tab): нажатие и сразу отпускание; настоящее отпускание на ПК не уходит второй раз.
+                        if shortcut.tapsKey {
+                            let tap = [expected, KeyStroke(.up, expected.keyCode, expected.flags)]
+                            if !out.indices.contains(where: { Array(out.dropFirst($0).prefix(2)) == tap }) { problems.append("\(tag): не тап") }
+                            if out.filter({ $0.kind == .up && $0.keyCode == item.key }).count != 1 { problems.append("\(tag): отпускание ушло не один раз") }
+                        }
                         if out.contains(where: { KeyFlags.has($0.flags, KeyFlags.command) }) { problems.append("\(tag): ушла ⌘ (Win)") }
                         if control == .press, KeyFlags.has(expected.flags, KeyFlags.control),
                            !out.contains(where: { $0.kind == .flags && $0.keyCode == KeyCode.leftControl && KeyFlags.has($0.flags, KeyFlags.control) }) {
