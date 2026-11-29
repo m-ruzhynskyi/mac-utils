@@ -99,13 +99,44 @@ package final class MoonlightKeysProbe {
         return probe
     }
 
-    init(options: MoonlightProbeOptions) {
+    init(options: MoonlightProbeOptions, defaults: UserDefaults = .standard) {
         self.options = options
-        // В прототипе ⇧⌘4 → Win+Shift+S включено: проверить, кто сработает первым (в функции по умолчанию выключено).
-        var machine = MoonlightKeysMachine(enabled: MoonlightShortcut.defaultEnabled.union(["snip"]), commandMode: options.commandMode)
+        // Выключатели страницы «Клавиатура» и ⌘Q — как у сервиса (раньше прототип их не читал: выключенная ⌘R → Ctrl+R
+        // всё равно уходила в стрим, проверка 3576127).
+        var machine = MoonlightKeysMachine(enabled: Self.enabled(overrides: MoonlightKeysService.savedOverrides(defaults)),
+                                           commandMode: options.commandMode)
+        machine.quitSendsAltF4 = MoonlightKeysService.savedQuitSendsAltF4(defaults)
         machine.reservedHandling = options.shot
         machine.controlMode = options.control
         tap = MoonlightKeysTap(level: options.level, route: options.route, machine: machine)
+    }
+
+    /// Замены прототипа: как на странице «Клавиатура»; ⇧⌘4 → Win+Shift+S включено, если его там не трогали
+    /// (проверить, кто сработает первым; в функции по умолчанию выключено).
+    package static func enabled(overrides: [String: Bool]) -> Set<String> {
+        var overrides = overrides
+        if overrides["snip"] == nil { overrides["snip"] = true }
+        return MoonlightShortcut.enabled(overrides: overrides)
+    }
+
+    /// Замены, которые сейчас действуют в прототипе, и ⌘Q (для журнала и тестов).
+    package var enabledShortcuts: Set<String> { tap.machine.enabled }
+    package var quitSendsAltF4: Bool { tap.machine.quitSendsAltF4 }
+
+    /// Выключатель на странице «Клавиатура» переключили, пока идёт прототип.
+    package func apply(overrides: [String: Bool], quitSendsAltF4: Bool) {
+        let enabled = Self.enabled(overrides: overrides)
+        for tap in [tap, sessionTap].compactMap({ $0 }) {
+            tap.machine.enabled = enabled
+            tap.machine.quitSendsAltF4 = quitSendsAltF4
+        }
+        log("клавиши Moonlight, прототип: настройки страницы — \(Self.settingsText(enabled: enabled, quitSendsAltF4: quitSendsAltF4))")
+    }
+
+    /// «выключено: reload, snip; ⌘Q — Alt+F4» — что из таблицы не действует.
+    package static func settingsText(enabled: Set<String>, quitSendsAltF4: Bool) -> String {
+        let off = MoonlightShortcut.all.map(\.id).filter { !enabled.contains($0) }
+        return "выключено: \(off.isEmpty ? "ничего" : off.joined(separator: ", ")); ⌘Q — \(quitSendsAltF4 ? "Alt+F4" : "ничего")"
     }
 
     private func log(_ text: String) {
@@ -116,6 +147,7 @@ package final class MoonlightKeysProbe {
     private func start() {
         let capture = MoonlightSystem.capturesSystemKeys().map { $0 ? "1" : "0" } ?? "не задан"
         log("клавиши Moonlight, прототип: замена на уровне \(options.level.rawValue), ⌘ \(options.commandMode.rawValue), Ctrl \(options.control.rawValue), свои события \(options.route.rawValue); capturesyskeys=\(capture); доступ к Accessibility: \(Permissions.accessibility ? "да" : "НЕТ")")
+        log("клавиши Moonlight, прототип: настройки страницы — \(Self.settingsText(enabled: tap.machine.enabled, quitSendsAltF4: tap.machine.quitSendsAltF4))")
         tap.onEvent = { [weak self] stroke, action in
             guard let self, MoonlightSystem.frontPID != nil, MoonlightProbeOptions.shouldLog(stroke, action: action) else { return }
             self.log(MoonlightProbeOptions.line(tap: self.options.level.rawValue, stroke: stroke, action: action, window: self.windowText))

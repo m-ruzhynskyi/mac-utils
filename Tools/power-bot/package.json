@@ -1,0 +1,14 @@
+{
+  "name": "power-bot",
+  "version": "1.0.0",
+  "type": "module",
+  "private": true,
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "start": "node --env-file=.env bot.mjs",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "grammy": "^1.30.0"
+  }
+}

@@ -263,7 +263,7 @@ let package = Package(
         ),
         .testTarget(
             name: "MUMoonlightKeysTests",
-            dependencies: ["MUMoonlightKeys"],
+            dependencies: ["MUMoonlightKeys", "MUCore"],
             path: "Tests/MUMoonlightKeysTests"
         ),
         .testTarget(

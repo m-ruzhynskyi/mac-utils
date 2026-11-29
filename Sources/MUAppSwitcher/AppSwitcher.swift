@@ -20,7 +20,7 @@ package final class AppSwitcher: NSObject, ObservableObject {
     /// Последние снимки окон (CGWindowID → превью).
     @Published package private(set) var previews: [CGWindowID: NSImage] = [:]
 
-    private enum Key {
+    package enum Key {
         package static let tab: Int64 = 48
         package static let escape: Int64 = 53
         package static let returnKey: Int64 = 36
@@ -243,10 +243,13 @@ package final class AppSwitcher: NSObject, ObservableObject {
                 // Список окон не нашёлся: событие не поглощаем (в режиме ⌘ системный ⌘Tab отключён, но хотя бы не «съедаем» клавишу).
                 return !open(reverse: flags.contains(.maskShift))
             }
+            let isRepeat = event.getIntegerValueField(.keyboardEventAutorepeat) == 1
+            if let step = SwitcherHold.step(key: key, shift: flags.contains(.maskShift), isRepeat: isRepeat) {
+                if step != 0 { move(step) }
+                return false
+            }
             switch key {
-            case Key.tab: move(flags.contains(.maskShift) ? -1 : 1)
-            case Key.left: move(-1)
-            case Key.right: move(1)
+            case Key.tab, Key.left, Key.right: break
             case Key.escape: cancel()
             case Key.returnKey: commit()
             case Key.q: quitSelected()
@@ -419,6 +422,17 @@ package final class AppSwitcher: NSObject, ObservableObject {
 
 /// Какой модификатор держат, пока открыт переключатель, и что его открывает (без системы, для тестов).
 package struct SwitcherHold: Equatable {
+    /// Шаг выбора в открытом переключателе: Tab — ровно один на нажатие (удержание ⌘Tab не гонит выбор: автоповтор — 0),
+    /// ⇧ — назад; стрелки повторяются, как обычно. nil — клавиша не двигает выбор.
+    package static func step(key: Int64, shift: Bool, isRepeat: Bool) -> Int? {
+        switch key {
+        case AppSwitcher.Key.tab: return isRepeat ? 0 : (shift ? -1 : 1)
+        case AppSwitcher.Key.left: return -1
+        case AppSwitcher.Key.right: return 1
+        default: return nil
+        }
+    }
+
     /// Модификатор из настроек: ⌥ или ⌘.
     package var modifier: CGEventFlags = .maskAlternate
     /// ⌘Tab из Moonlight (`showHoldingCommand`): держат ⌘, даже если в настройках ⌥.
