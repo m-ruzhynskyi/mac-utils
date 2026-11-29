@@ -20,10 +20,19 @@ extension PCState {
 package struct PCStatusActions {
     package var connect: (MoonlightPreset) -> Void
     package var openSettings: () -> Void
+    /// Главная кнопка: «Подключить в Moonlight» или «Рабочий стол ПК» (MOON-6) и её сочетание.
+    package var connectTitle: String
+    package var connectKey: String?
+    /// «Пресеты…» в настройках: nil — свой лист «Пресеты Moonlight».
+    package var openPresets: (() -> Void)?
 
-    package init(connect: @escaping (MoonlightPreset) -> Void, openSettings: @escaping () -> Void) {
+    package init(connect: @escaping (MoonlightPreset) -> Void, openSettings: @escaping () -> Void,
+                 connectTitle: String = "Подключить в Moonlight", connectKey: String? = nil, openPresets: (() -> Void)? = nil) {
         self.connect = connect
         self.openSettings = openSettings
+        self.connectTitle = connectTitle
+        self.connectKey = connectKey
+        self.openPresets = openPresets
     }
 }
 
@@ -54,7 +63,14 @@ package struct PCStatusPanel: View {
         GroupLabel(monitor.target?.name ?? "ПК")
         PCStatusCard(monitor: monitor)
         Button { actions.connect(monitor.selectedPreset) } label: {
-            Label("Подключить в Moonlight", systemImage: "play.fill").frame(maxWidth: .infinity)
+            HStack(spacing: 8) {
+                Label(actions.connectTitle, systemImage: "play.fill")
+                if let key = actions.connectKey {
+                    Text(key).font(DS.Font.manrope(12, .bold, relativeTo: .caption)).padding(.horizontal, 6).padding(.vertical, 2)
+                        .background(Color.dsAccInk.opacity(0.12), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                }
+            }
+            .frame(maxWidth: .infinity)
         }
         .buttonStyle(.graphite(.primary, size: .large))
         .disabled(!monitor.state.canConnect)
@@ -136,9 +152,10 @@ package struct PCStatusSettingsView: View {
                     }
                 }
                 let preset = monitor.selectedPreset
-                Row("Подключить в Moonlight", subtitle: "Пресет «\(preset.name)» · \(preset.summary)", systemImage: "play") {
+                Row(actions.connectTitle, subtitle: "Пресет «\(preset.name)» · \(preset.summary)", systemImage: "play") {
                     HStack(spacing: 8) {
-                        Button("Пресеты…") { showPresets = true }.buttonStyle(.graphite(.secondary, size: .compact))
+                        Button("Пресеты…") { if let open = actions.openPresets { open() } else { showPresets = true } }
+                            .buttonStyle(.graphite(.secondary, size: .compact))
                         Button("Подключить") { actions.connect(preset) }
                             .buttonStyle(.graphite(.primary, size: .compact))
                             .disabled(!monitor.state.canConnect)

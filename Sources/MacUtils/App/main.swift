@@ -11,6 +11,8 @@ MainActor.assumeIsolated {
     }
     // ПК в строке меню: `--pc-status-selftest` — печать и выход до запуска приложения.
     PCStatusCenter.runSelfTestAndExitIfRequested()
+    // Рабочий стол ПК: `--pc-desktop-selftest` — команды пресетов, монитор, пример vdd_settings.xml; ничего не запускается.
+    PCDesktopCenter.runSelfTestAndExitIfRequested()
     let delegate = AppDelegate()
     let app = NSApplication.shared
     app.delegate = delegate

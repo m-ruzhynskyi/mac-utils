@@ -2,6 +2,7 @@ import SwiftUI
 import MUCore
 import MUDesign
 import MULink
+import MUPCDesktop
 import MUPCStatus
 
 // MARK: - Windows-ПК
@@ -33,6 +34,7 @@ struct PCPage: View {
                 }
                 LinkSettingsView(client: LinkCenter.client, defaultHost: moonlightHost)
                 PCStatusSettingsView(monitor: PCStatusCenter.monitor, actions: PCStatusCenter.actions)
+                PCDesktopSettingsRow(session: PCDesktopCenter.session, hotKey: PCDesktopCenter.hotKeyTitle)
                 MoonlightKeysRow(open: { showKeys = true })
                 PCPowerRow(open: { showPower = true })
             }
