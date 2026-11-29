@@ -75,6 +75,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // ⌘Tab при Moonlight впереди: системный переключатель выключен (захват системных сочетаний) — свой, с ⌘.
         MoonlightKeysService.shared.runMac = { MoonlightKeysGlue.runMac($0) }
         MoonlightKeysService.shared.bypass = { AppSwitcher.shared.isActive }
+        // ⌥Tab при Moonlight впереди — Alt+Tab на ПК, переключатель Mac Utils его не берёт (и без исключения Moonlight).
+        AppSwitcher.shared.frontKeepsTab = { MoonlightKeysGlue.frontKeepsTab() }
         MoonlightReturn.shared.start()
         MoonlightScreenshot.sink = LinkPCClipboard.shared
         ScreenshotHooks.copied = { image in

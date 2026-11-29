@@ -31,10 +31,12 @@ package final class AppSwitcher: NSObject, ObservableObject {
     }
 
     private var tap: EventTap?
-    private var modifier: CGEventFlags = .maskAlternate
+    /// Модификатор переключателя (⌥ или ⌘ из настроек) и тот, что держат в открытом сейчас (⌘Tab из Moonlight — ⌘).
+    private var hold = SwitcherHold()
     private var active = false
-    /// Какой модификатор держат в открытом сейчас переключателе, если не обычный (⌘Tab из Moonlight — ⌘).
-    private var holdOverride: CGEventFlags?
+    /// Впереди программа, которой Tab нужен самой (Moonlight: ⌥Tab — Alt+Tab на ПК): переключатель не открывается и
+    /// событие не глотает, даже если Moonlight убрали из исключений (ревью #239, «Заодно» 4). Даёт приложение.
+    package var frontKeepsTab: @MainActor () -> Bool = { false }
     private var recent: [pid_t] = []
     private var systemSwitcherDisabled = false
     /// Режим «⌘Tab (заменить системный)».
@@ -81,9 +83,9 @@ package final class AppSwitcher: NSObject, ObservableObject {
             move(reverse ? -1 : 1)
             return true
         }
-        holdOverride = .maskCommand
+        hold.holdCommand()
         guard open(reverse: reverse) else {
-            holdOverride = nil
+            hold.end()
             return false
         }
         return true
@@ -94,7 +96,7 @@ package final class AppSwitcher: NSObject, ObservableObject {
         let wanted = defaults.bool(forKey: Pref.switcher) && Permissions.accessibility
         let useCommand = defaults.string(forKey: Pref.switcherModifier) == "command"
         commandMode = useCommand
-        modifier = useCommand ? .maskCommand : .maskAlternate
+        hold.modifier = useCommand ? .maskCommand : .maskAlternate
 
         if wanted {
             if tap == nil {
@@ -235,13 +237,9 @@ package final class AppSwitcher: NSObject, ObservableObject {
         switch type {
         case .keyDown:
             if !active {
-                var others: CGEventFlags = [.maskCommand, .maskAlternate, .maskControl]
-                others.remove(modifier)
-                guard key == Key.tab,
-                      flags.contains(modifier),
-                      flags.intersection(others).isEmpty else { return true }
-                // Виртуальная машина или удалённый рабочий стол сами забирают Tab: отдаём событие им.
-                if AppExclusions.shared.isFrontExcluded { return true }
+                guard hold.opens(key: key, flags: flags) else { return true }
+                // Виртуальная машина или удалённый рабочий стол сами забирают Tab (Moonlight — всегда): отдаём событие им.
+                if SwitcherHold.leavesTabToFront(excluded: AppExclusions.shared.isFrontExcluded, keepsTab: frontKeepsTab()) { return true }
                 // Список окон не нашёлся: событие не поглощаем (в режиме ⌘ системный ⌘Tab отключён, но хотя бы не «съедаем» клавишу).
                 return !open(reverse: flags.contains(.maskShift))
             }
@@ -261,7 +259,7 @@ package final class AppSwitcher: NSObject, ObservableObject {
             return !active
 
         case .flagsChanged:
-            if active && !flags.contains(holdOverride ?? modifier) {
+            if active && hold.commits(flags: flags) {
                 commit()
             }
             return true
@@ -357,7 +355,7 @@ package final class AppSwitcher: NSObject, ObservableObject {
     private func commit() {
         guard active else { return }
         active = false
-        holdOverride = nil
+        hold.end()
         panel.hide()
         if items.indices.contains(selected) {
             if let action = items[selected].action { action() } else { WindowActivation.activate(items[selected]) }
@@ -366,7 +364,7 @@ package final class AppSwitcher: NSObject, ObservableObject {
 
     private func cancel() {
         active = false
-        holdOverride = nil
+        hold.end()
         panel.hide()
     }
 
@@ -417,6 +415,37 @@ package final class AppSwitcher: NSObject, ObservableObject {
         _ = setEnabled(2, !disabled) // ⌘⇧Tab
         systemSwitcherDisabled = disabled
     }
+}
+
+/// Какой модификатор держат, пока открыт переключатель, и что его открывает (без системы, для тестов).
+package struct SwitcherHold: Equatable {
+    /// Модификатор из настроек: ⌥ или ⌘.
+    package var modifier: CGEventFlags = .maskAlternate
+    /// ⌘Tab из Moonlight (`showHoldingCommand`): держат ⌘, даже если в настройках ⌥.
+    package private(set) var override: CGEventFlags?
+
+    package init(modifier: CGEventFlags = .maskAlternate) {
+        self.modifier = modifier
+    }
+
+    package var held: CGEventFlags { override ?? modifier }
+
+    package mutating func holdCommand() { override = .maskCommand }
+    /// Переключатель закрыт (выбор или отмена): дальше — модификатор из настроек.
+    package mutating func end() { override = nil }
+
+    /// Отпустили модификатор, который держат, — выбрать окно.
+    package func commits(flags: CGEventFlags) -> Bool { !flags.contains(held) }
+
+    /// Tab с модификатором из настроек и без других (⇧ — в обратную сторону).
+    package func opens(key: Int64, flags: CGEventFlags) -> Bool {
+        var others: CGEventFlags = [.maskCommand, .maskAlternate, .maskControl]
+        others.remove(modifier)
+        return key == 48 && flags.contains(modifier) && flags.intersection(others).isEmpty
+    }
+
+    /// Tab оставить передней программе: она в исключениях или Tab ей нужен сам (Moonlight впереди).
+    package static func leavesTabToFront(excluded: Bool, keepsTab: Bool) -> Bool { excluded || keepsTab }
 }
 
 /// Выбор в списке после его обновления.

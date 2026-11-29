@@ -107,8 +107,18 @@ package final class MoonlightKeysService: ObservableObject {
             Log.moonlight.info("клавиши Moonlight: включено — \(Self.summary(options), privacy: .public)")
         }
         applyConfig()
+        let wasActive = isTapActive
         isTapActive = tap?.start() ?? false
-        if isTapActive { sessionTap?.start() }
+        let sessionStarted = isTapActive ? sessionTap?.start() : nil
+        if !wasActive || !isTapActive {
+            Log.moonlight.info("клавиши Moonlight: \(Self.startLine(main: self.isTapActive, session: sessionStarted), privacy: .public)")
+        }
+    }
+
+    /// Строка журнала о запуске перехватов: основной и второй (сеанс — горячие клавиши Mac Utils и ⌘Tab из Logi).
+    package static func startLine(main: Bool, session: Bool?) -> String {
+        let sessionText = session.map { $0 ? "второй (сеанс, горячие клавиши и ⌘Tab) запущен" : "второй (сеанс) НЕ запущен" } ?? "второго нет"
+        return "перехват \(main ? "запущен" : "НЕ запущен"), \(sessionText)"
     }
 
     /// Итоговая комбинация для журнала: перехват, Ctrl, свои события, ⌘, скриншот.

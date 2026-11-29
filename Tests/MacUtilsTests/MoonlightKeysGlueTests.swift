@@ -21,6 +21,12 @@ final class MoonlightKeysGlueTests: XCTestCase {
         XCTAssertFalse(AppSwitcher.shared.isActive, "перехват Moonlight клавиши переключателю не отдаёт")
     }
 
+    func testSelfTestWithAllAppHotKeys() {
+        // Все горячие клавиши Mac Utils (⌥Space — с одним ⌥, ⌥⇧+клавиша, ⌃⌥⌘W): ни клавиша, ни ⌃⌥⇧ на ПК не уходят,
+        // ⌥⇧ отдельно и ⌥ + обычная клавиша — как есть, ⌘Q удержан — Alt+F4 один раз.
+        XCTAssertEqual(MoonlightKeysSelfTest.failures(reserved: MoonlightKeysGlue.reservedKeys()), [])
+    }
+
     func testDesktopHotKeyIsTheEscape() {
         XCTAssertEqual(AppAction(hotKey: .pcDesktop), .pcDesktop)
         XCTAssertEqual(MoonlightEscape.step(moonlightFront: true, moonlightRunning: true, hiddenByEscape: false), .hideStream)

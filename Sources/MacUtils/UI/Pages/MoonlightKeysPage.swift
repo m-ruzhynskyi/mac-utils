@@ -77,7 +77,7 @@ struct MoonlightKeysPage: View {
                             Row("⌘ отдельно — Win", subtitle: "⌘ отдельно и прочие ⌘-сочетания — как есть: «Пуск», Win+E, Win+D", systemImage: "command") {
                                 EmptyView()
                             }
-                            Row("Остаются на Mac", subtitle: "⌘Space, ⌘H, ⌘M и горячие клавиши Mac Utils — на ПК не уходят. \(PCDesktopCenter.hotKeyTitle) в стриме — спрятать его и вернуться на Mac",
+                            Row("Остаются на Mac", subtitle: "⌘Space, ⌘H, ⌘M и горячие клавиши Mac Utils — на ПК не уходят, их ⌃⌥⇧ тоже. \(PCDesktopCenter.hotKeyTitle) в стриме — спрятать его и вернуться на Mac",
                                 systemImage: "laptopcomputer") { EmptyView() }
                             Row("Снимок экрана Mac Utils · \(HotKeyRegistry.combo(for: .screenshot).title)",
                                 subtitle: "Та же клавиша работает и в Moonlight. Картинка — в буфере Mac; на ПК — после связи с Mac Utils Share",
@@ -102,7 +102,7 @@ private struct QuitRow: View {
     @ObservedObject var service: MoonlightKeysService
 
     var body: some View {
-        Row("⌘Q — не закрывать Moonlight", subtitle: "Закрывает программу Windows, как ⌘Q на Mac. Стрим не рвётся", systemImage: "xmark.square") {
+        Row("⌘Q — не закрывать Moonlight", subtitle: "Закрывает программу Windows, как ⌘Q на Mac, — один раз на нажатие. Без открытой программы откроет окно завершения работы Windows. Стрим не рвётся", systemImage: "xmark.square") {
             Segmented(selection: Binding(get: { service.quitSendsAltF4 }, set: { service.setQuitSendsAltF4($0) }),
                       options: [(true, "Alt+F4 на ПК"), (false, "Ничего")])
                 .disabled(!service.isEnabled(shortcut))

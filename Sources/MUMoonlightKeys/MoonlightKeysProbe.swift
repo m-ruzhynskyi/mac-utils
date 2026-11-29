@@ -130,6 +130,7 @@ package final class MoonlightKeysProbe {
             MoonlightKeysProbe.runMac(action)
         }
         tap.bypass = { MoonlightKeysProbe.bypass() }
+        tap.onLoop = { [weak self] in self?.log("клавиши Moonlight: петля своих событий — перехват снят") }
         let reserved = MoonlightKeysProbe.reservedKeys().map { "\($0.id): код \($0.keyCode) \(KeyStroke.modifierText($0.mods.flags))" }
         log("клавиши Moonlight: горячие клавиши Mac Utils вне замен (\(options.shot.rawValue)): \(reserved.isEmpty ? "—" : reserved.joined(separator: "; "))")
         let started = tap.start()
