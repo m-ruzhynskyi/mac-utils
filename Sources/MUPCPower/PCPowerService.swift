@@ -135,7 +135,7 @@ final class PCPowerPanelController {
     private var panel: NSPanel?
 
     func show(service: PCPowerService) {
-        if let panel { if !panel.isVisible { panel.orderFrontRegardless() }; return }
+        if let panel { if !panel.isVisible { panel.orderFrontRegardlessOnScreen("ДБЖ: окно «Пропал свет»") }; return }
         let panel = HUDPanel(contentRect: NSRect(x: 0, y: 0, width: 420, height: 320), styleMask: [.borderless, .nonactivatingPanel],
                              backing: .buffered, defer: false)
         panel.isOpaque = false
@@ -151,7 +151,7 @@ final class PCPowerPanelController {
         if let screen = NSScreen.main?.visibleFrame {
             panel.setFrameTopLeftPoint(NSPoint(x: screen.maxX - panel.frame.width - 16, y: screen.maxY - 16))
         }
-        panel.orderFrontRegardless()
+        panel.orderFrontRegardlessOnScreen("ДБЖ: окно «Пропал свет»")
         self.panel = panel
     }
 
