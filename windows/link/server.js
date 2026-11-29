@@ -27,6 +27,8 @@ class LinkServer extends EventEmitter {
   /**
    * identity: { publicKey, sign(message) }; store: LinkStore; version — версия Share.
    * lock(): Promise<null | string> — null: Windows заблокирована, строка — причина отказа.
+   * shutdown(macName): Promise<null | string> — команда `shutdown` (§6.3): null — окно «Выключение через 60 с» показано.
+   * power(): объект `power` для `status` (§6.3); по умолчанию ДБЖ не найден.
    * addresses(): адреса, на которых слушать (по умолчанию — Tailscale из os.networkInterfaces()).
    * allowRemote(address): кого пускать (по умолчанию — только Tailscale).
    */
@@ -40,6 +42,8 @@ class LinkServer extends EventEmitter {
     this.osName = o.osName || `Windows ${os.release()}`;
     this.uptime = o.uptime || (() => Math.round(os.uptime()));
     this.lockWindows = o.lock || (async () => "unsupported");
+    this.requestShutdown = o.shutdown || (async () => "unsupported");
+    this.powerNow = o.power || (() => ({ source: "unknown", percent: null, minutesLeft: null }));
     // Картинка в буфер Windows (PNG): null — положено, строка — причина (`clipboard-busy`).
     this.writeClipboardImage = o.writeImage || (async () => "unsupported");
     this.addresses = o.addresses || (() => P.tailscaleAddresses(os.networkInterfaces()));
@@ -199,6 +203,15 @@ class LinkServer extends EventEmitter {
         this.log(`link: lock от «${s.hello.name}»: ${error ? "не вышло (" + error + ")" : "Windows заблокирована"}`);
         return this.send(s, "ack", error ? { ok: false, error } : { ok: true }, f.id);
       }
+      case "shutdown": {
+        // Удалённые функции — только связанному Mac после ready (§6.1). На ПК — окно «Выключение через 60 с — Отменить».
+        if (!this.remoteAllowed(s)) return this.send(s, "error", { code: "not-paired", message: "Команда только от связанного Mac" });
+        let error = null;
+        try { error = await this.requestShutdown(s.hello.name); } catch (e) { error = String(e && e.message || e); }
+        this.log(`link: shutdown от «${s.hello.name}»: ${error ? "не вышло (" + error + ")" : "окно выключения показано"}`);
+        this.pushStatus();
+        return this.send(s, "ack", error ? { ok: false, error } : { ok: true }, f.id);
+      }
       case "clip-image": {
         // Удалённые функции — только связанному Mac после ready (§6.1).
         if (!this.remoteAllowed(s)) return this.send(s, "error", { code: "not-paired", message: "Команда только от связанного Mac" });
@@ -274,8 +287,15 @@ class LinkServer extends EventEmitter {
   }
 
   status() {
+    let power;
+    try { power = this.powerNow(); } catch (_) { power = null; }
     return { name: this.store.name, os: this.osName, uptime: this.uptime(), app: this.app, version: this.version,
-      power: { source: "unknown", percent: null, minutesLeft: null } };
+      power: power || { source: "unknown", percent: null, minutesLeft: null } };
+  }
+
+  /** `status` всем Mac на связи сразу (смена питания ДБЖ, §6.3). */
+  pushStatus() {
+    for (const s of this.sessions) if (s.ready) this.send(s, "status", this.status());
   }
 
   // MARK: управление из окна и трея
@@ -305,7 +325,7 @@ class LinkServer extends EventEmitter {
   /** «Имя этого ПК» в настройках: связанные Mac получают новое имя сразу. */
   rename(name) {
     const n = this.store.setName(name);
-    for (const s of this.sessions) if (s.ready) this.send(s, "status", this.status());
+    this.pushStatus();
     this.emitState();
     return n;
   }

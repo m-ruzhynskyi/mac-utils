@@ -1,0 +1,7 @@
+.power { gap:16px; }
+.tile.warn { background:var(--warn); color:#FFFFFF; }
+.prog { height:6px; border-radius:3px; background:var(--field); overflow:hidden; }
+.prog i { display:block; height:100%; background:var(--warn); width:100%; transition:width .9s linear; }
+.acts { display:flex; gap:8px; justify-content:flex-end; }
+.acts button { font:inherit; font-weight:600; padding:8px 16px; border-radius:10px; border:1px solid var(--line); background:var(--panel); color:var(--text); cursor:pointer; }
+.acts button.pri { background:var(--acc); color:var(--acc-ink); border-color:var(--acc-line); }

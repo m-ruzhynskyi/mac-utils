@@ -1,15 +1,20 @@
 "use strict";
 // MU Link в Mac Utils Share: сервер канала (server.js), пункт «Связать с Mac…» в трее и окно с кодом.
-// Без связанного Mac порт закрыт, ключ ПК не создаётся, Share работает как раньше. Удалённые функции (блокировка, позже —
-// выключение, файлы, ссылки) — только связанному Mac (docs/mu-link-protocol.md §6.1).
+// Без связанного Mac порт закрыт, ключ ПК не создаётся, Share работает как раньше. Удалённые функции (блокировка, выключение,
+// позже — файлы, ссылки) — только связанному Mac (docs/mu-link-protocol.md §6.1). ДБЖ (§6.3) — power-monitor.js: автовыключение
+// работает и без Mac.
 const path = require("path");
 const { spawn } = require("child_process");
 const { Identity } = require("./identity");
 const { LinkStore } = require("./store");
 const { LinkServer } = require("./server");
+const { PowerMonitor } = require("./power-monitor");
+const { THRESHOLDS, WINDOW_SEC } = require("./power");
 
 const PRELOAD = path.join(__dirname, "pair-preload.js");
 const PAGE = path.join(__dirname, "pair.html");
+const POWER_PRELOAD = path.join(__dirname, "power-preload.js");
+const POWER_PAGE = path.join(__dirname, "power.html");
 
 /** Заблокировать Windows (LockWorkStation). null — получилось, строка — причина. */
 function lockWindows(run = spawn) {
@@ -67,8 +72,37 @@ function init(electron, options = {}) {
   const log = options.log || (() => {});
   const store = new LinkStore(path.join(userData, "mu-link.json"));
   const identity = lazyIdentity(path.join(userData, "mu-link-identity.json"));
+  // ДБЖ: окно «Выключение через 60 с — Отменить» поверх всего; автовыключение — и без Mac.
+  let powerWin = null;
+  let powerView = null;
+  const powerAlive = () => powerWin && !powerWin.isDestroyed();
+  const power = new PowerMonitor({
+    file: path.join(userData, "power.json"), log,
+    pushStatus: () => server.pushStatus(),
+    onChange: () => options.onTrayChange?.(),
+    openWindow: (v) => {
+      powerView = v;
+      if (powerAlive()) { powerWin.show(); powerWin.webContents.send("power:state", v); return; }
+      powerWin = new BrowserWindow({ width: 440, height: 210, resizable: false, minimizable: false, maximizable: false, alwaysOnTop: true,
+        title: "Mac Utils Share · Выключение", autoHideMenuBar: true, backgroundColor: "#0E1013", icon: options.icon,
+        webPreferences: { preload: POWER_PRELOAD, contextIsolation: true, sandbox: true, nodeIntegration: false } });
+      powerWin.webContents.on?.("will-navigate", (e) => e.preventDefault());
+      powerWin.webContents.setWindowOpenHandler?.(() => ({ action: "deny" }));
+      powerWin.setAlwaysOnTop?.(true, "screen-saver");
+      powerWin.loadFile(POWER_PAGE);
+      // Закрыли крестиком — как «Отменить».
+      powerWin.on("closed", () => { powerWin = null; power.cancel(); });
+    },
+    closeWindow: () => { powerView = null; if (powerAlive()) { const w = powerWin; powerWin = null; w.removeAllListeners("closed"); w.destroy(); } },
+    windowState: (v) => { powerView = v; if (powerAlive()) powerWin.webContents.send("power:state", v); },
+  });
   const server = new LinkServer({ identity, store, version: options.version || app.getVersion(), lock: () => lockWindows(), log,
-    writeImage: (png) => writeClipboardImage(electron, png) });
+    writeImage: (png) => writeClipboardImage(electron, png),
+    shutdown: (macName) => power.requestFromMac(macName), power: () => power.power() });
+  const powerTrusted = (event) => powerAlive() && event?.sender === powerWin.webContents;
+  ipcMain.handle("power:state", (e) => (powerTrusted(e) ? powerView : null));
+  ipcMain.handle("power:cancel", (e) => { if (powerTrusted(e)) power.cancel(); return null; });
+  ipcMain.handle("power:now", (e) => { if (powerTrusted(e)) power.shutdownNow(); return null; });
   let win = null;
   const alive = (w) => w && !w.isDestroyed();
   const trusted = (event) => alive(win) && event?.sender === win.webContents;
@@ -104,11 +138,28 @@ function init(electron, options = {}) {
     return [
       { label: "Связать с Mac…", click: openWindow },
       ...d.lines.map((label) => ({ label, enabled: false })),
+      ...powerTrayItems(power),
     ];
   }
 
   server.start();
-  return { server, store, trayItems, openWindow, view, dispose() { server.stop(); } };
+  power.start();
+  return { server, store, power, trayItems, openWindow, view, dispose() { server.stop(); power.stop(); } };
 }
 
-module.exports = { init, lockWindows, describe, lazyIdentity, writeClipboardImage };
+/** ДБЖ в трее: состояние; автовыключение и порог (при ViewPower — выключает он, пункт неактивен). */
+function powerTrayItems(power) {
+  const p = power.power();
+  const s = power.settings;
+  const viewpower = p.shutdownBy === "viewpower";
+  return [
+    { type: "separator" },
+    { label: power.line(), enabled: false },
+    { label: viewpower ? "Автовыключение: выключает ViewPower" : "Выключать ПК при пропаже света", type: "checkbox", checked: viewpower || s.auto,
+      enabled: !viewpower, click: () => power.setSettings({ auto: !s.auto }) },
+    { label: "Через … на батарее", enabled: !viewpower && s.auto, submenu: THRESHOLDS.map((m) => ({ label: `${m} мин`, type: "radio",
+      checked: s.thresholdMin === m, click: () => power.setSettings({ thresholdMin: m }) })) },
+  ];
+}
+
+module.exports = { init, lockWindows, describe, lazyIdentity, writeClipboardImage, powerTrayItems, WINDOW_SEC };

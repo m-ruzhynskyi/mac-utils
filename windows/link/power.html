@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'">
+<title>Mac Utils Share · Выключение</title>
+<link rel="stylesheet" href="pair.css">
+<link rel="stylesheet" href="power.css">
+</head>
+<body>
+<main class="power">
+  <header>
+    <div class="tile warn" aria-hidden="true">⏻</div>
+    <div>
+      <h1 id="title">ПК выключится через 1:00</h1>
+      <p class="mute" id="why">Сохраните работу.</p>
+    </div>
+  </header>
+  <div class="prog" aria-hidden="true"><i id="bar"></i></div>
+  <div class="acts">
+    <button type="button" class="pri" id="cancel">Отменить</button>
+    <button type="button" id="now">Выключить сейчас</button>
+  </div>
+</main>
+<script src="power-page.js"></script>
+</body>
+</html>
