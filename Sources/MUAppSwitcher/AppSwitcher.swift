@@ -33,6 +33,8 @@ package final class AppSwitcher: NSObject, ObservableObject {
     private var tap: EventTap?
     private var modifier: CGEventFlags = .maskAlternate
     private var active = false
+    /// Какой модификатор держат в открытом сейчас переключателе, если не обычный (⌘Tab из Moonlight — ⌘).
+    private var holdOverride: CGEventFlags?
     private var recent: [pid_t] = []
     private var systemSwitcherDisabled = false
     /// Режим «⌘Tab (заменить системный)».
@@ -65,6 +67,26 @@ package final class AppSwitcher: NSObject, ObservableObject {
         NotificationCenter.default.addObserver(forName: AppExclusions.didChangeNotification, object: nil, queue: .main) { _ in
             MainActor.assumeIsolated { AppSwitcher.shared.exclusionChanged() }
         }
+    }
+
+    /// Переключатель открыт: клавиши — ему (перехват Moonlight их не трогает).
+    package var isActive: Bool { active }
+
+    /// ⌘Tab, пойманный перехватом Moonlight (тест 321925a): Moonlight с захватом системных сочетаний выключил системный
+    /// ⌘Tab — открыть этот переключатель, пока держат ⌘: Tab — дальше, отпустили ⌘ — выбрано, быстрый ⌘Tab — прошлое окно.
+    /// Повторный вызов при открытом — следующее окно. false — переключатель выключен в настройках или окон нет.
+    package func showHoldingCommand(reverse: Bool) -> Bool {
+        guard isRunning else { return false }
+        if active {
+            move(reverse ? -1 : 1)
+            return true
+        }
+        holdOverride = .maskCommand
+        guard open(reverse: reverse) else {
+            holdOverride = nil
+            return false
+        }
+        return true
     }
 
     package func sync() {
@@ -239,7 +261,7 @@ package final class AppSwitcher: NSObject, ObservableObject {
             return !active
 
         case .flagsChanged:
-            if active && !flags.contains(modifier) {
+            if active && !flags.contains(holdOverride ?? modifier) {
                 commit()
             }
             return true
@@ -335,6 +357,7 @@ package final class AppSwitcher: NSObject, ObservableObject {
     private func commit() {
         guard active else { return }
         active = false
+        holdOverride = nil
         panel.hide()
         if items.indices.contains(selected) {
             if let action = items[selected].action { action() } else { WindowActivation.activate(items[selected]) }
@@ -343,6 +366,7 @@ package final class AppSwitcher: NSObject, ObservableObject {
 
     private func cancel() {
         active = false
+        holdOverride = nil
         panel.hide()
     }
 

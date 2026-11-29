@@ -72,6 +72,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let reserved: () -> [MoonlightReservedKey] = { MoonlightKeysGlue.reservedKeys() }
         MoonlightKeysService.shared.reservedKeys = reserved
         MoonlightKeysService.shared.runHotKey = { id in AppRouter.shared.runHotKey(id) }
+        // ⌘Tab при Moonlight впереди: системный переключатель выключен (захват системных сочетаний) — свой, с ⌘.
+        MoonlightKeysService.shared.runMac = { MoonlightKeysGlue.runMac($0) }
+        MoonlightKeysService.shared.bypass = { AppSwitcher.shared.isActive }
+        MoonlightReturn.shared.start()
         MoonlightScreenshot.sink = LinkPCClipboard.shared
         ScreenshotHooks.copied = { image in
             // Снимок поверх Moonlight уходит на ПК своим путём (§6.2) — общий буфер это изменение не повторяет.
@@ -81,6 +85,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Прототип: только ключом запуска `--moonlight-keys-probe` (пока он идёт, сервис выключен).
         MoonlightKeysProbe.reservedKeys = reserved
         MoonlightKeysProbe.runHotKey = { id in AppRouter.shared.runHotKey(id) }
+        MoonlightKeysProbe.runMac = { MoonlightKeysGlue.runMac($0) }
+        MoonlightKeysProbe.bypass = { AppSwitcher.shared.isActive }
         if MoonlightKeysProbe.startIfRequested() != nil {
             let run = AppRouter.shared.runHotKey
             AppRouter.shared.runHotKey = { id in

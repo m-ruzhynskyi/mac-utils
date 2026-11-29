@@ -102,7 +102,14 @@ enum PCDesktopCenter {
         return [.action(id: "pc-desktop", title: target.name, appName: "Рабочий стол ПК", icon: icon) { open() }]
     }
 
-    /// ⌃⌥⌘W, кнопка «Рабочий стол ПК» во вкладке «ПК», пункт в ⌥Tab.
+    /// ⌃⌥⌘W: стрим впереди — спрятать его и вернуть прошлую программу Mac (запасной выход, тест 321925a);
+    /// спрятан этим же сочетанием — снова стрим; иначе — открыть «Рабочий стол ПК».
+    static func hotKey() {
+        if MoonlightReturn.shared.escape() { return }
+        open()
+    }
+
+    /// Кнопка «Рабочий стол ПК» во вкладке «ПК», пункт в ⌥Tab, ⌃⌥⌘W (без стрима).
     static func open(_ preset: MoonlightPreset? = nil) {
         session.open(preset)
     }

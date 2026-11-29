@@ -328,7 +328,7 @@ package enum Pref {
             cutPanel: true,
             winKeys: false,
             moonlightKeys: true,
-            moonlightKeysQuit: "none",
+            moonlightKeysQuit: "altF4",
             pcPowerPanel: true,
             pcClipboard: true,
             pcClipboardAlways: false,

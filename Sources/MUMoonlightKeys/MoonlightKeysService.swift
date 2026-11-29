@@ -18,17 +18,23 @@ package final class MoonlightKeysService: ObservableObject {
     package var reservedKeys: () -> [MoonlightReservedKey] = { [] }
     /// Своя горячая клавиша поймана перехватом (`--moonlight-keys-shot=capture`) — выполнить действие; даёт приложение.
     package var runHotKey: (UInt32) -> Void = { _ in }
+    /// ⌘Tab при Moonlight впереди — переключатель программ Mac (системный SDL выключил); даёт приложение.
+    package var runMac: (MoonlightMacAction) -> Void = { _ in }
+    /// Переключатель программ Mac открыт — клавиши ему как есть; даёт приложение.
+    package var bypass: () -> Bool = { false }
     /// Последняя программа впереди, кроме самой Mac Utils (во время снимка впереди окна захвата Mac Utils).
     package private(set) var lastUserFrontBundleID: String?
 
     private var tap: MoonlightKeysTap?
+    /// Горячие клавиши Mac Utils и ⌘Tab на уровне сеанса (Logi вбрасывает туда), когда замена на HID.
+    private var sessionTap: MoonlightKeysTap?
     private var activation: NSObjectProtocol?
     /// Петля своих событий выключила перехват — до перезапуска Mac Utils не включать снова (на странице — своя строка).
     @Published package private(set) var loopTripped = false
 
     private init() {
         overrides = UserDefaults.standard.dictionary(forKey: Pref.moonlightKeysOverrides) as? [String: Bool] ?? [:]
-        quitSendsAltF4 = UserDefaults.standard.string(forKey: Pref.moonlightKeysQuit) == "altF4"
+        quitSendsAltF4 = Self.quitSendsAltF4(UserDefaults.standard.string(forKey: Pref.moonlightKeysQuit))
         lastUserFrontBundleID = NSWorkspace.shared.frontmostApplication?.bundleIdentifier
         MoonlightFrontDetector.shared.onTargetRunningChanged = { [weak self] running in
             Log.moonlight.info("клавиши Moonlight: Moonlight \(running ? "запущен — перехват ставлю" : "вышел — перехват снимаю", privacy: .public)")
@@ -43,6 +49,9 @@ package final class MoonlightKeysService: ObservableObject {
             }
         }
     }
+
+    /// ⌘Q по умолчанию — Alt+F4 на ПК (тест 321925a: «⌘Q не работает»); «Ничего» — только если выбрали сами.
+    package static func quitSendsAltF4(_ saved: String?) -> Bool { saved != "none" }
 
     package var enabledShortcuts: Set<String> { MoonlightShortcut.enabled(overrides: overrides) }
 
@@ -71,6 +80,8 @@ package final class MoonlightKeysService: ObservableObject {
             if tap != nil { Log.moonlight.info("клавиши Moonlight: перехват снят") }
             tap?.stop()
             tap = nil
+            sessionTap?.stop()
+            sessionTap = nil
             isTapActive = false
             return
         }
@@ -82,15 +93,22 @@ package final class MoonlightKeysService: ObservableObject {
             let tap = MoonlightKeysTap(level: options.level, route: options.route, machine: machine)
             tap.reservedKeys = { [weak self] in self?.reservedKeys() ?? [] }
             tap.onHotKey = { [weak self] id in self?.runHotKey(id) }
+            tap.onMac = { [weak self] action in
+                Log.moonlight.info("клавиши Moonlight: ⌘Tab — переключатель программ Mac\(action.reverse ? " (обратно)" : "", privacy: .public)")
+                self?.runMac(action)
+            }
+            tap.bypass = { [weak self] in self?.bypass() ?? false }
             tap.onLoop = { [weak self] in
                 self?.loopTripped = true
                 self?.sync()
             }
             self.tap = tap
+            sessionTap = MoonlightKeysTap.sessionHotKeys(for: tap)
             Log.moonlight.info("клавиши Moonlight: включено — \(Self.summary(options), privacy: .public)")
         }
         applyConfig()
         isTapActive = tap?.start() ?? false
+        if isTapActive { sessionTap?.start() }
     }
 
     /// Итоговая комбинация для журнала: перехват, Ctrl, свои события, ⌘, скриншот.
@@ -133,8 +151,10 @@ package final class MoonlightKeysService: ObservableObject {
     }
 
     private func applyConfig() {
-        tap?.machine.enabled = enabledShortcuts
-        tap?.machine.quitSendsAltF4 = quitSendsAltF4
+        for tap in [tap, sessionTap].compactMap({ $0 }) {
+            tap.machine.enabled = enabledShortcuts
+            tap.machine.quitSendsAltF4 = quitSendsAltF4
+        }
     }
 }
 

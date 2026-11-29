@@ -77,7 +77,7 @@ struct MoonlightKeysPage: View {
                             Row("⌘ отдельно — Win", subtitle: "⌘ отдельно и прочие ⌘-сочетания — как есть: «Пуск», Win+E, Win+D", systemImage: "command") {
                                 EmptyView()
                             }
-                            Row("Остаются на Mac", subtitle: "⌘Tab, ⌘Space, ⌘H, ⌘M и горячие клавиши Mac Utils — на ПК не уходят",
+                            Row("Остаются на Mac", subtitle: "⌘Space, ⌘H, ⌘M и горячие клавиши Mac Utils — на ПК не уходят. \(PCDesktopCenter.hotKeyTitle) в стриме — спрятать его и вернуться на Mac",
                                 systemImage: "laptopcomputer") { EmptyView() }
                             Row("Снимок экрана Mac Utils · \(HotKeyRegistry.combo(for: .screenshot).title)",
                                 subtitle: "Та же клавиша работает и в Moonlight. Картинка — в буфере Mac; на ПК — после связи с Mac Utils Share",
@@ -96,15 +96,15 @@ struct MoonlightKeysPage: View {
     }
 }
 
-/// ⌘Q в окне стрима: не закрывать Moonlight — «Ничего» или «Alt+F4 на ПК»; выключено — ⌘Q как есть.
+/// ⌘Q в окне стрима: не закрывать Moonlight — «Alt+F4 на ПК» (по умолчанию) или «Ничего»; выключено — ⌘Q как есть.
 private struct QuitRow: View {
     let shortcut: MoonlightShortcut
     @ObservedObject var service: MoonlightKeysService
 
     var body: some View {
-        Row("⌘Q — не закрывать Moonlight", subtitle: "Случайный ⌘Q больше не рвёт сессию", systemImage: "xmark.square") {
+        Row("⌘Q — не закрывать Moonlight", subtitle: "Закрывает программу Windows, как ⌘Q на Mac. Стрим не рвётся", systemImage: "xmark.square") {
             Segmented(selection: Binding(get: { service.quitSendsAltF4 }, set: { service.setQuitSendsAltF4($0) }),
-                      options: [(false, "Ничего"), (true, "Alt+F4 на ПК")])
+                      options: [(true, "Alt+F4 на ПК"), (false, "Ничего")])
                 .disabled(!service.isEnabled(shortcut))
             Toggle("⌘Q — не закрывать Moonlight", isOn: Binding(get: { service.isEnabled(shortcut) }, set: { service.setEnabled(shortcut, $0) }))
                 .toggleStyle(.graphite)
@@ -150,6 +150,8 @@ enum MoonlightKeysCopy {
         case "deleteWord": return "Стереть слово"
         case "deleteLine": return "Стереть до начала строки"
         case "lock": return "Заблокировать ПК"
+        case "appSwitch": return "Переключить программы Mac, как обычно: держите ⌘ и жмите Tab. На ПК ничего не уходит"
+        case "altTab": return "Переключить окна Windows. Переключатель Mac Utils в стриме его не трогает"
         case "snip": return "Снимок области на ПК. ⇧⌘4 — ещё и снимок экрана Mac"
         default: return nil
         }

@@ -261,6 +261,11 @@ package final class MoonlightKeysTap {
     package var reservedKeys: () -> [MoonlightReservedKey] = { [] }
     /// Своя горячая клавиша поймана tap (`ReservedHandling.capture`) — выполнить действие.
     package var onHotKey: ((UInt32) -> Void)?
+    /// ⌘Tab пойман tap — переключатель программ Mac.
+    package var onMac: ((MoonlightMacAction) -> Void)?
+    /// Открыт переключатель программ Mac (после ⌘Tab): все клавиши — ему как есть (Tab, ⇧Tab, Esc, отпускание ⌘),
+    /// без замен; состояние нажатий забывается — ⌘ отпустят уже в переключателе.
+    package var bypass: () -> Bool = { false }
     /// Предохранитель сработал — перехват снят (петля своих событий).
     package var onLoop: (() -> Void)?
     package private(set) var loopTripped = false
@@ -271,6 +276,22 @@ package final class MoonlightKeysTap {
         self.level = level
         self.route = route
         self.machine = machine
+    }
+
+    /// Второй перехват на уровне сеанса — только горячие клавиши Mac Utils и ⌘Tab (`onlyHotKeys`), когда замена на HID:
+    /// Logi Options+ вбрасывает свои сочетания (кнопка мыши → ⇧⌘X) в сеанс, и перехват HID их не видит (журнал 321925a).
+    /// nil — замена и так на уровне сеанса.
+    package static func sessionHotKeys(for main: MoonlightKeysTap) -> MoonlightKeysTap? {
+        guard main.level == .hid else { return nil }
+        var machine = MoonlightKeysMachine(enabled: main.machine.enabled, commandMode: main.machine.commandMode)
+        machine.reservedHandling = main.machine.reservedHandling
+        machine.onlyHotKeys = true
+        let tap = MoonlightKeysTap(level: .session, route: main.route, machine: machine)
+        tap.reservedKeys = main.reservedKeys
+        tap.onHotKey = main.onHotKey
+        tap.onMac = main.onMac
+        tap.bypass = main.bypass
+        return tap
     }
 
     @discardableResult
@@ -301,6 +322,10 @@ package final class MoonlightKeysTap {
         let synthetic = MoonlightKeys.isOwn(userData: event.getIntegerValueField(.eventSourceUserData),
                                             sourcePID: event.getIntegerValueField(.eventSourceUnixProcessID))
         let front = MoonlightSystem.frontPID
+        if front != nil, !synthetic, bypass() {
+            machine.reset()
+            return true
+        }
         if front != nil, kind == .down { machine.reserved = reservedKeys() }
         let action = machine.process(stroke, front: front != nil, synthetic: synthetic)
         if front != nil, !synthetic { onEvent?(stroke, action) }
@@ -326,6 +351,9 @@ package final class MoonlightKeysTap {
             return false
         case let .hotKey(id):
             onHotKey?(id)
+            return false
+        case let .mac(action):
+            onMac?(action)
             return false
         }
     }

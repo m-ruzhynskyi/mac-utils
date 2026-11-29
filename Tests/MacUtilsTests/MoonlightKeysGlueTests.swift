@@ -1,0 +1,28 @@
+@testable import MacUtils
+import MUAppSwitcher
+import MUMoonlightKeys
+import MUCore
+import XCTest
+
+/// Тест 321925a: ⌘Tab при Moonlight впереди и горячие клавиши Mac Utils, которые ловит перехват.
+@MainActor
+final class MoonlightKeysGlueTests: XCTestCase {
+    func testEveryMacUtilsHotKeyIsCaughtInStreamIncludingDesktopEscape() {
+        let keys = MoonlightKeysGlue.reservedKeys()
+        XCTAssertEqual(keys.count, HotKeyAction.allCases.count, "все горячие клавиши Mac Utils — в перехвате")
+        XCTAssertTrue(keys.contains { $0.id == HotKeyID.screenshot }, "снимок экрана (⇧⌘X, в том числе от Logi)")
+        XCTAssertTrue(keys.contains { $0.id == HotKeyID.pcDesktop }, "⌃⌥⌘W — запасной выход из стрима")
+        XCTAssertFalse(keys.contains { $0.keyCode == KeyCode.tab && $0.mods == .option }, "⌥Tab — не горячая клавиша Mac: уходит на ПК")
+    }
+
+    func testCommandTabFallsBackWhenSwitcherIsOff() {
+        // В тестах переключатель Mac Utils не запущен (нет перехвата): ⌘Tab из стрима — прошлая программа (её здесь не трогаем).
+        XCTAssertFalse(AppSwitcher.shared.showHoldingCommand(reverse: false))
+        XCTAssertFalse(AppSwitcher.shared.isActive, "перехват Moonlight клавиши переключателю не отдаёт")
+    }
+
+    func testDesktopHotKeyIsTheEscape() {
+        XCTAssertEqual(AppAction(hotKey: .pcDesktop), .pcDesktop)
+        XCTAssertEqual(MoonlightEscape.step(moonlightFront: true, moonlightRunning: true, hiddenByEscape: false), .hideStream)
+    }
+}
