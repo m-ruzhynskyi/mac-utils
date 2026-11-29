@@ -19,8 +19,6 @@ package enum LinkWire {
     /// Что умеет ПК версии 1.
     package enum Cap {
         package static let lock = "lock"
-        /// Выключить Windows по команде Mac (§6.3): окно «Выключение через 60 с — Отменить» на ПК, затем выключение.
-        package static let shutdown = "shutdown"
         /// Общий буфер (§6.4): ПК принимает `clip-sync` и `clip-text`, шлёт свой буфер Mac.
         package static let clipText = "clip-text"
         /// Открыть ссылку на ПК (§6.5): только http/https, браузер по умолчанию.
@@ -75,14 +73,13 @@ package struct LinkHello: Equatable, Sendable {
     }
 }
 
-/// Питание ПК — ДБЖ (§6.3). Первые три поля — с первой версии; остальные добавлены позже и у старого Share отсутствуют
-/// (тогда nil / false: Mac показывает только «от сети / от батареи»).
+/// Питание ПК — ДБЖ (§6.3), только чтение. Первые три поля — с первой версии; остальные добавлены позже и у старого Share
+/// отсутствуют (тогда nil / false: Mac показывает только «от сети / от батареи»). Поля выключения из ранних бет
+/// (`shutdownBy`, `shutdownInSec`, `shuttingDown`) удалены: Share ПК не выключает, Mac их не читает.
 package struct LinkPower: Equatable, Sendable {
     package enum Source: String, Sendable { case ac, battery, unknown }
     /// Откуда Share берёт состояние ДБЖ.
     package enum Via: String, Sendable { case viewpower, nut, windows }
-    /// Кто выключит ПК, если свет не вернётся: ViewPower по своей настройке, сам Share (отсчёт) или никто.
-    package enum ShutdownBy: String, Sendable { case viewpower, share, off }
     package var source: Source
     package var percent: Int?
     package var minutesLeft: Int?
@@ -91,17 +88,11 @@ package struct LinkPower: Equatable, Sendable {
     package var onBatterySec: Int?
     /// ДБЖ сообщил «батарея садится».
     package var low: Bool
-    package var shutdownBy: ShutdownBy?
-    /// Через сколько секунд Share выключит ПК (только `shutdownBy == share`, на батарее).
-    package var shutdownInSec: Int?
-    /// Windows уже выключается: на ПК идёт окно «Выключение через 60 с» или выключение запущено.
-    package var shuttingDown: Bool
 
     package init(source: Source = .unknown, percent: Int? = nil, minutesLeft: Int? = nil, via: Via? = nil, onBatterySec: Int? = nil,
-                 low: Bool = false, shutdownBy: ShutdownBy? = nil, shutdownInSec: Int? = nil, shuttingDown: Bool = false) {
+                 low: Bool = false) {
         self.source = source; self.percent = percent; self.minutesLeft = minutesLeft; self.via = via
-        self.onBatterySec = onBatterySec; self.low = low; self.shutdownBy = shutdownBy
-        self.shutdownInSec = shutdownInSec; self.shuttingDown = shuttingDown
+        self.onBatterySec = onBatterySec; self.low = low
     }
 }
 
@@ -132,8 +123,6 @@ package enum LinkMessage: Equatable, Sendable {
     case status(LinkStatus)
     /// Mac → ПК: заблокировать Windows. Ответ — `ack` с тем же `id`.
     case lock
-    /// Mac → ПК: выключить Windows (§6.3). Ответ — `ack` с тем же `id`, когда на ПК показано окно отсчёта.
-    case shutdown
     /// Mac → ПК: общий буфер включён/выключен (§6.4); `secrets` — передавать ли скрытое (пароли). Без ответа.
     case clipSync(on: Bool, secrets: Bool)
     /// Текст буфера (§6.4), в обе стороны. Ответ — `ack` с тем же `id`.
@@ -173,7 +162,6 @@ package enum LinkMessage: Equatable, Sendable {
         case .pong: return "pong"
         case .status: return "status"
         case .lock: return "lock"
-        case .shutdown: return "shutdown"
         case .clipSync: return "clip-sync"
         case .clipText: return "clip-text"
         case .openURL: return "open-url"
@@ -239,14 +227,11 @@ package enum LinkCodec {
             let power = LinkPower(source: (p?["source"] as? String).flatMap(LinkPower.Source.init(rawValue:)) ?? .unknown,
                                   percent: int(p?["percent"]), minutesLeft: int(p?["minutesLeft"]),
                                   via: (p?["via"] as? String).flatMap(LinkPower.Via.init(rawValue:)),
-                                  onBatterySec: int(p?["onBatterySec"]), low: (p?["low"] as? Bool) ?? false,
-                                  shutdownBy: (p?["shutdownBy"] as? String).flatMap(LinkPower.ShutdownBy.init(rawValue:)),
-                                  shutdownInSec: int(p?["shutdownInSec"]), shuttingDown: (p?["shuttingDown"] as? Bool) ?? false)
+                                  onBatterySec: int(p?["onBatterySec"]), low: (p?["low"] as? Bool) ?? false)
             message = .status(LinkStatus(name: (o["name"] as? String) ?? "", os: (o["os"] as? String) ?? "",
                                          uptime: int(o["uptime"]) ?? 0, app: (o["app"] as? String) ?? "",
                                          version: (o["version"] as? String) ?? "", power: power))
         case "lock": message = .lock
-        case "shutdown": message = .shutdown
         case "clip-sync": message = .clipSync(on: (o["on"] as? Bool) ?? false, secrets: (o["secrets"] as? Bool) ?? false)
         case "clip-text": message = .clipText(text: try str("text"))
         case "open-url": message = .openURL(url: try str("url"))
@@ -286,7 +271,7 @@ package enum LinkCodec {
         case let .pair(proof, sig, name): o["proof"] = proof; o["sig"] = sig; o["name"] = name
         case .paired(let proof): o["proof"] = proof
         case .ready(let name): o["name"] = name
-        case .unknown, .lock, .shutdown, .unpair: break
+        case .unknown, .lock, .unpair: break
         case let .clipSync(on, secrets): o["on"] = on; o["secrets"] = secrets
         case .clipText(let text): o["text"] = text
         case .openURL(let url): o["url"] = url
@@ -313,9 +298,6 @@ package enum LinkCodec {
             if let via = s.power.via { power["via"] = via.rawValue }
             if let sec = s.power.onBatterySec { power["onBatterySec"] = sec }
             if s.power.low { power["low"] = true }
-            if let by = s.power.shutdownBy { power["shutdownBy"] = by.rawValue }
-            if let sec = s.power.shutdownInSec { power["shutdownInSec"] = sec }
-            if s.power.shuttingDown { power["shuttingDown"] = true }
             o.merge(["name": s.name, "os": s.os, "uptime": s.uptime, "app": s.app, "version": s.version, "power": power]) { $1 }
         case let .error(code, message, attemptsLeft):
             o["code"] = code; o["message"] = message

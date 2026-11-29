@@ -182,22 +182,21 @@ final class UISnapshotTests: XCTestCase {
         bothThemes("settings-window-pc", size: DS.Size.settingsWindow, settle: 0.6) { SettingsView(selection: .pc) }
     }
 
-    /// ДБЖ на ПК (MOON-7): окно «Пропал свет» (ViewPower, отсчёт Share, подтверждение, без связи) и подстраница настроек.
+    /// ДБЖ на ПК (MOON-7): окно «Пропал свет» (заряд известен, ДБЖ не сообщает заряд, батарея садится) и подстраница
+    /// настроек. Только показ — кнопок выключения нет.
     func testPCPowerOutageAndSettings() {
         let t0 = Date(timeIntervalSince1970: 1_800_000_000)
-        let viewPower = UPSSnapshot(reading: UPSReading(source: .battery, via: .viewpower, onBatterySec: 75, shutdownBy: .viewpower),
-                                    receivedAt: t0, online: true, canShutdown: true, pcName: "Рабочий ПК")
-        let share = UPSSnapshot(reading: UPSReading(source: .battery, via: .nut, onBatterySec: 133, shutdownBy: .share, shutdownInSec: 47),
-                                receivedAt: t0, online: true, canShutdown: true, pcName: "Рабочий ПК")
-        let oldShare = UPSSnapshot(reading: UPSReading(source: .battery, percent: 80), receivedAt: t0, online: true, canShutdown: false,
+        let viewPower = UPSSnapshot(reading: UPSReading(source: .battery, percent: 80, via: .viewpower, onBatterySec: 75),
+                                    receivedAt: t0, online: true, pcName: "Рабочий ПК")
+        let noCharge = UPSSnapshot(reading: UPSReading(source: .battery, via: .nut, onBatterySec: 133), receivedAt: t0, online: true,
                                    pcName: "Рабочий ПК")
-        let size = NSSize(width: 436, height: 330)
-        bothThemes("pc-power-outage-viewpower", size: size) { PowerOutageCard(snapshot: viewPower, now: t0, confirming: .constant(false)) }
-        bothThemes("pc-power-outage-share", size: size) { PowerOutageCard(snapshot: share, now: t0, confirming: .constant(false)) }
-        bothThemes("pc-power-outage-confirm", size: NSSize(width: 436, height: 200)) { PowerOutageCard(snapshot: viewPower, now: t0, confirming: .constant(true)) }
-        bothThemes("pc-power-outage-old-share", size: size) { PowerOutageCard(snapshot: oldShare, now: t0, confirming: .constant(false)) }
-        let ac = UPSSnapshot(reading: UPSReading(source: .ac, via: .viewpower, shutdownBy: .viewpower), receivedAt: t0, online: true,
-                             canShutdown: true, pcName: "Рабочий ПК")
+        let low = UPSSnapshot(reading: UPSReading(source: .battery, percent: 12, via: .viewpower, onBatterySec: 540, low: true),
+                              receivedAt: t0, online: true, pcName: "Рабочий ПК")
+        let size = NSSize(width: 436, height: 260)
+        bothThemes("pc-power-outage-viewpower", size: size) { PowerOutageCard(snapshot: viewPower, now: t0) }
+        bothThemes("pc-power-outage-no-charge", size: size) { PowerOutageCard(snapshot: noCharge, now: t0) }
+        bothThemes("pc-power-outage-low", size: size) { PowerOutageCard(snapshot: low, now: t0) }
+        let ac = UPSSnapshot(reading: UPSReading(source: .ac, via: .viewpower), receivedAt: t0, online: true, pcName: "Рабочий ПК")
         PCPowerService.shared.setForSnapshots(ac, now: t0)
         bothThemes("settings-pc-power", size: NSSize(width: 760, height: 900)) { PCPage(showPower: true) }
         PCPowerService.shared.setForSnapshots(nil, now: t0)

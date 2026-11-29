@@ -20,8 +20,8 @@ struct PCPowerRow: View {
     }
 }
 
-/// Подстраница «ДБЖ на ПК» (макет `PowerSettings.dc.html`): состояние, кто выключает ПК, окно «Пропал свет».
-/// Настройки автовыключения — на самом ПК (Mac Utils Share / ViewPower): защита ПК от Mac не зависит.
+/// Подстраница «ДБЖ на ПК» (макет `PowerSettings.dc.html`): состояние, окно «Пропал свет», уведомления — только показ.
+/// ПК при пропаже света выключает приложение ДБЖ (ViewPower) по своим настройкам; Mac им не управляет.
 struct PCPowerPage: View {
     let back: () -> Void
     @ObservedObject private var service = PCPowerService.shared
@@ -40,7 +40,7 @@ struct PCPowerPage: View {
                             .tracking(DS.Font.tracking(-0.02, size: 26))
                             .foregroundStyle(.dsText)
                             .accessibilityAddTraits(.isHeader)
-                        Text("ПК защищает себя сам — ViewPower или Mac Utils Share выключают его на батарее, даже без Mac. Здесь — уведомления и кнопка.")
+                        Text("ПК при пропаже света выключает приложение ДБЖ (ViewPower) по своим настройкам. Здесь — состояние ДБЖ и уведомления.")
                             .font(DS.Font.body)
                             .foregroundStyle(.dsMute)
                             .fixedSize(horizontal: false, vertical: true)
@@ -51,19 +51,15 @@ struct PCPowerPage: View {
                         systemImage: "minus.plus.batteryblock", tile: service.snapshot.map { UPSPhase.of($0.reading).isOutage } == true ? .record : .accent) {
                         EmptyView()
                     }
-                    if let s = service.snapshot, UPSPhase.of(s.reading) != .unknown {
-                        Row(PCPowerCopy.guardTitle(s.reading), subtitle: PCPowerCopy.guardSubtitle(s.reading), systemImage: "power") { EmptyView() }
-                    }
                 }
                 GroupLabel("Когда пропал свет")
                 ListCard {
-                    ToggleRow("Окно «Пропал свет» на Mac", subtitle: "Время без света, кто выключит ПК и «Выключить ПК сейчас» с подтверждением",
+                    ToggleRow("Окно «Пропал свет» на Mac", subtitle: "Время без света и заряд ДБЖ, поверх всех окон",
                               systemImage: "bolt.slash", isOn: $panel)
-                    Row("Уведомления", subtitle: "«ПК на батарее», «ПК выключится через …», «Свет вернулся» — окнами Mac Utils, без звука",
+                    Row("Уведомления", subtitle: "«ПК на батарее», «ПК не на связи — вероятно, выключился», «Свет вернулся» — окнами Mac Utils, без звука",
                         systemImage: "bell.slash") { EmptyView() }
-                    Row("Выключить ПК сейчас", subtitle: PCPowerCopy.shutdownSubtitle(service.snapshot), systemImage: "power") { EmptyView() }
                 }
-                Footnote("В розетки ДБЖ — системный блок и роутер: без роутера окно на Mac не придёт (ПК всё равно выключится сам). Монитор в ДБЖ не включать — ест минуты, для стрима не нужен.")
+                Footnote("В розетки ДБЖ — системный блок и роутер: без роутера окно на Mac не придёт. Монитор в ДБЖ не включать — ест минуты, для стрима не нужен.")
             }
             .padding(.vertical, DS.Space.pageVertical)
             .padding(.horizontal, DS.Space.pageHorizontal)
@@ -78,7 +74,7 @@ struct PCPowerPage: View {
 /// Подписи страницы ДБЖ (чистые функции — тесты).
 enum PCPowerCopy {
     static func rowSubtitle(_ s: UPSSnapshot?, now: Date) -> String {
-        guard let s else { return "Состояние ДБЖ — когда ПК связан и на связи. Уведомления о пропаже света, «Выключить ПК сейчас»" }
+        guard let s else { return "Состояние ДБЖ — когда ПК связан и на связи. Уведомления о пропаже света" }
         guard let summary = UPSText.summary(s, now: now) else { return "Mac Utils Share на ПК не видит ДБЖ" }
         return "\(s.pcName): \(summary)"
     }
@@ -98,29 +94,5 @@ enum PCPowerCopy {
         let charge = UPSText.chargeTile(s.reading)
         parts.append(s.reading.percent == nil ? "заряд ДБЖ не сообщает — считаем время на батарее" : "заряд \(charge.value)")
         return parts.joined(separator: " · ")
-    }
-
-    static func guardTitle(_ r: UPSReading) -> String {
-        switch r.shutdownBy {
-        case .viewpower: return "ПК выключает ViewPower"
-        case .share: return "ПК выключает Mac Utils Share"
-        case .off: return "Автовыключение на ПК выключено"
-        case nil: return "Кто выключает ПК — неизвестно"
-        }
-    }
-
-    static func guardSubtitle(_ r: UPSReading) -> String {
-        switch r.shutdownBy {
-        case .viewpower: return "ViewPower установлен и запущен — автовыключение Share выключено, Share только показывает состояние"
-        case .share: return "Сам ПК, без Mac: через 3 мин на батарее (порог — в Mac Utils Share на ПК), только выключение"
-        case .off: return "Включите автовыключение в Mac Utils Share на ПК"
-        case nil: return "Mac Utils Share на ПК старый — обновите его"
-        }
-    }
-
-    static func shutdownSubtitle(_ s: UPSSnapshot?) -> String {
-        guard let s else { return "Только для связанного ПК на связи" }
-        return s.canShutdown ? "Только связанный ПК, с подтверждением; на ПК окно «Выключение через 60 с — Отменить»"
-                             : "Mac Utils Share на ПК не умеет выключать по команде — обновите его"
     }
 }

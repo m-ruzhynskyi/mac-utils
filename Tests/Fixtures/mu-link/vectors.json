@@ -43,7 +43,6 @@
       "caps": [
         "lock",
         "clip-image",
-        "shutdown",
         "files",
         "clip-text",
         "open-url"
@@ -121,16 +120,8 @@
         "minutesLeft": null,
         "via": "nut",
         "onBatterySec": 105,
-        "low": false,
-        "shutdownBy": "share",
-        "shutdownInSec": 75,
-        "shuttingDown": false
+        "low": false
       }
-    },
-    "shutdown": {
-      "v": 1,
-      "type": "shutdown",
-      "id": "c4"
     },
     "error": {
       "v": 1,
