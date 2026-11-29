@@ -407,6 +407,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         FinderCutPaste.shared.sync()
         WinKeys.shared.sync()
         MoonlightKeysService.shared.sync()
+        // Ссылки на ПК: выключатель сразу освобождает или занимает сочетание (ревью #238, п. 3).
+        PCLinksGlue.syncHotKey()
         CopilotGlue.shared.registerHotKeys()
         HiddenScreenUI.controller = HiddenScreenEngine.shared
         HiddenScreenGlue.shared.sync()

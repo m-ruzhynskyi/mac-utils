@@ -27,6 +27,8 @@ struct PCLinksCard: View {
 }
 
 enum PCLinksCopy {
+    static let selectOnMac = "Выделите ссылку в программе на Mac — из окна Moonlight её не взять"
+
     static func subtitle(linked: Bool) -> String {
         linked ? "«Открыть на ПК» в меню «Службы» и по сочетанию на выделенной ссылке. Только http и https"
                : "Работает после связи с Mac Utils Share на ПК — выше. Только http и https"

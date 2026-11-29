@@ -268,7 +268,7 @@
       "v": 1,
       "type": "open-url",
       "id": "l1",
-      "url": "https://github.com/m-ruzhynskyi/mac-utils/pull/224?tab=files#diff"
+      "url": "https://example.com/orders/224?tab=files#diff"
     },
     "openUrlBad": {
       "v": 1,

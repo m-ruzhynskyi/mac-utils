@@ -44,6 +44,7 @@ package final class PCClipboardService: ObservableObject {
     private var pcReady = false
     private var streamOpen = false
     private var syncSent: (on: Bool, secrets: Bool)?
+    private var suspended = false
 
     package init(pasteboard: PCPasteboard, defaults: UserDefaults = .standard) {
         self.pasteboard = pasteboard
@@ -97,12 +98,23 @@ package final class PCClipboardService: ObservableObject {
     /// Шаг наблюдения (раз в 0,25 с): `changeCount` изменился — через 300 мс тишины прочитать и отправить.
     package func poll(now: Date) {
         let count = pasteboard.changeCount
+        if suspended { lastSeen = count; debouncer.cancel(); return }
         if count != lastSeen {
             lastSeen = count
             if loop.isOwn(changeCount: count) { return }
             debouncer.note(at: now)
         }
         if debouncer.fire(at: now) { capture() }
+    }
+
+    /// Mac Utils сам ненадолго берёт буфер (⌘C с возвратом прежнего, `SelectedText.viaCopy`): эти изменения не отправлять.
+    package func suspend<T>(during work: () async -> T) async -> T {
+        suspended = true
+        let result = await work()
+        lastSeen = pasteboard.changeCount
+        debouncer.cancel()
+        suspended = false
+        return result
     }
 
     /// Снимок Mac Utils поверх Moonlight уже ушёл на ПК (§6.2) — это изменение буфера не повторять.

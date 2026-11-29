@@ -127,7 +127,8 @@ enum HotKeyAction: String, CaseIterable, Identifiable {
         case .hiddenScreenWindow: return LayoutHotKey(keyCode: kVK_Space, modifiers: optionKey)
         // В ТЗ ⌃⌥P, но это «Окно поверх всех» (windowPin); ⌃⌥⌘W свободна. Регистрируется, только когда адрес ПК известен.
         case .pcDesktop: return LayoutHotKey(keyCode: kVK_ANSI_W, modifiers: cmdKey | optionKey | controlKey)
-        case .openOnPC: return LayoutHotKey(keyCode: kVK_ANSI_O, modifiers: cmdKey | optionKey)
+        // В ТЗ ⌥⌘O, но это «Открыть в новом окне…» плеера Mac Utils (PlayerShortcuts); ⌃⌥⌘O свободна.
+        case .openOnPC: return LayoutHotKey(keyCode: kVK_ANSI_O, modifiers: cmdKey | optionKey | controlKey)
         }
     }
 

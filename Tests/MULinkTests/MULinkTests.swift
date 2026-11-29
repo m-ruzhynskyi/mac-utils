@@ -69,7 +69,7 @@ final class MULinkTests: XCTestCase {
         XCTAssertEqual(try LinkCodec.decode(frame("clipSync")).message, .clipSync(on: true, secrets: false))
         XCTAssertEqual(try LinkCodec.decode(frame("clipText")).message, .clipText(text: "SELECT * FROM orders;\nпривет 👋"))
         XCTAssertEqual(try LinkCodec.decode(frame("clipTextBusy")).message, .ack(ok: false, error: "clipboard-busy"))
-        XCTAssertEqual(try LinkCodec.decode(frame("openUrl")).message, .openURL(url: "https://github.com/m-ruzhynskyi/mac-utils/pull/224?tab=files#diff"))
+        XCTAssertEqual(try LinkCodec.decode(frame("openUrl")).message, .openURL(url: "https://example.com/orders/224?tab=files#diff"))
         XCTAssertEqual(try LinkCodec.decode(frame("openUrlBad")).message, .ack(ok: false, error: "bad-url"))
     }
 

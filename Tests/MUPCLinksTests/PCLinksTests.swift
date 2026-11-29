@@ -7,7 +7,7 @@ final class PCLinksTests: XCTestCase {
     private func problem(_ s: String) -> PCLinkRules.Problem? { if case .failure(let p) = PCLinkRules.parse(s) { return p }; return nil }
 
     func testAllowedLinks() {
-        XCTAssertEqual(ok("https://github.com/m-ruzhynskyi/mac-utils/pull/224"), "https://github.com/m-ruzhynskyi/mac-utils/pull/224")
+        XCTAssertEqual(ok("https://example.com/orders/224"), "https://example.com/orders/224")
         XCTAssertEqual(ok("  HTTP://Example.com/a?b=1#c \n"), "HTTP://Example.com/a?b=1#c")
         XCTAssertEqual(ok("github.com/x/y"), "https://github.com/x/y", "голый домен — https")
         XCTAssertEqual(ok("www.example.org"), "https://www.example.org")

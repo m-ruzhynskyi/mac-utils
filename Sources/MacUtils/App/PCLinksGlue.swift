@@ -2,6 +2,8 @@ import AppKit
 import Combine
 import MUCore
 import MULink
+import MUMoonlightKeys
+import MUPCClipboard
 import MUPCLinks
 
 /// Ссылки Mac → ПК (MOON-5): MU Link ↔ `PCLinkService`, ⌥⌘O на выделенной ссылке и служба macOS «Открыть на ПК»
@@ -42,11 +44,19 @@ enum PCLinksGlue {
         }
     }
 
-    /// ⌥⌘O: выделенная ссылка (Accessibility, иначе ⌘C с возвратом буфера) → ПК.
+    /// Сочетание: выделенная ссылка (Accessibility, иначе ⌘C с возвратом буфера) → ПК.
     static func openSelection(service: PCLinkService = .shared) {
         Task { @MainActor in
             var text = SelectedText.viaAX()
-            if text?.isEmpty ?? true { text = await SelectedText.viaCopy() }
+            if text?.isEmpty ?? true {
+                // Впереди Moonlight: ⌘C ушёл бы в стрим (на ПК — копирование или Win+C) — не копируем (ревью #238, п. 1).
+                if NSWorkspace.shared.frontmostApplication?.bundleIdentifier == MoonlightKeys.bundleID {
+                    service.toast(PCLinksCopy.selectOnMac, false, nil)
+                    return
+                }
+                // Временный ⌘C меняет буфер Mac — общий буфер эти изменения на ПК не шлёт (ревью #238, п. 2).
+                text = await PCClipboardService.shared.suspend { await SelectedText.viaCopy() }
+            }
             await service.open(text ?? "")
         }
     }
