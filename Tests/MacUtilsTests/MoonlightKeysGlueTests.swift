@@ -7,6 +7,13 @@ import XCTest
 /// Тест 321925a: ⌘Tab при Moonlight впереди и горячие клавиши Mac Utils, которые ловит перехват.
 @MainActor
 final class MoonlightKeysGlueTests: XCTestCase {
+    /// Снимок над Moonlight: строка журнала для живой проверки (ревью #240, «Главный риск»).
+    func testOverlayOverMoonlightLogLine() {
+        XCTAssertEqual(MoonlightKeysGlue.overlayLine(after: 0.3, key: true, cursor: NSPoint(x: 812.6, y: 400)),
+                       "снимок над Moonlight, через 0.3 с: оверлей ключевой, курсор 812,400")
+        XCTAssertTrue(MoonlightKeysGlue.overlayLine(after: 1.5, key: false, cursor: .zero).contains("НЕ ключевой"))
+    }
+
     func testEveryMacUtilsHotKeyIsCaughtInStreamIncludingDesktopEscape() {
         let keys = MoonlightKeysGlue.reservedKeys()
         XCTAssertEqual(keys.count, HotKeyAction.allCases.count, "все горячие клавиши Mac Utils — в перехвате")
