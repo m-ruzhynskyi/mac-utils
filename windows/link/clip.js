@@ -56,6 +56,9 @@ class ClipSync {
     this.timers = o.timers || { set: setTimeout, clear: clearTimeout };
     this.on = false;
     this.secrets = false;
+    // Эхо своей записи (ревью беты 3, п. 3): хэш того, что последним ПРИШЛО с Mac, отсекает одно изменение буфера —
+    // первое после окна своей записи — и сбрасывается; отправка с ПК тоже сбрасывает. Иначе повторный Ctrl+C того же текста
+    // на ПК (A с Mac → C с ПК → снова A с ПК) терялся навсегда.
     this.lastWritten = null; // sha256 текста, записанного с Mac
     this.lastWrittenImage = null; // sha256 PNG, прочитанного из буфера сразу после записи картинки с Mac
     this.ownWriteAt = -Infinity;
@@ -107,8 +110,10 @@ class ClipSync {
         text = normalizeText(text);
         if (Buffer.byteLength(text, "utf8") > MAX_TEXT_BYTES) { this.log("clip: текст больше 512 КиБ — на Mac не уходит"); return; }
         const hash = sha256(text);
-        if (hash === this.lastWritten) { this.log("clip: тот же текст, что пришёл с Mac, — обратно не отправляю"); return; }
+        if (hash === this.lastWritten) { this.lastWritten = null; this.log("clip: тот же текст, что пришёл с Mac, — эхо, обратно не отправляю"); return; }
         if (!this.on) return;
+        // В буфере ПК своё (не с Mac): эхо уже не ждём — следующее совпадение с пришедшим с Mac уйдёт как обычное копирование.
+        this.lastWritten = null; this.lastWrittenImage = null;
         this.pending = { kind: "text", text, hash };
       } else if (kind === "image") {
         let png;
@@ -116,8 +121,10 @@ class ClipSync {
         if (!png || !png.length) { this.log("clip: картинки в буфере нет — не отправляю"); return; }
         if (png.length > MAX_IMAGE_BYTES) { this.log("clip: картинка больше 32 МиБ — на Mac не уходит"); return; }
         // Картинка с Mac, уведомление о которой пришло позже окна своей записи, — обратно не шлём (ревью #236, п. 4).
-        if (this.lastWrittenImage && sha256(png) === this.lastWrittenImage) { this.log("clip: та же картинка, что пришла с Mac, — обратно не отправляю"); return; }
+        if (this.lastWrittenImage && sha256(png) === this.lastWrittenImage) { this.lastWrittenImage = null; this.log("clip: та же картинка, что пришла с Mac, — эхо, обратно не отправляю"); return; }
         if (!this.on) return;
+        // В буфере ПК своё (не с Mac): эхо уже не ждём — следующее совпадение с пришедшим с Mac уйдёт как обычное копирование.
+        this.lastWritten = null; this.lastWrittenImage = null;
         this.pending = { kind: "image", png };
       } else return;
       await this.flush();
@@ -146,6 +153,7 @@ class ClipSync {
     if (!this.on) return "off";
     if (typeof text !== "string" || Buffer.byteLength(text, "utf8") > MAX_TEXT_BYTES) return "too-large";
     this.lastWritten = sha256(normalizeText(text));
+    this.lastWrittenImage = null; // в буфере теперь текст с Mac
     let last = null;
     for (let i = 0; i < WRITE_ATTEMPTS; i++) {
       this.ownWriteAt = this.now();
@@ -168,7 +176,7 @@ class ClipSync {
   /** Картинка с Mac (§6.2) записана — изменение буфера от неё своё; `readBackPng` — она же, как её отдаёт буфер Windows. */
   noteOwnImageWrite(readBackPng) {
     this.ownWriteAt = this.now();
-    if (readBackPng && readBackPng.length) this.lastWrittenImage = sha256(readBackPng);
+    if (readBackPng && readBackPng.length) { this.lastWrittenImage = sha256(readBackPng); this.lastWritten = null; }
   }
 }
 

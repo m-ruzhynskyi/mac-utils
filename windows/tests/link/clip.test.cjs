@@ -274,5 +274,47 @@ test("бета3: петля с переводами строк — текст с
   sync.noteChange(change({ seq: 7 }));
   await c.advance(400);
   assert.deepEqual(sent, []);
-  assert.ok(logs.includes("clip: тот же текст, что пришёл с Mac, — обратно не отправляю"));
+  assert.ok(logs.includes("clip: тот же текст, что пришёл с Mac, — эхо, обратно не отправляю"));
+});
+
+test("ревью беты 3, п. 3: повторное копирование не теряется — A с Mac → C с ПК → снова A с ПК уходит; эхо отсекается один раз", async () => {
+  const { c, sent, sync, setText } = make();
+  sync.setSync({ on: true });
+  assert.equal(await sync.receiveText("A"), null);
+  await c.advance(5000);
+  setText("A"); sync.noteChange(change({ seq: 2 }));
+  await c.advance(400);
+  assert.deepEqual(sent, [], "эхо записи с Mac (после окна 700 мс) — не уходит");
+  setText("C"); sync.noteChange(change({ seq: 3 }));
+  await c.advance(400);
+  setText("A"); sync.noteChange(change({ seq: 4 }));
+  await c.advance(400);
+  assert.deepEqual(sent, [["text", "C"], ["text", "A"]], "A, скопированное на ПК после C, уходит на Mac");
+  setText("A"); sync.noteChange(change({ seq: 5 }));
+  await c.advance(400);
+  assert.deepEqual(sent.at(-1), ["text", "A"], "тот же текст ещё раз (Ctrl+C снова) — тоже уходит");
+  assert.equal(sent.length, 3);
+});
+
+test("ревью беты 3, п. 3: A с Mac, эхо отсечено, затем на ПК снова скопировали A — уходит (на Mac за это время могло смениться)", async () => {
+  const { c, sent, sync, setText } = make();
+  sync.setSync({ on: true });
+  await sync.receiveText("A");
+  await c.advance(5000);
+  setText("A"); sync.noteChange(change({ seq: 2 })); await c.advance(400);
+  assert.deepEqual(sent, []);
+  setText("A"); sync.noteChange(change({ seq: 3 })); await c.advance(400);
+  assert.deepEqual(sent, [["text", "A"]]);
+});
+
+test("ревью беты 3, п. 3: картинка — эхо один раз, повторное копирование той же картинки на ПК уходит", async () => {
+  const png = Buffer.from("89504e470d0a1a0a00", "hex");
+  const { c, sent, sync } = make({ o: { readImagePng: async () => png } });
+  sync.setSync({ on: true });
+  sync.noteOwnImageWrite(png);
+  await c.advance(5000);
+  sync.noteChange(change({ text: false, image: true, seq: 2 })); await c.advance(400);
+  assert.deepEqual(sent, [], "эхо картинки с Mac");
+  sync.noteChange(change({ text: false, image: true, seq: 3 })); await c.advance(400);
+  assert.deepEqual(sent, [["image", 9]], "та же картинка, скопированная на ПК ещё раз, — уходит");
 });
