@@ -98,7 +98,11 @@ function init(electron, options = {}) {
   });
   const server = new LinkServer({ identity, store, version: options.version || app.getVersion(), lock: () => lockWindows(), log,
     writeImage: (png) => writeClipboardImage(electron, png),
-    shutdown: (macName) => power.requestFromMac(macName), power: () => power.power() });
+    shutdown: (macName) => power.requestFromMac(macName), power: () => power.power(),
+    // Файлы с Mac (§7.2): «Рабочий стол\С Mac» (рабочий стол может быть в OneDrive — путь берём у Windows).
+    filesFolder: () => path.join(app.getPath("desktop"), "С Mac"), filesIndex: path.join(userData, "mu-link-files.json") });
+  // Недокачанное старше 7 дней — убрать при запуске.
+  server.files.cleanup().catch(() => {});
   const powerTrusted = (event) => powerAlive() && event?.sender === powerWin.webContents;
   ipcMain.handle("power:state", (e) => (powerTrusted(e) ? powerView : null));
   ipcMain.handle("power:cancel", (e) => { if (powerTrusted(e)) power.cancel(); return null; });

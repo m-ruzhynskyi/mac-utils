@@ -9,6 +9,7 @@ const P = require("./protocol");
 const { acceptUpgrade } = require("./ws");
 const { Pairing } = require("./pairing");
 const { cleanName } = require("./store");
+const { FileReceiver } = require("./files");
 
 const STATUS_EVERY_MS = 30000;
 // Одновременно не больше 16 соединений без законченного рукопожатия (каждое держит сокет до 10 с).
@@ -46,6 +47,9 @@ class LinkServer extends EventEmitter {
     this.powerNow = o.power || (() => ({ source: "unknown", percent: null, minutesLeft: null }));
     // Картинка в буфер Windows (PNG): null — положено, строка — причина (`clipboard-busy`).
     this.writeClipboardImage = o.writeImage || (async () => "unsupported");
+    // Файлы Mac → ПК (§7.2): папка «Рабочий стол\С Mac», индекс недокачанного, включён ли приём.
+    this.files = o.files || new FileReceiver({ folder: o.filesFolder || (() => require("path").join(os.homedir(), "Desktop", "С Mac")),
+      indexFile: o.filesIndex || null, enabled: o.filesEnabled, log: (m) => this.log(`link: ${m}`) });
     this.addresses = o.addresses || (() => P.tailscaleAddresses(os.networkInterfaces()));
     this.allowRemote = o.allowRemote || P.isTailscale;
     this.port = o.port ?? P.PORT;
@@ -224,6 +228,27 @@ class LinkServer extends EventEmitter {
         s.clip = { id: f.id, transfer: f.transfer.toLowerCase(), size, sha256: String(f.sha256 || "").toLowerCase(), parts: [], got: 0 };
         return;
       }
+      case "file-offer": {
+        // Приём файлов — удалённая функция: только связанному Mac после ready (§6.1).
+        if (!this.remoteAllowed(s)) return this.send(s, "file-cancel", { file: f.file, reason: "not-paired" });
+        // Новое предложение — прежний файл этой сессии остаётся недокачанным (докачка позже).
+        s.file = null;
+        s.fileChain = (s.fileChain || Promise.resolve()).then(async () => {
+          const r = await this.files.offer(f);
+          if (r.cancel) return this.send(s, "file-cancel", { file: f.file, reason: r.cancel });
+          s.file = r.state;
+          this.send(s, "file-accept", { file: f.file, offset: r.accept.offset, name: r.accept.name });
+          if (r.state.got === r.state.size) for (const m of await this.files.finish(r.state)) { s.file = null; this.send(s, m.type, m.fields); }
+        }).catch((e) => this.log(`link: файл: ${e && e.message}`));
+        return;
+      }
+      case "file-cancel": {
+        if (!this.remoteAllowed(s)) return;
+        s.fileChain = (s.fileChain || Promise.resolve()).then(async () => {
+          if (s.file && s.file.file === f.file) { await this.files.cancel(s.file); s.file = null; }
+        });
+        return;
+      }
       case "unpair": {
         if (!this.remoteAllowed(s)) return;
         this.log(`link: Mac «${s.hello.name}» отвязал этот ПК`);
@@ -243,6 +268,20 @@ class LinkServer extends EventEmitter {
   async onBinary(s, buf) {
     const c = s.clip;
     const chunk = P.decodeChunk(buf);
+    if (chunk && chunk.kind === P.CHUNK.kindFile) {
+      if (!this.remoteAllowed(s)) return;
+      // Куски файла — строго по очереди: запись на диск асинхронная.
+      const data = Buffer.from(chunk.data);
+      s.fileChain = (s.fileChain || Promise.resolve()).then(async () => {
+        const st = s.file;
+        if (!st || st.file !== chunk.transfer) return;
+        for (const m of await this.files.chunk(st, { offset: chunk.offset, data })) {
+          if (m.type !== "file-ack") s.file = null;
+          this.send(s, m.type, m.fields);
+        }
+      }).catch((e) => this.log(`link: файл: ${e && e.message}`));
+      return;
+    }
     if (!c || !chunk || chunk.kind !== P.CHUNK.kindClip || chunk.transfer !== c.transfer || !this.remoteAllowed(s)) return;
     if (chunk.offset !== c.got || c.got + chunk.data.length > c.size) {
       s.clip = null;

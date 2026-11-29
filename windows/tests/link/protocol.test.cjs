@@ -78,5 +78,5 @@ test("двоичный кадр §7 (кусок картинки буфера) �
   assert.equal(P.decodeChunk(Buffer.concat([Buffer.from([0]), frame.subarray(1)])), null, "чужая подпись");
   const cf = P.decode(JSON.stringify(v.frames.clipImage));
   assert.deepEqual([cf.type, cf.size, cf.width, cf.height], ["clip-image", 1234, 1920, 1080]);
-  assert.deepEqual(P.CAPS, ["lock", "clip-image", "shutdown"]);
+  assert.deepEqual(P.CAPS, ["lock", "clip-image", "shutdown", "files"]);
 });

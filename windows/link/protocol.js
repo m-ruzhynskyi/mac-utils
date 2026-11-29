@@ -9,7 +9,7 @@ const PATH = "/mu-link";
 const MAX_FRAME = 1 << 20;
 const CLOSE = { normal: 1000, protocol: 4400, auth: 4401, pairing: 4403, timeout: 4408, replaced: 4409 };
 // Что умеет ПК версии 1 (§6): блокировка и картинка в буфер (§6.2).
-const CAPS = ["lock", "clip-image", "shutdown"];
+const CAPS = ["lock", "clip-image", "shutdown", "files"];
 // Картинка в буфер ПК (§6.2).
 const CLIP = { maxBytes: 32 * 1024 * 1024, maxSide: 16384, png: Buffer.from("89504e470d0a1a0a", "hex") };
 // Двоичный кадр (§7): «ML», версия 1, вид (1 — файл, 2 — кусок картинки буфера), UUID (16 байт), смещение uint64 BE, данные.

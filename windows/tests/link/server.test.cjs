@@ -56,7 +56,7 @@ test("5 неверных кодов — код сгорает; верный по
   assert.equal(st.name, "TEST-PC");
   assert.equal(st.uptime, 42);
   assert.deepEqual(st.power, { source: "unknown", percent: null, minutesLeft: null });
-  assert.deepEqual(m.pc.caps, ["lock", "clip-image", "shutdown"]);
+  assert.deepEqual(m.pc.caps, ["lock", "clip-image", "shutdown", "files"]);
   assert.ok(store.isKnown(m.key.publicKey));
   assert.equal(store.nameOf(m.key.publicKey), "Mac для теста");
   assert.equal(server.pairing.isOpen, false, "код использован");
