@@ -298,6 +298,7 @@ package struct LinkPCSession {
         case let .ack(ok, error):
             // Ответ Mac на текст или картинку буфера с ПК (§6.4).
             core.noteMacAck(frame.id, error: ok ? nil : (error ?? "failed"))
+            return []
 
         case let .fileOffer(fileID, name, size, sha256, _, _, batchSize):
             guard isReady, let mac = macHello, core.isKnown(mac.pub) else {
