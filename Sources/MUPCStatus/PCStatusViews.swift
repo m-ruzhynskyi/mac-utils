@@ -75,7 +75,7 @@ package struct PCStatusPanel: View {
         .buttonStyle(.graphite(.primary, size: .large))
         .disabled(!monitor.state.canConnect)
         .help(monitor.state.canConnect ? "Moonlight с пресетом «\(monitor.selectedPreset.name)»" : monitor.headline)
-        PCPresetChips(monitor: monitor)
+        PCPresetChips(monitor: monitor, launch: actions.connect)
     }
 }
 
@@ -96,22 +96,31 @@ package struct PCStatusCard: View {
 }
 
 /// Чипы пресетов: выбранный — с разрешением и к/с («Работа · 2560×1664 · 60»), остальные — имя.
+/// Нажатие выбирает пресет и, когда ПК на связи, сразу открывает с ним стрим (`launch`); ПК не на связи — только выбор.
 package struct PCPresetChips: View {
     @ObservedObject var monitor: PCStatusMonitor
+    var launch: ((MoonlightPreset) -> Void)?
 
-    package init(monitor: PCStatusMonitor) { self.monitor = monitor }
+    package init(monitor: PCStatusMonitor, launch: ((MoonlightPreset) -> Void)? = nil) { self.monitor = monitor; self.launch = launch }
 
     package var body: some View {
         let selected = monitor.selectedPreset.id
         FlowLayout(spacing: 6, lineSpacing: 6) {
             ForEach(monitor.presets) { preset in
                 Chip(preset.id == selected ? "\(preset.name) · \(preset.width)×\(preset.height) · \(preset.fps)" : preset.name,
-                     selected: preset.id == selected) { monitor.select(preset) }
-                    .help(preset.summary)
+                     selected: preset.id == selected) { Self.tap(preset, monitor: monitor, launch: launch) }
+                    .help(launch == nil || !monitor.state.canConnect ? preset.summary : "\(preset.summary) — открыть рабочий стол ПК с этим пресетом")
             }
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Пресет")
+    }
+
+    /// Нажатие на чип: выбрать пресет; ПК на связи — сразу открыть стрим с ним, иначе только выбор.
+    @MainActor
+    package static func tap(_ preset: MoonlightPreset, monitor: PCStatusMonitor, launch: ((MoonlightPreset) -> Void)?) {
+        monitor.select(preset)
+        if monitor.state.canConnect { launch?(preset) }
     }
 }
 
