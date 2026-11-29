@@ -59,13 +59,16 @@ final class MULinkTests: XCTestCase {
         XCTAssertEqual(try LinkCodec.decode(frame("unpair")).message, .unpair)
         XCTAssertEqual(try LinkCodec.decode(frame("burned")).message, .error(code: "code-burned", message: "Код сгорел — откройте «Связать с Mac» заново", attemptsLeft: 0))
         guard case .hello(let pc) = try LinkCodec.decode(frame("helloPc")).message else { return XCTFail("hello") }
-        XCTAssertEqual(pc.caps, LinkPCCore.defaultCaps, "caps ПК: lock, clip-image, shutdown")
+        XCTAssertEqual(pc.caps, LinkPCCore.defaultCaps, "caps ПК: lock, clip-image, shutdown, clip-text")
         XCTAssertEqual(try LinkCodec.decode(frame("auth")).message, .auth(sig: v("clientSig"), name: "MacBook Air"))
         XCTAssertEqual(try LinkCodec.decode(frame("ready")).message, .ready(name: "Рабочий ПК"))
         guard case .status(let s) = try LinkCodec.decode(frame("status")).message else { return XCTFail("status") }
         XCTAssertEqual(s.uptime, 11520)
         XCTAssertEqual(s.power, LinkPower(source: .unknown))
         XCTAssertEqual(try LinkCodec.decode(frame("shutdown")).message, .shutdown)
+        XCTAssertEqual(try LinkCodec.decode(frame("clipSync")).message, .clipSync(on: true, secrets: false))
+        XCTAssertEqual(try LinkCodec.decode(frame("clipText")).message, .clipText(text: "SELECT * FROM orders;\nпривет 👋"))
+        XCTAssertEqual(try LinkCodec.decode(frame("clipTextBusy")).message, .ack(ok: false, error: "clipboard-busy"))
     }
 
     /// §6.3: поля ДБЖ из вектора; кадр старого вида (три поля) кодируется байт в байт как раньше.
@@ -231,6 +234,67 @@ final class MULinkTests: XCTestCase {
         await wait(10, "переподключение") { isOnline(client) && twin.readyCount > before }
         let r3 = await client.lock()
         XCTAssertEqual(r3, .done, "после переподключения команды снова идут")
+    }
+
+    /// Общий буфер (§6.4): clip-sync после ready, текст Mac → ПК, текст и картинка ПК → Mac с ack, выключено — off,
+    /// битая картинка — bad-image, старый Share без clip-text — ни clip-sync, ни текста.
+    @MainActor
+    func testClipboardBothWays() async throws {
+        let twin = try makeTwin()
+        let client = makeClient(twin)
+        final class Got: @unchecked Sendable { var texts: [String] = []; var images: [Data] = [] }
+        let got = Got()
+        client.setClipSync(on: true, secrets: false)
+        _ = twin.core.openPairing(code: "717171")
+        _ = await client.pair(host: "127.0.0.1", code: "717171")
+        await wait(3, "на связи") { isOnline(client) }
+        await wait(3, "clip-sync после ready") { twin.core.clipSync?.on == true }
+        XCTAssertTrue(client.canSyncClipboard)
+        XCTAssertEqual(twin.core.clipSync?.secrets, false)
+
+        let r1 = await client.sendClipText("с Mac")
+        XCTAssertEqual(r1, .done)
+        XCTAssertEqual(twin.core.clipTexts, ["с Mac"])
+        let big = await client.sendClipText(String(repeating: "a", count: LinkClipImage.maxTextBytes + 1))
+        XCTAssertEqual(big, .failed("too-large"), "больше 512 КиБ — не уходит")
+
+        // Обработчика нет (буфер выключен на Mac) — ПК получает off.
+        let offID = twin.pushClipText("рано")
+        await wait(3, "ack off") { twin.core.macAcks[offID] != nil }
+        XCTAssertEqual(twin.core.macAcks[offID], .some("off"))
+
+        client.onClipText = { text, reply in got.texts.append(text); reply(nil) }
+        client.onClipImage = { png, reply in got.images.append(png); reply(nil) }
+        let textID = twin.pushClipText("с ПК")
+        await wait(3, "ack текста") { twin.core.macAcks[textID] != nil }
+        XCTAssertEqual(twin.core.macAcks[textID], .some(nil))
+        XCTAssertEqual(got.texts, ["с ПК"])
+
+        var png = Data(LinkClipImage.pngSignature)
+        png.append(Data(repeating: 7, count: 300 * 1024))
+        let imageID = twin.pushClipImage(png)
+        await wait(5, "ack картинки") { twin.core.macAcks[imageID] != nil }
+        XCTAssertEqual(twin.core.macAcks[imageID], .some(nil))
+        XCTAssertEqual(got.images, [png], "две части по 256 КиБ собраны по порядку")
+        let badID = twin.pushClipImage(png, sha256: String(repeating: "0", count: 64))
+        await wait(5, "ack битой картинки") { twin.core.macAcks[badID] != nil }
+        XCTAssertEqual(twin.core.macAcks[badID], .some("bad-image"))
+
+        client.setClipSync(on: false, secrets: false)
+        await wait(3, "clip-sync off") { twin.core.clipSync?.on == false }
+
+        // Старый Share: нет clip-text в caps.
+        let old = try makeTwin()
+        old.core.caps = [LinkWire.Cap.lock, LinkWire.Cap.clipImage, LinkWire.Cap.shutdown]
+        let oldClient = makeClient(old)
+        oldClient.setClipSync(on: true, secrets: false)
+        _ = old.core.openPairing(code: "818181")
+        _ = await oldClient.pair(host: "127.0.0.1", code: "818181")
+        await wait(3, "на связи") { isOnline(oldClient) }
+        XCTAssertFalse(oldClient.canSyncClipboard)
+        let r2 = await oldClient.sendClipText("x")
+        XCTAssertEqual(r2, .unsupported)
+        XCTAssertNil(old.core.clipSync, "clip-sync старому Share не уходит")
     }
 
     /// `shutdown` (§6.3): только при `shutdown` в caps; ack ok / ошибка; старый Share — «не умеет», команда не уходит.

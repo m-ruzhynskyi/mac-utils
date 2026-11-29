@@ -29,6 +29,7 @@ import MUVideoPlayer
 import MUTextEditor
 import MUHiddenScreen
 import MUMoonlightKeys
+import MUPCClipboard
 import MUGaze
 
 /// Приложение живёт без иконки в Dock и в строке меню (LSUIElement).
@@ -73,7 +74,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         MoonlightKeysService.shared.runHotKey = { id in AppRouter.shared.runHotKey(id) }
         MoonlightScreenshot.sink = LinkPCClipboard.shared
         ScreenshotHooks.copied = { image in
-            MoonlightScreenshot.delivered(image, moonlightWasFront: MoonlightKeysService.shared.moonlightWasFront)
+            // Снимок поверх Moonlight уходит на ПК своим путём (§6.2) — общий буфер это изменение не повторяет.
+            if MoonlightKeysService.shared.moonlightWasFront { PCClipboardService.shared.skipCurrentChange() }
+            return MoonlightScreenshot.delivered(image, moonlightWasFront: MoonlightKeysService.shared.moonlightWasFront)
         }
         // Прототип: только ключом запуска `--moonlight-keys-probe` (пока он идёт, сервис выключен).
         MoonlightKeysProbe.reservedKeys = reserved
@@ -101,7 +104,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if CommandLine.arguments.contains(LinkSelfTest.flag) { LinkCenter.runSelfTestIfRequested() } else { LinkCenter.start() }
         // ПК в строке меню (MOON-3). Самопроверка `--pc-status-selftest` — в main.swift, до запуска приложения.
         // ДБЖ ПК (MOON-7): уведомления и окно «Пропал свет» — по `status` связанного ПК.
-        if !CommandLine.arguments.contains(LinkSelfTest.flag) { PCStatusCenter.start(); PCPowerGlue.start(); PCDesktopCenter.start() }
+        if !CommandLine.arguments.contains(LinkSelfTest.flag) { PCStatusCenter.start(); PCPowerGlue.start(); PCDesktopCenter.start(); PCClipboardGlue.start() }
 
         NotificationCenter.default.addObserver(
             self, selector: #selector(defaultsChanged),

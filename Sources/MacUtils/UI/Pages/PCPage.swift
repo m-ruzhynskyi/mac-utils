@@ -3,6 +3,7 @@ import MUCore
 import MUDesign
 import MULink
 import MUPCDesktop
+import MUPCClipboard
 import MUPCStatus
 
 // MARK: - Windows-ПК
@@ -35,6 +36,8 @@ struct PCPage: View {
                 LinkSettingsView(client: LinkCenter.client, defaultHost: moonlightHost)
                 PCStatusSettingsView(monitor: PCStatusCenter.monitor, actions: PCStatusCenter.actions)
                 PCDesktopSettingsRow(session: PCDesktopCenter.session, hotKey: PCDesktopCenter.hotKeyTitle)
+                GroupLabel("Между Mac и ПК")
+                PCClipboardCard(service: PCClipboardService.shared)
                 MoonlightKeysRow(open: { showKeys = true })
                 PCPowerRow(open: { showPower = true })
             }

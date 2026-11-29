@@ -152,6 +152,13 @@ package final class LinkClient: ObservableObject, @unchecked Sendable {
     /// (один повтор, пока снимку < 30 с). Ответ (`done`) каждая получает ровно один раз.
     private struct ClipJob { var serial: Int; var png: Data; var width: Int; var height: Int; var takenAt: Date; var retried: Bool; var done: (CommandResult) -> Void }
     private var clip: ClipJob?
+    // Общий буфер (§6.4).
+    /// Текст буфера с ПК: записать в буфер Mac; ответ — nil (записано) или код для `ack`. Вызывается на очереди клиента.
+    package var onClipText: (@Sendable (String, @escaping @Sendable (String?) -> Void) -> Void)?
+    /// Картинка буфера с ПК (PNG, sha256 и подпись проверены): записать; ответ — как у текста.
+    package var onClipImage: (@Sendable (Data, @escaping @Sendable (String?) -> Void) -> Void)?
+    private var clipSyncWanted: (on: Bool, secrets: Bool) = (false, false)
+    private var incomingClip: (id: String, transfer: UUID, size: Int, sha256: String, data: Data)?
     /// id команды `clip-image`, пока картинка идёт по текущему соединению (куски или ожидание `ack`); nil — ждёт переподключения.
     private var clipCommand: String?
     private var clipExpiry: DispatchWorkItem?
@@ -243,6 +250,66 @@ package final class LinkClient: ObservableObject, @unchecked Sendable {
 
     package func shutdown() async -> CommandResult {
         await withCheckedContinuation { c in shutdown { c.resume(returning: $0) } }
+    }
+
+    // MARK: общий буфер (§6.4)
+
+    /// Mac решает, когда синхронизировать (по умолчанию — пока открыт стрим): ПК шлёт свой буфер только при `on`.
+    /// Запоминается и повторяется после каждого `ready`.
+    package func setClipSync(on: Bool, secrets: Bool) {
+        queue.async { [self] in
+            let changed = clipSyncWanted.on != on || clipSyncWanted.secrets != secrets
+            clipSyncWanted = (on, secrets)
+            if changed { sendClipSync() }
+        }
+    }
+
+    private func sendClipSync() {
+        guard isReady, let c = connection, pcCaps.contains(LinkWire.Cap.clipText) else { return }
+        log("общий буфер: \(clipSyncWanted.on ? "вкл" : "выкл")")
+        c.send(LinkCodec.encode(.clipSync(on: clipSyncWanted.on, secrets: clipSyncWanted.secrets)))
+    }
+
+    /// Текст буфера Mac → ПК. Ответ ПК — за 3 с.
+    package func sendClipText(_ text: String, completion: @escaping @Sendable (CommandResult) -> Void) {
+        guard text.utf8.count <= LinkClipImage.maxTextBytes else { return DispatchQueue.main.async { completion(.failed("too-large")) } }
+        command(.clipText(text: text), cap: LinkWire.Cap.clipText, completion: completion)
+    }
+
+    package func sendClipText(_ text: String) async -> CommandResult {
+        await withCheckedContinuation { c in sendClipText(text) { c.resume(returning: $0) } }
+    }
+
+    /// ПК на связи и умеет общий буфер.
+    package var canSyncClipboard: Bool {
+        if case .online = state { return capabilities.contains(LinkWire.Cap.clipText) }
+        return false
+    }
+
+    private func reply(_ id: String, _ error: String?) {
+        queue.async { [weak self] in
+            guard let self, self.isReady, let c = self.connection else { return }
+            c.send(LinkCodec.encode(.ack(ok: error == nil, error: error), id: id))
+        }
+    }
+
+    /// Кусок картинки буфера с ПК: по порядку, без пропусков; собрали — sha256 и подпись PNG, затем в буфер Mac.
+    private func receivedBinary(_ data: Data, _ gen: Int) {
+        guard gen == generation, isReady else { return }
+        lastSeen = Date()
+        guard var job = incomingClip, let chunk = LinkChunk(data), chunk.kind == .clipImage, chunk.transfer == job.transfer else { return }
+        guard chunk.offset == UInt64(job.data.count), job.data.count + chunk.data.count <= job.size else {
+            incomingClip = nil
+            return reply(job.id, "bad-image")
+        }
+        job.data.append(chunk.data)
+        guard job.data.count == job.size else { incomingClip = job; return }
+        incomingClip = nil
+        guard LinkClipImage.sha256Hex(job.data) == job.sha256, LinkClipImage.isPNG(job.data), let handler = onClipImage else {
+            return reply(job.id, onClipImage == nil ? "off" : "bad-image")
+        }
+        let id = job.id
+        handler(job.data) { [weak self] error in self?.reply(id, error) }
     }
 
     /// ПК на связи и умеет выключаться по команде.
@@ -404,6 +471,7 @@ package final class LinkClient: ObservableObject, @unchecked Sendable {
         lastError = nil
         c.onReady = { [weak self] in self?.opened(gen) }
         c.onText = { [weak self] text in self?.received(text, gen) }
+        c.onBinary = { [weak self] data in self?.receivedBinary(data, gen) }
         c.onClose = { [weak self] code, error in self?.closed(gen, code: code, error: error) }
         let timer = DispatchWorkItem { [weak self] in
             guard let self, self.generation == gen, !self.isReady else { return }
@@ -498,6 +566,8 @@ package final class LinkClient: ObservableObject, @unchecked Sendable {
             setState(.online(pingMs: nil))
             log("на связи с «\(pcName)»")
             startPing()
+            // Общий буфер: ПК узнаёт, включён ли он, после каждого подключения.
+            if clipSyncWanted.on { sendClipSync() }
             // Картинка, оборвавшаяся при прошлом подключении, — повтор (один раз).
             if let waiting = clip, clipCommand == nil { clipExpiry?.cancel(); clipExpiry = nil; startClip(waiting) }
 
@@ -512,6 +582,23 @@ package final class LinkClient: ObservableObject, @unchecked Sendable {
         case (.ready, .status(let s)):
             // Только после ready: до проверки подписи чужой узел не может показать в настройках своё имя и аптайм.
             publish { $0.status = s }
+
+        case (.ready, .clipText(let text)):
+            // Текст буфера с ПК (§6.4). Нет обработчика (общий буфер выключен) — `off`.
+            guard let handler = onClipText else { return c.send(LinkCodec.encode(.ack(ok: false, error: "off"), id: frame.id)) }
+            guard text.utf8.count <= LinkClipImage.maxTextBytes else { return c.send(LinkCodec.encode(.ack(ok: false, error: "too-large"), id: frame.id)) }
+            let id = frame.id
+            handler(text) { [weak self] error in self?.reply(id, error) }
+
+        case let (.ready, .clipImage(transfer, size, sha256, width, height)):
+            // Картинка буфера с ПК (§6.4: те же кадры, что Mac → ПК по §6.2); следом куски вида 2.
+            guard onClipImage != nil else { return c.send(LinkCodec.encode(.ack(ok: false, error: "off"), id: frame.id)) }
+            guard size > 0, size <= LinkClipImage.maxBytes, width <= LinkClipImage.maxSide, height <= LinkClipImage.maxSide,
+                  let uuid = UUID(uuidString: transfer) else {
+                incomingClip = nil
+                return c.send(LinkCodec.encode(.ack(ok: false, error: "too-large"), id: frame.id))
+            }
+            incomingClip = (frame.id, uuid, size, sha256.lowercased(), Data())
 
         case (.ready, .ack(let ok, let error)):
             finishCommand(frame.id, ok ? .done : (error == "unsupported" ? .unsupported : .failed(error ?? "без причины")))

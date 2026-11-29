@@ -43,7 +43,8 @@
       "caps": [
         "lock",
         "clip-image",
-        "shutdown"
+        "shutdown",
+        "clip-text"
       ],
       "pub": "krihszRtEtXQuZAgcm3C60rFCiq9HMfEtX5lCudbH7s",
       "nonce": "ItoEiTLFcotOnN6H7QZurOaB8ZQmQlNuV2ABrqrYaAg",
@@ -191,6 +192,26 @@
       "extra": {
         "nested": true
       }
+    },
+    "clipSync": {
+      "v": 1,
+      "type": "clip-sync",
+      "id": "b1",
+      "on": true,
+      "secrets": false
+    },
+    "clipText": {
+      "v": 1,
+      "type": "clip-text",
+      "id": "b2",
+      "text": "SELECT * FROM orders;\nпривет 👋"
+    },
+    "clipTextBusy": {
+      "v": 1,
+      "type": "ack",
+      "id": "b2",
+      "ok": false,
+      "error": "clipboard-busy"
     }
   }
 }

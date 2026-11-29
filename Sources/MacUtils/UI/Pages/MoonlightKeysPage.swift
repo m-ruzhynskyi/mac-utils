@@ -12,7 +12,6 @@ struct MoonlightKeysRow: View {
     let open: () -> Void
 
     var body: some View {
-        GroupLabel("Между Mac и ПК")
         ListCard {
             Row("Клавиатура Mac в Moonlight", subtitle: "⌘C ⌘V ⌘Z → Ctrl на ПК, ⌘ — Win. Только когда впереди Moonlight",
                 systemImage: "keyboard") {
