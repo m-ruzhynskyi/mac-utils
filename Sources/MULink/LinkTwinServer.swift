@@ -20,7 +20,11 @@ package final class LinkPCCore: @unchecked Sendable {
 
     package static let pairingLifetime: TimeInterval = 120
     package static let maxAttempts = 5
-    package static let defaultCaps = [LinkWire.Cap.lock, LinkWire.Cap.clipImage, LinkWire.Cap.shutdown, LinkWire.Cap.files, LinkWire.Cap.clipText]
+    package static let defaultCaps = [LinkWire.Cap.lock, LinkWire.Cap.clipImage, LinkWire.Cap.shutdown, LinkWire.Cap.files,
+                                      LinkWire.Cap.clipText, LinkWire.Cap.openURL]
+    /// Ссылки, «открытые» на ПК (двойник браузер не запускает), и ответ на них в тестах.
+    package private(set) var openedURLs: [String] = []
+    package var openURLError: String?
     /// Сколько раз ПК «показал окно выключения» (двойник ничего не выключает, только считает).
     package private(set) var shutdownCount = 0
     /// Тесты: что ответит ПК на `shutdown` (nil — успех).
@@ -86,6 +90,13 @@ package final class LinkPCCore: @unchecked Sendable {
         }
     }
     package func noteMacAck(_ id: String, error: String?) { lock.withLock { macAcks[id] = error } }
+    package func openURL(_ url: String) -> String? {
+        lock.withLock {
+            if let openURLError { return openURLError }
+            openedURLs.append(url)
+            return nil
+        }
+    }
     package func writeClipboard(_ png: Data) -> String? {
         lock.withLock {
             if let clipError { return clipError }
@@ -293,6 +304,18 @@ package struct LinkPCSession {
                 return [.send(LinkCodec.encode(.ack(ok: false, error: "unsupported"), id: frame.id))]
             }
             let error = text.utf8.count > LinkClipImage.maxTextBytes ? "too-large" : core.receiveClipText(text)
+            return [.send(LinkCodec.encode(.ack(ok: error == nil, error: error), id: frame.id))]
+
+        case .openURL(let url):
+            guard isReady, let mac = macHello, core.isKnown(mac.pub) else {
+                return [.send(LinkCodec.encode(.error(code: "not-paired", message: "Команда только от связанного Mac", attemptsLeft: nil)))]
+            }
+            guard core.caps.contains(LinkWire.Cap.openURL) else {
+                return [.send(LinkCodec.encode(.ack(ok: false, error: "unsupported"), id: frame.id))]
+            }
+            // ПК проверяет ссылку сам, как Windows (§6.5): только http/https.
+            let scheme = URL(string: url)?.scheme?.lowercased()
+            let error = (scheme == "http" || scheme == "https") ? core.openURL(url) : "bad-url"
             return [.send(LinkCodec.encode(.ack(ok: error == nil, error: error), id: frame.id))]
 
         case let .ack(ok, error):

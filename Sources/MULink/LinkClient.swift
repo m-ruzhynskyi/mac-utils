@@ -298,6 +298,21 @@ package final class LinkClient: ObservableObject, @unchecked Sendable {
         await withCheckedContinuation { c in sendClipText(text) { c.resume(returning: $0) } }
     }
 
+    /// Открыть ссылку на ПК (§6.5). Ссылку проверяет вызывающий (только http/https); ПК проверяет ещё раз.
+    package func openURL(_ url: String, completion: @escaping @Sendable (CommandResult) -> Void) {
+        command(.openURL(url: url), cap: LinkWire.Cap.openURL, completion: completion)
+    }
+
+    package func openURL(_ url: String) async -> CommandResult {
+        await withCheckedContinuation { c in openURL(url) { c.resume(returning: $0) } }
+    }
+
+    /// ПК на связи и умеет открывать ссылки.
+    package var canOpenURL: Bool {
+        if case .online = state { return capabilities.contains(LinkWire.Cap.openURL) }
+        return false
+    }
+
     /// ПК на связи и умеет общий буфер.
     package var canSyncClipboard: Bool {
         if case .online = state { return capabilities.contains(LinkWire.Cap.clipText) }

@@ -27,6 +27,8 @@ package enum Pref {
     package static let pcClipboard = "pcClipboard"
     package static let pcClipboardAlways = "pcClipboardAlways"
     package static let pcClipboardKeepPasswords = "pcClipboardKeepPasswords"
+    /// Ссылки Mac → ПК (MOON-5): «Открыть на ПК», ⌥⌘O. Работает только со связанным ПК.
+    package static let pcLinks = "pcLinks"
     /// Внутренние, без интерфейса — до результата проверки пользователя: уровень перехвата («session» | «hid»), путь своих
     /// событий и Win+L («pid» | «hid» | «session»), горячие клавиши Mac Utils в Moonlight («pass» | «capture»).
     package static let moonlightKeysTap = "moonlightKeysTapLevel"
@@ -331,6 +333,7 @@ package enum Pref {
             pcClipboard: true,
             pcClipboardAlways: false,
             pcClipboardKeepPasswords: true,
+            pcLinks: true,
             smoothScroll: true,
             smoothSpeed: 1.0,
             smoothDuration: 0.35,

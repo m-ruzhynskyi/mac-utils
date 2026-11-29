@@ -104,7 +104,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if CommandLine.arguments.contains(LinkSelfTest.flag) { LinkCenter.runSelfTestIfRequested() } else { LinkCenter.start() }
         // ПК в строке меню (MOON-3). Самопроверка `--pc-status-selftest` — в main.swift, до запуска приложения.
         // ДБЖ ПК (MOON-7): уведомления и окно «Пропал свет» — по `status` связанного ПК.
-        if !CommandLine.arguments.contains(LinkSelfTest.flag) { PCStatusCenter.start(); PCPowerGlue.start(); PCDesktopCenter.start(); PCClipboardGlue.start(); PCFilesCenter.start() }
+        if !CommandLine.arguments.contains(LinkSelfTest.flag) { PCStatusCenter.start(); PCPowerGlue.start(); PCDesktopCenter.start(); PCClipboardGlue.start(); PCFilesCenter.start(); PCLinksGlue.start() }
 
         NotificationCenter.default.addObserver(
             self, selector: #selector(defaultsChanged),
@@ -407,6 +407,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         FinderCutPaste.shared.sync()
         WinKeys.shared.sync()
         MoonlightKeysService.shared.sync()
+        // Ссылки на ПК: выключатель сразу освобождает или занимает сочетание (ревью #238, п. 3).
+        PCLinksGlue.syncHotKey()
         CopilotGlue.shared.registerHotKeys()
         HiddenScreenUI.controller = HiddenScreenEngine.shared
         HiddenScreenGlue.shared.sync()

@@ -23,6 +23,8 @@ package enum LinkWire {
         package static let shutdown = "shutdown"
         /// Общий буфер (§6.4): ПК принимает `clip-sync` и `clip-text`, шлёт свой буфер Mac.
         package static let clipText = "clip-text"
+        /// Открыть ссылку на ПК (§6.5): только http/https, браузер по умолчанию.
+        package static let openURL = "open-url"
         /// Картинка в буфер ПК (§6.2).
         package static let clipImage = "clip-image"
         /// Файлы Mac → ПК (§7).
@@ -136,6 +138,8 @@ package enum LinkMessage: Equatable, Sendable {
     case clipSync(on: Bool, secrets: Bool)
     /// Текст буфера (§6.4), в обе стороны. Ответ — `ack` с тем же `id`.
     case clipText(text: String)
+    /// Mac → ПК: открыть ссылку в браузере ПК (§6.5). Ответ — `ack` с тем же `id`.
+    case openURL(url: String)
     /// Ответ на команду: `ok` и причина, если не вышло (`unsupported`, `not-paired`, код ошибки Windows).
     case ack(ok: Bool, error: String?)
     /// Отвязка: получивший стирает пару и закрывает соединение.
@@ -172,6 +176,7 @@ package enum LinkMessage: Equatable, Sendable {
         case .shutdown: return "shutdown"
         case .clipSync: return "clip-sync"
         case .clipText: return "clip-text"
+        case .openURL: return "open-url"
         case .ack: return "ack"
         case .unpair: return "unpair"
         case .clipImage: return "clip-image"
@@ -244,6 +249,7 @@ package enum LinkCodec {
         case "shutdown": message = .shutdown
         case "clip-sync": message = .clipSync(on: (o["on"] as? Bool) ?? false, secrets: (o["secrets"] as? Bool) ?? false)
         case "clip-text": message = .clipText(text: try str("text"))
+        case "open-url": message = .openURL(url: try str("url"))
         case "ack": message = .ack(ok: (o["ok"] as? Bool) ?? false, error: o["error"] as? String)
         case "unpair": message = .unpair
         case "clip-image":
@@ -283,6 +289,7 @@ package enum LinkCodec {
         case .unknown, .lock, .shutdown, .unpair: break
         case let .clipSync(on, secrets): o["on"] = on; o["secrets"] = secrets
         case .clipText(let text): o["text"] = text
+        case .openURL(let url): o["url"] = url
         case let .clipImage(transfer, size, sha256, width, height):
             o.merge(["transfer": transfer, "size": size, "sha256": sha256, "width": width, "height": height]) { $1 }
         case let .fileOffer(file, name, size, sha256, mime, batch, batchSize):

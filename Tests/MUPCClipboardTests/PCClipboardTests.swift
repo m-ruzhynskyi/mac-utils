@@ -186,4 +186,20 @@ final class PCClipboardTests: XCTestCase {
         XCTAssertNil(s.receiveImage(png(3, 2)))
         XCTAssertEqual(s.receiveImage(Data("не картинка".utf8)), "bad-image")
     }
+
+    /// Ревью #238, п. 2: временный ⌘C Mac Utils (выделение для «Открыть на ПК») не уходит на ПК, после — всё как раньше.
+    func testSuspendIgnoresOwnTemporaryCopy() async {
+        let (s, pb, box) = make()
+        s.update(pcReady: true, streamOpen: true); s.stopPollingForTests()
+        _ = await s.suspend {
+            pb.copy("выделение"); s.poll(now: t0)
+            pb.copy("прежнее содержимое"); s.poll(now: t0.addingTimeInterval(0.1))
+        }
+        s.poll(now: t0.addingTimeInterval(1))
+        await settle()
+        XCTAssertEqual(box.sent, [], "⌘C и возврат буфера — не на ПК")
+        pb.copy("новое"); s.poll(now: t0.addingTimeInterval(2)); s.poll(now: t0.addingTimeInterval(3))
+        await settle()
+        XCTAssertEqual(box.sent, ["новое"])
+    }
 }

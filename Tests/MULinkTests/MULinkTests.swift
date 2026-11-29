@@ -59,7 +59,7 @@ final class MULinkTests: XCTestCase {
         XCTAssertEqual(try LinkCodec.decode(frame("unpair")).message, .unpair)
         XCTAssertEqual(try LinkCodec.decode(frame("burned")).message, .error(code: "code-burned", message: "Код сгорел — откройте «Связать с Mac» заново", attemptsLeft: 0))
         guard case .hello(let pc) = try LinkCodec.decode(frame("helloPc")).message else { return XCTFail("hello") }
-        XCTAssertEqual(pc.caps, LinkPCCore.defaultCaps, "caps ПК: lock, clip-image, shutdown, files, clip-text")
+        XCTAssertEqual(pc.caps, LinkPCCore.defaultCaps, "caps ПК: lock, clip-image, shutdown, files, clip-text, open-url")
         XCTAssertEqual(try LinkCodec.decode(frame("auth")).message, .auth(sig: v("clientSig"), name: "MacBook Air"))
         XCTAssertEqual(try LinkCodec.decode(frame("ready")).message, .ready(name: "Рабочий ПК"))
         guard case .status(let s) = try LinkCodec.decode(frame("status")).message else { return XCTFail("status") }
@@ -69,6 +69,8 @@ final class MULinkTests: XCTestCase {
         XCTAssertEqual(try LinkCodec.decode(frame("clipSync")).message, .clipSync(on: true, secrets: false))
         XCTAssertEqual(try LinkCodec.decode(frame("clipText")).message, .clipText(text: "SELECT * FROM orders;\nпривет 👋"))
         XCTAssertEqual(try LinkCodec.decode(frame("clipTextBusy")).message, .ack(ok: false, error: "clipboard-busy"))
+        XCTAssertEqual(try LinkCodec.decode(frame("openUrl")).message, .openURL(url: "https://example.com/orders/224?tab=files#diff"))
+        XCTAssertEqual(try LinkCodec.decode(frame("openUrlBad")).message, .ack(ok: false, error: "bad-url"))
     }
 
     /// §6.3: поля ДБЖ из вектора; кадр старого вида (три поля) кодируется байт в байт как раньше.
@@ -307,6 +309,33 @@ final class MULinkTests: XCTestCase {
         let r2 = await oldClient.sendClipText("x")
         XCTAssertEqual(r2, .unsupported)
         XCTAssertNil(old.core.clipSync, "clip-sync старому Share не уходит")
+    }
+
+    /// Ссылки (§6.5): open-url с ack; ПК сам отклоняет не http/https; старый Share без cap — «не умеет».
+    @MainActor
+    func testOpenURL() async throws {
+        let twin = try makeTwin()
+        let client = makeClient(twin)
+        _ = twin.core.openPairing(code: "919191")
+        _ = await client.pair(host: "127.0.0.1", code: "919191")
+        await wait(3, "на связи") { isOnline(client) }
+        XCTAssertTrue(client.canOpenURL)
+        let r1 = await client.openURL("https://github.com/x")
+        XCTAssertEqual(r1, .done)
+        XCTAssertEqual(twin.core.openedURLs, ["https://github.com/x"])
+        let r2 = await client.openURL("file:///C:/Windows/System32/cmd.exe")
+        XCTAssertEqual(r2, .failed("bad-url"), "ПК проверяет сам, даже если Mac пропустил")
+        XCTAssertEqual(twin.core.openedURLs.count, 1)
+
+        let old = try makeTwin()
+        old.core.caps = [LinkWire.Cap.lock, LinkWire.Cap.clipImage]
+        let oldClient = makeClient(old)
+        _ = old.core.openPairing(code: "929292")
+        _ = await oldClient.pair(host: "127.0.0.1", code: "929292")
+        await wait(3, "на связи") { isOnline(oldClient) }
+        XCTAssertFalse(oldClient.canOpenURL)
+        let r3 = await oldClient.openURL("https://github.com/x")
+        XCTAssertEqual(r3, .unsupported)
     }
 
     /// `shutdown` (§6.3): только при `shutdown` в caps; ack ok / ошибка; старый Share — «не умеет», команда не уходит.

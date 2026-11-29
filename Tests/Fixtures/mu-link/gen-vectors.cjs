@@ -60,6 +60,7 @@ const out = {
 };
 addFiles(out);
 addClip(out);
+addLinks(out);
 process.stdout.write(JSON.stringify(out, null, 2) + "\n");
 
 // MOON-4: файлы Mac → ПК (§7). Своя функция — см. .audit/mu-link-protocol-plan.md.
@@ -93,5 +94,14 @@ function addClip(o) {
     clipSync: { v: 1, type: "clip-sync", id: "b1", on: true, secrets: false },
     clipText: { v: 1, type: "clip-text", id: "b2", text: "SELECT * FROM orders;\nпривет 👋" },
     clipTextBusy: { v: 1, type: "ack", id: "b2", ok: false, error: "clipboard-busy" },
+  });
+}
+
+// MOON-5: ссылки Mac → ПК (§6.5). Своя функция — см. .audit/mu-link-protocol-plan.md.
+function addLinks(o) {
+  o.frames.helloPc.caps.push("open-url");
+  Object.assign(o.frames, {
+    openUrl: { v: 1, type: "open-url", id: "l1", url: "https://example.com/orders/224?tab=files#diff" },
+    openUrlBad: { v: 1, type: "ack", id: "l2", ok: false, error: "bad-url" },
   });
 }

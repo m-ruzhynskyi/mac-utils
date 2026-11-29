@@ -11,7 +11,7 @@ import MUTextEditor
 enum HotKeyAction: String, CaseIterable, Identifiable {
     case settings, tools, screenshot, screenshotOCR, dropShelf, annotate, windowPin, fixText, meeting, focus, qr,
          appVolume, layoutFix, textEditor, videoPlayer, remoteConnections, hiddenScreen, hiddenScreenWindow, copilot, copilotAnswer, copilotScreen, copilotPanel,
-         pcDesktop
+         pcDesktop, openOnPC
 
     var id: String { rawValue }
 
@@ -40,6 +40,7 @@ enum HotKeyAction: String, CaseIterable, Identifiable {
         case .hiddenScreen: return HotKeyID.hiddenScreen
         case .hiddenScreenWindow: return HotKeyID.hiddenScreenWindow
         case .pcDesktop: return HotKeyID.pcDesktop
+        case .openOnPC: return HotKeyID.openOnPC
         }
     }
 
@@ -68,6 +69,7 @@ enum HotKeyAction: String, CaseIterable, Identifiable {
         case .hiddenScreen: return "Скрытый экран: включить и выключить"
         case .hiddenScreenWindow: return "Скрытый экран: показать окно ИИ"
         case .pcDesktop: return "Рабочий стол ПК"
+        case .openOnPC: return "Открыть выделенную ссылку на ПК"
         }
     }
 
@@ -91,6 +93,7 @@ enum HotKeyAction: String, CaseIterable, Identifiable {
         case .copilot, .copilotAnswer, .copilotScreen, .copilotPanel: return .copilot
         case .hiddenScreen, .hiddenScreenWindow: return .hiddenScreen
         case .pcDesktop: return .pc
+        case .openOnPC: return .pc
         }
     }
 
@@ -124,6 +127,8 @@ enum HotKeyAction: String, CaseIterable, Identifiable {
         case .hiddenScreenWindow: return LayoutHotKey(keyCode: kVK_Space, modifiers: optionKey)
         // В ТЗ ⌃⌥P, но это «Окно поверх всех» (windowPin); ⌃⌥⌘W свободна. Регистрируется, только когда адрес ПК известен.
         case .pcDesktop: return LayoutHotKey(keyCode: kVK_ANSI_W, modifiers: cmdKey | optionKey | controlKey)
+        // В ТЗ ⌥⌘O, но это «Открыть в новом окне…» плеера Mac Utils (PlayerShortcuts); ⌃⌥⌘O свободна.
+        case .openOnPC: return LayoutHotKey(keyCode: kVK_ANSI_O, modifiers: cmdKey | optionKey | controlKey)
         }
     }
 
