@@ -58,7 +58,7 @@ final class PCPanelController {
     }
 
     func show(from button: NSStatusBarButton) {
-        guard !isShown, ScreenOutput.mayShow("Панель значка ПК") else { return }
+        guard !isShown else { return }
         AppStatusItem.shared.closeTools()
         let view = PCPanelView(power: PowerGlue.service, monitor: PCStatusCenter.monitor, actions: actions(),
                                openLightSettings: { [weak self] in
@@ -78,9 +78,11 @@ final class PCPanelController {
         popover.contentViewController = controller
         popover.contentSize = NSSize(width: Self.width, height: Self.height(content: first, room: room))
         self.popover = popover
-        ScreenOutput.activateApp()
-        popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
-        popover.contentViewController?.view.window?.makeKey()
+        if ScreenOutput.mayShow("Панель значка ПК") {
+            ScreenOutput.activateApp()
+            popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
+            popover.contentViewController?.view.window?.makeKey()
+        }
         Task { await PowerGlue.service.refresh() }
     }
 
