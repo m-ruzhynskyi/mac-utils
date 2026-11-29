@@ -59,19 +59,21 @@ test("в коде MU Link нет удалённых в Electron 44 вызово�
   }
 });
 
-test("установленная сборка: clip-watch.ps1 вне app.asar (asarUnpack), путь переписан на app.asar.unpacked; .ps1 с BOM (PowerShell 5.1)", () => {
+test("установленная сборка: слежение за буфером — mu-audio.exe (extraResources, собирается в CI), PowerShell для буфера не нужен; .ps1 с BOM", () => {
   const app = path.join(__dirname, "../..");
   const pkg = JSON.parse(fs.readFileSync(path.join(app, "package.json"), "utf8"));
   assert.ok(pkg.build.files.includes("link/**"), "link/ в сборке");
-  for (const ps1 of ["link/clip-watch.ps1", "remote/tv-uia.ps1", "remote/clip-conceal.ps1"]) {
+  assert.ok(pkg.build.extraResources.some((r) => r.from === "bin/mu-audio.exe" && r.to === "mu-audio.exe"), "помощник рядом с app.asar");
+  assert.ok(!pkg.build.asarUnpack.some((f) => /clip-watch/.test(f)), "clip-watch.ps1 больше нет");
+  assert.ok(!fs.existsSync(path.join(app, "link/clip-watch.ps1")));
+  const ci = fs.readFileSync(path.join(app, "../.github/workflows/windows.yml"), "utf8");
+  assert.match(ci, /cl [^\n]*native\\mu-audio\.cpp [^\n]*\/Fe:bin\\mu-audio\.exe/, "CI собирает помощник до electron-builder");
+  const main = fs.readFileSync(path.join(app, "main.js"), "utf8");
+  assert.match(main, /const HELPER = app\.isPackaged \? path\.join\(process\.resourcesPath, "mu-audio\.exe"\)/);
+  assert.match(main, /require\("\.\/link"\)\.init\([\s\S]{0,400}helper: HELPER/, "MU Link получает путь к помощнику");
+  assert.match(fs.readFileSync(path.join(app, "link/index.js"), "utf8"), /startWatcher\([^;]*helper: options\.helper/);
+  for (const ps1 of ["remote/tv-uia.ps1", "remote/clip-conceal.ps1"]) {
     assert.ok(pkg.build.asarUnpack.includes(ps1), `${ps1} в asarUnpack`);
-    const head = fs.readFileSync(path.join(app, ps1)).subarray(0, 3);
-    assert.deepEqual([...head], [0xef, 0xbb, 0xbf], `${ps1}: UTF-8 с BOM, иначе PowerShell 5.1 читает кириллицу как ANSI`);
+    assert.deepEqual([...fs.readFileSync(path.join(app, ps1)).subarray(0, 3)], [0xef, 0xbb, 0xbf], `${ps1}: UTF-8 с BOM`);
   }
-  const src = fs.readFileSync(path.join(app, "link/clip.js"), "utf8");
-  assert.match(src, /replace\(\/\(\[\\\\\/\]\)app\\\.asar\(\[\\\\\/\]\)\/, "\$1app\.asar\.unpacked\$2"\)/, "путь к скрипту — в app.asar.unpacked");
-  const rewritten = "C:\\Users\\u\\AppData\\Local\\Programs\\mac-utils-share\\resources\\app.asar\\link\\clip-watch.ps1"
-    .replace(/([\\/])app\.asar([\\/])/, "$1app.asar.unpacked$2");
-  assert.match(rewritten, /resources\\app\.asar\.unpacked\\link\\clip-watch\.ps1$/);
-  assert.match(src, /"-ExecutionPolicy", "Bypass"/);
 });

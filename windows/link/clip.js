@@ -1,11 +1,13 @@
 "use strict";
 // Общий буфер ПК ↔ Mac (MOON-1, docs/mu-link-protocol.md §6.4). Включает Mac (`clip-sync`): по умолчанию — пока открыт стрим.
-// Буфер не держим: изменения узнаём по уведомлению Windows (clip-watch.ps1, без OpenClipboard), читаем один раз и сразу отпускаем;
-// запись — короткая, 3 попытки с паузой 100 мс. Никаких циклов опроса буфера.
+// Буфер не держим: изменения узнаём, как clipsync, по счётчику GetClipboardSequenceNumber — его каждые 250 мс опрашивает помощник
+// `mu-audio.exe clipwatch` (без OpenClipboard и без PowerShell); содержимое Share читает один раз после изменения и сразу
+// отпускает; запись — короткая, 3 попытки с паузой 100 мс. Сам буфер по таймеру не читается.
+// Раньше — clip-watch.ps1 (AddClipboardFormatListener): в PowerShell 5.1 его ожидание stdin блокировало разбор сообщений, и
+// изменения на ПК не доходили (журнал ПК 29.11, бета 424404f).
 // Петля: только что записанное с Mac обратно не уходит (хэш текста и «своя запись» по времени). Много копий подряд — уходит
 // последнее за 300 мс. Скрытое (пароли: ExcludeClipboardContentFromMonitorProcessing и т. п.) не уходит. Файлы — не через буфер.
 const crypto = require("crypto");
-const path = require("path");
 
 // Текст — до 512 КиБ UTF-8: кадр MU Link не больше 1 МиБ, с запасом на экранирование JSON.
 const MAX_TEXT_BYTES = 512 * 1024;
@@ -16,10 +18,12 @@ const OWN_WRITE_MS = 700;
 const WRITE_ATTEMPTS = 3;
 const WRITE_PAUSE_MS = 100;
 
-const WATCH_SCRIPT = path.join(__dirname, "clip-watch.ps1").replace(/([\\/])app\.asar([\\/])/, "$1app.asar.unpacked$2");
-const POWERSHELL = "powershell.exe";
+// Помощник в установленном Share — resources\mu-audio.exe (extraResources), при разработке — windows\bin\mu-audio.exe.
+const HELPER_ARGS = ["clipwatch"];
 
 const sha256 = (data) => crypto.createHash("sha256").update(data).digest("hex");
+/** Текст как его видит Mac: переводы строк Windows (\r\n) → \n, без NUL (как NormalizeText в clipsync). Хэш петли — от него же. */
+const normalizeText = (t) => String(t).replace(/\u0000/g, "").replace(/\r\n/g, "\n");
 const reason = (e) => String((e && (e.message || e)) ?? "unknown").slice(0, 200);
 
 /** Строка наблюдателя → событие. `change <seq> <text> <image> <files> <concealed>` (`ours` — необязательное, на будущее). */
@@ -75,10 +79,13 @@ class ClipSync {
   /** Изменение буфера Windows (строка наблюдателя). */
   noteChange(change) {
     if (!this.on || !change) return;
-    if (this.now() - this.ownWriteAt < OWN_WRITE_MS) return; // своя запись с Mac
+    // Каждое изменение буфера ПК — в журнал (только что в нём, без содержимого): видно, доходят ли изменения вообще.
+    const what = [change.text && "текст", change.image && "картинка", change.files && "файлы", change.concealed && "скрытое"].filter(Boolean).join(", ") || "другое";
+    if (this.now() - this.ownWriteAt < OWN_WRITE_MS) { this.log(`clip: буфер ПК изменился (№${change.seq}: ${what}) — своя запись с Mac, не отправляю`); return; }
     const kind = classify(change, { secrets: this.secrets });
-    if (kind === "concealed") { this.log("clip: скрытое (пароль) — на Mac не уходит"); return; }
-    if (kind === "skip") return;
+    if (kind === "concealed") { this.log(`clip: буфер ПК изменился (№${change.seq}: ${what}) — скрытое (пароль), на Mac не уходит`); return; }
+    if (kind === "skip") { this.log(`clip: буфер ПК изменился (№${change.seq}: ${what}) — не через общий буфер`); return; }
+    this.log(`clip: буфер ПК изменился (№${change.seq}: ${what})`);
     this.pendingChange = kind;
     this.timers.clear(this.debounce);
     this.debounce = this.timers.set(() => { this.debounce = null; this.capture(); }, DEBOUNCE_MS);
@@ -96,19 +103,20 @@ class ClipSync {
       if (kind === "text") {
         let text;
         try { text = await this.o.readText(); } catch (e) { this.log(`clip: текст из буфера Windows не прочитан: ${reason(e)}`); return; }
-        if (typeof text !== "string" || !text) return;
+        if (typeof text !== "string" || !text) { this.log("clip: текста в буфере нет — не отправляю"); return; }
+        text = normalizeText(text);
         if (Buffer.byteLength(text, "utf8") > MAX_TEXT_BYTES) { this.log("clip: текст больше 512 КиБ — на Mac не уходит"); return; }
         const hash = sha256(text);
-        if (hash === this.lastWritten) return; // пришло с Mac — обратно не шлём
+        if (hash === this.lastWritten) { this.log("clip: тот же текст, что пришёл с Mac, — обратно не отправляю"); return; }
         if (!this.on) return;
         this.pending = { kind: "text", text, hash };
       } else if (kind === "image") {
         let png;
         try { png = await this.o.readImagePng(); } catch (e) { this.log(`clip: картинка из буфера Windows не прочитана: ${reason(e)}`); return; }
-        if (!png || !png.length) return;
+        if (!png || !png.length) { this.log("clip: картинки в буфере нет — не отправляю"); return; }
         if (png.length > MAX_IMAGE_BYTES) { this.log("clip: картинка больше 32 МиБ — на Mac не уходит"); return; }
         // Картинка с Mac, уведомление о которой пришло позже окна своей записи, — обратно не шлём (ревью #236, п. 4).
-        if (this.lastWrittenImage && sha256(png) === this.lastWrittenImage) return;
+        if (this.lastWrittenImage && sha256(png) === this.lastWrittenImage) { this.log("clip: та же картинка, что пришла с Mac, — обратно не отправляю"); return; }
         if (!this.on) return;
         this.pending = { kind: "image", png };
       } else return;
@@ -125,7 +133,8 @@ class ClipSync {
     try { error = item.kind === "text" ? await this.o.sendText(item.text) : await this.o.sendImage(item.png); } catch (e) { error = String(e && e.message || e); }
     this.sending = false;
     if (this.pending === item && error !== "not-connected") this.pending = null;
-    this.log(`clip: ${item.kind === "text" ? "текст" : "картинка"} → Mac: ${error || "ок"}`);
+    const size = item.kind === "text" ? `${Buffer.byteLength(item.text, "utf8")} байт` : `${item.png.length} байт`;
+    this.log(`clip: ${item.kind === "text" ? "текст" : "картинка"} (${size}) → Mac: ${error || "ок"}`);
     if (this.pending && this.pending !== item) this.flush();
   }
 
@@ -136,7 +145,7 @@ class ClipSync {
   async receiveText(text) {
     if (!this.on) return "off";
     if (typeof text !== "string" || Buffer.byteLength(text, "utf8") > MAX_TEXT_BYTES) return "too-large";
-    this.lastWritten = sha256(text);
+    this.lastWritten = sha256(normalizeText(text));
     let last = null;
     for (let i = 0; i < WRITE_ATTEMPTS; i++) {
       this.ownWriteAt = this.now();
@@ -164,23 +173,23 @@ class ClipSync {
 }
 
 /**
- * Наблюдатель буфера (clip-watch.ps1): живёт, пока синхронизация включена. spawn — child_process.spawn (в тестах двойник).
+ * Наблюдатель буфера (`mu-audio.exe clipwatch`): живёт, пока синхронизация включена. spawn — child_process.spawn (в тестах двойник).
  * onChange(change) — на каждую строку `change …`.
  */
-/** Наблюдатель упал (антивирус, сбой PowerShell) — перезапуск через паузу, не больше стольких раз за включение. */
+/** Наблюдатель упал (антивирус, сбой помощника) — перезапуск через паузу, не больше стольких раз за включение. */
 const WATCH_RESTARTS = 3;
 const WATCH_RESTART_MS = 2000;
 
-function startWatcher(spawn, onChange, { script = WATCH_SCRIPT, powershell = POWERSHELL, log = () => {}, timers = { set: setTimeout, clear: clearTimeout },
+function startWatcher(spawn, onChange, { helper, exists = require("fs").existsSync, log = () => {}, timers = { set: setTimeout, clear: clearTimeout },
   restarts = WATCH_RESTARTS, onGiveUp = () => {} } = {}) {
+  if (!helper || !exists(helper)) { log(`clip: помощник mu-audio.exe не найден (${helper || "путь не задан"}) — ПК → Mac не работает`); return null; }
   let child = null;
   let stopped = false;
   let left = restarts;
   let retry = null;
   const launch = () => {
     try {
-      child = spawn(powershell, ["-NoProfile", "-NonInteractive", "-Sta", "-ExecutionPolicy", "Bypass", "-File", script],
-        { stdio: ["pipe", "pipe", "pipe"], windowsHide: true });
+      child = spawn(helper, HELPER_ARGS, { stdio: ["pipe", "pipe", "pipe"], windowsHide: true });
     } catch (e) { log(`clip: наблюдатель не запустился: ${e.message || e}`); return false; }
     let buf = "";
     child.stdout?.on("data", (d) => {
@@ -190,10 +199,10 @@ function startWatcher(spawn, onChange, { script = WATCH_SCRIPT, powershell = POW
         const line = buf.slice(0, i); buf = buf.slice(i + 1);
         const change = parseWatchLine(line);
         if (change) onChange(change);
-        else if (/^ready\b/.test(line.trim())) log("clip: наблюдатель буфера запущен");
+        else if (/^ready\b/.test(line.trim())) log("clip: наблюдатель буфера запущен (mu-audio.exe clipwatch)");
       }
     });
-    // Ошибки PowerShell (политика, Add-Type, антивирус) — в журнал, коротко: первые строки, не больше 2 КиБ за запуск.
+    // Ошибки помощника (антивирус, нет user32) — в журнал, коротко: первые строки, не больше 2 КиБ за запуск.
     let errLeft = 2048;
     child.stderr?.on("data", (d) => {
       if (errLeft <= 0) return;
@@ -223,4 +232,4 @@ function startWatcher(spawn, onChange, { script = WATCH_SCRIPT, powershell = POW
   };
 }
 
-module.exports = { ClipSync, parseWatchLine, classify, startWatcher, sha256, MAX_TEXT_BYTES, MAX_IMAGE_BYTES, DEBOUNCE_MS, OWN_WRITE_MS };
+module.exports = { ClipSync, parseWatchLine, classify, startWatcher, sha256, normalizeText, HELPER_ARGS, MAX_TEXT_BYTES, MAX_IMAGE_BYTES, DEBOUNCE_MS, OWN_WRITE_MS };

@@ -62,8 +62,7 @@
     ],
     "asarUnpack": [
       "remote/tv-uia.ps1",
-      "remote/clip-conceal.ps1",
-      "link/clip-watch.ps1"
+      "remote/clip-conceal.ps1"
     ],
     "electronFuses": {
       "runAsNode": false,

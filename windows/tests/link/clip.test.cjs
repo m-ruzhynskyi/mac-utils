@@ -161,7 +161,7 @@ test("ревью #236: наблюдатель упал — перезапуск 
   const c = clock();
   const logs = [];
   let gaveUp = false;
-  const w = C.startWatcher(spawn, () => {}, { log: (l) => logs.push(l), timers: c.timers, onGiveUp: () => { gaveUp = true; } });
+  const w = C.startWatcher(spawn, () => {}, { helper: "mu-audio.exe", exists: () => true, log: (l) => logs.push(l), timers: c.timers, onGiveUp: () => { gaveUp = true; } });
   for (let i = 0; i < 3; i++) { children.at(-1).emit("exit", 1, null); await c.advance(2000); }
   assert.equal(children.length, 4, "запуск + 3 перезапуска");
   children.at(-1).emit("exit", 1, null);
@@ -169,7 +169,7 @@ test("ревью #236: наблюдатель упал — перезапуск 
   assert.equal(children.length, 4);
   assert.ok(gaveUp);
   assert.ok(logs.some((l) => l.includes("код 1")));
-  const w2 = C.startWatcher(spawn, () => {}, { timers: c.timers });
+  const w2 = C.startWatcher(spawn, () => {}, { helper: "mu-audio.exe", exists: () => true, timers: c.timers });
   w2.stop();
   children.at(-1).emit("exit", 0, null);
   await c.advance(5000);
@@ -177,17 +177,24 @@ test("ревью #236: наблюдатель упал — перезапуск 
   w.stop();
 });
 
-test("ревью #236: буфер не держим — ни OpenClipboard, ни GetClipboardData, ни опроса по таймеру", () => {
+test("ревью #236 / бета3: буфер не держим — как clipsync: счётчик GetClipboardSequenceNumber, форматы без OpenClipboard, без PowerShell", () => {
   const fs = require("fs");
   const path = require("path");
-  const ps1 = fs.readFileSync(path.join(__dirname, "../../link/clip-watch.ps1"), "utf8");
-  const js = fs.readFileSync(path.join(__dirname, "../../link/clip.js"), "utf8");
-  for (const [name, src] of [["clip-watch.ps1", ps1], ["clip.js", js]]) {
-    for (const bad of [/OpenClipboard\s*\(/, /GetClipboardData\s*\(/, /SetClipboardViewer\s*\(/, /EmptyClipboard\s*\(/, /setInterval\s*\(/]) {
-      assert.ok(!bad.test(src), `${name}: ${bad}`);
-    }
+  const cpp = fs.readFileSync(path.join(__dirname, "../../native/mu-audio.cpp"), "utf8");
+  const watch = cpp.slice(cpp.indexOf("static int clipwatch()"), cpp.indexOf("int wmain("));
+  const marker = cpp.slice(cpp.indexOf("static int clipMarker("), cpp.indexOf("static int clipwatch()"));
+  const js = fs.readFileSync(path.join(__dirname, "../../link/clip.js"), "utf8").replace(/\/\/.*$/gm, "").replace(/\/\*[\s\S]*?\*\//g, "");
+  assert.match(watch, /GetClipboardSequenceNumber\(\)/, "счётчик изменений");
+  assert.match(watch, /Sleep\(250\)/, "опрос раз в 250 мс");
+  for (const bad of [/OpenClipboard\s*\(/, /GetClipboardData\s*\(/, /SetClipboardViewer\s*\(/, /EmptyClipboard\s*\(/, /SetClipboardData\s*\(/, /AddClipboardFormatListener/]) {
+    assert.ok(!bad.test(watch), `clipwatch: ${bad}`);
   }
-  assert.match(ps1, /AddClipboardFormatListener\(Handle\)/, "только уведомления Windows");
+  // Буфер открывается только чтобы прочитать DWORD-маркер «не в журнал/облако» — и сразу закрывается.
+  assert.match(marker, /OpenClipboard\(nullptr\)[\s\S]*CloseClipboard\(\)/);
+  assert.ok(!/SetClipboardData|EmptyClipboard/.test(marker));
+  assert.match(cpp, /command == L"clipwatch"\) return clipwatch\(\)/);
+  for (const bad of [/setInterval\s*\(/, /powershell/i, /clip-watch\.ps1"/]) assert.ok(!bad.test(js), `clip.js: ${bad}`);
+  assert.deepEqual(C.HELPER_ARGS, ["clipwatch"]);
 });
 
 test("бета 1690345: чтение буфера асинхронное (Electron 44) — текст и картинка уходят; ошибка чтения — в журнал, не исключение", async () => {
@@ -218,15 +225,54 @@ test("бета 1690345: текст с Mac не записан — в журна�
   assert.match(logs.at(-1), /не записан после 3 попыток: OpenClipboard: access denied/);
 });
 
-test("наблюдатель: «ready» и ошибки PowerShell (stderr) — в журнал", () => {
+test("наблюдатель: «ready» и ошибки помощника (stderr) — в журнал", () => {
   const { EventEmitter } = require("events");
   let child;
   const spawn = (_f, _a, opts) => { assert.equal(opts.stdio[2], "pipe", "stderr читается"); child = new EventEmitter(); child.stdout = new EventEmitter(); child.stderr = new EventEmitter(); child.stdin = { end() {} }; child.kill = () => {}; return child; };
   const logs = [];
-  const w = C.startWatcher(spawn, () => {}, { log: (l) => logs.push(l) });
+  const w = C.startWatcher(spawn, () => {}, { helper: "mu-audio.exe", exists: () => true, log: (l) => logs.push(l) });
   child.stdout.emit("data", Buffer.from("ready 12\n"));
   child.stderr.emit("data", Buffer.from("Add-Type : Cannot add type.\r\n  At line 7"));
-  assert.ok(logs.includes("clip: наблюдатель буфера запущен"));
+  assert.ok(logs.includes("clip: наблюдатель буфера запущен (mu-audio.exe clipwatch)"));
   assert.ok(logs.some((l) => l.startsWith("clip: наблюдатель: Add-Type : Cannot add type. At line 7")));
   w.stop();
+});
+
+test("бета3: помощник не найден — понятная строка в журнале, наблюдателя нет", () => {
+  const logs = [];
+  assert.equal(C.startWatcher(() => { throw new Error("не должен запускаться"); }, () => {}, { helper: "C:\\x\\mu-audio.exe", exists: () => false, log: (l) => logs.push(l) }), null);
+  assert.match(logs[0], /помощник mu-audio\.exe не найден .* ПК → Mac не работает/);
+  assert.equal(C.startWatcher(() => {}, () => {}, { log: (l) => logs.push(l) }), null, "путь не задан");
+});
+
+test("бета3: изменение буфера ПК → строка помощника → текст на Mac; каждое изменение и результат — в журнал; \\r\\n → \\n", async () => {
+  const { EventEmitter } = require("events");
+  let child;
+  const spawn = (file, args) => { assert.equal(file, "R:\\mu-audio.exe"); assert.deepEqual(args, ["clipwatch"]); child = new EventEmitter(); child.stdout = new EventEmitter(); child.stderr = new EventEmitter(); child.stdin = { end() {} }; child.kill = () => {}; return child; };
+  const logs = [];
+  const { c, sent, sync } = make({ o: { readText: async () => "строка 1\r\nстрока 2", log: (l) => logs.push(l) } });
+  sync.setSync({ on: true });
+  const w = C.startWatcher(spawn, (ch) => sync.noteChange(ch), { helper: "R:\\mu-audio.exe", exists: () => true, log: (l) => logs.push(l) });
+  child.stdout.emit("data", Buffer.from("ready 10\nchange 11 1 0 0 0\n"));
+  await c.advance(400);
+  assert.deepEqual(sent, [["text", "строка 1\nстрока 2"]], "как clipsync: переводы строк Mac");
+  assert.ok(logs.includes("clip: буфер ПК изменился (№11: текст)"), logs.join("\n"));
+  assert.ok(logs.some((l) => /^clip: текст \(\d+ байт\) → Mac: ок$/.test(l)), logs.join("\n"));
+  child.stdout.emit("data", Buffer.from("change 12 0 0 1 0\nchange 13 1 0 0 1\n"));
+  assert.ok(logs.includes("clip: буфер ПК изменился (№12: файлы) — не через общий буфер"));
+  assert.ok(logs.includes("clip: буфер ПК изменился (№13: текст, скрытое) — скрытое (пароль), на Mac не уходит"));
+  w.stop();
+});
+
+test("бета3: петля с переводами строк — текст с Mac, прочитанный на ПК с \\r\\n, обратно не уходит", async () => {
+  const logs = [];
+  const { c, sent, sync, setText } = make({ o: { log: (l) => logs.push(l) } });
+  sync.setSync({ on: true });
+  assert.equal(await sync.receiveText("a\nb"), null);
+  await c.advance(5000);
+  setText("a\r\nb");
+  sync.noteChange(change({ seq: 7 }));
+  await c.advance(400);
+  assert.deepEqual(sent, []);
+  assert.ok(logs.includes("clip: тот же текст, что пришёл с Mac, — обратно не отправляю"));
 });

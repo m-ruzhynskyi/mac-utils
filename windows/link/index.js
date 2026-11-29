@@ -119,7 +119,7 @@ function init(electron, options = {}) {
   const syncClip = (state) => {
     clip.setSync(state);
     if (state.on && !watcher && process.platform === "win32") {
-      watcher = startWatcher(require("child_process").spawn, (c) => clip.noteChange(c), { log, onGiveUp: () => { watcher = null; } });
+      watcher = startWatcher(require("child_process").spawn, (c) => clip.noteChange(c), { helper: options.helper, log, onGiveUp: () => { watcher = null; } });
     }
     if (!state.on && watcher) { watcher.stop(); watcher = null; }
   };

@@ -787,7 +787,8 @@ app.whenReady().then(() => {
   // Журнал — только шаги и числа: %APPDATA%\Mac Utils Share\logs\mu-link.log.
   linkLog = (line) => { try { fs.appendFileSync(path.join(app.getPath("logs"), "mu-link.log"), `${new Date().toISOString()} ${line}\n`); } catch (_) {} };
   try {
-    muLink = require("./link").init(require("electron"), { icon: path.join(__dirname, "assets", "icon.png"), version: app.getVersion(), log: linkLog,
+    // helper — mu-audio.exe: он же следит за буфером Windows для общего буфера (clipwatch).
+    muLink = require("./link").init(require("electron"), { icon: path.join(__dirname, "assets", "icon.png"), version: app.getVersion(), log: linkLog, helper: HELPER,
       onTrayChange: () => remoteConnections?.refreshTray?.() });
   } catch (e) { linkLog(`link: не запустился: ${e && e.message}`); }
   shareScreen.logErrors(linkLog);
