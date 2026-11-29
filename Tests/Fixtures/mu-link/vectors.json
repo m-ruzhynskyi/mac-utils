@@ -44,7 +44,8 @@
         "lock",
         "clip-image",
         "shutdown",
-        "files"
+        "files",
+        "clip-text"
       ],
       "pub": "krihszRtEtXQuZAgcm3C60rFCiq9HMfEtX5lCudbH7s",
       "nonce": "ItoEiTLFcotOnN6H7QZurOaB8ZQmQlNuV2ABrqrYaAg",
@@ -232,6 +233,26 @@
       "id": "f6",
       "file": "6ba7b810-9dad-11d1-80b4-00c04fd430c8",
       "reason": "no-space"
+    },
+    "clipSync": {
+      "v": 1,
+      "type": "clip-sync",
+      "id": "b1",
+      "on": true,
+      "secrets": false
+    },
+    "clipText": {
+      "v": 1,
+      "type": "clip-text",
+      "id": "b2",
+      "text": "SELECT * FROM orders;\nпривет 👋"
+    },
+    "clipTextBusy": {
+      "v": 1,
+      "type": "ack",
+      "id": "b2",
+      "ok": false,
+      "error": "clipboard-busy"
     }
   },
   "chunkFile": {

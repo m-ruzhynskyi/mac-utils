@@ -59,6 +59,7 @@ const out = {
   },
 };
 addFiles(out);
+addClip(out);
 process.stdout.write(JSON.stringify(out, null, 2) + "\n");
 
 // MOON-4: файлы Mac → ПК (§7). Своя функция — см. .audit/mu-link-protocol-plan.md.
@@ -83,3 +84,12 @@ function addFiles(o) {
   o.chunkFile = { transfer: file, offset, payloadHex: payload.toString("hex"), frameHex: Buffer.concat([head, payload]).toString("hex"), sha256: sha };
 }
 
+// MOON-1: общий буфер Mac ↔ ПК (§6.4). Своя функция — см. .audit/mu-link-protocol-plan.md.
+function addClip(o) {
+  o.frames.helloPc.caps.push("clip-text");
+  Object.assign(o.frames, {
+    clipSync: { v: 1, type: "clip-sync", id: "b1", on: true, secrets: false },
+    clipText: { v: 1, type: "clip-text", id: "b2", text: "SELECT * FROM orders;\nпривет 👋" },
+    clipTextBusy: { v: 1, type: "ack", id: "b2", ok: false, error: "clipboard-busy" },
+  });
+}

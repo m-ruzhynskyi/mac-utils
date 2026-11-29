@@ -10,6 +10,7 @@ const { LinkStore } = require("./store");
 const { LinkServer } = require("./server");
 const { PowerMonitor } = require("./power-monitor");
 const { THRESHOLDS, WINDOW_SEC } = require("./power");
+const { ClipSync, startWatcher } = require("./clip");
 
 const PRELOAD = path.join(__dirname, "pair-preload.js");
 const PAGE = path.join(__dirname, "pair.html");
@@ -96,13 +97,33 @@ function init(electron, options = {}) {
     closeWindow: () => { powerView = null; if (powerAlive()) { const w = powerWin; powerWin = null; w.removeAllListeners("closed"); w.destroy(); } },
     windowState: (v) => { powerView = v; if (powerAlive()) powerWin.webContents.send("power:state", v); },
   });
+  // Общий буфер (§6.4): включает Mac; наблюдатель буфера живёт, только пока синхронизация включена.
+  const { clipboard } = electron;
+  const clip = new ClipSync({
+    log,
+    readText: () => clipboard.readText(),
+    readImagePng: () => { const img = clipboard.readImage(); return img.isEmpty() ? null : img.toPNG(); },
+    // Electron 44: запись в буфер асинхронная.
+    writeText: (text) => Promise.resolve(clipboard.writeText(text)),
+    sendText: (text) => server.sendClipText(text),
+    sendImage: (png) => { const img = electron.nativeImage.createFromBuffer(png); const sz = img.getSize(); return server.sendClipImage(png, sz.width, sz.height); },
+  });
+  let watcher = null;
+  const syncClip = (state) => {
+    clip.setSync(state);
+    if (state.on && !watcher && process.platform === "win32") watcher = startWatcher(require("child_process").spawn, (c) => clip.noteChange(c), { log });
+    if (!state.on && watcher) { watcher.stop(); watcher = null; }
+  };
   const server = new LinkServer({ identity, store, version: options.version || app.getVersion(), lock: () => lockWindows(), log,
-    writeImage: (png) => writeClipboardImage(electron, png),
+    writeImage: async (png) => { clip.noteOwnImageWrite(); const error = await writeClipboardImage(electron, png); clip.noteOwnImageWrite(); return error; },
     shutdown: (macName) => power.requestFromMac(macName), power: () => power.power(),
+    clipText: (text) => clip.receiveText(text), onClipSync: syncClip,
     // Файлы с Mac (§7.2): «Рабочий стол\С Mac» (рабочий стол может быть в OneDrive — путь берём у Windows).
     filesFolder: () => path.join(app.getPath("desktop"), "С Mac"), filesIndex: path.join(userData, "mu-link-files.json") });
   // Недокачанное старше 7 дней — убрать при запуске.
   server.files.cleanup().catch(() => {});
+  // Mac пропал — синхронизация не выключается (выключает только clip-sync on:false): скопированное без связи ждёт как одно
+  // последнее и уходит, когда Mac вернётся и снова пришлёт clip-sync.
   const powerTrusted = (event) => powerAlive() && event?.sender === powerWin.webContents;
   ipcMain.handle("power:state", (e) => (powerTrusted(e) ? powerView : null));
   ipcMain.handle("power:cancel", (e) => { if (powerTrusted(e)) power.cancel(); return null; });
@@ -148,7 +169,7 @@ function init(electron, options = {}) {
 
   server.start();
   power.start();
-  return { server, store, power, trayItems, openWindow, view, dispose() { server.stop(); power.stop(); } };
+  return { server, store, power, clip, trayItems, openWindow, view, dispose() { server.stop(); power.stop(); watcher?.stop(); } };
 }
 
 /** ДБЖ в трее: состояние; автовыключение и порог (при ViewPower — выключает он, пункт неактивен). */

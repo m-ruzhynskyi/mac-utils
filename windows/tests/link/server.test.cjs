@@ -56,7 +56,7 @@ test("5 неверных кодов — код сгорает; верный по
   assert.equal(st.name, "TEST-PC");
   assert.equal(st.uptime, 42);
   assert.deepEqual(st.power, { source: "unknown", percent: null, minutesLeft: null });
-  assert.deepEqual(m.pc.caps, ["lock", "clip-image", "shutdown", "files"]);
+  assert.deepEqual(m.pc.caps, ["lock", "clip-image", "shutdown", "files", "clip-text"]);
   assert.ok(store.isKnown(m.key.publicKey));
   assert.equal(store.nameOf(m.key.publicKey), "Mac для теста");
   assert.equal(server.pairing.isOpen, false, "код использован");
@@ -297,4 +297,47 @@ test("shutdown не вышел — ack ok:false с причиной; без ДБ
   m.send("shutdown", {}, "c3");
   const ack = await m.waitFor((f) => f.type === "ack");
   assert.deepEqual([ack.ok, ack.error], [false, "unsupported"]);
+});
+
+test("общий буфер (§6.4): clip-sync включает; clip-text с Mac → буфер, ack; ПК → Mac текст и картинка кусками с ack", async (t) => {
+  const got = [];
+  const syncs = [];
+  const { server } = setup(t, { clipText: async (text) => { got.push(text); return null; }, onClipSync: (s) => syncs.push(s) });
+  assert.equal(await server.sendClipText("до включения"), "not-connected");
+  const { m } = await pairMac(server);
+  assert.equal(await server.sendClipText("ещё не включено"), "not-connected", "без clip-sync ПК ничего не шлёт");
+  m.send("clip-sync", { on: true, secrets: false });
+  await until(() => syncs.length === 1);
+  assert.deepEqual(syncs[0], { on: true, secrets: false });
+
+  m.send("clip-text", { text: "с Mac" }, "t1");
+  const ack = await m.waitFor((f) => f.type === "ack" && f.id === "t1");
+  assert.equal(ack.ok, true);
+  assert.deepEqual(got, ["с Mac"]);
+  m.send("clip-text", { text: "a".repeat(P.CLIP.maxTextBytes + 1) }, "t2");
+  assert.equal((await m.waitFor((f) => f.type === "ack" && f.id === "t2")).error, "too-large");
+
+  // ПК → Mac: Mac (тестовый двойник) отвечает ack.
+  m.conn.on("text", (raw) => { const f = JSON.parse(raw); if (f.type === "clip-text") m.send("ack", { ok: true }, f.id); });
+  assert.equal(await server.sendClipText("с ПК"), null);
+  assert.equal((await m.waitFor((f) => f.type === "clip-text")).text, "с ПК");
+
+  const png = Buffer.concat([P.CLIP.png, crypto.randomBytes(300 * 1024)]);
+  const chunks = [];
+  m.conn.on("binary", (b) => chunks.push(P.decodeChunk(b)));
+  let header = null;
+  m.conn.on("text", (raw) => { const f = JSON.parse(raw); if (f.type === "clip-image") header = f; });
+  const sending = server.sendClipImage(png, 640, 480);
+  await until(() => header && chunks.reduce((n, c) => n + c.data.length, 0) === png.length, 3000, "куски картинки");
+  assert.deepEqual([header.size, header.width, header.height], [png.length, 640, 480]);
+  assert.equal(header.sha256, crypto.createHash("sha256").update(png).digest("hex"));
+  assert.equal(chunks.length, 2);
+  assert.ok(chunks.every((c) => c.transfer === header.transfer && c.kind === P.CHUNK.kindClip));
+  m.send("ack", { ok: true }, header.id);
+  assert.equal(await sending, null);
+
+  m.send("clip-sync", { on: false });
+  await until(() => syncs.length === 2);
+  assert.equal(syncs[1].on, false);
+  assert.equal(await server.sendClipText("после выключения"), "not-connected");
 });

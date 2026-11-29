@@ -30,6 +30,8 @@ class LinkServer extends EventEmitter {
    * lock(): Promise<null | string> — null: Windows заблокирована, строка — причина отказа.
    * shutdown(macName): Promise<null | string> — команда `shutdown` (§6.3): null — окно «Выключение через 60 с» показано.
    * power(): объект `power` для `status` (§6.3); по умолчанию ДБЖ не найден.
+   * clipText(text): Promise<null | string> — `clip-text` с Mac (§6.4): null — в буфере Windows.
+   * onClipSync({ on, secrets }) — Mac включил или выключил общий буфер (§6.4).
    * addresses(): адреса, на которых слушать (по умолчанию — Tailscale из os.networkInterfaces()).
    * allowRemote(address): кого пускать (по умолчанию — только Tailscale).
    */
@@ -45,6 +47,9 @@ class LinkServer extends EventEmitter {
     this.lockWindows = o.lock || (async () => "unsupported");
     this.requestShutdown = o.shutdown || (async () => "unsupported");
     this.powerNow = o.power || (() => ({ source: "unknown", percent: null, minutesLeft: null }));
+    this.receiveClipText = o.clipText || (async () => "unsupported");
+    this.onClipSync = o.onClipSync || (() => {});
+    this.ackTimeout = { text: 3000, image: 10000, ...(o.ackTimeout || {}) };
     // Картинка в буфер Windows (PNG): null — положено, строка — причина (`clipboard-busy`).
     this.writeClipboardImage = o.writeImage || (async () => "unsupported");
     // Файлы Mac → ПК (§7.2): папка «Рабочий стол\С Mac», индекс недокачанного, включён ли приём.
@@ -125,7 +130,8 @@ class LinkServer extends EventEmitter {
     if (pending >= (this.limits?.pending ?? MAX_PENDING)) { this.log("link: слишком много соединений без рукопожатия — закрываю"); socket.destroy(); return; }
     const ws = acceptUpgrade(req, socket, head, { path: P.PATH, maxMessage: P.MAX_FRAME });
     if (!ws) return;
-    const s = { ws, serverNonce: P.newNonce(), hello: null, ready: false, lastSeen: this.now(), rtt: null, pings: new Map() };
+    const s = { ws, serverNonce: P.newNonce(), hello: null, ready: false, lastSeen: this.now(), rtt: null, pings: new Map(),
+      clipSync: null, acks: new Map() };
     this.sessions.add(s);
     s.handshakeTimer = setTimeout(() => { if (!s.ready) this.fail(s, "timeout", "Рукопожатие не закончилось", P.CLOSE.timeout); }, this.timing.handshake);
     s.handshakeTimer.unref?.();
@@ -215,6 +221,26 @@ class LinkServer extends EventEmitter {
         this.log(`link: shutdown от «${s.hello.name}»: ${error ? "не вышло (" + error + ")" : "окно выключения показано"}`);
         this.pushStatus();
         return this.send(s, "ack", error ? { ok: false, error } : { ok: true }, f.id);
+      }
+      case "clip-sync": {
+        // Общий буфер (§6.4): Mac говорит, когда синхронизировать. Без него ПК свой буфер не отправляет и не читает.
+        if (!this.remoteAllowed(s)) return;
+        s.clipSync = { on: f.on === true, secrets: f.secrets === true };
+        this.log(`link: общий буфер с «${s.hello.name}»: ${s.clipSync.on ? "вкл" : "выкл"}`);
+        return this.onClipSync(this.clipState());
+      }
+      case "clip-text": {
+        if (!this.remoteAllowed(s)) return this.send(s, "error", { code: "not-paired", message: "Команда только от связанного Mac" });
+        let error = null;
+        if (typeof f.text !== "string" || Buffer.byteLength(f.text, "utf8") > P.CLIP.maxTextBytes) error = "too-large";
+        else { try { error = await this.receiveClipText(f.text); } catch (e) { error = String(e && e.message || e); } }
+        return this.send(s, "ack", error ? { ok: false, error } : { ok: true }, f.id);
+      }
+      case "ack": {
+        // Ответ Mac на clip-text / clip-image от ПК (§6.4).
+        const waiting = s.acks.get(f.id);
+        if (waiting) { s.acks.delete(f.id); waiting(f.ok === true ? null : String(f.error || "failed")); }
+        return;
       }
       case "clip-image": {
         // Удалённые функции — только связанному Mac после ready (§6.1).
@@ -330,6 +356,57 @@ class LinkServer extends EventEmitter {
     try { power = this.powerNow(); } catch (_) { power = null; }
     return { name: this.store.name, os: this.osName, uptime: this.uptime(), app: this.app, version: this.version,
       power: power || { source: "unknown", percent: null, minutesLeft: null } };
+  }
+
+  // MARK: общий буфер ПК → Mac (§6.4)
+
+  /** Общий буфер включён хотя бы у одного Mac на связи: { on, secrets }. */
+  clipState() {
+    const on = [...this.sessions].filter((s) => s.ready && s.clipSync?.on && this.remoteAllowed(s));
+    return { on: on.length > 0, secrets: on.some((s) => s.clipSync.secrets) };
+  }
+
+  clipTargets() { return [...this.sessions].filter((s) => s.ready && s.clipSync?.on && this.remoteAllowed(s)); }
+
+  waitAck(s, id, ms) {
+    return new Promise((resolve) => {
+      const timer = setTimeout(() => { s.acks.delete(id); resolve("no-answer"); }, ms);
+      timer.unref?.();
+      s.acks.set(id, (error) => { clearTimeout(timer); resolve(error); });
+    });
+  }
+
+  /** Текст из буфера Windows → Mac. null — Mac положил; "not-connected" — Mac не на связи (уйдёт последнее после возвращения). */
+  async sendClipText(text) {
+    const targets = this.clipTargets();
+    if (!targets.length) return "not-connected";
+    const results = await Promise.all(targets.map((s) => {
+      const id = P.newId();
+      const wait = this.waitAck(s, id, this.ackTimeout.text);
+      this.send(s, "clip-text", { text }, id);
+      return wait;
+    }));
+    return results.find((r) => r) || null;
+  }
+
+  /** Картинка (PNG) из буфера Windows → Mac: clip-image и куски вида 2, как Mac → ПК (§6.2). */
+  async sendClipImage(png, width = 0, height = 0) {
+    const targets = this.clipTargets();
+    if (!targets.length) return "not-connected";
+    if (!png.subarray(0, 8).equals(P.CLIP.png) || png.length > P.CLIP.maxBytes) return "bad-image";
+    const sha = require("crypto").createHash("sha256").update(png).digest("hex");
+    const results = await Promise.all(targets.map(async (s) => {
+      const id = P.newId();
+      const transfer = require("crypto").randomUUID();
+      const wait = this.waitAck(s, id, this.ackTimeout.image);
+      this.send(s, "clip-image", { transfer, size: png.length, sha256: sha, width, height }, id);
+      for (let off = 0; off < png.length; off += P.CHUNK.maxData) {
+        if (!s.ready) break;
+        s.ws.sendBinary(P.encodeChunk(P.CHUNK.kindClip, transfer, off, png.subarray(off, off + P.CHUNK.maxData)));
+      }
+      return wait;
+    }));
+    return results.find((r) => r) || null;
   }
 
   /** `status` всем Mac на связи сразу (смена питания ДБЖ, §6.3). */
