@@ -56,7 +56,7 @@ test("5 неверных кодов — код сгорает; верный по
   assert.equal(st.name, "TEST-PC");
   assert.equal(st.uptime, 42);
   assert.deepEqual(st.power, { source: "unknown", percent: null, minutesLeft: null });
-  assert.deepEqual(m.pc.caps, ["lock", "clip-image", "shutdown", "files", "clip-text"]);
+  assert.deepEqual(m.pc.caps, ["lock", "clip-image", "shutdown", "files", "clip-text", "open-url"]);
   assert.ok(store.isKnown(m.key.publicKey));
   assert.equal(store.nameOf(m.key.publicKey), "Mac для теста");
   assert.equal(server.pairing.isOpen, false, "код использован");
@@ -351,4 +351,21 @@ test("ревью #236: сеанс Mac с общим буфером закрыт 
   m.conn.close?.() ?? m.conn.destroy?.();
   await until(() => syncs.length === 2, 3000, "выкл после закрытия");
   assert.deepEqual(syncs[1], { on: false, secrets: false });
+});
+
+test("open-url (§6.5): только связанному Mac после ready; ack с причиной", async (t) => {
+  const asked = [];
+  const { server } = setup(t, { openUrl: async (url) => { asked.push(url); return url.startsWith("https:") ? null : "bad-url"; } });
+  server.openPairing();
+  const early = await mac(server, { raw: true });
+  early.send("hello", { role: "mac", app: "Mac Utils", version: "1", pub: fromSeed(crypto.randomBytes(32)).publicKey, nonce: P.newNonce() });
+  await early.waitFor((f) => f.type === "hello");
+  early.send("open-url", { url: "https://e.com" }, "u0");
+  assert.equal((await early.waitFor((f) => f.type === "error")).code, "not-paired");
+  assert.deepEqual(asked, []);
+  const { m } = await pairMac(server);
+  m.send("open-url", { url: "https://e.com" }, "u1");
+  assert.deepEqual([(await m.waitFor((f) => f.type === "ack" && f.id === "u1")).ok], [true]);
+  m.send("open-url", { url: "file:///C:/x" }, "u2");
+  assert.equal((await m.waitFor((f) => f.type === "ack" && f.id === "u2")).error, "bad-url");
 });

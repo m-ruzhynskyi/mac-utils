@@ -48,6 +48,8 @@ class LinkServer extends EventEmitter {
     this.requestShutdown = o.shutdown || (async () => "unsupported");
     this.powerNow = o.power || (() => ({ source: "unknown", percent: null, minutesLeft: null }));
     this.receiveClipText = o.clipText || (async () => "unsupported");
+    // Ссылка с Mac (§6.5): null — передано браузеру по умолчанию, строка — код для ack.
+    this.openUrl = o.openUrl || (async () => "unsupported");
     this.onClipSync = o.onClipSync || (() => {});
     this.ackTimeout = { text: 3000, image: 10000, ...(o.ackTimeout || {}) };
     // Картинка в буфер Windows (PNG): null — положено, строка — причина (`clipboard-busy`).
@@ -228,6 +230,13 @@ class LinkServer extends EventEmitter {
         try { error = await this.requestShutdown(s.hello.name); } catch (e) { error = String(e && e.message || e); }
         this.log(`link: shutdown от «${s.hello.name}»: ${error ? "не вышло (" + error + ")" : "окно выключения показано"}`);
         this.pushStatus();
+        return this.send(s, "ack", error ? { ok: false, error } : { ok: true }, f.id);
+      }
+      case "open-url": {
+        // Удалённая функция (§6.1): только связанный Mac после ready. Ссылку проверяет openUrl (links.js).
+        if (!this.remoteAllowed(s)) return this.send(s, "error", { code: "not-paired", message: "Команда только от связанного Mac" });
+        let error = null;
+        try { error = await this.openUrl(f.url); } catch (e) { error = String(e && e.message || e); }
         return this.send(s, "ack", error ? { ok: false, error } : { ok: true }, f.id);
       }
       case "clip-sync": {

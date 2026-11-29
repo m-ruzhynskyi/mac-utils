@@ -11,6 +11,7 @@ const { LinkServer } = require("./server");
 const { PowerMonitor } = require("./power-monitor");
 const { THRESHOLDS, WINDOW_SEC } = require("./power");
 const { ClipSync, startWatcher } = require("./clip");
+const links = require("./links");
 
 const PRELOAD = path.join(__dirname, "pair-preload.js");
 const PAGE = path.join(__dirname, "pair.html");
@@ -128,6 +129,7 @@ function init(electron, options = {}) {
     },
     shutdown: (macName) => power.requestFromMac(macName), power: () => power.power(),
     clipText: (text) => clip.receiveText(text), onClipSync: syncClip,
+    openUrl: (url) => links.openUrl(url, (href, o) => electron.shell.openExternal(href, o), log),
     // Файлы с Mac (§7.2): «Рабочий стол\С Mac» (рабочий стол может быть в OneDrive — путь берём у Windows).
     filesFolder: () => path.join(app.getPath("desktop"), "С Mac"), filesIndex: path.join(userData, "mu-link-files.json") });
   // Недокачанное старше 7 дней — убрать при запуске и потом раз в час (Mac выключили посреди передачи).
