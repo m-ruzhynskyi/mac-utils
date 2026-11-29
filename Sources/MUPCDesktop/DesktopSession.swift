@@ -101,7 +101,7 @@ package final class DesktopSession: ObservableObject {
 
     // MARK: - Открыть
 
-    package enum OpenResult: Equatable { case launched(String), broughtToFront, notInstalled, noAddress, failed }
+    package enum OpenResult: Equatable { case launched(String), broughtToFront, notInstalled, noAddress, badPreset, failed }
 
     /// ⌃⌥⌘W, кнопка во вкладке «ПК», пункт в ⌥Tab. Уже открыт — окно вперёд.
     @discardableResult
@@ -113,7 +113,11 @@ package final class DesktopSession: ObservableObject {
         }
         guard moonlight.isInstalled else { notify?("Moonlight не установлен", "Установите Moonlight и добавьте в него ПК"); return .notInstalled }
         let preset = preset ?? monitor.selectedPreset
-        guard let args = monitor.connectArguments(preset) else { notify?("Адрес ПК не задан", "Задайте его на странице «Windows-ПК»"); return .noAddress }
+        guard monitor.target != nil else { notify?("Адрес ПК не задан", "Задайте его на странице «Windows-ПК»"); return .noAddress }
+        guard let args = monitor.connectArguments(preset) else {
+            notify?("Пресет «\(preset.name)» не подходит", "Разрешение, к/с или битрейт вне пределов — исправьте его в «Рабочем столе ПК»")
+            return .badPreset
+        }
         let line = MoonlightCommand.shellLine(args)
         guard moonlight.launch(args) else { notify?("Не удалось открыть Moonlight", nil); return .failed }
         activePreset = preset
@@ -127,8 +131,8 @@ package final class DesktopSession: ObservableObject {
 
     /// Дождаться окна стрима и поставить его на монитор.
     package func placeWhenReady(on screen: DesktopScreen, mode: MoonlightPreset.DisplayMode) async {
-        let started = Date()
-        while Date().timeIntervalSince(started) < Self.placeTimeout {
+        // Попытки по 0,5 с, а не часы: в тестах пауза мгновенная.
+        for _ in 0..<Int(Self.placeTimeout / 0.5) {
             if moonlight.streamWindowFrame() != nil {
                 if DesktopLayout.screen(of: moonlight.streamWindowFrame() ?? .zero, screens: screens())?.id != screen.id {
                     log(moonlight.place(on: screen, mode: mode) ? "окно стрима — на «\(screen.name)»" : "окно стрима не перенести (нет доступа?)")
@@ -219,9 +223,17 @@ package final class DesktopSession: ObservableObject {
         }
     }
 
+    /// Moonlight закрыли (сам человек или `quit`) — стрима «Рабочего стола ПК» больше нет.
+    package func moonlightClosed() {
+        guard !moonlight.isRunning else { return }
+        activePreset = nil
+    }
+
     /// ПК пропал — зависшее окно Moonlight закрыть (настройка «Закрывать зависший стрим»).
+    /// Закрывается только стрим, открытый «Рабочим столом ПК» (`activePreset`): Moonlight со списком хостов или стрим
+    /// другого ПК не трогаем.
     package func pcGone() {
-        guard PCDesktopPrefs.bool(PCDesktopPrefs.closeHung, in: defaults), moonlight.isRunning else { return }
+        guard PCDesktopPrefs.bool(PCDesktopPrefs.closeHung, in: defaults), moonlight.isRunning, activePreset != nil else { return }
         log("ПК пропал — закрываю зависший стрим")
         moonlight.terminate()
         activePreset = nil

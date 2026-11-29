@@ -21,6 +21,9 @@ final class PCDesktopTests: XCTestCase {
         """
         XCTAssertEqual(VDDSettings.parse(xml: Data(xml.utf8)).map(\.title), ["3840×2160 @ 30", "1920×1080 @ 120", "1920×1080 @ 60"])
         XCTAssertEqual(VDDSettings.parse(xml: Data("<vdd_settings><resolutions>".utf8)), [], "битый xml — пусто")
+        // Вне пределов (xml придёт и с ПК) — пропускается.
+        let wild = "<vdd_settings><resolutions><resolution><width>99999</width><height>1080</height><refresh_rate>60</refresh_rate></resolution><resolution><width>1920</width><height>1080</height><refresh_rate>999</refresh_rate></resolution><resolution><width>1280</width><height>720</height><refresh_rate>60</refresh_rate></resolution></resolutions></vdd_settings>"
+        XCTAssertEqual(VDDSettings.parse(xml: Data(wild.utf8)), [VDDResolution(width: 1280, height: 720, hz: 60)])
         // Внешние сущности не подгружаются.
         let entity = "<!DOCTYPE x [<!ENTITY e SYSTEM \"file:///etc/passwd\">]><vdd_settings><resolutions><resolution><width>&e;</width><height>1</height></resolution></resolutions></vdd_settings>"
         XCTAssertEqual(VDDSettings.parse(xml: Data(entity.utf8)), [])
@@ -227,13 +230,25 @@ final class PCDesktopTests: XCTestCase {
         XCTAssertEqual(locker.calls, 0, "блокировка выключена в настройках")
         XCTAssertEqual(moonlight.quits.count, 1)
 
+        // Moonlight открыт не нами (список хостов, другой ПК) — «пропал» его не закрывает.
         moonlight.isRunning = true
         session.pcGone()
-        XCTAssertEqual(moonlight.terminated, 1, "ПК пропал — зависший стрим закрыт")
+        XCTAssertEqual(moonlight.terminated, 0, "не наш стрим — не трогаем")
+        moonlight.isRunning = false
+        session.open()
+        moonlight.isRunning = true
+        session.pcGone()
+        XCTAssertEqual(moonlight.terminated, 1, "ПК пропал — зависший стрим «Рабочего стола ПК» закрыт")
+        moonlight.isRunning = false
+        session.open()
         moonlight.isRunning = true
         d.set(false, forKey: PCDesktopPrefs.closeHung)
         session.pcGone()
         XCTAssertEqual(moonlight.terminated, 1, "настройка выключена — не трогаем")
+        // Moonlight закрыли — стрима больше нет.
+        moonlight.isRunning = false
+        session.moonlightClosed()
+        XCTAssertNil(session.activePreset)
     }
 
     @MainActor
@@ -244,6 +259,33 @@ final class PCDesktopTests: XCTestCase {
         let (session, _, _) = make(moonlight, screens: [air])
         session.screensChanged()
         XCTAssertEqual(moonlight.placed.first?.0, air.id, "внешний отключили — окно на встроенный")
+    }
+
+    func testStreamWindowFromWindowServerListWithoutAX() {
+        let list: [[String: Any]] = [
+            [kCGWindowOwnerPID as String: 42, kCGWindowLayer as String: 0, kCGWindowBounds as String: ["X": 0, "Y": 0, "Width": 400, "Height": 300]],
+            [kCGWindowOwnerPID as String: 42, kCGWindowLayer as String: 0, kCGWindowBounds as String: ["X": 100, "Y": 50, "Width": 1280, "Height": 800]],
+            [kCGWindowOwnerPID as String: 42, kCGWindowLayer as String: 25, kCGWindowBounds as String: ["X": 0, "Y": 0, "Width": 3000, "Height": 3000]],
+            [kCGWindowOwnerPID as String: 7, kCGWindowLayer as String: 0, kCGWindowBounds as String: ["X": 0, "Y": 0, "Width": 2000, "Height": 2000]],
+            [kCGWindowOwnerPID as String: 42, kCGWindowLayer as String: 0, kCGWindowBounds as String: ["X": 0, "Y": 0, "Width": 50, "Height": 50]],
+        ]
+        XCTAssertEqual(MoonlightApp.largestWindow(of: [42], list: list), CGRect(x: 100, y: 50, width: 1280, height: 800),
+                       "самое большое обычное окно Moonlight; панели и чужие окна — нет")
+        XCTAssertNil(MoonlightApp.largestWindow(of: [99], list: list))
+    }
+
+    @MainActor
+    func testBadPresetHasItsOwnText() {
+        let moonlight = FakeMoonlight()
+        let (session, _, _) = make(moonlight)
+        var said: [String] = []
+        session.notify = { title, _ in said.append(title) }
+        var list = session.presets
+        list[0].bitrate = 100
+        session.savePresets(list)
+        XCTAssertEqual(session.open(), .badPreset)
+        XCTAssertEqual(said, ["Пресет «Работа» не подходит"], "адрес есть — не «Адрес ПК не задан»")
+        XCTAssertTrue(moonlight.launched.isEmpty)
     }
 
     @MainActor

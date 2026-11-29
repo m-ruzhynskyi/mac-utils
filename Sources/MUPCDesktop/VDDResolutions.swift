@@ -18,6 +18,10 @@ package struct VDDResolution: Codable, Equatable, Hashable, Sendable, Comparable
         (a.width * a.height, a.hz) > (b.width * b.height, b.hz)
     }
 
+    package static let widthRange = 320...16_384
+    package static let heightRange = 240...16_384
+    package static let hzRange = 10...500
+
     /// Как сейчас на ПК пользователя: 2560×1664 и 1920×1080 при 60 Гц.
     package static let defaults = [VDDResolution(width: 2560, height: 1664), VDDResolution(width: 1920, height: 1080)]
 }
@@ -35,8 +39,9 @@ package enum VDDSettings {
         guard parser.parse() else { return [] }
         let global = reader.globalRates.isEmpty ? [60] : reader.globalRates
         var out: [VDDResolution] = []
-        for r in reader.resolutions where r.width > 0 && r.height > 0 {
-            for hz in (r.hz.map { [$0] } ?? global) where hz > 0 {
+        // Те же пределы, что у списка вручную: xml придёт и с ПК (MU Link).
+        for r in reader.resolutions where VDDResolution.widthRange.contains(r.width) && VDDResolution.heightRange.contains(r.height) {
+            for hz in (r.hz.map { [$0] } ?? global) where VDDResolution.hzRange.contains(hz) {
                 let res = VDDResolution(width: r.width, height: r.height, hz: hz)
                 if !out.contains(res) { out.append(res) }
             }
@@ -52,9 +57,10 @@ package enum VDDSettings {
             let parts = item.lowercased().replacingOccurrences(of: "×", with: "x").replacingOccurrences(of: " ", with: "")
                 .split(separator: "@", maxSplits: 1)
             let dims = parts.first?.split(separator: "x") ?? []
-            guard dims.count == 2, let w = Int(dims[0]), let h = Int(dims[1]), (320...16_384).contains(w), (240...16_384).contains(h) else { continue }
+            guard dims.count == 2, let w = Int(dims[0]), let h = Int(dims[1]),
+                  VDDResolution.widthRange.contains(w), VDDResolution.heightRange.contains(h) else { continue }
             let hz = parts.count > 1 ? Int(parts[1].replacingOccurrences(of: "hz", with: "").replacingOccurrences(of: "гц", with: "")) ?? 60 : 60
-            let res = VDDResolution(width: w, height: h, hz: (10...500).contains(hz) ? hz : 60)
+            let res = VDDResolution(width: w, height: h, hz: VDDResolution.hzRange.contains(hz) ? hz : 60)
             if !out.contains(res) { out.append(res) }
         }
         return out

@@ -91,6 +91,9 @@ package final class StreamOverlay {
     private let session: DesktopSession
     private let moonlight: MoonlightControlling
     private var panel: NSPanel?
+    private var host: FirstMouseHostingView<StreamBar>?
+    /// Сколько мониторов было при прошлом показе: подключили второй — появляется «На другой монитор».
+    private var screenCount = 0
     private var timer: Timer?
     private var visible = false
 
@@ -123,6 +126,10 @@ package final class StreamOverlay {
 
     private func present(over window: CGRect) {
         let panel = self.panel ?? makePanel()
+        if NSScreen.screens.count != screenCount {
+            screenCount = NSScreen.screens.count
+            host?.rootView = bar()
+        }
         let size = panel.contentView?.fittingSize ?? panel.frame.size
         panel.setFrame(CGRect(x: window.midX - size.width / 2, y: window.maxY - size.height, width: size.width, height: size.height), display: true)
         if !visible {
@@ -137,11 +144,16 @@ package final class StreamOverlay {
         visible = false
     }
 
+    private func bar() -> StreamBar {
+        StreamBar(monitor: monitor, session: session, moveAvailable: NSScreen.screens.count > 1,
+                  onMove: { [weak self] in _ = self?.session.moveToNextScreen() },
+                  onDisconnect: { [weak self] in self?.hide(); self?.onDisconnect?() })
+    }
+
     private func makePanel() -> NSPanel {
-        let bar = StreamBar(monitor: monitor, session: session, moveAvailable: NSScreen.screens.count > 1,
-                            onMove: { [weak self] in _ = self?.session.moveToNextScreen() },
-                            onDisconnect: { [weak self] in self?.hide(); self?.onDisconnect?() })
-        let host = FirstMouseHostingView(rootView: bar)
+        screenCount = NSScreen.screens.count
+        let host = FirstMouseHostingView(rootView: bar())
+        self.host = host
         let panel = NSPanel(contentRect: CGRect(origin: .zero, size: host.fittingSize), styleMask: [.borderless, .nonactivatingPanel],
                             backing: .buffered, defer: false)
         panel.isOpaque = false

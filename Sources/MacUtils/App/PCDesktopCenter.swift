@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import Carbon.HIToolbox
 import MUCore
 import MUDesign
@@ -21,6 +22,8 @@ enum PCDesktopCenter {
     private static let overlay = StreamOverlay(monitor: PCStatusCenter.monitor, session: session, moonlight: moonlight)
     private static var observers: [NSObjectProtocol] = []
     private static var started = false
+    private static var cancellables: Set<AnyCancellable> = []
+    private static var hotKeyRegistered = false
 
     /// Сочетание «Рабочего стола ПК» сейчас (по умолчанию ⌃⌥⌘W, меняется в «Сочетаниях клавиш»).
     static var hotKeyTitle: String { HotKeyRegistry.combo(for: .pcDesktop).title }
@@ -38,15 +41,19 @@ enum PCDesktopCenter {
         overlay.onDisconnect = { disconnect() }
         // Пункт «<имя ПК>» в ⌥Tab — рядом с программами Mac, даже когда стрим не запущен.
         AppSwitcher.shared.extraItems = { switcherItems() }
-        HotKeyCenter.shared.register(id: HotKeyID.pcDesktop, keyCode: kVK_ANSI_W, modifiers: cmdKey | optionKey | controlKey) {
-            MainActor.assumeIsolated { AppAction(hotKey: .pcDesktop).run() }
-        }
+        // Сочетание — только пока адрес ПК известен: у кого ПК нет, оно не занято во всей системе.
+        PCStatusCenter.monitor.$target
+            .map { $0 != nil }
+            .removeDuplicates()
+            .receive(on: RunLoop.main)
+            .sink { known in MainActor.assumeIsolated { syncHotKey(known) } }
+            .store(in: &cancellables)
         let workspace = NSWorkspace.shared.notificationCenter
         for name in [NSWorkspace.didLaunchApplicationNotification, NSWorkspace.didTerminateApplicationNotification] {
             observers.append(workspace.addObserver(forName: name, object: nil, queue: .main) { note in
                 let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
                 guard app?.bundleIdentifier == MoonlightApp.bundleID else { return }
-                MainActor.assumeIsolated { syncOverlay() }
+                MainActor.assumeIsolated { syncOverlay(); session.moonlightClosed() }
             })
         }
         observers.append(NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { _ in
@@ -59,10 +66,24 @@ enum PCDesktopCenter {
 
     static func stop() {
         overlay.stop()
+        cancellables.removeAll()
+        syncHotKey(false)
         AppSwitcher.shared.extraItems = nil
         for o in observers { NSWorkspace.shared.notificationCenter.removeObserver(o); NotificationCenter.default.removeObserver(o) }
         observers = []
         started = false
+    }
+
+    private static func syncHotKey(_ known: Bool) {
+        guard known != hotKeyRegistered else { return }
+        hotKeyRegistered = known
+        if known {
+            HotKeyCenter.shared.register(id: HotKeyID.pcDesktop, keyCode: kVK_ANSI_W, modifiers: cmdKey | optionKey | controlKey) {
+                MainActor.assumeIsolated { AppAction(hotKey: .pcDesktop).run() }
+            }
+        } else {
+            HotKeyCenter.shared.unregister(id: HotKeyID.pcDesktop)
+        }
     }
 
     /// Плашка следит за курсором, только пока Moonlight открыт.

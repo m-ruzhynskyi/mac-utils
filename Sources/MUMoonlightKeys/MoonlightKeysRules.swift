@@ -247,7 +247,7 @@ package struct MoonlightShortcut: Equatable, Sendable, Identifiable {
                           on: false),
     ]
 
-    /// Остаются на Mac (на ПК не идут): ⌘Tab, ⌘Space, ⌘H, ⌘M. ⌃⌥P (Рабочий стол ПК) — без ⌘, его ловит своя клавиша.
+    /// Остаются на Mac (на ПК не идут): ⌘Tab, ⌘Space, ⌘H, ⌘M. «Рабочий стол ПК» (⌃⌥⌘W, меняется в настройках) — сочетание Mac Utils: его не трогает перехват (reservedKeys).
     package static let stayOnMac: [(keyCode: Int64, mods: KeyMods)] = [
         (KeyCode.tab, .command), (KeyCode.tab, [.command, .shift]), (KeyCode.space, .command), (KeyCode.h, .command), (KeyCode.m, .command),
     ]

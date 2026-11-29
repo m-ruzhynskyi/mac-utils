@@ -2,16 +2,21 @@ import AppKit
 import ApplicationServices
 import MUPCStatus
 
-/// Moonlight-qt на этом Mac: запуск через `open`, `quit` бинарником, окно стрима через Accessibility (только окна Moonlight).
+/// Moonlight-qt на этом Mac: запуск через `open`, `quit` бинарником. Рамка окна — из списка окон WindowServer
+/// (`CGWindowListCopyWindowInfo`, без запросов к Moonlight, кэш 1 с). Accessibility — только чтобы перенести окно
+/// (по нажатию и при смене мониторов): AX-запрос ждёт главный поток Moonlight, а на главном потоке Mac Utils — перехват клавиатуры.
 @MainActor
 package final class MoonlightApp: MoonlightControlling {
     package nonisolated static let bundleID = "com.moonlight-stream.Moonlight"
 
     package init() {}
 
-    private var running: NSRunningApplication? {
-        NSRunningApplication.runningApplications(withBundleIdentifier: Self.bundleID).first { !$0.isTerminated }
+    /// Все процессы Moonlight: `quit <хост>` запускает второй экземпляр с тем же bundle id.
+    private var instances: [NSRunningApplication] {
+        NSRunningApplication.runningApplications(withBundleIdentifier: Self.bundleID).filter { !$0.isTerminated }
     }
+    private var running: NSRunningApplication? { instances.first }
+    private var frameCache: (at: Date, frame: CGRect?)?
 
     private var appURL: URL? { NSWorkspace.shared.urlForApplication(withBundleIdentifier: Self.bundleID) }
 
@@ -30,9 +35,15 @@ package final class MoonlightApp: MoonlightControlling {
         _ = run(exe, arguments)
     }
 
+    /// Закрыть все экземпляры; кто не закрылся за 2 с (завис) — принудительно.
     package func terminate() {
-        guard let app = running else { return }
-        if !app.terminate() { app.forceTerminate() }
+        let apps = instances
+        guard !apps.isEmpty else { return }
+        for app in apps { app.terminate() }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
+            for app in apps where !app.isTerminated { app.forceTerminate() }
+        }
+        frameCache = nil
     }
 
     @discardableResult
@@ -58,11 +69,30 @@ package final class MoonlightApp: MoonlightControlling {
         return windows.max { (Self.frame(of: $0)?.size.area ?? 0) < (Self.frame(of: $1)?.size.area ?? 0) }
     }
 
+    /// Самое большое обычное окно Moonlight на экране — из списка окон WindowServer, без AX. Кэш 1 с.
     package func streamWindowFrame() -> CGRect? {
-        streamWindow().flatMap(Self.frame(of:)).map { Self.appKit($0) }
+        if let cache = frameCache, Date().timeIntervalSince(cache.at) < 1 { return cache.frame }
+        let pids = Set(instances.map(\.processIdentifier))
+        let frame = pids.isEmpty ? nil : Self.largestWindow(of: pids).map { Self.appKit($0) }
+        frameCache = (Date(), frame)
+        return frame
+    }
+
+    /// Рамка (координаты CG) самого большого окна слоя 0 у этих процессов.
+    package nonisolated static func largestWindow(of pids: Set<pid_t>,
+                                                  list: [[String: Any]]? = nil) -> CGRect? {
+        let windows = list ?? (CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? [])
+        return windows.compactMap { w -> CGRect? in
+            guard let pid = w[kCGWindowOwnerPID as String] as? Int, pids.contains(pid_t(pid)),
+                  (w[kCGWindowLayer as String] as? Int ?? 0) == 0,
+                  let bounds = w[kCGWindowBounds as String] as? [String: Any],
+                  let rect = CGRect(dictionaryRepresentation: bounds as CFDictionary), rect.width >= 100, rect.height >= 100 else { return nil }
+            return rect
+        }.max { $0.width * $0.height < $1.width * $1.height }
     }
 
     package func place(on screen: DesktopScreen, mode: MoonlightPreset.DisplayMode) -> Bool {
+        frameCache = nil
         guard let window = streamWindow() else { return false }
         let fullscreen = Self.bool(window, "AXFullScreen") == true
         if fullscreen {
