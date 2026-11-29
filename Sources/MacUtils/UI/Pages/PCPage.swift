@@ -4,6 +4,7 @@ import MUDesign
 import MULink
 import MUPCDesktop
 import MUPCClipboard
+import MUPCFiles
 import MUPCStatus
 
 // MARK: - Windows-ПК
@@ -39,6 +40,8 @@ struct PCPage: View {
                 GroupLabel("Между Mac и ПК")
                 PCClipboardCard(service: PCClipboardService.shared)
                 MoonlightKeysRow(open: { showKeys = true })
+                // Файлы — в «Между Mac и ПК», сразу под клавиатурой (доска «Настройки»).
+                PCFilesSettingsView()
                 PCPowerRow(open: { showPower = true })
             }
             .onAppear { if moonlightHost == nil { moonlightHost = MoonlightHosts.defaultAddress() } }

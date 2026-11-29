@@ -25,6 +25,8 @@ package enum LinkWire {
         package static let clipText = "clip-text"
         /// Картинка в буфер ПК (§6.2).
         package static let clipImage = "clip-image"
+        /// Файлы Mac → ПК (§7).
+        package static let files = "files"
     }
     /// Пауза перед повтором: 1, 2, 5, 10, 30, 30… с. Сбрасывается после `ready`.
     package static let retryDelays: [TimeInterval] = [1, 2, 5, 10, 30]
@@ -140,6 +142,18 @@ package enum LinkMessage: Equatable, Sendable {
     case unpair
     /// Mac → ПК: картинка в буфер (§6.2); следом двоичные кадры вида 2 с тем же `transfer`. Ответ — `ack` с тем же `id`.
     case clipImage(transfer: String, size: Int, sha256: String, width: Int, height: Int)
+    /// Mac → ПК: файл (§7). `name` — путь в пакете через «/», `batchSize` — сколько байт осталось в пакете с этим файлом.
+    case fileOffer(file: String, name: String, size: Int, sha256: String, mime: String?, batch: String?, batchSize: Int?)
+    /// ПК → Mac: принимаю с `offset` (> 0 — докачка); `name` — как файл будет назван на ПК.
+    case fileAccept(file: String, offset: Int, name: String?)
+    /// ПК → Mac: записано до `offset` (каждые 4 МиБ и в конце).
+    case fileAck(file: String, offset: Int)
+    /// ПК → Mac: sha256 сошёлся, файл на месте под именем `name`.
+    case fileDone(file: String, name: String?)
+    /// Любая сторона: отказ или отмена (`cancelled`, `not-paired`, `no-space`, `bad-name`, `bad-hash`, `io`).
+    /// С `sha256` и `size` (Mac → ПК) — удалить недокачанное с этим ключом, даже если файл не идёт в этом подключении
+    /// (отменили без связи — Mac говорит после переподключения).
+    case fileCancel(file: String, reason: String, sha256: String? = nil, size: Int? = nil)
     case error(code: String, message: String, attemptsLeft: Int?)
     /// Незнакомый тип (новая версия протокола): игнорируется, связь не рвётся.
     case unknown(type: String)
@@ -161,6 +175,11 @@ package enum LinkMessage: Equatable, Sendable {
         case .ack: return "ack"
         case .unpair: return "unpair"
         case .clipImage: return "clip-image"
+        case .fileOffer: return "file-offer"
+        case .fileAccept: return "file-accept"
+        case .fileAck: return "file-ack"
+        case .fileDone: return "file-done"
+        case .fileCancel: return "file-cancel"
         case .error: return "error"
         case .unknown(let type): return type
         }
@@ -232,6 +251,17 @@ package enum LinkCodec {
                 throw LinkDecodeError.malformed("clip-image: нет size, width или height")
             }
             message = .clipImage(transfer: try str("transfer"), size: size, sha256: try str("sha256"), width: width, height: height)
+        case "file-offer":
+            guard let size = int(o["size"]), size >= 0 else { throw LinkDecodeError.malformed("file-offer: нет size") }
+            message = .fileOffer(file: try str("file"), name: try str("name"), size: size, sha256: try str("sha256"),
+                                 mime: o["mime"] as? String, batch: o["batch"] as? String, batchSize: int(o["batchSize"]))
+        case "file-accept":
+            message = .fileAccept(file: try str("file"), offset: max(0, int(o["offset"]) ?? 0), name: o["name"] as? String)
+        case "file-ack":
+            message = .fileAck(file: try str("file"), offset: max(0, int(o["offset"]) ?? 0))
+        case "file-done": message = .fileDone(file: try str("file"), name: o["name"] as? String)
+        case "file-cancel":
+            message = .fileCancel(file: try str("file"), reason: (o["reason"] as? String) ?? "", sha256: o["sha256"] as? String, size: int(o["size"]))
         case "error":
             message = .error(code: (o["code"] as? String) ?? "protocol", message: (o["message"] as? String) ?? "",
                              attemptsLeft: int(o["attemptsLeft"]))
@@ -255,6 +285,18 @@ package enum LinkCodec {
         case .clipText(let text): o["text"] = text
         case let .clipImage(transfer, size, sha256, width, height):
             o.merge(["transfer": transfer, "size": size, "sha256": sha256, "width": width, "height": height]) { $1 }
+        case let .fileOffer(file, name, size, sha256, mime, batch, batchSize):
+            o.merge(["file": file, "name": name, "size": size, "sha256": sha256]) { $1 }
+            if let mime { o["mime"] = mime }
+            if let batch { o["batch"] = batch }
+            if let batchSize { o["batchSize"] = batchSize }
+        case let .fileAccept(file, offset, name): o["file"] = file; o["offset"] = offset; if let name { o["name"] = name }
+        case let .fileAck(file, offset): o["file"] = file; o["offset"] = offset
+        case let .fileDone(file, name): o["file"] = file; if let name { o["name"] = name }
+        case let .fileCancel(file, reason, sha256, size):
+            o["file"] = file; o["reason"] = reason
+            if let sha256 { o["sha256"] = sha256 }
+            if let size { o["size"] = size }
         case let .ack(ok, error): o["ok"] = ok; if let error { o["error"] = error }
         case .ping(let t), .pong(let t): o["t"] = t
         case .status(let s):
