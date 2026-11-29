@@ -57,6 +57,8 @@ package final class DesktopSession: ObservableObject {
     package static let quitGrace: TimeInterval = 4
     /// Перед новым запуском ждать, пока закроется уже запущенный Moonlight.
     package static let relaunchTimeout: TimeInterval = 5
+    /// После `open -n` столько ждать, пока Moonlight появится среди запущенных: повторное нажатие второй не запускает.
+    package static let startingTimeout: TimeInterval = 10
 
     private let monitor: PCStatusMonitor
     private let moonlight: MoonlightControlling
@@ -68,6 +70,7 @@ package final class DesktopSession: ObservableObject {
     private let trace: (String) -> Void
     private let moonlightPrefs: MoonlightPrefs.Reader
     private let sleep: (TimeInterval) async -> Void
+    private let now: () -> Date
     package weak var locker: PCLocking?
     package weak var keySender: PCStreamKeySending?
     /// Сообщить человеку (тост приложения): заголовок и подпись.
@@ -80,15 +83,19 @@ package final class DesktopSession: ObservableObject {
     @Published package var settingsShown = false
     /// Перезапуск Moonlight с новым пресетом (закрыть → дождаться → открыть); тесты ждут его.
     package private(set) var relaunchTask: Task<Void, Never>?
+    /// Когда ушёл `open -n`: пока Moonlight не появился среди запущенных (≤ `startingTimeout`), запуск идёт.
+    private var startedAt: Date?
+    /// Спросить человека в окне Mac Utils (тост с двумя кнопками). nil — не спрашиваем, только выводим Moonlight вперёд.
+    package var ask: ((ReconnectQuestion) -> Void)?
 
     package init(monitor: PCStatusMonitor, moonlight: MoonlightControlling, defaults: UserDefaults = .standard,
                  screens: @escaping () -> [DesktopScreen], cursor: @escaping () -> CGPoint,
                  sleep: @escaping (TimeInterval) async -> Void = { try? await Task.sleep(nanoseconds: UInt64($0 * 1_000_000_000)) },
                  log: @escaping (String) -> Void = { _ in }, trace: @escaping (String) -> Void = PCDesktopLog.system,
-                 moonlightPrefs: @escaping MoonlightPrefs.Reader = MoonlightPrefs.system) {
+                 moonlightPrefs: @escaping MoonlightPrefs.Reader = MoonlightPrefs.system, now: @escaping () -> Date = Date.init) {
         self.monitor = monitor; self.moonlight = moonlight; self.defaults = defaults
         self.screens = screens; self.cursor = cursor; self.sleep = sleep; self.log = log
-        self.trace = trace; self.moonlightPrefs = moonlightPrefs
+        self.trace = trace; self.moonlightPrefs = moonlightPrefs; self.now = now
     }
 
     // MARK: - Пресеты
@@ -116,60 +123,68 @@ package final class DesktopSession: ObservableObject {
 
     // MARK: - Открыть
 
-    package enum OpenResult: Equatable { case launched(String), relaunched(String), broughtToFront, notInstalled, noAddress, badPreset, failed }
+    package enum OpenResult: Equatable {
+        case launched(String), relaunched(String), broughtToFront, notInstalled, noAddress, badPreset, failed
+        /// Moonlight открыт не Mac Utils — спросили «Переподключить / Только показать».
+        case asked
+        /// Запуск или перезапуск уже идёт — повтор пропущен.
+        case busy
+    }
+
+    /// Откуда нажатие. ⌃⌥⌘W и пункт в ⌥Tab при открытом Moonlight только выводят его вперёд — возврат в стрим его не рвёт.
+    /// Кнопка «Рабочий стол ПК», чип пресета, «Подключить» в тосте — явный выбор пресета: можно переподключить.
+    package enum OpenSource: Equatable { case shortcut, press }
 
     /// ⌃⌥⌘W, кнопка и чипы во вкладке «ПК», пункт в ⌥Tab: одно нажатие — Moonlight сразу подключается с пресетом.
-    /// Стрим с этим пресетом уже открыт — окно вперёд. Moonlight запущен иначе (вручную, другой пресет) — закрыть и открыть заново:
-    /// запущенному Moonlight `open --args` не доходят.
+    /// `source` по умолчанию: пресет передан — нажатие кнопки или чипа (`press`), нет — сочетание или ⌥Tab (`shortcut`).
+    ///
+    /// Moonlight уже открыт:
+    /// - стрим с этим пресетом открыла Mac Utils, или это `shortcut` — только вперёд;
+    /// - Mac Utils открыла его с другим пресетом — перезапуск без вопроса (`open --args` запущенному не доходят);
+    /// - открыт не Mac Utils (вручную, после перезапуска Mac Utils) — спросить в окне Mac Utils, молча не закрывать.
     @discardableResult
-    package func open(_ preset: MoonlightPreset? = nil) -> OpenResult {
+    package func open(_ preset: MoonlightPreset? = nil, source: OpenSource? = nil) -> OpenResult {
+        let source = source ?? (preset == nil ? .shortcut : .press)
         let preset = preset ?? monitor.selectedPreset
-        let running = moonlight.isRunning
-        if relaunchTask != nil {
-            trace("нажатие во время перезапуска Moonlight — жду его")
-            return .broughtToFront
+        if relaunchTask != nil || isStarting {
+            trace("Moonlight уже запускается — повтор пропускаю")
+            return .busy
         }
-        if DesktopLaunch.plan(running: running, active: activePreset, wanted: preset) == .bringToFront {
+        let running = moonlight.isRunning
+        if running, source == .shortcut || activePreset == preset {
             moonlight.activate()
-            trace("«\(preset.name)» \(preset.width)×\(preset.height) · \(preset.fps) уже открыт — вывожу Moonlight вперёд")
+            trace(activePreset == preset ? "«\(preset.name)» \(preset.width)×\(preset.height) · \(preset.fps) уже открыт — вывожу Moonlight вперёд"
+                                         : "Moonlight уже открыт — вывожу вперёд (сочетание или ⌥Tab, без перезапуска)")
             log("Moonlight уже открыт — вывожу вперёд")
             return .broughtToFront
         }
-        guard moonlight.isInstalled else {
-            trace("Moonlight не установлен")
-            notify?("Moonlight не установлен", "Установите Moonlight и добавьте в него ПК"); return .notInstalled
+        guard let command = command(for: preset) else { return failure(for: preset) }
+        guard running else { return launchNow(command, preset: preset) }
+        guard let active = activePreset else {
+            // Открыт не Mac Utils: может идти стрим — не закрывать без спроса.
+            let label = "\(preset.name) · \(preset.width)×\(preset.height) · \(preset.fps)"
+            guard let ask else {
+                moonlight.activate()
+                trace("Moonlight открыт не Mac Utils, спросить негде — только вывожу вперёд")
+                return .broughtToFront
+            }
+            trace("Moonlight открыт не Mac Utils — спрашиваю, переподключить ли с «\(preset.name)»")
+            ask(ReconnectQuestion(title: "Moonlight уже открыт", detail: "Переподключить с пресетом «\(label)»? Текущий стрим закроется.",
+                                  reconnect: { [weak self] in self?.confirmReconnect(preset) },
+                                  showOnly: { [weak self] in self?.showOnly() }))
+            return .asked
         }
-        guard let host = monitor.target?.host else {
-            trace("адрес ПК не задан")
-            notify?("Адрес ПК не задан", "Задайте его на странице «Windows-ПК»"); return .noAddress
-        }
-        guard let base = monitor.connectArguments(preset) else {
-            trace("пресет «\(preset.name)» вне пределов — не запускаю")
-            notify?("Пресет «\(preset.name)» не подходит", "Разрешение, к/с или битрейт вне пределов — исправьте его в «Рабочем столе ПК»")
-            return .badPreset
-        }
-        let args = DesktopLaunch.arguments(base)
-        let line = MoonlightCommand.shellLine(args)
-        let shown = DesktopLaunch.redacted(args, host: host)
-        switch DesktopLaunch.hasApp(MoonlightCommand.app, in: DesktopLaunch.appNames(read: moonlightPrefs)) {
-        case false?: trace("в Moonlight нет приложения «\(MoonlightCommand.app)» у ПК — Moonlight скажет «Failed to find application»")
-        case true?, nil: break
-        }
-        guard running else { return launchNow(args, preset: preset, line: line, shown: shown) }
-        let why = activePreset.map { "стрим «\($0.name)» \($0.width)×\($0.height)" } ?? "открыт не «Рабочим столом ПК»"
-        trace("Moonlight уже запущен (\(why)) — закрываю и открываю «\(preset.name)»: \(shown)")
-        relaunchTask = Task { [weak self] in
-            await self?.relaunch(args, preset: preset, line: line, shown: shown)
-            self?.relaunchTask = nil
-        }
-        return .relaunched(line)
+        trace("Moonlight открыт Mac Utils со стримом «\(active.name)» \(active.width)×\(active.height) — переподключаю с «\(preset.name)»: \(command.shown)")
+        startRelaunch(command, preset: preset)
+        return .relaunched(command.line)
     }
 
     /// Для самопроверки: команда по нажатию, если Moonlight не запущен и если уже запущен. nil — нет адреса или пресет негодный.
     package func launchPreview(_ preset: MoonlightPreset) -> (notRunning: String, running: String)? {
         guard let base = monitor.connectArguments(preset) else { return nil }
         let line = MoonlightCommand.shellLine(DesktopLaunch.arguments(base))
-        return (line, "закрыть Moonlight (ждать ≤ \(Int(Self.relaunchTimeout)) с) → \(line); если уже открыт «\(preset.name)» — только вывести вперёд")
+        return (line, "открыт Mac Utils с «\(preset.name)» — только вперёд; с другим пресетом — закрыть (ждать ≤ \(Int(Self.relaunchTimeout)) с) → \(line); "
+                + "открыт не Mac Utils — спросить «Переподключить / Только показать»; ⌃⌥⌘W и ⌥Tab — только вперёд")
     }
 
     /// Приложение «Desktop» среди приложений ПК в Moonlight; nil — Moonlight их ещё не получил.
@@ -178,28 +193,97 @@ package final class DesktopSession: ObservableObject {
     /// Moonlight сейчас запущен (самопроверка — только чтение).
     package var moonlightRunning: Bool { moonlight.isRunning }
 
+    /// «Переподключить» в вопросе: закрыть открытый Moonlight и открыть с пресетом (уже закрыт — просто открыть).
+    package func confirmReconnect(_ preset: MoonlightPreset) {
+        guard relaunchTask == nil, !isStarting else { trace("«Переподключить»: запуск уже идёт"); return }
+        guard let command = command(for: preset) else { _ = failure(for: preset); return }
+        guard moonlight.isRunning else { _ = launchNow(command, preset: preset); return }
+        trace("«Переподключить»: закрываю открытый Moonlight и открываю «\(preset.name)»: \(command.shown)")
+        startRelaunch(command, preset: preset)
+    }
+
+    /// «Только показать» в вопросе.
+    package func showOnly() {
+        guard moonlight.isRunning else { return }
+        moonlight.activate()
+        trace("«Только показать»: Moonlight вперёд, стрим не трогаю")
+    }
+
+    /// Вопрос «Moonlight уже открыт — переподключить?» с ответами для кнопок тоста.
+    package struct ReconnectQuestion {
+        package let title: String
+        package let detail: String
+        package let reconnect: @MainActor () -> Void
+        package let showOnly: @MainActor () -> Void
+    }
+
+    /// Ушёл `open -n`, а Moonlight ещё не среди запущенных (и не вышло время).
+    private var isStarting: Bool {
+        guard let startedAt else { return false }
+        if moonlight.isRunning || now().timeIntervalSince(startedAt) > Self.startingTimeout { self.startedAt = nil; return false }
+        return true
+    }
+
+    private struct Command { let args: [String]; let line: String; let shown: String }
+
+    private func command(for preset: MoonlightPreset) -> Command? {
+        guard moonlight.isInstalled, let host = monitor.target?.host, let base = monitor.connectArguments(preset) else { return nil }
+        let args = DesktopLaunch.arguments(base)
+        if DesktopLaunch.hasApp(MoonlightCommand.app, in: DesktopLaunch.appNames(read: moonlightPrefs)) == false {
+            trace("в Moonlight нет приложения «\(MoonlightCommand.app)» у ПК — Moonlight скажет «Failed to find application»")
+        }
+        return Command(args: args, line: MoonlightCommand.shellLine(args), shown: DesktopLaunch.redacted(args, host: host))
+    }
+
+    /// Почему команды нет: тост и строка журнала.
+    private func failure(for preset: MoonlightPreset) -> OpenResult {
+        if !moonlight.isInstalled {
+            trace("Moonlight не установлен")
+            notify?("Moonlight не установлен", "Установите Moonlight и добавьте в него ПК"); return .notInstalled
+        }
+        if monitor.target == nil {
+            trace("адрес ПК не задан")
+            notify?("Адрес ПК не задан", "Задайте его на странице «Windows-ПК»"); return .noAddress
+        }
+        trace("пресет «\(preset.name)» вне пределов — не запускаю")
+        notify?("Пресет «\(preset.name)» не подходит", "Разрешение, к/с или битрейт вне пределов — исправьте его в «Рабочем столе ПК»")
+        return .badPreset
+    }
+
+    private func startRelaunch(_ command: Command, preset: MoonlightPreset) {
+        relaunchTask = Task { [weak self] in
+            await self?.relaunch(command, preset: preset)
+            self?.relaunchTask = nil
+        }
+    }
+
     /// Закрыть запущенный Moonlight, дождаться (≤ `relaunchTimeout`) и открыть с пресетом.
-    private func relaunch(_ args: [String], preset: MoonlightPreset, line: String, shown: String) async {
+    private func relaunch(_ command: Command, preset: MoonlightPreset) async {
         activePreset = nil
         moonlight.terminate()
         for _ in 0..<Int(Self.relaunchTimeout / 0.25) where moonlight.isRunning { await sleep(0.25) }
-        if moonlight.isRunning { trace("Moonlight не закрылся за \(Int(Self.relaunchTimeout)) с — открываю новый экземпляр (open -n)") }
-        _ = launchNow(args, preset: preset, line: line, shown: shown)
+        if moonlight.isRunning {
+            trace("Moonlight не закрылся за \(Int(Self.relaunchTimeout)) с — открываю новый экземпляр (open -n)")
+            notify?("Moonlight не закрылся", "Открываю новый рядом с зависшим — старое окно Moonlight закройте сами")
+        }
+        _ = launchNow(command, preset: preset)
     }
 
-    private func launchNow(_ args: [String], preset: MoonlightPreset, line: String, shown: String) -> OpenResult {
-        guard moonlight.launch(args) else {
-            trace("open не запустил Moonlight: \(shown)")
+    private func launchNow(_ command: Command, preset: MoonlightPreset) -> OpenResult {
+        guard moonlight.launch(command.args) else {
+            trace("open не запустил Moonlight: \(command.shown)")
             notify?("Не удалось открыть Moonlight", nil); return .failed
         }
+        // Пока новый Moonlight не появился среди запущенных, повторное нажатие второй не запустит.
+        startedAt = now()
         activePreset = preset
-        log("рабочий стол ПК: \(line)")
-        trace("запуск «\(preset.name)»: \(shown)")
+        log("рабочий стол ПК: \(command.line)")
+        trace("запуск «\(preset.name)»: \(command.shown)")
         if let screen = targetScreen {
             let mode = preset.displayMode ?? defaultMode
             Task { await self.placeWhenReady(on: screen, mode: mode) }
         }
-        return .launched(line)
+        return .launched(command.line)
     }
 
     /// Дождаться окна стрима и поставить его на монитор.

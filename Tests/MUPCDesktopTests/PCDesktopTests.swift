@@ -142,7 +142,7 @@ final class PCDesktopTests: XCTestCase {
 
     @MainActor
     private func make(_ moonlight: FakeMoonlight, screens: [DesktopScreen]? = nil, trace: @escaping (String) -> Void = { _ in },
-                      apps: [String] = ["Desktop", "Steam"]) -> (DesktopSession, PCStatusMonitor, UserDefaults) {
+                      apps: [String] = ["Desktop", "Steam"], now: @escaping () -> Date = Date.init) -> (DesktopSession, PCStatusMonitor, UserDefaults) {
         let name = "pc-desktop-tests-\(UUID().uuidString)"
         let d = UserDefaults(suiteName: name)!
         addTeardownBlock { d.removePersistentDomain(forName: name) }
@@ -153,7 +153,7 @@ final class PCDesktopTests: XCTestCase {
         let monitor = PCStatusMonitor(probe: NoProbe(), tailscale: NoTailscale(), network: nil, moonlight: { moonlightPrefs[$0] }, defaults: d)
         let all = screens ?? [air, ext]
         let session = DesktopSession(monitor: monitor, moonlight: moonlight, defaults: d, screens: { all }, cursor: { CGPoint(x: 10, y: 10) },
-                                     sleep: { _ in }, trace: trace, moonlightPrefs: { moonlightPrefs[$0] })
+                                     sleep: { _ in }, trace: trace, moonlightPrefs: { moonlightPrefs[$0] }, now: now)
         monitor.presetSource = { session.resolvedPresets() }
         return (session, monitor, d)
     }
@@ -351,7 +351,7 @@ final class PCDesktopTests: XCTestCase {
         XCTAssertEqual(lines.first, "пример vdd_settings.xml: 2560×1664 @ 60, 1920×1080 @ 60")
         XCTAssertTrue(lines.contains { $0.hasPrefix("«Работа», Moonlight не запущен: open -n -a Moonlight --args stream 100.101.102.103 Desktop --resolution 2560x1664") })
         XCTAssertTrue(lines.contains("«Отключиться»: блокировка (MU Link, ack 3 с) → Moonlight quit 100.101.102.103 — не запускаю"))
-        XCTAssertTrue(lines.contains { $0.hasPrefix("«Работа», Moonlight уже запущен: закрыть Moonlight (ждать ≤ 5 с) → open -n -a Moonlight --args stream") })
+        XCTAssertTrue(lines.contains { $0.hasPrefix("«Работа», Moonlight уже запущен: открыт Mac Utils с «Работа» — только вперёд; с другим пресетом — закрыть (ждать ≤ 5 с) → open -n -a Moonlight --args stream") })
         XCTAssertTrue(lines.contains("приложение «Desktop» в Moonlight: есть"))
         XCTAssertTrue(lines.contains("Moonlight сейчас: не запущен"))
         XCTAssertTrue(moonlight.launched.isEmpty && moonlight.quits.isEmpty && moonlight.terminated == 0, "самопроверка ничего не запускает")
@@ -359,55 +359,121 @@ final class PCDesktopTests: XCTestCase {
 
     // MARK: - Тест 321925a: одно нажатие — сразу подключение с пресетом
 
+    /// Ревью #239, п. 1: Moonlight, открытый не Mac Utils, по кнопке не закрывается молча — вопрос; сочетание — только вперёд.
     @MainActor
-    func testRunningMoonlightIsRelaunchedWithPresetArguments() async {
+    func testForeignMoonlightAsksInsteadOfClosing() async {
         let moonlight = FakeMoonlight()
-        moonlight.isRunning = true   // открыт вручную, со списком ПК
+        moonlight.isRunning = true   // открыт вручную (или стрим остался после перезапуска Mac Utils)
         var traced: [String] = []
-        let (session, monitor, _) = make(moonlight, trace: { traced.append($0) })
+        let (session, _, _) = make(moonlight, trace: { traced.append($0) })
+        var questions: [DesktopSession.ReconnectQuestion] = []
+        session.ask = { questions.append($0) }
         let work = session.resolvedPresets()[0]
-        guard case .relaunched(let line) = session.open(work) else { return XCTFail("запущенный Moonlight — перезапуск, а не «вперёд»") }
-        XCTAssertTrue(line.hasPrefix("open -n -a Moonlight --args stream 100.101.102.103 Desktop --resolution 2560x1664 --fps 60"))
+
+        // ⌃⌥⌘W и пункт в ⌥Tab (без пресета) — только вперёд, без перезапуска и без вопроса.
+        XCTAssertEqual(session.open(), .broughtToFront)
+        XCTAssertEqual(session.open(work, source: .shortcut), .broughtToFront)
+        XCTAssertEqual(moonlight.activated, 2)
+        XCTAssertEqual(moonlight.terminated, 0, "возврат в стрим его не рвёт")
+        XCTAssertTrue(questions.isEmpty)
+
+        // Кнопка или чип — вопрос в окне Mac Utils, ничего не закрыто.
+        XCTAssertEqual(session.open(work), .asked)
+        XCTAssertEqual(moonlight.terminated, 0)
+        XCTAssertTrue(moonlight.launched.isEmpty)
+        XCTAssertEqual(questions.count, 1)
+        XCTAssertEqual(questions[0].title, "Moonlight уже открыт")
+        XCTAssertEqual(questions[0].detail, "Переподключить с пресетом «Работа · 2560×1664 · 60»? Текущий стрим закроется.")
+
+        // «Только показать» — вперёд, стрим не тронут.
+        questions[0].showOnly()
+        XCTAssertEqual(moonlight.activated, 3)
+        XCTAssertEqual(moonlight.terminated, 0)
+        XCTAssertTrue(moonlight.launched.isEmpty)
+
+        // «Переподключить» — закрыть и открыть с пресетом.
+        XCTAssertEqual(session.open(work), .asked)
+        questions[1].reconnect()
         await session.relaunchTask?.value
-        XCTAssertNil(session.relaunchTask)
-        XCTAssertEqual(moonlight.terminated, 1, "сначала закрыть запущенный")
-        XCTAssertEqual(moonlight.activated, 0)
+        XCTAssertEqual(moonlight.terminated, 1)
         XCTAssertEqual(moonlight.launched.count, 1)
         XCTAssertEqual(Array(moonlight.launched[0].prefix(5)), ["-n", "-a", "Moonlight", "--args", "stream"], "-n: иначе --args не дойдут")
         XCTAssertEqual(session.activePreset, work)
+        XCTAssertFalse(traced.contains { $0.contains("100.101.102.103") }, "адрес не попадает в public-журнал")
 
-        // Тот же пресет ещё раз — окно вперёд, без перезапуска.
+        // Спросить негде (тост не подключён) — только вперёд.
+        let other = FakeMoonlight()
+        other.isRunning = true
+        let (quiet, _, _) = make(other)
+        XCTAssertEqual(quiet.open(work), .broughtToFront)
+        XCTAssertEqual(other.terminated, 0)
+    }
+
+    /// Moonlight открыла сама Mac Utils с другим пресетом — перезапуск без вопроса; тот же пресет — вперёд.
+    @MainActor
+    func testOwnStreamWithOtherPresetRelaunchesWithoutAsking() async {
+        let moonlight = FakeMoonlight()
+        var traced: [String] = []
+        let (session, monitor, _) = make(moonlight, trace: { traced.append($0) })
+        var asked = 0
+        session.ask = { _ in asked += 1 }
+        let work = session.resolvedPresets()[0]
+        guard case .launched(let line) = session.open(work) else { return XCTFail() }
+        XCTAssertTrue(line.hasPrefix("open -n -a Moonlight --args stream 100.101.102.103 Desktop --resolution 2560x1664 --fps 60"))
         moonlight.isRunning = true
         XCTAssertEqual(session.open(work), .broughtToFront)
         XCTAssertEqual(moonlight.launched.count, 1)
 
-        // Другой пресет (чип «Слабый интернет») — перезапуск с его разрешением.
         let weak = monitor.presets.first { $0.name == "Слабый интернет" }!
-        guard case .relaunched = session.open(weak) else { return XCTFail("другой пресет — перезапуск") }
+        guard case .relaunched = session.open(weak) else { return XCTFail("свой стрим с другим пресетом — перезапуск") }
+        XCTAssertEqual(session.open(weak), .busy, "во время перезапуска повтор пропускается")
         await session.relaunchTask?.value
-        XCTAssertEqual(moonlight.terminated, 2)
+        XCTAssertEqual(asked, 0)
+        XCTAssertEqual(moonlight.terminated, 1)
+        XCTAssertEqual(moonlight.launched.count, 2)
         XCTAssertTrue(moonlight.launched[1].contains("\(weak.width)x\(weak.height)"))
         XCTAssertEqual(session.activePreset?.name, "Слабый интернет")
-
-        // Общий журнал: план и команда, без адреса ПК.
-        XCTAssertFalse(traced.contains { $0.contains("100.101.102.103") }, "адрес не попадает в public-журнал")
-        XCTAssertTrue(traced.contains { $0.hasPrefix("Moonlight уже запущен (открыт не «Рабочим столом ПК») — закрываю и открываю «Работа»: open -n -a Moonlight --args stream '<ПК>' Desktop") }, "\(traced)")
-        XCTAssertTrue(traced.contains { $0.hasPrefix("запуск «Слабый интернет»: open -n -a Moonlight") }, "\(traced)")
+        XCTAssertTrue(traced.contains { $0.hasPrefix("Moonlight открыт Mac Utils со стримом «Работа» 2560×1664 — переподключаю с «Слабый интернет»: open -n -a Moonlight --args stream '<ПК>' Desktop") }, "\(traced)")
     }
 
+    /// Ревью #239, п. 2: двойное нажатие — один `open -n`, пока Moonlight не появился среди запущенных (≤ 10 с).
+    @MainActor
+    func testDoublePressLaunchesOnce() {
+        let moonlight = FakeMoonlight()
+        var clock = Date(timeIntervalSince1970: 1_000)
+        let (session, _, _) = make(moonlight, now: { clock })
+        guard case .launched = session.open() else { return XCTFail() }
+        XCTAssertEqual(session.open(), .busy)
+        XCTAssertEqual(session.open(session.resolvedPresets()[1]), .busy, "и чип другого пресета тоже ждёт")
+        XCTAssertEqual(moonlight.launched.count, 1, "второй Moonlight не запускается")
+        // Moonlight появился — дальше как обычно: вперёд.
+        moonlight.isRunning = true
+        XCTAssertEqual(session.open(), .broughtToFront)
+        // Не появился за 10 с (open не сработал) — следующее нажатие снова запускает.
+        moonlight.isRunning = false
+        session.moonlightClosed()
+        guard case .launched = session.open() else { return XCTFail() }
+        XCTAssertEqual(session.open(), .busy)
+        clock += DesktopSession.startingTimeout + 1
+        guard case .launched = session.open() else { return XCTFail("время вышло — можно снова") }
+        XCTAssertEqual(moonlight.launched.count, 3)
+    }
+
+    /// Ревью #239, п. 7: Moonlight не закрылся за 5 с — второй рядом с зависшим, и об этом тост.
     @MainActor
     func testStuckMoonlightStillGetsNewInstanceAfterTimeout() async {
         let moonlight = FakeMoonlight()
+        var traced: [String] = [], said: [String] = []
+        let (session, monitor, _) = make(moonlight, trace: { traced.append($0) })
+        session.notify = { title, _ in said.append(title) }
+        _ = session.open(session.resolvedPresets()[0])
         moonlight.isRunning = true
         moonlight.stubborn = true
-        var traced: [String] = []
-        let (session, _, _) = make(moonlight, trace: { traced.append($0) })
-        guard case .relaunched = session.open() else { return XCTFail() }
-        // Пока идёт перезапуск — второе нажатие ничего не запускает.
-        XCTAssertEqual(session.open(), .broughtToFront)
+        guard case .relaunched = session.open(monitor.presets[1]) else { return XCTFail() }
         await session.relaunchTask?.value
-        XCTAssertEqual(moonlight.launched.count, 1, "не закрылся — всё равно новый экземпляр с аргументами")
+        XCTAssertEqual(moonlight.launched.count, 2, "не закрылся — всё равно новый экземпляр с аргументами")
         XCTAssertTrue(traced.contains("Moonlight не закрылся за 5 с — открываю новый экземпляр (open -n)"))
+        XCTAssertEqual(said, ["Moonlight не закрылся"])
     }
 
     @MainActor

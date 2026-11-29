@@ -38,6 +38,11 @@ enum PCDesktopCenter {
         session.notify = { title, detail in
             Toast.show(title, symbol: "exclamationmark.triangle.fill", tint: .orange, detail: detail, duration: 8)
         }
+        // Moonlight открыт не Mac Utils, а нажали кнопку или чип — спросить в окне Mac Utils, а не закрывать молча.
+        session.ask = { q in
+            Toast.show(q.title, symbol: "play.display", tint: .accentColor, action: Toast.Action(title: "Переподключить") { q.reconnect() },
+                       detail: q.detail, secondary: Toast.Action(title: "Только показать") { q.showOnly() }, duration: 15)
+        }
         overlay.onDisconnect = { disconnect() }
         // Пункт «<имя ПК>» в ⌥Tab — рядом с программами Mac, даже когда стрим не запущен.
         AppSwitcher.shared.extraItems = { switcherItems() }
