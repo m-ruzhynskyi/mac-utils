@@ -1,0 +1,52 @@
+import SwiftUI
+import MUCore
+import MUDesign
+import MULink
+import MUPCDesktop
+import MUPCClipboard
+import MUPCFiles
+import MUPCLinks
+import MUPCStatus
+
+// MARK: - Windows-ПК
+
+/// Макет: доска «Настройки» (`Main.dc.html`), раздел «Windows-ПК». Здесь — MU Link: связь с Mac Utils Share на ПК,
+/// и клавиатура Mac в Moonlight (MOON-2, подстраница). Остальные блоки (буфер, файлы, ссылки) добавятся своими задачами.
+struct PCPage: View {
+    @State private var moonlightHost: String?
+    /// Подстраница «Клавиатура Mac в Moonlight» (MOON-2) открыта.
+    @State private var showKeys: Bool
+    /// Подстраница «ДБЖ на ПК» (MOON-7) открыта.
+    @State private var showPower: Bool
+    private let keyPersistent = ShareIdentitySigner.isPersistent
+
+    init(showKeys: Bool = false, showPower: Bool = false) {
+        _showKeys = State(initialValue: showKeys)
+        _showPower = State(initialValue: showPower)
+    }
+
+    var body: some View {
+        if showKeys {
+            MoonlightKeysPage(back: { showKeys = false })
+        } else if showPower {
+            PCPowerPage(back: { showPower = false })
+        } else {
+            SettingsPage(.pc, subtitle: SettingsSection.pc.subtitle) {
+                if !keyPersistent {
+                    Banner(.warning, title: "Ключ этого Mac не сохраняется.", message: "Связать с ПК можно будет после перезапуска Mac Utils.") { EmptyView() }
+                }
+                LinkSettingsView(client: LinkCenter.client, defaultHost: moonlightHost)
+                PCStatusSettingsView(monitor: PCStatusCenter.monitor, actions: PCStatusCenter.actions)
+                PCDesktopSettingsRow(session: PCDesktopCenter.session, hotKey: PCDesktopCenter.hotKeyTitle)
+                GroupLabel("Между Mac и ПК")
+                PCClipboardCard(service: PCClipboardService.shared)
+                MoonlightKeysRow(open: { showKeys = true })
+                // Файлы — в «Между Mac и ПК», сразу под клавиатурой (доска «Настройки»).
+                PCFilesSettingsView()
+                PCLinksCard(service: PCLinkService.shared)
+                PCPowerRow(open: { showPower = true })
+            }
+            .onAppear { if moonlightHost == nil { moonlightHost = MoonlightHosts.defaultAddress() } }
+        }
+    }
+}

@@ -46,15 +46,28 @@ package final class Updater: NSObject, ObservableObject {
         Channel(infoValue: Bundle.main.object(forInfoDictionaryKey: "MUReleaseChannel"))
     }
 
-    /// Версия для интерфейса: `1.4.3` у релиза, `1.4.3 · dev abc1234+12` у dev-сборки (см. docs/VERSIONING.md).
+    /// Версия для интерфейса: `1.4.3` у релиза, `1.4.3 · dev abc1234+12` у dev-сборки, `1.4.3 · тест abc1234` у тестовой
+    /// сборки из CI (см. docs/VERSIONING.md).
     package var displayVersion: String {
         let info = Bundle.main
         return Self.displayVersion(short: currentVersion, channel: releaseChannel,
                                    commit: info.object(forInfoDictionaryKey: "MUGitCommit") as? String,
-                                   since: info.object(forInfoDictionaryKey: "MUCommitsSinceRelease") as? String)
+                                   since: info.object(forInfoDictionaryKey: "MUCommitsSinceRelease") as? String,
+                                   testBuild: Self.isTestBuild(info.object(forInfoDictionaryKey: "MUTestBuild")))
     }
 
-    package nonisolated static func displayVersion(short: String, channel: Channel, commit: String?, since: String?) -> String {
+    /// Ключ `MUTestBuild` прописывает `build.sh` при `MU_TEST_BUILD=1`. На проверку обновлений не влияет: тестовая сборка
+    /// несёт номер последнего выпуска и канал release, поэтому следующий выпуск ставится как обычно.
+    package nonisolated static func isTestBuild(_ infoValue: Any?) -> Bool {
+        (infoValue as? String) == "1" || (infoValue as? Bool) == true || (infoValue as? NSNumber)?.intValue == 1
+    }
+
+    package nonisolated static func displayVersion(short: String, channel: Channel, commit: String?, since: String?,
+                                                   testBuild: Bool = false) -> String {
+        if testBuild {
+            guard let commit, !commit.isEmpty, commit != "unknown" else { return "\(short) · тест" }
+            return "\(short) · тест \(commit)"
+        }
         guard channel == .dev else { return short }
         var text = "\(short) · dev"
         if let commit, !commit.isEmpty, commit != "unknown" {

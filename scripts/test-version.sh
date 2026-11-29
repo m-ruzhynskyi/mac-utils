@@ -59,13 +59,15 @@ commit() {  # <dir> [сообщение] — новый коммит (меняе
 }
 
 OUT=""; STATUS=0
-# run <dir> [release] — результат в OUT/STATUS (stdout+stderr вместе)
+# run <dir> [release|test] — результат в OUT/STATUS (stdout+stderr вместе)
 run() {
     local dir="$1" mode="${2:-dev}"
-    if [[ "$mode" == release ]]; then
+    if [[ "$mode" == test ]]; then
+        OUT="$(cd "$dir" && env -u MU_RELEASE MU_TEST_BUILD=1 ./scripts/version.sh 2>&1)"; STATUS=$?
+    elif [[ "$mode" == release ]]; then
         OUT="$(cd "$dir" && MU_RELEASE=1 ./scripts/version.sh 2>&1)"; STATUS=$?
     else
-        OUT="$(cd "$dir" && env -u MU_RELEASE ./scripts/version.sh 2>&1)"; STATUS=$?
+        OUT="$(cd "$dir" && env -u MU_RELEASE -u MU_TEST_BUILD ./scripts/version.sh 2>&1)"; STATUS=$?
     fi
 }
 val() { printf '%s\n' "$OUT" | sed -n "s/^$1=//p" | head -1; }
@@ -89,6 +91,37 @@ expect_success; expect SHORT 1.4.0; expect BUILD 1004000; expect CHANNEL release
 
 CASE="release: COMMIT — короткий SHA"
 [[ "$(val COMMIT)" == "$(git -C "$d" rev-parse --short HEAD)" ]] && ok || fail "COMMIT=$(val COMMIT)"
+
+# ---------------------------------------------------------------------------
+# Тестовая сборка (MU_TEST_BUILD=1): версия последнего выпуска, канал release, TEST=1; не выпуск.
+CASE="тестовая сборка: без выпусков — ошибка"
+d="$(new_repo 1.4.0)"; run "$d" test
+expect_error
+
+CASE="тестовая сборка: версия последнего выпуска линии, не +1"
+git -C "$d" tag v1.4.0; commit "$d"; git -C "$d" tag v1.4.1; commit "$d"; commit "$d"
+run "$d" test
+expect_success; expect SHORT 1.4.1; expect BUILD 1004001; expect CHANNEL release; expect TEST 1; expect SINCE 2
+
+CASE="тестовая сборка: ветка новой линии (1.5.0 без тегов) — номер последнего выпуска 1.4.1, не 1.5.0"
+write_plist "$d" 1.5.0; git -C "$d" commit -qam "line 1.5"
+run "$d" test
+expect_success; expect SHORT 1.4.1; expect BUILD 1004001
+
+CASE="тестовая сборка: беты и windows-теги не считаются; грязное дерево разрешено, с пометкой"
+git -C "$d" tag v1.9.0-beta.1; git -C "$d" tag windows-latest
+echo dirty >> "$d/tracked.txt"
+run "$d" test
+expect_success; expect SHORT 1.4.1
+[[ "$(val COMMIT)" == *-dirty ]] && ok || fail "COMMIT=$(val COMMIT)"
+git -C "$d" checkout -q tracked.txt
+
+CASE="тестовая сборка и выпуск вместе — ошибка"
+OUT="$(cd "$d" && MU_RELEASE=1 MU_TEST_BUILD=1 ./scripts/version.sh 2>&1)"; STATUS=$?
+expect_error
+
+CASE="обычная сборка не выдаёт TEST"
+run "$d"; [[ -z "$(val TEST)" ]] && ok || fail "TEST=$(val TEST)"
 
 # ---------------------------------------------------------------------------
 # Теги: релизы Mac, чужая линия, windows-latest, beta.

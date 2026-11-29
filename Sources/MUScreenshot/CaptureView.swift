@@ -5,10 +5,16 @@ import CoreImage
 import MUCore
 import MUDesign
 
-/// Полноэкранное окно с «замороженным» снимком одного монитора.
+/// Полноэкранное окно с «замороженным» снимком одного монитора. Неактивирующая панель: становится ключевой, не активируя
+/// Mac Utils, — активация фонового приложения поверх полноэкранной программы (Moonlight) уводит с её Space на рабочий стол,
+/// и он мелькал. Оверлей остаётся на текущем Space (в том числе полноэкранном) над этой программой.
 @MainActor
-package final class CaptureWindow: NSWindow {
+package final class CaptureWindow: NSPanel {
     package private(set) var captureView: CaptureView!
+
+    package static let styles: NSWindow.StyleMask = [.borderless, .nonactivatingPanel]
+    package static let collection: NSWindow.CollectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
+    package static let overlayLevel: NSWindow.Level = .screenSaver
 
     package static func make(shot: ScreenShot, snapFrames: [CGRect], mode: ScreenshotService.Mode) -> CaptureWindow {
         let frame = shot.screen.frame
@@ -19,15 +25,18 @@ package final class CaptureWindow: NSWindow {
         }
         let view = CaptureView(frame: NSRect(origin: .zero, size: frame.size),
                                image: shot.image, snapRects: local, mode: mode)
-        let window = CaptureWindow(contentRect: frame, styleMask: .borderless, backing: .buffered, defer: false)
+        let window = CaptureWindow(contentRect: frame, styleMask: styles, backing: .buffered, defer: false)
         window.setFrame(frame, display: false)
-        window.level = .screenSaver
+        window.level = overlayLevel
+        // Панель по умолчанию прячется, когда приложение неактивно, и становится ключевой только ради полей ввода.
+        window.hidesOnDeactivate = false
+        window.becomesKeyOnlyIfNeeded = false
         window.isOpaque = true
         window.backgroundColor = .black
         window.hasShadow = false
         window.isReleasedWhenClosed = false
         window.acceptsMouseMovedEvents = true
-        window.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary]
+        window.collectionBehavior = collection
         window.contentView = view
         window.captureView = view
         window.makeFirstResponder(view)

@@ -24,6 +24,17 @@ package final class ScreenshotService: ObservableObject {
     /// становится ключевым окном, поэтому клавиши ловятся независимо от фокуса.
     private var keyTap: EventTap?
 
+    /// Захват всех экранов (для тестов — подмена): он идёт до показа оверлея, тот только показывает готовые кадры.
+    package var grab: ([CGWindowID]) async throws -> [ScreenShot] = { try await ScreenGrabber.captureAllScreens(excluding: $0) }
+    /// Разрешение «Запись экрана» (для тестов — подмена).
+    package var mayCapture: () -> Bool = { Permissions.screenRecording }
+
+    /// Открыт оверлей снимка. Mac Utils при этом не активируется — впереди остаётся прошлая программа (Moonlight),
+    /// поэтому перехват клавиш Moonlight пропускает клавиши к оверлею (`MoonlightKeysService.bypass`).
+    package var isOverlayOpen: Bool { !windows.isEmpty }
+    /// Оверлей показан и стал ключевым (приложение пишет в журнал, отпустил ли Moonlight мышь).
+    package var onOverlayShown: () -> Void = {}
+
     private init() {}
 
     package func sync() {
@@ -60,7 +71,7 @@ package final class ScreenshotService: ObservableObject {
             return false
         }
         guard admit() else { return false }
-        guard Permissions.screenRecording else {
+        guard mayCapture() else {
             Permissions.requestScreenRecording()
             Toast.show("Разрешите Mac Utils «Запись экрана» в настройках конфиденциальности",
                        symbol: "exclamationmark.triangle.fill", tint: .orange)
@@ -80,7 +91,7 @@ package final class ScreenshotService: ObservableObject {
                 // ScreenCaptureKit может не ответить (занят replayd, чужой поток захвата): без предела захват
                 // не заканчивался бы, и все следующие ⌘⇧X молча игнорировались.
                 let shots = try await TimeLimit.run(seconds: ShotGate.captureTimeout) {
-                    try await ScreenGrabber.captureAllScreens(excluding: hidden)
+                    try await self.grab(hidden)
                 }
                 // Захват успели признать зависшим и сбросить: запоздавший кадр не показываем.
                 guard self.captureGeneration == generation else { return }
@@ -114,7 +125,7 @@ package final class ScreenshotService: ObservableObject {
         case .busy(let busy):
             Log.capture.notice("Снимок: ⌘⇧X во время \(String(describing: busy), privacy: .public)")
             if busy == .overlayOpen {
-                ScreenOutput.activateApp(ignoringOtherApps: true)
+                // Поднять оверлей, не активируя Mac Utils (см. `present`).
                 (windows.first { $0.isKeyWindow } ?? windows.first)?.makeKeyAndOrderFrontOnScreen()
             }
             if let message = ShotGate.message(busy) {
@@ -145,9 +156,11 @@ package final class ScreenshotService: ObservableObject {
             windows.append(window)
             window.orderFrontRegardlessOnScreen()
         }
+        // Без `NSApp.activate`: фоновое приложение, активированное поверх полноэкранной программы (Moonlight), уводит с её
+        // Space на рабочий стол — он мелькал на секунду, а при закрытии `FocusReturn` возвращал Space обратно. Оверлей —
+        // неактивирующая панель на всех Space и рядом с полноэкранными окнами: ключевой становится без активации,
+        // прошлая программа остаётся впереди и получает фокус обратно, когда оверлей закроется.
         if !AppRouter.shared.settingsVisible() { FocusReturn.remember() }
-        ScreenOutput.activateApp()
-        if !NSApp.isActive { ScreenOutput.activateApp(ignoringOtherApps: true) }
         var keyWindow = windows.first { NSMouseInRect(mouse, $0.frame, false) } ?? windows.first
         // Следующий шаг коллажа: область прошлого шага (или переснимаемого) уже выделена — Enter снимает её.
         if mode == .edit, let proposed = StepsSession.proposedRect,
@@ -161,9 +174,12 @@ package final class ScreenshotService: ObservableObject {
         keyWindow?.makeKeyAndOrderFrontOnScreen()
         NSCursor.crosshair.set()
         startKeyTap()
+        onOverlayShown()
     }
 
     private func startKeyTap() {
+        // Под тестами перехват клавиш не ставится (это настоящий перехват событий на Mac).
+        guard !AppEnvironment.isRunningTests else { return }
         if keyTap == nil {
             keyTap = EventTap(types: [.keyDown]) { [weak self] _, event in
                 self?.routeKey(event) ?? true
@@ -216,8 +232,10 @@ package final class ScreenshotService: ObservableObject {
         if previewShown {
             FocusReturn.forget()
         } else if !AppRouter.shared.settingsVisible() {
-            // Возвращаем фокус приложению, которое было активно до снимка.
-            FocusReturn.restore()
+            // Mac Utils не активировалась (оверлей — неактивирующая панель): прошлая программа и так впереди, её не трогать —
+            // повторная активация полноэкранной программы снова гоняла бы Space. Вернуть фокус, только если Mac Utils
+            // всё же стала активной (что-то открылось поверх оверлея).
+            if NSApplication.shared.isActive { FocusReturn.restore() } else { FocusReturn.forget() }
         }
     }
 
@@ -226,7 +244,7 @@ package final class ScreenshotService: ObservableObject {
     package func copy(_ image: CGImage) {
         close()
         complete(image, prefix: "Снимок экрана", clipboard: true, folder: false) { _, copied in
-            if copied { Toast.show("Снимок скопирован", symbol: "doc.on.clipboard.fill", tint: .accentColor) }
+            if copied { Toast.show(ScreenshotHooks.copied(image) ?? "Снимок скопирован", symbol: "doc.on.clipboard.fill", tint: .accentColor) }
         }
     }
 
@@ -324,7 +342,8 @@ package final class ScreenshotService: ObservableObject {
         complete(image, prefix: prefix, clipboard: true, folder: true) { saved, copied in
             switch saved {
             case .success? where copied:
-                Toast.show("\(what) скопирован и сохранён", symbol: "checkmark.circle.fill", tint: .green)
+                Toast.show(ScreenshotHooks.copied(image).map { "\($0). Файл сохранён" } ?? "\(what) скопирован и сохранён",
+                           symbol: "checkmark.circle.fill", tint: .green)
             case .success?:
                 // Пока кодировался этот снимок, в буфер скопировали более новый: этот только сохранён.
                 Toast.show("\(what) сохранён", symbol: "checkmark.circle.fill", tint: .green)

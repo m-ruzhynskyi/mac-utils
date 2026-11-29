@@ -266,8 +266,8 @@ final class PlayerEntryPointTests: XCTestCase {
         let videoIndex = all.firstIndex(of: "videoPlayer")
         XCTAssertNotNil(videoIndex)
         XCTAssertEqual(videoIndex.map { all[..<$0].suffix(1) }, ["textEditor"], "плеер — сразу после прежних разделов")
-        // После плеера — только разделы, появившиеся позже («Удалённые подключения»).
-        XCTAssertEqual(videoIndex.map { Array(all[($0 + 1)...]) }, ["remote"])
+        // После плеера — только разделы, появившиеся позже («Удалённые подключения», «Windows-ПК», «Свет дома»).
+        XCTAssertEqual(videoIndex.map { Array(all[($0 + 1)...]) }, ["remote", "pc", "homeLight"])
         // Сохранённые вкладки панели — по именам разделов, а не по номерам: порядок allCases их не сдвигает.
         XCTAssertEqual(PanelTabs.sections("videoPlayer,textEditor"), [.videoPlayer, .textEditor])
     }

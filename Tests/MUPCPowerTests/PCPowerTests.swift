@@ -1,0 +1,186 @@
+import XCTest
+@testable import MUPCPower
+
+/// ДБЖ ПК (MOON-7): фазы, тексты и машина уведомлений — чистые функции, без окон и сети. Только показ: ПК выключает
+/// приложение ДБЖ (ViewPower) по своим настройкам, Mac им не управляет.
+final class PCPowerTests: XCTestCase {
+    private let t0 = Date(timeIntervalSince1970: 1_800_000_000)
+
+    private func snap(_ r: UPSReading, at: TimeInterval = 0) -> UPSSnapshot {
+        UPSSnapshot(reading: r, receivedAt: t0.addingTimeInterval(at), online: true, pcName: "Рабочий ПК")
+    }
+
+    private let ac = UPSReading(source: .ac, via: .viewpower)
+
+    func testPhase() {
+        XCTAssertEqual(UPSPhase.of(UPSReading()), .unknown)
+        XCTAssertEqual(UPSPhase.of(ac), .ac)
+        XCTAssertEqual(UPSPhase.of(UPSReading(source: .battery)), .battery)
+        XCTAssertEqual(UPSPhase.of(UPSReading(source: .battery, low: true)), .low)
+        XCTAssertFalse(UPSPhase.ac.isOutage)
+        XCTAssertTrue(UPSPhase.low.isOutage)
+        XCTAssertTrue(UPSPhase.battery.isOutage)
+    }
+
+    func testClockAndTimeOnBatteryRunsFromReceiveTime() {
+        XCTAssertEqual(UPSText.clock(75), "1:15")
+        XCTAssertEqual(UPSText.clock(0), "0:00")
+        XCTAssertEqual(UPSText.clock(-5), "0:00")
+        XCTAssertEqual(UPSText.clock(3725), "1:02:05")
+        let s = snap(UPSReading(source: .battery, onBatterySec: 30))
+        XCTAssertEqual(UPSText.onBattery(s, now: t0.addingTimeInterval(45)), 75)
+        XCTAssertNil(UPSText.onBattery(snap(UPSReading(source: .battery)), now: t0), "старый Share без onBatterySec")
+    }
+
+    func testTexts() {
+        XCTAssertEqual(UPSText.summary(snap(UPSReading(source: .battery, via: .viewpower, onBatterySec: 75)), now: t0), "на батарее 1:15")
+        XCTAssertEqual(UPSText.summary(snap(UPSReading(source: .battery, low: true)), now: t0), "на батарее · садится")
+        XCTAssertEqual(UPSText.summary(snap(ac), now: t0), "от сети")
+        XCTAssertNil(UPSText.summary(snap(UPSReading()), now: t0), "ДБЖ не найден")
+        XCTAssertEqual(UPSText.chargeTile(UPSReading(source: .battery)).caption, "заряд: ДБЖ не сообщает")
+        XCTAssertEqual(UPSText.chargeTile(UPSReading(source: .battery, percent: 80)).value, "80 %")
+    }
+
+    /// Пропал свет → «на батарее, заряд N %» один раз; свет вернулся → «Свет вернулся»; повторные кадры — без повторов.
+    func testOutageThenRestored() {
+        var n = UPSNotifier()
+        XCTAssertEqual(n.step(snap(ac), now: t0), [], "от сети при запуске — тихо")
+        let battery = UPSReading(source: .battery, percent: 80, via: .viewpower, onBatterySec: 2)
+        let first = n.step(snap(battery), now: t0)
+        XCTAssertEqual(first, [.onBattery(title: "Рабочий ПК на батарее, заряд 80 %", detail: "")])
+        XCTAssertEqual(first.first?.text, "Рабочий ПК на батарее, заряд 80 %", "Toast — одной строкой, без кнопок")
+        XCTAssertEqual(n.step(snap(battery, at: 10), now: t0.addingTimeInterval(10)), [], "каждые 10 с — без повторов")
+        XCTAssertEqual(n.step(snap(UPSReading(source: .battery, percent: 70, low: true), at: 20), now: t0.addingTimeInterval(20)), [],
+                       "«садится» — без отдельного уведомления")
+        let restored = n.step(snap(ac, at: 30), now: t0.addingTimeInterval(30))
+        XCTAssertEqual(restored, [.restored(title: "Свет вернулся", detail: "Рабочий ПК снова от сети")])
+        XCTAssertEqual(restored.first?.text, "Свет вернулся. Рабочий ПК снова от сети")
+        XCTAssertEqual(n.step(snap(ac, at: 40), now: t0.addingTimeInterval(40)), [])
+        XCTAssertEqual(n.step(snap(battery, at: 50), now: t0.addingTimeInterval(50)).count, 1, "новая пропажа — снова уведомление")
+    }
+
+    /// Заряд ДБЖ не сообщает (`percent == nil`) — без процентов.
+    func testOnBatteryWithoutPercent() {
+        var n = UPSNotifier()
+        XCTAssertEqual(n.step(snap(UPSReading(source: .battery, via: .nut)), now: t0), [.onBattery(title: "Рабочий ПК на батарее", detail: "")])
+    }
+
+    /// Связь пропала, пока ПК был на батарее (свежий кадр) — один раз «не на связи — вероятно, выключился».
+    func testLinkDroppedOnBatterySaysOffOnce() {
+        var n = UPSNotifier()
+        let battery = snap(UPSReading(source: .battery, percent: 40, onBatterySec: 60))
+        _ = n.step(battery, now: t0)
+        let off = n.linkDropped(last: battery, at: t0.addingTimeInterval(15))
+        XCTAssertEqual(off, .pcOff(title: "Рабочий ПК не на связи — вероятно, выключился", detail: ""))
+        XCTAssertEqual(off?.text, "Рабочий ПК не на связи — вероятно, выключился")
+        XCTAssertTrue(n.lostDuringOutage)
+        // Связь вернулась (погас только роутер), ПК ещё на батарее — и снова пропала: второй раз не говорим.
+        let again = snap(UPSReading(source: .battery, percent: 30), at: 60)
+        XCTAssertEqual(n.step(again, now: t0.addingTimeInterval(60)), [], "та же пропажа — «на батарее» не повторяется")
+        XCTAssertNil(n.linkDropped(last: again, at: t0.addingTimeInterval(70)), "один раз за пропажу")
+        // Свет вернулся — следующая пропажа снова может сказать «выключился».
+        _ = n.step(UPSSnapshot(reading: ac, receivedAt: t0.addingTimeInterval(100), online: true, pcName: "Рабочий ПК", uptime: 10 * 3600),
+                   now: t0.addingTimeInterval(100))
+        let next = snap(UPSReading(source: .battery), at: 200)
+        _ = n.step(next, now: t0.addingTimeInterval(200))
+        XCTAssertNotNil(n.linkDropped(last: next, at: t0.addingTimeInterval(210)))
+    }
+
+    /// Связь пропала от сети, без свежего кадра (сон Mac, кадр устарел) или вообще без кадра — молчать.
+    func testLinkDroppedWithoutFreshBatteryFrameIsSilent() {
+        var n = UPSNotifier()
+        _ = n.step(snap(ac), now: t0)
+        XCTAssertNil(n.linkDropped(last: snap(ac), at: t0), "от сети — это «ПК пропал» в строке меню, не ДБЖ")
+        var m = UPSNotifier()
+        let battery = snap(UPSReading(source: .battery))
+        _ = m.step(battery, now: t0)
+        XCTAssertNil(m.linkDropped(last: battery, at: t0.addingTimeInterval(2 * 3600)), "кадр до сна Mac устарел")
+        XCTAssertNil(m.linkDropped(last: nil, at: t0.addingTimeInterval(2 * 3600)), "свежего кадра нет")
+        XCTAssertTrue(m.lostDuringOutage, "обрыв всё равно учтён")
+    }
+
+    /// Нет данных (ViewPower закрыли, кабель выдернули) — не сбрасывает пропажу и не шумит; старый Share — только source.
+    func testUnknownKeepsStateAndOldShareWorks() {
+        var n = UPSNotifier()
+        _ = n.step(snap(UPSReading(source: .battery)), now: t0)
+        XCTAssertEqual(n.step(snap(UPSReading()), now: t0), [])
+        XCTAssertTrue(n.inOutage)
+        XCTAssertEqual(n.step(snap(UPSReading(source: .ac)), now: t0).map(\.title), ["Свет вернулся"])
+        var old = UPSNotifier()
+        XCTAssertEqual(old.step(snap(UPSReading(source: .battery, percent: 80)), now: t0),
+                       [.onBattery(title: "Рабочий ПК на батарее, заряд 80 %", detail: "")])
+    }
+
+    func testEmptyNameFallsBack() {
+        XCTAssertEqual(UPSSnapshot(reading: ac, receivedAt: t0, online: true, pcName: "").pcName, "ПК")
+    }
+
+    // MARK: ревью #234
+
+    /// П. 1: свет пропал, Mac уснул на 2 ч. Тот же старый кадр после пробуждения — ни уведомлений, ни окна.
+    func testOldFrameAfterSleepIsSilent() {
+        var n = UPSNotifier()
+        let r = UPSReading(source: .battery, via: .nut, onBatterySec: 10)
+        XCTAssertEqual(n.step(snap(r), now: t0).map(\.title), ["Рабочий ПК на батарее"])
+        let later = t0.addingTimeInterval(2 * 3600)
+        XCTAssertTrue(snap(r).isStale(now: later))
+        XCTAssertEqual(n.step(snap(r), now: later), [], "старый кадр после сна — событий нет")
+        XCTAssertFalse(UPSFreshness().usable(snap(r), now: later), "окно по нему не показывается")
+        // От сети кадр не стареет: «свет есть» верно и позже.
+        XCTAssertFalse(snap(ac).isStale(now: later))
+    }
+
+    /// П. 1б: переподключение после сна — кадр, полученный до пробуждения, не годится, даже если он моложе 25 с.
+    func testFramesFromBeforeWakeAreNotUsable() {
+        var f = UPSFreshness()
+        XCTAssertNil(f.tick(now: t0, uptime: 100))
+        XCTAssertNil(f.tick(now: t0.addingTimeInterval(1), uptime: 101))
+        XCTAssertNil(f.tick(now: t0.addingTimeInterval(15), uptime: 115), "App Nap: таймер опоздал на 14 с, но часы шли вместе — не сон")
+        let before = snap(UPSReading(source: .battery), at: 3)
+        XCTAssertEqual(f.tick(now: t0.addingTimeInterval(20), uptime: 116), t0.addingTimeInterval(15),
+                       "стенные часы ушли на 5 с, время работы Mac — на 1 с: Mac спал; засыпание — последний шаг")
+        XCTAssertFalse(f.usable(before, now: t0.addingTimeInterval(20)), "кадр до сна")
+        XCTAssertTrue(f.usable(snap(UPSReading(source: .battery), at: 21), now: t0.addingTimeInterval(22)))
+        var g = UPSFreshness()
+        g.wake(now: t0.addingTimeInterval(100))
+        XCTAssertFalse(g.usable(snap(UPSReading(source: .battery), at: 90), now: t0.addingTimeInterval(101)), "didWake")
+    }
+
+    // MARK: повторное ревью #234
+
+    private func restored(_ uptime: Int?, after: TimeInterval) -> UPSSnapshot {
+        UPSSnapshot(reading: ac, receivedAt: t0.addingTimeInterval(after), online: true, pcName: "Рабочий ПК", uptime: uptime)
+    }
+
+    /// ViewPower выключил ПК, через 2 ч ПК включили — тишина: `uptime` меньше обрыва («снова в сети» скажет #233).
+    func testPCThatShutDownIsSilentOnRestore() {
+        var n = UPSNotifier()
+        _ = n.step(snap(UPSReading(source: .battery, via: .viewpower, onBatterySec: 60)), now: t0)
+        n.linkLost(at: t0.addingTimeInterval(5))
+        XCTAssertEqual(n.step(restored(300, after: 7200), now: t0.addingTimeInterval(7200)), [],
+                       "Windows работает 5 мин, а связи не было 2 ч — ПК выключался")
+        XCTAssertFalse(n.inOutage)
+    }
+
+    /// ПК выключился, пока Mac спал (засыпание — начало обрыва).
+    func testShutDownDuringMacSleepIsSilent() {
+        var n = UPSNotifier()
+        _ = n.step(snap(UPSReading(source: .battery)), now: t0)
+        n.linkLost(at: t0.addingTimeInterval(10))
+        XCTAssertEqual(n.step(restored(600, after: 7200), now: t0.addingTimeInterval(7200)), [])
+    }
+
+    /// Погас только роутер: ПК жив, `uptime` больше обрыва — «Свет вернулся».
+    func testOnlyRouterWentDownSaysRestored() {
+        var n = UPSNotifier()
+        _ = n.step(snap(UPSReading(source: .battery, via: .viewpower)), now: t0)
+        n.linkLost(at: t0.addingTimeInterval(5))
+        XCTAssertEqual(n.step(restored(10 * 3600, after: 600), now: t0.addingTimeInterval(600)),
+                       [.restored(title: "Свет вернулся", detail: "Рабочий ПК снова от сети")])
+        // Старый Share без uptime — как раньше: «Свет вернулся».
+        var m = UPSNotifier()
+        _ = m.step(snap(UPSReading(source: .battery)), now: t0)
+        m.linkLost(at: t0)
+        XCTAssertEqual(m.step(restored(nil, after: 600), now: t0.addingTimeInterval(600)).map(\.title), ["Свет вернулся"])
+    }
+}

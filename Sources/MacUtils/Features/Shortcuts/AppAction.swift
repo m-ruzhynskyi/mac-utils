@@ -95,8 +95,10 @@ enum AppAction: Equatable {
     case watch(code: String)
     case viewerMonitor(Int)
     case player, playerOpen(path: String), playerTogglePlay, playerContinue
-    case remoteConnections
+    case remoteConnections, pcDesktop
     case hiddenScreenToggle, hiddenScreenWindow
+    /// Открыть выделенную ссылку на ПК (MOON-5).
+    case openOnPC
     case copilotToggle, copilotAnswer, copilotScreen, copilotPanel
     case dollarsRemove(path: String, skipFirst: Int?)
     case dollarsFind(path: String)
@@ -131,6 +133,8 @@ enum AppAction: Equatable {
         case .copilotPanel: self = .copilotPanel
         case .hiddenScreen: self = .hiddenScreenToggle
         case .hiddenScreenWindow: self = .hiddenScreenWindow
+        case .pcDesktop: self = .pcDesktop
+        case .openOnPC: self = .openOnPC
         }
     }
 
@@ -189,10 +193,12 @@ enum AppAction: Equatable {
         case .viewerMonitor(let n): ShareViewer.shared.requestDisplay(n)
         case .player: PlayerWindowController.show()
         case .remoteConnections: RemotePaletteController.shared.toggle()
+        case .pcDesktop: PCDesktopCenter.hotKey()
         case .copilotToggle: CopilotGlue.shared.toggle()
         case .copilotAnswer: CopilotGlue.shared.answer()
         case .copilotScreen: CopilotGlue.shared.lookAtScreen()
         case .copilotPanel: CopilotGlue.shared.togglePanel()
+        case .openOnPC: PCLinksGlue.openSelection()
         case .hiddenScreenToggle:
             let c = HiddenScreenUI.controller
             c.setEnabled(!c.state.isEnabled)

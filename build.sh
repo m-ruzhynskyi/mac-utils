@@ -3,6 +3,8 @@
 #   ./build.sh             — сборка (только arm64: Mac Utils работает только на Apple Silicon, M1 и новее)
 #   ./build.sh --install   — сборка, копирование в /Applications и запуск
 #   MU_RELEASE=1 ./build.sh — релизная версия и канал release (только CI, чистое дерево)
+#   MU_TEST_BUILD=1 ./build.sh — тестовая сборка (только CI, .github/workflows/test-build.yml): версия последнего выпуска,
+#                                ключ MUTestBuild; не выпуск, тег и релиз не создаются
 #
 # Подпись: SIGN_IDENTITY, иначе сертификат «Mac Utils Signing» из связки ключей,
 # иначе ad-hoc (тогда macOS может сбрасывать разрешения после пересборки).
@@ -26,7 +28,7 @@ done
 VERSION_OUT="$(./scripts/version.sh)" || exit 1
 version_field() { printf '%s\n' "$VERSION_OUT" | sed -n "s/^$1=//p" | head -1; }
 V_SHORT="$(version_field SHORT)"; V_BUILD="$(version_field BUILD)"; V_CHANNEL="$(version_field CHANNEL)"
-V_COMMIT="$(version_field COMMIT)"; V_SINCE="$(version_field SINCE)"
+V_COMMIT="$(version_field COMMIT)"; V_SINCE="$(version_field SINCE)"; V_TEST="$(version_field TEST)"
 [[ -n "$V_SHORT" && -n "$V_BUILD" && -n "$V_CHANNEL" ]] || { echo "version.sh вернул неполный вывод" >&2; exit 1; }
 
 # Константы для метаданных App Intents (действия в «Командах») — scripts/appintents-metadata.sh.
@@ -44,7 +46,7 @@ cp "$BIN_DIR/HiddenScreenHelper" "$APP/Contents/MacOS/HiddenScreenHelper"
 cp Resources/Info.plist "$APP/Contents/Info.plist"
 
 # Версия — из Info.plist (X.Y.0) и тегов, см. scripts/version.sh и docs/VERSIONING.md.
-# Релизный канал только при MU_RELEASE=1; dev-сборка сама ничего не ставит (Updater).
+# Канал release — при MU_RELEASE=1 и у тестовой сборки (MU_TEST_BUILD=1); dev-сборка сама ничего не ставит (Updater).
 PLIST="$APP/Contents/Info.plist"
 plist_set() {  # <ключ> <значение> — добавить или заменить
     /usr/libexec/PlistBuddy -c "Set :$1 $2" "$PLIST" 2>/dev/null \
@@ -55,7 +57,9 @@ plist_set CFBundleVersion "$V_BUILD"
 plist_set MUReleaseChannel "$V_CHANNEL"
 plist_set MUGitCommit "$V_COMMIT"
 plist_set MUCommitsSinceRelease "$V_SINCE"
-echo "Версия: $V_SHORT ($V_CHANNEL, $V_COMMIT)"
+# Тестовая сборка: в интерфейсе — «1.11.1 · тест abc1234» (Updater.displayVersion), в остальном как выпуск.
+[[ "$V_TEST" == "1" ]] && plist_set MUTestBuild 1
+echo "Версия: $V_SHORT ($V_CHANNEL, $V_COMMIT${V_TEST:+, тестовая сборка})"
 cp Resources/AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"
 # Значки документов (CFBundleTypeIconFile в Info.plist): рисуются при сборке, в git их нет. Проверка — те же файлы, что в plist.
 swift scripts/make-doc-icons.swift "$APP/Contents/Resources"

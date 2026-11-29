@@ -1,6 +1,7 @@
 import AppKit
 import Carbon.HIToolbox
 import MUCore
+import MULink
 import MUDesign
 import MUCutPaste
 import MUWinKeys
@@ -27,6 +28,8 @@ import MUScreenshot
 import MUVideoPlayer
 import MUTextEditor
 import MUHiddenScreen
+import MUMoonlightKeys
+import MUPCClipboard
 import MUGaze
 
 /// Приложение живёт без иконки в Dock и в строке меню (LSUIElement).
@@ -64,6 +67,38 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         observeSystemShutdown()
         PanelTabs.migrate()
         hiddenScreenDebug = HiddenScreenDebugSession.startIfRequested()
+        // Клавиатура Mac в Moonlight (MOON-2). Все горячие клавиши Mac Utils (снимок экрана, настройки и другие) — текущие
+        // значения из настроек: в Moonlight они не заменяются и не уходят на ПК. Снимок поверх Moonlight — подпись тоста про ПК.
+        let reserved: () -> [MoonlightReservedKey] = { MoonlightKeysGlue.reservedKeys() }
+        MoonlightKeysService.shared.reservedKeys = reserved
+        MoonlightKeysService.shared.runHotKey = { id in AppRouter.shared.runHotKey(id) }
+        // ⌘Tab при Moonlight впереди: системный переключатель выключен (захват системных сочетаний) — свой, с ⌘.
+        MoonlightKeysService.shared.runMac = { MoonlightKeysGlue.runMac($0) }
+        // Пока открыт переключатель или оверлей снимка (он не активирует Mac Utils — Moonlight остаётся впереди), клавиши
+        // идут к ним, а не в стрим.
+        MoonlightKeysService.shared.bypass = { MoonlightKeysGlue.bypass() }
+        ScreenshotService.shared.onOverlayShown = { MoonlightKeysGlue.overlayShown() }
+        // ⌥Tab при Moonlight впереди — Alt+Tab на ПК, переключатель Mac Utils его не берёт (и без исключения Moonlight).
+        AppSwitcher.shared.frontKeepsTab = { MoonlightKeysGlue.frontKeepsTab() }
+        MoonlightReturn.shared.start()
+        MoonlightScreenshot.sink = LinkPCClipboard.shared
+        ScreenshotHooks.copied = { image in
+            // Снимок поверх Moonlight уходит на ПК своим путём (§6.2) — общий буфер это изменение не повторяет.
+            if MoonlightKeysService.shared.moonlightWasFront { PCClipboardService.shared.skipCurrentChange() }
+            return MoonlightScreenshot.delivered(image, moonlightWasFront: MoonlightKeysService.shared.moonlightWasFront)
+        }
+        // Прототип: только ключом запуска `--moonlight-keys-probe` (пока он идёт, сервис выключен).
+        MoonlightKeysProbe.reservedKeys = reserved
+        MoonlightKeysProbe.runHotKey = { id in AppRouter.shared.runHotKey(id) }
+        MoonlightKeysProbe.runMac = { MoonlightKeysGlue.runMac($0) }
+        MoonlightKeysProbe.bypass = { MoonlightKeysGlue.bypass() }
+        if MoonlightKeysProbe.startIfRequested() != nil {
+            let run = AppRouter.shared.runHotKey
+            AppRouter.shared.runHotKey = { id in
+                MoonlightKeysProbe.current?.noteHotKey(id)
+                run(id)
+            }
+        }
         HotKeyCenter.shared.resolver = { HotKeyRegistry.resolve(id: $0, requested: $1) }
         RemoteConnectionsCenter.addPanelTabOnce()
         MainMenu.install()
@@ -76,6 +111,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if let selfTest = CopilotSelfTest.options(CommandLine.arguments) {
             DispatchQueue.main.async { Task { @MainActor in await CopilotSelfTest.run(selfTest) } }
         }
+        // MU Link: связь с ПК держится, только если ПК уже связан. Самопроверка (`--mu-link-selftest`) — без настоящей сети.
+        if CommandLine.arguments.contains(LinkSelfTest.flag) { LinkCenter.runSelfTestIfRequested() } else { LinkCenter.start() }
+        // ПК в строке меню (MOON-3). Самопроверка `--pc-status-selftest` — в main.swift, до запуска приложения.
+        // ДБЖ ПК (MOON-7): уведомления и окно «Пропал свет» — по `status` связанного ПК.
+        if !CommandLine.arguments.contains(LinkSelfTest.flag) { PCStatusCenter.start(); PCPowerGlue.start(); PCDesktopCenter.start(); PCClipboardGlue.start(); PCFilesCenter.start(); PCLinksGlue.start() }
 
         NotificationCenter.default.addObserver(
             self, selector: #selector(defaultsChanged),
@@ -339,6 +379,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         hiddenScreenDebug?.stop()
         // Камера закрывается, сервер Syphon уходит из списка OBS.
         GazeService.shared.shutdown()
+        LinkCenter.stop()
+        PCStatusCenter.stop()
+        PCDesktopCenter.stop()
+        PCFilesCenter.stop()
     }
 
     @objc private func defaultsChanged() {
@@ -373,6 +417,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func syncFeatures() {
         FinderCutPaste.shared.sync()
         WinKeys.shared.sync()
+        MoonlightKeysService.shared.sync()
+        // Ссылки на ПК: выключатель сразу освобождает или занимает сочетание (ревью #238, п. 3).
+        PCLinksGlue.syncHotKey()
         CopilotGlue.shared.registerHotKeys()
         HiddenScreenUI.controller = HiddenScreenEngine.shared
         HiddenScreenGlue.shared.sync()

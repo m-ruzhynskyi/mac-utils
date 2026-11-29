@@ -25,4 +25,8 @@ package enum HotKeyID {
     package static let copilotPanel: UInt32 = 43
     package static let hiddenScreen: UInt32 = 37
     package static let hiddenScreenWindow: UInt32 = 38
+    /// «Рабочий стол ПК» (MOON-6).
+    package static let pcDesktop: UInt32 = 44
+    /// ⌃⌥⌘O — открыть выделенную ссылку на ПК (MOON-5).
+    package static let openOnPC: UInt32 = 45
 }

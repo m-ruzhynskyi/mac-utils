@@ -13,8 +13,17 @@ package struct SwitcherItem: Identifiable {
     package let windowID: CGWindowID?
     package let axWindow: AXUIElement?
     package let isMinimized: Bool
+    /// Карточка не окна, а действия (например, «Рабочий ПК» — открыть стрим): выбор запускает его.
+    package var action: (@MainActor () -> Void)?
 
     package var pid: pid_t { app.processIdentifier }
+
+    /// Карточка-действие от приложения (`AppSwitcher.extraItems`): своя подпись и значок, без окна.
+    package static func action(id: String, title: String, appName: String, icon: NSImage,
+                               run: @escaping @MainActor () -> Void) -> SwitcherItem {
+        SwitcherItem(id: id, app: .current, appName: appName, title: title, icon: icon, windowID: nil, axWindow: nil,
+                     isMinimized: false, action: run)
+    }
     package var isHidden: Bool { app.isHidden }
     /// Подпись под превью: заголовок окна, а без него — имя приложения.
     package var label: String { title.isEmpty ? appName : title }

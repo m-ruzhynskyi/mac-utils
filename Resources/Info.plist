@@ -17,7 +17,7 @@
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>CFBundleShortVersionString</key>
-    <string>1.11.0</string>
+    <string>1.12.0</string>
     <key>CFBundleVersion</key>
     <string>0</string>
     <key>LSMinimumSystemVersion</key>
@@ -318,6 +318,27 @@
             </dict>
         </dict>
     </array>
+    <key>NSServices</key>
+    <array>
+        <dict>
+            <key>NSMenuItem</key>
+            <dict>
+                <key>default</key>
+                <string>Открыть на ПК</string>
+            </dict>
+            <key>NSMessage</key>
+            <string>openOnPC</string>
+            <key>NSPortName</key>
+            <string>Mac Utils</string>
+            <key>NSRequiredContext</key>
+            <dict/>
+            <key>NSSendTypes</key>
+            <array>
+                <string>public.url</string>
+                <string>public.utf8-plain-text</string>
+            </array>
+        </dict>
+    </array>
     <key>LSUIElement</key>
     <true/>
     <key>NSHighResolutionCapable</key>
@@ -328,6 +349,8 @@
     <string>Mac Utils управляет Finder, чтобы узнать выделенные файлы и открытую папку при вырезании и вставке.</string>
     <key>NSAudioCaptureUsageDescription</key>
     <string>Mac Utils меняет громкость отдельных приложений и передаёт звук системы в трансляцию без заглушённых программ (например, звонка). Ничего не записывается.</string>
+    <key>NSLocalNetworkUsageDescription</key>
+    <string>Mac Utils проверяет, на связи ли ваш Windows-ПК для Moonlight, если его адрес — в домашней сети. Только подключение к порту Moonlight, без передачи данных.</string>
     <key>NSSpeechRecognitionUsageDescription</key>
     <string>Mac Utils расшифровывает записи встреч прямо на этом Mac.</string>
     <key>NSCameraUsageDescription</key>

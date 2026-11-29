@@ -4,6 +4,9 @@ import XCTest
 @testable import MacUtils
 @testable import MUCore
 @testable import MUDesign
+import MUPCPower
+import MUPCClipboard
+import MUPCLinks
 @testable import MUCutPaste
 @testable import MUAppSwitcher
 @testable import MUUninstaller
@@ -16,6 +19,9 @@ import XCTest
 @testable import MUScreenShare
 @testable import MUScreenshot
 @testable import MUTextEditor
+@testable import MUPCStatus
+@testable import MUPCDesktop
+@testable import MUPCFiles
 
 /// Снимки интерфейса в PNG, чтобы дизайн можно было посмотреть без запуска приложения.
 /// Работает только с `MU_SNAPSHOTS=<папка>`; без неё тест пропускается.
@@ -168,6 +174,66 @@ final class UISnapshotTests: XCTestCase {
                 SettingsSectionPage(section: section)
             }
         }
+    }
+
+    /// «Windows-ПК» (строка клавиатуры рядом с MU Link) и подстраница «Клавиатура Mac в Moonlight» (MOON-2).
+    func testPCKeyboardPages() {
+        bothThemes("settings-pc-keys", size: NSSize(width: 760, height: 3150)) { PCPage(showKeys: true) }
+        bothThemes("settings-window-pc", size: DS.Size.settingsWindow, settle: 0.6) { SettingsView(selection: .pc) }
+    }
+
+    /// ДБЖ на ПК (MOON-7): окно «Пропал свет» (заряд известен, ДБЖ не сообщает заряд, батарея садится) и подстраница
+    /// настроек. Только показ — кнопок выключения нет.
+    func testPCPowerOutageAndSettings() {
+        let t0 = Date(timeIntervalSince1970: 1_800_000_000)
+        let viewPower = UPSSnapshot(reading: UPSReading(source: .battery, percent: 80, via: .viewpower, onBatterySec: 75),
+                                    receivedAt: t0, online: true, pcName: "Рабочий ПК")
+        let noCharge = UPSSnapshot(reading: UPSReading(source: .battery, via: .nut, onBatterySec: 133), receivedAt: t0, online: true,
+                                   pcName: "Рабочий ПК")
+        let low = UPSSnapshot(reading: UPSReading(source: .battery, percent: 12, via: .viewpower, onBatterySec: 540, low: true),
+                              receivedAt: t0, online: true, pcName: "Рабочий ПК")
+        let size = NSSize(width: 436, height: 260)
+        bothThemes("pc-power-outage-viewpower", size: size) { PowerOutageCard(snapshot: viewPower, now: t0) }
+        bothThemes("pc-power-outage-no-charge", size: size) { PowerOutageCard(snapshot: noCharge, now: t0) }
+        bothThemes("pc-power-outage-low", size: size) { PowerOutageCard(snapshot: low, now: t0) }
+        let ac = UPSSnapshot(reading: UPSReading(source: .ac, via: .viewpower), receivedAt: t0, online: true, pcName: "Рабочий ПК")
+        PCPowerService.shared.setForSnapshots(ac, now: t0)
+        bothThemes("settings-pc-power", size: NSSize(width: 760, height: 900)) { PCPage(showPower: true) }
+        PCPowerService.shared.setForSnapshots(nil, now: t0)
+        bothThemes("settings-pc-power-offline", size: NSSize(width: 760, height: 900)) { PCPage(showPower: true) }
+    }
+
+    /// Общий буфер (MOON-1): блок на странице «Windows-ПК» — включён с записями «Буфер с ПК» и выключен.
+    func testPCClipboardCard() {
+        let pb = SnapshotPasteboard()
+        let service = PCClipboardService(pasteboard: pb)
+        service.update(pcReady: true, streamOpen: true)
+        service.stopPollingForTests()
+        _ = service.receiveText("https://example.com/orders/224")
+        _ = service.receiveText("SELECT * FROM orders WHERE status = 'new';")
+        bothThemes("pc-clipboard-card", size: NSSize(width: 760, height: 560)) {
+            ScrollView { VStack(alignment: .leading) { GroupLabel("Между Mac и ПК"); PCClipboardCard(service: service) }.padding(32) }
+                .background(Color.dsBg)
+        }
+        service.update(pcReady: false, streamOpen: false)
+    }
+
+    /// Ссылки на ПК (MOON-5): блок без связанного ПК (как у всех до связи).
+    func testPCLinksCard() {
+        bothThemes("pc-links-card", size: NSSize(width: 760, height: 220)) {
+            ScrollView { PCLinksCard(service: PCLinkService.shared).padding(32) }.background(Color.dsBg)
+        }
+        // ПК связан, но не на связи: поле и подсказка «Открыть, когда вернётся».
+        let linked = PCLinkService(defaults: UserDefaults(suiteName: "pc-links-snapshot")!)
+        linked.update(linked: true, online: false)
+        bothThemes("pc-links-card-linked", size: NSSize(width: 760, height: 300)) {
+            ScrollView { PCLinksCard(service: linked).padding(32) }.background(Color.dsBg)
+        }
+    }
+
+    /// «Windows-ПК → Клавиатура» целиком (тест 321925a): ⌘Q → Alt+F4, ⌘Tab → программы Mac, ⌥Tab → Alt+Tab на ПК.
+    func testMoonlightKeysPage() {
+        bothThemes("moonlight-keys-page", size: NSSize(width: 760, height: 3400)) { MoonlightKeysPage(back: {}) }
     }
 
     func testSettingsWindowWithSidebar() {
@@ -512,6 +578,157 @@ final class UISnapshotTests: XCTestCase {
          StepShot(image: demoShot("Демо: готово", width: 420, height: 300, hue: 0.08, unit: 1), unit: 1, rect: nil, caption: "")]
     }
 
+    /// ПК в строке меню (MOON-3, доски «Строка меню» и «Уведомления»): вкладка «ПК», блоки настроек, окна о ПК.
+    /// Демо: вымышленный ПК и адрес, поддельная проверка порта — ни сети, ни настроек Moonlight этого Mac.
+    func testPCStatusDemo() async {
+        final class DemoProbe: PCPortProbing, @unchecked Sendable {
+            var ms: Int?
+            func probe(host: String, port: UInt16, timeout: TimeInterval) async -> Int? { ms }
+        }
+        final class DemoTailscale: TailscaleReading, @unchecked Sendable {
+            func status(address: String) async -> TailscaleStatus.Report? { .init(running: true, selfOnline: true, peerOnline: false) }
+        }
+        final class Clock: @unchecked Sendable { var now = Date() }
+        let prefs: [String: Any] = ["hosts.size": NSNumber(value: 1), "hosts.1.manualaddress": "100.101.102.103",
+                                    "hosts.1.customname": "Рабочий ПК", "width": NSNumber(value: 2560), "height": NSNumber(value: 1664),
+                                    "fps": NSNumber(value: 60), "bitrate": NSNumber(value: 25_000)]
+        let actions = PCStatusActions(connect: { _ in }, openSettings: {})
+        func monitor(online: Bool) async -> PCStatusMonitor {
+            let probe = DemoProbe(), clock = Clock()
+            probe.ms = 18
+            let m = PCStatusMonitor(probe: probe, tailscale: DemoTailscale(), network: nil, moonlight: { prefs[$0] }, defaults: suite,
+                                    now: { clock.now })
+            await m.check()
+            m.noteLink(PCLinkSnapshot(online: true, pingMs: 18, uptime: 3 * 3600 + 720, power: "от сети", host: "100.101.102.103"))
+            clock.now = clock.now.addingTimeInterval(3 * 3600 + 720)
+            if !online {
+                m.noteLink(PCLinkSnapshot(online: false, host: "100.101.102.103"))
+                probe.ms = nil
+                clock.now = clock.now.addingTimeInterval(25 * 60)
+                await m.check()
+            }
+            return m
+        }
+        let on = await monitor(online: true), off = await monitor(online: false)
+        let panel = NSSize(width: DS.Size.popover.width, height: 360)
+        bothThemes("pc-status-panel-online", size: panel) {
+            VStack(alignment: .leading, spacing: DS.Space.m) { PCStatusPanel(monitor: on, actions: actions) }
+                .padding(DS.Space.l).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading).background(Color.dsPanel)
+        }
+        bothThemes("pc-status-panel-gone", size: panel) {
+            VStack(alignment: .leading, spacing: DS.Space.m) { PCStatusPanel(monitor: off, actions: actions) }
+                .padding(DS.Space.l).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading).background(Color.dsPanel)
+        }
+        bothThemes("pc-status-settings", size: NSSize(width: 760, height: 560)) {
+            ScrollView {
+                VStack(alignment: .leading, spacing: DS.Space.m) { PCStatusSettingsView(monitor: on, actions: actions) }
+                    .padding(DS.Space.xl)
+            }
+            .background(Color.dsBg)
+        }
+        let gone = PCNotice.text(.gone(lastHeard: Date().addingTimeInterval(-1500)), name: "Рабочий ПК", tailscaleKnown: true)
+        let sunshine = PCNotice.text(.sunshineDown, name: "Рабочий ПК", tailscaleKnown: true)
+        let back = PCNotice.text(.back(away: 3 * 3600 + 23 * 60), name: "Рабочий ПК", tailscaleKnown: true)
+        bothThemes("pc-status-notices", size: NSSize(width: 560, height: 250)) {
+            VStack(alignment: .leading, spacing: 8) {
+                ToastCard(text: gone.title, symbol: gone.symbol, tint: .orange, detail: gone.detail)
+                ToastCard(text: sunshine.title, symbol: sunshine.symbol, tint: .orange, detail: sunshine.detail)
+                ToastCard(text: back.title, symbol: back.symbol, tint: .green, actionTitle: "Подключить", action: {},
+                          detail: back.detail, secondaryTitle: "Позже", secondaryAction: {})
+            }
+            .padding(16).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading).background(Color.dsBg)
+        }
+    }
+
+    /// Рабочий стол ПК (MOON-6, доска «Рабочий стол ПК»): плашка стрима и лист настроек. Демо без сети и Moonlight.
+    func testPCDesktopDemo() async {
+        final class DemoProbe: PCPortProbing, @unchecked Sendable {
+            func probe(host: String, port: UInt16, timeout: TimeInterval) async -> Int? { 18 }
+        }
+        final class DemoTailscale: TailscaleReading, @unchecked Sendable {
+            func status(address: String) async -> TailscaleStatus.Report? { nil }
+        }
+        @MainActor final class NoMoonlight: MoonlightControlling {
+            var isRunning = false
+            var isInstalled = true
+            func activate() {}
+            func launch(_ openArguments: [String]) -> Bool { true }
+            func quit(_ arguments: [String]) {}
+            func terminate() {}
+            func streamWindowFrame() -> CGRect? { nil }
+            func place(on screen: DesktopScreen, mode: MoonlightPreset.DisplayMode) -> Bool { true }
+        }
+        let prefs: [String: Any] = ["hosts.size": NSNumber(value: 1), "hosts.1.manualaddress": "100.101.102.103", "hosts.1.customname": "Рабочий ПК"]
+        let monitor = PCStatusMonitor(probe: DemoProbe(), tailscale: DemoTailscale(), network: nil, moonlight: { prefs[$0] }, defaults: suite)
+        await monitor.check()
+        let air = DesktopScreen(id: 1, name: "Встроенный", frame: CGRect(x: 0, y: 0, width: 1280, height: 832), scale: 2, isBuiltin: true)
+        let session = DesktopSession(monitor: monitor, moonlight: NoMoonlight(), defaults: suite, screens: { [air] }, cursor: { .zero })
+        monitor.presetSource = { session.resolvedPresets() }
+        session.open()
+        bothThemes("pc-desktop-bar", size: NSSize(width: 640, height: 80)) {
+            StreamBar(monitor: monitor, session: session, moveAvailable: true, onMove: {}, onDisconnect: {})
+                .frame(maxWidth: .infinity, maxHeight: .infinity).background(Color(white: 0.35))
+        }
+        bothThemes("pc-desktop-settings", size: NSSize(width: 640, height: 720)) {
+            PCDesktopSettingsSheet(session: session, hotKey: "⌃⌥⌘W", done: {})
+        }
+        bothThemes("pc-desktop-panel", size: NSSize(width: DS.Size.popover.width, height: 360)) {
+            VStack(alignment: .leading, spacing: DS.Space.m) {
+                PCStatusPanel(monitor: monitor, actions: PCStatusActions(connect: { _ in }, openSettings: {}, connectTitle: "Рабочий стол ПК",
+                                                                         connectKey: "⌃⌥⌘W"))
+            }
+            .padding(DS.Space.l).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading).background(Color.dsPanel)
+        }
+    }
+
+    /// Файлы на ПК (MOON-4, доска «Файлы на ПК перетаскиванием»): окно прогресса, зона во вкладке «ПК», блок настроек.
+    /// Демо: поддельный транспорт, без сети и файлов пользователя.
+    func testPCFilesDemo() throws {
+        @MainActor final class DemoTransport: PCFileTransport {
+            var canSend = true
+            var onEvent: (@MainActor (PCFileEvent) -> Void)?
+            func send(_ items: [PCFileItem], onEvent: @escaping @MainActor (PCFileEvent) -> Void) -> Bool { self.onEvent = onEvent; return true }
+            func cancel() {}
+        }
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("pc-files-demo-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let a = dir.appendingPathComponent("договор-аренды.pdf"), b = dir.appendingPathComponent("фото-счётчика.heic")
+        try Data(count: 9_200_000).write(to: a)
+        try Data(count: 9_200_000).write(to: b)
+        var now: TimeInterval = 0
+        func transfer(_ state: (DemoTransport) -> Void) -> PCFileTransfer {
+            let transport = DemoTransport()
+            let t = PCFileTransfer(transport: transport, clock: { now })
+            t.start([a, b])
+            state(transport)
+            return t
+        }
+        now = 0
+        let sending = transfer { tr in tr.onEvent?(.progress(bytes: 0, total: 18_400_000, index: 0)); now = 1.6; tr.onEvent?(.progress(bytes: 11_400_000, total: 18_400_000, index: 1)) }
+        let waiting = transfer { tr in tr.onEvent?(.progress(bytes: 6_000_000, total: 18_400_000, index: 0)); tr.onEvent?(.waiting) }
+        let failed = transfer { tr in tr.onEvent?(.failed("no-space")) }
+        bothThemes("pc-files-progress", size: NSSize(width: 520, height: 330)) {
+            VStack(spacing: 4) {
+                PCFileProgressCard(transfer: sending)
+                PCFileProgressCard(transfer: waiting)
+                PCFileProgressCard(transfer: failed)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top).padding(.top, 8).background(Color.dsBg)
+        }
+        bothThemes("pc-files-dropzone", size: NSSize(width: DS.Size.popover.width, height: 190)) {
+            VStack(spacing: DS.Space.m) {
+                PCFileDropZone(transfer: sending, available: true)
+                PCFileDropZone(transfer: sending, available: false)
+            }
+            .padding(DS.Space.l).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top).background(Color.dsPanel)
+        }
+        bothThemes("pc-files-settings", size: NSSize(width: 760, height: 200)) {
+            VStack(alignment: .leading) { PCFilesSettingsView() }.padding(DS.Space.xl).frame(maxWidth: .infinity, alignment: .topLeading)
+                .background(Color.dsBg)
+        }
+    }
+
     func testStepsCollageScenes() {
         let steps = Self.demoSteps
         let items = steps.map { StepsPanelItem(id: $0.id, thumbnail: $0.thumbnail) }
@@ -625,4 +842,15 @@ private final class CapturePreviewView: NSView {
         }
         CaptureView.drawSizeBadge(width: 1120, height: 660, selection: selection, canvas: bounds)
     }
+}
+
+/// Буфер в памяти для снимков: настоящий буфер Mac не трогается.
+@MainActor
+final class SnapshotPasteboard: PCPasteboard {
+    var changeCount = 0
+    var types: [String] = []
+    func readText() -> String? { nil }
+    func readImagePNG() -> (png: Data, width: Int, height: Int)? { nil }
+    func write(text: String) -> Int { changeCount += 1; return changeCount }
+    func write(png: Data) -> Int? { changeCount += 1; return changeCount }
 }

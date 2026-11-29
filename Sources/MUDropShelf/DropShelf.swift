@@ -111,6 +111,9 @@ package final class DropShelf: ObservableObject {
             }
         }
     }
+    /// Цель «На <ПК>» над списком (MOON-4): файлы, брошенные на неё, уходят туда, а не на полку. nil — цели нет.
+    @Published package var extraTarget: ShelfDropTarget?
+
     /// Группы по смыслу от ИИ (nil — обычный список).
     @Published package var groups: [ShelfGroup]?
     @Published package private(set) var grouping = false
@@ -320,6 +323,10 @@ package struct DropShelfView: View {
             }
             .help("Потяните за заголовок, чтобы передвинуть полку")
 
+            if let target = shelf.extraTarget, target.isAvailable() {
+                ShelfTargetZone(target: target, shelfItems: shelf.items)
+            }
+
             if shelf.items.isEmpty {
                 VStack(spacing: DS.Space.s) {
                     Image(systemName: "arrow.down.doc").font(.system(size: 20, weight: .medium)).foregroundStyle(.dsText)
@@ -387,6 +394,61 @@ package struct DropShelfView: View {
             }
             return true
         }
+    }
+}
+
+/// Куда ещё можно бросить файлы с полки или из Finder (приложение задаёт: «На Рабочий ПК»).
+package struct ShelfDropTarget {
+    package var title: String
+    package var subtitle: String
+    package var symbol: String
+    package var isAvailable: () -> Bool
+    package var drop: ([URL]) -> Void
+
+    package init(title: String, subtitle: String, symbol: String, isAvailable: @escaping () -> Bool, drop: @escaping ([URL]) -> Void) {
+        self.title = title; self.subtitle = subtitle; self.symbol = symbol; self.isAvailable = isAvailable; self.drop = drop
+    }
+}
+
+/// Цель над списком полки (доска «Файлы на ПК перетаскиванием»): плитка, «На Рабочий ПК», путь. Щелчок — всё с полки туда.
+private struct ShelfTargetZone: View {
+    let target: ShelfDropTarget
+    let shelfItems: [URL]
+    @State private var targeted = false
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: DS.Radius.card, style: .continuous)
+        VStack(spacing: 4) {
+            Image(systemName: target.symbol).font(.system(size: 14, weight: .semibold)).foregroundStyle(.dsAccInk)
+                .frame(width: 28, height: 28)
+                .background(Color.dsAcc, in: RoundedRectangle(cornerRadius: DS.Radius.control, style: .continuous))
+                .accessibilityHidden(true)
+            Text(target.title).font(DS.Font.manrope(13, .heavy, relativeTo: .callout)).foregroundStyle(.dsAccText).lineLimit(1)
+            Text(target.subtitle).font(DS.Font.mono(11, relativeTo: .caption2)).foregroundStyle(.dsMute).lineLimit(1)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 8)
+        .background(targeted ? Color.dsAcc.opacity(0.25) : Color.dsAcc.opacity(0.08), in: shape)
+        .overlay(shape.strokeBorder(Color.dsAccLine, lineWidth: 2))
+        .contentShape(shape)
+        .onTapGesture { if !shelfItems.isEmpty { target.drop(shelfItems) } }
+        .onDrop(of: [.fileURL], isTargeted: $targeted) { providers in
+            var urls: [URL] = []
+            let group = DispatchGroup()
+            let lock = NSLock()
+            for provider in providers {
+                group.enter()
+                _ = provider.loadObject(ofClass: URL.self) { url, _ in
+                    if let url { lock.withLock { urls.append(url) } }
+                    group.leave()
+                }
+            }
+            group.notify(queue: .main) { let got = lock.withLock { urls }; if !got.isEmpty { target.drop(got) } }
+            return true
+        }
+        .help(shelfItems.isEmpty ? "Перетащите сюда файлы" : "Перетащите сюда файлы или щёлкните — уйдёт всё с полки")
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isButton)
     }
 }
 

@@ -18,6 +18,8 @@ BASE = {"MUCore", "MUDesign", "MUAudio", "MUAIBackend"}
 LAYER = {"MUCore": set(), "MUDesign": {"MUCore"}, "MUAudio": {"MUCore"}, "MUAIBackend": {"MUCore"}}
 # Связи, которые уже были до разбивки (шаги 1–16). Новых функциональных связей не добавлять.
 LAYER["MUScreenshot"] = BASE | {"MUDownloadsSorter", "MUSmoothScroll"}
+# «Рабочий стол ПК» (MOON-6) — по ТЗ поверх «ПК в строке меню» (MOON-3): статус, адрес и команда Moonlight оттуда.
+LAYER["MUPCDesktop"] = BASE | {"MUPCStatus"}
 APP = {"MacUtils", "ToolsLauncher"}  # исполняемые: могут зависеть от любых модулей
 IMPORT = re.compile(r'^\s*(?:@\w+(?:\([^)]*\))?\s+)*import\s+(?:(?:struct|class|enum|protocol|func|var|let|typealias)\s+)?([A-Za-z_]\w*)', re.M)
 KINDS = (".executableTarget(", ".testTarget(", ".target(")

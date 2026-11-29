@@ -1,3 +1,5 @@
+import AppKit
+import MUVideoPlayer
 import Carbon.HIToolbox
 import XCTest
 @testable import MacUtils
@@ -29,7 +31,7 @@ final class HotKeyRegistryTests: XCTestCase {
             .focus: "⌃⌥F", .qr: "⌃⌥Q", .appVolume: "⌃⌥V", .layoutFix: "⌘] (Ъ)", .textEditor: "⌃⌥⌘E",
             .videoPlayer: "⌃⌥⌘P (З)", .remoteConnections: "⌃⌥⌘A",
             .copilot: "⌥⇧M", .copilotAnswer: "⌥⇧A", .copilotScreen: "⌥⇧S", .copilotPanel: "⌥⇧P (З)",
-            .hiddenScreen: "⌥⇧H", .hiddenScreenWindow: "⌥Пробел",
+            .hiddenScreen: "⌥⇧H", .hiddenScreenWindow: "⌥Пробел", .pcDesktop: "⌃⌥⌘W", .openOnPC: "⌃⌥⌘O",
         ]
         for action in HotKeyAction.allCases {
             XCTAssertEqual(HotKeyRegistry.combo(for: action, defaults: defaults).title, expected[action], action.rawValue)
@@ -181,5 +183,24 @@ final class SettingsSearchTests: XCTestCase {
             XCTAssertFalse(section.symbol.isEmpty); XCTAssertFalse(section.keywords.isEmpty)
         }
         XCTAssertTrue(SettingsSearch.filter(SettingsSection.allCases, query: "zzzz несуществующее").isEmpty)
+    }
+
+    /// Ревью #238: глобальные сочетания Mac Utils по умолчанию не отнимают клавиши у плеера (⌥⌘O — «Открыть в новом окне…»).
+    func testDefaultsDoNotCollideWithPlayerShortcuts() {
+        func flags(_ carbon: Int) -> NSEvent.ModifierFlags {
+            var f: NSEvent.ModifierFlags = []
+            if carbon & cmdKey != 0 { f.insert(.command) }
+            if carbon & optionKey != 0 { f.insert(.option) }
+            if carbon & controlKey != 0 { f.insert(.control) }
+            if carbon & shiftKey != 0 { f.insert(.shift) }
+            return f
+        }
+        let player = Set(PlayerShortcuts.all.flatMap(\.keys))
+        for action in HotKeyAction.allCases {
+            let combo = action.defaultCombo
+            let key = PlayerShortcut.Key(combo.keyCode, flags(combo.modifiers))
+            XCTAssertFalse(player.contains(key), "\(action.rawValue): \(combo.title) — клавиша плеера")
+        }
+        XCTAssertEqual(HotKeyAction.openOnPC.defaultCombo.title, "⌃⌥⌘O")
     }
 }

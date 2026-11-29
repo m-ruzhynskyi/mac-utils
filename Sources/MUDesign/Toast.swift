@@ -54,24 +54,29 @@ package enum Toast {
     }
 
     /// `sticky` — уведомление висит, пока его не заменят или не вызовут `dismiss()` (долгая операция с кнопкой «Отмена»).
+    /// `detail` — вторая строка мельче; `secondary` — вторая кнопка слева от `action` («Позже»);
+    /// `duration` — сколько висеть (по умолчанию 1,8 с, с кнопкой — 5 с).
     /// Возвращает номер уведомления: по нему можно обновить или убрать именно его.
     @discardableResult
     package static func show(_ text: String, symbol: String = "checkmark.circle.fill", tint: Color = .green,
-                     action: Action? = nil, sticky: Bool = false) -> Int {
+                     action: Action? = nil, sticky: Bool = false,
+                     detail: String? = nil, secondary: Action? = nil, duration: TimeInterval? = nil) -> Int {
         generation += 1
         let token = generation
         panel?.orderOut(nil)
 
         // Кнопка сначала прячет уведомление (Toast.panel — не локальная панель ниже).
-        let wrapped: Action? = action.map { action in
+        let wrap: (Action) -> Action = { action in
             Action(title: action.title) {
                 if token == Toast.generation { Toast.panel?.orderOut(nil) }
                 action.handler()
             }
         }
+        let wrapped = action.map(wrap), wrappedSecondary = secondary.map(wrap)
         let model = ToastModel(text: text)
         self.model = model
-        let host = FirstMouseHostingView(rootView: ToastView(model: model, symbol: symbol, tint: tint, action: wrapped))
+        let host = FirstMouseHostingView(rootView: ToastView(model: model, symbol: symbol, tint: tint, action: wrapped,
+                                                             detail: detail, secondary: wrappedSecondary))
         let size = host.fittingSize
         let panel = NSPanel(contentRect: NSRect(origin: .zero, size: size),
                             styleMask: [.borderless, .nonactivatingPanel],
@@ -80,7 +85,7 @@ package enum Toast {
         panel.backgroundColor = .clear
         panel.hasShadow = true
         panel.level = .statusBar
-        panel.ignoresMouseEvents = action == nil
+        panel.ignoresMouseEvents = action == nil && secondary == nil
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary]
         panel.contentView = host
 
@@ -100,7 +105,8 @@ package enum Toast {
 
         Task { @MainActor in
             // С кнопкой уведомление висит дольше: на неё нужно успеть нажать.
-            try? await Task.sleep(nanoseconds: action == nil ? 1_800_000_000 : 5_000_000_000)
+            let seconds = duration ?? (action == nil && secondary == nil ? 1.8 : 5)
+            try? await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
             guard token == generation else { return }
             // Без runAnimationGroup: в async-контексте Swift выбирает его async-перегрузку.
             panel.animator().alphaValue = 0
@@ -123,9 +129,12 @@ private struct ToastView: View {
     package let symbol: String
     package let tint: Color
     package let action: Toast.Action?
+    package var detail: String?
+    package var secondary: Toast.Action?
 
     package var body: some View {
-        ToastCard(text: model.text, symbol: symbol, tint: tint, actionTitle: action?.title, action: action?.handler)
+        ToastCard(text: model.text, symbol: symbol, tint: tint, actionTitle: action?.title, action: action?.handler,
+                  detail: detail, secondaryTitle: secondary?.title, secondaryAction: secondary?.handler)
     }
 }
 
@@ -137,6 +146,11 @@ package struct ToastCard: View {
     package let tint: Color
     package var actionTitle: String?
     package var action: (@MainActor () -> Void)?
+    /// Вторая строка мельче («Не было 3 ч 23 мин»).
+    package var detail: String?
+    /// Вторая кнопка, слева от основной («Позже»).
+    package var secondaryTitle: String?
+    package var secondaryAction: (@MainActor () -> Void)?
 
     /// Лайм для ИИ-уведомлений (фиолетовый в Graphite не используется), остальное — по цвету вызова.
     private var tone: DS.Tone { tint == .purple ? .success : DS.Tone.from(tint: tint) }
@@ -150,20 +164,33 @@ package struct ToastCard: View {
                 .frame(width: 30, height: 30)
                 .background(tone.fill, in: RoundedRectangle(cornerRadius: DS.Radius.control, style: .continuous))
                 .accessibilityHidden(true)
-            Text(text)
-                .font(DS.Font.manrope(13, .bold, relativeTo: .callout))
-                .foregroundStyle(.dsText)
-                .monospacedDigit()
-                .lineLimit(3)
-                .fixedSize(horizontal: false, vertical: true)
-                .frame(maxWidth: 360, alignment: .leading)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(text)
+                    .font(DS.Font.manrope(13, .bold, relativeTo: .callout))
+                    .foregroundStyle(.dsText)
+                    .monospacedDigit()
+                    .lineLimit(3)
+                    .fixedSize(horizontal: false, vertical: true)
+                if let detail {
+                    Text(detail)
+                        .font(DS.Font.caption)
+                        .foregroundStyle(.dsMute)
+                        .monospacedDigit()
+                        .lineLimit(2)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            .frame(maxWidth: 360, alignment: .leading)
+            if let secondaryTitle, let secondaryAction {
+                Button(secondaryTitle) { secondaryAction() }.buttonStyle(.graphite(.secondary, size: .compact))
+            }
             if let actionTitle, let action {
                 Button(actionTitle) { action() }.buttonStyle(.graphite(.primary, size: .compact))
             }
         }
         .padding(.vertical, 10)
         .padding(.leading, 10)
-        .padding(.trailing, actionTitle == nil ? 16 : 10)
+        .padding(.trailing, actionTitle == nil && secondaryTitle == nil ? 16 : 10)
         .background(Color.dsPanel, in: shape)
         .overlay(shape.strokeBorder(Color.dsLine, lineWidth: 1))
         .padding(4)

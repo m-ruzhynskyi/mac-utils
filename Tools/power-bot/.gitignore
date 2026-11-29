@@ -1,0 +1,9 @@
+node_modules/
+.venv/
+.env
+.env.*
+!.env.example
+state.json*
+tapo-session.json
+*.pem
+*.log

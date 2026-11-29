@@ -15,6 +15,7 @@ import MUAnnotate
 import MUScreenshot
 import MUVideoPlayer
 import MUTextEditor
+import MUPCStatus
 
 extension Notification.Name {
     /// Открыть в настройках нужный раздел (object — SettingsSection).
@@ -30,7 +31,7 @@ struct PanelSectionView: View {
     /// (со своей прокруткой) — иначе вкладка была бы пустой (так было с «Исключениями» и «Клавишами»).
     static let quickPanels: Set<SettingsSection> = [
         .screenshot, .windows, .volume, .layout, .shelf, .cheatSheet, .downloads, .qr, .annotate, .wellbeing, .meetings, .ai,
-        .cutPaste, .smoothScroll, .switcher, .textEditor, .videoPlayer,
+        .cutPaste, .smoothScroll, .switcher, .textEditor, .videoPlayer, .pc,
     ]
 
     /// Раздел показывает свою страницу в компактном виде (со своей прокруткой).
@@ -71,6 +72,11 @@ struct PanelSectionView: View {
         case .switcher: SwitcherPanel()
         case .textEditor: EditorPanel()
         case .videoPlayer: PlayerPanel()
+        // ПК в строке меню (MOON-3, доска «Строка меню»).
+        case .pc:
+            PCStatusPanel(monitor: PCStatusCenter.monitor, actions: PCStatusCenter.actions)
+            // Файлы на ПК (MOON-4, доска «Строка меню»).
+            PCFilesPanelBlock(client: LinkCenter.client, transfer: PCFilesCenter.transfer)
         default: EmptyView()
         }
     }
