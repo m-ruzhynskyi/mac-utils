@@ -59,7 +59,7 @@ final class MULinkTests: XCTestCase {
         XCTAssertEqual(try LinkCodec.decode(frame("unpair")).message, .unpair)
         XCTAssertEqual(try LinkCodec.decode(frame("burned")).message, .error(code: "code-burned", message: "Код сгорел — откройте «Связать с Mac» заново", attemptsLeft: 0))
         guard case .hello(let pc) = try LinkCodec.decode(frame("helloPc")).message else { return XCTFail("hello") }
-        XCTAssertEqual(pc.caps, LinkPCCore.defaultCaps, "caps ПК: lock, clip-image, shutdown, clip-text")
+        XCTAssertEqual(pc.caps, LinkPCCore.defaultCaps, "caps ПК: lock, clip-image, shutdown, files, clip-text")
         XCTAssertEqual(try LinkCodec.decode(frame("auth")).message, .auth(sig: v("clientSig"), name: "MacBook Air"))
         XCTAssertEqual(try LinkCodec.decode(frame("ready")).message, .ready(name: "Рабочий ПК"))
         guard case .status(let s) = try LinkCodec.decode(frame("status")).message else { return XCTFail("status") }
@@ -690,6 +690,184 @@ final class MULinkTests: XCTestCase {
         XCTAssertEqual(other.core.clipStarts, 0, "снимок прежнему ПК новому не ушёл")
         XCTAssertEqual(answers["forget"], [.notConnected])
         XCTAssertEqual(answers["repair"], [.notConnected])
+    }
+}
+
+
+// MARK: - Файлы Mac → ПК (§7)
+
+extension MULinkTests {
+    func testFileFramesMatchVectors() throws {
+        let vec = try XCTUnwrap(Self.vectorsForFiles["chunkFile"] as? [String: Any])
+        let transfer = try XCTUnwrap(UUID(uuidString: vec["transfer"] as? String ?? ""))
+        let payload = Data((vec["payloadHex"] as? String ?? "").hexBytes)
+        let chunk = LinkChunk(kind: .file, transfer: transfer, offset: 0, data: payload)
+        XCTAssertEqual(chunk.encoded.hex, vec["frameHex"] as? String, "кусок файла — вид 1, как на Windows")
+        XCTAssertEqual(LinkClipImage.sha256Hex(payload), vec["sha256"] as? String)
+        let frames = try XCTUnwrap(Self.vectorsForFiles["frames"] as? [String: Any])
+        func decode(_ key: String) throws -> LinkMessage {
+            try LinkCodec.decode(String(decoding: try JSONSerialization.data(withJSONObject: XCTUnwrap(frames[key])), as: UTF8.self)).message
+        }
+        let file = "6ba7b810-9dad-11d1-80b4-00c04fd430c8"
+        XCTAssertEqual(try decode("fileOffer"), .fileOffer(file: file, name: "Отчёты/март.xlsx", size: 19, sha256: vec["sha256"] as? String ?? "",
+                                                          mime: nil, batch: "6ba7b811-9dad-11d1-80b4-00c04fd430c8", batchSize: 19))
+        XCTAssertEqual(try decode("fileAccept"), .fileAccept(file: file, offset: 0, name: "Отчёты/март.xlsx"))
+        XCTAssertEqual(try decode("fileAck"), .fileAck(file: file, offset: 19))
+        XCTAssertEqual(try decode("fileDone"), .fileDone(file: file, name: "Отчёты/март (2).xlsx"))
+        XCTAssertEqual(try decode("fileCancel"), .fileCancel(file: file, reason: "no-space"))
+        for m in [LinkMessage.fileOffer(file: file, name: "a/b.txt", size: 5_000_000_000, sha256: "ab", mime: "text/plain", batch: "x", batchSize: 6_000_000_000),
+                  .fileAccept(file: file, offset: 4_294_967_296, name: nil), .fileAck(file: file, offset: 1), .fileDone(file: file, name: nil),
+                  .fileCancel(file: file, reason: "cancelled")] {
+            XCTAssertEqual(try LinkCodec.decode(LinkCodec.encode(m)).message, m, "больше 4 ГБ — без потерь")
+        }
+    }
+
+    private static var vectorsForFiles: [String: Any] {
+        let url = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Fixtures/mu-link/vectors.json")
+        return ((try? JSONSerialization.jsonObject(with: Data(contentsOf: url))) as? [String: Any]) ?? [:]
+    }
+
+    /// Временная папка с файлами (удаляется после теста).
+    private func makeFiles(_ files: [String: Data]) throws -> [LinkFileSender.Item] {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("mu-link-files-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        addTeardownBlock { try? FileManager.default.removeItem(at: dir) }
+        return try files.keys.sorted().map { name in
+            let url = dir.appendingPathComponent(name.replacingOccurrences(of: "/", with: "_"))
+            try XCTUnwrap(files[name]).write(to: url)
+            return LinkFileSender.Item(url: url, name: name, size: files[name]!.count)
+        }
+    }
+
+    /// Данные «файла»: метка и повторяющийся узор (без побайтового random — быстро).
+    private func blob(_ size: Int, tag: UInt8) -> Data {
+        var d = Data(count: size)
+        d.withUnsafeMutableBytes { raw in for i in stride(from: 0, to: size, by: 4096) { raw[i] = UInt8(truncatingIfNeeded: i / 4096) &+ tag } }
+        return d
+    }
+
+    private final class Events: @unchecked Sendable {
+        private let lock = NSLock()
+        private var list: [LinkFileSender.Event] = []
+        func add(_ e: LinkFileSender.Event) { lock.withLock { list.append(e) } }
+        var all: [LinkFileSender.Event] { lock.withLock { list } }
+        var result: LinkFileSender.Result? {
+            for case .finished(let r) in all { return r }
+            return nil
+        }
+    }
+
+    @MainActor
+    func testFilesDeliveredWithFolderNamesAndCollision() async throws {
+        let twin = try makeTwin()
+        let client = await pairedClient(twin)
+        let files = ["Отчёты/март.xlsx": blob(700_000, tag: 1), "заметки.txt": Data("привет".utf8), "пусто.txt": Data()]
+        let items = try makeFiles(files)
+        let events = Events()
+        XCTAssertTrue(client.files.send(items) { events.add($0) })
+        XCTAssertFalse(client.files.send(items) { _ in }, "один пакет за раз")
+        await wait(10, "пакет доставлен") { events.result != nil }
+        guard case .done(let names, let skipped)? = events.result else { return XCTFail("\(String(describing: events.result))") }
+        XCTAssertEqual(Set(names), Set(files.keys))
+        XCTAssertEqual(skipped, [])
+        for (name, data) in files { XCTAssertEqual(twin.core.receivedFiles[name], data, name) }
+        // Прогресс растёт и доходит до конца.
+        let progress = events.all.compactMap { e -> Int? in if case .progress(let b, _, _) = e { return b }; return nil }
+        XCTAssertEqual(progress, progress.sorted())
+        XCTAssertEqual(progress.last, files.values.reduce(0) { $0 + $1.count })
+        // То же имя ещё раз — на ПК «март (2).xlsx».
+        let again = Events()
+        XCTAssertTrue(client.files.send([items.first { $0.name == "Отчёты/март.xlsx" }!]) { again.add($0) })
+        await wait(10, "второй пакет") { again.result != nil }
+        XCTAssertEqual(again.result, .done(names: ["Отчёты/март (2).xlsx"], skipped: []))
+    }
+
+    @MainActor
+    func testFileResumesFromBreakAfterReconnect() async throws {
+        let twin = try makeTwin()
+        let client = await pairedClient(twin)
+        let data = blob(3_000_000, tag: 7)
+        let items = try makeFiles(["большой.bin": data])
+        twin.dropAtChunk = 5
+        let events = Events()
+        XCTAssertTrue(client.files.send(items) { events.add($0) })
+        await wait(20, "докачан") { events.result != nil }
+        XCTAssertEqual(events.result, .done(names: ["большой.bin"], skipped: []))
+        XCTAssertEqual(twin.core.receivedFiles["большой.bin"], data, "байт в байт")
+        XCTAssertEqual(twin.core.fileOffers, 2, "после обрыва — то же предложение ещё раз")
+        XCTAssertEqual(twin.core.lastAcceptOffset, 4 * LinkChunk.maxData, "докачка с места обрыва, а не с начала")
+        XCTAssertTrue(events.all.contains(.waiting), "пока связи нет — «ждём ПК»")
+        XCTAssertTrue(twin.core.partialFiles.isEmpty)
+    }
+
+    @MainActor
+    func testFileCancelNoSpaceAndOldPC() async throws {
+        let twin = try makeTwin()
+        let client = await pairedClient(twin)
+        // Мало места — отказ до начала, ни одного куска.
+        twin.core.freeSpace = 1000
+        let tooBig = Events()
+        XCTAssertTrue(client.files.send(try makeFiles(["a.bin": blob(5000, tag: 1)])) { tooBig.add($0) })
+        await wait(5, "отказ") { tooBig.result != nil }
+        XCTAssertEqual(tooBig.result, .failed("no-space"))
+        XCTAssertTrue(twin.core.partialFiles.isEmpty && twin.core.receivedFiles.isEmpty)
+        twin.core.freeSpace = .max
+        // Плохое имя — этот файл пропущен, остальные дошли.
+        let bad = Events()
+        let items = try makeFiles(["../x.txt": Data("x".utf8), "y.txt": Data("y".utf8)])
+        XCTAssertTrue(client.files.send(items) { bad.add($0) })
+        await wait(5, "пакет") { bad.result != nil }
+        XCTAssertEqual(bad.result, .done(names: ["y.txt"], skipped: ["../x.txt"]))
+        // Отмена посреди передачи — недокачанное на ПК удаляется.
+        twin.dropAtChunk = nil
+        twin.core.holdFileAcks = true
+        let cancelled = Events()
+        XCTAssertTrue(client.files.send(try makeFiles(["c.bin": blob(20_000_000, tag: 3)])) { e in
+            cancelled.add(e)
+        })
+        // Без file-ack Mac встаёт на окне 16 МиБ.
+        await wait(10, "окно 16 МиБ отправлено") { twin.core.partialFiles.values.contains { $0.count == LinkFile.window } }
+        try await Task.sleep(nanoseconds: 200_000_000)
+        XCTAssertEqual(twin.core.partialFiles.values.first?.count, LinkFile.window, "больше окна без подтверждения не шлёт")
+        client.files.cancel()
+        await wait(5, "отменено") { cancelled.result != nil }
+        XCTAssertEqual(cancelled.result, .cancelled)
+        await wait(3, "недокачанное удалено") { twin.core.partialFiles.isEmpty }
+        XCTAssertNil(twin.core.receivedFiles["c.bin"])
+        twin.core.holdFileAcks = false
+        // Старый Share без files — Mac не шлёт.
+        let old = try makeTwin()
+        old.core.caps = [LinkWire.Cap.lock, LinkWire.Cap.clipImage]
+        let oldClient = await pairedClient(old)
+        let unsupported = Events()
+        XCTAssertTrue(oldClient.files.send(try makeFiles(["d.txt": Data("d".utf8)])) { unsupported.add($0) })
+        await wait(5, "старый ПК") { unsupported.result != nil }
+        XCTAssertEqual(unsupported.result, .unsupported)
+    }
+
+    @MainActor
+    func testFilesWaitForPCAndForgetAborts() async throws {
+        let twin = try makeTwin()
+        let client = await pairedClient(twin)
+        let port = twin.port
+        twin.stop()
+        await wait(5, "обрыв") { if case .offline = client.state { return true }; return false }
+        let events = Events()
+        XCTAssertTrue(client.files.send(try makeFiles(["e.txt": Data("e".utf8)])) { events.add($0) })
+        await wait(3, "ждём ПК") { events.all.contains(.waiting) }
+        // ПК вернулся — файл ушёл сам.
+        try twin.start(port: port)
+        await wait(10, "доставлен после возврата ПК") { events.result != nil }
+        XCTAssertEqual(events.result, .done(names: ["e.txt"], skipped: []))
+        // Пары больше нет — пакет не ждёт.
+        twin.stop()
+        await wait(5, "обрыв 2") { if case .offline = client.state { return true }; return false }
+        let forgotten = Events()
+        XCTAssertTrue(client.files.send(try makeFiles(["f.txt": Data("f".utf8)])) { forgotten.add($0) })
+        client.forget()
+        await wait(3, "пакет снят") { forgotten.result != nil }
+        XCTAssertEqual(forgotten.result, .failed("not-paired"))
     }
 }
 

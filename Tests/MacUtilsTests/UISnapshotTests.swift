@@ -20,6 +20,7 @@ import MUPCClipboard
 @testable import MUTextEditor
 @testable import MUPCStatus
 @testable import MUPCDesktop
+@testable import MUPCFiles
 
 /// Снимки интерфейса в PNG, чтобы дизайн можно было посмотреть без запуска приложения.
 /// Работает только с `MU_SNAPSHOTS=<папка>`; без неё тест пропускается.
@@ -659,6 +660,52 @@ final class UISnapshotTests: XCTestCase {
                                                                          connectKey: "⌃⌥⌘W"))
             }
             .padding(DS.Space.l).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading).background(Color.dsPanel)
+
+    /// Файлы на ПК (MOON-4, доска «Файлы на ПК перетаскиванием»): окно прогресса, зона во вкладке «ПК», блок настроек.
+    /// Демо: поддельный транспорт, без сети и файлов пользователя.
+    func testPCFilesDemo() throws {
+        @MainActor final class DemoTransport: PCFileTransport {
+            var canSend = true
+            var onEvent: (@MainActor (PCFileEvent) -> Void)?
+            func send(_ items: [PCFileItem], onEvent: @escaping @MainActor (PCFileEvent) -> Void) -> Bool { self.onEvent = onEvent; return true }
+            func cancel() {}
+        }
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("pc-files-demo-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let a = dir.appendingPathComponent("договор-аренды.pdf"), b = dir.appendingPathComponent("фото-счётчика.heic")
+        try Data(count: 9_200_000).write(to: a)
+        try Data(count: 9_200_000).write(to: b)
+        var now: TimeInterval = 0
+        func transfer(_ state: (DemoTransport) -> Void) -> PCFileTransfer {
+            let transport = DemoTransport()
+            let t = PCFileTransfer(transport: transport, clock: { now })
+            t.start([a, b])
+            state(transport)
+            return t
+        }
+        now = 0
+        let sending = transfer { tr in tr.onEvent?(.progress(bytes: 0, total: 18_400_000, index: 0)); now = 1.6; tr.onEvent?(.progress(bytes: 11_400_000, total: 18_400_000, index: 1)) }
+        let waiting = transfer { tr in tr.onEvent?(.progress(bytes: 6_000_000, total: 18_400_000, index: 0)); tr.onEvent?(.waiting) }
+        let failed = transfer { tr in tr.onEvent?(.failed("no-space")) }
+        bothThemes("pc-files-progress", size: NSSize(width: 520, height: 330)) {
+            VStack(spacing: 4) {
+                PCFileProgressCard(transfer: sending)
+                PCFileProgressCard(transfer: waiting)
+                PCFileProgressCard(transfer: failed)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top).padding(.top, 8).background(Color.dsBg)
+        }
+        bothThemes("pc-files-dropzone", size: NSSize(width: DS.Size.popover.width, height: 190)) {
+            VStack(spacing: DS.Space.m) {
+                PCFileDropZone(transfer: sending, available: true)
+                PCFileDropZone(transfer: sending, available: false)
+            }
+            .padding(DS.Space.l).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top).background(Color.dsPanel)
+        }
+        bothThemes("pc-files-settings", size: NSSize(width: 760, height: 200)) {
+            VStack(alignment: .leading) { PCFilesSettingsView() }.padding(DS.Space.xl).frame(maxWidth: .infinity, alignment: .topLeading)
+                .background(Color.dsBg)
         }
     }
 

@@ -20,7 +20,7 @@ package final class LinkPCCore: @unchecked Sendable {
 
     package static let pairingLifetime: TimeInterval = 120
     package static let maxAttempts = 5
-    package static let defaultCaps = [LinkWire.Cap.lock, LinkWire.Cap.clipImage, LinkWire.Cap.shutdown, LinkWire.Cap.clipText]
+    package static let defaultCaps = [LinkWire.Cap.lock, LinkWire.Cap.clipImage, LinkWire.Cap.shutdown, LinkWire.Cap.files, LinkWire.Cap.clipText]
     /// Сколько раз ПК «показал окно выключения» (двойник ничего не выключает, только считает).
     package private(set) var shutdownCount = 0
     /// Тесты: что ответит ПК на `shutdown` (nil — успех).
@@ -33,8 +33,21 @@ package final class LinkPCCore: @unchecked Sendable {
     package private(set) var macAcks: [String: String?] = [:]
     /// Тесты: что ответит ПК на текст (nil — положил в буфер).
     package var clipTextError: String?
-    /// Что умеет двойник (тесты: ПК без `clip-image` — старый Share).
+    /// Что умеет двойник (тесты: ПК без `clip-image` или `files` — старый Share).
     package var caps = LinkPCCore.defaultCaps
+    /// Файлы «на Рабочем столе\С Mac» двойника: имя (путь в пакете) → байты.
+    package var receivedFiles: [String: Data] { lock.withLock { files } }
+    private var files: [String: Data] = [:]
+    /// Недокачанное: «sha256-size» → байты (как `.mu-part` на ПК; переживает переподключение).
+    package var partialFiles: [String: Data] { lock.withLock { partials } }
+    private var partials: [String: Data] = [:]
+    /// Тесты: свободное место на «диске» двойника.
+    package var freeSpace = Int.max
+    /// Тесты: не подтверждать записанное (`file-ack`) — Mac встаёт, отправив окно 16 МиБ.
+    package var holdFileAcks = false
+    /// Сколько раз Mac предлагал файл (повтор после обрыва +1) и с какого байта последний раз приняли.
+    package private(set) var fileOffers = 0
+    package private(set) var lastAcceptOffset = 0
     /// Картинка, положенная «в буфер ПК» последней (двойник буфера не трогает), и сколько их было.
     package private(set) var clipboardImage: Data?
     package private(set) var clipCount = 0
@@ -81,6 +94,52 @@ package final class LinkPCCore: @unchecked Sendable {
         }
     }
     package func noteClipStart() { lock.withLock { starts += 1 } }
+    /// Файл: принять предложение. nil — отказ с причиной; иначе — с какого байта и как назовём.
+    package func acceptFile(name: String, size: Int, sha256: String, batchSize: Int?) -> (offset: Int, name: String)? {
+        lock.withLock {
+            fileOffers += 1
+            let have = partials["\(sha256)-\(size)"]?.count ?? 0
+            lastAcceptOffset = have
+            return (have, name)
+        }
+    }
+
+    package func fileProblem(name: String, size: Int, batchSize: Int?) -> String? {
+        let parts = name.split(separator: "/", omittingEmptySubsequences: false)
+        if name.isEmpty || name.hasPrefix("/") || parts.contains(where: { $0.isEmpty || $0 == ".." || $0 == "." }) { return "bad-name" }
+        if (batchSize ?? size) > freeSpace { return "no-space" }
+        return nil
+    }
+
+    package func appendPart(key: String, offset: Int, data: Data) -> Int? {
+        lock.withLock {
+            var part = partials[key] ?? Data()
+            guard offset == part.count else { return nil }
+            part.append(data)
+            partials[key] = part
+            return part.count
+        }
+    }
+
+    /// Собрали — сверить sha256 и положить под свободным именем («отчёт (2).xlsx»). nil — не сошлось.
+    package func completeFile(key: String, sha256: String, name: String) -> String? {
+        lock.withLock {
+            let data = partials.removeValue(forKey: key) ?? Data()
+            guard LinkClipImage.sha256Hex(data) == sha256 else { return nil }
+            var final = name, n = 2
+            while files[final] != nil {
+                let url = URL(fileURLWithPath: name)
+                let ext = url.pathExtension, base = ext.isEmpty ? name : String(name.dropLast(ext.count + 1))
+                final = ext.isEmpty ? "\(base) (\(n))" : "\(base) (\(n)).\(ext)"
+                n += 1
+            }
+            files[final] = data
+            return final
+        }
+    }
+
+    package func dropPart(key: String) { lock.withLock { partials[key] = nil } }
+
     package func isKnown(_ pub: String) -> Bool { lock.withLock { knownMacs[pub] != nil } }
 
     package enum PairCheck: Equatable { case ok, closed, burned, badCode(attemptsLeft: Int) }
@@ -130,6 +189,8 @@ package struct LinkPCSession {
     private var macName = ""
     /// Принимаемая картинка: id команды, передача, размер, sha256 и собранные байты.
     private var clip: (id: String, transfer: UUID, size: Int, sha256: String, data: Data)?
+    /// Принимаемый файл: UUID, ключ недокачанного, sha256, размер, имя, сколько подтверждено.
+    private var file: (id: UUID, key: String, sha256: String, size: Int, name: String, acked: Int)?
     private let uptime: () -> Int
 
     package init(core: LinkPCCore, uptime: @escaping () -> Int = { Int(ProcessInfo.processInfo.systemUptime) }) {
@@ -237,6 +298,24 @@ package struct LinkPCSession {
         case let .ack(ok, error):
             // Ответ Mac на текст или картинку буфера с ПК (§6.4).
             core.noteMacAck(frame.id, error: ok ? nil : (error ?? "failed"))
+
+        case let .fileOffer(fileID, name, size, sha256, _, _, batchSize):
+            guard isReady, let mac = macHello, core.isKnown(mac.pub) else {
+                return [.send(LinkCodec.encode(.fileCancel(file: fileID, reason: "not-paired")))]
+            }
+            guard let id = UUID(uuidString: fileID) else { return [.send(LinkCodec.encode(.fileCancel(file: fileID, reason: "bad-name")))] }
+            if let problem = core.fileProblem(name: name, size: size, batchSize: batchSize) {
+                return [.send(LinkCodec.encode(.fileCancel(file: fileID, reason: problem)))]
+            }
+            guard let accepted = core.acceptFile(name: name, size: size, sha256: sha256.lowercased(), batchSize: batchSize) else { return [] }
+            let key = "\(sha256.lowercased())-\(size)"
+            file = (id, key, sha256.lowercased(), size, accepted.name, accepted.offset)
+            var out: [Output] = [.send(LinkCodec.encode(.fileAccept(file: fileID, offset: accepted.offset, name: accepted.name)))]
+            if accepted.offset == size { out += finishFile() }
+            return out
+
+        case let .fileCancel(fileID, _):
+            if let f = file, f.id.uuidString.lowercased() == fileID.lowercased() { core.dropPart(key: f.key); file = nil }
             return []
 
         case .unpair:
@@ -253,6 +332,7 @@ package struct LinkPCSession {
 
     /// Двоичный кадр (§7): кусок картинки буфера — по порядку, без пропусков; собрали `size` — проверка и `ack`.
     package mutating func handleBinary(_ frame: Data) -> [Output] {
+        if let chunk = LinkChunk(frame), chunk.kind == .file { return handleFileChunk(chunk) }
         guard isReady, var c = clip, let chunk = LinkChunk(frame), chunk.kind == .clipImage, chunk.transfer == c.transfer else { return [] }
         guard chunk.offset == UInt64(c.data.count), c.data.count + chunk.data.count <= c.size else {
             clip = nil
@@ -267,6 +347,34 @@ package struct LinkPCSession {
         }
         let error = core.writeClipboard(c.data)
         return [.send(LinkCodec.encode(.ack(ok: error == nil, error: error), id: c.id))]
+    }
+
+    private mutating func handleFileChunk(_ chunk: LinkChunk) -> [Output] {
+        guard isReady, var f = file, chunk.transfer == f.id else { return [] }
+        let fileID = f.id.uuidString.lowercased()
+        guard let have = core.appendPart(key: f.key, offset: Int(chunk.offset), data: chunk.data), have <= f.size else {
+            core.dropPart(key: f.key)
+            file = nil
+            return [.send(LinkCodec.encode(.fileCancel(file: fileID, reason: "io")))]
+        }
+        var out: [Output] = []
+        if !core.holdFileAcks, have - f.acked >= LinkFile.ackEvery || have == f.size {
+            f.acked = have
+            out.append(.send(LinkCodec.encode(.fileAck(file: fileID, offset: have))))
+        }
+        file = f
+        if have == f.size { out += finishFile() }
+        return out
+    }
+
+    private mutating func finishFile() -> [Output] {
+        guard let f = file else { return [] }
+        file = nil
+        let fileID = f.id.uuidString.lowercased()
+        guard let saved = core.completeFile(key: f.key, sha256: f.sha256, name: f.name) else {
+            return [.send(LinkCodec.encode(.fileCancel(file: fileID, reason: "bad-hash")))]
+        }
+        return [.send(LinkCodec.encode(.fileDone(file: fileID, name: saved)))]
     }
 
     private func clientMessage(_ mac: LinkHello) -> String {
@@ -417,6 +525,7 @@ package final class LinkTwinServer: @unchecked Sendable {
         let message = (try? LinkCodec.decode(text))?.message
         if !answersPing, case .ping? = message { return }
         if case .clipImage? = message { chunksInTransfer = 0 }
+        if case .fileOffer? = message { chunksInTransfer = 0 }
         let outputs = session.handle(text)
         sessions[id] = (connection, session)
         for output in outputs {

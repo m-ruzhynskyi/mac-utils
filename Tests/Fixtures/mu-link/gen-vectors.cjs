@@ -58,8 +58,31 @@ const out = {
     future: { v: 2, type: "clipboard", id: "f1", items: [{ kind: "text", text: "привет" }], extra: { nested: true } },
   },
 };
+addFiles(out);
 addClip(out);
 process.stdout.write(JSON.stringify(out, null, 2) + "\n");
+
+// MOON-4: файлы Mac → ПК (§7). Своя функция — см. .audit/mu-link-protocol-plan.md.
+function addFiles(o) {
+  const file = "6ba7b810-9dad-11d1-80b4-00c04fd430c8", batch = "6ba7b811-9dad-11d1-80b4-00c04fd430c8";
+  const sha = crypto.createHash("sha256").update(Buffer.from("привет, ПК\n")).digest("hex");
+  // ПК с приёмом файлов объявляет "files" (добавочно к чужим caps — строку helloPc не трогаем).
+  o.frames.helloPc.caps.push("files");
+  Object.assign(o.frames, {
+    fileOffer: { v: 1, type: "file-offer", id: "f2", file, name: "Отчёты/март.xlsx", size: 19, sha256: sha, batch, batchSize: 19 },
+    fileAccept: { v: 1, type: "file-accept", id: "f3", file, offset: 0, name: "Отчёты/март.xlsx" },
+    fileAck: { v: 1, type: "file-ack", id: "f4", file, offset: 19 },
+    fileDone: { v: 1, type: "file-done", id: "f5", file, name: "Отчёты/март (2).xlsx" },
+    fileCancel: { v: 1, type: "file-cancel", id: "f6", file, reason: "no-space" },
+  });
+  // Двоичный кадр §7, вид 1 — кусок файла.
+  const payload = Buffer.from("привет, ПК\n"), offset = 0;
+  const head = Buffer.alloc(28);
+  head[0] = 0x4d; head[1] = 0x4c; head[2] = 1; head[3] = 1;
+  Buffer.from(file.replace(/-/g, ""), "hex").copy(head, 4);
+  head.writeBigUInt64BE(BigInt(offset), 20);
+  o.chunkFile = { transfer: file, offset, payloadHex: payload.toString("hex"), frameHex: Buffer.concat([head, payload]).toString("hex"), sha256: sha };
+}
 
 // MOON-1: общий буфер Mac ↔ ПК (§6.4). Своя функция — см. .audit/mu-link-protocol-plan.md.
 function addClip(o) {

@@ -114,6 +114,12 @@ package final class LinkClient: ObservableObject, @unchecked Sendable {
     @Published package private(set) var capabilities: [String] = []
 
     /// Можно ли сейчас положить картинку в буфер ПК: на связи и ПК умеет `clip-image`.
+    /// Можно ли отправлять файлы: на связи и ПК умеет `files` (§7).
+    package var canSendFiles: Bool {
+        if case .online = state { return capabilities.contains(LinkWire.Cap.files) }
+        return false
+    }
+
     package var canSendClipImage: Bool {
         if case .online = state { return capabilities.contains(LinkWire.Cap.clipImage) }
         return false
@@ -130,7 +136,10 @@ package final class LinkClient: ObservableObject, @unchecked Sendable {
     /// Порт ПК (в самопроверке и тестах — порт двойника).
     private let port: UInt16
     private let log: (String) -> Void
-    private let queue = DispatchQueue(label: "com.mruzhynskyi.macutils.link.client")
+    /// Очередь клиента: всё состояние — только на ней (и отправка файлов, `LinkFileSender`).
+    let queue = DispatchQueue(label: "com.mruzhynskyi.macutils.link.client")
+    /// Файлы Mac → ПК (§7): один пакет за раз, докачка после переподключения.
+    package private(set) lazy var files = LinkFileSender(client: self)
 
     // Всё ниже — только на `queue`.
     private var running = false
@@ -182,6 +191,7 @@ package final class LinkClient: ObservableObject, @unchecked Sendable {
         pair = stored
         state = stored == nil ? .notPaired : .connecting(attempt: 0)
         qState = state
+        _ = files  // создать сразу: дальше к нему обращаются и с главной очереди, и с `queue`
     }
 
     // MARK: - Управление
@@ -195,7 +205,7 @@ package final class LinkClient: ObservableObject, @unchecked Sendable {
     }
 
     package func stop() {
-        queue.sync { running = false; endClip(.notConnected); teardown(); retryTimer?.cancel(); retryTimer = nil }
+        queue.sync { running = false; endClip(.notConnected); files.abort("stopped"); teardown(); retryTimer?.cancel(); retryTimer = nil }
     }
 
     /// Повторить сейчас (пробуждение Mac, смена сети, кнопка «Повторить»).
@@ -220,8 +230,9 @@ package final class LinkClient: ObservableObject, @unchecked Sendable {
                 c.send(LinkCodec.encode(.unpair))
                 queue.asyncAfter(deadline: .now() + 1) { c.close(code: LinkWire.Close.normal) }
             }
-            // Снимок не ждёт переподключения: пары больше нет, и другому ПК он уйти не должен.
+            // Снимок и файлы не ждут переподключения: пары больше нет, и другому ПК они уйти не должны.
             endClip(.notConnected)
+            files.abort("not-paired")
             teardown(); retryTimer?.cancel(); retryTimer = nil
             try? storage.clear()
             publish { $0.pair = nil; $0.status = nil }
@@ -440,8 +451,9 @@ package final class LinkClient: ObservableObject, @unchecked Sendable {
                 DispatchQueue.main.async { completion(.failed(.protocolError(digits.count == 6 ? "неверный адрес" : "код — 6 цифр"))) }
                 return
             }
-            // Снимок прежнему ПК новому не уходит.
+            // Снимок и файлы прежнему ПК новому не уходят.
             endClip(.notConnected)
+            files.abort("not-paired")
             // Связать с другим (или тем же) ПК: прежний ПК сначала отвязывается, старая пара стирается.
             if storage.load() != nil {
                 if isReady, let c = connection { c.send(LinkCodec.encode(.unpair)); log("связываю заново: прежний ПК отвязан") }
@@ -491,6 +503,29 @@ package final class LinkClient: ObservableObject, @unchecked Sendable {
     }
 
     private var isReady: Bool { if case .ready = phase { return true }; return false }
+
+    // MARK: - Для отправки файлов (только на `queue`)
+
+    /// Канал готов и ПК умеет `files`.
+    var filesReady: Bool { isReady && connection != nil }
+    var filesSupported: Bool { pcCaps.contains(LinkWire.Cap.files) }
+    /// Номер подключения: сменился — куски прежнего подключения больше не слать.
+    var linkGeneration: Int { generation }
+
+    func sendFileMessage(_ message: LinkMessage) {
+        guard isReady, let c = connection else { return }
+        c.send(LinkCodec.encode(message))
+    }
+
+    /// Кусок в сокет; `sent` — на `queue`, когда кусок отдан (следующий — после него).
+    func sendFileChunk(_ data: Data, generation gen: Int, sent: @escaping () -> Void) {
+        guard isReady, gen == generation, let c = connection else { return }
+        let queue = self.queue
+        let box = UncheckedSendable(sent)
+        c.sendBinary(data) { queue.async { box.value() } }
+    }
+
+    func fileLog(_ text: String) { log(text) }
 
     private func opened(_ gen: Int) {
         guard gen == generation, let c = connection else { return }
@@ -578,6 +613,11 @@ package final class LinkClient: ObservableObject, @unchecked Sendable {
             sendClipSync()
             // Картинка, оборвавшаяся при прошлом подключении, — повтор (один раз).
             if let waiting = clip, clipCommand == nil { clipExpiry?.cancel(); clipExpiry = nil; startClip(waiting) }
+            // Файлы: докачка с места обрыва.
+            files.linkUp()
+
+        case (.ready, .fileAccept), (.ready, .fileAck), (.ready, .fileDone), (.ready, .fileCancel):
+            files.received(frame.message)
 
         case (.ready, .ping(let t)):
             c.send(LinkCodec.encode(.pong(t: t), id: frame.id))
@@ -615,6 +655,7 @@ package final class LinkClient: ObservableObject, @unchecked Sendable {
             // ПК отвязал этот Mac: пары больше нет, повторов нет.
             log("ПК отвязал этот Mac")
             endClip(.notConnected)
+            files.abort("not-paired")
             try? storage.clear()
             publish { $0.pair = nil; $0.status = nil }
             teardown(); retryTimer?.cancel(); retryTimer = nil
@@ -638,6 +679,7 @@ package final class LinkClient: ObservableObject, @unchecked Sendable {
     private func closed(_ gen: Int, code: UInt16?, error: String?) {
         guard gen == generation else { return }
         let wasReady = isReady
+        if wasReady { files.linkDown() }
         connection = nil
         stopTimers()
         phase = .idle
@@ -730,6 +772,7 @@ package final class LinkClient: ObservableObject, @unchecked Sendable {
 
     private func teardown() {
         generation += 1
+        if isReady { files.linkDown() }
         pcCaps = []
         publish { $0.capabilities = [] }
         stopTimers()

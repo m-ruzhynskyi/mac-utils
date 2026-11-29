@@ -73,7 +73,10 @@ struct PanelSectionView: View {
         case .textEditor: EditorPanel()
         case .videoPlayer: PlayerPanel()
         // ПК в строке меню (MOON-3, доска «Строка меню»).
-        case .pc: PCStatusPanel(monitor: PCStatusCenter.monitor, actions: PCStatusCenter.actions)
+        case .pc:
+            PCStatusPanel(monitor: PCStatusCenter.monitor, actions: PCStatusCenter.actions)
+            // Файлы на ПК (MOON-4, доска «Строка меню»).
+            PCFilesPanelBlock(client: LinkCenter.client, transfer: PCFilesCenter.transfer)
         default: EmptyView()
         }
     }

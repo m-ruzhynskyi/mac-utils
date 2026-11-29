@@ -44,6 +44,7 @@
         "lock",
         "clip-image",
         "shutdown",
+        "files",
         "clip-text"
       ],
       "pub": "krihszRtEtXQuZAgcm3C60rFCiq9HMfEtX5lCudbH7s",
@@ -193,6 +194,46 @@
         "nested": true
       }
     },
+    "fileOffer": {
+      "v": 1,
+      "type": "file-offer",
+      "id": "f2",
+      "file": "6ba7b810-9dad-11d1-80b4-00c04fd430c8",
+      "name": "Отчёты/март.xlsx",
+      "size": 19,
+      "sha256": "90e829277a71c9ba1315c22a72f5a95957be12b5b1a8caaceb268076df8a1713",
+      "batch": "6ba7b811-9dad-11d1-80b4-00c04fd430c8",
+      "batchSize": 19
+    },
+    "fileAccept": {
+      "v": 1,
+      "type": "file-accept",
+      "id": "f3",
+      "file": "6ba7b810-9dad-11d1-80b4-00c04fd430c8",
+      "offset": 0,
+      "name": "Отчёты/март.xlsx"
+    },
+    "fileAck": {
+      "v": 1,
+      "type": "file-ack",
+      "id": "f4",
+      "file": "6ba7b810-9dad-11d1-80b4-00c04fd430c8",
+      "offset": 19
+    },
+    "fileDone": {
+      "v": 1,
+      "type": "file-done",
+      "id": "f5",
+      "file": "6ba7b810-9dad-11d1-80b4-00c04fd430c8",
+      "name": "Отчёты/март (2).xlsx"
+    },
+    "fileCancel": {
+      "v": 1,
+      "type": "file-cancel",
+      "id": "f6",
+      "file": "6ba7b810-9dad-11d1-80b4-00c04fd430c8",
+      "reason": "no-space"
+    },
     "clipSync": {
       "v": 1,
       "type": "clip-sync",
@@ -213,5 +254,12 @@
       "ok": false,
       "error": "clipboard-busy"
     }
+  },
+  "chunkFile": {
+    "transfer": "6ba7b810-9dad-11d1-80b4-00c04fd430c8",
+    "offset": 0,
+    "payloadHex": "d0bfd180d0b8d0b2d0b5d1822c20d09fd09a0a",
+    "frameHex": "4d4c01016ba7b8109dad11d180b400c04fd430c80000000000000000d0bfd180d0b8d0b2d0b5d1822c20d09fd09a0a",
+    "sha256": "90e829277a71c9ba1315c22a72f5a95957be12b5b1a8caaceb268076df8a1713"
   }
 }
