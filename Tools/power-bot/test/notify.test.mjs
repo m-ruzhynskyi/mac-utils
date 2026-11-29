@@ -1,0 +1,133 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createApp } from '../lib/app.mjs';
+import { announceSchedule, scheduleWarnings } from '../lib/notify.mjs';
+import { dayText, historyText, statusText } from '../lib/text.mjs';
+import { startLoop } from '../lib/loop.mjs';
+import { HOME, HOUR, MIN, at, config, day, fresh, recorder, sched } from './helpers.mjs';
+
+const cfg = config();
+const outage = (a, b) => [new Date(at(a)).toISOString(), new Date(at(b)).toISOString()];
+function context(now, schedule) {
+  const state = { ...fresh(now), power: true, since: new Date(now - HOUR).toISOString(), lastCheckAt: new Date(now).toISOString(), sched: schedule };
+  const clock = { t: now };
+  const out = recorder(cfg.users);
+  return { state, clock, sent: out.sent, ctx: { state, config: cfg, send: out.send, now: () => clock.t, users: () => cfg.users } };
+}
+const to = (sent, id) => sent.filter((m) => m.to === id).map((m) => m.text);
+
+test('каждому — время в его поясе, в том числе заранее посчитанное', async () => {
+  const now = at('2026-11-10T09:40:00Z');
+  const { sent, ctx } = context(now, sched({ '2026-11-10': day([outage('2026-11-10T10:00Z', '2026-11-10T12:00Z')]) }));
+  await scheduleWarnings(ctx);
+  assert.match(to(sent, '1')[0], /12:00–14:00/);
+  assert.match(to(sent, '2')[0], /05:00–07:00/);
+
+  sent.length = 0;
+  await announceSchedule(
+    { '2026-11-10': day([outage('2026-11-10T10:00Z', '2026-11-10T12:00Z')]) },
+    { '2026-11-10': day([outage('2026-11-10T11:00Z', '2026-11-10T12:00Z')]) }, ctx);
+  assert.match(to(sent, '1')[0], /Было: 12:00–14:00\nСтало: 13:00–14:00/);
+  assert.match(to(sent, '2')[0], /Было: 05:00–07:00\nСтало: 06:00–07:00/);
+});
+
+test('предупреждение не теряется, если условие выполнилось позже', async () => {
+  const start = at('2026-11-10T10:00:00Z');
+  const { state, clock, sent, ctx } = context(start - 25 * MIN, sched({ '2026-11-10': day([outage('2026-11-10T10:00Z', '2026-11-10T12:00Z')]) }));
+  state.power = false;
+  await scheduleWarnings(ctx);
+  assert.equal(sent.filter((m) => /Через .* отключение/.test(m.text)).length, 0);
+  state.power = true;
+  clock.t = start - 10 * MIN;
+  await scheduleWarnings(ctx);
+  await scheduleWarnings(ctx);
+  assert.equal(to(sent, '1').filter((m) => /Через 10 мин отключение/.test(m)).length, 1);
+});
+
+test('в полночь нет ложного «должны были дать»', async () => {
+  const schedule = sched({
+    '2026-11-10': day([outage('2026-11-10T20:00Z', '2026-11-10T22:00Z')]),
+    '2026-11-11': day([outage('2026-11-10T22:00Z', '2026-11-11T00:00Z')]),
+  });
+  const { state, sent, ctx } = context(at('2026-11-10T22:20:00Z'), schedule);
+  state.power = false;
+  state.morning = { 1: '2026-11-11', 2: '2026-11-11' };
+  await scheduleWarnings(ctx);
+  assert.deepEqual(sent, []);
+});
+
+test('утренняя сводка приходит каждому в его 7 утра и один раз', async () => {
+  const schedule = sched({ '2026-11-10': day([]) });
+  const { state, clock, sent, ctx } = context(at('2026-11-10T05:30:00Z'), schedule); // дома 07:30, у второго 00:30
+  state.morning = { 1: '2026-11-09', 2: '2026-11-09' };
+  await scheduleWarnings(ctx);
+  assert.deepEqual(sent.map((m) => m.to), ['1']);
+  clock.t = at('2026-11-10T12:30:00Z');
+  await scheduleWarnings(ctx);
+  assert.deepEqual(sent.map((m) => m.to), ['1', '2']);
+});
+
+test('панель: пояс получателя, «нет данных» и устаревшие проверки', () => {
+  const now = at('2026-11-10T12:00:00Z');
+  const state = {
+    ...fresh(now), power: true, bulbTrusted: true, since: '2026-11-10T08:00:00.000Z', lastCheckAt: new Date(now).toISOString(),
+    trackingSince: '2026-11-08T00:00:00.000Z',
+    gaps: [{ start: '2026-11-10T05:00:00.000Z', end: '2026-11-10T07:00:00.000Z' }],
+    sched: sched({ '2026-11-10': day([outage('2026-11-10T05:00Z', '2026-11-10T07:00Z')]) }),
+  };
+  assert.match(statusText(state, cfg, HOME, now), /с сегодня в 10:00/);
+  assert.match(statusText(state, cfg, 'America/New_York', now), /с сегодня в 03:00/);
+  assert.match(dayText(state, cfg, '2026-11-10', 'Сегодня', HOME, now), /07:00–09:00 · нет данных/);
+  assert.match(historyText(state, cfg, now), /Нет данных/);
+  assert.match(statusText(state, cfg, HOME, now + HOUR), /Нет свежих данных/);
+});
+
+test('ошибка облака не меняет состояние и пишет только админу после 10 минут', async () => {
+  const clock = { t: at('2026-11-10T10:00:00Z') };
+  const state = fresh(clock.t);
+  const out = recorder(cfg.users);
+  let broken = false;
+  const app = createApp({
+    state, config: cfg, send: out.send, save: () => {}, now: () => clock.t, users: () => cfg.users,
+    readSensors: async () => { if (broken) throw new Error('облако'); return { bulbOnline: true, routerOnline: true }; },
+  });
+  await app.checkPower(); clock.t += MIN; await app.checkPower();
+  broken = true;
+  for (let i = 0; i < 20; i++) { clock.t += MIN; await app.checkPower(); }
+  assert.equal(state.power, true);
+  assert.deepEqual(out.sent.map((m) => m.to), ['1']);
+  broken = false; clock.t += MIN; await app.checkPower();
+  assert.equal(state.gaps.length, 1);
+});
+
+test('состояние записано до отправки сообщения', async () => {
+  const clock = { t: at('2026-11-10T10:00:00Z') };
+  const state = fresh(clock.t);
+  const log = [];
+  let bulbOnline = true;
+  const app = createApp({
+    state, config: cfg, now: () => clock.t, users: () => cfg.users,
+    save: () => log.push('save'), send: async () => log.push('send'),
+    readSensors: async () => ({ bulbOnline, routerOnline: true }),
+  });
+  for (let i = 0; i < 2; i++) { await app.checkPower(); clock.t += MIN; }
+  bulbOnline = false; log.length = 0;
+  for (let i = 0; i < 2; i++) { await app.checkPower(); clock.t += MIN; }
+  assert.deepEqual(log, ['save', 'send']);
+});
+
+test('проходы цикла не накладываются', async () => {
+  let running = 0, most = 0, runs = 0;
+  const queue = [];
+  const loop = startLoop(async () => {
+    most = Math.max(most, ++running);
+    await new Promise((r) => setImmediate(r));
+    running--; runs++;
+  }, 5000, { timer: (fn) => { queue.push(fn); return 0; } });
+  await loop.first;
+  assert.equal(queue.length, 1); // следующий назначен только после конца первого
+  await queue.shift()();
+  loop.stop();
+  assert.equal(runs, 2);
+  assert.equal(most, 1);
+});
