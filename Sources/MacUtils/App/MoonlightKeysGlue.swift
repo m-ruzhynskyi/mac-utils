@@ -1,3 +1,4 @@
+import AppKit
 import MUAppSwitcher
 import MUCore
 import MULink
@@ -26,6 +27,26 @@ enum MoonlightKeysGlue {
 
     /// Moonlight впереди — Tab ему: ⌥Tab уходит на ПК как Alt+Tab, переключатель Mac Utils его не открывает.
     static func frontKeepsTab() -> Bool { MoonlightSystem.frontPID != nil }
+
+    /// Снимок над Moonlight (ревью #240, «Главный риск»): moonlight-qt на весь экран при потере фокуса мышь сам не отпускает
+    /// (`notifyFocusLost` пропускает полноэкранное окно), но SDL 3 под ним отпускает: окно Moonlight перестаёт быть ключевым →
+    /// `SDL_SetKeyboardFocus(NULL)` → относительный режим выключен (`CGAssociateMouseAndMouseCursorPosition(YES)`,
+    /// `[NSCursor unhide]`), а когда окно снова ключевое — включается сам. Неактивирующий оверлей забирает ключевой статус,
+    /// не активируя Mac Utils. Для живой проверки — в журнал: стал ли оверлей ключевым и где курсор через 0,3 и 1,5 с
+    /// (мышь двигали, а точка та же — Moonlight держит мышь).
+    static func overlayShown() {
+        guard MoonlightSystem.frontPID != nil else { return }
+        for delay in [0.3, 1.5] {
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
+                let line = overlayLine(after: delay, key: NSApp.keyWindow != nil, cursor: NSEvent.mouseLocation)
+                Log.moonlight.info("\(line, privacy: .public)")
+            }
+        }
+    }
+
+    static func overlayLine(after delay: Double, key: Bool, cursor: NSPoint) -> String {
+        "снимок над Moonlight, через \(delay) с: оверлей \(key ? "ключевой" : "НЕ ключевой (Moonlight может держать мышь)"), курсор \(Int(cursor.x)),\(Int(cursor.y))"
+    }
 
     /// Перехват Moonlight пропускает клавиши как есть: открыт переключатель программ или оверлей снимка экрана.
     static func bypass() -> Bool { AppSwitcher.shared.isActive || ScreenshotService.shared.isOverlayOpen }

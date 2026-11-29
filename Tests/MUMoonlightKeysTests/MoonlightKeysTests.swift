@@ -1,4 +1,5 @@
 import CoreGraphics
+import MUCore
 @testable import MUMoonlightKeys
 import XCTest
 
@@ -269,7 +270,7 @@ final class MoonlightKeysTests: XCTestCase {
         XCTAssertFalse(enabled.contains("copy"))
         XCTAssertTrue(enabled.contains("paste"))
         XCTAssertEqual(MoonlightShortcut.enabled(overrides: [:]), MoonlightShortcut.defaultEnabled)
-        XCTAssertEqual(MoonlightShortcut.all.count, 38, "вся утверждённая таблица (с ⌘Tab и ⌥Tab, тест 321925a)")
+        XCTAssertEqual(MoonlightShortcut.all.count, 40, "вся утверждённая таблица (с ⌘Tab и ⌥Tab, тест 321925a; ⌥⌘R, ⌥⌘D)")
     }
 
     @MainActor
@@ -313,10 +314,11 @@ final class MoonlightKeysTests: XCTestCase {
         XCTAssertEqual(machine.process(optDown, front: true, synthetic: false), .pass, "⌥ — Alt на ПК")
         XCTAssertEqual(machine.process(down(KeyCode.tab, opt), front: true, synthetic: false), .modify(down(KeyCode.tab, opt)),
                        "⌥Tab — Alt+Tab на ПК, Mac его не трогает")
+        XCTAssertEqual(machine.process(up(KeyCode.tab, opt), front: true, synthetic: false), .modify(up(KeyCode.tab, opt)))
         let optShift = KeyMods([.option, .shift]).flags
         XCTAssertEqual(machine.process(down(KeyCode.tab, optShift), front: true, synthetic: false), .modify(down(KeyCode.tab, optShift)),
                        "⇧⌥Tab — Alt+Shift+Tab")
-        XCTAssertEqual(machine.process(up(KeyCode.tab, opt), front: true, synthetic: false), .modify(up(KeyCode.tab, opt)))
+        XCTAssertEqual(machine.process(up(KeyCode.tab, optShift), front: true, synthetic: false), .modify(up(KeyCode.tab, optShift)))
     }
 
     func testInjectedHotKeyFromLogiIsCaughtAtSessionLevel() {
@@ -359,7 +361,7 @@ final class MoonlightKeysTests: XCTestCase {
     func testSelfTestTableHasEveryShortcutWithoutSystem() {
         XCTAssertEqual(MoonlightKeysSelfTest.failures(reserved: [screenshot]), [], "вся таблица в обоих режимах Ctrl")
         let lines = MoonlightKeysSelfTest.lines(reserved: [screenshot], control: .press)
-        XCTAssertEqual(lines.count, MoonlightShortcut.all.count + 6 + 1 + 1 + 2 + 1,
+        XCTAssertEqual(lines.count, MoonlightShortcut.all.count + 6 + 1 + 1 + 2 + 1 + 3,
                        "таблица; ⇧⌘Tab, ⌘Tab из Logi, ⌘Q удержан, ⌘ отдельно, ⌘E, ⌥⇧ отдельно; ⌥+клавиша; снимок удержан; снимок с клавиатуры и из Logi; ⌘Q «Ничего»")
         XCTAssertEqual(lines.first { $0.contains("⌘Tab → программы Mac (на ПК ничего):") },
                        "клавиши Moonlight, самопроверка (Ctrl press): ⌘Tab → программы Mac (на ПК ничего): ничего; на Mac: переключатель программ")
@@ -856,5 +858,203 @@ final class MoonlightReview239Tests: XCTestCase {
                        "перехват запущен, второй (сеанс, горячие клавиши и ⌘Tab) запущен")
         XCTAssertEqual(MoonlightKeysService.startLine(main: true, session: false), "перехват запущен, второй (сеанс) НЕ запущен")
         XCTAssertEqual(MoonlightKeysService.startLine(main: false, session: nil), "перехват НЕ запущен, второго нет")
+    }
+}
+
+/// ⌥⌘R → Win+R, ⌥⌘D → Win+D (⌘R/⌘D остаются Ctrl+R/Ctrl+D) и выключатели страницы «Клавиатура» в прототипе
+/// (проверка 3576127: выключенная «⌘R → Ctrl+R» всё равно уходила как Ctrl+R — прототип не читал настройки).
+@MainActor
+final class MoonlightRunDesktopTests: XCTestCase {
+    private let cmdOpt = KeyMods([.command, .option]).flags
+    private let optDown = KeyStroke(.flags, KeyCode.leftOption, KeyMods.option.flags)
+    private let cmdDown = KeyStroke(.flags, MoonlightKeys.keyLeftCommand, KeyMods.command.flags)
+
+    private func sent(_ action: MoonlightKeyAction) -> [KeyStroke] {
+        switch action {
+        case .pass, .hotKey, .mac: return []
+        case let .modify(out): return [out]
+        case let .replace(list): return list
+        }
+    }
+
+    private func contains(_ list: [KeyStroke], _ part: [KeyStroke]) -> Bool {
+        list.count >= part.count && list.indices.contains { Array(list.dropFirst($0).prefix(part.count)) == part }
+    }
+
+    private func suite() -> UserDefaults {
+        let name = "MoonlightRunDesktopTests.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: name)!
+        addTeardownBlock { defaults.removePersistentDomain(forName: name) }
+        return defaults
+    }
+
+    func testOptionCommandRAndDAreWinRAndWinD() {
+        for optionFirst in [true, false] {
+            for (code, expected) in [(KeyCode.r, MoonlightShortcut.winR), (KeyCode.d, MoonlightShortcut.winD)] {
+                check(code, expected, optionFirst: optionFirst)
+            }
+        }
+        XCTAssertEqual(MoonlightShortcut.winR.filter { $0.kind == .down }, [KeyStroke(.down, KeyCode.r, KeyMods.command.flags)])
+        XCTAssertEqual(MoonlightShortcut.winD.filter { $0.kind == .down }, [KeyStroke(.down, KeyCode.d, KeyMods.command.flags)])
+    }
+
+    /// ⌥ и ⌘ в любом порядке, клавиша, её автоповтор, отпускания: на ПК — Win+клавиша один раз, без Alt и Ctrl.
+    private func check(_ code: Int64, _ expected: [KeyStroke], optionFirst: Bool) {
+        var machine = MoonlightKeysMachine()
+        let tag = "⌥⌘ код \(code), \(optionFirst ? "⌥ первой" : "⌘ первой")"
+        if optionFirst {
+            XCTAssertEqual(machine.process(optDown, front: true, synthetic: false), .pass, tag)
+            XCTAssertEqual(machine.process(KeyStroke(.flags, MoonlightKeys.keyLeftCommand, cmdOpt), front: true, synthetic: false),
+                           .replace([]), "\(tag): ⌘ придержана — с ⌥⌘ начинается замена")
+        } else {
+            XCTAssertEqual(machine.process(cmdDown, front: true, synthetic: false), .replace([]), tag)
+            _ = machine.process(KeyStroke(.flags, KeyCode.leftOption, cmdOpt), front: true, synthetic: false)
+        }
+        do {
+            let out = sent(machine.process(KeyStroke(.down, code, cmdOpt), front: true, synthetic: false))
+            XCTAssertTrue(contains(out, expected), "\(tag) → Win+клавиша: \(out)")
+            XCTAssertEqual(out.first { $0.kind == .flags && $0.keyCode == KeyCode.leftOption }?.flags, 0, "Alt на ПК отпущен")
+            XCTAssertFalse(out.contains { $0.kind == .down && KeyFlags.has($0.flags, KeyFlags.option) }, "не Win+Alt+клавиша")
+            XCTAssertFalse(out.contains { KeyFlags.has($0.flags, KeyFlags.control) }, "без Ctrl")
+            XCTAssertEqual(machine.process(KeyStroke(.down, code, cmdOpt, isRepeat: true), front: true, synthetic: false), .replace([]),
+                           "автоповтор — один раз на нажатие")
+            XCTAssertEqual(machine.process(KeyStroke(.up, code, cmdOpt), front: true, synthetic: false), .replace([]), "\(tag): отпускание поглощено")
+            XCTAssertEqual(machine.process(KeyStroke(.flags, MoonlightKeys.keyLeftCommand, KeyMods.option.flags), front: true, synthetic: false),
+                           .replace([]), "\(tag): ⌘ отпущена — Win больше не нажимается")
+        }
+    }
+
+    /// ⌥⌘ + клавиша вне таблицы — как раньше: Win+Alt+клавиша на ПК (⌘ придержанная уходит перед клавишей).
+    func testOptionCommandOtherKeyStillReachesPC() {
+        var machine = MoonlightKeysMachine()
+        _ = machine.process(optDown, front: true, synthetic: false)
+        _ = machine.process(KeyStroke(.flags, MoonlightKeys.keyLeftCommand, cmdOpt), front: true, synthetic: false)
+        let out = sent(machine.process(KeyStroke(.down, KeyCode.k, cmdOpt), front: true, synthetic: false))
+        XCTAssertEqual(out.last, KeyStroke(.down, KeyCode.k, cmdOpt), "клавиша — как нажали")
+        XCTAssertTrue(out.contains { $0.kind == .flags && $0.keyCode == MoonlightKeys.keyLeftCommand && KeyFlags.has($0.flags, KeyFlags.command) },
+                      "Win нажата до клавиши")
+        // Замены с ⌥⌘ выключены — ⌘ после ⌥ сразу на ПК, как до них.
+        var off = MoonlightKeysMachine(enabled: MoonlightShortcut.defaultEnabled.subtracting(["run", "showDesktop"]))
+        _ = off.process(optDown, front: true, synthetic: false)
+        XCTAssertEqual(off.process(KeyStroke(.flags, MoonlightKeys.keyLeftCommand, cmdOpt), front: true, synthetic: false), .pass)
+        XCTAssertEqual(off.process(KeyStroke(.down, KeyCode.r, cmdOpt), front: true, synthetic: false), .pass, "Win+Alt+R как есть")
+    }
+
+    func testCommandRAndDStayControl() {
+        for code in [KeyCode.r, KeyCode.d] {
+            var machine = MoonlightKeysMachine()
+            _ = machine.process(cmdDown, front: true, synthetic: false)
+            XCTAssertEqual(machine.process(KeyStroke(.down, code, KeyMods.command.flags), front: true, synthetic: false),
+                           .modify(KeyStroke(.down, code, KeyMods.control.flags)), "⌘\(code) — по-прежнему Ctrl")
+        }
+    }
+
+    func testRunAndDesktopRowsCanBeSwitchedOff() {
+        for id in ["run", "showDesktop"] {
+            XCTAssertTrue(MoonlightShortcut.defaultEnabled.contains(id))
+            XCTAssertFalse(MoonlightShortcut.enabled(overrides: [id: false]).contains(id))
+            XCTAssertEqual(MoonlightShortcut.all.first { $0.id == id }?.group, .system)
+        }
+    }
+
+    /// Выключенная «⌘R → Ctrl+R»: ⌘ — это Win, и ⌘R уходит как Win+R в обоих режимах ⌘.
+    func testDisabledReloadSendsWinR() {
+        let enabled = MoonlightShortcut.enabled(overrides: ["reload": false])
+        var hide = MoonlightKeysMachine(enabled: enabled, commandMode: .hide)
+        XCTAssertEqual(hide.process(cmdDown, front: true, synthetic: false), .replace([]), "⌘ придержана")
+        let out = sent(hide.process(KeyStroke(.down, KeyCode.r, KeyMods.command.flags), front: true, synthetic: false))
+        XCTAssertEqual(out, [cmdDown, KeyStroke(.down, KeyCode.r, KeyMods.command.flags)], "Win нажата, затем R — Win+R")
+        var pass = MoonlightKeysMachine(enabled: enabled, commandMode: .pass)
+        XCTAssertEqual(pass.process(cmdDown, front: true, synthetic: false), .pass, "⌘ сразу — Win")
+        XCTAssertEqual(pass.process(KeyStroke(.down, KeyCode.r, KeyMods.command.flags), front: true, synthetic: false), .pass,
+                       "R с ⌘ — как есть, Win+R")
+    }
+
+    /// Сервис и прототип читают одни и те же сохранённые настройки страницы.
+    func testServiceAndProbeReadPageSettings() {
+        let defaults = suite()
+        defaults.set(["reload": false], forKey: Pref.moonlightKeysOverrides)
+        defaults.set("none", forKey: Pref.moonlightKeysQuit)
+        XCTAssertEqual(MoonlightKeysService.savedOverrides(defaults), ["reload": false])
+        XCTAssertFalse(MoonlightKeysService.savedQuitSendsAltF4(defaults))
+        XCTAssertFalse(MoonlightShortcut.enabled(overrides: MoonlightKeysService.savedOverrides(defaults)).contains("reload"), "сервис")
+
+        let probe = MoonlightKeysProbe(options: MoonlightProbeOptions(), defaults: defaults)
+        XCTAssertFalse(probe.enabledShortcuts.contains("reload"), "прототип уважает выключенную ⌘R")
+        XCTAssertTrue(probe.enabledShortcuts.contains("copy"))
+        XCTAssertTrue(probe.enabledShortcuts.contains("snip"), "⇧⌘4 в прототипе включено, если его не выключали")
+        XCTAssertFalse(probe.quitSendsAltF4, "⌘Q «Ничего» — и в прототипе")
+        var machine = MoonlightKeysMachine(enabled: probe.enabledShortcuts)
+        _ = machine.process(cmdDown, front: true, synthetic: false)
+        XCTAssertEqual(sent(machine.process(KeyStroke(.down, KeyCode.r, KeyMods.command.flags), front: true, synthetic: false)),
+                       [cmdDown, KeyStroke(.down, KeyCode.r, KeyMods.command.flags)], "в прототипе ⌘R → Win+R, не Ctrl+R")
+
+        // Выключатель переключили, пока прототип идёт.
+        probe.apply(overrides: ["snip": false], quitSendsAltF4: true)
+        XCTAssertTrue(probe.enabledShortcuts.contains("reload"))
+        XCTAssertFalse(probe.enabledShortcuts.contains("snip"))
+        XCTAssertTrue(probe.quitSendsAltF4)
+        XCTAssertEqual(MoonlightKeysProbe.settingsText(enabled: MoonlightKeysProbe.enabled(overrides: ["reload": false]), quitSendsAltF4: false),
+                       "выключено: reload; ⌘Q — ничего")
+    }
+}
+
+/// Удержание ⌥Tab в стриме гнало выбор окна на ПК: каждый автоповтор Tab уходил новым Alt+Tab.
+/// ⌥ держится, каждое нажатие Tab — ровно один шаг; автоповтор не пересылается (⇧⌥Tab — так же назад).
+final class MoonlightAltTabRepeatTests: XCTestCase {
+    private let opt = KeyMods.option.flags
+    private let optShift = KeyMods([.option, .shift]).flags
+
+    private func run(_ strokes: [KeyStroke]) -> [KeyStroke] {
+        var machine = MoonlightKeysMachine()
+        var out: [KeyStroke] = []
+        for stroke in strokes {
+            switch machine.process(stroke, front: true, synthetic: false) {
+            case .pass: out.append(stroke)
+            case let .modify(event): out.append(event)
+            case let .replace(list): out += list
+            case .hotKey, .mac: break
+            }
+        }
+        return out + machine.releaseHeldModifiers()
+    }
+
+    func testHeldTabIsOneStep() {
+        for (flags, tag) in [(opt, "⌥Tab"), (optShift, "⇧⌥Tab")] {
+            var input = [KeyStroke(.flags, KeyCode.leftOption, opt)]
+            if flags == optShift { input.append(KeyStroke(.flags, 56, optShift)) }
+            input.append(KeyStroke(.down, KeyCode.tab, flags))
+            input += Array(repeating: KeyStroke(.down, KeyCode.tab, flags, isRepeat: true), count: 6)
+            input.append(KeyStroke(.up, KeyCode.tab, flags))
+            let out = run(input)
+            let downs = out.filter { $0.kind == .down && $0.keyCode == KeyCode.tab }
+            XCTAssertEqual(downs.count, 1, "\(tag): один шаг, автоповтор не ушёл: \(out)")
+            XCTAssertTrue(downs.allSatisfy { KeyFlags.has($0.flags, KeyFlags.option) }, "\(tag): с Alt")
+            XCTAssertEqual(downs.first.map { KeyFlags.has($0.flags, KeyFlags.shift) }, flags == optShift, "\(tag): ⇧ — назад")
+            XCTAssertEqual(out.filter { $0.kind == .up && $0.keyCode == KeyCode.tab }.count, 1, "\(tag): отпускание Tab дошло")
+        }
+    }
+
+    /// ⌥ не отпускают: каждое новое нажатие Tab — следующий шаг.
+    func testEachPressWhileOptionHeldIsAStep() {
+        var input = [KeyStroke(.flags, KeyCode.leftOption, opt)]
+        for _ in 0..<3 {
+            input += [KeyStroke(.down, KeyCode.tab, opt), KeyStroke(.down, KeyCode.tab, opt, isRepeat: true),
+                      KeyStroke(.up, KeyCode.tab, opt)]
+        }
+        input.append(KeyStroke(.flags, KeyCode.leftOption, 0))
+        let out = run(input)
+        XCTAssertEqual(out.filter { $0.kind == .down && $0.keyCode == KeyCode.tab }.count, 3)
+        let lastTab = out.lastIndex { $0.keyCode == KeyCode.tab } ?? 0
+        XCTAssertFalse(out[..<lastTab].contains { $0.kind == .flags && $0.keyCode == KeyCode.leftOption && $0.flags == 0 },
+                       "Alt не отпускается между шагами")
+    }
+
+    func testSelfTestCoversHeldTab() {
+        let titles = MoonlightKeysSelfTest.cases(reserved: []).map(\.title)
+        XCTAssertTrue(titles.contains { $0.hasPrefix("⌥Tab: Tab удержан") })
+        XCTAssertTrue(titles.contains { $0.hasPrefix("⇧⌥Tab: Tab удержан") })
+        XCTAssertTrue(titles.contains { $0.hasPrefix("⌘Tab: Tab удержан") })
+        XCTAssertEqual(MoonlightKeysSelfTest.failures(reserved: []), [])
     }
 }

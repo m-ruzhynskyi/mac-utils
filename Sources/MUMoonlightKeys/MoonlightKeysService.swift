@@ -33,8 +33,8 @@ package final class MoonlightKeysService: ObservableObject {
     @Published package private(set) var loopTripped = false
 
     private init() {
-        overrides = UserDefaults.standard.dictionary(forKey: Pref.moonlightKeysOverrides) as? [String: Bool] ?? [:]
-        quitSendsAltF4 = Self.quitSendsAltF4(UserDefaults.standard.string(forKey: Pref.moonlightKeysQuit))
+        overrides = Self.savedOverrides(.standard)
+        quitSendsAltF4 = Self.savedQuitSendsAltF4(.standard)
         lastUserFrontBundleID = NSWorkspace.shared.frontmostApplication?.bundleIdentifier
         MoonlightFrontDetector.shared.onTargetRunningChanged = { [weak self] running in
             Log.moonlight.info("клавиши Moonlight: Moonlight \(running ? "запущен — перехват ставлю" : "вышел — перехват снимаю", privacy: .public)")
@@ -52,6 +52,16 @@ package final class MoonlightKeysService: ObservableObject {
 
     /// ⌘Q по умолчанию — Alt+F4 на ПК (тест 321925a: «⌘Q не работает»); «Ничего» — только если выбрали сами.
     package static func quitSendsAltF4(_ saved: String?) -> Bool { saved != "none" }
+
+    /// Вкл/выкл замен со страницы «Клавиатура» (id → Bool) — их читают и сервис, и прототип.
+    package static func savedOverrides(_ defaults: UserDefaults) -> [String: Bool] {
+        defaults.dictionary(forKey: Pref.moonlightKeysOverrides) as? [String: Bool] ?? [:]
+    }
+
+    /// ⌘Q со страницы «Клавиатура»: Alt+F4 или «Ничего».
+    package static func savedQuitSendsAltF4(_ defaults: UserDefaults) -> Bool {
+        quitSendsAltF4(defaults.string(forKey: Pref.moonlightKeysQuit))
+    }
 
     package var enabledShortcuts: Set<String> { MoonlightShortcut.enabled(overrides: overrides) }
 
@@ -165,6 +175,8 @@ package final class MoonlightKeysService: ObservableObject {
             tap.machine.enabled = enabledShortcuts
             tap.machine.quitSendsAltF4 = quitSendsAltF4
         }
+        // Пока идёт прототип, сервис выключен — выключатели страницы должны действовать и на него.
+        MoonlightKeysProbe.current?.apply(overrides: overrides, quitSendsAltF4: quitSendsAltF4)
     }
 }
 

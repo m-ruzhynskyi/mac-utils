@@ -32,6 +32,8 @@ package final class ScreenshotService: ObservableObject {
     /// Открыт оверлей снимка. Mac Utils при этом не активируется — впереди остаётся прошлая программа (Moonlight),
     /// поэтому перехват клавиш Moonlight пропускает клавиши к оверлею (`MoonlightKeysService.bypass`).
     package var isOverlayOpen: Bool { !windows.isEmpty }
+    /// Оверлей показан и стал ключевым (приложение пишет в журнал, отпустил ли Moonlight мышь).
+    package var onOverlayShown: () -> Void = {}
 
     private init() {}
 
@@ -172,6 +174,7 @@ package final class ScreenshotService: ObservableObject {
         keyWindow?.makeKeyAndOrderFrontOnScreen()
         NSCursor.crosshair.set()
         startKeyTap()
+        onOverlayShown()
     }
 
     private func startKeyTap() {

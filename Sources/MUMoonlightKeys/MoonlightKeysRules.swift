@@ -216,7 +216,8 @@ package struct MoonlightShortcut: Equatable, Sendable, Identifiable {
 
     package var oncePerPress: Bool {
         switch output {
-        case .combo: return false
+        // ⌥Tab: ⌥ держат, каждое нажатие Tab — ровно один шаг Alt+Tab; автоповтор гнал выбор окна на ПК.
+        case .combo: return id == "altTab"
         case .strokes: return id != "deleteLine"
         case .block, .mac: return true
         }
@@ -248,6 +249,15 @@ package struct MoonlightShortcut: Equatable, Sendable, Identifiable {
                                             KeyStroke(.flags, MoonlightKeys.keyLeftCommand, KeyMods.command.flags)]
         + press(KeyCode.l, .command) + [KeyStroke(.flags, MoonlightKeys.keyLeftCommand, 0)]
     /// Win+Shift+S (снимок области на ПК).
+    /// Win+клавиша, пока держат ⌥ (⌥⌘R, ⌥⌘D): Alt, если дошёл до ПК, сначала отпустить, ⌘ (Win) нажать, клавиша, ⌘ отпустить.
+    static func winWhileOptionHeld(_ code: Int64) -> [KeyStroke] {
+        [KeyStroke(.flags, KeyCode.leftOption, 0), KeyStroke(.flags, MoonlightKeys.keyLeftCommand, KeyMods.command.flags)]
+            + press(code, .command) + [KeyStroke(.flags, MoonlightKeys.keyLeftCommand, 0)]
+    }
+    /// Win+R — окно «Выполнить».
+    package static let winR = winWhileOptionHeld(KeyCode.r)
+    /// Win+D — рабочий стол (свернуть всё; ещё раз — вернуть окна).
+    package static let winD = winWhileOptionHeld(KeyCode.d)
     package static let winShiftS: [KeyStroke] = [KeyStroke(.flags, MoonlightKeys.keyLeftCommand, KeyMods([.command, .shift]).flags)]
         + press(KeyCode.s, [.command, .shift]) + [KeyStroke(.flags, MoonlightKeys.keyLeftCommand, KeyMods.shift.flags)]
 
@@ -289,6 +299,9 @@ package struct MoonlightShortcut: Equatable, Sendable, Identifiable {
         // 3. Окна и система
         MoonlightShortcut("quit", "⌘Q → Alt+F4 (Moonlight не закрывается)", .system, key: KeyCode.q, mods: .command, output: .block),
         MoonlightShortcut("lock", "⌃⌘Q → Win+L", .system, key: KeyCode.q, mods: [.command, .control], output: .strokes(winL)),
+        // ⌘R и ⌘D остаются Ctrl+R и Ctrl+D (обновить, закладка); Win+R и Win+D — с ⌥.
+        MoonlightShortcut("run", "⌥⌘R → Win+R", .system, key: KeyCode.r, mods: [.command, .option], output: .strokes(winR)),
+        MoonlightShortcut("showDesktop", "⌥⌘D → Win+D", .system, key: KeyCode.d, mods: [.command, .option], output: .strokes(winD)),
         // Тест 321925a: Moonlight с «захватом системных сочетаний» выключает все глобальные горячие клавиши (SDL:
         // `CGSSetGlobalHotKeyOperatingMode` → disable, `.audit/moonlight.md`) — системный ⌘Tab не появляется, с Mac не
         // выйти. ⌘Tab делает сам перехват: переключатель программ Mac, на ПК ничего. ⌥Tab — отдельно, Alt+Tab на ПК.
@@ -481,6 +494,14 @@ package struct MoonlightKeysMachine: Sendable {
     }
 
     /// С этих модификаторов может начаться горячая клавиша Mac Utils (пока её клавиша не пришла).
+    /// С этих модификаторов (⌥ уже нажата, теперь ⌘) начинается включённая замена таблицы с ⌥⌘.
+    private func startsOptionCommandShortcut(_ flags: UInt64) -> Bool {
+        let mods = KeyMods(flags: flags)
+        return MoonlightShortcut.all.contains { shortcut in
+            enabled.contains(shortcut.id) && shortcut.mods.isSuperset(of: [.command, .option]) && mods.isSubset(of: shortcut.mods)
+        }
+    }
+
     private func startsHotKey(_ flags: UInt64) -> Bool {
         guard reservedHandling == .capture, !onlyHotKeys else { return false }
         let mods = KeyMods(flags: flags)
@@ -621,7 +642,8 @@ package struct MoonlightKeysMachine: Sendable {
             return commandHeld != nil && !isCommandKey ? .modify(withoutCommand(stroke)) : .pass
         }
         if isCommandKey, commandMode == .hide {
-            if commandDown, commandHeld == nil, !KeyFlags.has(stroke.flags, KeyFlags.option) {
+            // ⌘ после ⌥ — сразу на ПК (Win+Alt+…), кроме начала включённой замены с ⌥⌘ (⌥⌘R → Win+R, ⌥⌘D → Win+D).
+            if commandDown, commandHeld == nil, !KeyFlags.has(stroke.flags, KeyFlags.option) || startsOptionCommandShortcut(stroke.flags) {
                 commandHeld = stroke
                 commandUsed = false
                 return .replace([])
