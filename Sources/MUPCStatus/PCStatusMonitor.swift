@@ -127,7 +127,8 @@ package final class PCStatusMonitor: ObservableObject {
     package func start() {
         guard !wanted else { return }
         wanted = true
-        network?.onChange = { [weak self] _ in Task { @MainActor in self?.checkNow() } }
+        // Смена сети во сне и в тёмном пробуждении (цикл на паузе) — без проверки: лишний запуск `tailscale status` ни к чему.
+        network?.onChange = { [weak self] _ in Task { @MainActor in if self?.isRunning == true { self?.checkNow() } } }
         network?.start()
         startLoop()
     }
