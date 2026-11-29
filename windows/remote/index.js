@@ -56,7 +56,7 @@ function sanitizePatch(patch) {
 }
 
 // electron: { app, BrowserWindow, Tray, Menu, globalShortcut, ipcMain, shell, dialog, nativeImage, screen };
-// options: { icon, userData, connector?, editor?, templates?, hud?, log?, copyText?, clipboard?, writeConcealed?, dialer? } — copyText(text) кладёт в
+// options: { icon, userData, trayExtras?, connector?, editor?, templates?, hud?, log?, copyText?, clipboard?, writeConcealed?, dialer? } — copyText(text) кладёт в
 // буфер обмена ID TeamViewer или адрес RDP (передаётся из main.js; пароль через него не идёт); clipboard — буфер для секретов
 // («Скопировать пароль учётки», «Доступ»: очищается через 30 с), по умолчанию — electron.clipboard; writeConcealed(secret) →
 // Promise<boolean> кладёт секрет в буфер мимо журнала Win+V и облака; dialer — { isUniTalk() → Promise<boolean>, open(url) } (в тестах
@@ -197,7 +197,15 @@ function init(electron, options = {}) {
   // Меню в трее: избранное, недавние (названия — из файла, показываются только в меню), «Открыть список», внизу — только «Обновить».
   // «Открыть в Excel», папка, «Добавить» и строка «Загружено N · пропущено …» с диагностикой — в окне списка и его настройках.
   // Без файла — вход: выбрать файл, создать шаблон, открыть список.
+  // Пункты других модулей в конце меню (MU Link: «Связать с Mac…» и состояние связи), отделены чертой. Их сбой меню не ломает.
   function trayTemplate() {
+    let extras = [];
+    try { extras = (typeof options.trayExtras === "function" && options.trayExtras()) || []; } catch (_) { extras = []; }
+    const base = baseTrayTemplate();
+    return extras.length ? [...base, { type: "separator" }, ...extras] : base;
+  }
+
+  function baseTrayTemplate() {
     if (!settings.data.file) return entryItems();
     const view = service.view();
     const items = [{ label: "Открыть список…", click: openWindow }, { label: `Поиск (${settings.data.hotkey})`, click: openPalette }, { type: "separator" }];
@@ -579,6 +587,10 @@ function init(electron, options = {}) {
   }
 
   return {
+    // Пересобрать меню в трее (MU Link сообщает о смене состояния связи).
+    refreshTray() { if (tray) { try { tray.setContextMenu(Menu.buildFromTemplate(trayTemplate())); } catch (_) {} } },
+    // Подсказка в трее без звука и без модальных окон (главное окно Share закрыто или выключено, share-screen.js).
+    notify(title, content) { try { tray?.displayBalloon?.({ title: String(title), content: String(content), iconType: "info", noSound: true }); } catch (_) {} },
     service, settings, store, entryMenu, entryItems, openWindow, openPalette, pickProgram, locator, registerHotkey, trayTemplate, rowMenuTemplate, connect, openRDP, copySecret, revealSecret, copyAddress, copyText, copyPhone, call, cardInfo, revealAccess, hudAction, writeConcealed, titles: TITLES,
     get hotkeyOk() { return hotkeyOk; },
     // Promise: секреты в буфере стёрты (выход его дожидается, main.js).

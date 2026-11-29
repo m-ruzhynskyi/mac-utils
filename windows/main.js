@@ -11,11 +11,18 @@ const monitorsList = require("./displays");
 const guard = require("./guard");
 const marks = require("./marks");
 const picker = require("./picker");
+const shareScreen = require("./share-screen");
 
 const RELAY = guard.RELAY;
 let window = null;
 let chosen = null; // { source, audio }
 let remoteConnections = null; // модуль «Удалённые подключения» (remote/index.js)
+let muLink = null; // MU Link — прямой канал с Mac через Tailscale (link/index.js)
+let screenPrefs = null; // «Экран трансляции» вкл/выкл (share-screen.js); null — до app ready
+let quitReason = null; // почему Share выходит — в mu-link.log и в причину закрытия связи с Mac
+let linkLog = () => {}; // журнал MU Link и жизни Share (после app ready — %APPDATA%\Mac Utils Share\logs\mu-link.log)
+let trayHintShown = false;
+let quitting = false; // before-quit: Share выходит, закрытие окон — не повод «остаться в трее»
 let broadcasting = false; // идёт эфир: захват начат и страница не сообщила `stopped`
 let pendingUpdate = null; // обновление скачано во время эфира: окно — после его конца
 let nextSource = null; // монитор, выбранный зрителем (switchTo): его отдаст следующий getDisplayMedia страницы
@@ -509,8 +516,22 @@ function createWindow() {
     // backgroundThrottling: false — свёрнутое окно не замедляет захват и кодирование кадров трансляции (до 60/с) до ~1 раза в секунду.
     webPreferences: { preload: path.join(__dirname, "preload.js"), contextIsolation: true, sandbox: true, nodeIntegration: false, backgroundThrottling: false },
   });
-  // Закрыли главное окно — выходим совсем (окно меток не должно держать приложение без окна).
-  window.on("closed", () => { window = null; app.quit(); });
+  // Закрыли главное окно — выходим совсем (окно меток не должно держать приложение без окна). Кроме: связан Mac или экран
+  // трансляции выключен — Share остаётся в трее (иначе связь с Mac рвалась кодом 1000 и порт не открывался, бета 1690345).
+  // Windows завершает сеанс (выключение, перезагрузка, выход) — причина выхода в журнал.
+  window.on("session-end", (e) => { quitReason ||= `Windows завершает сеанс${e?.reasons?.length ? " (" + e.reasons.join(", ") + ")" : ""}`; linkLog(`share: ${quitReason}`); });
+  window.on("closed", () => {
+    window = null;
+    if (quitting) return; // Share уже выходит (трей, обновление, Windows) — окно закрывается вместе со всем
+    if (!stayInTray()) return quitWith("закрыто главное окно");
+    // Страницы с эфиром больше нет: метки, звук и выбор источника — как при уходе страницы.
+    hideOverlay(); stopAudio(); forgetChoice(); endBroadcast();
+    linkLog("share: главное окно закрыто — Share остаётся в трее");
+    if (!trayHintShown && screenPrefs?.enabled) {
+      trayHintShown = true;
+      remoteConnections?.notify?.("Mac Utils Share в трее", "Связь с Mac работает. Выйти — значок в трее → «Выйти из Mac Utils Share»");
+    }
+  });
   // Страница с эфиром ушла (перезагрузка, offline.html, падение): эфира больше нет.
   // Выбор источника новой странице не достаётся.
   window.webContents.on("did-start-navigation", (_e, _url, inPlace, isMainFrame) => {
@@ -755,30 +776,88 @@ app.whenReady().then(() => {
     flushMarks();
   }));
 
-  createWindow();
+  // Экран трансляции выключен — главное окно при запуске не открывается (Share — в трее, MU Link работает).
+  screenPrefs = new shareScreen.ScreenPrefs(path.join(app.getPath("userData"), "share-screen.json"));
+  if (screenPrefs.enabled) createWindow();
   // «Удалённые подключения» — отдельный модуль (remote/): окно, палитра Ctrl+Alt+A, меню в трее. Его сбой не мешает трансляции.
   // copyText — только для ID TeamViewer, когда подключение не подтвердилось; пароли через буфер не идут. Запись в буфер в Electron 44
   // асинхронная: Promise<boolean>, ошибка — false.
   const copyText = (text) => Promise.resolve().then(() => clipboard.writeText(String(text))).then(() => true, () => false);
-  try { remoteConnections = require("./remote").init(require("electron"), { icon: path.join(__dirname, "assets", "icon.png"), copyText }); } catch (_) {}
+  // MU Link: «Связать с Mac…» в трее. Без связанного Mac порт закрыт и ключ не создаётся — Share работает как раньше.
+  // Журнал — только шаги и числа: %APPDATA%\Mac Utils Share\logs\mu-link.log.
+  // Ротация: больше 1 МБ — в mu-link.old.log (link/logfile.js).
+  const linkLogFile = path.join(app.getPath("logs"), "mu-link.log");
+  linkLog = (line) => require("./link/logfile").appendLine(linkLogFile, line);
+  try {
+    // helper — mu-audio.exe: он же следит за буфером Windows для общего буфера (clipwatch).
+    muLink = require("./link").init(require("electron"), { icon: path.join(__dirname, "assets", "icon.png"), version: app.getVersion(), log: linkLog, helper: HELPER,
+      onTrayChange: () => remoteConnections?.refreshTray?.() });
+  } catch (e) { linkLog(`link: не запустился: ${e && e.message}`); }
+  shareScreen.logErrors(linkLog);
+  shareScreen.watchProcesses(app, linkLog);
+  try {
+    remoteConnections = require("./remote").init(require("electron"), { icon: path.join(__dirname, "assets", "icon.png"), copyText,
+      trayExtras: () => [...(muLink ? muLink.trayItems() : []), { type: "separator" }, ...screenTrayItems()] });
+  } catch (_) {}
+  // Трея нет (модуль не поднялся) — без окна Share было бы не достать: окно открывается и при выключенном экране.
+  if (!window && !remoteConnections) createWindow();
+  linkLog(`share: запуск ${app.getVersion()}, экран трансляции ${screenPrefs.enabled ? "вкл" : "выкл"}${window ? "" : " — окно не открыто, Share в трее"}`);
   checkForUpdates();
   setInterval(checkForUpdates, 6 * 60 * 60 * 1000);
 });
 
 app.on("second-instance", () => {
+  // Экран трансляции выключен: повторный запуск окна не открывает — подсказка в трее, где включить.
+  if ((!window || window.isDestroyed()) && screenPrefs && !screenPrefs.enabled && remoteConnections) {
+    remoteConnections.notify?.("Экран трансляции выключен", "Включить: значок Mac Utils Share в трее → «Экран трансляции»");
+    return;
+  }
   if (!window || window.isDestroyed()) return app.isReady() && createWindow();
   if (window.isMinimized()) window.restore();
   window.show();
   window.focus();
 });
 
-app.on("window-all-closed", () => app.quit());
+app.on("window-all-closed", () => { if (!stayInTray()) quitWith("закрыты все окна"); });
+
+// Остаться в трее, когда главное окно закрыли: см. share-screen.js.
+function stayInTray() {
+  return shareScreen.stayInTray({ hasTray: !!remoteConnections, screenEnabled: screenPrefs ? screenPrefs.enabled : true,
+    linkPaired: !!muLink?.store?.hasPairs });
+}
+function quitWith(reason) { quitReason ||= reason; app.quit(); }
+app.on("before-quit", () => {
+  if (!quitting) linkLog(`share: выход начат (${quitReason || "Windows, обновление или другое"})`);
+  quitting = true;
+});
+
+// «Экран трансляции» в трее: выкл — главное окно закрывается (эфир, если шёл, кончается), при запуске не открывается;
+// вкл — открывается сразу. Выбор сохраняется.
+function setScreen(on) {
+  if (!screenPrefs) return;
+  screenPrefs.set(on);
+  linkLog(`share: экран трансляции ${on ? "вкл" : "выкл"}`);
+  if (on) {
+    if (!window || window.isDestroyed()) createWindow();
+    else { if (window.isMinimized()) window.restore(); window.show(); window.focus(); }
+  } else if (window && !window.isDestroyed()) window.close();
+  remoteConnections?.refreshTray?.();
+}
+function screenTrayItems() {
+  if (!screenPrefs) return [];
+  return shareScreen.trayItems({ enabled: screenPrefs.enabled, onToggle: setScreen, onQuit: () => quitWith("«Выйти» в трее") });
+}
 // Выход: секреты «Удалённых подключений» стираются из буфера до конца процесса. Чтение буфера в Electron 44 асинхронное — выход
 // откладывается (preventDefault), пока очистка не закончится (не дольше QUIT_WAIT_MS), затем app.quit() ещё раз.
 const QUIT_WAIT_MS = 3000;
 let disposed = false;
 app.on("will-quit", (event) => {
   stopAudio(); hideOverlay();
+  if (muLink && !muLink.disposed) {
+    muLink.disposed = true;
+    linkLog(`share: выход (${quitReason || "Windows, обновление или другое"})`);
+    try { muLink.dispose(quitReason || "выход"); } catch (_) {}
+  }
   if (disposed || !remoteConnections) return;
   disposed = true;
   event.preventDefault();
@@ -817,7 +896,7 @@ async function offerUpdate(info) {
     message: `Доступна новая версия Mac Utils Share ${info.version}`,
     detail: "Она установится при перезапуске.",
   });
-  if (response === 0) autoUpdater.quitAndInstall();
+  if (response === 0) { quitReason ||= `обновление до ${info.version}`; autoUpdater.quitAndInstall(); }
 }
 autoUpdater.on("update-downloaded", (info) => {
   if (broadcasting) { pendingUpdate = info; return; }

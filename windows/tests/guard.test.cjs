@@ -143,7 +143,8 @@ test("сборка: модули main.js — в build.files (иначе уста
   const main = fs.readFileSync(path.join(APP, "main.js"), "utf8");
   const local = [...main.matchAll(/require\("\.\/([\w.-]+)"\)/g)].map((m) => m[1]).filter((m) => m !== "remote");
   assert.ok(local.includes("guard") && local.includes("marks") && local.includes("picker"));
-  for (const name of local) assert.ok(pkg.build.files.includes(`${name}.js`), `${name}.js в build.files`);
+  // Модуль-папка (link/) попадает в сборку целиком: `link/**`.
+  for (const name of local) assert.ok(pkg.build.files.includes(`${name}.js`) || pkg.build.files.includes(`${name}/**`), `${name}.js или ${name}/** в build.files`);
   for (const name of ["overlay-place.js", "displays.js"]) assert.ok(pkg.build.files.includes(name), name);
   assert.deepEqual(pkg.build.electronFuses, {
     runAsNode: false, enableNodeOptionsEnvironmentVariable: false, enableNodeCliInspectArguments: false,

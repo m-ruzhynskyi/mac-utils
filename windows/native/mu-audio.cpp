@@ -5,6 +5,11 @@
 //   track <hwnd>         → строки «x y w h» (физические пиксели), когда окно двигается; «hidden» — свёрнуто.
 //   place <hwnd> x y w h → окно меток — на этот физический прямоугольник поверх всех; «x y w h dpi» — где оно оказалось.
 //   protect <hwnd>       → исключить окно из захвата; «affinity=0x… err=… exstyle=0x…» — что на нём стоит на самом деле.
+//   clipwatch            → общий буфер ПК → Mac (MU Link §6.4): «ready <seq>», затем на каждое изменение буфера Windows
+//                          «change <seq> <text> <image> <files> <concealed>» (0|1). Как clipsync: опрос
+//                          GetClipboardSequenceNumber каждые 250 мс, форматы — IsClipboardFormatAvailable, буфер не открывается
+//                          (кроме короткого чтения DWORD-маркеров «не в журнал/облако», если они есть). Пустая строка или
+//                          закрытый stdin — выход.
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
 #include <windows.h>
@@ -319,6 +324,63 @@ static int protect(HWND window) {
   return 0;
 }
 
+// ---- Общий буфер: слежение за буфером Windows (замена clip-watch.ps1) ----
+// clip-watch.ps1 ждал stdin через [Console]::In.ReadLineAsync(): в PowerShell 5.1 (.NET Framework) он при перенаправленном
+// stdin выполняется синхронно — поток стоял на чтении, сообщения окна не разбирались, WM_CLIPBOARDUPDATE не доходил
+// (журнал ПК 29.11: «наблюдатель запущен», изменений нет). Здесь окна и очереди сообщений нет вовсе — только счётчик.
+
+// stdin Share: пустая строка (или любые данные) либо разрыв трубы — пора выходить. Не труба (запуск руками) — не проверяем.
+static bool stopRequested(HANDLE in) {
+  if (GetFileType(in) != FILE_TYPE_PIPE) return false;
+  DWORD avail = 0;
+  if (!PeekNamedPipe(in, nullptr, 0, nullptr, &avail, nullptr)) return true;
+  return avail > 0;
+}
+
+// Маркер скрытого содержимого (DWORD): -1 — нет, 0/1 — значение, 2 — есть, но не прочитать (буфер занят).
+static int clipMarker(UINT format) {
+  if (!format || !IsClipboardFormatAvailable(format)) return -1;
+  for (int i = 0; i < 5; i++) {
+    if (OpenClipboard(nullptr)) {
+      int value = 2;
+      HANDLE h = GetClipboardData(format);
+      if (h) {
+        void* p = GlobalLock(h);
+        if (p && GlobalSize(h) >= sizeof(DWORD)) value = *(const DWORD*)p ? 1 : 0;
+        if (p) GlobalUnlock(h);
+      }
+      CloseClipboard();
+      return value;
+    }
+    Sleep(20);
+  }
+  return 2;
+}
+
+static int clipwatch() {
+  const UINT exclude = RegisterClipboardFormatW(L"ExcludeClipboardContentFromMonitorProcessing");
+  const UINT history = RegisterClipboardFormatW(L"CanIncludeInClipboardHistory");
+  const UINT cloud = RegisterClipboardFormatW(L"CanUploadToCloudClipboard");
+  const UINT png = RegisterClipboardFormatW(L"PNG");
+  HANDLE in = GetStdHandle(STD_INPUT_HANDLE);
+  DWORD last = GetClipboardSequenceNumber();
+  if (printf("ready %lu\n", last) < 0 || fflush(stdout) != 0) return 0;
+  while (!stopRequested(in)) {
+    Sleep(250);
+    const DWORD seq = GetClipboardSequenceNumber();
+    if (seq == last) continue;
+    last = seq;
+    const bool text = IsClipboardFormatAvailable(CF_UNICODETEXT) || IsClipboardFormatAvailable(CF_TEXT);
+    const bool image = IsClipboardFormatAvailable(CF_DIB) || IsClipboardFormatAvailable(CF_DIBV5) || (png && IsClipboardFormatAvailable(png));
+    const bool files = IsClipboardFormatAvailable(CF_HDROP);
+    // Пароли: «Exclude…» — скрыто всегда; «CanInclude…»/«CanUpload…» — скрыто, когда значение 0 (или его не прочитать).
+    const int h = clipMarker(history), c = clipMarker(cloud);
+    const bool concealed = (exclude && IsClipboardFormatAvailable(exclude)) || h == 0 || h == 2 || c == 0 || c == 2;
+    if (printf("change %lu %d %d %d %d\n", seq, text ? 1 : 0, image ? 1 : 0, files ? 1 : 0, concealed ? 1 : 0) < 0 || fflush(stdout) != 0) return 0;
+  }
+  return 0;
+}
+
 int wmain(int argc, wchar_t** argv) {
   SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
   if (argc < 2) return 2;
@@ -327,6 +389,7 @@ int wmain(int argc, wchar_t** argv) {
   if (command == L"place" && argc > 6)
     return place((HWND)(INT_PTR)_wcstoi64(argv[2], nullptr, 10), _wtoi(argv[3]), _wtoi(argv[4]), _wtoi(argv[5]), _wtoi(argv[6]));
   if (command == L"protect" && argc > 2) return protect((HWND)(INT_PTR)_wcstoi64(argv[2], nullptr, 10));
+  if (command == L"clipwatch") return clipwatch();
   if (FAILED(CoInitializeEx(nullptr, COINIT_MULTITHREADED))) return 1;
   if (command == L"list") return list();
   if (command == L"capture") return capture(std::vector<std::wstring>(argv + 2, argv + argc));

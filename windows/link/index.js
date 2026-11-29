@@ -1,0 +1,181 @@
+"use strict";
+// MU Link в Mac Utils Share: сервер канала (server.js), пункт «Связать с Mac…» в трее и окно с кодом.
+// Без связанного Mac порт закрыт, ключ ПК не создаётся, Share работает как раньше. Удалённые функции (блокировка, файлы,
+// ссылки, общий буфер) — только связанному Mac (docs/mu-link-protocol.md §6.1). ДБЖ (§6.3) — power-monitor.js: только чтение
+// и только при связанном Mac; Share ПК не выключает.
+const path = require("path");
+const { spawn } = require("child_process");
+const { Identity } = require("./identity");
+const { LinkStore } = require("./store");
+const { LinkServer } = require("./server");
+const { PowerMonitor } = require("./power-monitor");
+const { ClipSync, startWatcher } = require("./clip");
+const links = require("./links");
+const clipIO = require("./clipboard-io");
+
+const PRELOAD = path.join(__dirname, "pair-preload.js");
+const PAGE = path.join(__dirname, "pair.html");
+
+/** Заблокировать Windows (LockWorkStation). null — получилось, строка — причина. */
+function lockWindows(run = spawn) {
+  if (process.platform !== "win32") return Promise.resolve("unsupported");
+  return new Promise((resolve) => {
+    let child;
+    try { child = run("rundll32.exe", ["user32.dll,LockWorkStation"], { windowsHide: true, stdio: "ignore" }); } catch (e) { return resolve(String(e.message || e)); }
+    child.on("error", (e) => resolve(String(e.message || e)));
+    child.on("exit", (code) => resolve(code === 0 ? null : `exit ${code}`));
+  });
+}
+
+/**
+ * Картинка в буфер Windows как изображение (§6.2): одна запись, буфер не держится и не отслеживается.
+ * Буфер занят другой программой — 3 попытки с паузой 100 мс, потом `clipboard-busy`. null — положено.
+ * Electron 44: `clipboard.write` с `image/png` (writeImage удалён — clipboard-io.js). Настоящая ошибка — в журнал.
+ */
+async function writeClipboardImage(electron, png, attempts = 3, { log = () => {}, pauseMs = 100, io = clipIO } = {}) {
+  const image = electron.nativeImage.createFromBuffer(png);
+  if (image.isEmpty()) return "bad-image";
+  let last = null;
+  for (let i = 0; i < attempts; i++) {
+    try {
+      await io.writeImagePng(electron, png);
+      if (i > 0) log(`clip: картинка в буфер Windows записана с попытки ${i + 1} (до этого: ${last})`);
+      return null;
+    } catch (e) {
+      last = clipIO.reason(e);
+      if (i + 1 < attempts) await new Promise((r) => setTimeout(r, pauseMs));
+    }
+  }
+  log(`clip: картинка в буфер Windows не записана после ${attempts} попыток: ${last}`);
+  return "clipboard-busy";
+}
+
+/** Ключ ПК создаётся при первой нужде (связывание), а не при запуске Share у всех. */
+function lazyIdentity(file) {
+  let id = null;
+  const get = () => (id ||= new Identity(file));
+  return { get publicKey() { return get().publicKey; }, sign: (m) => get().sign(m) };
+}
+
+/** Строки состояния для трея и окна (чистая функция — в тестах). */
+function describe(state) {
+  const lines = [];
+  const online = state.macs.filter((m) => m.online);
+  for (const m of state.macs) {
+    lines.push(m.online ? `Mac «${m.name}» на связи${m.rtt != null ? ` · ${m.rtt} мс` : ""}` : `Mac «${m.name}» — нет связи`);
+  }
+  let problem = null;
+  if (state.problem === "tailscale") problem = "Tailscale ещё не подключён: жду адрес 100.x (после загрузки ПК это нормально)";
+  else if (state.problem) problem = `${state.problem}. Если стоит Norton — разрешите Mac Utils Share в его брандмауэре`;
+  return { lines, problem, anyOnline: online.length > 0 };
+}
+
+function init(electron, options = {}) {
+  const { app, BrowserWindow, ipcMain } = electron;
+  const userData = options.userData || app.getPath("userData");
+  const log = options.log || (() => {});
+  const store = new LinkStore(path.join(userData, "mu-link.json"));
+  const identity = lazyIdentity(path.join(userData, "mu-link-identity.json"));
+  // ДБЖ (§6.3): только чтение состояния для связанного Mac; Share ПК не выключает (решение 29.11).
+  const power = new PowerMonitor({ log, paired: () => store.hasPairs,
+    pushStatus: () => server.pushStatus(),
+    onChange: () => options.onTrayChange?.() });
+  // Ссылки с Mac (§6.5): выключатель в трее, по умолчанию вкл.
+  const linkPrefs = new links.LinkPrefs(path.join(userData, "links.json"));
+  // Общий буфер (§6.4): включает Mac; наблюдатель буфера живёт, только пока синхронизация включена.
+  // Electron 44: чтение и запись буфера — Promise (clipboard-io.js).
+  const clip = new ClipSync({
+    log,
+    readText: () => clipIO.readText(electron),
+    readImagePng: () => clipIO.readImagePng(electron),
+    writeText: (text) => clipIO.writeText(electron, text),
+    sendText: (text) => server.sendClipText(text),
+    sendImage: (png) => { const img = electron.nativeImage.createFromBuffer(png); const sz = img.getSize(); return server.sendClipImage(png, sz.width, sz.height); },
+  });
+  let watcher = null;
+  const syncClip = (state) => {
+    clip.setSync(state);
+    if (state.on && !watcher && process.platform === "win32") {
+      watcher = startWatcher(require("child_process").spawn, (c) => clip.noteChange(c), { helper: options.helper, log, onGiveUp: () => { watcher = null; } });
+    }
+    if (!state.on && watcher) { watcher.stop(); watcher = null; }
+  };
+  const server = new LinkServer({ identity, store, version: options.version || app.getVersion(), lock: () => lockWindows(), log,
+    writeImage: async (png) => {
+      clip.noteOwnImageWrite();
+      const error = await writeClipboardImage(electron, png, 3, { log });
+      // Буфер Windows отдаёт картинку перекодированной: запомнить её такой, чтобы не вернуть на Mac (одно короткое чтение).
+      let back = null;
+      if (!error) { try { back = await clipIO.readImagePng(electron); } catch (e) { log(`clip: картинка с Mac записана, обратное чтение: ${clipIO.reason(e)}`); } }
+      clip.noteOwnImageWrite(back);
+      return error;
+    },
+    power: () => power.power(),
+    clipText: (text) => clip.receiveText(text), onClipSync: syncClip,
+    openUrl: (url) => links.openUrl(url, (href, o) => electron.shell.openExternal(href, o), log, linkPrefs),
+    // Файлы с Mac (§7.2): «Рабочий стол\С Mac» (рабочий стол может быть в OneDrive — путь берём у Windows).
+    filesFolder: () => path.join(app.getPath("desktop"), "С Mac"), filesIndex: path.join(userData, "mu-link-files.json") });
+  // Недокачанное старше 7 дней — убрать при запуске и потом раз в час (Mac выключили посреди передачи).
+  server.files.cleanup().catch(() => {});
+  setInterval(() => server.files.cleanup().catch(() => {}), 3600000).unref?.();
+  let win = null;
+  const alive = (w) => w && !w.isDestroyed();
+  const trusted = (event) => alive(win) && event?.sender === win.webContents;
+
+  const view = () => { const st = server.state; return { ...st, ...describe(st) }; };
+  server.on("state", () => {
+    if (alive(win)) win.webContents.send("link:state", view());
+    options.onTrayChange?.();
+  });
+  // Связали Mac — опросить ДБЖ сразу (до связывания у друзей ДБЖ не опрашивается).
+  server.on("paired", ({ name }) => { log(`link: связан с «${name}»`); power.wake(); });
+
+  function openWindow() {
+    if (!server.pairing.isOpen) server.openPairing();
+    if (alive(win)) { if (win.isMinimized()) win.restore(); win.show(); win.focus(); return win; }
+    win = new BrowserWindow({ width: 460, height: 560, minWidth: 420, minHeight: 480, title: "Mac Utils Share · Связать с Mac",
+      autoHideMenuBar: true, backgroundColor: "#0E1013", icon: options.icon,
+      webPreferences: { preload: PRELOAD, contextIsolation: true, sandbox: true, nodeIntegration: false } });
+    win.webContents.on?.("will-navigate", (e) => e.preventDefault());
+    win.webContents.setWindowOpenHandler?.(() => ({ action: "deny" }));
+    win.loadFile(PAGE);
+    // Закрыли окно — код больше не нужен: порт закрывается, если связанных Mac нет.
+    win.on("closed", () => { win = null; if (server.pairing.isOpen) server.closePairing(); });
+    return win;
+  }
+
+  ipcMain.handle("link:state", (e) => (trusted(e) ? view() : null));
+  ipcMain.handle("link:newCode", (e) => { if (trusted(e)) server.openPairing(); return trusted(e) ? view() : null; });
+  ipcMain.handle("link:unpair", (e, pub) => { if (trusted(e) && typeof pub === "string") server.unpair(pub); return trusted(e) ? view() : null; });
+  ipcMain.handle("link:rename", (e, name) => { if (trusted(e)) server.rename(String(name || "")); return trusted(e) ? view() : null; });
+
+  function trayItems() {
+    const d = describe(server.state);
+    return [
+      { label: "Связать с Mac…", click: openWindow },
+      ...d.lines.map((label) => ({ label, enabled: false })),
+      // Друг без Mac: в трее только то, что имеет смысл (ревью #229) — ссылки и ДБЖ при связанном Mac.
+      ...(store.hasPairs ? [{ label: "Открывать ссылки с Mac", type: "checkbox", checked: linkPrefs.enabled,
+        click: () => { linkPrefs.set(!linkPrefs.enabled); log(`link: открытие ссылок с Mac ${linkPrefs.enabled ? "вкл" : "выкл"}`); options.onTrayChange?.(); } }] : []),
+      ...powerTrayItems(power, { paired: store.hasPairs }),
+    ];
+  }
+
+  server.start();
+  power.start();
+  // Windows сменила питание (свет пропал / вернулся) — опросить ДБЖ сразу (если связан Mac).
+  try {
+    electron.powerMonitor?.on?.("on-battery", () => power.wake());
+    electron.powerMonitor?.on?.("on-ac", () => power.wake());
+  } catch (_) {}
+  return { server, store, power, clip, trayItems, openWindow, view, // why — почему Share выходит (в журнал и в причину закрытия связи с Mac).
+    dispose(why) { if (why) server.stopWhy = `Share выходит: ${why}`; server.stop(); power.stop(); watcher?.stop(); } };
+}
+
+/** ДБЖ в трее — одна строка состояния, только при связанном Mac (без Mac ДБЖ не опрашивается). Выключения в Share нет. */
+function powerTrayItems(power, { paired = false } = {}) {
+  if (!paired) return [];
+  return [{ type: "separator" }, { label: power.line(), enabled: false }];
+}
+
+module.exports = { init, lockWindows, describe, lazyIdentity, writeClipboardImage, powerTrayItems };
