@@ -150,6 +150,8 @@ enum MoonlightKeysCopy {
         case "deleteWord": return "Стереть слово"
         case "deleteLine": return "Стереть до начала строки"
         case "lock": return "Заблокировать ПК"
+        case "run": return "Окно «Выполнить» на ПК. ⌘R — по-прежнему Ctrl+R"
+        case "showDesktop": return "Рабочий стол ПК: свернуть все окна, ещё раз — вернуть. ⌘D — по-прежнему Ctrl+D"
         case "appSwitch": return "Переключить программы Mac, как обычно: держите ⌘ и жмите Tab. На ПК ничего не уходит"
         case "altTab": return "Переключить окна Windows. Переключатель Mac Utils в стриме его не трогает"
         case "snip": return "Снимок области на ПК. ⇧⌘4 — ещё и снимок экрана Mac"
