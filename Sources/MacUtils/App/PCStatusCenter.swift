@@ -18,10 +18,8 @@ enum PCStatusCenter {
     private static var wakeObserver: NSObjectProtocol?
     private static var sleepObserver: NSObjectProtocol?
 
-    static let moonlightBundleID = "com.moonlight-stream.Moonlight"
-
     static var actions: PCStatusActions {
-        PCStatusActions(connect: { connect($0) }, openSettings: {
+        PCDesktopCenter.statusActions(openSettings: {
             AppStatusItem.shared.closeTools()
             SettingsWindowController.shared.show(section: .pc)
         })
@@ -92,6 +90,8 @@ enum PCStatusCenter {
     // MARK: - Окна о ПК
 
     private static func show(_ event: PCEvent, target: PCTarget) {
+        // ПК пропал — зависшее окно Moonlight закрыть (MOON-6, «Закрывать зависший стрим»).
+        if case .gone = event { PCDesktopCenter.pcGone() }
         let autoConnect = PCStatusPrefs.bool(PCStatusPrefs.autoConnect, default: false)
         if case .back = event, autoConnect {
             Log.pcStatus.info("ПК вернулся — переподключаю Moonlight (настройка «Переподключать сам»)")
@@ -112,30 +112,9 @@ enum PCStatusCenter {
 
     // MARK: - Подключить в Moonlight
 
-    /// Moonlight уже открыт — вывести вперёд; иначе `open -a Moonlight --args stream …` с пресетом.
+    /// «Рабочий стол ПК» (MOON-6): Moonlight с пресетом на нужном мониторе; уже открыт — вперёд.
     static func connect(_ preset: MoonlightPreset) {
-        if let running = NSRunningApplication.runningApplications(withBundleIdentifier: moonlightBundleID).first {
-            Log.pcStatus.info("Moonlight уже открыт — вывожу вперёд")
-            running.activate()
-            return
-        }
-        guard NSWorkspace.shared.urlForApplication(withBundleIdentifier: moonlightBundleID) != nil else {
-            Toast.show("Moonlight не установлен", symbol: "exclamationmark.triangle.fill", tint: .orange,
-                       detail: "Установите Moonlight и добавьте в него ПК", duration: 5)
-            return
-        }
-        guard let arguments = monitor.connectArguments(preset) else {
-            Toast.show("Адрес ПК не годится для Moonlight", symbol: "exclamationmark.triangle.fill", tint: .orange, duration: 5)
-            return
-        }
-        Log.pcStatus.info("подключаю: \(MoonlightCommand.shellLine(arguments), privacy: .private)")
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: "/usr/bin/open")
-        process.arguments = arguments
-        do { try process.run() } catch {
-            Log.pcStatus.error("не запустить Moonlight: \(error.localizedDescription, privacy: .public)")
-            Toast.show("Не удалось открыть Moonlight", symbol: "exclamationmark.triangle.fill", tint: .orange, duration: 5)
-        }
+        PCDesktopCenter.open(preset)
     }
 
     // MARK: - Вкладка «ПК» и самопроверка

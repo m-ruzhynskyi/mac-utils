@@ -68,6 +68,12 @@ package enum MoonlightCommand {
         return args
     }
 
+    /// Аргументы бинарника Moonlight для `quit "<хост>"`: завершить приложение на ПК (стрим закрывается). nil — хост негодный.
+    package static func quitArguments(host: String) -> [String]? {
+        let host = host.trimmingCharacters(in: .whitespacesAndNewlines)
+        return isSafeHost(host) ? ["quit", host] : nil
+    }
+
     /// Адрес или имя хоста: буквы, цифры, «.», «-», «:», «%», «_», скобки IPv6; не с «-».
     package static func isSafeHost(_ host: String) -> Bool {
         guard !host.isEmpty, host.count <= 253, !host.hasPrefix("-") else { return false }

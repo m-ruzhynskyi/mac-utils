@@ -18,6 +18,7 @@ import MUPCPower
 @testable import MUScreenshot
 @testable import MUTextEditor
 @testable import MUPCStatus
+@testable import MUPCDesktop
 
 /// Снимки интерфейса в PNG, чтобы дизайн можно было посмотреть без запуска приложения.
 /// Работает только с `MU_SNAPSHOTS=<папка>`; без неё тест пропускается.
@@ -601,6 +602,47 @@ final class UISnapshotTests: XCTestCase {
                           detail: back.detail, secondaryTitle: "Позже", secondaryAction: {})
             }
             .padding(16).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading).background(Color.dsBg)
+        }
+    }
+
+    /// Рабочий стол ПК (MOON-6, доска «Рабочий стол ПК»): плашка стрима и лист настроек. Демо без сети и Moonlight.
+    func testPCDesktopDemo() async {
+        final class DemoProbe: PCPortProbing, @unchecked Sendable {
+            func probe(host: String, port: UInt16, timeout: TimeInterval) async -> Int? { 18 }
+        }
+        final class DemoTailscale: TailscaleReading, @unchecked Sendable {
+            func status(address: String) async -> TailscaleStatus.Report? { nil }
+        }
+        @MainActor final class NoMoonlight: MoonlightControlling {
+            var isRunning = false
+            var isInstalled = true
+            func activate() {}
+            func launch(_ openArguments: [String]) -> Bool { true }
+            func quit(_ arguments: [String]) {}
+            func terminate() {}
+            func streamWindowFrame() -> CGRect? { nil }
+            func place(on screen: DesktopScreen, mode: MoonlightPreset.DisplayMode) -> Bool { true }
+        }
+        let prefs: [String: Any] = ["hosts.size": NSNumber(value: 1), "hosts.1.manualaddress": "100.101.102.103", "hosts.1.customname": "Рабочий ПК"]
+        let monitor = PCStatusMonitor(probe: DemoProbe(), tailscale: DemoTailscale(), network: nil, moonlight: { prefs[$0] }, defaults: suite)
+        await monitor.check()
+        let air = DesktopScreen(id: 1, name: "Встроенный", frame: CGRect(x: 0, y: 0, width: 1280, height: 832), scale: 2, isBuiltin: true)
+        let session = DesktopSession(monitor: monitor, moonlight: NoMoonlight(), defaults: suite, screens: { [air] }, cursor: { .zero })
+        monitor.presetSource = { session.resolvedPresets() }
+        session.open()
+        bothThemes("pc-desktop-bar", size: NSSize(width: 640, height: 80)) {
+            StreamBar(monitor: monitor, session: session, moveAvailable: true, onMove: {}, onDisconnect: {})
+                .frame(maxWidth: .infinity, maxHeight: .infinity).background(Color(white: 0.35))
+        }
+        bothThemes("pc-desktop-settings", size: NSSize(width: 640, height: 720)) {
+            PCDesktopSettingsSheet(session: session, hotKey: "⌃⌥⌘W", done: {})
+        }
+        bothThemes("pc-desktop-panel", size: NSSize(width: DS.Size.popover.width, height: 360)) {
+            VStack(alignment: .leading, spacing: DS.Space.m) {
+                PCStatusPanel(monitor: monitor, actions: PCStatusActions(connect: { _ in }, openSettings: {}, connectTitle: "Рабочий стол ПК",
+                                                                         connectKey: "⌃⌥⌘W"))
+            }
+            .padding(DS.Space.l).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading).background(Color.dsPanel)
         }
     }
 

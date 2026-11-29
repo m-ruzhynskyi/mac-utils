@@ -1,0 +1,129 @@
+import AppKit
+import Carbon.HIToolbox
+import MUCore
+import MUDesign
+import MULink
+import MUMoonlightKeys
+import MUPCDesktop
+import MUPCStatus
+
+/// «Рабочий стол ПК» (MOON-6) в приложении: сессия `MUPCDesktop` поверх статуса ПК, горячая клавиша, плашка стрима,
+/// «Отключиться» — блокировка через MU Link (`lock` → `ack` за 3 с), запасной путь — Win+L в стрим (MOON-2, `MUMoonlightKeys`).
+@MainActor
+enum PCDesktopCenter {
+    static let moonlight = MoonlightApp()
+    static let session = DesktopSession(monitor: PCStatusCenter.monitor, moonlight: moonlight,
+                                        screens: { DesktopScreen.current() }, cursor: { NSEvent.mouseLocation },
+                                        log: { Log.pcStatus.info("\($0, privacy: .private)") })
+    private static let locker = LinkLocker()
+    private static let winL = MoonlightWinLSender()
+    private static let overlay = StreamOverlay(monitor: PCStatusCenter.monitor, session: session, moonlight: moonlight)
+    private static var observers: [NSObjectProtocol] = []
+    private static var started = false
+
+    /// Сочетание «Рабочего стола ПК» сейчас (по умолчанию ⌃⌥⌘W, меняется в «Сочетаниях клавиш»).
+    static var hotKeyTitle: String { HotKeyRegistry.combo(for: .pcDesktop).title }
+
+    static func start() {
+        guard !started else { return }
+        started = true
+        // Пресеты вкладки «ПК» — пресеты рабочего стола (разрешения ПК, по монитору).
+        PCStatusCenter.monitor.presetSource = { session.resolvedPresets() }
+        session.locker = locker
+        session.keySender = winL
+        session.notify = { title, detail in
+            Toast.show(title, symbol: "exclamationmark.triangle.fill", tint: .orange, detail: detail, duration: 8)
+        }
+        overlay.onDisconnect = { disconnect() }
+        HotKeyCenter.shared.register(id: HotKeyID.pcDesktop, keyCode: kVK_ANSI_W, modifiers: cmdKey | optionKey | controlKey) {
+            MainActor.assumeIsolated { AppAction(hotKey: .pcDesktop).run() }
+        }
+        let workspace = NSWorkspace.shared.notificationCenter
+        for name in [NSWorkspace.didLaunchApplicationNotification, NSWorkspace.didTerminateApplicationNotification] {
+            observers.append(workspace.addObserver(forName: name, object: nil, queue: .main) { note in
+                let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
+                guard app?.bundleIdentifier == MoonlightApp.bundleID else { return }
+                MainActor.assumeIsolated { syncOverlay() }
+            })
+        }
+        observers.append(NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { _ in
+            MainActor.assumeIsolated {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1) { MainActor.assumeIsolated { session.screensChanged() } }
+            }
+        })
+        syncOverlay()
+    }
+
+    static func stop() {
+        overlay.stop()
+        for o in observers { NSWorkspace.shared.notificationCenter.removeObserver(o); NotificationCenter.default.removeObserver(o) }
+        observers = []
+        started = false
+    }
+
+    /// Плашка следит за курсором, только пока Moonlight открыт.
+    private static func syncOverlay() {
+        moonlight.isRunning ? overlay.start() : overlay.stop()
+    }
+
+    /// ⌃⌥⌘W, кнопка «Рабочий стол ПК» во вкладке «ПК», пункт в ⌥Tab.
+    static func open(_ preset: MoonlightPreset? = nil) {
+        session.open(preset)
+    }
+
+    static func disconnect() {
+        Task { @MainActor in await session.disconnect() }
+    }
+
+    /// ПК пропал — зависший стрим закрыть (настройка «Закрывать зависший стрим»).
+    static func pcGone() { session.pcGone() }
+
+    /// Действия вкладки «ПК» и настроек: главная кнопка — «Рабочий стол ПК» с сочетанием, «Пресеты…» — лист рабочего стола.
+    static func statusActions(openSettings: @escaping () -> Void) -> PCStatusActions {
+        PCStatusActions(connect: { open($0) }, openSettings: openSettings, connectTitle: "Рабочий стол ПК", connectKey: hotKeyTitle,
+                        openPresets: { session.settingsShown = true })
+    }
+
+    /// `--pc-desktop-selftest`: команды пресетов, выбранный монитор, разбор примера `vdd_settings.xml` — печать и выход.
+    /// Ничего не запускается. Вызывается из `main.swift` до запуска приложения.
+    static func runSelfTestAndExitIfRequested() {
+        guard CommandLine.arguments.contains(PCDesktopSelfTest.flag) else { return }
+        PCStatusCenter.monitor.presetSource = { session.resolvedPresets() }
+        let lines = PCDesktopSelfTest.run(session: session, monitor: PCStatusCenter.monitor, screens: DesktopScreen.current(),
+                                          log: { Log.pcStatus.info("\($0, privacy: .private)") })
+        for line in lines { print(line) }
+        fflush(stdout)
+        exit(0)
+    }
+}
+
+/// Блокировка Windows через MU Link: `lock` и `ack` за 3 с (`LinkClient.lock`).
+@MainActor
+final class LinkLocker: PCLocking {
+    func lockWithAck() async -> PCLockResult? {
+        let client = LinkCenter.client
+        guard case .online = client.state else { return nil }
+        return Self.map(await client.lock())
+    }
+
+    /// `ack` → подтверждено; нет связи или старый Share без `lock` → nil (запасной путь); иначе — без подтверждения.
+    static func map(_ result: LinkClient.CommandResult) -> PCLockResult? {
+        switch result {
+        case .done: return .confirmed
+        case .notConnected, .unsupported: return nil
+        case .noAnswer: return .unconfirmed("ПК не подтвердил блокировку за 3 с")
+        case .failed(let why): return .unconfirmed("ПК не заблокировался (\(why))")
+        case .superseded: return .unconfirmed("ПК не подтвердил блокировку")
+        }
+    }
+}
+
+/// Запасной путь «Отключиться»: Win+L в стрим через клавиатуру Mac в Moonlight (MOON-2). Подтверждения нет.
+@MainActor
+final class MoonlightWinLSender: PCStreamKeySending {
+    func sendWinL() -> Bool {
+        guard MoonlightSystem.frontPID != nil else { return false }
+        MoonlightKeysService.shared.sendWinL()
+        return true
+    }
+}

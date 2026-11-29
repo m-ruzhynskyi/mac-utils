@@ -95,7 +95,7 @@ enum AppAction: Equatable {
     case watch(code: String)
     case viewerMonitor(Int)
     case player, playerOpen(path: String), playerTogglePlay, playerContinue
-    case remoteConnections
+    case remoteConnections, pcDesktop
     case hiddenScreenToggle, hiddenScreenWindow
     case copilotToggle, copilotAnswer, copilotScreen, copilotPanel
     case dollarsRemove(path: String, skipFirst: Int?)
@@ -131,6 +131,7 @@ enum AppAction: Equatable {
         case .copilotPanel: self = .copilotPanel
         case .hiddenScreen: self = .hiddenScreenToggle
         case .hiddenScreenWindow: self = .hiddenScreenWindow
+        case .pcDesktop: self = .pcDesktop
         }
     }
 
@@ -189,6 +190,7 @@ enum AppAction: Equatable {
         case .viewerMonitor(let n): ShareViewer.shared.requestDisplay(n)
         case .player: PlayerWindowController.show()
         case .remoteConnections: RemotePaletteController.shared.toggle()
+        case .pcDesktop: PCDesktopCenter.open()
         case .copilotToggle: CopilotGlue.shared.toggle()
         case .copilotAnswer: CopilotGlue.shared.answer()
         case .copilotScreen: CopilotGlue.shared.lookAtScreen()

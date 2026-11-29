@@ -331,8 +331,17 @@ package final class PCStatusMonitor: ObservableObject {
 
     /// «Работа» (из Moonlight), «Слабый интернет», «Свой».
     package var presets: [MoonlightPreset] {
-        [MoonlightPreset.work(read: moonlight), .weak, PCStatusPrefs.custom(in: defaults)]
+        if let presetSource { let list = presetSource(); if !list.isEmpty { return list } }
+        return [MoonlightPreset.work(read: moonlight), .weak, PCStatusPrefs.custom(in: defaults)]
     }
+
+    /// Пресеты от «Рабочего стола ПК» (MOON-6): разрешения виртуального экрана ПК, по монитору. nil — свои три.
+    package var presetSource: (() -> [MoonlightPreset])? {
+        didSet { objectWillChange.send() }
+    }
+
+    /// Пресеты изменились снаружи — перерисовать вкладку и настройки.
+    package func presetsChanged() { objectWillChange.send() }
 
     package var selectedPreset: MoonlightPreset {
         let id = defaults.string(forKey: PCStatusPrefs.preset) ?? MoonlightPreset.workID

@@ -1,0 +1,140 @@
+import AppKit
+import ApplicationServices
+import MUPCStatus
+
+/// Moonlight-qt на этом Mac: запуск через `open`, `quit` бинарником, окно стрима через Accessibility (только окна Moonlight).
+@MainActor
+package final class MoonlightApp: MoonlightControlling {
+    package nonisolated static let bundleID = "com.moonlight-stream.Moonlight"
+
+    package init() {}
+
+    private var running: NSRunningApplication? {
+        NSRunningApplication.runningApplications(withBundleIdentifier: Self.bundleID).first { !$0.isTerminated }
+    }
+
+    private var appURL: URL? { NSWorkspace.shared.urlForApplication(withBundleIdentifier: Self.bundleID) }
+
+    package var isRunning: Bool { running != nil }
+    package var isInstalled: Bool { appURL != nil }
+
+    package func activate() { running?.activate() }
+
+    package func launch(_ openArguments: [String]) -> Bool {
+        run("/usr/bin/open", openArguments)
+    }
+
+    package func quit(_ arguments: [String]) {
+        guard let exe = appURL?.appendingPathComponent("Contents/MacOS/Moonlight").path,
+              FileManager.default.isExecutableFile(atPath: exe) else { return }
+        _ = run(exe, arguments)
+    }
+
+    package func terminate() {
+        guard let app = running else { return }
+        if !app.terminate() { app.forceTerminate() }
+    }
+
+    @discardableResult
+    private func run(_ path: String, _ arguments: [String]) -> Bool {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: path)
+        process.arguments = arguments
+        process.standardOutput = FileHandle.nullDevice
+        process.standardError = FileHandle.nullDevice
+        do { try process.run(); return true } catch { return false }
+    }
+
+    // MARK: - Окно стрима (Accessibility)
+
+    /// Самое большое обычное окно Moonlight.
+    private func streamWindow() -> AXUIElement? {
+        guard AXIsProcessTrusted(), let pid = running?.processIdentifier else { return nil }
+        let app = AXUIElementCreateApplication(pid)
+        AXUIElementSetMessagingTimeout(app, 1)
+        var value: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(app, kAXWindowsAttribute as CFString, &value) == .success,
+              let windows = value as? [AXUIElement] else { return nil }
+        return windows.max { (Self.frame(of: $0)?.size.area ?? 0) < (Self.frame(of: $1)?.size.area ?? 0) }
+    }
+
+    package func streamWindowFrame() -> CGRect? {
+        streamWindow().flatMap(Self.frame(of:)).map { Self.appKit($0) }
+    }
+
+    package func place(on screen: DesktopScreen, mode: MoonlightPreset.DisplayMode) -> Bool {
+        guard let window = streamWindow() else { return false }
+        let fullscreen = Self.bool(window, "AXFullScreen") == true
+        if fullscreen {
+            // Из полноэкранного Space окно не двигается: выйти, перенести, вернуться.
+            AXUIElementSetAttributeValue(window, "AXFullScreen" as CFString, kCFBooleanFalse)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.9) { [weak self] in
+                guard let self, let w = self.streamWindow() else { return }
+                self.move(w, to: screen, mode: mode)
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
+                    AXUIElementSetAttributeValue(w, "AXFullScreen" as CFString, kCFBooleanTrue)
+                }
+            }
+            return true
+        }
+        move(window, to: screen, mode: mode)
+        if mode == .fullscreen { AXUIElementSetAttributeValue(window, "AXFullScreen" as CFString, kCFBooleanTrue) }
+        return true
+    }
+
+    private func move(_ window: AXUIElement, to screen: DesktopScreen, mode: MoonlightPreset.DisplayMode) {
+        let current = Self.frame(of: window).map { Self.appKit($0) } ?? CGRect(origin: .zero, size: screen.frame.size)
+        let target = Self.target(for: current, on: screen, mode: mode)
+        var origin = Self.ax(target).origin, size = target.size
+        if let p = AXValueCreate(.cgPoint, &origin) { AXUIElementSetAttributeValue(window, kAXPositionAttribute as CFString, p) }
+        if let s = AXValueCreate(.cgSize, &size) { AXUIElementSetAttributeValue(window, kAXSizeAttribute as CFString, s) }
+    }
+
+    /// Куда встать окну (AppKit): без рамки и весь экран — весь монитор; окно — тот же размер по центру (не больше монитора).
+    package nonisolated static func target(for window: CGRect, on screen: DesktopScreen, mode: MoonlightPreset.DisplayMode) -> CGRect {
+        switch mode {
+        case .borderless, .fullscreen: return screen.frame
+        case .windowed:
+            let size = CGSize(width: min(window.width, screen.frame.width), height: min(window.height, screen.frame.height))
+            return CGRect(x: screen.frame.midX - size.width / 2, y: screen.frame.midY - size.height / 2, width: size.width, height: size.height)
+        }
+    }
+
+    private static func frame(of window: AXUIElement) -> CGRect? {
+        var p: CFTypeRef?, s: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(window, kAXPositionAttribute as CFString, &p) == .success,
+              AXUIElementCopyAttributeValue(window, kAXSizeAttribute as CFString, &s) == .success,
+              let pv = p, let sv = s else { return nil }
+        var point = CGPoint.zero, size = CGSize.zero
+        guard AXValueGetValue(pv as! AXValue, .cgPoint, &point), AXValueGetValue(sv as! AXValue, .cgSize, &size) else { return nil }
+        return CGRect(origin: point, size: size)
+    }
+
+    private static func bool(_ e: AXUIElement, _ attr: String) -> Bool? {
+        var v: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(e, attr as CFString, &v) == .success else { return nil }
+        return v as? Bool
+    }
+
+    /// AX (начало — левый верхний угол основного экрана) ↔ AppKit (левый нижний).
+    package nonisolated static func appKit(_ r: CGRect, mainHeight: CGFloat? = nil) -> CGRect {
+        let h = mainHeight ?? MainActor.assumeIsolated { NSScreen.screens.first?.frame.height ?? 0 }
+        return CGRect(x: r.minX, y: h - r.maxY, width: r.width, height: r.height)
+    }
+
+    package nonisolated static func ax(_ r: CGRect, mainHeight: CGFloat? = nil) -> CGRect { appKit(r, mainHeight: mainHeight) }
+}
+
+private extension CGSize { var area: CGFloat { width * height } }
+
+extension DesktopScreen {
+    /// Мониторы Mac сейчас.
+    @MainActor
+    package static func current() -> [DesktopScreen] {
+        NSScreen.screens.compactMap { screen in
+            guard let id = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? CGDirectDisplayID else { return nil }
+            return DesktopScreen(id: id, name: screen.localizedName, frame: screen.frame, scale: screen.backingScaleFactor,
+                                 isBuiltin: CGDisplayIsBuiltin(id) != 0)
+        }
+    }
+}
