@@ -14,6 +14,8 @@ package final class AppSwitcher: NSObject, ObservableObject {
 
     @Published package private(set) var items: [SwitcherItem] = []
     @Published package var selected = 0
+    /// Карточки-действия от приложения в конце списка (пункт «Рабочий ПК» — MOON-6). nil — нет.
+    package var extraItems: (@MainActor () -> [SwitcherItem])?
     @Published package private(set) var isRunning = false
     /// Последние снимки окон (CGWindowID → превью).
     @Published package private(set) var previews: [CGWindowID: NSImage] = [:]
@@ -192,8 +194,14 @@ package final class AppSwitcher: NSObject, ObservableObject {
         guard !fresh.isEmpty else { return }
         let selectedID = items.indices.contains(selected) ? items[selected].id : nil
         selected = SwitcherSelection.index(keeping: selectedID, in: fresh.map(\.id), fallback: selected)
-        items = fresh
+        items = withExtras(fresh)
         panel.show()
+    }
+
+    /// Окна и в конце — карточки-действия (без повторов).
+    private func withExtras(_ list: [SwitcherItem]) -> [SwitcherItem] {
+        let extras = (extraItems?() ?? []).filter { e in !list.contains { $0.id == e.id } }
+        return list + extras
     }
 
     // MARK: - Клавиши
@@ -252,8 +260,8 @@ package final class AppSwitcher: NSObject, ObservableObject {
         let merged = SwitcherMerge.merge(draft: draft, cached: cache, seen: seenKeys, id: \.id,
                                          isBackground: { $0.isMinimized || $0.isHidden })
         // Значок из Dock ушёл (`.accessory`) — своих окон из кэша в списке быть не должно.
-        let list = Self.withoutOwnIfAccessory(merged.isEmpty ? (cache.isEmpty ? draft : cache) : merged,
-                                              policy: NSApp.activationPolicy())
+        let list = withExtras(Self.withoutOwnIfAccessory(merged.isEmpty ? (cache.isEmpty ? draft : cache) : merged,
+                                                         policy: NSApp.activationPolicy()))
         guard !list.isEmpty else {
             refreshItems()
             return false
@@ -329,7 +337,7 @@ package final class AppSwitcher: NSObject, ObservableObject {
         active = false
         panel.hide()
         if items.indices.contains(selected) {
-            WindowActivation.activate(items[selected])
+            if let action = items[selected].action { action() } else { WindowActivation.activate(items[selected]) }
         }
     }
 
@@ -340,6 +348,7 @@ package final class AppSwitcher: NSObject, ObservableObject {
 
     private func quitSelected() {
         guard items.indices.contains(selected) else { return }
+        guard items[selected].action == nil else { return Feedback.beep() }
         // Q на своей карточке завершил бы сам Mac Utils вместе с переключателем.
         guard items[selected].pid != WindowList.ownPID else { return Feedback.beep() }
         let pid = items[selected].pid
@@ -348,7 +357,7 @@ package final class AppSwitcher: NSObject, ObservableObject {
     }
 
     private func hideSelected() {
-        guard items.indices.contains(selected) else { return }
+        guard items.indices.contains(selected), items[selected].action == nil else { return }
         items[selected].app.hide()
         move(1)
     }

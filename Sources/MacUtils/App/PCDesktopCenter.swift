@@ -2,6 +2,7 @@ import AppKit
 import Carbon.HIToolbox
 import MUCore
 import MUDesign
+import MUAppSwitcher
 import MULink
 import MUMoonlightKeys
 import MUPCDesktop
@@ -35,6 +36,8 @@ enum PCDesktopCenter {
             Toast.show(title, symbol: "exclamationmark.triangle.fill", tint: .orange, detail: detail, duration: 8)
         }
         overlay.onDisconnect = { disconnect() }
+        // Пункт «<имя ПК>» в ⌥Tab — рядом с программами Mac, даже когда стрим не запущен.
+        AppSwitcher.shared.extraItems = { switcherItems() }
         HotKeyCenter.shared.register(id: HotKeyID.pcDesktop, keyCode: kVK_ANSI_W, modifiers: cmdKey | optionKey | controlKey) {
             MainActor.assumeIsolated { AppAction(hotKey: .pcDesktop).run() }
         }
@@ -56,6 +59,7 @@ enum PCDesktopCenter {
 
     static func stop() {
         overlay.stop()
+        AppSwitcher.shared.extraItems = nil
         for o in observers { NSWorkspace.shared.notificationCenter.removeObserver(o); NotificationCenter.default.removeObserver(o) }
         observers = []
         started = false
@@ -64,6 +68,17 @@ enum PCDesktopCenter {
     /// Плашка следит за курсором, только пока Moonlight открыт.
     private static func syncOverlay() {
         moonlight.isRunning ? overlay.start() : overlay.stop()
+    }
+
+    /// Карточка «<имя ПК>» для ⌥Tab: только если пункт включён, адрес ПК известен, а Moonlight не открыт
+    /// (открытый стрим в ⌥Tab и так есть своим окном).
+    static func switcherItems(defaults: UserDefaults = .standard, moonlightRunning: Bool? = nil) -> [SwitcherItem] {
+        guard PCDesktopPrefs.bool(PCDesktopPrefs.switcherItem, in: defaults), let target = PCStatusCenter.monitor.target,
+              !(moonlightRunning ?? moonlight.isRunning) else { return [] }
+        let icon = NSWorkspace.shared.urlForApplication(withBundleIdentifier: MoonlightApp.bundleID)
+            .map { NSWorkspace.shared.icon(forFile: $0.path) }
+            ?? NSImage(systemSymbolName: "pc", accessibilityDescription: "ПК") ?? NSImage()
+        return [.action(id: "pc-desktop", title: target.name, appName: "Рабочий стол ПК", icon: icon) { open() }]
     }
 
     /// ⌃⌥⌘W, кнопка «Рабочий стол ПК» во вкладке «ПК», пункт в ⌥Tab.
