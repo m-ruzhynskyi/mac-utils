@@ -19,6 +19,8 @@ package enum ScreenOutput {
     /// Сколько показов окон, активаций и звуков не состоялось под тестами (для тестов-сторожей).
     package private(set) static var suppressedWindows = 0
     package private(set) static var suppressedSounds = 0
+    /// Из них — активаций приложения (снимок поверх полноэкранной программы не должен активировать Mac Utils).
+    package private(set) static var suppressedActivations = 0
 
     /// Можно ли показать `what` на экране; под тестами — нет (и строка в журнал).
     package static func mayShow(_ what: String) -> Bool {
@@ -30,7 +32,10 @@ package enum ScreenOutput {
 
     /// Вывести приложение на передний план (окно настроек, вопрос, окно редактора).
     package static func activateApp(ignoringOtherApps: Bool = false, _ file: StaticString = #fileID) {
-        guard mayShow("Активация (\(file))") else { return }
+        guard mayShow("Активация (\(file))") else {
+            suppressedActivations += 1
+            return
+        }
         if ignoringOtherApps { NSApp.activate(ignoringOtherApps: true) } else { NSApp.activate() }
     }
 

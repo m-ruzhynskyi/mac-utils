@@ -74,7 +74,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         MoonlightKeysService.shared.runHotKey = { id in AppRouter.shared.runHotKey(id) }
         // ⌘Tab при Moonlight впереди: системный переключатель выключен (захват системных сочетаний) — свой, с ⌘.
         MoonlightKeysService.shared.runMac = { MoonlightKeysGlue.runMac($0) }
-        MoonlightKeysService.shared.bypass = { AppSwitcher.shared.isActive }
+        // Пока открыт переключатель или оверлей снимка (он не активирует Mac Utils — Moonlight остаётся впереди), клавиши
+        // идут к ним, а не в стрим.
+        MoonlightKeysService.shared.bypass = { MoonlightKeysGlue.bypass() }
         // ⌥Tab при Moonlight впереди — Alt+Tab на ПК, переключатель Mac Utils его не берёт (и без исключения Moonlight).
         AppSwitcher.shared.frontKeepsTab = { MoonlightKeysGlue.frontKeepsTab() }
         MoonlightReturn.shared.start()
@@ -88,7 +90,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         MoonlightKeysProbe.reservedKeys = reserved
         MoonlightKeysProbe.runHotKey = { id in AppRouter.shared.runHotKey(id) }
         MoonlightKeysProbe.runMac = { MoonlightKeysGlue.runMac($0) }
-        MoonlightKeysProbe.bypass = { AppSwitcher.shared.isActive }
+        MoonlightKeysProbe.bypass = { MoonlightKeysGlue.bypass() }
         if MoonlightKeysProbe.startIfRequested() != nil {
             let run = AppRouter.shared.runHotKey
             AppRouter.shared.runHotKey = { id in
