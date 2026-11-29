@@ -147,10 +147,12 @@ class LinkServer extends EventEmitter {
     // Файл (§7.2): очередь закрытой сессии больше не пишет — докачку ведёт новая сессия того же Mac.
     s.closed = true;
     s.file = null;
-    if (this.sessions.delete(s) && s.ready) {
+    const was = this.sessions.delete(s);
+    // Общий буфер (§6.4, ревью #236): Mac ушёл, не прислав «выкл», — ПК выключается сам и забывает неотправленное.
+    // И при отвязке (ready уже false), если пересчёт ещё не сделан.
+    if (was) this.endClipSync(s);
+    if (was && s.ready) {
       this.log(`link: Mac «${s.hello?.name || "?"}» отключился`);
-      // Общий буфер (§6.4, ревью #236): Mac ушёл, не прислав «выкл», — ПК выключается сам и забывает неотправленное.
-      if (s.clipSync?.on) this.onClipSync(this.clipState());
       this.emitState();
     }
   }
@@ -301,6 +303,8 @@ class LinkServer extends EventEmitter {
         this.log(`link: Mac «${s.hello.name}» отвязал этот ПК`);
         this.store.remove(s.hello.pub);
         s.ready = false;
+        // Общий буфер — выключить сразу, не дожидаясь закрытия (ревью #236b).
+        this.endClipSync(s);
         s.ws.close(P.CLOSE.normal);
         this.emit("unpaired", { pub: s.hello.pub });
         return this.reconcile();
@@ -387,6 +391,13 @@ class LinkServer extends EventEmitter {
     return { on: on.length > 0, secrets: on.some((s) => s.clipSync.secrets) };
   }
 
+  /** Сеанс больше не участвует в общем буфере (закрыт или отвязан): если он был «вкл» — пересчитать и сообщить. */
+  endClipSync(s) {
+    if (!s.clipSync?.on) return;
+    s.clipSync = null;
+    this.onClipSync(this.clipState());
+  }
+
   clipTargets() { return [...this.sessions].filter((s) => s.ready && s.clipSync?.on && this.remoteAllowed(s)); }
 
   waitAck(s, id, ms) {
@@ -453,7 +464,12 @@ class LinkServer extends EventEmitter {
   unpair(pub) {
     this.store.remove(pub);
     for (const s of this.sessions) {
-      if (s.hello?.pub === pub) { if (s.ready) this.send(s, "unpair", {}); s.ready = false; s.ws.close(P.CLOSE.normal); }
+      if (s.hello?.pub === pub) {
+        if (s.ready) this.send(s, "unpair", {});
+        s.ready = false;
+        this.endClipSync(s);
+        s.ws.close(P.CLOSE.normal);
+      }
     }
     this.log(`link: отвязан Mac ${P.fingerprint(pub)}`);
     this.reconcile();

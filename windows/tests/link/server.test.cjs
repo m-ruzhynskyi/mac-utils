@@ -369,3 +369,28 @@ test("open-url (§6.5): только связанному Mac после ready; 
   m.send("open-url", { url: "file:///C:/x" }, "u2");
   assert.equal((await m.waitFor((f) => f.type === "ack" && f.id === "u2")).error, "bad-url");
 });
+
+test("ревью #236b: отвязка с Mac (unpair) — общий буфер выключается сразу", async (t) => {
+  const syncs = [];
+  const { server } = setup(t, { onClipSync: (s) => syncs.push(s) });
+  const { m } = await pairMac(server);
+  m.send("clip-sync", { on: true, secrets: false });
+  await until(() => syncs.length === 1);
+  m.send("unpair", {});
+  await until(() => syncs.length >= 2, 3000, "выкл после unpair с Mac");
+  assert.deepEqual(syncs[1], { on: false, secrets: false });
+  await sleep(200);
+  assert.equal(syncs.length, 2, "закрытие после отвязки второй раз не сообщает");
+});
+
+test("ревью #236b: «Отвязать» на ПК — общий буфер выключается сразу", async (t) => {
+  const syncs = [];
+  const { server } = setup(t, { onClipSync: (s) => syncs.push(s) });
+  const { m, key } = await pairMac(server);
+  m.send("clip-sync", { on: true, secrets: false });
+  await until(() => syncs.length === 1);
+  server.unpair(key.publicKey);
+  assert.deepEqual(syncs[1], { on: false, secrets: false }, "сразу, до закрытия соединения");
+  await sleep(200);
+  assert.equal(syncs.length, 2);
+});
