@@ -46,6 +46,7 @@ extension SettingsSection {
         case .textEditor: return "текстовый редактор блокнот notepad frm rtf txt log json xml csv кодировка вкладки знаки $ доллар открыть с помощью"
         case .videoPlayer: return "видеоплеер видео плеер фильм сериал mp4 mov m4v mp3 субтитры srt ass дорожка скорость плейлист пропустить интро титры следующая серия кадр картинка в картинке pip"
         case .pc: return "windows пк компьютер moonlight tailscale mu link связать сопряжение код mac utils share аптайм пинг клавиатура ctrl win ⌘c ⌘v копировать вставить строка меню значок точка sunshine свет пропал снова в сети подключить пресет адрес переименовать"
+        case .homeLight: return "свет электричество отключения график yasno дтек дбж роутер лампа pi raspberry power-bot токен tailscale уведомления"
         case .remote: return "удалённые подключения anydesk teamviewer удалённый доступ компьютеры id пароль таблица xlsx xml excel ⌃⌥⌘a"
         }
     }
