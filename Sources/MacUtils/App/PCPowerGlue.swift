@@ -45,7 +45,8 @@ enum PCPowerGlue {
     static func snapshot(status: LinkStatus?, receivedAt: Date, state: LinkClient.State, caps: [String], pcName: String) -> UPSSnapshot? {
         guard case .online = state, let status else { return nil }
         return UPSSnapshot(reading: reading(status.power), receivedAt: receivedAt, online: true,
-                           canShutdown: caps.contains(LinkWire.Cap.shutdown), pcName: pcName.isEmpty ? status.name : pcName)
+                           canShutdown: caps.contains(LinkWire.Cap.shutdown), pcName: pcName.isEmpty ? status.name : pcName,
+                           uptime: status.uptime)
     }
 
     static func reading(_ p: LinkPower) -> UPSReading {

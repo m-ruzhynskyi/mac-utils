@@ -35,10 +35,13 @@ package struct UPSSnapshot: Equatable, Sendable {
     /// На связи, ПК связан и умеет `shutdown`.
     package var canShutdown: Bool
     package var pcName: String
+    /// Сколько работает Windows на момент кадра, с (`status.uptime`): по нему видно, что ПК перезапускался.
+    package var uptime: Int?
 
-    package init(reading: UPSReading, receivedAt: Date, online: Bool, canShutdown: Bool, pcName: String) {
+    package init(reading: UPSReading, receivedAt: Date, online: Bool, canShutdown: Bool, pcName: String, uptime: Int? = nil) {
         self.reading = reading; self.receivedAt = receivedAt; self.online = online; self.canShutdown = canShutdown
         self.pcName = pcName.isEmpty ? "ПК" : pcName
+        self.uptime = uptime
     }
 
     /// На батарее ПК шлёт `status` раз в 10 с (§6.3). Кадр «пропал свет» старше 25 с — устарел (сон Mac, переподключение,
@@ -156,26 +159,35 @@ package enum UPSText {
 /// Сон ловится и по `didWake`, и по разрыву между секундными шагами больше ~3 интервалов (как в MUPCStatus, #233):
 /// тёмное пробуждение приходит без `didWake`.
 package struct UPSFreshness: Equatable, Sendable {
-    package static let wakeGap: TimeInterval = 3
-    package private(set) var lastTick: Date?
+    /// Часы на стене ушли вперёд больше, чем время работы Mac (`systemUptime` во сне стоит) — Mac спал.
+    /// Задержки таймера (App Nap, объединение таймеров) идут и по тем, и по другим часам — сном не считаются.
+    package static let sleepSkew: TimeInterval = 3
+    package private(set) var lastTick: (wall: Date, uptime: TimeInterval)?
     /// Кадры, полученные раньше, — до сна: не годятся.
     package private(set) var wokeAt: Date?
 
     package init() {}
 
-    /// Секундный шаг. true — между шагами был сон Mac.
-    package mutating func tick(now: Date) -> Bool {
-        defer { lastTick = now }
-        guard let last = lastTick, now.timeIntervalSince(last) > Self.wakeGap else { return false }
+    /// Секундный шаг. Не nil — между шагами Mac спал (в том числе тёмное пробуждение без `didWake`): время засыпания
+    /// (последний шаг до сна).
+    package mutating func tick(now: Date, uptime: TimeInterval) -> Date? {
+        defer { lastTick = (now, uptime) }
+        guard let last = lastTick else { return nil }
+        let slept = now.timeIntervalSince(last.wall) - (uptime - last.uptime)
+        guard slept > Self.sleepSkew else { return nil }
         wokeAt = now
-        return true
+        return last.wall
     }
 
-    /// `willSleep`: шаги на паузе — следующий шаг не считать разрывом сам по себе.
+    /// `willSleep`: шаги на паузе.
     package mutating func sleep() { lastTick = nil }
 
     /// `didWake`.
     package mutating func wake(now: Date) { wokeAt = now; lastTick = nil }
+
+    package static func == (a: UPSFreshness, b: UPSFreshness) -> Bool {
+        a.wokeAt == b.wokeAt && a.lastTick?.wall == b.lastTick?.wall && a.lastTick?.uptime == b.lastTick?.uptime
+    }
 
     /// Можно ли верить кадру сейчас: не старше 25 с на батарее и получен после пробуждения.
     package func usable(_ s: UPSSnapshot, now: Date) -> Bool {
@@ -216,12 +228,25 @@ package struct UPSNotifier: Equatable, Sendable {
     package private(set) var sawShuttingDown = false
     /// Связь с ПК пропадала посреди пропажи света: выключился ли ПК — неизвестно, «выключение отменено» не говорим.
     package private(set) var lostDuringOutage = false
+    /// Когда в эту пропажу пропала связь (первый раз): ПК с `uptime` меньше времени с обрыва — перезапускался.
+    package private(set) var lostAt: Date?
 
     package init() {}
 
     /// Связь с ПК пропала (или Mac уснул). Пропажа света не заканчивается, но «отменено» больше не верно.
-    package mutating func linkLost() {
-        if inOutage { lostDuringOutage = true }
+    package mutating func linkLost(at now: Date) {
+        guard inOutage else { return }
+        lostDuringOutage = true
+        if lostAt == nil { lostAt = now }
+    }
+
+    /// ПК выключался в эту пропажу: Mac видел выключение, или после обрыва Windows работает меньше, чем длился обрыв
+    /// (выключил ViewPower или Share, пока Mac спал). Погас только роутер — `uptime` большой, ПК не выключался.
+    private func pcRestarted(_ s: UPSSnapshot) -> Bool {
+        guard lostDuringOutage else { return false }
+        if sawShuttingDown { return true }
+        guard let lostAt, let uptime = s.uptime else { return false }
+        return TimeInterval(uptime) < s.receivedAt.timeIntervalSince(lostAt)
     }
 
     package mutating func step(_ s: UPSSnapshot, now: Date) -> [UPSNotice] {
@@ -235,7 +260,7 @@ package struct UPSNotifier: Equatable, Sendable {
             return []
         case .ac:
             if inOutage {
-                if lostDuringOutage && sawShuttingDown {
+                if pcRestarted(s) {
                     // ПК выключился и включился снова: про «снова в сети» говорит «ПК в строке меню» (MUPCStatus).
                 } else {
                     let cancelled = shareCountdown && !lostDuringOutage && !sawShuttingDown
@@ -243,7 +268,7 @@ package struct UPSNotifier: Equatable, Sendable {
                                          detail: cancelled ? "\(s.pcName) снова от сети, выключение отменено" : "\(s.pcName) снова от сети"))
                 }
             }
-            inOutage = false; warnedSoon = false; shareCountdown = false; sawShuttingDown = false; lostDuringOutage = false
+            inOutage = false; warnedSoon = false; shareCountdown = false; sawShuttingDown = false; lostDuringOutage = false; lostAt = nil
             return out
         case .battery, .low, .shuttingDown:
             if !inOutage {

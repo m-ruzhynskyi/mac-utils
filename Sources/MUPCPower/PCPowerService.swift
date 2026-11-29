@@ -43,6 +43,8 @@ package final class PCPowerService: ObservableObject {
     }
 
     private func willSleep() {
+        // Обрыв считается с момента засыпания: ПК с меньшим `uptime` после пробуждения — перезапускался во сне Mac.
+        notifier.linkLost(at: Date())
         freshness.sleep()
         stopTicker()
     }
@@ -50,7 +52,7 @@ package final class PCPowerService: ObservableObject {
     private func didWake() {
         Log.moonlight.info("ДБЖ: Mac проснулся — жду свежий status ПК")
         freshness.wake(now: Date())
-        notifier.linkLost()
+        notifier.linkLost(at: Date())
         now = Date()
         step()
     }
@@ -64,7 +66,7 @@ package final class PCPowerService: ObservableObject {
         now = Date()
         guard let snapshot else {
             // Связь пропала: окна нет, а при возвращении «выключение отменено» уже не верно (ПК мог выключиться).
-            notifier.linkLost()
+            notifier.linkLost(at: Date())
             self.snapshot = nil
             stopTicker(); panel.close(); return
         }
@@ -106,10 +108,10 @@ package final class PCPowerService: ObservableObject {
             MainActor.assumeIsolated {
                 let service = PCPowerService.shared
                 service.now = Date()
-                if service.freshness.tick(now: service.now) {
-                    // Тёмное пробуждение без didWake: разрыв между шагами — сон.
-                    Log.moonlight.info("ДБЖ: разрыв шагов — Mac спал, жду свежий status ПК")
-                    service.notifier.linkLost()
+                if let asleepAt = service.freshness.tick(now: service.now, uptime: ProcessInfo.processInfo.systemUptime) {
+                    // Тёмное пробуждение без didWake: стенные часы ушли вперёд, а время работы Mac — нет.
+                    Log.moonlight.info("ДБЖ: Mac спал (часы ушли вперёд) — жду свежий status ПК")
+                    service.notifier.linkLost(at: asleepAt)
                 }
                 service.step()
             }
