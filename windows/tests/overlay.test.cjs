@@ -152,7 +152,7 @@ function electron(world) {
   return {
     windows, ipc, handles, helper, helperCalls, permissions, get displayMedia() { return displayMedia; },
     module: {
-      app: { requestSingleInstanceLock: () => true, quit() { world.quits = (world.quits || 0) + 1; }, whenReady: () => Promise.resolve(),
+      app: { requestSingleInstanceLock: () => true, isReady: () => true, quit() { world.quits = (world.quits || 0) + 1; }, whenReady: () => Promise.resolve(),
              on: (name, fn) => { (world.appEvents ||= {})[name] = fn; }, isPackaged: false,
              getVersion: () => "1.1.0", getPath: () => world.logs,
              getGPUInfo: async (kind) => (world.gpu ? world.gpu[kind] : {}), getGPUFeatureStatus: () => world.gpu?.status || {},
@@ -1289,8 +1289,13 @@ test("экран включён, Mac связан: закрыли главное
     assert.equal(w.quits || 0, 0, "не вышли");
     assert.deepEqual(w.calls.disposeWhy, [], "MU Link не остановлен");
     assert.deepEqual(w.calls.notify, ["Mac Utils Share в трее"]);
+    w.appEvents["second-instance"](); // повторный запуск — окно снова открыто
+    assert.equal(host.fake.windows.filter((x) => !x.opts.transparent && !x.destroyed).length, 1);
     w.remoteOpts.trayExtras().find((i) => i.label === "Выйти из Mac Utils Share").click();
     assert.equal(w.quits, 1);
+    w.appEvents["before-quit"]();
+    host.fake.windows.filter((x) => !x.destroyed).forEach((x) => x.close());
+    assert.equal(w.calls.notify.length, 1, "при выходе подсказка «в трее» не показывается");
     w.appEvents["will-quit"]({ preventDefault() {} });
     assert.deepEqual(w.calls.disposeWhy, ["«Выйти» в трее"], "причина уходит в MU Link (журнал и закрытие связи)");
     assert.match(linkLogText(w), /share: выход \(«Выйти» в трее\)/);

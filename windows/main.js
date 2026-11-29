@@ -22,6 +22,7 @@ let screenPrefs = null; // «Экран трансляции» вкл/выкл (
 let quitReason = null; // почему Share выходит — в mu-link.log и в причину закрытия связи с Mac
 let linkLog = () => {}; // журнал MU Link и жизни Share (после app ready — %APPDATA%\Mac Utils Share\logs\mu-link.log)
 let trayHintShown = false;
+let quitting = false; // before-quit: Share выходит, закрытие окон — не повод «остаться в трее»
 let broadcasting = false; // идёт эфир: захват начат и страница не сообщила `stopped`
 let pendingUpdate = null; // обновление скачано во время эфира: окно — после его конца
 let nextSource = null; // монитор, выбранный зрителем (switchTo): его отдаст следующий getDisplayMedia страницы
@@ -519,6 +520,7 @@ function createWindow() {
   // трансляции выключен — Share остаётся в трее (иначе связь с Mac рвалась кодом 1000 и порт не открывался, бета 1690345).
   window.on("closed", () => {
     window = null;
+    if (quitting) return; // Share уже выходит (трей, обновление, Windows) — окно закрывается вместе со всем
     if (!stayInTray()) return quitWith("закрыто главное окно");
     // Страницы с эфиром больше нет: метки, звук и выбор источника — как при уходе страницы.
     hideOverlay(); stopAudio(); forgetChoice(); endBroadcast();
@@ -818,6 +820,7 @@ function stayInTray() {
     linkPaired: !!muLink?.store?.hasPairs });
 }
 function quitWith(reason) { quitReason ||= reason; app.quit(); }
+app.on("before-quit", () => { quitting = true; });
 
 // «Экран трансляции» в трее: выкл — главное окно закрывается (эфир, если шёл, кончается), при запуске не открывается;
 // вкл — открывается сразу. Выбор сохраняется.
