@@ -69,7 +69,7 @@ package struct LinkSettingsView: View {
                 }
             }
         }
-        Footnote("Связь идёт напрямую Mac ↔ ПК через Tailscale, без серверов. Mac только подключается к ПК; Sunshine, AnyDesk и Tailscale Mac Utils не меняет. Выключение, файлы, ссылки и блокировка на ПК работают только с этим связанным Mac.")
+        Footnote("Связь идёт напрямую Mac ↔ ПК через Tailscale, без серверов. Mac только подключается к ПК; Sunshine, AnyDesk и Tailscale Mac Utils не меняет. Общий буфер, файлы, ссылки и блокировка на ПК работают только с этим связанным Mac.")
             .onAppear { if host.isEmpty { host = client.pair?.host ?? defaultHost ?? "" } }
             .alert("Имя ПК на этом Mac", isPresented: $renaming) {
                 TextField("Например, Рабочий ПК", text: $newName)
