@@ -33,8 +33,8 @@ final class PowerPanelSnapshotTests: XCTestCase {
         let on = await monitor(online: true, suite: suite), gone = await monitor(online: false, suite: suite)
         let actions = PCStatusActions(connect: { _ in }, openSettings: {}, connectTitle: "Рабочий стол ПК", connectKey: "⌃⌥⌘W")
         let ac = PowerUPS(name: "Рабочий ПК", onBattery: false, percent: 100)
-        let battery = PowerUPS(name: "Рабочий ПК", onBattery: true, percent: 64, minutesLeft: 18, onBatterySec: 2820,
-                               note: "ПК выключит ViewPower по своей настройке")
+        // Блок ДБЖ — только состояние (#244: Mac Utils не говорит, кто выключит ПК).
+        let battery = PowerUPS(name: "Рабочий ПК", onBattery: true, percent: 64, minutesLeft: 18, onBatterySec: 2820)
         let states: [(String, PowerService, PCStatusMonitor)] = [
             ("normal", demo(suite, hour: 17.5, power: .on, ups: ac), on),
             ("off", demo(suite, hour: 18.78, power: .off, ups: battery), on),
