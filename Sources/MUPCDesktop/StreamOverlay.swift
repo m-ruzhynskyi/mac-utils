@@ -119,7 +119,7 @@ package final class StreamOverlay {
     private func tick() {
         guard moonlight.isRunning,
               NSWorkspace.shared.frontmostApplication?.bundleIdentifier == MoonlightApp.bundleID,
-              let window = moonlight.streamWindowFrame() else { return hide() }
+              let window = moonlight.overlayFrame() else { return hide() }
         let show = StreamOverlayRule.shouldShow(cursor: NSEvent.mouseLocation, window: window, bar: panel?.frame, visible: visible)
         show ? present(over: window) : hide()
     }

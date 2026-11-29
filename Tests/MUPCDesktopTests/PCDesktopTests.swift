@@ -111,12 +111,15 @@ final class PCDesktopTests: XCTestCase {
         var quits: [[String]] = []
         var activated = 0, terminated = 0
         var frame: CGRect?
+        /// Рамка для плашки (запасная — экран); nil — как окно.
+        var overlay: CGRect?
         var placed: [(CGDirectDisplayID, MoonlightPreset.DisplayMode)] = []
         func activate() { activated += 1 }
         func launch(_ a: [String]) -> Bool { launched.append(a); return true }
         func quit(_ a: [String]) { quits.append(a); isRunning = false }
         func terminate() { terminated += 1; isRunning = false }
         func streamWindowFrame() -> CGRect? { frame }
+        func overlayFrame() -> CGRect? { frame ?? overlay }
         func place(on s: DesktopScreen, mode: MoonlightPreset.DisplayMode) -> Bool { placed.append((s.id, mode)); frame = s.frame; return true }
     }
 
@@ -262,16 +265,26 @@ final class PCDesktopTests: XCTestCase {
     }
 
     func testStreamWindowFromWindowServerListWithoutAX() {
-        func w(_ pid: Int, _ layer: Int, _ x: Int, _ y: Int, _ width: Int, _ height: Int) -> [String: Any] {
-            [kCGWindowOwnerPID as String: pid, kCGWindowLayer as String: layer, kCGWindowBounds as String: ["X": x, "Y": y, "Width": width, "Height": height]]
+        func w(_ pid: Int, _ layer: Int, _ x: Int, _ y: Int, _ width: Int, _ height: Int, onscreen: Bool = true) -> [String: Any] {
+            var d: [String: Any] = [kCGWindowOwnerPID as String: pid, kCGWindowLayer as String: layer,
+                                    kCGWindowBounds as String: ["X": x, "Y": y, "Width": width, "Height": height]]
+            if onscreen { d[kCGWindowIsOnscreen as String] = true }  // ключа нет — окна нет на экране
+            return d
         }
         // Полноэкранный стрим: одно окно слоя 25 размером с экран (как в журнале 28.11) — это стрим.
         XCTAssertEqual(MoonlightApp.largestWindow(of: [42], list: [w(42, 25, 0, 0, 1710, 1112)]), CGRect(x: 0, y: 0, width: 1710, height: 1112))
         // Окно чужого процесса — не считается.
         XCTAssertNil(MoonlightApp.largestWindow(of: [42], list: [w(7, 0, 0, 0, 2000, 2000)]))
-        // Есть окна слоя 0 — самое большое из них; мелкие (< 100 pt) не в счёт.
-        let mixed = [w(42, 0, 0, 0, 400, 300), w(42, 0, 100, 50, 1280, 800), w(42, 25, 0, 0, 3000, 3000), w(42, 0, 0, 0, 50, 50), w(7, 0, 0, 0, 2000, 2000)]
+        // Спрятанное окно Qt «Подключение…» (слой 0) + стрим слоя 25 на экране → стрим.
+        let qtHidden = [w(42, 0, 100, 100, 1000, 650, onscreen: false), w(42, 25, 0, 0, 1710, 1112)]
+        XCTAssertEqual(MoonlightApp.largestWindow(of: [42], list: qtHidden), CGRect(x: 0, y: 0, width: 1710, height: 1112))
+        // На экране — самое большое из видимых (любой слой); мелкие (< 100 pt) не в счёт; спрятанное большое не перебивает.
+        let mixed = [w(42, 0, 0, 0, 400, 300), w(42, 0, 100, 50, 1280, 800), w(42, 25, 0, 0, 3000, 3000, onscreen: false),
+                     w(42, 0, 0, 0, 50, 50), w(7, 0, 0, 0, 2000, 2000)]
         XCTAssertEqual(MoonlightApp.largestWindow(of: [42], list: mixed), CGRect(x: 100, y: 50, width: 1280, height: 800))
+        // На экране ничего (стрим в другом Space) — самое большое из всех.
+        XCTAssertEqual(MoonlightApp.largestWindow(of: [42], list: [w(42, 0, 0, 0, 800, 600, onscreen: false), w(42, 25, 0, 0, 1710, 1112, onscreen: false)]),
+                       CGRect(x: 0, y: 0, width: 1710, height: 1112))
         XCTAssertEqual(MoonlightApp.largestWindow(of: [42, 43], list: [w(43, 3, 0, 0, 800, 600)]), CGRect(x: 0, y: 0, width: 800, height: 600),
                        "второй процесс Moonlight тоже свой")
         // Окон нет, а Moonlight впереди — экран, на котором он; не впереди — окна нет.
@@ -280,6 +293,29 @@ final class PCDesktopTests: XCTestCase {
         XCTAssertNil(MoonlightApp.streamFrame(window: nil, moonlightFront: false, screenUnderMouse: screen))
         XCTAssertEqual(MoonlightApp.streamFrame(window: CGRect(x: 1, y: 2, width: 300, height: 200), moonlightFront: true, screenUnderMouse: screen),
                        CGRect(x: 1, y: 2, width: 300, height: 200))
+    }
+
+    /// Б: `placeWhenReady` ждёт настоящее окно — запасная рамка экрана (Moonlight впереди, окна нет) ему не годится.
+    @MainActor
+    func testPlaceWaitsForRealWindow() async {
+        let moonlight = FakeMoonlight()
+        moonlight.isRunning = true
+        moonlight.overlay = air.frame   // плашке — экран, а окна ещё нет
+        var sleeps = 0
+        let name = "pc-desktop-wait-\(UUID().uuidString)"
+        let d = UserDefaults(suiteName: name)!
+        defer { d.removePersistentDomain(forName: name) }
+        let prefs: [String: Any] = ["hosts.size": NSNumber(value: 1), "hosts.1.manualaddress": "100.101.102.103"]
+        let monitor = PCStatusMonitor(probe: NoProbe(), tailscale: NoTailscale(), network: nil, moonlight: { prefs[$0] }, defaults: d)
+        let session = DesktopSession(monitor: monitor, moonlight: moonlight, defaults: d, screens: { [self.air, self.ext] }, cursor: { .zero },
+                                     sleep: { _ in
+                                         sleeps += 1
+                                         XCTAssertTrue(moonlight.placed.isEmpty, "пока окна нет — не переносим")
+                                         if sleeps == 3 { moonlight.frame = self.air.frame }   // окно стрима появилось на встроенном
+                                     })
+        await session.placeWhenReady(on: ext, mode: .fullscreen)
+        XCTAssertEqual(sleeps, 3, "ждали настоящее окно")
+        XCTAssertEqual(moonlight.placed.map(\.0), [ext.id], "появилось не там — перенесли на внешний")
     }
 
     @MainActor

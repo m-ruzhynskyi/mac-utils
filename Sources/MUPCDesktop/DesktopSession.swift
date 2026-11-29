@@ -36,10 +36,16 @@ package protocol MoonlightControlling: AnyObject {
     @MainActor func quit(_ arguments: [String])
     /// Закрыть Moonlight на Mac (зависший стрим, или `quit` не помог).
     @MainActor func terminate()
-    /// Рамка окна стрима (координаты AppKit); nil — окна нет или нет доступа к Accessibility.
+    /// Рамка настоящего окна стрима (координаты AppKit); nil — окна нет. Для переноса и выбора монитора.
     @MainActor func streamWindowFrame() -> CGRect?
+    /// Для плашки: окно или, если его нет, а Moonlight впереди, — экран, на котором он.
+    @MainActor func overlayFrame() -> CGRect?
     /// Поставить окно стрима на монитор в режиме; false — не вышло.
     @MainActor func place(on screen: DesktopScreen, mode: MoonlightPreset.DisplayMode) -> Bool
+}
+
+extension MoonlightControlling {
+    @MainActor package func overlayFrame() -> CGRect? { streamWindowFrame() }
 }
 
 /// «Рабочий стол ПК»: открыть стрим с пресетом на нужном мониторе, перенести, отключиться (сначала блокировка Windows).
@@ -150,7 +156,8 @@ package final class DesktopSession: ObservableObject {
     @discardableResult
     package func moveToNextScreen() -> Bool {
         let all = screens()
-        let current = moonlight.streamWindowFrame().flatMap { DesktopLayout.screen(of: $0, screens: all) }
+        // Нажали на плашке: стрим виден — монитор по окну, а без окна (весь экран в своём Space) — по экрану плашки.
+        let current = moonlight.overlayFrame().flatMap { DesktopLayout.screen(of: $0, screens: all) }
         guard let next = DesktopLayout.next(after: current, screens: all) else { return false }
         let ok = moonlight.place(on: next, mode: activePreset?.displayMode ?? defaultMode)
         log(ok ? "окно стрима — на «\(next.name)»" : "окно стрима не перенести")

@@ -70,16 +70,21 @@ package final class MoonlightApp: MoonlightControlling {
         return windows.max { (Self.frame(of: $0)?.size.area ?? 0) < (Self.frame(of: $1)?.size.area ?? 0) }
     }
 
-    /// Окно стрима из списка окон WindowServer, без AX. Кэш 1 с. Окон нет, а Moonlight впереди (полноэкранный стрим
-    /// в своём Space) — рамка экрана под курсором: Moonlight держит курсор на своём экране.
+    /// Настоящее окно стрима из списка окон WindowServer, без AX. Кэш 1 с. Для переноса и выбора монитора.
     package func streamWindowFrame() -> CGRect? {
         if let cache = frameCache, Date().timeIntervalSince(cache.at) < 1 { return cache.frame }
         let pids = Set(instances.map(\.processIdentifier))
-        let found = pids.isEmpty ? nil : Self.largestWindow(of: pids).map { Self.appKit($0) }
-        let front = NSWorkspace.shared.frontmostApplication.map { pids.contains($0.processIdentifier) } ?? false
-        let frame = Self.streamFrame(window: found, moonlightFront: front, screenUnderMouse: (NSScreen.withMouse ?? NSScreen.main)?.frame)
+        let frame = pids.isEmpty ? nil : Self.largestWindow(of: pids).map { Self.appKit($0) }
         frameCache = (Date(), frame)
         return frame
+    }
+
+    /// Для плашки: окно, а если его нет и Moonlight впереди (полноэкранный стрим в своём Space) — экран под курсором:
+    /// Moonlight держит курсор на своём экране.
+    package func overlayFrame() -> CGRect? {
+        let pids = Set(instances.map(\.processIdentifier))
+        let front = NSWorkspace.shared.frontmostApplication.map { pids.contains($0.processIdentifier) } ?? false
+        return Self.streamFrame(window: streamWindowFrame(), moonlightFront: front, screenUnderMouse: (NSScreen.withMouse ?? NSScreen.main)?.frame)
     }
 
     /// Окно, а если его нет и Moonlight впереди — экран, на котором он.
@@ -89,17 +94,20 @@ package final class MoonlightApp: MoonlightControlling {
 
     /// Рамка (координаты CG) окна стрима у этих процессов — как детектор клавиатуры Moonlight (#231, 1d22ab1):
     /// все окна (`.optionAll`: полноэкранный стрим живёт в своём Space), любой слой (SDL поднимает полноэкранное окно
-    /// выше слоя 0), не меньше 100 pt. Есть окна слоя 0 — самое большое из них, иначе самое большое любого слоя.
+    /// выше слоя 0), не меньше 100 pt. Сначала окна на экране (`kCGWindowIsOnscreen`): спрятанное окно Qt
+    /// «Подключение…» остаётся в списке и не должно перебить стрим. На экране нет ни одного (стрим в другом Space) —
+    /// самое большое из всех.
     package nonisolated static func largestWindow(of pids: Set<pid_t>, list: [[String: Any]]? = nil) -> CGRect? {
         let windows = list ?? (CGWindowListCopyWindowInfo([.optionAll, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? [])
-        let candidates = windows.compactMap { w -> (layer: Int, rect: CGRect)? in
+        let candidates = windows.compactMap { w -> (onscreen: Bool, rect: CGRect)? in
             guard let pid = w[kCGWindowOwnerPID as String] as? Int, pids.contains(pid_t(pid)),
                   let bounds = w[kCGWindowBounds as String] as? [String: Any],
                   let rect = CGRect(dictionaryRepresentation: bounds as CFDictionary), rect.width >= 100, rect.height >= 100 else { return nil }
-            return (w[kCGWindowLayer as String] as? Int ?? 0, rect)
+            // Ключа нет — окна нет на экране (так отдаёт WindowServer).
+            return ((w[kCGWindowIsOnscreen as String] as? Bool) ?? false, rect)
         }
-        let layer0 = candidates.filter { $0.layer == 0 }
-        return (layer0.isEmpty ? candidates : layer0).map(\.rect).max { $0.width * $0.height < $1.width * $1.height }
+        let onscreen = candidates.filter(\.onscreen)
+        return (onscreen.isEmpty ? candidates : onscreen).map(\.rect).max { $0.width * $0.height < $1.width * $1.height }
     }
 
     package func place(on screen: DesktopScreen, mode: MoonlightPreset.DisplayMode) -> Bool {
