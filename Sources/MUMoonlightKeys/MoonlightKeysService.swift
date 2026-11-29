@@ -108,6 +108,9 @@ package final class MoonlightKeysService: ObservableObject {
                 self?.runMac(action)
             }
             tap.bypass = { [weak self] in self?.bypass() ?? false }
+            tap.onEvent = { stroke, action in
+                if let line = Self.altTabLine(stroke, action) { Log.moonlight.info("клавиши Moonlight: \(line, privacy: .public)") }
+            }
             tap.onLoop = { [weak self] in
                 self?.loopTripped = true
                 self?.sync()
@@ -122,6 +125,21 @@ package final class MoonlightKeysService: ObservableObject {
         let sessionStarted = isTapActive ? sessionTap?.start() : nil
         if !wasActive || !isTapActive {
             Log.moonlight.info("клавиши Moonlight: \(Self.startLine(main: self.isTapActive, session: sessionStarted), privacy: .public)")
+        }
+    }
+
+    /// Строка журнала на нажатие ⌥Tab (с ⇧ — тоже), пока впереди Moonlight; nil — не ⌥Tab или его отпускание.
+    package nonisolated static func altTabLine(_ stroke: KeyStroke, _ action: MoonlightKeyAction) -> String? {
+        let mods = KeyMods(flags: stroke.flags).subtracting(.shift)
+        guard stroke.kind == .down, stroke.keyCode == KeyCode.tab, mods == .option else { return nil }
+        let name = KeyFlags.has(stroke.flags, KeyFlags.shift) ? "⇧⌥Tab" : "⌥Tab"
+        switch action {
+        case let .replace(list) where list.contains { $0.kind == .down && $0.keyCode == KeyCode.tab }:
+            return "\(name): шаг отправлен тапом"
+        case .replace:
+            return "\(name): автоповтор поглощён"
+        default:
+            return "\(name): пропущен (правило выкл)"
         }
     }
 

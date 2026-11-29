@@ -217,7 +217,7 @@ package struct MoonlightShortcut: Equatable, Sendable, Identifiable {
     package var oncePerPress: Bool {
         switch output {
         // ⌥Tab: ⌥ держат, каждое нажатие Tab — ровно один шаг Alt+Tab; автоповтор гнал выбор окна на ПК.
-        case .combo: return id == "altTab"
+        case .combo: return tapsKey
         case .strokes: return id != "deleteLine"
         case .block, .mac: return true
         }
@@ -239,6 +239,11 @@ package struct MoonlightShortcut: Equatable, Sendable, Identifiable {
         MoonlightShortcut(id, "⌘\(mac ?? label) → Ctrl+\(label)", .command, key: key, mods: .command,
                           output: .combo(keyCode: key, mods: .control))
     }
+
+    /// Клавиша уходит на ПК коротким тапом (нажатие и сразу отпускание своими событиями), её настоящее отпускание
+    /// поглощается: ⌥Tab. Пока Tab нажат на ПК, Sunshine сам повторяет клавишу (key repeat) — и Alt+Tab нёсся,
+    /// даже когда Mac автоповтор не слал (проверка ca307e4). ⌥ остаётся нажатой — переключатель Windows открыт.
+    package var tapsKey: Bool { id == "altTab" }
 
     static func press(_ code: Int64, _ mods: KeyMods) -> [KeyStroke] {
         [KeyStroke(.down, code, mods.flags), KeyStroke(.up, code, mods.flags)]
@@ -520,7 +525,8 @@ package struct MoonlightKeysMachine: Sendable {
         if stroke.kind == .down, let shortcut = held[stroke.keyCode], shortcut.oncePerPress { return .replace([]) }
         // Отпускание заменённой клавиши — той же заменой, даже если Moonlight уже не впереди или ⌘ отпущена раньше.
         if stroke.kind == .up, let shortcut = held.removeValue(forKey: stroke.keyCode) {
-            // Последовательность (⌘⌫, Win+L) уже отправлена целиком, ⌘Q не отправляется — отпускание поглощаем.
+            // Последовательность (⌘⌫, Win+L) и тап (⌥Tab) уже отправлены целиком, ⌘Q не отправляется — отпускание поглощаем.
+            if shortcut.tapsKey { return .replace([]) }
             return shortcut.translated(stroke).map(deliver) ?? .replace([])
         }
         guard front else {
@@ -574,6 +580,9 @@ package struct MoonlightKeysMachine: Sendable {
                 return .replace([])
             }
             switch shortcut.output {
+            case .combo where shortcut.tapsKey:
+                guard let down = shortcut.translated(stroke) else { return .pass }
+                return .replace([down, KeyStroke(.up, down.keyCode, down.flags)])
             case .combo: return shortcut.translated(stroke).map(deliver) ?? .pass
             case let .strokes(list): return .replace(list)
             case .block: return .replace(shortcut.id == "quit" && quitSendsAltF4 && !commandSent ? MoonlightShortcut.altF4 : [])
