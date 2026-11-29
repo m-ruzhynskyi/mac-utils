@@ -142,7 +142,12 @@ class LinkServer extends EventEmitter {
 
   drop(s) {
     clearTimeout(s.handshakeTimer); clearInterval(s.pulse); clearInterval(s.statusTimer);
-    if (this.sessions.delete(s) && s.ready) { this.log(`link: Mac «${s.hello?.name || "?"}» отключился`); this.emitState(); }
+    if (this.sessions.delete(s) && s.ready) {
+      this.log(`link: Mac «${s.hello?.name || "?"}» отключился`);
+      // Общий буфер (§6.4, ревью #236): Mac ушёл, не прислав «выкл», — ПК выключается сам и забывает неотправленное.
+      if (s.clipSync?.on) this.onClipSync(this.clipState());
+      this.emitState();
+    }
   }
 
   send(s, type, fields, id) { s.ws.send(P.encode(type, fields, id)); }

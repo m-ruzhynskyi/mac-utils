@@ -1,7 +1,7 @@
 # Наблюдатель буфера Windows для общего буфера с Mac (MOON-1, docs/mu-link-protocol.md §6.4).
 # Буфер НЕ открывается и не держится: только AddClipboardFormatListener (уведомление WM_CLIPBOARDUPDATE) и
 # IsClipboardFormatAvailable (без OpenClipboard). На каждое изменение — одна строка в stdout:
-#   change <seq> <text 0|1> <image 0|1> <files 0|1> <concealed 0|1> <ours 0|1>
+#   change <seq> <text 0|1> <image 0|1> <files 0|1> <concealed 0|1>
 # Читает содержимое сам Share (Electron), один раз, сразу отпуская буфер. Пустая строка в stdin или закрытый stdin — выход.
 $ErrorActionPreference = 'Stop'
 Add-Type -TypeDefinition @'
@@ -17,14 +17,13 @@ public class MuClipWatch : NativeWindow {
   [DllImport("user32.dll")] static extern uint GetClipboardSequenceNumber();
   const int WM_CLIPBOARDUPDATE = 0x031D;
   static readonly IntPtr HWND_MESSAGE = new IntPtr(-3);
-  readonly uint exclude, history, cloud, png, ours;
+  readonly uint exclude, history, cloud, png;
 
   public MuClipWatch() {
     exclude = RegisterClipboardFormat("ExcludeClipboardContentFromMonitorProcessing");
     history = RegisterClipboardFormat("CanIncludeInClipboardHistory");
     cloud = RegisterClipboardFormat("CanUploadToCloudClipboard");
     png = RegisterClipboardFormat("PNG");
-    ours = RegisterClipboardFormat("MacUtilsFromMac");
     CreateHandle(new CreateParams { Parent = HWND_MESSAGE });
     if (!AddClipboardFormatListener(Handle)) throw new Exception("AddClipboardFormatListener " + Marshal.GetLastWin32Error());
     Console.Out.WriteLine("ready " + GetClipboardSequenceNumber());
@@ -40,7 +39,7 @@ public class MuClipWatch : NativeWindow {
       bool files = IsClipboardFormatAvailable(15);                                           // CF_HDROP
       // Пароли и скрытое: менеджеры паролей и «не сохранять в журнал» ставят эти форматы (содержимое не читаем).
       bool concealed = IsClipboardFormatAvailable(exclude) || IsClipboardFormatAvailable(history) || IsClipboardFormatAvailable(cloud);
-      Console.Out.WriteLine("change " + GetClipboardSequenceNumber() + " " + B(text) + " " + B(image) + " " + B(files) + " " + B(concealed) + " " + B(IsClipboardFormatAvailable(ours)));
+      Console.Out.WriteLine("change " + GetClipboardSequenceNumber() + " " + B(text) + " " + B(image) + " " + B(files) + " " + B(concealed));
       Console.Out.Flush();
     }
     base.WndProc(ref m);

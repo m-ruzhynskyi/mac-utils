@@ -127,3 +127,65 @@ test("Mac пропал: остаётся только последнее ско�
   await new Promise((r) => setImmediate(r));
   assert.deepEqual(sent, ["второе"], "только последнее");
 });
+
+test("ревью #236: Mac ушёл — выключено, скопированное без Mac не уходит потом", async () => {
+  const sent = [];
+  const { c, sync, setText } = make({ o: { sendText: async (t) => { sent.push(t); return "not-connected"; } } });
+  sync.setSync({ on: true });
+  setText("секрет"); sync.noteChange(change()); await c.advance(400);
+  assert.equal(sync.pending?.text, "секрет", "обрыв в момент отправки — ждёт");
+  sync.setSync({ on: false }); // сервер: сеанс Mac закрыт
+  assert.equal(sync.pending, null, "забыто");
+  setText("через час"); sync.noteChange(change()); await c.advance(400);
+  sent.length = 0;
+  sync.setSync({ on: true });
+  await new Promise((r) => setImmediate(r));
+  assert.deepEqual(sent, [], "после возвращения Mac старое не уходит");
+});
+
+test("ревью #236: картинка с Mac не возвращается, даже если уведомление опоздало", async () => {
+  const png = Buffer.from("89504e470d0a1a0a00", "hex");
+  const { c, sent, sync } = make({ o: { readImagePng: () => png } });
+  sync.setSync({ on: true });
+  sync.noteOwnImageWrite(png);
+  await c.advance(5000);
+  sync.noteChange(change({ text: false, image: true }));
+  await c.advance(400);
+  assert.deepEqual(sent, [], "та же картинка — по хэшу");
+});
+
+test("ревью #236: наблюдатель упал — перезапуск с паузой, не больше 3 раз; stop — без перезапуска", async () => {
+  const { EventEmitter } = require("events");
+  const children = [];
+  const spawn = () => { const ch = new EventEmitter(); ch.stdout = new EventEmitter(); ch.stdin = { end() {} }; ch.kill = () => {}; children.push(ch); return ch; };
+  const c = clock();
+  const logs = [];
+  let gaveUp = false;
+  const w = C.startWatcher(spawn, () => {}, { log: (l) => logs.push(l), timers: c.timers, onGiveUp: () => { gaveUp = true; } });
+  for (let i = 0; i < 3; i++) { children.at(-1).emit("exit", 1, null); await c.advance(2000); }
+  assert.equal(children.length, 4, "запуск + 3 перезапуска");
+  children.at(-1).emit("exit", 1, null);
+  await c.advance(2000);
+  assert.equal(children.length, 4);
+  assert.ok(gaveUp);
+  assert.ok(logs.some((l) => l.includes("код 1")));
+  const w2 = C.startWatcher(spawn, () => {}, { timers: c.timers });
+  w2.stop();
+  children.at(-1).emit("exit", 0, null);
+  await c.advance(5000);
+  assert.equal(children.length, 5, "остановили сами — не перезапускаем");
+  w.stop();
+});
+
+test("ревью #236: буфер не держим — ни OpenClipboard, ни GetClipboardData, ни опроса по таймеру", () => {
+  const fs = require("fs");
+  const path = require("path");
+  const ps1 = fs.readFileSync(path.join(__dirname, "../../link/clip-watch.ps1"), "utf8");
+  const js = fs.readFileSync(path.join(__dirname, "../../link/clip.js"), "utf8");
+  for (const [name, src] of [["clip-watch.ps1", ps1], ["clip.js", js]]) {
+    for (const bad of [/OpenClipboard\s*\(/, /GetClipboardData\s*\(/, /SetClipboardViewer\s*\(/, /EmptyClipboard\s*\(/, /setInterval\s*\(/]) {
+      assert.ok(!bad.test(src), `${name}: ${bad}`);
+    }
+  }
+  assert.match(ps1, /AddClipboardFormatListener\(Handle\)/, "только уведомления Windows");
+});

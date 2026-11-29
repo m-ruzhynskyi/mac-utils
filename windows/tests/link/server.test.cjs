@@ -341,3 +341,14 @@ test("общий буфер (§6.4): clip-sync включает; clip-text с Ma
   assert.equal(syncs[1].on, false);
   assert.equal(await server.sendClipText("после выключения"), "not-connected");
 });
+
+test("ревью #236: сеанс Mac с общим буфером закрыт — ПК выключает общий буфер сам", async (t) => {
+  const syncs = [];
+  const { server } = setup(t, { onClipSync: (s) => syncs.push(s) });
+  const { m } = await pairMac(server);
+  m.send("clip-sync", { on: true, secrets: false });
+  await until(() => syncs.length === 1);
+  m.conn.close?.() ?? m.conn.destroy?.();
+  await until(() => syncs.length === 2, 3000, "выкл после закрытия");
+  assert.deepEqual(syncs[1], { on: false, secrets: false });
+});

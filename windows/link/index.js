@@ -111,19 +111,27 @@ function init(electron, options = {}) {
   let watcher = null;
   const syncClip = (state) => {
     clip.setSync(state);
-    if (state.on && !watcher && process.platform === "win32") watcher = startWatcher(require("child_process").spawn, (c) => clip.noteChange(c), { log });
+    if (state.on && !watcher && process.platform === "win32") {
+      watcher = startWatcher(require("child_process").spawn, (c) => clip.noteChange(c), { log, onGiveUp: () => { watcher = null; } });
+    }
     if (!state.on && watcher) { watcher.stop(); watcher = null; }
   };
   const server = new LinkServer({ identity, store, version: options.version || app.getVersion(), lock: () => lockWindows(), log,
-    writeImage: async (png) => { clip.noteOwnImageWrite(); const error = await writeClipboardImage(electron, png); clip.noteOwnImageWrite(); return error; },
+    writeImage: async (png) => {
+      clip.noteOwnImageWrite();
+      const error = await writeClipboardImage(electron, png);
+      // Буфер Windows отдаёт картинку перекодированной: запомнить её такой, чтобы не вернуть на Mac (одно короткое чтение).
+      let back = null;
+      if (!error) { try { const img = clipboard.readImage(); back = img.isEmpty() ? null : img.toPNG(); } catch (_) {} }
+      clip.noteOwnImageWrite(back);
+      return error;
+    },
     shutdown: (macName) => power.requestFromMac(macName), power: () => power.power(),
     clipText: (text) => clip.receiveText(text), onClipSync: syncClip,
     // Файлы с Mac (§7.2): «Рабочий стол\С Mac» (рабочий стол может быть в OneDrive — путь берём у Windows).
     filesFolder: () => path.join(app.getPath("desktop"), "С Mac"), filesIndex: path.join(userData, "mu-link-files.json") });
   // Недокачанное старше 7 дней — убрать при запуске.
   server.files.cleanup().catch(() => {});
-  // Mac пропал — синхронизация не выключается (выключает только clip-sync on:false): скопированное без связи ждёт как одно
-  // последнее и уходит, когда Mac вернётся и снова пришлёт clip-sync.
   const powerTrusted = (event) => powerAlive() && event?.sender === powerWin.webContents;
   ipcMain.handle("power:state", (e) => (powerTrusted(e) ? powerView : null));
   ipcMain.handle("power:cancel", (e) => { if (powerTrusted(e)) power.cancel(); return null; });

@@ -21,10 +21,10 @@ const POWERSHELL = "powershell.exe";
 
 const sha256 = (data) => crypto.createHash("sha256").update(data).digest("hex");
 
-/** Строка наблюдателя → событие. `change <seq> <text> <image> <files> <concealed> <ours>`. */
+/** Строка наблюдателя → событие. `change <seq> <text> <image> <files> <concealed>` (`ours` — необязательное, на будущее). */
 function parseWatchLine(line) {
   const p = String(line || "").trim().split(/\s+/);
-  if (p[0] !== "change" || p.length < 7) return null;
+  if (p[0] !== "change" || p.length < 6) return null;
   const b = (s) => s === "1";
   return { seq: Number(p[1]), text: b(p[2]), image: b(p[3]), files: b(p[4]), concealed: b(p[5]), ours: b(p[6]) };
 }
@@ -52,6 +52,7 @@ class ClipSync {
     this.on = false;
     this.secrets = false;
     this.lastWritten = null; // sha256 текста, записанного с Mac
+    this.lastWrittenImage = null; // sha256 PNG, прочитанного из буфера сразу после записи картинки с Mac
     this.ownWriteAt = -Infinity;
     this.debounce = null;
     this.pendingChange = null;
@@ -100,6 +101,8 @@ class ClipSync {
       try { png = this.o.readImagePng(); } catch (_) { return; }
       if (!png || !png.length) return;
       if (png.length > MAX_IMAGE_BYTES) { this.log("clip: картинка больше 32 МиБ — на Mac не уходит"); return; }
+      // Картинка с Mac, уведомление о которой пришло позже окна своей записи, — обратно не шлём (ревью #236, п. 4).
+      if (this.lastWrittenImage && sha256(png) === this.lastWrittenImage) return;
       this.pending = { kind: "image", png };
     } else return;
     this.flush();
@@ -136,31 +139,62 @@ class ClipSync {
   }
 
   /** Картинка с Mac (§6.2) записана — изменение буфера от неё своё. */
-  noteOwnImageWrite() { this.ownWriteAt = this.now(); }
+  /** Картинка с Mac (§6.2) записана — изменение буфера от неё своё; `readBackPng` — она же, как её отдаёт буфер Windows. */
+  noteOwnImageWrite(readBackPng) {
+    this.ownWriteAt = this.now();
+    if (readBackPng && readBackPng.length) this.lastWrittenImage = sha256(readBackPng);
+  }
 }
 
 /**
  * Наблюдатель буфера (clip-watch.ps1): живёт, пока синхронизация включена. spawn — child_process.spawn (в тестах двойник).
  * onChange(change) — на каждую строку `change …`.
  */
-function startWatcher(spawn, onChange, { script = WATCH_SCRIPT, powershell = POWERSHELL, log = () => {} } = {}) {
-  let child;
-  try {
-    child = spawn(powershell, ["-NoProfile", "-NonInteractive", "-Sta", "-ExecutionPolicy", "Bypass", "-File", script],
-      { stdio: ["pipe", "pipe", "ignore"], windowsHide: true });
-  } catch (e) { log(`clip: наблюдатель не запустился: ${e.message || e}`); return null; }
-  let buf = "";
-  child.stdout?.on("data", (d) => {
-    buf += d.toString("utf8");
-    let i;
-    while ((i = buf.indexOf("\n")) >= 0) {
-      const line = buf.slice(0, i); buf = buf.slice(i + 1);
-      const change = parseWatchLine(line);
-      if (change) onChange(change);
-    }
-  });
-  child.on("error", (e) => log(`clip: наблюдатель: ${e.message || e}`));
-  return { stop() { try { child.stdin?.end("\n"); } catch (_) {} setTimeout(() => { try { child.kill(); } catch (_) {} }, 2000).unref?.(); } };
+/** Наблюдатель упал (антивирус, сбой PowerShell) — перезапуск через паузу, не больше стольких раз за включение. */
+const WATCH_RESTARTS = 3;
+const WATCH_RESTART_MS = 2000;
+
+function startWatcher(spawn, onChange, { script = WATCH_SCRIPT, powershell = POWERSHELL, log = () => {}, timers = { set: setTimeout, clear: clearTimeout },
+  restarts = WATCH_RESTARTS, onGiveUp = () => {} } = {}) {
+  let child = null;
+  let stopped = false;
+  let left = restarts;
+  let retry = null;
+  const launch = () => {
+    try {
+      child = spawn(powershell, ["-NoProfile", "-NonInteractive", "-Sta", "-ExecutionPolicy", "Bypass", "-File", script],
+        { stdio: ["pipe", "pipe", "ignore"], windowsHide: true });
+    } catch (e) { log(`clip: наблюдатель не запустился: ${e.message || e}`); return false; }
+    let buf = "";
+    child.stdout?.on("data", (d) => {
+      buf += d.toString("utf8");
+      let i;
+      while ((i = buf.indexOf("\n")) >= 0) {
+        const line = buf.slice(0, i); buf = buf.slice(i + 1);
+        const change = parseWatchLine(line);
+        if (change) onChange(change);
+      }
+    });
+    child.on("error", (e) => log(`clip: наблюдатель: ${e.message || e}`));
+    // Упал сам (ревью #236, п. 7) — в журнал код выхода и перезапуск; иначе ПК → Mac молча перестанет работать.
+    child.on("exit", (code, signal) => {
+      if (stopped) return;
+      log(`clip: наблюдатель вышел (код ${code ?? "—"}${signal ? ", " + signal : ""})`);
+      if (left-- > 0) { retry = timers.set(() => { retry = null; if (!stopped) launch(); }, WATCH_RESTART_MS); retry?.unref?.(); }
+      else { log("clip: наблюдатель не держится — ПК → Mac выключено до следующего включения"); onGiveUp(); }
+    });
+    return true;
+  };
+  if (!launch()) return null;
+  return {
+    stop() {
+      stopped = true;
+      timers.clear(retry);
+      try { child?.stdin?.end("\n"); } catch (_) {}
+      const c = child;
+      setTimeout(() => { try { c?.kill(); } catch (_) {} }, 2000).unref?.();
+    },
+  };
 }
 
 module.exports = { ClipSync, parseWatchLine, classify, startWatcher, sha256, MAX_TEXT_BYTES, MAX_IMAGE_BYTES, DEBOUNCE_MS, OWN_WRITE_MS };
