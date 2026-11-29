@@ -1299,6 +1299,7 @@ test("экран включён, Mac связан: закрыли главное
     w.appEvents["will-quit"]({ preventDefault() {} });
     assert.deepEqual(w.calls.disposeWhy, ["«Выйти» в трее"], "причина уходит в MU Link (журнал и закрытие связи)");
     assert.match(linkLogText(w), /share: выход \(«Выйти» в трее\)/);
+    assert.match(linkLogText(w), /share: выход начат \(«Выйти» в трее\)/);
   } finally { host.stop(); }
 });
 
@@ -1329,4 +1330,29 @@ test("share-screen: настройка по умолчанию вкл, сохр�
   const proc = new EventEmitter(); proc.versions = {};
   assert.equal(S.logErrors(() => {}, proc), false, "не Electron (тесты) — не ставится");
   assert.equal(proc.listenerCount("uncaughtException"), 0);
+});
+
+test("журнал ПК 29.11: падения страницы и служебных процессов, завершение сеанса Windows — в mu-link.log с причиной", async () => {
+  const w = screenWorld();
+  const host = await start(w);
+  try {
+    w.appEvents["render-process-gone"]({}, { getTitle: () => "Mac Utils Share" }, { reason: "crashed", exitCode: -1073741819 });
+    w.appEvents["child-process-gone"]({}, { type: "GPU", reason: "oom", exitCode: 3 });
+    host.main.emit("session-end", { reasons: ["shutdown"] });
+    const text = linkLogText(w);
+    assert.match(text, /share: страница «Mac Utils Share» упала \(crashed, код -1073741819\)/);
+    assert.match(text, /share: процесс GPU завершился \(oom, код 3\)/);
+    assert.match(text, /share: Windows завершает сеанс \(shutdown\)/);
+    const S = require("../share-screen");
+    const proc = new EventEmitter(); proc.versions = { electron: "44.7.2" };
+    const lines = [];
+    assert.equal(S.logErrors((l) => lines.push(l), proc), true, "в Electron ставится");
+    proc.emit("uncaughtException", new TypeError("clipboard.readImage is not a function"));
+    proc.emit("unhandledRejection", new Error("write failed"));
+    proc.emit("exit", 0);
+    assert.match(lines[0], /^share: ошибка в main: TypeError: clipboard\.readImage is not a function/);
+    assert.match(lines[1], /^share: необработанный отказ в main: Error: write failed/);
+    assert.equal(lines[2], "share: процесс завершён (код 0)");
+    assert.equal(S.logErrors(() => {}, proc), false, "один раз на процесс");
+  } finally { host.stop(); }
 });

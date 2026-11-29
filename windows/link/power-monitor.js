@@ -73,10 +73,15 @@ class PowerMonitor {
     try { sample = await this.read(); } catch (_) { sample = null; } finally { this.reading = false; }
     if (!sample) return;
     const before = this.guard.sample;
+    const action = this.guard.observe(sample, this.now(), { poll: true });
     if (before.source !== sample.source || before.via !== sample.via) {
-      this.log(`power: ${sample.source}${sample.low ? " (низкий заряд)" : ""}, источник ${sample.via || "нет"}, выключает ${this.guard.shutdownBy}`);
+      // Кто выключит ПК при пропаже света — уже после этого показания (раньше писалось прежнее: «выключает share» при
+      // найденном ViewPower, журнал ПК 29.11). Это настройка, а не действие: Share выключает Windows только на батарее,
+      // после окна «Выключение через 60 с»; при unknown — никогда, и сам Share/MU Link не останавливает ни при каком источнике.
+      const by = { viewpower: "ViewPower", share: "Share (на батарее, после окна 60 с)", off: "никто" }[this.guard.shutdownBy] || this.guard.shutdownBy;
+      this.log(`power: ${sample.source}${sample.low ? " (низкий заряд)" : ""}, источник ${sample.via || "нет"}, при пропаже света выключит ${by}`);
     }
-    this.apply(this.guard.observe(sample, this.now(), { poll: true }));
+    this.apply(action);
     this.changed();
   }
 

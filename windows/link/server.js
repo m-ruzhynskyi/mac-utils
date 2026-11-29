@@ -137,8 +137,10 @@ class LinkServer extends EventEmitter {
     this.sessions.add(s);
     s.handshakeTimer = setTimeout(() => { if (!s.ready) this.fail(s, "timeout", "Рукопожатие не закончилось", P.CLOSE.timeout); }, this.timing.handshake);
     s.handshakeTimer.unref?.();
-    ws.on("text", (text) => this.onText(s, text));
-    ws.on("binary", (buf) => { s.lastSeen = this.now(); this.onBinary(s, buf); });
+    // Ошибка в обработчике кадра (запись в буфер, файл) — в журнал; связь и процесс Share живут дальше.
+    const guarded = (what, p) => Promise.resolve(p).catch((e) => this.log(`link: ошибка обработки ${what}: ${String((e && e.message) || e).slice(0, 200)}`));
+    ws.on("text", (text) => guarded("кадра", this.onText(s, text)));
+    ws.on("binary", (buf) => { s.lastSeen = this.now(); guarded("куска", this.onBinary(s, buf)); });
     ws.on("close", (code) => this.drop(s, code));
   }
 

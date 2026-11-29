@@ -409,3 +409,14 @@ test("бета 1690345: причина закрытия связи — в жур
   assert.ok(logs.some((l) => l.includes("отключился (код 1000, Share выходит: закрыто главное окно)")), logs.join("\n"));
   assert.equal(logs.filter((l) => /отключился/.test(l)).length, 2, "без двойных строк");
 });
+
+test("журнал ПК 29.11: запись картинки бросила исключение — в журнал, Mac получает отказ, связь и сервер живы", async (t) => {
+  const logs = [];
+  const { server } = setup(t, { log: (l) => logs.push(l), writeImage: async () => { throw new TypeError("clipboard.writeImage is not a function"); } });
+  const { m } = await pairMac(server);
+  sendClip(m, fakePNG(1000), { id: "img1" });
+  await until(() => logs.some((l) => /writeImage is not a function/.test(l)), 3000, logs.join("\n"));
+  m.send("ping", {}, "p1");
+  await m.waitFor((f) => f.type === "pong", 3000, "связь жива");
+  assert.equal(m.closed, null);
+});

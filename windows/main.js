@@ -518,6 +518,8 @@ function createWindow() {
   });
   // Закрыли главное окно — выходим совсем (окно меток не должно держать приложение без окна). Кроме: связан Mac или экран
   // трансляции выключен — Share остаётся в трее (иначе связь с Mac рвалась кодом 1000 и порт не открывался, бета 1690345).
+  // Windows завершает сеанс (выключение, перезагрузка, выход) — причина выхода в журнал.
+  window.on("session-end", (e) => { quitReason ||= `Windows завершает сеанс${e?.reasons?.length ? " (" + e.reasons.join(", ") + ")" : ""}`; linkLog(`share: ${quitReason}`); });
   window.on("closed", () => {
     window = null;
     if (quitting) return; // Share уже выходит (трей, обновление, Windows) — окно закрывается вместе со всем
@@ -789,6 +791,7 @@ app.whenReady().then(() => {
       onTrayChange: () => remoteConnections?.refreshTray?.() });
   } catch (e) { linkLog(`link: не запустился: ${e && e.message}`); }
   shareScreen.logErrors(linkLog);
+  shareScreen.watchProcesses(app, linkLog);
   try {
     remoteConnections = require("./remote").init(require("electron"), { icon: path.join(__dirname, "assets", "icon.png"), copyText,
       trayExtras: () => [...(muLink ? muLink.trayItems() : []), { type: "separator" }, ...screenTrayItems()] });
@@ -820,7 +823,10 @@ function stayInTray() {
     linkPaired: !!muLink?.store?.hasPairs });
 }
 function quitWith(reason) { quitReason ||= reason; app.quit(); }
-app.on("before-quit", () => { quitting = true; });
+app.on("before-quit", () => {
+  if (!quitting) linkLog(`share: выход начат (${quitReason || "Windows, обновление или другое"})`);
+  quitting = true;
+});
 
 // «Экран трансляции» в трее: выкл — главное окно закрывается (эфир, если шёл, кончается), при запуске не открывается;
 // вкл — открывается сразу. Выбор сохраняется.

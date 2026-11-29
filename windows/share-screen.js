@@ -49,7 +49,24 @@ function logErrors(log, proc = process) {
   const line = (kind, e) => { try { log(`share: ${kind}: ${String((e && (e.stack || e.message)) || e).slice(0, 1500)}`); } catch (_) {} };
   proc.on("uncaughtException", (e) => line("ошибка в main", e));
   proc.on("unhandledRejection", (e) => line("необработанный отказ в main", e));
+  // Последняя строка журнала при любом выходе процесса (журнал ПК 29.11 обрывался без следа).
+  proc.on("exit", (code) => { try { log(`share: процесс завершён (код ${code})`); } catch (_) {} });
   return true;
 }
 
-module.exports = { ScreenPrefs, stayInTray, trayItems, logErrors };
+/**
+ * Падения частей Electron — в журнал: страница окна (render-process-gone) и служебные процессы (GPU, utility, …).
+ * Только причина и код, без адресов страниц.
+ */
+function watchProcesses(app, log) {
+  app.on("render-process-gone", (_e, contents, d) => {
+    let title = "";
+    try { title = contents?.getTitle?.() || ""; } catch (_) {}
+    log(`share: страница${title ? " «" + title.slice(0, 60) + "»" : ""} упала (${d?.reason || "?"}, код ${d?.exitCode ?? "—"})`);
+  });
+  app.on("child-process-gone", (_e, d) => {
+    log(`share: процесс ${d?.type || "?"}${d?.name ? " " + d.name : ""} завершился (${d?.reason || "?"}, код ${d?.exitCode ?? "—"})`);
+  });
+}
+
+module.exports = { ScreenPrefs, stayInTray, trayItems, logErrors, watchProcesses };

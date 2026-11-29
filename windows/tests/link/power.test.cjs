@@ -192,3 +192,19 @@ test("ревью #234: shutdown.exe не сработал — «выключае
   now = 70000; mon.step();
   assert.equal(mon.guard.window, null, "повторно само не открывается");
 });
+
+test("журнал ПК 29.11: «power: unknown, источник viewpower» — ни окна, ни выключения, ни остановки; в журнале кто выключит после показания", async () => {
+  let now = 0;
+  const events = [], logs = [];
+  const mon = new PowerMonitor({ now: () => now, read: async () => S("unknown", { via: "viewpower" }), log: (l) => logs.push(l),
+    shutdown: async () => { events.push("shutdown"); return null; }, pushStatus: () => {}, openWindow: () => events.push("open"),
+    closeWindow: () => events.push("close"), windowState: () => {} });
+  for (let i = 0; i < 30; i++) { now += 60000; await mon.poll(); mon.step(); }
+  assert.deepEqual(events, [], "unknown — ни окна, ни shutdown.exe");
+  assert.equal(mon.power().shuttingDown, undefined);
+  assert.equal(logs.length, 1);
+  assert.equal(logs[0], "power: unknown, источник viewpower, при пропаже света выключит ViewPower");
+  const src = require("fs").readFileSync(require("path").join(__dirname, "../../link/power-monitor.js"), "utf8")
+    + require("fs").readFileSync(require("path").join(__dirname, "../../link/power.js"), "utf8");
+  assert.ok(!/app\.(quit|exit)|process\.exit/.test(src), "модуль питания Share не завершает");
+});
