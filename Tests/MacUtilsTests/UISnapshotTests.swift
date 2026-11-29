@@ -660,6 +660,8 @@ final class UISnapshotTests: XCTestCase {
                                                                          connectKey: "⌃⌥⌘W"))
             }
             .padding(DS.Space.l).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading).background(Color.dsPanel)
+        }
+    }
 
     /// Файлы на ПК (MOON-4, доска «Файлы на ПК перетаскиванием»): окно прогресса, зона во вкладке «ПК», блок настроек.
     /// Демо: поддельный транспорт, без сети и файлов пользователя.

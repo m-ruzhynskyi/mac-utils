@@ -742,9 +742,9 @@ extension MULinkTests {
 
     /// Данные «файла»: метка и повторяющийся узор (без побайтового random — быстро).
     private func blob(_ size: Int, tag: UInt8) -> Data {
-        var d = Data(count: size)
-        d.withUnsafeMutableBytes { raw in for i in stride(from: 0, to: size, by: 4096) { raw[i] = UInt8(truncatingIfNeeded: i / 4096) &+ tag } }
-        return d
+        var bytes = [UInt8](repeating: 0, count: size)
+        for i in stride(from: 0, to: size, by: 4096) { bytes[i] = UInt8(truncatingIfNeeded: i / 4096) &+ tag }
+        return Data(bytes)
     }
 
     private final class Events: @unchecked Sendable {
