@@ -14,6 +14,7 @@ import { createApp } from './lib/app.mjs';
 import { createApi } from './lib/api.mjs';
 import { startLoop } from './lib/loop.mjs';
 import { dayText, historyText, statusText } from './lib/text.mjs';
+import { staleAfter } from './lib/engine.mjs';
 
 const env = process.env;
 const config = readConfig(env);
@@ -25,7 +26,7 @@ const userOf = (chatId) => allUsers().find((u) => u.id === String(chatId));
 
 const bot = new Bot(env.BOT_TOKEN);
 const STATE_FILE = fileURLToPath(new URL('./state.json', import.meta.url));
-const { state, problem } = loadState(STATE_FILE, { adminId: ADMIN.id });
+const { state, problem } = loadState(STATE_FILE, { adminId: ADMIN.id, staleMs: staleAfter(config) });
 const save = () => saveState(STATE_FILE, state);
 
 // ---------------------------------------------------------------- отправка

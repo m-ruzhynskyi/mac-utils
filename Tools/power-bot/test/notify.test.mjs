@@ -51,7 +51,7 @@ test('в полночь нет ложного «должны были дать»
   });
   const { state, sent, ctx } = context(at('2026-11-10T22:20:00Z'), schedule);
   state.power = false;
-  state.morning = { 1: '2026-11-11', 2: '2026-11-11' };
+  state.morning = { 1: '2026-11-11', 2: '2026-11-10' }; // каждому — по его дате
   await scheduleWarnings(ctx);
   assert.deepEqual(sent, []);
 });
@@ -98,6 +98,46 @@ test('ошибка облака не меняет состояние и пише
   assert.deepEqual(out.sent.map((m) => m.to), ['1']);
   broken = false; clock.t += MIN; await app.checkPower();
   assert.equal(state.gaps.length, 1);
+});
+
+test('как в прежнем боте: ошибки облака не сбрасывают кандидата', async () => {
+  // Лампа пропала в 10:00, облако не отвечает 10:01–10:04, в 10:05 лампы всё ещё нет.
+  const T = at('2026-11-10T10:00:00Z');
+  const clock = { t: T - 2 * MIN };
+  const state = fresh(clock.t);
+  const out = recorder(cfg.users);
+  let bulbOnline = true, broken = false;
+  const app = createApp({
+    state, config: cfg, send: out.send, save: () => {}, now: () => clock.t, users: () => cfg.users,
+    readSensors: async () => { if (broken) throw new Error('облако'); return { bulbOnline, routerOnline: true }; },
+  });
+  const check = async (minute) => { clock.t = T + minute * MIN; await app.checkPower(); };
+  await check(-2); await check(-1);
+  bulbOnline = false; await check(0);
+  broken = true; for (let m = 1; m <= 4; m++) await check(m);
+  assert.equal(state.power, true);
+  broken = false; await check(5);
+  assert.equal(state.power, false);
+  assert.equal(state.since, new Date(T).toISOString());
+  assert.equal(out.sent.filter((m) => m.to === '1' && /Свет пропал/.test(m.text)).length, 1);
+});
+
+test('получателю западнее дома сводка приходит в 07:00, а не в 23:00', async () => {
+  // Дом UTC+2, получатель UTC+1.
+  const west = config({ CHAT_IDS: '1,3:Europe/Madrid' });
+  const state = { ...fresh(0), power: true, sched: sched({ '2026-11-10': day([]), '2026-11-11': day([]) }), morning: { 1: '2026-11-10', 3: '2026-11-10' } };
+  const clock = { t: 0 };
+  const out = recorder(west.users);
+  const run = async (time) => {
+    clock.t = at(time);
+    await scheduleWarnings({ state, config: west, send: out.send, now: () => clock.t, users: () => west.users });
+    return out.sent.splice(0).map((m) => m.to);
+  };
+  assert.deepEqual(await run('2026-11-10T22:05:00Z'), []);    // дома 00:05, у получателя 23:05
+  assert.deepEqual(await run('2026-11-11T05:00:00Z'), ['1']); // дома 07:00
+  assert.deepEqual(await run('2026-11-11T05:59:00Z'), []);    // у получателя 06:59
+  assert.deepEqual(await run('2026-11-11T06:00:00Z'), ['3']); // у получателя 07:00
+  assert.deepEqual(await run('2026-11-11T22:30:00Z'), []);
 });
 
 test('состояние записано до отправки сообщения', async () => {

@@ -33,16 +33,20 @@ Id чатов, имён, адреса и id устройств в ответах
 ## Обновление на Pi
 Только после слияния и разрешения владельца. `APP` — папка бота.
 
+Любой шаг завершился ошибкой — дальше не идти и **не перезапускать бота**.
+
 ```bash
+set -e                                                    # первая же ошибка останавливает шаги
 cp -a "$APP" "$APP.bak-$(date +%F)"                       # вместе с .env и state.json
 # скопировать из репозитория: *.mjs, lib/, tools/, test/, package.json, package-lock.json
 # НЕ трогать: .env, state.json, tapo-session.json, tapo-ca.pem
 cd "$APP"
 node tools/migrate-env.mjs "$APP.bak-$(date +%F)" .env     # допишет настройки и токен API, значения не печатает
 node --test
-ss -ltn | grep ':8787 ' || echo "порт свободен"            # до перезапуска
+ss -ltn | grep ':8787 ' || echo "порт свободен"            # порт занят — не перезапускать, сменить API_PORT
 pm2 restart power-bot && pm2 describe power-bot && pm2 logs power-bot --lines 30 --nostream
 ```
+Выполнять в отдельной оболочке (`bash`), чтобы `set -e` не закрыл сессию ssh.
 Проверить API с другой машины в Tailscale: `curl -H "Authorization: Bearer …" http://<адрес>:8787/v1/status`.
 Откат: вернуть файлы из `.bak-<дата>` (кроме `state.json`, если он уже обновлён и читается старым кодом) и `pm2 restart power-bot`.
 

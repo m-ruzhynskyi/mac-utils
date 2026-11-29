@@ -120,7 +120,13 @@ export function createApi({ config, getState, now = Date.now, log = console, pin
   const frame = (e) => `id: ${e.id}\nevent: ${e.type}\ndata: ${JSON.stringify(e.data)}\n\n`;
 
   function stream(req, res) {
-    if (streams.size >= maxStreams) return reply(req, res, 429, { error: 'too_many_streams' });
+    // Уснувший Mac оставляет мёртвое соединение: место освобождает самый старый поток.
+    while (streams.size >= maxStreams) {
+      const oldest = streams.values().next().value;
+      streams.delete(oldest);
+      oldest.destroy();
+    }
+    req.socket.setKeepAlive(true, pingMs);
     res.writeHead(200, { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-store', Connection: 'keep-alive' });
     res.write(': hello\n\n');
     const last = Number(req.headers['last-event-id']);
@@ -174,8 +180,14 @@ export function createApi({ config, getState, now = Date.now, log = console, pin
         res.end();
       }
     });
-    server.once('error', (e) => { server = null; again(e.code || e.message); });
-    server.listen(port, host, () => log.log(`api: слушаю порт ${server.address().port}`));
+    let listening = false;
+    // Ошибка после запуска (например, EMFILE) только в журнал: без обработчика она уронила бы бота.
+    server.on('error', (e) => {
+      if (listening) return log.error(`api: ${e.code || e.message}`);
+      server = null;
+      again(e.code || e.message);
+    });
+    server.listen(port, host, () => { listening = true; log.log(`api: слушаю порт ${server.address().port}`); });
   }
 
   return {
@@ -193,6 +205,7 @@ export function createApi({ config, getState, now = Date.now, log = console, pin
       for (const res of streams) res.write(frame(e));
     },
     address: () => server?.address() ?? null,
+    server: () => server,
     stop() {
       closed = true;
       clearTimeout(retry);

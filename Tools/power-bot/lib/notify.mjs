@@ -80,9 +80,11 @@ export async function scheduleWarnings({ state, config, users, send, now }) {
   const today = dateIn(t, config.homeTz);
   const day = state.sched?.days[today];
   for (const u of users()) {
-    state.morning[u.id] ??= state.morning['*'] ?? today; // новому получателю и после первого запуска — не сразу
-    if (hourIn(t, u.tz) < config.morningHour || state.morning[u.id] === today || !validDay(day)) continue;
-    state.morning[u.id] = today;
+    const theirs = dateIn(t, u.tz); // «уже отправлено» — по дате получателя, график — по дате дома
+    state.morning[u.id] ??= state.morning['*'] ?? theirs; // новому получателю и после первого запуска — не сразу
+    // Дома уже завтра, а у получателя ещё вечер: «график на сегодня» подождёт его утра.
+    if (hourIn(t, u.tz) < config.morningHour || state.morning[u.id] === theirs || today > theirs || !validDay(day)) continue;
+    state.morning[u.id] = theirs;
     await send((tz) => day.outages.length
       ? `📅 <b>График на сегодня</b>\n${text.listOutages(day, tz).map((x) => `🔴 ${x}`).join('\n')}\nБез света по графику: ${dur(text.plannedTotal(day))}`
       : '✅ <b>На сегодня отключений нет</b>', { only: u.id });

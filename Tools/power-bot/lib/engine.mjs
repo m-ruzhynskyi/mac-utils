@@ -27,12 +27,14 @@ export function decide(state, config, bulbOnline, routerOnline, now) {
   return { power: true, note };
 }
 
-/** Пульс: проверок не было дольше трёх интервалов (бот стоял, облако не отвечало) — «нет данных». */
+/**
+ * Пульс: проверок не было дольше трёх интервалов (бот стоял, облако не отвечало) — «нет данных».
+ * Кандидата на подтверждение это не сбрасывает: ошибка облака проверки не отменяет.
+ */
 export function heartbeat(state, config, now) {
   const last = state.lastCheckAt ? Date.parse(state.lastCheckAt) : null;
   if (last !== null && now - last > staleAfter(config)) {
     state.gaps.push({ start: state.lastCheckAt, end: iso(now) });
-    state.pending = null; // «подряд» уже не получится
   }
   state.lastCheckAt = iso(now);
 }

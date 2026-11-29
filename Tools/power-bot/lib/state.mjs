@@ -44,7 +44,15 @@ const parse = (file) => {
 };
 
 /** → { state, problem }: problem — текст для админа, если пришлось брать копию или начинать заново. */
-export function loadState(file, { adminId, now = Date.now() }) {
+export function loadState(file, { adminId, now = Date.now(), staleMs = Infinity }) {
+  const loaded = read(file, { adminId, now });
+  const { state } = loaded;
+  // После долгого простоя прежний кандидат на подтверждение не годится.
+  if (state.pending && !(now - Date.parse(state.lastCheckAt) <= staleMs)) state.pending = null;
+  return loaded;
+}
+
+function read(file, { adminId, now }) {
   const bak = `${file}.bak`;
   let problem = null;
   if (existsSync(file)) {

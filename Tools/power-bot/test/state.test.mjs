@@ -63,3 +63,11 @@ test('прежний формат переносится', (t) => {
   assert.equal(state.users.length, 1);
   assert.deepEqual(state.gaps, []);
 });
+
+test('кандидат переживает короткий перезапуск, но не долгий простой', (t) => {
+  const file = join(dir(t), 'state.json');
+  saveState(file, { pending: { value: false, count: 1, firstAt: 'x' }, lastCheckAt: new Date(1000).toISOString() });
+  const at = (now) => loadState(file, { adminId: '1', now, staleMs: 180000 }).state.pending;
+  assert.equal(at(1000 + 180000).count, 1);
+  assert.equal(at(1000 + 180001), null);
+});

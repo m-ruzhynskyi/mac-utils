@@ -130,3 +130,28 @@ test('занятый порт не роняет бота', async (t) => {
   await new Promise((r) => setTimeout(r, 50));
   assert.match(errors[0], /EADDRINUSE/);
 });
+
+test('мёртвые потоки не занимают места: новый вытесняет самый старый', async (t) => {
+  const { port } = await start(t, sample(), { maxStreams: 2 });
+  const open = () => new Promise((resolve, reject) => {
+    const req = get({ host: '127.0.0.1', port, path: '/v1/events', agent: false, headers: { authorization: `Bearer ${TOKEN}` } }, (res) => {
+      const closed = new Promise((done) => res.on('close', done));
+      res.on('error', () => {});
+      res.once('data', () => resolve({ req, res, closed }));
+    });
+    req.on('error', reject);
+  });
+  const first = await open(), second = await open(), third = await open();
+  await first.closed;
+  assert.equal(third.res.statusCode, 200);
+  assert.equal(second.res.destroyed, false);
+  second.req.destroy(); third.req.destroy();
+});
+
+test('ошибка сервера после запуска только пишется в журнал', async (t) => {
+  const errors = [];
+  const { api, port } = await start(t, sample(), { log: { log() {}, error: (m) => errors.push(m) } });
+  api.server().emit('error', Object.assign(new Error('x'), { code: 'EMFILE' }));
+  assert.deepEqual(errors, ['api: EMFILE']);
+  assert.equal((await call(port, '/v1/status')).status, 200);
+});

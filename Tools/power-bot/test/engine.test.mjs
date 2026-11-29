@@ -63,10 +63,12 @@ test('по роутеру отключение по графику получа�
   assert.equal(state.since, '2026-11-10T12:00:00.000Z');
 });
 
-test('перерыв в проверках — «нет данных», и «подряд» начинается заново', () => {
+test('перерыв в проверках — «нет данных», кандидат сохраняется', () => {
   const { cfg, state } = started();
   step(state, cfg, LAMP_OFF, T + 3 * MIN);
-  assert.deepEqual(step(state, cfg, LAMP_OFF, T + 60 * MIN), []); // кандидат до перерыва не считается
+  const [e] = step(state, cfg, LAMP_OFF, T + 60 * MIN);
+  assert.equal(e.type, 'off');
+  assert.equal(e.at, T + 3 * MIN);
   assert.deepEqual(state.gaps, [{ start: new Date(T + 3 * MIN).toISOString(), end: new Date(T + 60 * MIN).toISOString() }]);
   assert.equal(unknownWithin(state, T, T + 2 * HOUR, T + 61 * MIN), 57 * MIN);
 });
