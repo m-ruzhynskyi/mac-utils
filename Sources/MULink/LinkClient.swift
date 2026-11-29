@@ -229,20 +229,39 @@ package final class LinkClient: ObservableObject, @unchecked Sendable {
 
     /// Заблокировать Windows на ПК (`lock`). Ответ — за 3 с, иначе `.noAnswer`.
     package func lock(completion: @escaping @Sendable (CommandResult) -> Void) {
-        queue.async { [self] in
-            guard isReady, let c = connection else { DispatchQueue.main.async { completion(.notConnected) }; return }
-            guard pcCaps.contains(LinkWire.Cap.lock) else { DispatchQueue.main.async { completion(.unsupported) }; return }
-            let id = LinkCodec.newID()
-            let timer = DispatchWorkItem { [weak self] in self?.finishCommand(id, .noAnswer) }
-            commands[id] = (timer, { r in DispatchQueue.main.async { completion(r) } })
-            queue.asyncAfter(deadline: .now() + commandTimeout, execute: timer)
-            log("команда lock отправлена")
-            c.send(LinkCodec.encode(.lock, id: id))
-        }
+        command(.lock, cap: LinkWire.Cap.lock, completion: completion)
     }
 
     package func lock() async -> CommandResult {
         await withCheckedContinuation { c in lock { c.resume(returning: $0) } }
+    }
+
+    /// Выключить Windows на ПК (`shutdown`, §6.3): на ПК окно «Выключение через 60 с — Отменить». Ответ — за 3 с.
+    package func shutdown(completion: @escaping @Sendable (CommandResult) -> Void) {
+        command(.shutdown, cap: LinkWire.Cap.shutdown, completion: completion)
+    }
+
+    package func shutdown() async -> CommandResult {
+        await withCheckedContinuation { c in shutdown { c.resume(returning: $0) } }
+    }
+
+    /// ПК на связи и умеет выключаться по команде.
+    package var canShutdown: Bool {
+        if case .online = state { return capabilities.contains(LinkWire.Cap.shutdown) }
+        return false
+    }
+
+    private func command(_ message: LinkMessage, cap: String, completion: @escaping @Sendable (CommandResult) -> Void) {
+        queue.async { [self] in
+            guard isReady, let c = connection else { DispatchQueue.main.async { completion(.notConnected) }; return }
+            guard pcCaps.contains(cap) else { DispatchQueue.main.async { completion(.unsupported) }; return }
+            let id = LinkCodec.newID()
+            let timer = DispatchWorkItem { [weak self] in self?.finishCommand(id, .noAnswer) }
+            commands[id] = (timer, { r in DispatchQueue.main.async { completion(r) } })
+            queue.asyncAfter(deadline: .now() + commandTimeout, execute: timer)
+            log("команда \(message.type) отправлена")
+            c.send(LinkCodec.encode(message, id: id))
+        }
     }
 
     /// Картинка в буфер ПК (§6.2): PNG кусками по 256 КиБ, ответ `ack` до 10 с после последнего куска.

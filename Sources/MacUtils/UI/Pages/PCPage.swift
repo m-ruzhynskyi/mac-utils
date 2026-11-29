@@ -12,15 +12,20 @@ struct PCPage: View {
     @State private var moonlightHost: String?
     /// Подстраница «Клавиатура Mac в Moonlight» (MOON-2) открыта.
     @State private var showKeys: Bool
+    /// Подстраница «ДБЖ на ПК» (MOON-7) открыта.
+    @State private var showPower: Bool
     private let keyPersistent = ShareIdentitySigner.isPersistent
 
-    init(showKeys: Bool = false) {
+    init(showKeys: Bool = false, showPower: Bool = false) {
         _showKeys = State(initialValue: showKeys)
+        _showPower = State(initialValue: showPower)
     }
 
     var body: some View {
         if showKeys {
             MoonlightKeysPage(back: { showKeys = false })
+        } else if showPower {
+            PCPowerPage(back: { showPower = false })
         } else {
             SettingsPage(.pc, subtitle: SettingsSection.pc.subtitle) {
                 if !keyPersistent {
@@ -29,6 +34,7 @@ struct PCPage: View {
                 LinkSettingsView(client: LinkCenter.client, defaultHost: moonlightHost)
                 PCStatusSettingsView(monitor: PCStatusCenter.monitor, actions: PCStatusCenter.actions)
                 MoonlightKeysRow(open: { showKeys = true })
+                PCPowerRow(open: { showPower = true })
             }
             .onAppear { if moonlightHost == nil { moonlightHost = MoonlightHosts.defaultAddress() } }
         }

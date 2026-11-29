@@ -20,7 +20,13 @@ package final class LinkPCCore: @unchecked Sendable {
 
     package static let pairingLifetime: TimeInterval = 120
     package static let maxAttempts = 5
-    package static let defaultCaps = [LinkWire.Cap.lock, LinkWire.Cap.clipImage]
+    package static let defaultCaps = [LinkWire.Cap.lock, LinkWire.Cap.clipImage, LinkWire.Cap.shutdown]
+    /// Сколько раз ПК «показал окно выключения» (двойник ничего не выключает, только считает).
+    package private(set) var shutdownCount = 0
+    /// Тесты: что ответит ПК на `shutdown` (nil — успех).
+    package var shutdownError: String?
+    /// Тесты: питание, которое двойник отдаёт в `status`.
+    package var power = LinkPower()
     /// Что умеет двойник (тесты: ПК без `clip-image` — старый Share).
     package var caps = LinkPCCore.defaultCaps
     /// Картинка, положенная «в буфер ПК» последней (двойник буфера не трогает), и сколько их было.
@@ -51,6 +57,7 @@ package final class LinkPCCore: @unchecked Sendable {
     package func forgetAll() { lock.withLock { knownMacs = [:] } }
     package func forget(_ pub: String) { lock.withLock { knownMacs[pub] = nil } }
     package func performLock() -> String? { lock.withLock { lockCount += 1; return lockError } }
+    package func performShutdown() -> String? { lock.withLock { shutdownCount += 1; return shutdownError } }
     package func writeClipboard(_ png: Data) -> String? {
         lock.withLock {
             if let clipError { return clipError }
@@ -85,7 +92,8 @@ package final class LinkPCCore: @unchecked Sendable {
     }
 
     package func status(uptime: Int) -> LinkStatus {
-        LinkStatus(name: name, os: "Windows (двойник)", uptime: uptime, app: "Mac Utils Share", version: version)
+        LinkStatus(name: name, os: "Windows (двойник)", uptime: uptime, app: "Mac Utils Share", version: version,
+                   power: lock.withLock { power })
     }
 }
 
@@ -170,6 +178,16 @@ package struct LinkPCSession {
                 return [.send(LinkCodec.encode(.error(code: "not-paired", message: "Команда только от связанного Mac", attemptsLeft: nil)))]
             }
             let error = core.performLock()
+            return [.send(LinkCodec.encode(.ack(ok: error == nil, error: error), id: frame.id))]
+
+        case .shutdown:
+            guard isReady, let mac = macHello, core.isKnown(mac.pub) else {
+                return [.send(LinkCodec.encode(.error(code: "not-paired", message: "Команда только от связанного Mac", attemptsLeft: nil)))]
+            }
+            guard core.caps.contains(LinkWire.Cap.shutdown) else {
+                return [.send(LinkCodec.encode(.ack(ok: false, error: "unsupported"), id: frame.id))]
+            }
+            let error = core.performShutdown()
             return [.send(LinkCodec.encode(.ack(ok: error == nil, error: error), id: frame.id))]
 
         case let .clipImage(transfer, size, sha256, width, height):

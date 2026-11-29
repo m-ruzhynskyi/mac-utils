@@ -21,6 +21,8 @@ package enum Pref {
     package static let moonlightKeys = "moonlightKeysEnabled"
     package static let moonlightKeysOverrides = "moonlightKeysOverrides"
     package static let moonlightKeysQuit = "moonlightKeysQuit"
+    /// ДБЖ ПК (MOON-7): окно «Пропал свет» на Mac при пропаже света у ПК.
+    package static let pcPowerPanel = "pcPowerPanel"
     /// Внутренние, без интерфейса — до результата проверки пользователя: уровень перехвата («session» | «hid»), путь своих
     /// событий и Win+L («pid» | «hid» | «session»), горячие клавиши Mac Utils в Moonlight («pass» | «capture»).
     package static let moonlightKeysTap = "moonlightKeysTapLevel"
@@ -321,6 +323,7 @@ package enum Pref {
             winKeys: false,
             moonlightKeys: true,
             moonlightKeysQuit: "none",
+            pcPowerPanel: true,
             smoothScroll: true,
             smoothSpeed: 1.0,
             smoothDuration: 0.35,

@@ -19,6 +19,8 @@ package enum LinkWire {
     /// Что умеет ПК версии 1.
     package enum Cap {
         package static let lock = "lock"
+        /// Выключить Windows по команде Mac (§6.3): окно «Выключение через 60 с — Отменить» на ПК, затем выключение.
+        package static let shutdown = "shutdown"
         /// Картинка в буфер ПК (§6.2).
         package static let clipImage = "clip-image"
     }
@@ -67,14 +69,33 @@ package struct LinkHello: Equatable, Sendable {
     }
 }
 
-/// Питание ПК. В версии 1 ПК всегда отдаёт `unknown`: данные ДБЖ — отдельная задача.
+/// Питание ПК — ДБЖ (§6.3). Первые три поля — с первой версии; остальные добавлены позже и у старого Share отсутствуют
+/// (тогда nil / false: Mac показывает только «от сети / от батареи»).
 package struct LinkPower: Equatable, Sendable {
     package enum Source: String, Sendable { case ac, battery, unknown }
+    /// Откуда Share берёт состояние ДБЖ.
+    package enum Via: String, Sendable { case viewpower, nut, windows }
+    /// Кто выключит ПК, если свет не вернётся: ViewPower по своей настройке, сам Share (отсчёт) или никто.
+    package enum ShutdownBy: String, Sendable { case viewpower, share, off }
     package var source: Source
     package var percent: Int?
     package var minutesLeft: Int?
-    package init(source: Source = .unknown, percent: Int? = nil, minutesLeft: Int? = nil) {
-        self.source = source; self.percent = percent; self.minutesLeft = minutesLeft
+    package var via: Via?
+    /// Сколько секунд ПК уже на батарее (только при `battery`).
+    package var onBatterySec: Int?
+    /// ДБЖ сообщил «батарея садится».
+    package var low: Bool
+    package var shutdownBy: ShutdownBy?
+    /// Через сколько секунд Share выключит ПК (только `shutdownBy == share`, на батарее).
+    package var shutdownInSec: Int?
+    /// Windows уже выключается: на ПК идёт окно «Выключение через 60 с» или выключение запущено.
+    package var shuttingDown: Bool
+
+    package init(source: Source = .unknown, percent: Int? = nil, minutesLeft: Int? = nil, via: Via? = nil, onBatterySec: Int? = nil,
+                 low: Bool = false, shutdownBy: ShutdownBy? = nil, shutdownInSec: Int? = nil, shuttingDown: Bool = false) {
+        self.source = source; self.percent = percent; self.minutesLeft = minutesLeft; self.via = via
+        self.onBatterySec = onBatterySec; self.low = low; self.shutdownBy = shutdownBy
+        self.shutdownInSec = shutdownInSec; self.shuttingDown = shuttingDown
     }
 }
 
@@ -105,6 +126,8 @@ package enum LinkMessage: Equatable, Sendable {
     case status(LinkStatus)
     /// Mac → ПК: заблокировать Windows. Ответ — `ack` с тем же `id`.
     case lock
+    /// Mac → ПК: выключить Windows (§6.3). Ответ — `ack` с тем же `id`, когда на ПК показано окно отсчёта.
+    case shutdown
     /// Ответ на команду: `ok` и причина, если не вышло (`unsupported`, `not-paired`, код ошибки Windows).
     case ack(ok: Bool, error: String?)
     /// Отвязка: получивший стирает пару и закрывает соединение.
@@ -126,6 +149,7 @@ package enum LinkMessage: Equatable, Sendable {
         case .pong: return "pong"
         case .status: return "status"
         case .lock: return "lock"
+        case .shutdown: return "shutdown"
         case .ack: return "ack"
         case .unpair: return "unpair"
         case .clipImage: return "clip-image"
@@ -181,11 +205,16 @@ package enum LinkCodec {
         case "status":
             let p = o["power"] as? [String: Any]
             let power = LinkPower(source: (p?["source"] as? String).flatMap(LinkPower.Source.init(rawValue:)) ?? .unknown,
-                                  percent: int(p?["percent"]), minutesLeft: int(p?["minutesLeft"]))
+                                  percent: int(p?["percent"]), minutesLeft: int(p?["minutesLeft"]),
+                                  via: (p?["via"] as? String).flatMap(LinkPower.Via.init(rawValue:)),
+                                  onBatterySec: int(p?["onBatterySec"]), low: (p?["low"] as? Bool) ?? false,
+                                  shutdownBy: (p?["shutdownBy"] as? String).flatMap(LinkPower.ShutdownBy.init(rawValue:)),
+                                  shutdownInSec: int(p?["shutdownInSec"]), shuttingDown: (p?["shuttingDown"] as? Bool) ?? false)
             message = .status(LinkStatus(name: (o["name"] as? String) ?? "", os: (o["os"] as? String) ?? "",
                                          uptime: int(o["uptime"]) ?? 0, app: (o["app"] as? String) ?? "",
                                          version: (o["version"] as? String) ?? "", power: power))
         case "lock": message = .lock
+        case "shutdown": message = .shutdown
         case "ack": message = .ack(ok: (o["ok"] as? Bool) ?? false, error: o["error"] as? String)
         case "unpair": message = .unpair
         case "clip-image":
@@ -211,15 +240,22 @@ package enum LinkCodec {
         case let .pair(proof, sig, name): o["proof"] = proof; o["sig"] = sig; o["name"] = name
         case .paired(let proof): o["proof"] = proof
         case .ready(let name): o["name"] = name
-        case .unknown, .lock, .unpair: break
+        case .unknown, .lock, .shutdown, .unpair: break
         case let .clipImage(transfer, size, sha256, width, height):
             o.merge(["transfer": transfer, "size": size, "sha256": sha256, "width": width, "height": height]) { $1 }
         case let .ack(ok, error): o["ok"] = ok; if let error { o["error"] = error }
         case .ping(let t), .pong(let t): o["t"] = t
         case .status(let s):
-            o.merge(["name": s.name, "os": s.os, "uptime": s.uptime, "app": s.app, "version": s.version,
-                     "power": ["source": s.power.source.rawValue, "percent": s.power.percent as Any? ?? NSNull(),
-                               "minutesLeft": s.power.minutesLeft as Any? ?? NSNull()]]) { $1 }
+            var power: [String: Any] = ["source": s.power.source.rawValue, "percent": s.power.percent as Any? ?? NSNull(),
+                                        "minutesLeft": s.power.minutesLeft as Any? ?? NSNull()]
+            // Поля §6.3 — только когда известны: кадр старого вида остаётся байт в байт прежним.
+            if let via = s.power.via { power["via"] = via.rawValue }
+            if let sec = s.power.onBatterySec { power["onBatterySec"] = sec }
+            if s.power.low { power["low"] = true }
+            if let by = s.power.shutdownBy { power["shutdownBy"] = by.rawValue }
+            if let sec = s.power.shutdownInSec { power["shutdownInSec"] = sec }
+            if s.power.shuttingDown { power["shuttingDown"] = true }
+            o.merge(["name": s.name, "os": s.os, "uptime": s.uptime, "app": s.app, "version": s.version, "power": power]) { $1 }
         case let .error(code, message, attemptsLeft):
             o["code"] = code; o["message"] = message
             if let attemptsLeft { o["attemptsLeft"] = attemptsLeft }
