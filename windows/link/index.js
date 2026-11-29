@@ -98,6 +98,8 @@ function init(electron, options = {}) {
     closeWindow: () => { powerView = null; if (powerAlive()) { const w = powerWin; powerWin = null; w.removeAllListeners("closed"); w.destroy(); } },
     windowState: (v) => { powerView = v; if (powerAlive()) powerWin.webContents.send("power:state", v); },
   });
+  // Ссылки с Mac (§6.5): выключатель в трее, по умолчанию вкл.
+  const linkPrefs = new links.LinkPrefs(path.join(userData, "links.json"));
   // Общий буфер (§6.4): включает Mac; наблюдатель буфера живёт, только пока синхронизация включена.
   const { clipboard } = electron;
   const clip = new ClipSync({
@@ -129,7 +131,7 @@ function init(electron, options = {}) {
     },
     shutdown: (macName) => power.requestFromMac(macName), power: () => power.power(),
     clipText: (text) => clip.receiveText(text), onClipSync: syncClip,
-    openUrl: (url) => links.openUrl(url, (href, o) => electron.shell.openExternal(href, o), log),
+    openUrl: (url) => links.openUrl(url, (href, o) => electron.shell.openExternal(href, o), log, linkPrefs),
     // Файлы с Mac (§7.2): «Рабочий стол\С Mac» (рабочий стол может быть в OneDrive — путь берём у Windows).
     filesFolder: () => path.join(app.getPath("desktop"), "С Mac"), filesIndex: path.join(userData, "mu-link-files.json") });
   // Недокачанное старше 7 дней — убрать при запуске и потом раз в час (Mac выключили посреди передачи).
@@ -174,6 +176,8 @@ function init(electron, options = {}) {
     return [
       { label: "Связать с Mac…", click: openWindow },
       ...d.lines.map((label) => ({ label, enabled: false })),
+      { label: "Открывать ссылки с Mac", type: "checkbox", checked: linkPrefs.enabled,
+        click: () => { linkPrefs.set(!linkPrefs.enabled); log(`link: открытие ссылок с Mac ${linkPrefs.enabled ? "вкл" : "выкл"}`); options.onTrayChange?.(); } },
       ...powerTrayItems(power),
     ];
   }

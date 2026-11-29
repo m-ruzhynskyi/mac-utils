@@ -3,7 +3,26 @@
 // разобранную `URL.href` в браузере по умолчанию. Только http/https: никаких file:, javascript:, data:, ms-settings: и схем
 // запуска программ. Удалённая функция — только связанный Mac после ready (§6.1, проверяет сервер).
 
+const fs = require("fs");
+
 const MAX_URL = 8192;
+
+/**
+ * Выключатель «Открывать ссылки с Mac» (удалённая функция по ТЗ — выключаема на ПК): %APPDATA%\Mac Utils Share\links.json.
+ * По умолчанию включено; выключено — Mac получает `disabled`.
+ */
+class LinkPrefs {
+  constructor(file) {
+    this.file = file || null;
+    this.enabled = true;
+    if (this.file) { try { this.enabled = JSON.parse(fs.readFileSync(this.file, "utf8")).enabled !== false; } catch (_) {} }
+  }
+
+  set(enabled) {
+    this.enabled = !!enabled;
+    if (this.file) { try { fs.writeFileSync(this.file, JSON.stringify({ enabled: this.enabled })); } catch (_) {} }
+  }
+}
 
 /** { ok: true, href } или { ok: false, error: "bad-url" }. */
 function checkUrl(raw) {
@@ -23,7 +42,8 @@ function checkUrl(raw) {
  * Открыть в браузере по умолчанию. openExternal — electron.shell.openExternal (в тестах двойник).
  * null — передано браузеру, строка — код для ack.
  */
-async function openUrl(raw, openExternal, log = () => {}) {
+async function openUrl(raw, openExternal, log = () => {}, prefs = null) {
+  if (prefs && !prefs.enabled) { log("link: ссылка с Mac не открыта — выключено в Share"); return "disabled"; }
   const c = checkUrl(raw);
   if (!c.ok) { log("link: ссылка с Mac отклонена (не http/https или кривая)"); return c.error; }
   try { await openExternal(c.href, { activate: true }); } catch (e) { return String(e && e.message || e); }
@@ -32,4 +52,4 @@ async function openUrl(raw, openExternal, log = () => {}) {
   return null;
 }
 
-module.exports = { checkUrl, openUrl, MAX_URL };
+module.exports = { checkUrl, openUrl, LinkPrefs, MAX_URL };

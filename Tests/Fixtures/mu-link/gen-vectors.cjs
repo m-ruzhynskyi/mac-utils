@@ -101,7 +101,7 @@ function addClip(o) {
 function addLinks(o) {
   o.frames.helloPc.caps.push("open-url");
   Object.assign(o.frames, {
-    openUrl: { v: 1, type: "open-url", id: "l1", url: "https://github.com/m-ruzhynskyi/mac-utils/pull/224?tab=files#diff" },
+    openUrl: { v: 1, type: "open-url", id: "l1", url: "https://example.com/orders/224?tab=files#diff" },
     openUrlBad: { v: 1, type: "ack", id: "l2", ok: false, error: "bad-url" },
   });
 }

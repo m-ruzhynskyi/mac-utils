@@ -29,3 +29,17 @@ test("openUrl: проверка до браузера; ошибка браузе
   assert.ok(logs.at(-1).includes("(e.com)") && !logs.at(-1).includes("token"));
   assert.equal(await L.openUrl("https://e.com/", async () => { throw new Error("no browser"); }), "no browser");
 });
+
+test("ревью #238, п. 4: «Открывать ссылки с Mac» выключено — disabled, браузер не трогается; настройка сохраняется", async () => {
+  const fs = require("fs");
+  const os = require("os");
+  const path = require("path");
+  const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "mu-links-")), "links.json");
+  const prefs = new L.LinkPrefs(file);
+  assert.equal(prefs.enabled, true, "по умолчанию вкл");
+  prefs.set(false);
+  const opened = [];
+  assert.equal(await L.openUrl("https://example.com/", async (h) => opened.push(h), () => {}, prefs), "disabled");
+  assert.deepEqual(opened, []);
+  assert.equal(new L.LinkPrefs(file).enabled, false, "сохранено");
+});
