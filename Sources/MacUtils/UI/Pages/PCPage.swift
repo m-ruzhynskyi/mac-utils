@@ -2,6 +2,7 @@ import SwiftUI
 import MUCore
 import MUDesign
 import MULink
+import MUPCStatus
 
 // MARK: - Windows-ПК
 
@@ -26,6 +27,7 @@ struct PCPage: View {
                     Banner(.warning, title: "Ключ этого Mac не сохраняется.", message: "Связать с ПК можно будет после перезапуска Mac Utils.") { EmptyView() }
                 }
                 LinkSettingsView(client: LinkCenter.client, defaultHost: moonlightHost)
+                PCStatusSettingsView(monitor: PCStatusCenter.monitor, actions: PCStatusCenter.actions)
                 MoonlightKeysRow(open: { showKeys = true })
             }
             .onAppear { if moonlightHost == nil { moonlightHost = MoonlightHosts.defaultAddress() } }

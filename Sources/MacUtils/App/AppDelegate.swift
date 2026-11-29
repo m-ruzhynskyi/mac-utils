@@ -99,6 +99,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         // MU Link: связь с ПК держится, только если ПК уже связан. Самопроверка (`--mu-link-selftest`) — без настоящей сети.
         if CommandLine.arguments.contains(LinkSelfTest.flag) { LinkCenter.runSelfTestIfRequested() } else { LinkCenter.start() }
+        // ПК в строке меню (MOON-3). Самопроверка `--pc-status-selftest` — в main.swift, до запуска приложения.
+        if !CommandLine.arguments.contains(LinkSelfTest.flag) { PCStatusCenter.start() }
 
         NotificationCenter.default.addObserver(
             self, selector: #selector(defaultsChanged),
@@ -363,6 +365,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Камера закрывается, сервер Syphon уходит из списка OBS.
         GazeService.shared.shutdown()
         LinkCenter.stop()
+        PCStatusCenter.stop()
     }
 
     @objc private func defaultsChanged() {
