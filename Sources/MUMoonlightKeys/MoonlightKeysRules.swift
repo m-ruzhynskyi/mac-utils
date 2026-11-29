@@ -47,14 +47,17 @@ package struct KeyStroke: Equatable, Sendable, CustomStringConvertible {
     package var kind: Kind
     package var keyCode: Int64
     package var flags: UInt64
+    /// Автоповтор удержанной клавиши (`keyboardEventAutorepeat == 1`), только у нажатия.
+    package var isRepeat: Bool
 
-    package init(_ kind: Kind, _ keyCode: Int64, _ flags: UInt64) {
+    package init(_ kind: Kind, _ keyCode: Int64, _ flags: UInt64, isRepeat: Bool = false) {
         self.kind = kind
         self.keyCode = keyCode
         self.flags = flags
+        self.isRepeat = isRepeat
     }
 
-    /// Только коды: «вниз 8 ⌘» / «модификатор 55 —».
+    /// Только коды: «вниз 8 ⌘» / «модификатор 55 —» / «вниз 12 ⌘ (повтор)».
     package var description: String {
         let name: String
         switch kind {
@@ -62,7 +65,30 @@ package struct KeyStroke: Equatable, Sendable, CustomStringConvertible {
         case .up: name = "вверх"
         case .flags: name = "модификатор"
         }
-        return "\(name) \(keyCode) \(KeyStroke.modifierText(flags))"
+        return "\(name) \(keyCode) \(KeyStroke.modifierText(flags))\(isRepeat ? " (повтор)" : "")"
+    }
+
+    /// Клавиша-модификатор: её бит (левой или правой) и общий бит семейства. nil — не модификатор (или Caps Lock, Fn).
+    static func modifierBits(_ keyCode: Int64) -> (device: UInt64, family: UInt64, sides: UInt64)? {
+        switch keyCode {
+        case 56: return (KeyFlags.leftShift, KeyFlags.shift, KeyFlags.leftShift | KeyFlags.rightShift)
+        case 60: return (KeyFlags.rightShift, KeyFlags.shift, KeyFlags.leftShift | KeyFlags.rightShift)
+        case 58: return (KeyFlags.leftOption, KeyFlags.option, KeyFlags.leftOption | KeyFlags.rightOption)
+        case 61: return (KeyFlags.rightOption, KeyFlags.option, KeyFlags.leftOption | KeyFlags.rightOption)
+        case 59: return (KeyFlags.leftControl, KeyFlags.control, KeyFlags.leftControl | KeyFlags.rightControl)
+        case 62: return (KeyFlags.rightControl, KeyFlags.control, KeyFlags.leftControl | KeyFlags.rightControl)
+        case MoonlightKeys.keyLeftCommand: return (KeyFlags.leftCommand, KeyFlags.command, KeyFlags.leftCommand | KeyFlags.rightCommand)
+        case MoonlightKeys.keyRightCommand: return (KeyFlags.rightCommand, KeyFlags.command, KeyFlags.leftCommand | KeyFlags.rightCommand)
+        default: return nil
+        }
+    }
+
+    /// Смена модификатора — нажатие (true) или отпускание (false); nil — не модификатор. По биту своей стороны, а если
+    /// битов сторон в событии нет вовсе (вброшенное событие) — по общему биту.
+    var modifierDown: Bool? {
+        guard kind == .flags, let bits = Self.modifierBits(keyCode) else { return nil }
+        if flags & bits.sides != 0 { return KeyFlags.has(flags, bits.device) }
+        return KeyFlags.has(flags, bits.family)
     }
 
     package static func modifierText(_ flags: UInt64) -> String {
@@ -114,6 +140,7 @@ package enum KeyCode {
     package static let home: Int64 = 115, end: Int64 = 119, f4: Int64 = 118
     package static let left: Int64 = 123, right: Int64 = 124, down: Int64 = 125, up: Int64 = 126
     package static let leftControl: Int64 = 59
+    package static let leftOption: Int64 = 58
 }
 
 /// Горячая клавиша самой Mac Utils (снимок экрана и другие) — её текущее значение из настроек. Пока впереди Moonlight,
@@ -158,8 +185,10 @@ package struct MoonlightShortcut: Equatable, Sendable, Identifiable {
         case combo(keyCode: Int64, mods: KeyMods)
         /// Последовательность нажатий на ПК (⌘⌫ → Shift+Home, Backspace; Win+L; Win+Shift+S).
         case strokes([KeyStroke])
-        /// Ничего не отправлять (⌘Q в окне стрима не закрывает Moonlight).
+        /// Ничего не отправлять (⌘Q с настройкой «Ничего»; по умолчанию ⌘Q — Alt+F4 на ПК, `quitSendsAltF4`).
         case block
+        /// На ПК ничего, сделать на Mac (⌘Tab — переключатель программ Mac).
+        case mac(MoonlightMacAction)
     }
 
     package let id: String
@@ -173,6 +202,25 @@ package struct MoonlightShortcut: Equatable, Sendable, Identifiable {
     package let keepsShift: Bool
     package let output: Output
     package let enabledByDefault: Bool
+
+    /// Один раз на нажатие, автоповтор поглощается (ревью #239, «Заодно» 1): удержанный ⌘Q слал бы Alt+F4 на каждый
+    /// повтор — пять закрытых программ Windows, потом окно «Завершение работы». Так же Win+L, Win+Shift+S и
+    /// переключатель программ. Замены-сочетания (⌘Z, ⌘V, стрелки) и ⌘⌫ повторяются, как на Mac.
+    /// В Moonlight как есть не уходит никогда, даже без придержанной ⌘: ⌘Q (Moonlight не закрывается), ⌘Tab (на ПК ничего).
+    var neverReachesMoonlight: Bool {
+        switch output {
+        case .block, .mac: return true
+        case .combo, .strokes: return false
+        }
+    }
+
+    package var oncePerPress: Bool {
+        switch output {
+        case .combo: return false
+        case .strokes: return id != "deleteLine"
+        case .block, .mac: return true
+        }
+    }
 
     package init(_ id: String, _ title: String, _ group: Group, key: Int64, mods: KeyMods, keepsShift: Bool = false,
                  output: Output, on: Bool = true) {
@@ -239,18 +287,27 @@ package struct MoonlightShortcut: Equatable, Sendable, Identifiable {
         MoonlightShortcut("deleteLine", "⌘⌫ → Shift+Home, Backspace", .text, key: KeyCode.backspace, mods: .command,
                           output: .strokes(press(KeyCode.home, .shift) + press(KeyCode.backspace, []))),
         // 3. Окна и система
-        MoonlightShortcut("quit", "⌘Q — ничего (Moonlight не закрывается)", .system, key: KeyCode.q, mods: .command, output: .block),
+        MoonlightShortcut("quit", "⌘Q → Alt+F4 (Moonlight не закрывается)", .system, key: KeyCode.q, mods: .command, output: .block),
         MoonlightShortcut("lock", "⌃⌘Q → Win+L", .system, key: KeyCode.q, mods: [.command, .control], output: .strokes(winL)),
+        // Тест 321925a: Moonlight с «захватом системных сочетаний» выключает все глобальные горячие клавиши (SDL:
+        // `CGSSetGlobalHotKeyOperatingMode` → disable, `.audit/moonlight.md`) — системный ⌘Tab не появляется, с Mac не
+        // выйти. ⌘Tab делает сам перехват: переключатель программ Mac, на ПК ничего. ⌥Tab — отдельно, Alt+Tab на ПК.
+        MoonlightShortcut("appSwitch", "⌘Tab → программы Mac (на ПК ничего)", .system, key: KeyCode.tab, mods: .command, keepsShift: true,
+                          output: .mac(.appSwitcher)),
+        MoonlightShortcut("altTab", "⌥Tab → Alt+Tab на ПК", .system, key: KeyCode.tab, mods: .option, keepsShift: true,
+                          output: .combo(keyCode: KeyCode.tab, mods: .option)),
         // ⇧⌘4 — ещё и системный снимок Mac: по умолчанию выключено, пока пользователь не решит по прототипу
         // (в прототипе включено — `MoonlightKeysProbe`).
         MoonlightShortcut("snip", "⇧⌘4 → Win+Shift+S", .system, key: KeyCode.four, mods: [.command, .shift], output: .strokes(winShiftS),
                           on: false),
     ]
 
-    /// Остаются на Mac (на ПК не идут): ⌘Tab, ⌘Space, ⌘H, ⌘M. «Рабочий стол ПК» (⌃⌥⌘W, меняется в настройках) — сочетание Mac Utils: его не трогает перехват (reservedKeys).
+    /// Остаются на Mac (на ПК не идут): ⌘Space, ⌘H, ⌘M. ⌘Tab — своя строка таблицы (`appSwitch`): переключатель Mac
+    /// делает сам перехват. «Рабочий стол ПК» (⌃⌥⌘W, меняется в настройках) — сочетание Mac Utils: его ловит перехват (reservedKeys).
     package static let stayOnMac: [(keyCode: Int64, mods: KeyMods)] = [
-        (KeyCode.tab, .command), (KeyCode.tab, [.command, .shift]), (KeyCode.space, .command), (KeyCode.h, .command), (KeyCode.m, .command),
+        (KeyCode.space, .command), (KeyCode.h, .command), (KeyCode.m, .command),
     ]
+
 
     package static var defaultEnabled: Set<String> { Set(all.filter(\.enabledByDefault).map(\.id)) }
 
@@ -259,8 +316,10 @@ package struct MoonlightShortcut: Equatable, Sendable, Identifiable {
         Set(all.filter { overrides[$0.id] ?? $0.enabledByDefault }.map(\.id))
     }
 
-    /// Alt+F4 на ПК — вариант для ⌘Q.
-    package static let altF4: [KeyStroke] = press(KeyCode.f4, .option)
+    /// Alt+F4 на ПК — ⌘Q по умолчанию (закрыть программу Windows, как ⌘Q на Mac). ⌥ — настоящим нажатием:
+    /// SDL берёт модификаторы из `flagsChanged`, флаг в событии клавиши он не видит (ревью #227, п. 2).
+    package static let altF4: [KeyStroke] = [KeyStroke(.flags, KeyCode.leftOption, KeyMods.option.flags)]
+        + press(KeyCode.f4, .option) + [KeyStroke(.flags, KeyCode.leftOption, 0)]
 
     /// Замена для нажатия: модификаторы совпадают точно (⇧ — необязательна, если `keepsShift`).
     package static func match(keyCode: Int64, flags: UInt64, enabled: Set<String>, table: [MoonlightShortcut] = all) -> MoonlightShortcut? {
@@ -296,13 +355,28 @@ package enum MoonlightKeyAction: Equatable, Sendable {
     case replace([KeyStroke])
     /// Горячая клавиша Mac Utils, которую ловим сами (`ReservedHandling.capture`): поглотить и вызвать действие.
     case hotKey(UInt32)
+    /// Выход на Mac (⌘Tab, ⌥Tab): поглотить и сделать на Mac.
+    case mac(MoonlightMacAction)
+}
+
+/// Что сделать на Mac вместо сочетания, которое Moonlight с захватом не пускает в систему.
+package enum MoonlightMacAction: Equatable, Sendable {
+    /// Переключатель программ Mac вместо системного ⌘Tab: держите ⌘ и жмите Tab, отпустили ⌘ — выбрано; быстрый
+    /// ⌘Tab — прошлая программа. `reverse` — ⇧⌘Tab.
+    case appSwitcher
+    case appSwitcherReverse
+
+    package static func appSwitcher(reverse: Bool) -> MoonlightMacAction { reverse ? .appSwitcherReverse : .appSwitcher }
+    package var reverse: Bool { self == .appSwitcherReverse }
 }
 
 /// Как обходиться с горячими клавишами Mac Utils, пока впереди Moonlight.
 package enum ReservedHandling: String, Sendable {
     /// Пропустить: сработает обычная горячая клавиша Mac Utils (если Moonlight её не перехватит).
     case pass
-    /// Поглотить и вызвать действие самим — если Moonlight с захватом не даёт горячей клавише сработать.
+    /// Поглотить и вызвать действие самим (по умолчанию): Moonlight с захватом выключает глобальные горячие клавиши.
+    /// Когда захвата нет (окно стрима без захвата), система сама забирает нажатие горячей клавиши раньше перехвата —
+    /// tap видит только отпускание (журнал 321925a, 10:12:55), так что действие не сработает дважды.
     case capture
 }
 
@@ -325,9 +399,12 @@ package struct MoonlightKeysMachine: Sendable {
     package var commandMode: CommandMode
     /// Горячие клавиши Mac Utils (текущие значения из настроек) — вне таблицы замен.
     package var reserved: [MoonlightReservedKey] = []
-    /// ⌘Q в окне стрима: false — ничего, true — Alt+F4 на ПК.
-    package var quitSendsAltF4 = false
-    package var reservedHandling: ReservedHandling = .pass
+    /// ⌘Q в окне стрима: true (по умолчанию) — Alt+F4 на ПК, false — ничего. Moonlight не закрывается никогда.
+    package var quitSendsAltF4 = true
+    package var reservedHandling: ReservedHandling = .capture
+    /// Только горячие клавиши Mac Utils и выход на Mac, без замен (второй перехват — на уровне сеанса: туда свои
+    /// сочетания вбрасывает Logi Options+, перехват HID их не видит, журнал 321925a, 10:14:55).
+    package var onlyHotKeys = false
     package var controlMode: ControlMode = .flags
     private var capturedKeys: Set<Int64> = []
     /// Свои горячие клавиши, пропущенные как есть: их отпускание — тоже как есть.
@@ -335,6 +412,19 @@ package struct MoonlightKeysMachine: Sendable {
     private var commandHeld: KeyStroke?
     private var commandUsed = false
     private var held: [Int64: MoonlightShortcut] = [:]
+    /// Модификаторы, с которых может начаться горячая клавиша Mac Utils (ревью #239, «Заодно» 3): пока не ясно, что
+    /// будет дальше, на ПК не отправлены — как ⌘. Иначе ⌥⇧ горячей клавиши дошли бы до Windows и переключили раскладку.
+    /// Пришла горячая клавиша — не уходят вовсе (и их отпускание тоже); другая клавиша, кнопка мыши, отпускание или
+    /// `modifierHoldLimit` — уходят на ПК, как были, раньше события (`withFlush`).
+    private var pendingMods: [KeyStroke] = []
+    /// Модификаторы, чьё нажатие досталось горячей клавише: отпускание на ПК тоже не уходит.
+    private var swallowedMods: Set<Int64> = []
+    /// Придержанные модификаторы, которые пора отправить на ПК вместе с текущим событием (`withFlush`).
+    private var flush: [KeyStroke] = []
+
+    /// Сколько придерживать модификатор без следующей клавиши: дольше — на ПК, как есть. Сочетание набирают быстрее,
+    /// а в игре удержанные ⇧/⌃/⌥ без других клавиш не должны опаздывать заметно.
+    package static let modifierHoldLimit: TimeInterval = 0.3
 
     package init(enabled: Set<String> = MoonlightShortcut.defaultEnabled, commandMode: CommandMode = .hide) {
         self.enabled = enabled
@@ -348,13 +438,65 @@ package struct MoonlightKeysMachine: Sendable {
         held.removeAll()
         capturedKeys.removeAll()
         passedKeys.removeAll()
+        pendingMods.removeAll()
+        swallowedMods.removeAll()
+        flush.removeAll()
+    }
+
+    /// Есть придержанные модификаторы (перехват ставит таймер `modifierHoldLimit` и отпускает их по кнопке мыши).
+    package var holdsModifiers: Bool { !pendingMods.isEmpty }
+
+    /// Отпустить придержанные модификаторы сейчас (кнопка мыши, прокрутка, таймер): вернуть, что отправить на ПК.
+    /// Перед кнопкой мыши перехват шлёт их и копию щелчка одной последовательностью своих событий.
+    package mutating func releaseHeldModifiers() -> [KeyStroke] {
+        flushPending()
+        defer { flush.removeAll() }
+        return flush
+    }
+
+    /// Придержанные модификаторы и само событие — одной последовательностью своих событий, исходное поглощается
+    /// (повторное ревью #239): если модификатор отправить своим, а клавишу пропустить как есть, клавиша обгоняет его —
+    /// «a» вместо «A», «c» вместо Ctrl+C. Так же, как «⌘ вне таблицы» (`.replace([command, stroke])`).
+    private mutating func withFlush(_ action: MoonlightKeyAction, _ stroke: KeyStroke) -> MoonlightKeyAction {
+        guard !flush.isEmpty else { return action }
+        let event: [KeyStroke]
+        switch action {
+        case .pass: event = [KeyStroke(stroke.kind, stroke.keyCode, stroke.flags)]
+        case let .modify(out): event = [out]
+        case let .replace(list): event = list
+        case .hotKey, .mac: return action
+        }
+        defer { flush.removeAll() }
+        return .replace(flush + event)
+    }
+
+    private mutating func flushPending() {
+        flush += pendingMods
+        pendingMods.removeAll()
+    }
+
+    private mutating func swallowPending() {
+        swallowedMods.formUnion(pendingMods.map(\.keyCode))
+        pendingMods.removeAll()
+    }
+
+    /// С этих модификаторов может начаться горячая клавиша Mac Utils (пока её клавиша не пришла).
+    private func startsHotKey(_ flags: UInt64) -> Bool {
+        guard reservedHandling == .capture, !onlyHotKeys else { return false }
+        let mods = KeyMods(flags: flags)
+        return !mods.isEmpty && reserved.contains { mods.isSubset(of: $0.mods) }
     }
 
     /// `front` — впереди Moonlight; `synthetic` — своё событие (пометка `MoonlightKeys.marker`).
     package mutating func process(_ stroke: KeyStroke, front: Bool, synthetic: Bool) -> MoonlightKeyAction {
         if synthetic { return .pass }
         if stroke.kind == .up, capturedKeys.remove(stroke.keyCode) != nil { return .replace([]) }
+        // Автоповтор пойманной клавиши (горячая клавиша, ⌘Tab) — действие уже сделано один раз.
+        if stroke.kind == .down, capturedKeys.contains(stroke.keyCode) { return .replace([]) }
+        if onlyHotKeys { return hotKeysOnly(stroke, front: front) }
         if stroke.kind == .up, passedKeys.remove(stroke.keyCode) != nil { return .pass }
+        // Автоповтор замены «один раз на нажатие» (⌘Q → Alt+F4, Win+L): поглотить.
+        if stroke.kind == .down, let shortcut = held[stroke.keyCode], shortcut.oncePerPress { return .replace([]) }
         // Отпускание заменённой клавиши — той же заменой, даже если Moonlight уже не впереди или ⌘ отпущена раньше.
         if stroke.kind == .up, let shortcut = held.removeValue(forKey: stroke.keyCode) {
             // Последовательность (⌘⌫, Win+L) уже отправлена целиком, ⌘Q не отправляется — отпускание поглощаем.
@@ -363,48 +505,96 @@ package struct MoonlightKeysMachine: Sendable {
         guard front else {
             commandHeld = nil
             commandUsed = false
+            pendingMods.removeAll()
             return .pass
         }
         switch stroke.kind {
         case .flags:
-            return flagsChanged(stroke)
+            return withFlush(flagsChanged(stroke), stroke)
         case .down:
-            let usesCommand = KeyFlags.has(stroke.flags, KeyFlags.command)
-            if let key = MoonlightReservedKey.find(keyCode: stroke.keyCode, flags: stroke.flags, in: reserved) {
-                // Своя горячая клавиша (скриншот): не заменяем, Win на ПК не нажимаем (⌘ остаётся придержанной).
-                if usesCommand { commandUsed = true }
-                guard reservedHandling == .capture else {
-                    passedKeys.insert(stroke.keyCode)
-                    return .pass
-                }
-                capturedKeys.insert(stroke.keyCode)
-                return .hotKey(key.id)
+            let action = keyDown(stroke)
+            // Горячая клавиша или выход на Mac — придержанные модификаторы на ПК не уходят; иначе — раньше клавиши.
+            switch action {
+            case .hotKey, .mac: swallowPending()
+            default: flushPending()
             }
-            if let shortcut = MoonlightShortcut.match(keyCode: stroke.keyCode, flags: stroke.flags, enabled: enabled),
-               !usesCommand || commandMode == .pass || commandHeld != nil {
-                if usesCommand { commandUsed = true }
-                held[stroke.keyCode] = shortcut
-                switch shortcut.output {
-                case .combo: return shortcut.translated(stroke).map(deliver) ?? .pass
-                case let .strokes(list): return .replace(list)
-                case .block: return .replace(shortcut.id == "quit" && quitSendsAltF4 ? MoonlightShortcut.altF4 : [])
-                }
-            }
-            if commandHeld != nil, MoonlightShortcut.staysOnMac(keyCode: stroke.keyCode, flags: stroke.flags) {
-                // Остаётся на Mac: ⌘ на ПК не уходит (как будто её не было), событие — как есть.
-                commandUsed = true
-                return .pass
-            }
-            if let command = commandHeld {
-                // Другая клавиша с ⌘: сначала придержанное ⌘ (Win на ПК), потом она — как есть (⌘K вне таблицы = Win+K).
-                commandHeld = nil
-                return .replace([command, stroke])
-            }
-            return .pass
+            return withFlush(action, stroke)
         case .up:
             if commandHeld != nil { return .modify(KeyStroke(.up, stroke.keyCode, stroke.flags & ~KeyFlags.commandBits)) }
             return .pass
         }
+    }
+
+    private mutating func keyDown(_ stroke: KeyStroke) -> MoonlightKeyAction {
+        let usesCommand = KeyFlags.has(stroke.flags, KeyFlags.command)
+        if let key = MoonlightReservedKey.find(keyCode: stroke.keyCode, flags: stroke.flags, in: reserved) {
+            // Своя горячая клавиша (скриншот): не заменяем, Win на ПК не нажимаем (⌘ остаётся придержанной).
+            if usesCommand { commandUsed = true }
+            guard reservedHandling == .capture else {
+                passedKeys.insert(stroke.keyCode)
+                return .pass
+            }
+            capturedKeys.insert(stroke.keyCode)
+            // Автоповтор, нажатие которого не видели (перехват сбрасывали): действие не повторять.
+            return stroke.isRepeat ? .replace([]) : .hotKey(key.id)
+        }
+        if let shortcut = MoonlightShortcut.match(keyCode: stroke.keyCode, flags: stroke.flags, enabled: enabled),
+           !usesCommand || commandMode == .pass || commandHeld != nil || shortcut.neverReachesMoonlight {
+            // ⌘ уже ушла на ПК (⌥⌘ …) или нажатие ⌘ потерялось при сбросе перехвата: ⌘Q всё равно не в Moonlight, но и
+            // Alt+F4 не шлём — на ПК может быть нажата Win.
+            let commandSent = usesCommand && commandMode == .hide && commandHeld == nil
+            if usesCommand { commandUsed = true }
+            held[stroke.keyCode] = shortcut
+            if stroke.isRepeat, shortcut.oncePerPress {
+                if case .mac = shortcut.output {
+                    held.removeValue(forKey: stroke.keyCode)
+                    capturedKeys.insert(stroke.keyCode)
+                }
+                return .replace([])
+            }
+            switch shortcut.output {
+            case .combo: return shortcut.translated(stroke).map(deliver) ?? .pass
+            case let .strokes(list): return .replace(list)
+            case .block: return .replace(shortcut.id == "quit" && quitSendsAltF4 && !commandSent ? MoonlightShortcut.altF4 : [])
+            case let .mac(action):
+                // ⌘ на ПК так и не нажималась (придержана) — и не уйдёт; отпускание Tab поглощается.
+                held.removeValue(forKey: stroke.keyCode)
+                capturedKeys.insert(stroke.keyCode)
+                return .mac(Self.directed(action, stroke))
+            }
+        }
+        if commandHeld != nil, MoonlightShortcut.staysOnMac(keyCode: stroke.keyCode, flags: stroke.flags) {
+            // Остаётся на Mac: ⌘ на ПК не уходит (как будто её не было), событие — как есть.
+            commandUsed = true
+            return .pass
+        }
+        if let command = commandHeld {
+            // Другая клавиша с ⌘: сначала придержанное ⌘ (Win на ПК), потом она — как есть (⌘K вне таблицы = Win+K).
+            commandHeld = nil
+            return .replace([command, stroke])
+        }
+        return .pass
+    }
+
+    /// Второй перехват (сеанс): ловит только горячие клавиши Mac Utils и выход на Mac, остальное — как есть.
+    /// Нажатия с настоящей клавиатуры сюда не доходят: перехват HID их уже поглотил.
+    private mutating func hotKeysOnly(_ stroke: KeyStroke, front: Bool) -> MoonlightKeyAction {
+        guard front, stroke.kind == .down else { return .pass }
+        if let key = MoonlightReservedKey.find(keyCode: stroke.keyCode, flags: stroke.flags, in: reserved), reservedHandling == .capture {
+            capturedKeys.insert(stroke.keyCode)
+            return stroke.isRepeat ? .replace([]) : .hotKey(key.id)
+        }
+        if let shortcut = MoonlightShortcut.match(keyCode: stroke.keyCode, flags: stroke.flags, enabled: enabled),
+           case let .mac(action) = shortcut.output {
+            capturedKeys.insert(stroke.keyCode)
+            return .mac(Self.directed(action, stroke))
+        }
+        return .pass
+    }
+
+    /// ⇧ — в обратную сторону (⇧⌘Tab).
+    private static func directed(_ action: MoonlightMacAction, _ stroke: KeyStroke) -> MoonlightMacAction {
+        .appSwitcher(reverse: action.reverse || KeyFlags.has(stroke.flags, KeyFlags.shift))
     }
 
     /// Заменённая клавиша: флагом в событии или (`press`) с настоящим нажатием Ctrl вокруг неё.
@@ -421,6 +611,15 @@ package struct MoonlightKeysMachine: Sendable {
     private mutating func flagsChanged(_ stroke: KeyStroke) -> MoonlightKeyAction {
         let isCommandKey = stroke.keyCode == MoonlightKeys.keyLeftCommand || stroke.keyCode == MoonlightKeys.keyRightCommand
         let commandDown = KeyFlags.has(stroke.flags, KeyFlags.command)
+        let down = stroke.modifierDown
+        // Нажатие модификатора досталось горячей клавише — и отпускание на ПК не уходит.
+        if down == false, swallowedMods.remove(stroke.keyCode) != nil { return .replace([]) }
+        if down == true { swallowedMods.remove(stroke.keyCode) }
+        // Придержанный модификатор отпустили без клавиши (⌥⇧ — раскладка на ПК, ⌥ — меню): на ПК всё, как было.
+        if down == false, pendingMods.contains(where: { $0.keyCode == stroke.keyCode }) {
+            flushPending()
+            return commandHeld != nil && !isCommandKey ? .modify(withoutCommand(stroke)) : .pass
+        }
         if isCommandKey, commandMode == .hide {
             if commandDown, commandHeld == nil, !KeyFlags.has(stroke.flags, KeyFlags.option) {
                 commandHeld = stroke
@@ -432,10 +631,25 @@ package struct MoonlightKeysMachine: Sendable {
                 // Заменили сочетание — ⌘ на ПК так и не нажималась. Нет — ⌘ отдельно: нажатие и отпускание (Win).
                 return commandUsed ? .replace([]) : .replace([command, stroke])
             }
+            // ⌘ после ⌥ (⌃⌥⌘W): тоже придержать, если с этого начинается горячая клавиша.
+            if down == true, startsHotKey(stroke.flags) {
+                pendingMods.append(stroke)
+                return .replace([])
+            }
+            flushPending()
             return .pass
         }
         // Прочие модификаторы, пока ⌘ придержана: без ⌘ в флагах, иначе Moonlight нажмёт Win на ПК.
-        if commandHeld != nil { return .modify(KeyStroke(.flags, stroke.keyCode, stroke.flags & ~KeyFlags.commandBits)) }
-        return .pass
+        let out = commandHeld != nil ? withoutCommand(stroke) : stroke
+        if down == true, startsHotKey(stroke.flags) {
+            pendingMods.append(out)
+            return .replace([])
+        }
+        flushPending()
+        return commandHeld != nil ? .modify(out) : .pass
+    }
+
+    private func withoutCommand(_ stroke: KeyStroke) -> KeyStroke {
+        KeyStroke(.flags, stroke.keyCode, stroke.flags & ~KeyFlags.commandBits)
     }
 }

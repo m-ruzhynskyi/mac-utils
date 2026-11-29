@@ -1,3 +1,5 @@
+import MUAppSwitcher
+import MUCore
 import MULink
 import MUMoonlightKeys
 
@@ -19,5 +21,16 @@ enum MoonlightKeysGlue {
             let combo = HotKeyRegistry.combo(for: action)
             return MoonlightReservedKey(id: action.hotKeyID, keyCode: combo.keyCode, carbonModifiers: combo.modifiers)
         }
+    }
+
+    /// Moonlight впереди — Tab ему: ⌥Tab уходит на ПК как Alt+Tab, переключатель Mac Utils его не открывает.
+    static func frontKeepsTab() -> Bool { MoonlightSystem.frontPID != nil }
+
+    /// ⌘Tab при Moonlight впереди: переключатель Mac Utils с ⌘ (системный выключен захватом Moonlight); переключатель
+    /// выключен в настройках — сразу прошлая программа Mac, как быстрый ⌘Tab.
+    static func runMac(_ action: MoonlightMacAction) {
+        if AppSwitcher.shared.showHoldingCommand(reverse: action.reverse) { return }
+        Log.moonlight.info("клавиши Moonlight: переключатель Mac Utils выключен — прошлая программа Mac")
+        MoonlightReturn.shared.activatePrevious()
     }
 }

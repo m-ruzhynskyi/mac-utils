@@ -3,7 +3,7 @@ import MUDesign
 import ApplicationServices
 import MUPCStatus
 
-/// Moonlight-qt на этом Mac: запуск через `open`, `quit` бинарником. Рамка окна — из списка окон WindowServer
+/// Moonlight-qt на этом Mac: запуск через `open -n`, `quit` бинарником. Рамка окна — из списка окон WindowServer
 /// (`CGWindowListCopyWindowInfo`, без запросов к Moonlight, кэш 1 с). Accessibility — только чтобы перенести окно
 /// (по нажатию и при смене мониторов): AX-запрос ждёт главный поток Moonlight, а на главном потоке Mac Utils — перехват клавиатуры.
 @MainActor
@@ -26,6 +26,7 @@ package final class MoonlightApp: MoonlightControlling {
 
     package func activate() { running?.activate() }
 
+    /// `/usr/bin/open -n -a Moonlight --args stream …`: `-n` — иначе запущенному Moonlight аргументы не доходят.
     package func launch(_ openArguments: [String]) -> Bool {
         run("/usr/bin/open", openArguments)
     }

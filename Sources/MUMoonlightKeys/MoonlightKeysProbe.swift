@@ -16,7 +16,8 @@ package struct MoonlightProbeOptions: Equatable, Sendable {
     package var commandMode: MoonlightKeysMachine.CommandMode = .hide
     package var route: MoonlightPostRoute = .hid
     /// Горячие клавиши Mac Utils (скриншот): оставить системной горячей клавише или ловить tap и вызывать самим.
-    package var shot: ReservedHandling = .pass
+    /// По умолчанию — ловить (тест 321925a: при захвате системных сочетаний горячие клавиши Mac Utils сами не срабатывают).
+    package var shot: ReservedHandling = .capture
     /// Ctrl замены: флагом в событии или настоящим нажатием (ревью #227, п. 2).
     package var control: MoonlightKeysMachine.ControlMode = .press
 
@@ -58,6 +59,7 @@ package struct MoonlightProbeOptions: Equatable, Sendable {
         case let .modify(out)?: result = "заменено → \(out)"
         case let .replace(list)?: result = list.isEmpty ? "поглощено" : "вместо него: " + list.map(\.description).joined(separator: ", ")
         case let .hotKey(id)?: result = "горячая клавиша Mac Utils \(id) — поймана tap, вызываю сам"
+        case let .mac(action)?: result = "переключатель программ Mac\(action.reverse ? " (обратно)" : "") — поймано tap, на ПК ничего"
         }
         return "клавиши Moonlight: tap \(tap) увидел \(stroke) — \(result); окно \(window)"
     }
@@ -73,9 +75,15 @@ package final class MoonlightKeysProbe {
     package static var reservedKeys: () -> [MoonlightReservedKey] = { [] }
     /// Выполнить действие горячей клавиши Mac Utils (режим `--moonlight-keys-shot=capture`) — даёт приложение.
     package static var runHotKey: (UInt32) -> Void = { _ in }
+    /// ⌘Tab при Moonlight впереди — переключатель программ Mac; даёт приложение.
+    package static var runMac: (MoonlightMacAction) -> Void = { _ in }
+    /// Переключатель программ Mac открыт — клавиши ему как есть; даёт приложение.
+    package static var bypass: () -> Bool = { false }
 
     private let options: MoonlightProbeOptions
     private let tap: MoonlightKeysTap
+    /// Горячие клавиши Mac Utils и ⌘Tab на уровне сеанса (их туда вбрасывает Logi) — когда замена на HID.
+    private var sessionTap: MoonlightKeysTap?
     private var witness: EventTap?
     private let model = MoonlightProbeModel()
     private var panel: NSPanel?
@@ -117,10 +125,24 @@ package final class MoonlightKeysProbe {
             self?.log("клавиши Moonlight: горячая клавиша Mac Utils \(id) поймана tap — вызываю действие")
             MoonlightKeysProbe.runHotKey(id)
         }
+        tap.onMac = { [weak self] action in
+            self?.log("клавиши Moonlight: ⌘Tab пойман tap — переключатель программ Mac\(action.reverse ? " (обратно)" : "")")
+            MoonlightKeysProbe.runMac(action)
+        }
+        tap.bypass = { MoonlightKeysProbe.bypass() }
+        tap.onLoop = { [weak self] in self?.log("клавиши Moonlight: петля своих событий — перехват снят") }
         let reserved = MoonlightKeysProbe.reservedKeys().map { "\($0.id): код \($0.keyCode) \(KeyStroke.modifierText($0.mods.flags))" }
         log("клавиши Moonlight: горячие клавиши Mac Utils вне замен (\(options.shot.rawValue)): \(reserved.isEmpty ? "—" : reserved.joined(separator: "; "))")
         let started = tap.start()
         log("клавиши Moonlight: tap \(options.level.rawValue) (замена) \(started ? "запущен" : "НЕ запущен")")
+        if let sessionTap = MoonlightKeysTap.sessionHotKeys(for: tap) {
+            sessionTap.onEvent = { [weak self] stroke, action in
+                guard let self, action != .pass else { return }
+                self.log(MoonlightProbeOptions.line(tap: "session (горячие клавиши)", stroke: stroke, action: action, window: self.windowText))
+            }
+            log("клавиши Moonlight: tap session (горячие клавиши Mac Utils, ⌘Tab) \(sessionTap.start() ? "запущен" : "НЕ запущен")")
+            self.sessionTap = sessionTap
+        }
         // Наблюдатель на другом уровне: видит ли событие тот уровень, где замены нет.
         let other: MoonlightKeysTap.Level = options.level == .hid ? .session : .hid
         let witness = EventTap(types: [.keyDown, .keyUp, .flagsChanged], listenOnly: true,

@@ -261,11 +261,22 @@ package final class MoonlightKeysTap {
     package var reservedKeys: () -> [MoonlightReservedKey] = { [] }
     /// Своя горячая клавиша поймана tap (`ReservedHandling.capture`) — выполнить действие.
     package var onHotKey: ((UInt32) -> Void)?
+    /// ⌘Tab пойман tap — переключатель программ Mac.
+    package var onMac: ((MoonlightMacAction) -> Void)?
+    /// Открыт переключатель программ Mac (после ⌘Tab): все клавиши — ему как есть (Tab, ⇧Tab, Esc, отпускание ⌘),
+    /// без замен; состояние нажатий забывается — ⌘ отпустят уже в переключателе.
+    package var bypass: () -> Bool = { false }
     /// Предохранитель сработал — перехват снят (петля своих событий).
     package var onLoop: (() -> Void)?
     package private(set) var loopTripped = false
+    /// Moonlight впереди (его pid) и отправка своих событий — подменяются в тестах (без системы и без отправки).
+    package var frontPID: @MainActor () -> pid_t? = { MoonlightSystem.frontPID }
+    package var post: @MainActor ([KeyStroke], MoonlightPostRoute, pid_t?) -> Void = { MoonlightSystem.post($0, route: $1, pid: $2) }
+    /// Отправка копии события мыши (после придержанных модификаторов) — на уровне HID; подменяется в тестах.
+    package var postEvent: @MainActor (CGEvent) -> Void = { $0.post(tap: .cghidEventTap) }
     private var fuse = LoopFuse()
     private var tap: EventTap?
+    private var holdTimer: DispatchWorkItem?
 
     package init(level: Level, route: MoonlightPostRoute = .pid, machine: MoonlightKeysMachine = MoonlightKeysMachine()) {
         self.level = level
@@ -273,10 +284,32 @@ package final class MoonlightKeysTap {
         self.machine = machine
     }
 
+    /// Второй перехват на уровне сеанса — только горячие клавиши Mac Utils и ⌘Tab (`onlyHotKeys`), когда замена на HID:
+    /// Logi Options+ вбрасывает свои сочетания (кнопка мыши → ⇧⌘X) в сеанс, и перехват HID их не видит (журнал 321925a).
+    /// nil — замена и так на уровне сеанса.
+    package static func sessionHotKeys(for main: MoonlightKeysTap) -> MoonlightKeysTap? {
+        guard main.level == .hid else { return nil }
+        var machine = MoonlightKeysMachine(enabled: main.machine.enabled, commandMode: main.machine.commandMode)
+        machine.reservedHandling = main.machine.reservedHandling
+        machine.onlyHotKeys = true
+        let tap = MoonlightKeysTap(level: .session, route: main.route, machine: machine)
+        tap.reservedKeys = main.reservedKeys
+        tap.onHotKey = main.onHotKey
+        tap.onMac = main.onMac
+        tap.bypass = main.bypass
+        tap.onLoop = main.onLoop
+        tap.frontPID = main.frontPID
+        tap.post = main.post
+        tap.postEvent = main.postEvent
+        return tap
+    }
+
     @discardableResult
     package func start() -> Bool {
         guard !loopTripped else { return false }
-        let tap = tap ?? EventTap(types: [.keyDown, .keyUp, .flagsChanged], location: level == .hid ? .cghidEventTap : .cgSessionEventTap) {
+        // Кнопки мыши и прокрутка — только чтобы отпустить придержанные модификаторы раньше (⇧-щелчок, ⌃-прокрутка на ПК).
+        let mouse: [CGEventType] = machine.onlyHotKeys ? [] : [.leftMouseDown, .rightMouseDown, .otherMouseDown, .scrollWheel]
+        let tap = tap ?? EventTap(types: [.keyDown, .keyUp, .flagsChanged] + mouse, location: level == .hid ? .cghidEventTap : .cgSessionEventTap) {
             [weak self] type, event in self?.handle(type: type, event: event) ?? true
         }
         tap.onDisabled = { [weak self] in self?.machine.reset() }
@@ -287,29 +320,45 @@ package final class MoonlightKeysTap {
     package func stop() {
         tap?.stop()
         tap = nil
+        holdTimer?.cancel()
+        holdTimer = nil
     }
 
-    private func handle(type: CGEventType, event: CGEvent) -> Bool {
+    /// Решение по одному событию: true — пропустить (возможно, изменённым), false — поглотить. Для тестов — с подменой
+    /// `frontPID` и `post` (настоящий перехват не ставится).
+    package func handle(type: CGEventType, event: CGEvent) -> Bool {
         let kind: KeyStroke.Kind
         switch type {
         case .keyDown: kind = .down
         case .keyUp: kind = .up
         case .flagsChanged: kind = .flags
+        case .leftMouseDown, .rightMouseDown, .otherMouseDown, .scrollWheel:
+            return mouse(event)
         default: return true
         }
-        let stroke = KeyStroke(kind, event.getIntegerValueField(.keyboardEventKeycode), event.flags.rawValue)
+        let isRepeat = kind == .down && event.getIntegerValueField(.keyboardEventAutorepeat) == 1
+        let stroke = KeyStroke(kind, event.getIntegerValueField(.keyboardEventKeycode), event.flags.rawValue, isRepeat: isRepeat)
         let synthetic = MoonlightKeys.isOwn(userData: event.getIntegerValueField(.eventSourceUserData),
                                             sourcePID: event.getIntegerValueField(.eventSourceUnixProcessID))
-        let front = MoonlightSystem.frontPID
-        if front != nil, kind == .down { machine.reserved = reservedKeys() }
+        let front = frontPID()
+        if front != nil, !synthetic, bypass() {
+            machine.reset()
+            return true
+        }
+        // Горячие клавиши — и на модификаторах: по ним решается, придержать ли модификатор.
+        if front != nil, kind != .up { machine.reserved = reservedKeys() }
         let action = machine.process(stroke, front: front != nil, synthetic: synthetic)
         if front != nil, !synthetic { onEvent?(stroke, action) }
+        // Придержанные модификаторы, которые не достались горячей клавише, машина уже вложила в `.replace` перед событием.
+        scheduleHoldRelease()
         switch action {
         case .pass:
             return true
         case let .modify(out):
             if out.keyCode != stroke.keyCode { event.setIntegerValueField(.keyboardEventKeycode, value: out.keyCode) }
             event.flags = CGEventFlags(rawValue: out.flags)
+            // Изменённое событие — своё (режим Ctrl `flags`): второй перехват не примет ⌃+клавишу замены за горячую клавишу.
+            event.setIntegerValueField(.eventSourceUserData, value: MoonlightKeys.marker)
             return true
         case let .replace(strokes):
             let autorepeat = event.getIntegerValueField(.keyboardEventAutorepeat) == 1
@@ -322,12 +371,47 @@ package final class MoonlightKeysTap {
                 onLoop?()
                 return true
             }
-            MoonlightSystem.post(strokes, route: route, pid: front)
+            if !strokes.isEmpty { post(strokes, route, front) }
             return false
         case let .hotKey(id):
             onHotKey?(id)
             return false
+        case let .mac(action):
+            onMac?(action)
+            return false
         }
+    }
+
+    /// Кнопка мыши или прокрутка при придержанных модификаторах (⇧-щелчок, ⌃-прокрутка): модификаторы и копия события —
+    /// своими событиями на уровне HID, по порядку; исходное поглощается, иначе щелчок обогнал бы модификатор.
+    private func mouse(_ event: CGEvent) -> Bool {
+        guard machine.holdsModifiers else { return true }
+        let strokes = machine.releaseHeldModifiers()
+        guard let pid = frontPID(), !strokes.isEmpty, let copy = event.copy() else { return true }
+        copy.setIntegerValueField(.eventSourceUserData, value: MoonlightKeys.marker)
+        post(strokes, .hid, pid)
+        postEvent(copy)
+        return false
+    }
+
+    /// Придержанные модификаторы — на ПК сейчас (таймер `modifierHoldLimit`).
+    private func releaseHeldModifiers() {
+        guard machine.holdsModifiers else { return }
+        let strokes = machine.releaseHeldModifiers()
+        guard let pid = frontPID(), !strokes.isEmpty else { return }
+        post(strokes, route, pid)
+    }
+
+    /// Модификатор придержан: через `modifierHoldLimit` без следующей клавиши — на ПК, как есть.
+    private func scheduleHoldRelease() {
+        holdTimer?.cancel()
+        holdTimer = nil
+        guard machine.holdsModifiers, tap != nil else { return }
+        let item = DispatchWorkItem { [weak self] in
+            MainActor.assumeIsolated { self?.releaseHeldModifiers() }
+        }
+        holdTimer = item
+        DispatchQueue.main.asyncAfter(deadline: .now() + MoonlightKeysMachine.modifierHoldLimit, execute: item)
     }
 }
 

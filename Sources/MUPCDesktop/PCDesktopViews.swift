@@ -193,7 +193,7 @@ struct PCDesktopPresetEditor: View {
     }
 }
 
-/// `--pc-desktop-selftest`: команда, выбранный монитор, разбор примера `vdd_settings.xml`. Ничего не запускается.
+/// `--pc-desktop-selftest`: команды (Moonlight запущен / не запущен), выбранный монитор, разбор примера `vdd_settings.xml`. Ничего не запускается.
 package enum PCDesktopSelfTest {
     package static let flag = "--pc-desktop-selftest"
 
@@ -207,9 +207,16 @@ package enum PCDesktopSelfTest {
         say("мониторы Mac: " + screens.map { "\($0.name) \(Int($0.pixels.width))×\(Int($0.pixels.height))\($0.isBuiltin ? " (встроенный)" : "")" }.joined(separator: ", "))
         let screen = session.targetScreen
         say("откроется на: \(screen?.name ?? "—") (\(PCDesktopPrefs.screenChoice().title))")
+        switch session.desktopAppKnown {
+        case true?: say("приложение «\(MoonlightCommand.app)» в Moonlight: есть")
+        case false?: say("приложение «\(MoonlightCommand.app)» в Moonlight: нет — Moonlight не найдёт его на ПК")
+        case nil: say("приложение «\(MoonlightCommand.app)» в Moonlight: список приложений ПК ещё не получен")
+        }
+        say("Moonlight сейчас: \(session.moonlightRunning ? "запущен" : "не запущен")")
         for preset in session.resolvedPresets() {
-            let line = monitor.connectArguments(preset).map(MoonlightCommand.shellLine) ?? "нет адреса ПК"
-            say("«\(preset.name)»: \(line) — не запускаю")
+            guard let preview = session.launchPreview(preset) else { say("«\(preset.name)»: нет адреса ПК или пресет вне пределов"); continue }
+            say("«\(preset.name)», Moonlight не запущен: \(preview.notRunning) — не запускаю")
+            say("«\(preset.name)», Moonlight уже запущен: \(preview.running) — не запускаю")
         }
         if let host = monitor.target?.host, let quit = MoonlightCommand.quitArguments(host: host) {
             say("«Отключиться»: блокировка (MU Link, ack 3 с) → Moonlight \(quit.joined(separator: " ")) — не запускаю")

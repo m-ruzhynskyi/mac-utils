@@ -232,6 +232,11 @@ final class UISnapshotTests: XCTestCase {
         }
     }
 
+    /// «Windows-ПК → Клавиатура» целиком (тест 321925a): ⌘Q → Alt+F4, ⌘Tab → программы Mac, ⌥Tab → Alt+Tab на ПК.
+    func testMoonlightKeysPage() {
+        bothThemes("moonlight-keys-page", size: NSSize(width: 760, height: 3400)) { MoonlightKeysPage(back: {}) }
+    }
+
     func testSettingsWindowWithSidebar() {
         // Окно настроек целиком — только стартовый раздел «Общие»: переключение разделов в боковой панели требует кликов.
         bothThemes("settings-window", size: DS.Size.settingsWindow, settle: 0.6) { SettingsView() }

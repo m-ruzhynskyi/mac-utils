@@ -193,7 +193,7 @@ enum AppAction: Equatable {
         case .viewerMonitor(let n): ShareViewer.shared.requestDisplay(n)
         case .player: PlayerWindowController.show()
         case .remoteConnections: RemotePaletteController.shared.toggle()
-        case .pcDesktop: PCDesktopCenter.open()
+        case .pcDesktop: PCDesktopCenter.hotKey()
         case .copilotToggle: CopilotGlue.shared.toggle()
         case .copilotAnswer: CopilotGlue.shared.answer()
         case .copilotScreen: CopilotGlue.shared.lookAtScreen()

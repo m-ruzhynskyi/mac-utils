@@ -370,6 +370,40 @@ final class PCStatusTests: XCTestCase {
         XCTAssertEqual(monitor.target, PCTarget(host: "100.110.229.14", name: "ПК", source: .link))
     }
 
+    /// Тест 321925a: нажатие на чип пресета при ПК на связи сразу открывает стрим с ним; ПК не на связи — только выбор.
+    @MainActor
+    func testPresetChipLaunchesOnlyWhenPCIsReachable() async {
+        let prefs = FakePrefs(["hosts.size": NSNumber(value: 1), "hosts.1.manualaddress": "100.110.229.14"])
+        let probe = FakeProbe(), tailscale = FakeTailscale(), clock = Clock(t0)
+        let monitor = PCStatusMonitor(probe: probe, tailscale: tailscale, network: nil, moonlight: prefs.reader, defaults: defaults(), now: { clock.now })
+        var launched: [MoonlightPreset] = []
+        probe.answer = 18
+        await monitor.check()
+        XCTAssertTrue(monitor.state.canConnect)
+        let weak = monitor.presets.first { $0.id == MoonlightPreset.weakID }!
+        PCPresetChips.tap(weak, monitor: monitor) { launched.append($0) }
+        XCTAssertEqual(monitor.selectedPreset.id, weak.id)
+        XCTAssertEqual(launched, [weak], "ПК на связи — чип сразу открывает стрим с этим пресетом")
+
+        // ПК пропал: чип только выбирает.
+        probe.answer = nil
+        tailscale.online = false
+        // Проверки каждые 10 с: большой разрыв машина считает сном Mac.
+        for t in stride(from: 10.0, through: 70, by: 10) { clock.now = t0.addingTimeInterval(t); await monitor.check() }
+        XCTAssertEqual(monitor.state, .gone)
+        XCTAssertFalse(monitor.state.canConnect)
+        let work = monitor.presets.first { $0.id == MoonlightPreset.workID }!
+        PCPresetChips.tap(work, monitor: monitor) { launched.append($0) }
+        XCTAssertEqual(monitor.selectedPreset.id, work.id)
+        XCTAssertEqual(launched, [weak], "ПК не на связи — без запуска")
+
+        // Адреса нет — тоже только выбор.
+        let empty = PCStatusMonitor(probe: probe, tailscale: tailscale, network: nil, moonlight: FakePrefs([:]).reader, defaults: defaults())
+        PCPresetChips.tap(weak, monitor: empty) { launched.append($0) }
+        XCTAssertEqual(empty.selectedPreset.id, weak.id)
+        XCTAssertEqual(launched.count, 1)
+    }
+
     @MainActor
     func testSelfTestLogsCommandWithoutRunning() async {
         let prefs = FakePrefs(["hosts.size": NSNumber(value: 1), "hosts.1.manualaddress": "100.110.229.14"])
