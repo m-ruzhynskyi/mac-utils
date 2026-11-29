@@ -156,6 +156,12 @@ let package = Package(
             path: "Sources/MUVideoPlayer"
         ),
         // «Скрытый экран»: виртуальный дисплей для окон ИИ + окно-зеркало, которого нет в демонстрации экрана.
+        // ДБЖ ПК (MOON-7): состояние из MU Link (даёт приложение), уведомления, окно «Пропал свет», «Выключить ПК сейчас».
+        .target(
+            name: "MUPCPower",
+            dependencies: ["MUCore", "MUDesign"],
+            path: "Sources/MUPCPower"
+        ),
         .target(
             name: "MUMoonlightKeys",
             dependencies: ["MUCore", "MUDesign"],
@@ -192,7 +198,7 @@ let package = Package(
         ),
         .executableTarget(
             name: "MacUtils",
-            dependencies: ["MUCore", "MUDesign", "MUCutPaste", "MUWinKeys", "MUCopilot", "MUFocus", "MUSmoothScroll", "MUAppSwitcher", "MUUninstaller", "MUMusic", "MUWellbeing", "MUAppInputSource", "MUMeetings", "MUQR", "MUUpdate", "MUAudio", "MULayoutFix", "MUAppVolume", "MUWindowSnap", "MUAI", "MUDownloadsSorter", "MUDropShelf", "MURemoteConnections", "MUCheatSheet", "MUAnnotate", "MUScreenShare", "MUScreenshot", "MUVideoPlayer", "MUTextEditor", "MUGaze", "MULink", "MUAIBackend", "MUHiddenScreen", "MUMoonlightKeys", "MUPCStatus"],
+            dependencies: ["MUCore", "MUDesign", "MUCutPaste", "MUWinKeys", "MUCopilot", "MUFocus", "MUSmoothScroll", "MUAppSwitcher", "MUUninstaller", "MUMusic", "MUWellbeing", "MUAppInputSource", "MUMeetings", "MUQR", "MUUpdate", "MUAudio", "MULayoutFix", "MUAppVolume", "MUWindowSnap", "MUAI", "MUDownloadsSorter", "MUDropShelf", "MURemoteConnections", "MUCheatSheet", "MUAnnotate", "MUScreenShare", "MUScreenshot", "MUVideoPlayer", "MUTextEditor", "MUGaze", "MULink", "MUAIBackend", "MUHiddenScreen", "MUMoonlightKeys", "MUPCStatus", "MUPCPower"],
             path: "Sources/MacUtils"
         ),
         // Процесс-помощник «Скрытого экрана»: держит виртуальный дисплей и прячет программы ИИ, если Mac Utils упала.
@@ -204,6 +210,11 @@ let package = Package(
         .executableTarget(
             name: "ToolsLauncher",
             path: "Sources/ToolsLauncher"
+        ),
+        .testTarget(
+            name: "MUPCPowerTests",
+            dependencies: ["MUPCPower"],
+            path: "Tests/MUPCPowerTests"
         ),
         .testTarget(
             name: "MUMoonlightKeysTests",
@@ -233,7 +244,7 @@ let package = Package(
         ),
         .testTarget(
             name: "MacUtilsTests",
-            dependencies: ["MacUtils", "MUCore", "MUDesign", "MUCutPaste", "MUWinKeys", "MUHiddenScreen", "MUCopilot", "MUFocus", "MUSmoothScroll", "MUAppSwitcher", "MUUninstaller", "MUMusic", "MUWellbeing", "MUAppInputSource", "MUMeetings", "MUQR", "MUUpdate", "MUAudio", "MULayoutFix", "MUAppVolume", "MUWindowSnap", "MUAI", "MUDownloadsSorter", "MUDropShelf", "MURemoteConnections", "MUCheatSheet", "MUAnnotate", "MUScreenShare", "MUScreenshot", "MUVideoPlayer", "MUTextEditor", "MUGaze", "MUAIBackend", "MULink", "MUPCStatus"],
+            dependencies: ["MacUtils", "MUCore", "MUDesign", "MUCutPaste", "MUWinKeys", "MUHiddenScreen", "MUCopilot", "MUFocus", "MUSmoothScroll", "MUAppSwitcher", "MUUninstaller", "MUMusic", "MUWellbeing", "MUAppInputSource", "MUMeetings", "MUQR", "MUUpdate", "MUAudio", "MULayoutFix", "MUAppVolume", "MUWindowSnap", "MUAI", "MUDownloadsSorter", "MUDropShelf", "MURemoteConnections", "MUCheatSheet", "MUAnnotate", "MUScreenShare", "MUScreenshot", "MUVideoPlayer", "MUTextEditor", "MUGaze", "MUAIBackend", "MULink", "MUPCStatus", "MUPCPower"],
             path: "Tests/MacUtilsTests"
         ),
     ]

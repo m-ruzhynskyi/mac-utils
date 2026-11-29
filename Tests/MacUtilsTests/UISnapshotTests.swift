@@ -4,6 +4,7 @@ import XCTest
 @testable import MacUtils
 @testable import MUCore
 @testable import MUDesign
+import MUPCPower
 @testable import MUCutPaste
 @testable import MUAppSwitcher
 @testable import MUUninstaller
@@ -175,6 +176,28 @@ final class UISnapshotTests: XCTestCase {
     func testPCKeyboardPages() {
         bothThemes("settings-pc-keys", size: NSSize(width: 760, height: 3150)) { PCPage(showKeys: true) }
         bothThemes("settings-window-pc", size: DS.Size.settingsWindow, settle: 0.6) { SettingsView(selection: .pc) }
+    }
+
+    /// ДБЖ на ПК (MOON-7): окно «Пропал свет» (ViewPower, отсчёт Share, подтверждение, без связи) и подстраница настроек.
+    func testPCPowerOutageAndSettings() {
+        let t0 = Date(timeIntervalSince1970: 1_800_000_000)
+        let viewPower = UPSSnapshot(reading: UPSReading(source: .battery, via: .viewpower, onBatterySec: 75, shutdownBy: .viewpower),
+                                    receivedAt: t0, online: true, canShutdown: true, pcName: "Рабочий ПК")
+        let share = UPSSnapshot(reading: UPSReading(source: .battery, via: .nut, onBatterySec: 133, shutdownBy: .share, shutdownInSec: 47),
+                                receivedAt: t0, online: true, canShutdown: true, pcName: "Рабочий ПК")
+        let oldShare = UPSSnapshot(reading: UPSReading(source: .battery, percent: 80), receivedAt: t0, online: true, canShutdown: false,
+                                   pcName: "Рабочий ПК")
+        let size = NSSize(width: 436, height: 330)
+        bothThemes("pc-power-outage-viewpower", size: size) { PowerOutageCard(snapshot: viewPower, now: t0, confirming: .constant(false)) }
+        bothThemes("pc-power-outage-share", size: size) { PowerOutageCard(snapshot: share, now: t0, confirming: .constant(false)) }
+        bothThemes("pc-power-outage-confirm", size: NSSize(width: 436, height: 200)) { PowerOutageCard(snapshot: viewPower, now: t0, confirming: .constant(true)) }
+        bothThemes("pc-power-outage-old-share", size: size) { PowerOutageCard(snapshot: oldShare, now: t0, confirming: .constant(false)) }
+        let ac = UPSSnapshot(reading: UPSReading(source: .ac, via: .viewpower, shutdownBy: .viewpower), receivedAt: t0, online: true,
+                             canShutdown: true, pcName: "Рабочий ПК")
+        PCPowerService.shared.setForSnapshots(ac, now: t0)
+        bothThemes("settings-pc-power", size: NSSize(width: 760, height: 900)) { PCPage(showPower: true) }
+        PCPowerService.shared.setForSnapshots(nil, now: t0)
+        bothThemes("settings-pc-power-offline", size: NSSize(width: 760, height: 900)) { PCPage(showPower: true) }
     }
 
     func testSettingsWindowWithSidebar() {

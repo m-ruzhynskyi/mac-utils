@@ -42,7 +42,8 @@
       "version": "1.3.0",
       "caps": [
         "lock",
-        "clip-image"
+        "clip-image",
+        "shutdown"
       ],
       "pub": "krihszRtEtXQuZAgcm3C60rFCiq9HMfEtX5lCudbH7s",
       "nonce": "ItoEiTLFcotOnN6H7QZurOaB8ZQmQlNuV2ABrqrYaAg",
@@ -101,6 +102,32 @@
         "percent": null,
         "minutesLeft": null
       }
+    },
+    "statusPower": {
+      "v": 1,
+      "type": "status",
+      "id": "s2",
+      "name": "Рабочий ПК",
+      "os": "Windows 10.0.26100",
+      "uptime": 11640,
+      "app": "Mac Utils Share",
+      "version": "1.3.0",
+      "power": {
+        "source": "battery",
+        "percent": null,
+        "minutesLeft": null,
+        "via": "nut",
+        "onBatterySec": 105,
+        "low": false,
+        "shutdownBy": "share",
+        "shutdownInSec": 75,
+        "shuttingDown": false
+      }
+    },
+    "shutdown": {
+      "v": 1,
+      "type": "shutdown",
+      "id": "c4"
     },
     "error": {
       "v": 1,
