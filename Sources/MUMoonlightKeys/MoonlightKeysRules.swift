@@ -415,11 +415,11 @@ package struct MoonlightKeysMachine: Sendable {
     /// Модификаторы, с которых может начаться горячая клавиша Mac Utils (ревью #239, «Заодно» 3): пока не ясно, что
     /// будет дальше, на ПК не отправлены — как ⌘. Иначе ⌥⇧ горячей клавиши дошли бы до Windows и переключили раскладку.
     /// Пришла горячая клавиша — не уходят вовсе (и их отпускание тоже); другая клавиша, кнопка мыши, отпускание или
-    /// `modifierHoldLimit` — уходят на ПК, как были (`takeFlush`).
+    /// `modifierHoldLimit` — уходят на ПК, как были, раньше события (`withFlush`).
     private var pendingMods: [KeyStroke] = []
     /// Модификаторы, чьё нажатие досталось горячей клавише: отпускание на ПК тоже не уходит.
     private var swallowedMods: Set<Int64> = []
-    /// Придержанные модификаторы, которые пора отправить на ПК раньше текущего события.
+    /// Придержанные модификаторы, которые пора отправить на ПК вместе с текущим событием (`withFlush`).
     private var flush: [KeyStroke] = []
 
     /// Сколько придерживать модификатор без следующей клавиши: дольше — на ПК, как есть. Сочетание набирают быстрее,
@@ -446,16 +446,28 @@ package struct MoonlightKeysMachine: Sendable {
     /// Есть придержанные модификаторы (перехват ставит таймер `modifierHoldLimit` и отпускает их по кнопке мыши).
     package var holdsModifiers: Bool { !pendingMods.isEmpty }
 
-    /// Что отправить на ПК раньше текущего события (придержанные модификаторы); забирает перехват после `process`.
-    package mutating func takeFlush() -> [KeyStroke] {
+    /// Отпустить придержанные модификаторы сейчас (кнопка мыши, прокрутка, таймер): вернуть, что отправить на ПК.
+    /// Перед кнопкой мыши перехват шлёт их и копию щелчка одной последовательностью своих событий.
+    package mutating func releaseHeldModifiers() -> [KeyStroke] {
+        flushPending()
         defer { flush.removeAll() }
         return flush
     }
 
-    /// Отпустить придержанные модификаторы сейчас (кнопка мыши, прокрутка, таймер): вернуть, что отправить на ПК.
-    package mutating func releaseHeldModifiers() -> [KeyStroke] {
-        flushPending()
-        return takeFlush()
+    /// Придержанные модификаторы и само событие — одной последовательностью своих событий, исходное поглощается
+    /// (повторное ревью #239): если модификатор отправить своим, а клавишу пропустить как есть, клавиша обгоняет его —
+    /// «a» вместо «A», «c» вместо Ctrl+C. Так же, как «⌘ вне таблицы» (`.replace([command, stroke])`).
+    private mutating func withFlush(_ action: MoonlightKeyAction, _ stroke: KeyStroke) -> MoonlightKeyAction {
+        guard !flush.isEmpty else { return action }
+        let event: [KeyStroke]
+        switch action {
+        case .pass: event = [KeyStroke(stroke.kind, stroke.keyCode, stroke.flags)]
+        case let .modify(out): event = [out]
+        case let .replace(list): event = list
+        case .hotKey, .mac: return action
+        }
+        defer { flush.removeAll() }
+        return .replace(flush + event)
     }
 
     private mutating func flushPending() {
@@ -498,7 +510,7 @@ package struct MoonlightKeysMachine: Sendable {
         }
         switch stroke.kind {
         case .flags:
-            return flagsChanged(stroke)
+            return withFlush(flagsChanged(stroke), stroke)
         case .down:
             let action = keyDown(stroke)
             // Горячая клавиша или выход на Mac — придержанные модификаторы на ПК не уходят; иначе — раньше клавиши.
@@ -506,7 +518,7 @@ package struct MoonlightKeysMachine: Sendable {
             case .hotKey, .mac: swallowPending()
             default: flushPending()
             }
-            return action
+            return withFlush(action, stroke)
         case .up:
             if commandHeld != nil { return .modify(KeyStroke(.up, stroke.keyCode, stroke.flags & ~KeyFlags.commandBits)) }
             return .pass

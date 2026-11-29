@@ -272,6 +272,8 @@ package final class MoonlightKeysTap {
     /// Moonlight впереди (его pid) и отправка своих событий — подменяются в тестах (без системы и без отправки).
     package var frontPID: @MainActor () -> pid_t? = { MoonlightSystem.frontPID }
     package var post: @MainActor ([KeyStroke], MoonlightPostRoute, pid_t?) -> Void = { MoonlightSystem.post($0, route: $1, pid: $2) }
+    /// Отправка копии события мыши (после придержанных модификаторов) — на уровне HID; подменяется в тестах.
+    package var postEvent: @MainActor (CGEvent) -> Void = { $0.post(tap: .cghidEventTap) }
     private var fuse = LoopFuse()
     private var tap: EventTap?
     private var holdTimer: DispatchWorkItem?
@@ -298,6 +300,7 @@ package final class MoonlightKeysTap {
         tap.onLoop = main.onLoop
         tap.frontPID = main.frontPID
         tap.post = main.post
+        tap.postEvent = main.postEvent
         return tap
     }
 
@@ -330,8 +333,7 @@ package final class MoonlightKeysTap {
         case .keyUp: kind = .up
         case .flagsChanged: kind = .flags
         case .leftMouseDown, .rightMouseDown, .otherMouseDown, .scrollWheel:
-            releaseHeldModifiers()
-            return true
+            return mouse(event)
         default: return true
         }
         let isRepeat = kind == .down && event.getIntegerValueField(.keyboardEventAutorepeat) == 1
@@ -347,9 +349,7 @@ package final class MoonlightKeysTap {
         if front != nil, kind != .up { machine.reserved = reservedKeys() }
         let action = machine.process(stroke, front: front != nil, synthetic: synthetic)
         if front != nil, !synthetic { onEvent?(stroke, action) }
-        // Придержанные модификаторы, которые не достались горячей клавише, — на ПК раньше этого события.
-        let flushed = machine.takeFlush()
-        if !flushed.isEmpty { post(flushed, route, front) }
+        // Придержанные модификаторы, которые не достались горячей клавише, машина уже вложила в `.replace` перед событием.
         scheduleHoldRelease()
         switch action {
         case .pass:
@@ -382,7 +382,19 @@ package final class MoonlightKeysTap {
         }
     }
 
-    /// Придержанные модификаторы — на ПК сейчас (кнопка мыши, прокрутка, таймер).
+    /// Кнопка мыши или прокрутка при придержанных модификаторах (⇧-щелчок, ⌃-прокрутка): модификаторы и копия события —
+    /// своими событиями на уровне HID, по порядку; исходное поглощается, иначе щелчок обогнал бы модификатор.
+    private func mouse(_ event: CGEvent) -> Bool {
+        guard machine.holdsModifiers else { return true }
+        let strokes = machine.releaseHeldModifiers()
+        guard let pid = frontPID(), !strokes.isEmpty, let copy = event.copy() else { return true }
+        copy.setIntegerValueField(.eventSourceUserData, value: MoonlightKeys.marker)
+        post(strokes, .hid, pid)
+        postEvent(copy)
+        return false
+    }
+
+    /// Придержанные модификаторы — на ПК сейчас (таймер `modifierHoldLimit`).
     private func releaseHeldModifiers() {
         guard machine.holdsModifiers else { return }
         let strokes = machine.releaseHeldModifiers()

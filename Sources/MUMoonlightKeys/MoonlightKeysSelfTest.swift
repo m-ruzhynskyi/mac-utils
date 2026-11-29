@@ -38,12 +38,11 @@ package enum MoonlightKeysSelfTest {
         return input
     }
 
-    /// Через машину, как перехват: придержанные модификаторы, которые пора отправить (`takeFlush`), — раньше события.
+    /// Через машину, как перехват (придержанные модификаторы машина вкладывает в `.replace` перед событием).
     private static func apply(_ input: [KeyStroke], machine: inout MoonlightKeysMachine, actions: inout [MoonlightKeyAction]) -> [KeyStroke] {
         var output: [KeyStroke] = []
         for stroke in input {
             let action = machine.process(stroke, front: true, synthetic: false)
-            output += machine.takeFlush()
             switch action {
             case .pass: output.append(stroke)
             case let .modify(out): output.append(out)
