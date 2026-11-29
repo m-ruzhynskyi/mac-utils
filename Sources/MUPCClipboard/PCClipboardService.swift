@@ -1,4 +1,5 @@
 import AppKit
+import ImageIO
 import MUCore
 
 /// Буфер Mac — за протоколом, чтобы логику проверять без настоящего буфера.
@@ -164,11 +165,13 @@ package final class PCClipboardService: ObservableObject {
     package func receiveImage(_ png: Data) -> String? {
         guard active else { return "off" }
         guard png.count <= PCClipRules.maxImageBytes else { return "too-large" }
+        // Настоящий размер — из заголовка PNG, без распаковки: объявленным width/height не верим (ревью #236, п. 3).
+        guard let size = PCClipImage.size(png) else { return "bad-image" }
+        guard size.width <= PCClipImage.maxSide, size.height <= PCClipImage.maxSide else { return "too-large" }
         guard let count = pasteboard.write(png: png) else { return "bad-image" }
         loop.wrote(hash: PCClipRules.sha256(png), changeCount: count)
         lastSeen = count
-        let size = NSBitmapImageRep(data: png).map { ($0.pixelsWide, $0.pixelsHigh) } ?? (0, 0)
-        note(.image(png: png, width: size.0, height: size.1))
+        note(.image(png: png, width: size.width, height: size.height))
         return nil
     }
 
@@ -179,6 +182,19 @@ package final class PCClipboardService: ObservableObject {
 
     /// Тесты: синхронизация включена без таймера.
     package func stopPollingForTests() { poller?.invalidate(); poller = nil }
+}
+
+/// Размер картинки по заголовку (ImageIO, без распаковки пикселей).
+package enum PCClipImage {
+    package static let maxSide = 16_384
+
+    package static func size(_ data: Data) -> (width: Int, height: Int)? {
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil),
+              let props = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+              let w = props[kCGImagePropertyPixelWidth] as? Int, let h = props[kCGImagePropertyPixelHeight] as? Int, w > 0, h > 0
+        else { return nil }
+        return (w, h)
+    }
 }
 
 private extension PCClipItem {
@@ -208,12 +224,12 @@ final class SystemPasteboard: PCPasteboard {
         return pb.changeCount
     }
 
+    /// Только PNG: без распаковки в TIFF (большая картинка — гигабайты на главном потоке). Размер проверен заранее.
     func write(png: Data) -> Int? {
-        guard let rep = NSBitmapImageRep(data: png) else { return nil }
+        guard PCClipImage.size(png) != nil else { return nil }
         pb.clearContents()
-        pb.declareTypes([.png, .tiff, NSPasteboard.PasteboardType(PCClipRules.ownType)], owner: nil)
+        pb.declareTypes([.png, NSPasteboard.PasteboardType(PCClipRules.ownType)], owner: nil)
         pb.setData(png, forType: .png)
-        if let tiff = rep.tiffRepresentation { pb.setData(tiff, forType: .tiff) }
         pb.setData(Data(), forType: NSPasteboard.PasteboardType(PCClipRules.ownType))
         return pb.changeCount
     }

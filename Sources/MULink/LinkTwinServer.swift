@@ -372,9 +372,11 @@ package final class LinkTwinServer: @unchecked Sendable {
         queue.sync {
             core.forget(macPub)
             for (id, (c, s)) in sessions where s.macPub == macPub {
-                if s.isReady { c.send(LinkCodec.encode(.unpair)) }
-                c.close(code: LinkWire.Close.normal)
                 sessions[id] = nil
+                guard s.isReady else { c.close(code: LinkWire.Close.normal); continue }
+                // Как на Windows: `unpair`, закрывает Mac; свой close — запасной, чтобы не обогнать `unpair`.
+                c.send(LinkCodec.encode(.unpair))
+                queue.asyncAfter(deadline: .now() + 1) { c.close(code: LinkWire.Close.normal) }
             }
         }
     }

@@ -1,3 +1,4 @@
+import AppKit
 import XCTest
 @testable import MUPCClipboard
 
@@ -156,5 +157,33 @@ final class PCClipboardTests: XCTestCase {
         for i in 0..<5 { list = PCClipEntry.pushed(list, PCClipEntry(kind: .text, preview: "\(i)", at: t0)) }
         XCTAssertEqual(list.map(\.preview), ["4", "3", "2"])
         XCTAssertEqual(PCClipEntry.ago(t0, now: t0.addingTimeInterval(130)), "2 мин назад")
+    }
+
+    /// Ревью #236, п. 3: размер — из заголовка PNG, без распаковки; больше 16 384 по стороне — не кладём.
+    func testImageSizeFromHeader() {
+        func png(_ w: Int, _ h: Int) -> Data {
+            let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: w, pixelsHigh: h, bitsPerSample: 8, samplesPerPixel: 4,
+                                       hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
+            return rep.representation(using: .png, properties: [:])!
+        }
+        XCTAssertEqual(PCClipImage.size(png(3, 2)).map { [$0.width, $0.height] }, [3, 2])
+        XCTAssertNil(PCClipImage.size(Data("не картинка".utf8)))
+        // Заголовок IHDR с шириной 30 000 (без пикселей): размер читается, распаковки нет.
+        var big = png(1, 1)
+        big.replaceSubrange(16..<20, with: [0x00, 0x00, 0x75, 0x30])
+        // CRC блока IHDR (тип + данные, байты 12..<29) — иначе ImageIO файл не примет.
+        var crc: UInt32 = 0xFFFF_FFFF
+        for byte in big[12..<29] {
+            crc ^= UInt32(byte)
+            for _ in 0..<8 { crc = (crc & 1) != 0 ? (crc >> 1) ^ 0xEDB8_8320 : crc >> 1 }
+        }
+        crc ^= 0xFFFF_FFFF
+        big.replaceSubrange(29..<33, with: [UInt8(crc >> 24), UInt8(crc >> 16 & 0xFF), UInt8(crc >> 8 & 0xFF), UInt8(crc & 0xFF)])
+        XCTAssertEqual(PCClipImage.size(big)?.width, 30_000)
+        let (s, _, _) = make()
+        s.update(pcReady: true, streamOpen: true); s.stopPollingForTests()
+        XCTAssertEqual(s.receiveImage(big), "too-large")
+        XCTAssertNil(s.receiveImage(png(3, 2)))
+        XCTAssertEqual(s.receiveImage(Data("не картинка".utf8)), "bad-image")
     }
 }

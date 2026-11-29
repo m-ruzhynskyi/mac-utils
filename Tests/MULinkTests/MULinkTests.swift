@@ -236,6 +236,18 @@ final class MULinkTests: XCTestCase {
         XCTAssertEqual(r3, .done, "после переподключения команды снова идут")
     }
 
+    /// Ревью #236: Mac Utils перезапустили при открытом стриме — после ready ПК получает «выкл», а не ждёт.
+    @MainActor
+    func testClipSyncOffIsSentAfterEveryReady() async throws {
+        let twin = try makeTwin()
+        let client = makeClient(twin)
+        _ = twin.core.openPairing(code: "727272")
+        _ = await client.pair(host: "127.0.0.1", code: "727272")
+        await wait(3, "на связи") { isOnline(client) }
+        await wait(3, "clip-sync выкл после ready") { twin.core.clipSync != nil }
+        XCTAssertEqual(twin.core.clipSync?.on, false)
+    }
+
     /// Общий буфер (§6.4): clip-sync после ready, текст Mac → ПК, текст и картинка ПК → Mac с ack, выключено — off,
     /// битая картинка — bad-image, старый Share без clip-text — ни clip-sync, ни текста.
     @MainActor

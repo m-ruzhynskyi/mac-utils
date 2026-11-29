@@ -212,7 +212,14 @@ package final class LinkClient: ObservableObject, @unchecked Sendable {
     /// Отвязать ПК: если связь есть, ПК тоже забывает этот Mac (`unpair`); пара стирается, связь рвётся.
     package func forget() {
         queue.async { [self] in
-            if isReady, let c = connection { c.send(LinkCodec.encode(.unpair)) }
+            if isReady, let c = connection {
+                // `unpair`, а закрывает ПК сам (§5). Свой close — только запасной, через 1 с: close сразу следом мог
+                // обогнать `unpair` на стороне ПК (кадры за ним выбрасываются), и ПК не забывал Mac.
+                connection = nil
+                c.onText = nil; c.onBinary = nil; c.onClose = nil
+                c.send(LinkCodec.encode(.unpair))
+                queue.asyncAfter(deadline: .now() + 1) { c.close(code: LinkWire.Close.normal) }
+            }
             // Снимок не ждёт переподключения: пары больше нет, и другому ПК он уйти не должен.
             endClip(.notConnected)
             teardown(); retryTimer?.cancel(); retryTimer = nil
@@ -566,8 +573,9 @@ package final class LinkClient: ObservableObject, @unchecked Sendable {
             setState(.online(pingMs: nil))
             log("на связи с «\(pcName)»")
             startPing()
-            // Общий буфер: ПК узнаёт, включён ли он, после каждого подключения.
-            if clipSyncWanted.on { sendClipSync() }
+            // Общий буфер: ПК узнаёт, включён ли он, после каждого подключения — и «вкл», и «выкл» (ревью #236):
+            // Mac Utils могли перезапустить при открытом стриме, а ПК должен выключиться, а не ждать.
+            sendClipSync()
             // Картинка, оборвавшаяся при прошлом подключении, — повтор (один раз).
             if let waiting = clip, clipCommand == nil { clipExpiry?.cancel(); clipExpiry = nil; startClip(waiting) }
 

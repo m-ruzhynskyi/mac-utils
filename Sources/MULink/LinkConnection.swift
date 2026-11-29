@@ -149,8 +149,10 @@ package final class LinkConnection: @unchecked Sendable {
         let metadata = NWProtocolWebSocket.Metadata(opcode: .close)
         metadata.closeCode = code == LinkWire.Close.normal ? .protocolCode(.normalClosure) : .privateCode(code)
         let context = NWConnection.ContentContext(identifier: "close", metadata: [metadata])
+        // «Передано стеку» — ещё не «ушло в сеть»: сразу `cancel()` обрывает и кадры перед close (так терялся `unpair`
+        // сразу после другого кадра). Даём очереди уйти; обычно другая сторона закроет сама раньше.
         connection.send(content: nil, contentContext: context, isComplete: true, completion: .contentProcessed { [weak self] _ in
-            self?.connection.cancel()
+            self?.queue.asyncAfter(deadline: .now() + 0.25) { self?.connection.cancel() }
         })
         // Если другая сторона не читает — не ждём.
         queue.asyncAfter(deadline: .now() + 1) { [weak self] in self?.connection.cancel() }

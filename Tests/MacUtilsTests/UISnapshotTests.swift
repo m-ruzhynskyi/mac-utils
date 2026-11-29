@@ -208,7 +208,7 @@ final class UISnapshotTests: XCTestCase {
         let service = PCClipboardService(pasteboard: pb)
         service.update(pcReady: true, streamOpen: true)
         service.stopPollingForTests()
-        _ = service.receiveText("https://github.com/m-ruzhynskyi/mac-utils/pull/224")
+        _ = service.receiveText("https://example.com/orders/224")
         _ = service.receiveText("SELECT * FROM orders WHERE status = 'new';")
         bothThemes("pc-clipboard-card", size: NSSize(width: 760, height: 560)) {
             ScrollView { VStack(alignment: .leading) { GroupLabel("Между Mac и ПК"); PCClipboardCard(service: service) }.padding(32) }

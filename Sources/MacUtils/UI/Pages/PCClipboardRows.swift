@@ -21,7 +21,7 @@ struct PCClipboardCard: View {
                       systemImage: "doc.on.clipboard", isOn: $enabled)
             if enabled {
                 Row("Когда", subtitle: PCClipboardCopy.whenSubtitle(always: always, active: service.active)) {
-                    Segmented(selection: $always, options: [(false, "Пока открыт стрим"), (true, "Всегда")])
+                    Segmented(selection: $always, options: [(false, "Пока открыт Moonlight"), (true, "Всегда")])
                 }
                 ToggleRow("Не передавать пароли", subtitle: "Что менеджеры паролей пометили скрытым, остаётся на своём компьютере",
                           systemImage: "lock", isOn: $keepPasswords)
