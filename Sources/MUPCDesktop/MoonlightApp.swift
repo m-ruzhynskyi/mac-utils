@@ -1,4 +1,5 @@
 import AppKit
+import MUDesign
 import ApplicationServices
 import MUPCStatus
 
@@ -69,26 +70,36 @@ package final class MoonlightApp: MoonlightControlling {
         return windows.max { (Self.frame(of: $0)?.size.area ?? 0) < (Self.frame(of: $1)?.size.area ?? 0) }
     }
 
-    /// Самое большое обычное окно Moonlight на экране — из списка окон WindowServer, без AX. Кэш 1 с.
+    /// Окно стрима из списка окон WindowServer, без AX. Кэш 1 с. Окон нет, а Moonlight впереди (полноэкранный стрим
+    /// в своём Space) — рамка экрана под курсором: Moonlight держит курсор на своём экране.
     package func streamWindowFrame() -> CGRect? {
         if let cache = frameCache, Date().timeIntervalSince(cache.at) < 1 { return cache.frame }
         let pids = Set(instances.map(\.processIdentifier))
-        let frame = pids.isEmpty ? nil : Self.largestWindow(of: pids).map { Self.appKit($0) }
+        let found = pids.isEmpty ? nil : Self.largestWindow(of: pids).map { Self.appKit($0) }
+        let front = NSWorkspace.shared.frontmostApplication.map { pids.contains($0.processIdentifier) } ?? false
+        let frame = Self.streamFrame(window: found, moonlightFront: front, screenUnderMouse: (NSScreen.withMouse ?? NSScreen.main)?.frame)
         frameCache = (Date(), frame)
         return frame
     }
 
-    /// Рамка (координаты CG) самого большого окна слоя 0 у этих процессов.
-    package nonisolated static func largestWindow(of pids: Set<pid_t>,
-                                                  list: [[String: Any]]? = nil) -> CGRect? {
-        let windows = list ?? (CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? [])
-        return windows.compactMap { w -> CGRect? in
+    /// Окно, а если его нет и Moonlight впереди — экран, на котором он.
+    package nonisolated static func streamFrame(window: CGRect?, moonlightFront: Bool, screenUnderMouse: CGRect?) -> CGRect? {
+        window ?? (moonlightFront ? screenUnderMouse : nil)
+    }
+
+    /// Рамка (координаты CG) окна стрима у этих процессов — как детектор клавиатуры Moonlight (#231, 1d22ab1):
+    /// все окна (`.optionAll`: полноэкранный стрим живёт в своём Space), любой слой (SDL поднимает полноэкранное окно
+    /// выше слоя 0), не меньше 100 pt. Есть окна слоя 0 — самое большое из них, иначе самое большое любого слоя.
+    package nonisolated static func largestWindow(of pids: Set<pid_t>, list: [[String: Any]]? = nil) -> CGRect? {
+        let windows = list ?? (CGWindowListCopyWindowInfo([.optionAll, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? [])
+        let candidates = windows.compactMap { w -> (layer: Int, rect: CGRect)? in
             guard let pid = w[kCGWindowOwnerPID as String] as? Int, pids.contains(pid_t(pid)),
-                  (w[kCGWindowLayer as String] as? Int ?? 0) == 0,
                   let bounds = w[kCGWindowBounds as String] as? [String: Any],
                   let rect = CGRect(dictionaryRepresentation: bounds as CFDictionary), rect.width >= 100, rect.height >= 100 else { return nil }
-            return rect
-        }.max { $0.width * $0.height < $1.width * $1.height }
+            return (w[kCGWindowLayer as String] as? Int ?? 0, rect)
+        }
+        let layer0 = candidates.filter { $0.layer == 0 }
+        return (layer0.isEmpty ? candidates : layer0).map(\.rect).max { $0.width * $0.height < $1.width * $1.height }
     }
 
     package func place(on screen: DesktopScreen, mode: MoonlightPreset.DisplayMode) -> Bool {

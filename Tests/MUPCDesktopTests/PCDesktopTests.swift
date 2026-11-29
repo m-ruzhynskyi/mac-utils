@@ -262,16 +262,24 @@ final class PCDesktopTests: XCTestCase {
     }
 
     func testStreamWindowFromWindowServerListWithoutAX() {
-        let list: [[String: Any]] = [
-            [kCGWindowOwnerPID as String: 42, kCGWindowLayer as String: 0, kCGWindowBounds as String: ["X": 0, "Y": 0, "Width": 400, "Height": 300]],
-            [kCGWindowOwnerPID as String: 42, kCGWindowLayer as String: 0, kCGWindowBounds as String: ["X": 100, "Y": 50, "Width": 1280, "Height": 800]],
-            [kCGWindowOwnerPID as String: 42, kCGWindowLayer as String: 25, kCGWindowBounds as String: ["X": 0, "Y": 0, "Width": 3000, "Height": 3000]],
-            [kCGWindowOwnerPID as String: 7, kCGWindowLayer as String: 0, kCGWindowBounds as String: ["X": 0, "Y": 0, "Width": 2000, "Height": 2000]],
-            [kCGWindowOwnerPID as String: 42, kCGWindowLayer as String: 0, kCGWindowBounds as String: ["X": 0, "Y": 0, "Width": 50, "Height": 50]],
-        ]
-        XCTAssertEqual(MoonlightApp.largestWindow(of: [42], list: list), CGRect(x: 100, y: 50, width: 1280, height: 800),
-                       "самое большое обычное окно Moonlight; панели и чужие окна — нет")
-        XCTAssertNil(MoonlightApp.largestWindow(of: [99], list: list))
+        func w(_ pid: Int, _ layer: Int, _ x: Int, _ y: Int, _ width: Int, _ height: Int) -> [String: Any] {
+            [kCGWindowOwnerPID as String: pid, kCGWindowLayer as String: layer, kCGWindowBounds as String: ["X": x, "Y": y, "Width": width, "Height": height]]
+        }
+        // Полноэкранный стрим: одно окно слоя 25 размером с экран (как в журнале 28.11) — это стрим.
+        XCTAssertEqual(MoonlightApp.largestWindow(of: [42], list: [w(42, 25, 0, 0, 1710, 1112)]), CGRect(x: 0, y: 0, width: 1710, height: 1112))
+        // Окно чужого процесса — не считается.
+        XCTAssertNil(MoonlightApp.largestWindow(of: [42], list: [w(7, 0, 0, 0, 2000, 2000)]))
+        // Есть окна слоя 0 — самое большое из них; мелкие (< 100 pt) не в счёт.
+        let mixed = [w(42, 0, 0, 0, 400, 300), w(42, 0, 100, 50, 1280, 800), w(42, 25, 0, 0, 3000, 3000), w(42, 0, 0, 0, 50, 50), w(7, 0, 0, 0, 2000, 2000)]
+        XCTAssertEqual(MoonlightApp.largestWindow(of: [42], list: mixed), CGRect(x: 100, y: 50, width: 1280, height: 800))
+        XCTAssertEqual(MoonlightApp.largestWindow(of: [42, 43], list: [w(43, 3, 0, 0, 800, 600)]), CGRect(x: 0, y: 0, width: 800, height: 600),
+                       "второй процесс Moonlight тоже свой")
+        // Окон нет, а Moonlight впереди — экран, на котором он; не впереди — окна нет.
+        let screen = CGRect(x: 0, y: 0, width: 1710, height: 1112)
+        XCTAssertEqual(MoonlightApp.streamFrame(window: nil, moonlightFront: true, screenUnderMouse: screen), screen)
+        XCTAssertNil(MoonlightApp.streamFrame(window: nil, moonlightFront: false, screenUnderMouse: screen))
+        XCTAssertEqual(MoonlightApp.streamFrame(window: CGRect(x: 1, y: 2, width: 300, height: 200), moonlightFront: true, screenUnderMouse: screen),
+                       CGRect(x: 1, y: 2, width: 300, height: 200))
     }
 
     @MainActor
