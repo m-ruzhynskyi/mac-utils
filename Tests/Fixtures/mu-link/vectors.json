@@ -234,6 +234,15 @@
       "file": "6ba7b810-9dad-11d1-80b4-00c04fd430c8",
       "reason": "no-space"
     },
+    "fileCancelKey": {
+      "v": 1,
+      "type": "file-cancel",
+      "id": "f7",
+      "file": "6ba7b810-9dad-11d1-80b4-00c04fd430c8",
+      "reason": "cancelled",
+      "sha256": "90e829277a71c9ba1315c22a72f5a95957be12b5b1a8caaceb268076df8a1713",
+      "size": 19
+    },
     "clipSync": {
       "v": 1,
       "type": "clip-sync",

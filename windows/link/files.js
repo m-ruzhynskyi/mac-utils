@@ -14,7 +14,7 @@ const FILES = {
   maxSegment: 255,
   maxName: 1024,
 };
-const RESERVED = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\..*)?$/i;
+const RESERVED = /^(con|prn|aux|nul|com[1-9¹²³]|lpt[1-9¹²³]|conin\$|conout\$)(\..*)?$/i;
 
 /** Один сегмент имени для Windows: запрещённые символы → «_», без точек и пробелов в конце, зарезервированные — с «_». */
 function cleanSegment(seg) {
@@ -33,7 +33,10 @@ function cleanSegment(seg) {
  * Нельзя: пустое, абсолютное (`/x`, `C:…`, `\\server`), сегменты `.`/`..`/пустые, длиннее 1024.
  */
 function safeRelative(name) {
-  if (typeof name !== "string" || !name || name.length > FILES.maxName) return null;
+  if (typeof name !== "string") return null;
+  // С Mac имена приходят и разложенными (NFD: «й» = «и» + знак) — на ПК к NFC, иначе «отчёт» ≠ «отчёт».
+  name = name.normalize("NFC");
+  if (!name || name.length > FILES.maxName) return null;
   if (name.startsWith("/") || name.startsWith("\\") || /^[a-zA-Z]:/.test(name)) return null;
   const raw = name.split("/");
   if (raw.some((p) => p === "" || p === "." || p === "..")) return null;
@@ -50,6 +53,15 @@ function inside(base, segments) {
   const rel = path.relative(root, full);
   if (!rel || rel.startsWith("..") || path.isAbsolute(rel)) return null;
   return full;
+}
+
+/** Временный файл рядом с целевым: «<имя>.mu-part», имя — не длиннее 255 (длинное укорачивается). */
+function partPath(target) {
+  const dir = path.dirname(target);
+  let base = path.basename(target);
+  const suffix = ".mu-part";
+  if (base.length + suffix.length > FILES.maxSegment) base = base.slice(0, FILES.maxSegment - suffix.length);
+  return path.join(dir, base + suffix);
 }
 
 /** Свободное имя: «отчёт.xlsx» занято → «отчёт (2).xlsx», «отчёт (3).xlsx»… */
@@ -139,7 +151,7 @@ class FileReceiver {
         if (st && st.size <= size) have = st.size; else { await fsp.rm(entry.temp, { force: true }); entry = null; }
       }
       if (!entry) {
-        const temp = await freeName(target + ".mu-part");
+        const temp = await freeName(partPath(target));
         await fsp.writeFile(temp, Buffer.alloc(0));
         entry = { temp, at: this.now() };
         this.index[key] = entry;
@@ -209,6 +221,18 @@ class FileReceiver {
     return [{ type: "file-cancel", fields: { file: st.file, reason } }];
   }
 
+  /** Mac отменил без связи и сказал после переподключения: убрать недокачанное по ключу sha256 + size. */
+  async cancelKey(sha256, size) {
+    const key = `${String(sha256 || "").toLowerCase()}-${Number(size)}`;
+    const e = this.index[key];
+    if (!e) return false;
+    await fsp.rm(e.temp, { force: true }).catch(() => {});
+    delete this.index[key];
+    await this.saveIndex();
+    this.log(`files: отменённое без связи — недокачанное убрано`);
+    return true;
+  }
+
   /** Mac отменил: временный файл удалить. */
   async cancel(st) {
     if (!st) return;
@@ -218,4 +242,4 @@ class FileReceiver {
   }
 }
 
-module.exports = { FILES, cleanSegment, safeRelative, inside, freeName, FileReceiver, sha256File };
+module.exports = { FILES, cleanSegment, safeRelative, inside, freeName, partPath, FileReceiver, sha256File };

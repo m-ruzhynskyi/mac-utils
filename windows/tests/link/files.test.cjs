@@ -161,3 +161,64 @@ test("сервер: связанный Mac шлёт файл кусками → 
   assert.equal(no.reason, "not-paired");
   assert.equal(fs.readdirSync(folder).length, 1, "ничего лишнего");
 });
+
+test("ревью #237: NFC, длинное имя .mu-part, COM¹/CONIN$, отмена по ключу sha256+size", async (t) => {
+  const { partPath } = require("../../link/files");
+  // NFD («й» = «и» + знак) → NFC: тот же файл находит то же имя.
+  const nfd = "Звіт й ї.txt".normalize("NFD");
+  assert.notEqual(nfd, "Звіт й ї.txt");
+  assert.deepEqual(safeRelative(nfd), ["Звіт й ї.txt"]);
+  const { r, folder } = receiver(t);
+  const x = Buffer.from("x");
+  const first = await r.offer({ file: "A", name: "Звіт й ї.txt", size: 1, sha256: sha(x) });
+  await sendAll(r, first.state, x);
+  const second = await r.offer({ file: "B", name: nfd, size: 1, sha256: sha(x) });
+  const out = await sendAll(r, second.state, x);
+  assert.equal(out.at(-1).fields.name, "Звіт й ї (2).txt", "совпало после NFC — «(2)»");
+  // Сегмент 250 символов: временное имя не длиннее 255.
+  const long = "я".repeat(245) + ".xlsx";
+  assert.ok(partPath(path.join(folder, long)).length - folder.length - 1 <= 255);
+  const lp = await r.offer({ file: "L", name: long, size: 1, sha256: sha(x) });
+  assert.ok(lp.accept, "не io");
+  assert.ok(path.basename(lp.state.temp).length <= 255);
+  assert.equal((await sendAll(r, lp.state, x)).at(-1).type, "file-done");
+  for (const n of ["COM¹.txt", "lpt³", "CONIN$", "conout$.log"]) assert.ok(cleanSegment(n).startsWith("_"), n);
+  // Отмена по ключу: недокачанное есть — убрано; нет — ничего.
+  const big = crypto.randomBytes(300 * 1024);
+  const part = await r.offer({ file: "P", name: "большой.bin", size: big.length, sha256: sha(big) });
+  await r.chunk(part.state, { offset: 0, data: big.subarray(0, 256 * 1024) });
+  assert.ok(fs.existsSync(part.state.temp));
+  assert.equal(await r.cancelKey(sha(big).toUpperCase(), big.length), true);
+  assert.equal(fs.existsSync(part.state.temp), false);
+  assert.equal(await r.cancelKey(sha(big), big.length), false);
+});
+
+test("сервер: отменили без связи — file-cancel с sha256+size после переподключения убирает .mu-part; чужому — нет", async (t) => {
+  const dir = tmp(t);
+  const folder = path.join(dir, "С Mac");
+  const { server } = makeServer({ filesFolder: () => folder, filesIndex: path.join(dir, "index.json") });
+  t.after(() => server.stop());
+  const key = fromSeed(crypto.randomBytes(32));
+  const m = await mac(server, { key, code: server.openPairing() });
+  await m.waitFor((f) => f.type === "ready", 3000, "ready");
+  const data = crypto.randomBytes(3 * 256 * 1024);
+  const file = crypto.randomUUID();
+  m.send("file-offer", { file, name: "отменённый.bin", size: data.length, sha256: sha(data), batchSize: data.length });
+  await m.waitFor((f) => f.type === "file-accept" && f.file === file, 3000, "file-accept");
+  m.conn.sendBinary(P.encodeChunk(P.CHUNK.kindFile, file, 0, data.subarray(0, 256 * 1024)));
+  const parts = () => fs.readdirSync(folder).filter((n) => n.endsWith(".mu-part"));
+  await until(() => parts().length === 1 && fs.statSync(path.join(folder, parts()[0])).size === 256 * 1024, 3000, "записан кусок");
+  // Обрыв: старая сессия больше ничего не пишет.
+  m.conn.close();
+  await until(() => m.closed !== null, 3000, "обрыв");
+  // Чужой Mac с тем же ключом недокачанного — не трогает.
+  const stranger = await mac(server, { raw: true });
+  stranger.send("file-cancel", { file, reason: "cancelled", sha256: sha(data), size: data.length });
+  await new Promise((r) => setTimeout(r, 200));
+  assert.equal(parts().length, 1, "чужому — нельзя");
+  // Тот же Mac после переподключения говорит об отмене.
+  const m2 = await mac(server, { key });
+  await m2.waitFor((f) => f.type === "ready", 3000, "ready 2");
+  m2.send("file-cancel", { file, reason: "cancelled", sha256: sha(data), size: data.length });
+  await until(() => parts().length === 0, 3000, ".mu-part убран");
+});

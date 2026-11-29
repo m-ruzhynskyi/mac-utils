@@ -142,6 +142,9 @@ class LinkServer extends EventEmitter {
 
   drop(s) {
     clearTimeout(s.handshakeTimer); clearInterval(s.pulse); clearInterval(s.statusTimer);
+    // Файл (§7.2): очередь закрытой сессии больше не пишет — докачку ведёт новая сессия того же Mac.
+    s.closed = true;
+    s.file = null;
     if (this.sessions.delete(s) && s.ready) {
       this.log(`link: Mac «${s.hello?.name || "?"}» отключился`);
       // Общий буфер (§6.4, ревью #236): Mac ушёл, не прислав «выкл», — ПК выключается сам и забывает неотправленное.
@@ -265,7 +268,9 @@ class LinkServer extends EventEmitter {
         // Новое предложение — прежний файл этой сессии остаётся недокачанным (докачка позже).
         s.file = null;
         s.fileChain = (s.fileChain || Promise.resolve()).then(async () => {
+          if (s.closed) return;
           const r = await this.files.offer(f);
+          if (s.closed) return;
           if (r.cancel) return this.send(s, "file-cancel", { file: f.file, reason: r.cancel });
           s.file = r.state;
           this.send(s, "file-accept", { file: f.file, offset: r.accept.offset, name: r.accept.name });
@@ -277,7 +282,9 @@ class LinkServer extends EventEmitter {
         if (!this.remoteAllowed(s)) return;
         s.fileChain = (s.fileChain || Promise.resolve()).then(async () => {
           if (s.file && s.file.file === f.file) { await this.files.cancel(s.file); s.file = null; }
-        });
+          // Отменили без связи — Mac говорит после переподключения: недокачанное по ключу (§7.2).
+          else if (f.sha256 && Number.isSafeInteger(Number(f.size))) await this.files.cancelKey(f.sha256, f.size);
+        }).catch((e) => this.log(`link: файл: ${e && e.message}`));
         return;
       }
       case "unpair": {
@@ -305,7 +312,7 @@ class LinkServer extends EventEmitter {
       const data = Buffer.from(chunk.data);
       s.fileChain = (s.fileChain || Promise.resolve()).then(async () => {
         const st = s.file;
-        if (!st || st.file !== chunk.transfer) return;
+        if (s.closed || !st || st.file !== chunk.transfer) return;
         for (const m of await this.files.chunk(st, { offset: chunk.offset, data })) {
           if (m.type !== "file-ack") s.file = null;
           this.send(s, m.type, m.fields);

@@ -130,8 +130,9 @@ function init(electron, options = {}) {
     clipText: (text) => clip.receiveText(text), onClipSync: syncClip,
     // Файлы с Mac (§7.2): «Рабочий стол\С Mac» (рабочий стол может быть в OneDrive — путь берём у Windows).
     filesFolder: () => path.join(app.getPath("desktop"), "С Mac"), filesIndex: path.join(userData, "mu-link-files.json") });
-  // Недокачанное старше 7 дней — убрать при запуске.
+  // Недокачанное старше 7 дней — убрать при запуске и потом раз в час (Mac выключили посреди передачи).
   server.files.cleanup().catch(() => {});
+  setInterval(() => server.files.cleanup().catch(() => {}), 3600000).unref?.();
   const powerTrusted = (event) => powerAlive() && event?.sender === powerWin.webContents;
   ipcMain.handle("power:state", (e) => (powerTrusted(e) ? powerView : null));
   ipcMain.handle("power:cancel", (e) => { if (powerTrusted(e)) power.cancel(); return null; });
