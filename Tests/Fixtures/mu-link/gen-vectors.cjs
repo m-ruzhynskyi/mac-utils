@@ -35,7 +35,7 @@ const out = {
   })(),
   frames: {
     helloMac: { v: 1, type: "hello", id: "h1", role: "mac", app: "Mac Utils", version: "1.0.0", caps: [], pub: mac.pub, nonce: clientNonce },
-    helloPc: { v: 1, type: "hello", id: "h2", role: "pc", app: "Mac Utils Share", version: "1.3.0", caps: ["lock", "clip-image", "shutdown"], pub: pc.pub, nonce: serverNonce, sig: sign(pc, msg("server")) },
+    helloPc: { v: 1, type: "hello", id: "h2", role: "pc", app: "Mac Utils Share", version: "1.3.0", caps: ["lock", "clip-image"], pub: pc.pub, nonce: serverNonce, sig: sign(pc, msg("server")) },
     pair: { v: 1, type: "pair", id: "p1", proof: hmac(msg("pair-mac")), sig: sign(mac, msg("client")), name: "MacBook Air" },
     paired: { v: 1, type: "paired", id: "p2", proof: hmac(msg("pair-pc")) },
     auth: { v: 1, type: "auth", id: "a1", sig: sign(mac, msg("client")), name: "MacBook Air" },
@@ -44,10 +44,10 @@ const out = {
     pong: { v: 1, type: "pong", id: "k7", t: 1763900000000 },
     status: { v: 1, type: "status", id: "s1", name: "Рабочий ПК", os: "Windows 10.0.26100", uptime: 11520, app: "Mac Utils Share", version: "1.3.0",
       power: { source: "unknown", percent: null, minutesLeft: null } },
-    // §6.3: ДБЖ на батарее, выключает Share — через 75 с; поля после первых трёх добавлены позже (старый Share их не шлёт).
+    // §6.3: ДБЖ на батарее (только чтение); поля после первых трёх добавлены позже (старый Share их не шлёт). Поля выключения
+    // (shutdownBy, shutdownInSec, shuttingDown) и команда shutdown удалены — Share ПК не выключает.
     statusPower: { v: 1, type: "status", id: "s2", name: "Рабочий ПК", os: "Windows 10.0.26100", uptime: 11640, app: "Mac Utils Share", version: "1.3.0",
-      power: { source: "battery", percent: null, minutesLeft: null, via: "nut", onBatterySec: 105, low: false, shutdownBy: "share", shutdownInSec: 75, shuttingDown: false } },
-    shutdown: { v: 1, type: "shutdown", id: "c4" },
+      power: { source: "battery", percent: null, minutesLeft: null, via: "nut", onBatterySec: 105, low: false } },
     error: { v: 1, type: "error", id: "e1", code: "bad-code", message: "Неверный код", attemptsLeft: 3 },
     burned: { v: 1, type: "error", id: "e2", code: "code-burned", message: "Код сгорел — откройте «Связать с Mac» заново", attemptsLeft: 0 },
     lock: { v: 1, type: "lock", id: "c1" },

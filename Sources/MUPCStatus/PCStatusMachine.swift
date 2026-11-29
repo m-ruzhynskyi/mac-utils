@@ -68,6 +68,9 @@ package struct PCStatusMachine: Sendable {
     package private(set) var since: Date?
     /// Когда ПК отвечал в последний раз (любой сигнал).
     package private(set) var lastHeard: Date?
+    /// Переход «в сеть» видели: из «пропал» или «Sunshine не отвечает». После запуска и пробуждения — нет, и тогда
+    /// `since` — лишь начало наблюдения, а не то, сколько ПК в сети.
+    package private(set) var sawComingOnline = false
 
     /// Отсчёт тишины, если ПК ещё не слышали после запуска, пробуждения или возврата сети.
     private var silenceFrom: Date
@@ -113,7 +116,10 @@ package struct PCStatusMachine: Sendable {
             seenAlive = true
         }
         if probe.sunshine {
-            if state != .online { since = now }
+            if state != .online {
+                since = now
+                sawComingOnline = state == .gone || state == .sunshineDown
+            }
             if let from = goneFrom {
                 events.append(.back(away: goneFromKnown ? now.timeIntervalSince(from) : nil))
                 goneFrom = nil

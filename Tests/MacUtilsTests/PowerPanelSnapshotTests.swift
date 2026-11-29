@@ -1,0 +1,163 @@
+import AppKit
+import SwiftUI
+import XCTest
+@testable import MacUtils
+@testable import MUDesign
+@testable import MUPCStatus
+@testable import MUPower
+
+/// Снимки панели значка ПК: демо-данные, без сети, окна за пределами экрана. Только с `MU_POWER_SNAPSHOTS=<папка>`.
+@MainActor
+final class PowerPanelSnapshotTests: XCTestCase {
+    private final class DemoProbe: PCPortProbing, @unchecked Sendable {
+        var ms: Int? = 18
+        func probe(host: String, port: UInt16, timeout: TimeInterval) async -> Int? { ms }
+    }
+    private final class DemoTailscale: TailscaleReading, @unchecked Sendable {
+        func status(address: String) async -> TailscaleStatus.Report? { .init(running: true, selfOnline: true, peerOnline: false) }
+    }
+    private final class Clock: @unchecked Sendable { var now = Date() }
+
+    func testPanel() async throws {
+        guard let path = ProcessInfo.processInfo.environment["MU_POWER_SNAPSHOTS"], !path.isEmpty else {
+            throw XCTSkip("Задайте MU_POWER_SNAPSHOTS=<папка>")
+        }
+        let folder = URL(fileURLWithPath: path, isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let suiteName = "mac-utils.power-snapshots"
+        UserDefaults.standard.removePersistentDomain(forName: suiteName)
+        let suite = try XCTUnwrap(UserDefaults(suiteName: suiteName))
+        defer { suite.removePersistentDomain(forName: suiteName) }
+        _ = NSApplication.shared
+
+        let on = await monitor(online: true, suite: suite), gone = await monitor(online: false, suite: suite)
+        let actions = PCStatusActions(connect: { _ in }, openSettings: {}, connectTitle: "Рабочий стол ПК", connectKey: "⌃⌥⌘W")
+        let ac = PowerUPS(name: "Рабочий ПК", onBattery: false, percent: 100)
+        // Блок ДБЖ — только состояние (#244: Mac Utils не говорит, кто выключит ПК).
+        let battery = PowerUPS(name: "Рабочий ПК", onBattery: true, percent: 64, minutesLeft: 18, onBatterySec: 2820)
+        let states: [(String, PowerService, PCStatusMonitor)] = [
+            ("normal", demo(suite, hour: 17.5, power: .on, ups: ac), on),
+            ("off", demo(suite, hour: 18.78, power: .off, ups: battery), on),
+            ("pc-gone", demo(suite, hour: 17.5, power: .on, ups: PowerUPS(name: "Рабочий ПК", onBattery: nil)), gone),
+            ("no-pi", demo(suite, hour: 17.5, power: .on, ups: ac, silentSince: 16.1), on),
+        ]
+        for (name, service, monitor) in states {
+            for dark in [false, true] {
+                let view = PCPanelView(power: service, monitor: monitor, actions: actions, openLightSettings: {}, expanded: name == "off")
+                    .background(Color.dsBg)
+                try render(view, dark: dark, suite: suite, to: folder.appendingPathComponent("panel-\(name)-\(dark ? "dark" : "light").png"))
+            }
+        }
+    }
+
+    /// Часы монитора — того же дня, что и демо-свет: ПК в сети с 14:18 или пропал в 16:40, на часах 17:30.
+    private func monitor(online: Bool, suite: UserDefaults) async -> PCStatusMonitor {
+        let prefs: [String: Any] = ["hosts.size": NSNumber(value: 1), "hosts.1.manualaddress": "100.101.102.103",
+                                    "hosts.1.customname": "Рабочий ПК", "width": NSNumber(value: 2560), "height": NSNumber(value: 1664),
+                                    "fps": NSNumber(value: 60), "bitrate": NSNumber(value: 25_000)]
+        let probe = DemoProbe(), clock = Clock(), day = Self.today
+        clock.now = day.addingTimeInterval(16.66 * 3600)
+        let m = PCStatusMonitor(probe: probe, tailscale: DemoTailscale(), network: nil, moonlight: { prefs[$0] }, defaults: suite,
+                                now: { clock.now })
+        await m.check()
+        m.noteLink(PCLinkSnapshot(online: true, pingMs: 18, uptime: 3 * 3600 + 720, host: "100.101.102.103"))
+        await settle(m)
+        if online {
+            XCTAssertEqual(m.headline, "В сети")
+        } else {
+            m.noteLink(PCLinkSnapshot(online: false, host: "100.101.102.103"))
+            probe.ms = nil
+            // «Пропал» — после нескольких молчащих проверок подряд.
+            for _ in 0..<8 {
+                clock.now = clock.now.addingTimeInterval(10)
+                await settle(m)
+            }
+            XCTAssertEqual(m.state, .gone)
+            clock.now = day.addingTimeInterval(17.5 * 3600)
+        }
+        return m
+    }
+
+    private func settle(_ monitor: PCStatusMonitor) async {
+        try? await Task.sleep(nanoseconds: 20_000_000)
+        await monitor.check()
+    }
+
+    private static var demoCalendar: Calendar {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(secondsFromGMT: 3600)!
+        return calendar
+    }
+    private static var today: Date { demoCalendar.startOfDay(for: Date()) }
+
+    /// Выдуманный день: отключения 04–07, 11–14, 18–21 и 22–00.
+    private func demo(_ suite: UserDefaults, hour: Double, power: PowerState, ups: PowerUPS, silentSince: Double? = nil) -> PowerService {
+        let calendar = Self.demoCalendar, start = Self.today
+        func t(_ h: Double) -> Date { start.addingTimeInterval(h * 3600) }
+        let now = t(hour)
+        final class Box: @unchecked Sendable { var now = Date() }
+        let box = Box()
+        box.now = t(11.2)
+        suite.removeObject(forKey: PowerPrefs.upsLog) // у каждого состояния свои события
+        let service = PowerService(transport: Silent(), tokens: NoToken(), defaults: suite, calendar: calendar, clock: { box.now })
+        service.ups = PowerUPS(name: ups.name, onBattery: false)
+        service.ups = PowerUPS(name: ups.name, onBattery: true)
+        box.now = t(14.3)
+        service.ups = PowerUPS(name: ups.name, onBattery: false)
+        box.now = now
+        service.ups = ups
+        let heard = silentSince.map(t) ?? now
+        let since = power == .on ? t(14.3) : t(18)
+        let status = PowerStatus(now: heard, power: power, since: since, lastCheckAt: heard,
+                                 sensors: [.init(kind: "lamp", online: power == .on), .init(kind: "router", online: true)], group: "2.1")
+        let days = [PowerSchedule.Day(date: "d0", dayStart: start, status: "applies"),
+                    PowerSchedule.Day(date: "d1", dayStart: t(24), status: "applies")]
+        let planned: [(Double, Double)] = [(4, 7), (11, 14), (18, 21), (22, 24), (32, 35), (39, 42)]
+        var outages = [PowerSpan(start: t(4.1), end: t(7.15)), PowerSpan(start: t(11.2), end: t(14.3))]
+        for (day, hours) in [(1, 3.0), (2, 9.2), (3, 5.7), (5, 6.0), (6, 8.5)] {
+            outages.append(PowerSpan(start: t(-24 * Double(day) + 8), end: t(-24 * Double(day) + 8 + hours)))
+        }
+        if power == .off { outages.append(PowerSpan(start: t(18), end: nil)) }
+        let history = PowerHistory(from: t(-200), trackingSince: t(-200), outages: outages, gaps: [PowerSpan(start: t(-96), end: t(-72))])
+        service.show(reading: PowerReading(status: status, receivedAt: heard),
+                     schedule: PowerSchedule(group: "2.1", days: days, outages: planned.map { PowerSpan(start: t($0.0), end: t($0.1)) }),
+                     history: history, failure: silentSince == nil ? nil : .piSilent)
+        return service
+    }
+
+    private struct Silent: PowerTransport {
+        func get(_ path: String, endpoint: PowerEndpoint, token: String, headers: [String: String]) async throws -> PowerResponse {
+            throw PowerHTTPError.closed
+        }
+        func events(endpoint: PowerEndpoint, token: String, lastID: String?) -> AsyncThrowingStream<PowerSSE.Event, Error> {
+            AsyncThrowingStream { $0.finish() }
+        }
+    }
+    private struct NoToken: PowerTokenStore {
+        func load() -> String? { nil }
+        func save(_ token: String) throws {}
+    }
+
+    private func render<V: View>(_ view: V, dark: Bool, suite: UserDefaults, to url: URL) throws {
+        let appearance = NSAppearance(named: dark ? .darkAqua : .aqua)!
+        let host = NSHostingView(rootView: view.defaultAppStorage(suite).environment(\.controlActiveState, .key))
+        host.appearance = appearance
+        let size = host.fittingSize
+        host.frame = NSRect(origin: .zero, size: size)
+        // Окно за пределами экрана: пользователь его не видит.
+        let window = NSWindow(contentRect: NSRect(x: -20_000, y: -20_000, width: size.width, height: size.height),
+                              styleMask: [.borderless], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.animationBehavior = .none
+        window.appearance = appearance
+        window.contentView = host
+        window.orderBack(nil)
+        defer { window.contentView = nil; window.close() }
+        host.layoutSubtreeIfNeeded()
+        RunLoop.main.run(until: Date().addingTimeInterval(0.3))
+        host.layoutSubtreeIfNeeded()
+        let bitmap = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+        host.cacheDisplay(in: host.bounds, to: bitmap)
+        try XCTUnwrap(bitmap.representation(using: .png, properties: [:])).write(to: url)
+    }
+}

@@ -1,0 +1,24 @@
+# Тесты бота «свет дома» (Tools/power-bot): Node, без macOS и без пакетов.
+name: power-bot
+on:
+  pull_request:
+    paths: ['Tools/power-bot/**', '.github/workflows/power-bot.yml']
+  push:
+    branches: [development, main]
+    paths: ['Tools/power-bot/**', '.github/workflows/power-bot.yml']
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 20
+      - name: Тесты
+        working-directory: Tools/power-bot
+        run: |
+          for f in *.mjs lib/*.mjs tools/*.mjs; do node --check "$f"; done
+          node --test

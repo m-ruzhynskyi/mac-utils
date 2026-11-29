@@ -272,6 +272,7 @@ struct SettingsSectionPage: View {
             case .textEditor: TextEditorPage()
             case .videoPlayer: VideoPlayerPage()
             case .pc: PCPage()
+            case .homeLight: PowerPage()
             case .remote:
                 // Вкладка панели — список компьютеров, окно настроек — параметры (m15).
                 if compact { RemoteConnectionsPanel() } else { RemoteSettingsPage() }

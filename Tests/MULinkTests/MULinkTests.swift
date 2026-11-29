@@ -59,13 +59,13 @@ final class MULinkTests: XCTestCase {
         XCTAssertEqual(try LinkCodec.decode(frame("unpair")).message, .unpair)
         XCTAssertEqual(try LinkCodec.decode(frame("burned")).message, .error(code: "code-burned", message: "Код сгорел — откройте «Связать с Mac» заново", attemptsLeft: 0))
         guard case .hello(let pc) = try LinkCodec.decode(frame("helloPc")).message else { return XCTFail("hello") }
-        XCTAssertEqual(pc.caps, LinkPCCore.defaultCaps, "caps ПК: lock, clip-image, shutdown, files, clip-text, open-url")
+        XCTAssertEqual(pc.caps, LinkPCCore.defaultCaps, "caps ПК: lock, clip-image, files, clip-text, open-url — без shutdown")
         XCTAssertEqual(try LinkCodec.decode(frame("auth")).message, .auth(sig: v("clientSig"), name: "MacBook Air"))
         XCTAssertEqual(try LinkCodec.decode(frame("ready")).message, .ready(name: "Рабочий ПК"))
         guard case .status(let s) = try LinkCodec.decode(frame("status")).message else { return XCTFail("status") }
         XCTAssertEqual(s.uptime, 11520)
         XCTAssertEqual(s.power, LinkPower(source: .unknown))
-        XCTAssertEqual(try LinkCodec.decode(frame("shutdown")).message, .shutdown)
+        XCTAssertNil(frames["shutdown"], "команда shutdown удалена из протокола (§6.3)")
         XCTAssertEqual(try LinkCodec.decode(frame("clipSync")).message, .clipSync(on: true, secrets: false))
         XCTAssertEqual(try LinkCodec.decode(frame("clipText")).message, .clipText(text: "SELECT * FROM orders;\nпривет 👋"))
         XCTAssertEqual(try LinkCodec.decode(frame("clipTextBusy")).message, .ack(ok: false, error: "clipboard-busy"))
@@ -76,11 +76,10 @@ final class MULinkTests: XCTestCase {
     /// §6.3: поля ДБЖ из вектора; кадр старого вида (три поля) кодируется байт в байт как раньше.
     func testPowerFieldsFromVectorAndOldShapeUnchanged() throws {
         guard case .status(let s) = try LinkCodec.decode(frame("statusPower")).message else { return XCTFail("statusPower") }
-        XCTAssertEqual(s.power, LinkPower(source: .battery, via: .nut, onBatterySec: 105, shutdownBy: .share, shutdownInSec: 75))
+        XCTAssertEqual(s.power, LinkPower(source: .battery, via: .nut, onBatterySec: 105))
         let old = LinkCodec.encode(.status(LinkStatus(name: "ПК", os: "W", uptime: 1, app: "A", version: "1")), id: "s")
         XCTAssertTrue(old.contains(#""power":{"minutesLeft":null,"percent":null,"source":"unknown"}"#), old)
-        let full = LinkPower(source: .battery, percent: 40, minutesLeft: 6, via: .viewpower, onBatterySec: 30, low: true,
-                             shutdownBy: .viewpower, shutdownInSec: nil, shuttingDown: true)
+        let full = LinkPower(source: .battery, percent: 40, minutesLeft: 6, via: .viewpower, onBatterySec: 30, low: true)
         let text = LinkCodec.encode(.status(LinkStatus(name: "ПК", os: "W", uptime: 1, app: "A", version: "1", power: full)), id: "s")
         guard case .status(let back) = try LinkCodec.decode(text).message else { return XCTFail("round trip") }
         XCTAssertEqual(back.power, full)
@@ -88,6 +87,20 @@ final class MULinkTests: XCTestCase {
         let future = #"{"v":1,"type":"status","id":"s","name":"ПК","power":{"source":"battery","via":"apc","shutdownBy":"bios"}}"#
         guard case .status(let f) = try LinkCodec.decode(future).message else { return XCTFail("future") }
         XCTAssertEqual(f.power, LinkPower(source: .battery))
+    }
+
+    /// Старый Share (ранние беты): `shutdown` в caps и поля выключения в `status` — Mac разбирает без ошибки и их не читает;
+    /// сам Mac `shutdown` не кодирует (`.unknown`), а свой кадр `status` шлёт без полей выключения.
+    func testOldShareShutdownFieldsAreIgnored() throws {
+        let hello = #"{"v":1,"type":"hello","id":"h","role":"pc","app":"Mac Utils Share","version":"1","caps":["lock","clip-image","shutdown"],"pub":"p","nonce":"n","sig":"s"}"#
+        guard case .hello(let h) = try LinkCodec.decode(hello).message else { return XCTFail("hello") }
+        XCTAssertEqual(h.caps, ["lock", "clip-image", "shutdown"], "caps как есть; shutdown Mac просто не использует")
+        let status = #"{"v":1,"type":"status","id":"s","name":"ПК","os":"W","uptime":5,"app":"Mac Utils Share","version":"1","power":{"source":"battery","percent":62,"minutesLeft":null,"via":"viewpower","onBatterySec":40,"low":false,"shutdownBy":"share","shutdownInSec":75,"shuttingDown":true}}"#
+        guard case .status(let s) = try LinkCodec.decode(status).message else { return XCTFail("status") }
+        XCTAssertEqual(s.power, LinkPower(source: .battery, percent: 62, via: .viewpower, onBatterySec: 40))
+        let back = LinkCodec.encode(.status(s), id: "s")
+        XCTAssertFalse(back.contains("shutdown") || back.contains("shuttingDown"), back)
+        XCTAssertEqual(try LinkCodec.decode(#"{"v":1,"type":"shutdown","id":"c4"}"#).message, .unknown(type: "shutdown"))
     }
 
     func testCodecRoundTripAndMalformed() throws {
@@ -299,7 +312,7 @@ final class MULinkTests: XCTestCase {
 
         // Старый Share: нет clip-text в caps.
         let old = try makeTwin()
-        old.core.caps = [LinkWire.Cap.lock, LinkWire.Cap.clipImage, LinkWire.Cap.shutdown]
+        old.core.caps = [LinkWire.Cap.lock, LinkWire.Cap.clipImage, "shutdown"]
         let oldClient = makeClient(old)
         oldClient.setClipSync(on: true, secrets: false)
         _ = old.core.openPairing(code: "818181")
@@ -338,36 +351,46 @@ final class MULinkTests: XCTestCase {
         XCTAssertEqual(r3, .unsupported)
     }
 
-    /// `shutdown` (§6.3): только при `shutdown` в caps; ack ok / ошибка; старый Share — «не умеет», команда не уходит.
+    /// ДБЖ (§6.3) — только чтение: `power` из `status` доходит до Mac; старый Share с `shutdown` в caps — на связи как обычно.
     @MainActor
-    func testShutdownCommandAndPowerStatus() async throws {
+    func testPowerStatusAndOldShareWithShutdownCap() async throws {
         let twin = try makeTwin()
-        twin.core.power = LinkPower(source: .battery, via: .viewpower, onBatterySec: 20, shutdownBy: .viewpower)
+        XCTAssertFalse(twin.core.caps.contains("shutdown"), "двойник — как новый Share")
+        twin.core.caps.append("shutdown")
+        twin.core.power = LinkPower(source: .battery, percent: 55, via: .viewpower, onBatterySec: 20)
         let client = makeClient(twin)
         _ = twin.core.openPairing(code: "515151")
         let outcome = await client.pair(host: "127.0.0.1", code: "515151")
         XCTAssertEqual(outcome, .paired(pcName: "Рабочий ПК"))
         await wait(3, "на связи") { isOnline(client) }
-        await wait(3, "status с ДБЖ") { client.status?.power.shutdownBy == .viewpower }
-        XCTAssertTrue(client.canShutdown)
-        let r1 = await client.shutdown()
-        XCTAssertEqual(r1, .done)
-        XCTAssertEqual(twin.core.shutdownCount, 1)
-        twin.core.shutdownError = "access-denied"
-        let r2 = await client.shutdown()
-        XCTAssertEqual(r2, .failed("access-denied"))
+        await wait(3, "status с ДБЖ") { client.status?.power == LinkPower(source: .battery, percent: 55, via: .viewpower, onBatterySec: 20) }
+        XCTAssertTrue(client.capabilities.contains("shutdown"), "caps как прислал ПК — Mac их просто не использует")
+        let r = await client.lock()
+        XCTAssertEqual(r, .done, "остальные команды работают")
+    }
 
-        // Share до ДБЖ: нет `shutdown` в caps — Mac команду не шлёт.
-        let old = try makeTwin()
-        old.core.caps = [LinkWire.Cap.lock, LinkWire.Cap.clipImage]
-        let oldClient = makeClient(old)
-        _ = old.core.openPairing(code: "616161")
-        _ = await oldClient.pair(host: "127.0.0.1", code: "616161")
-        await wait(3, "на связи") { isOnline(oldClient) }
-        XCTAssertFalse(oldClient.canShutdown)
-        let r3 = await oldClient.shutdown()
-        XCTAssertEqual(r3, .unsupported)
-        XCTAssertEqual(old.core.shutdownCount, 0)
+    /// Двойник ПК — как новый Share: на `shutdown` от связанного Mac — `ack` `ok: false` `unsupported`, без связи — `not-paired`.
+    func testTwinAnswersShutdownUnsupported() throws {
+        let core = LinkPCCore(key: LinkKey(), name: "ПК", version: "1")
+        let mac = LinkKey()
+        var session = LinkPCSession(core: core)
+        let shutdown = LinkCodec.encode(LinkFrame(id: "c4", message: .unknown(type: "shutdown")))
+        XCTAssertEqual(shutdown, #"{"id":"c4","type":"shutdown","v":1}"#)
+        let nonce = LinkCrypto.newNonce()
+        let hello = session.handle(LinkCodec.encode(.hello(LinkHello(role: "mac", app: "Mac Utils", version: "1", pub: mac.publicKey, nonce: nonce))))
+        guard case .send(let reply)? = hello.first, case .hello(let pc) = try LinkCodec.decode(reply).message else { return XCTFail("нет hello") }
+        XCTAssertFalse(pc.caps.contains("shutdown"))
+        guard case .send(let early)? = session.handle(shutdown).first,
+              case .error("not-paired", _, _) = try LinkCodec.decode(early).message else { return XCTFail("до ready — not-paired") }
+        let code = core.openPairing()
+        let pairMessage = LinkCrypto.message(.pairMac, macPub: mac.publicKey, pcPub: pc.pub, clientNonce: nonce, serverNonce: pc.nonce)
+        let clientMessage = LinkCrypto.message(.client, macPub: mac.publicKey, pcPub: pc.pub, clientNonce: nonce, serverNonce: pc.nonce)
+        _ = session.handle(LinkCodec.encode(.pair(proof: LinkCrypto.proof(code: code, message: pairMessage), sig: mac.sign(link: clientMessage), name: "Mac")))
+        XCTAssertTrue(session.isReady)
+        guard case .send(let ack)? = session.handle(shutdown).first else { return XCTFail("нет ответа") }
+        let frame = try LinkCodec.decode(ack)
+        XCTAssertEqual(frame.id, "c4")
+        XCTAssertEqual(frame.message, .ack(ok: false, error: "unsupported"))
     }
 
     @MainActor
