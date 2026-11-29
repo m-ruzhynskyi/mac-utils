@@ -155,3 +155,10 @@ test('ошибка сервера после запуска только пиш�
   assert.deepEqual(errors, ['api: EMFILE']);
   assert.equal((await call(port, '/v1/status')).status, 200);
 });
+
+test('history: перерыв внутри увиденного отключения не отдаётся как «нет данных»', async (t) => {
+  const state = sample(); // отключение идёт с 09:00
+  state.gaps = [{ start: '2026-11-10T08:30:00.000Z', end: '2026-11-10T09:30:00.000Z' }];
+  const { port } = await start(t, state);
+  assert.deepEqual((await call(port, '/v1/history')).body.gaps, [{ start: '2026-11-10T08:30:00.000Z', end: '2026-11-10T09:00:00.000Z' }]);
+});

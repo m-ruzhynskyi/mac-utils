@@ -5,7 +5,7 @@ import { createHash, timingSafeEqual } from 'node:crypto';
 import { networkInterfaces } from 'node:os';
 import { DAY, dateIn, dayStart } from './time.mjs';
 import { intervals } from './schedule.mjs';
-import { HISTORY_DAYS, view } from './engine.mjs';
+import { HISTORY_DAYS, unseenGaps, view } from './engine.mjs';
 
 const iso = (t) => new Date(t).toISOString();
 
@@ -84,7 +84,8 @@ export function historyPayload(state, config, days, now) {
       ...state.history.filter(inside).map((h) => ({ start: h.start, end: h.end, kind: kind(h.scheduled) })),
       ...(state.outage ? [{ start: state.outage.start, end: null, kind: kind(state.outage.scheduled) }] : []),
     ],
-    gaps: state.gaps.filter(inside),
+    // Перерывы внутри увиденного отключения — не «нет данных».
+    gaps: unseenGaps(state, now).map(([start, end]) => ({ start: iso(start), end: iso(end) })).filter(inside),
   };
 }
 const kind = (scheduled) => (scheduled === true ? 'scheduled' : scheduled === false ? 'unscheduled' : 'unknown');

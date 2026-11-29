@@ -1,7 +1,7 @@
 // Тексты Telegram. Каждая функция получает пояс получателя `tz`.
-import { DAY, HOUR, MIN, dateIn, dayStart, dur, fmtSpan, fmtWhen, hm, hoursShort, shortDate, times } from './time.mjs';
+import { DAY, HOUR, dateIn, dayStart, dur, fmtSpan, fmtWhen, hm, hoursShort, shortDate, times } from './time.mjs';
 import { intervals, validDay } from './schedule.mjs';
-import { offWithin, unknownWithin, view } from './engine.mjs';
+import { offWithin, unseen, view } from './engine.mjs';
 
 export const listOutages = (day, tz) => day.outages.map(([a, b]) => `${hm(Date.parse(a), tz)}–${hm(Date.parse(b), tz)}`);
 export const plannedTotal = (day) => day.outages.reduce((s, [a, b]) => s + Date.parse(b) - Date.parse(a), 0);
@@ -58,7 +58,7 @@ export function dayText(state, config, date, title, tz, now) {
     if (e <= now) {
       const fact = outages.find((h) => Date.parse(h.start) < e && (h.end === null || Date.parse(h.end) > s));
       if (fact) lines.push(`✅ ${span} · по факту ${hm(Date.parse(fact.start), tz)}–${fact.end ? hm(Date.parse(fact.end), tz) : '…'}`);
-      else if (unknownWithin(state, s, e, now) > 0) lines.push(`▫️ ${span} · нет данных`);
+      else if (unseen(state, s, e, now)) lines.push(`▫️ ${span} · нет данных`);
       else lines.push(`✅ ${span} · свет был`);
     } else if (s <= now) {
       lines.push(`▶️ ${span} · сейчас${state.power ? ', свет пока есть' : ''}`);
@@ -69,8 +69,11 @@ export function dayText(state, config, date, title, tz, now) {
   if (date === dateIn(now, config.homeTz)) {
     const start = dayStart(date, config.homeTz);
     const off = offWithin(state, start, start + DAY, now);
-    const unknown = unknownWithin(state, start, start + DAY, now);
-    lines.push(`Без света сегодня: ${off ? dur(off) : '0 мин'}${unknown >= MIN ? ` · нет данных ${dur(unknown)}` : ''}`);
+    const tracked = Date.parse(state.trackingSince);
+    const since = tracked > start ? ` (с ${hm(tracked, tz)})` : '';
+    lines.push(unseen(state, start, start + DAY, now)
+      ? 'Без света сегодня: нет данных'
+      : `Без света сегодня${since}: ${off ? dur(off) : '0 мин'}`);
   } else {
     lines.push(`Без света по графику: ${dur(plannedTotal(day))}`);
   }
@@ -79,20 +82,19 @@ export function dayText(state, config, date, title, tz, now) {
 
 export function historyText(state, config, now) {
   const parts = [];
-  let total = 0, unknownTotal = 0;
+  let total = 0, unseenDays = 0;
   for (let k = 6; k >= 0; k--) {
     const date = dateIn(now - k * DAY, config.homeTz);
     const start = dayStart(date, config.homeTz);
     const off = offWithin(state, start, start + DAY, now);
-    const unknown = unknownWithin(state, start, start + DAY, now);
+    const noData = unseen(state, start, start + DAY, now);
     total += off;
-    unknownTotal += unknown;
+    if (noData) unseenDays++;
     const wd = new Date(start + 12 * HOUR).toLocaleDateString('ru-RU', { timeZone: config.homeTz, weekday: 'short' });
-    const known = Math.min(now, start + DAY) - start - unknown;
-    parts.push(`${wd[0].toUpperCase()}${wd.slice(1)} ${known < MIN ? '—' : hoursShort(off)}`);
+    parts.push(`${wd[0].toUpperCase()}${wd.slice(1)} ${noData ? '—' : hoursShort(off)}`);
   }
   const since = now - 7 * DAY;
   const unplanned = state.history.filter((h) => Date.parse(h.start) > since && h.scheduled === false).length;
   return `📊 <b>За неделю без света: ${hoursShort(total)}</b>\n${parts.join(' · ')}\nВне графика: ${times(unplanned)}` +
-    (unknownTotal >= HOUR ? `\nНет данных: ${hoursShort(unknownTotal)}` : '');
+    (unseenDays ? `\nНет данных: ${unseenDays} дн.` : '');
 }

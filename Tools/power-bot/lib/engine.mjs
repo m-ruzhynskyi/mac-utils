@@ -119,18 +119,28 @@ export function view(state, config, now) {
 const overlap = (a1, b1, a2, b2) => Math.max(0, Math.min(b1, b2) - Math.max(a1, a2));
 const spans = (list) => list.map((x) => [Date.parse(x.start), Date.parse(x.end)]);
 
-/** Сколько без света в промежутке; «нет данных» в эту сумму не входит. */
+const outageSpans = (state, now) =>
+  spans(state.outage ? [...state.history, { start: state.outage.start, end: iso(now) }] : state.history);
+
+/** Сколько без света в промежутке. Увиденное отключение считается целиком, даже если внутри были перерывы. */
 export function offWithin(state, from, to, now) {
-  const items = [...state.history];
-  if (state.outage) items.push({ start: state.outage.start, end: iso(now) });
-  let total = 0;
-  for (const [s, e] of spans(items)) {
-    const a = Math.max(from, s), b = Math.min(to, e);
-    if (b <= a) continue;
-    total += b - a;
-    for (const [c, d] of spans(state.gaps)) total -= overlap(a, b, c, d);
-  }
-  return Math.max(0, total);
+  return outageSpans(state, now).reduce((total, [a, b]) => total + overlap(from, to, a, b), 0);
+}
+
+/** Перерывы в проверках вне увиденных отключений: только о них мы ничего не знаем. */
+export function unseenGaps(state, now) {
+  const outages = outageSpans(state, now).sort((x, y) => x[0] - y[0]);
+  return spans(state.gaps).flatMap(([start, end]) => {
+    const parts = [];
+    let from = start;
+    for (const [a, b] of outages) {
+      if (b <= from || a >= end) continue;
+      if (a > from) parts.push([from, a]);
+      from = Math.max(from, b);
+    }
+    if (from < end) parts.push([from, end]);
+    return parts;
+  });
 }
 
 /** Сколько в промежутке (до `now`) нет данных: ещё не наблюдали или не было проверок. */
@@ -138,6 +148,9 @@ export function unknownWithin(state, from, to, now) {
   const end = Math.min(to, now);
   const tracked = Date.parse(state.trackingSince);
   let total = overlap(from, end, 0, tracked);
-  for (const [a, b] of spans(state.gaps)) total += overlap(from, end, Math.max(a, tracked), b);
+  for (const [a, b] of unseenGaps(state, now)) total += overlap(from, end, Math.max(a, tracked), b);
   return total;
 }
+
+/** «Нет данных» говорится, только если неизвестен весь прошедший промежуток, а не его часть. */
+export const unseen = (state, from, to, now) => unknownWithin(state, from, to, now) >= Math.min(to, now) - from;

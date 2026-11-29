@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { classifyOff, decide, offWithin, step, unknownWithin, view } from '../lib/engine.mjs';
+import { classifyOff, decide, offWithin, step, unknownWithin, unseenGaps, view } from '../lib/engine.mjs';
 import { HOUR, MIN, at, config, day, fresh, sched } from './helpers.mjs';
 
 const T = at('2026-11-10T10:00:00Z');
@@ -63,14 +63,15 @@ test('по роутеру отключение по графику получа�
   assert.equal(state.since, '2026-11-10T12:00:00.000Z');
 });
 
-test('перерыв в проверках — «нет данных», кандидат сохраняется', () => {
+test('перерыв в проверках записан, кандидат сохраняется', () => {
   const { cfg, state } = started();
   step(state, cfg, LAMP_OFF, T + 3 * MIN);
   const [e] = step(state, cfg, LAMP_OFF, T + 60 * MIN);
   assert.equal(e.type, 'off');
   assert.equal(e.at, T + 3 * MIN);
   assert.deepEqual(state.gaps, [{ start: new Date(T + 3 * MIN).toISOString(), end: new Date(T + 60 * MIN).toISOString() }]);
-  assert.equal(unknownWithin(state, T, T + 2 * HOUR, T + 61 * MIN), 57 * MIN);
+  // Отключение увидено с этой же минуты — внутри него «нет данных» не бывает.
+  assert.equal(unknownWithin(state, T, T + 2 * HOUR, T + 61 * MIN), 0);
 });
 
 test('короткий перезапуск не теряет кандидата', () => {
@@ -82,11 +83,15 @@ test('короткий перезапуск не теряет кандидата
   assert.equal(e.at, T + 3 * MIN);
 });
 
-test('«без света» не включает часы без данных', () => {
+test('увиденное отключение считается целиком, «нет данных» — только вне него', () => {
   const state = fresh(T);
-  state.history = [{ start: new Date(T).toISOString(), end: new Date(T + 3 * HOUR).toISOString(), scheduled: true }];
-  state.gaps = [{ start: new Date(T + HOUR).toISOString(), end: new Date(T + 2 * HOUR).toISOString() }];
-  assert.equal(offWithin(state, T, T + 5 * HOUR, T + 5 * HOUR), 2 * HOUR);
+  const iso = (h) => new Date(T + h * HOUR).toISOString();
+  state.history = [{ start: iso(1), end: iso(3), scheduled: true }];
+  state.gaps = [{ start: iso(0.5), end: iso(4) }];
+  const now = T + 5 * HOUR;
+  assert.equal(offWithin(state, T, now, now), 2 * HOUR);
+  assert.deepEqual(unseenGaps(state, now), [[T + 0.5 * HOUR, T + HOUR], [T + 3 * HOUR, T + 4 * HOUR]]);
+  assert.equal(unknownWithin(state, T, now, now), 1.5 * HOUR);
 });
 
 test('давняя проверка — неизвестно', () => {

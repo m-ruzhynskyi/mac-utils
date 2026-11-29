@@ -82,6 +82,52 @@ test('панель: пояс получателя, «нет данных» и у
   assert.match(statusText(state, cfg, HOME, now + HOUR), /Нет свежих данных/);
 });
 
+/** Бот запущен в 13:32 по времени дома (UTC+2), график: 05:00–08:30 и 13:30–18:30; смотрим в 19:00. */
+function startedMidOutage(extra = {}) {
+  const now = at('2026-11-10T17:00:00Z');
+  return {
+    now,
+    state: {
+      ...fresh(at('2026-11-10T11:32:00Z')), power: true, bulbTrusted: true, since: '2026-11-10T11:32:00.000Z', lastCheckAt: new Date(now).toISOString(),
+      sched: sched({ '2026-11-10': day([outage('2026-11-10T03:00Z', '2026-11-10T06:30Z'), outage('2026-11-10T11:30Z', '2026-11-10T16:30Z')]) }),
+      ...extra,
+    },
+  };
+}
+
+test('«нет данных» — только про отключение, закончившееся до запуска бота', () => {
+  const { state, now } = startedMidOutage();
+  const text = dayText(state, cfg, '2026-11-10', 'Сегодня', HOME, now);
+  assert.match(text, /▫️ 05:00–08:30 · нет данных/);
+  assert.match(text, /✅ 13:30–18:30 · свет был/);
+  assert.match(text, /Без света сегодня \(с 13:32\): 0 мин$/);
+});
+
+test('бот запустился во время отключения — показывает по факту; короткий перерыв не прячет отключение', () => {
+  const { state, now } = startedMidOutage({
+    history: [{ start: '2026-11-10T11:32:00.000Z', end: '2026-11-10T16:30:00.000Z', scheduled: true }],
+    gaps: [{ start: '2026-11-10T13:00:00.000Z', end: '2026-11-10T13:10:00.000Z' }],
+  });
+  const text = dayText(state, cfg, '2026-11-10', 'Сегодня', HOME, now);
+  assert.match(text, /13:30–18:30 · по факту 13:32–18:30/);
+  assert.match(text, /Без света сегодня \(с 13:32\): 4 ч 58 мин$/);
+});
+
+test('перерыв в начале отключения — «свет был», на всё отключение — «нет данных»', () => {
+  const gap = (a, b) => ({ trackingSince: '2026-11-01T00:00:00.000Z', gaps: [{ start: a, end: b }] });
+  const part = startedMidOutage(gap('2026-11-10T11:30:00.000Z', '2026-11-10T11:32:00.000Z'));
+  assert.match(dayText(part.state, cfg, '2026-11-10', 'Сегодня', HOME, part.now), /13:30–18:30 · свет был/);
+  const whole = startedMidOutage(gap('2026-11-10T11:00:00.000Z', '2026-11-10T16:45:00.000Z'));
+  assert.match(dayText(whole.state, cfg, '2026-11-10', 'Сегодня', HOME, whole.now), /13:30–18:30 · нет данных/);
+});
+
+test('в истории «—» и «нет данных» — только за дни, о которых не известно ничего', () => {
+  const { state, now } = startedMidOutage();
+  const text = historyText(state, cfg, now);
+  assert.match(text, /Вт 0 ч/); // сегодня следили с 13:32
+  assert.match(text, /Нет данных: 6 дн\.$/);
+});
+
 test('ошибка облака не меняет состояние и пишет только админу после 10 минут', async () => {
   const clock = { t: at('2026-11-10T10:00:00Z') };
   const state = fresh(clock.t);
