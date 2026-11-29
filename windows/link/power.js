@@ -9,6 +9,7 @@ const net = require("net");
 const VIEWPOWER_PORT = 15178;
 const NUT_PORT = 3493;
 const WINDOW_SEC = 60;
+const VIEWPOWER_HOLD = 3;
 const THRESHOLDS = [1, 3, 5];
 const DEFAULTS = Object.freeze({ auto: true, thresholdMin: 3 });
 
@@ -79,33 +80,47 @@ class PowerGuard {
     this.batterySince = null;
     /** Окно «Выключение через 60 с»: { reason: "auto" | "mac", endsAt, by } или null. */
     this.window = null;
-    /** Человек отменил автовыключение — до возвращения света не повторять. */
+    /** Человек отменил автовыключение — до возвращения света не повторять (кроме низкого заряда, один раз). */
     this.autoCancelled = false;
+    this.lowOpened = false;
     this.done = false;
+    /** Опросов подряд без признаков ViewPower: признак держится 3 опроса, чтобы сбой tasklist не включил второе выключение. */
+    this.viewpowerMisses = 0;
   }
 
+  /** Кто выключит ПК. Отменили на ПК — до конца пропажи никто (Mac пишет «автовыключение выключено»). */
   get shutdownBy() {
     if (this.viewpower) return "viewpower";
-    return this.settings.auto ? "share" : "off";
+    return this.settings.auto && !this.autoCancelled ? "share" : "off";
   }
 
   /**
    * Новое показание. Возвращает действие: "open" (показать окно), "close" (свет вернулся — окно автовыключения закрыть), null.
    * Свет вернулся — отсчёт отменяется; окно по команде Mac не отменяется (человек сам попросил).
    */
-  observe(sample, now) {
-    this.sample = sample;
-    this.viewpower = sample.via === "viewpower";
+  observe(sample, now, { poll = false } = {}) {
+    if (sample.via === "viewpower") { this.viewpower = true; this.viewpowerMisses = 0; }
+    else if (poll && this.viewpower && ++this.viewpowerMisses >= VIEWPOWER_HOLD) this.viewpower = false;
+    // ViewPower держит признак — источник оставляем «viewpower», чтобы Share не взялся выключать вторым.
+    this.sample = this.viewpower && sample.via !== "viewpower" ? { ...sample, via: "viewpower" } : sample;
     let action = null;
     if (sample.source === "battery") {
       if (this.batterySince == null) this.batterySince = now;
     } else if (sample.source === "ac") {
       this.batterySince = null;
       this.autoCancelled = false;
+      this.lowOpened = false;
       if (this.window?.reason === "auto") { this.window = null; action = "close"; }
     }
-    if (!this.window && !this.done && this.shutdownBy === "share" && sample.source === "battery" && !this.autoCancelled) {
-      if (sample.low || this.shutdownInSec(now) === 0) { this.window = { reason: "auto", endsAt: now + WINDOW_SEC * 1000 }; action = "open"; }
+    if (!this.window && !this.done && !this.viewpower && this.settings.auto && sample.source === "battery") {
+      // Порог — только если не отменили; низкий заряд — окно даже после «Отменить» (один раз): иначе ПК погаснет без выключения.
+      const threshold = !this.autoCancelled && this.shutdownInSec(now) === 0;
+      const low = sample.low && !this.lowOpened;
+      if (threshold || low) {
+        if (low) this.lowOpened = true;
+        this.window = { reason: "auto", endsAt: now + WINDOW_SEC * 1000 };
+        action = "open";
+      }
     }
     return action;
   }
@@ -128,6 +143,9 @@ class PowerGuard {
   due(now) { return !!this.window && !this.done && now >= this.window.endsAt; }
 
   fire() { this.done = true; }
+
+  /** `shutdown.exe` не сработал: снова обычное состояние, повторять автоматически не будем. */
+  failed() { this.done = false; this.window = null; this.autoCancelled = true; }
 
   secondsOnBattery(now) { return this.batterySince == null ? null : Math.max(0, Math.round((now - this.batterySince) / 1000)); }
 

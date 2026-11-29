@@ -155,3 +155,40 @@ test("настройки: порог только 1/3/5 мин, сохраняю
   mon.setSettings({ thresholdMin: 5, auto: false });
   assert.deepEqual(new PowerMonitor({ file }).settings, { auto: false, thresholdMin: 5 });
 });
+
+test("ревью #234: после «Отменить» Mac видит «никто не выключит»; низкий заряд — окно всё равно, один раз", () => {
+  const g = new W.PowerGuard({ thresholdMin: 1 });
+  g.observe(S("battery"), 0);
+  assert.equal(g.observe(S("battery"), 60000), "open");
+  g.cancel();
+  assert.equal(g.power(61000).shutdownBy, "off", "отменили на ПК — до конца пропажи никто не выключит");
+  assert.equal(g.power(61000).shutdownInSec, undefined);
+  assert.equal(g.observe(S("battery", { low: true }), 90000), "open", "батарея садится — окно даже после «Отменить»");
+  g.cancel();
+  assert.equal(g.observe(S("battery", { low: true }), 95000), null, "один раз");
+  g.observe(S("ac"), 100000);
+  assert.equal(g.power(100000).shutdownBy, "share", "свет вернулся — снова как в настройке");
+});
+
+test("ревью #234: признак ViewPower держится 3 опроса — сбой tasklist не включает второе выключение", () => {
+  const g = new W.PowerGuard({ thresholdMin: 1 });
+  const vp = { ...S("battery"), via: "viewpower" };
+  g.observe(vp, 0, { poll: true });
+  assert.equal(g.observe(S("battery"), 61000, { poll: true }), null, "один опрос без ViewPower — всё ещё ViewPower");
+  assert.equal(g.observe(S("battery"), 62000), null, "секундный шаг промахом не считается");
+  assert.equal(g.power(62000).shutdownBy, "viewpower");
+  g.observe(S("battery"), 66000, { poll: true });
+  assert.equal(g.observe(S("battery"), 71000, { poll: true }), "open", "три опроса подряд без ViewPower — выключает Share");
+});
+
+test("ревью #234: shutdown.exe не сработал — «выключается» снимается, автоматически не повторяется", async () => {
+  let now = 0;
+  const mon = new PowerMonitor({ now: () => now, read: async () => S("battery", { low: true }), shutdown: async () => "access denied",
+    pushStatus: () => {}, openWindow: () => {}, closeWindow: () => {}, windowState: () => {} });
+  await mon.poll();
+  now = 60000; mon.step();
+  await new Promise((r) => setImmediate(r));
+  assert.equal(mon.power().shuttingDown, undefined);
+  now = 70000; mon.step();
+  assert.equal(mon.guard.window, null, "повторно само не открывается");
+});

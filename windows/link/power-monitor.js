@@ -76,7 +76,7 @@ class PowerMonitor {
     if (before.source !== sample.source || before.via !== sample.via) {
       this.log(`power: ${sample.source}${sample.low ? " (низкий заряд)" : ""}, источник ${sample.via || "нет"}, выключает ${this.guard.shutdownBy}`);
     }
-    this.apply(this.guard.observe(sample, this.now()));
+    this.apply(this.guard.observe(sample, this.now(), { poll: true }));
     this.changed();
   }
 
@@ -133,7 +133,12 @@ class PowerMonitor {
     this.log("power: выключаю Windows");
     this.changed(true);
     const error = await this.shutdown();
-    if (error) this.log(`power: выключение не запустилось: ${error}`);
+    if (error) {
+      // Не выключилось — Mac не должен навсегда видеть «выключается»; повторять сами не будем.
+      this.log(`power: выключение не запустилось: ${error}`);
+      this.guard.failed();
+      this.changed(true);
+    }
   }
 
   /** status Mac: сразу при смене важного, на батарее — раз в 10 с. */
