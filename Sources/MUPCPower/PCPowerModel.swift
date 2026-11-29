@@ -40,6 +40,14 @@ package struct UPSSnapshot: Equatable, Sendable {
         self.reading = reading; self.receivedAt = receivedAt; self.online = online; self.canShutdown = canShutdown
         self.pcName = pcName.isEmpty ? "ПК" : pcName
     }
+
+    /// На батарее ПК шлёт `status` раз в 10 с (§6.3). Кадр «пропал свет» старше 25 с — устарел (сон Mac, переподключение,
+    /// ПК пропал): по нему ни уведомлений, ни окна, ни отсчёта.
+    package static let staleAfter: TimeInterval = 25
+
+    package func isStale(now: Date) -> Bool {
+        UPSPhase.of(reading).isOutage && now.timeIntervalSince(receivedAt) > Self.staleAfter
+    }
 }
 
 /// Фаза ДБЖ — чистая функция показания.
@@ -144,6 +152,39 @@ package enum UPSText {
     }
 }
 
+/// Свежесть данных ДБЖ на Mac (ревью #234): после сна Mac старому кадру не верим, пока ПК не пришлёт новый.
+/// Сон ловится и по `didWake`, и по разрыву между секундными шагами больше ~3 интервалов (как в MUPCStatus, #233):
+/// тёмное пробуждение приходит без `didWake`.
+package struct UPSFreshness: Equatable, Sendable {
+    package static let wakeGap: TimeInterval = 3
+    package private(set) var lastTick: Date?
+    /// Кадры, полученные раньше, — до сна: не годятся.
+    package private(set) var wokeAt: Date?
+
+    package init() {}
+
+    /// Секундный шаг. true — между шагами был сон Mac.
+    package mutating func tick(now: Date) -> Bool {
+        defer { lastTick = now }
+        guard let last = lastTick, now.timeIntervalSince(last) > Self.wakeGap else { return false }
+        wokeAt = now
+        return true
+    }
+
+    /// `willSleep`: шаги на паузе — следующий шаг не считать разрывом сам по себе.
+    package mutating func sleep() { lastTick = nil }
+
+    /// `didWake`.
+    package mutating func wake(now: Date) { wokeAt = now; lastTick = nil }
+
+    /// Можно ли верить кадру сейчас: не старше 25 с на батарее и получен после пробуждения.
+    package func usable(_ s: UPSSnapshot, now: Date) -> Bool {
+        if s.isStale(now: now) { return false }
+        if let wokeAt, s.receivedAt < wokeAt { return false }
+        return true
+    }
+}
+
 /// Уведомление Mac (свои окна Mac Utils, без звука).
 package enum UPSNotice: Equatable, Sendable {
     /// «Рабочий ПК на батарее — пропал свет».
@@ -171,10 +212,21 @@ package struct UPSNotifier: Equatable, Sendable {
     package private(set) var warnedSoon = false
     /// В эту пропажу выключать собирался Share (отсчёт) — при возвращении света «выключение отменено».
     package private(set) var shareCountdown = false
+    /// В эту пропажу Windows начала выключаться.
+    package private(set) var sawShuttingDown = false
+    /// Связь с ПК пропадала посреди пропажи света: выключился ли ПК — неизвестно, «выключение отменено» не говорим.
+    package private(set) var lostDuringOutage = false
 
     package init() {}
 
+    /// Связь с ПК пропала (или Mac уснул). Пропажа света не заканчивается, но «отменено» больше не верно.
+    package mutating func linkLost() {
+        if inOutage { lostDuringOutage = true }
+    }
+
     package mutating func step(_ s: UPSSnapshot, now: Date) -> [UPSNotice] {
+        // Старый кадр «пропал свет» (сон Mac, переподключение) — молчать: ни «выключится через 0:00», ни окна.
+        if s.isStale(now: now) { return [] }
         let phase = UPSPhase.of(s.reading)
         var out: [UPSNotice] = []
         switch phase {
@@ -183,10 +235,15 @@ package struct UPSNotifier: Equatable, Sendable {
             return []
         case .ac:
             if inOutage {
-                let detail = shareCountdown ? "\(s.pcName) снова от сети, выключение отменено" : "\(s.pcName) снова от сети"
-                out.append(.restored(title: "Свет вернулся", detail: detail))
+                if lostDuringOutage && sawShuttingDown {
+                    // ПК выключился и включился снова: про «снова в сети» говорит «ПК в строке меню» (MUPCStatus).
+                } else {
+                    let cancelled = shareCountdown && !lostDuringOutage && !sawShuttingDown
+                    out.append(.restored(title: "Свет вернулся",
+                                         detail: cancelled ? "\(s.pcName) снова от сети, выключение отменено" : "\(s.pcName) снова от сети"))
+                }
             }
-            inOutage = false; warnedSoon = false; shareCountdown = false
+            inOutage = false; warnedSoon = false; shareCountdown = false; sawShuttingDown = false; lostDuringOutage = false
             return out
         case .battery, .low, .shuttingDown:
             if !inOutage {
@@ -194,6 +251,7 @@ package struct UPSNotifier: Equatable, Sendable {
                 out.append(.onBattery(title: "\(s.pcName) на батарее — пропал свет", detail: UPSText.whoShutsDown(s, now: now)))
             }
             if s.reading.shutdownBy == .share { shareCountdown = true }
+            if phase == .shuttingDown { sawShuttingDown = true }
             if !warnedSoon, let soon = soonNotice(s, phase: phase, now: now) {
                 warnedSoon = true
                 out.append(soon)

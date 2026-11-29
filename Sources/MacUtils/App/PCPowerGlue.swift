@@ -15,17 +15,31 @@ enum PCPowerGlue {
             let result = await client.shutdown()
             return result == .done ? nil : result.text
         }
-        // Время получения — на каждый `status` (пинг меняет `state` каждые 5 с, но не сбрасывает отсчёт).
-        let status = client.$status.map { ($0, Date()) }
-        subscription = Publishers.CombineLatest4(status, client.$state, client.$capabilities, client.$pair)
-            .receive(on: DispatchQueue.main)
-            .sink { status, state, caps, pair in
-                MainActor.assumeIsolated {
-                    PCPowerService.shared.update(snapshot(status: status.0, receivedAt: status.1, state: state, caps: caps,
-                                                          pcName: pair?.displayName ?? ""))
-                }
+        // Кадр — только из текущего подключения (ревью #234): при уходе из `.online` он сбрасывается, а после `ready`
+        // ждём свежий `status` — старый кадр «на батарее» со старым временем дал бы «выключится через 0:00».
+        // Время получения — на каждый `status` (пинг меняет `state` каждые 5 с, но не трогает кадр).
+        var current: (LinkStatus, Date)?
+        var lastState = client.state
+        func push() {
+            MainActor.assumeIsolated {
+                PCPowerService.shared.update(snapshot(status: current?.0, receivedAt: current?.1 ?? Date(), state: client.state,
+                                                      caps: client.capabilities, pcName: client.pair?.displayName ?? ""))
             }
+        }
+        let statusSink = client.$status.dropFirst().receive(on: DispatchQueue.main).sink { status in
+            current = status.map { ($0, Date()) }
+            push()
+        }
+        let otherSink = Publishers.CombineLatest3(client.$state, client.$capabilities, client.$pair).receive(on: DispatchQueue.main)
+            .sink { state, _, _ in
+                if !isOnline(state) || !isOnline(lastState) { current = nil }
+                lastState = state
+                push()
+            }
+        subscription = AnyCancellable { statusSink.cancel(); otherSink.cancel() }
     }
+
+    private static func isOnline(_ state: LinkClient.State) -> Bool { if case .online = state { return true }; return false }
 
     /// nil — нет связи или ПК не связан: окна ДБЖ нет («ПК пропал» — забота «ПК в строке меню»).
     static func snapshot(status: LinkStatus?, receivedAt: Date, state: LinkClient.State, caps: [String], pcName: String) -> UPSSnapshot? {

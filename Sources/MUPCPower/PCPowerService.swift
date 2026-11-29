@@ -23,21 +23,51 @@ package final class PCPowerService: ObservableObject {
     }
 
     private var notifier = UPSNotifier()
+    private var freshness = UPSFreshness()
+    /// Последний кадр от приложения; на экран (`snapshot`) — только свежий.
+    private var raw: UPSSnapshot?
+    private var sleepObservers: [NSObjectProtocol] = []
     private var ticker: Timer?
     private let panel = PCPowerPanelController()
     /// Окно свернули в эту пропажу света — не открывать снова до следующей.
     private var panelDismissed = false
 
-    private init() {}
+    private init() {
+        let center = NSWorkspace.shared.notificationCenter
+        sleepObservers.append(center.addObserver(forName: NSWorkspace.willSleepNotification, object: nil, queue: .main) { _ in
+            MainActor.assumeIsolated { PCPowerService.shared.willSleep() }
+        })
+        sleepObservers.append(center.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { _ in
+            MainActor.assumeIsolated { PCPowerService.shared.didWake() }
+        })
+    }
+
+    private func willSleep() {
+        freshness.sleep()
+        stopTicker()
+    }
+
+    private func didWake() {
+        Log.moonlight.info("ДБЖ: Mac проснулся — жду свежий status ПК")
+        freshness.wake(now: Date())
+        notifier.linkLost()
+        now = Date()
+        step()
+    }
 
     package var panelEnabled: Bool { UserDefaults.standard.object(forKey: Pref.pcPowerPanel) as? Bool ?? true }
 
     /// Новое показание от ПК (или смена связи).
     package func update(_ snapshot: UPSSnapshot?) {
-        let old = self.snapshot
-        self.snapshot = snapshot
+        let old = raw
+        raw = snapshot
         now = Date()
-        guard let snapshot else { stopTicker(); panel.close(); return }
+        guard let snapshot else {
+            // Связь пропала: окна нет, а при возвращении «выключение отменено» уже не верно (ПК мог выключиться).
+            notifier.linkLost()
+            self.snapshot = nil
+            stopTicker(); panel.close(); return
+        }
         if old.map({ UPSPhase.of($0.reading) }) != UPSPhase.of(snapshot.reading) || old == nil {
             Log.moonlight.info("ДБЖ: \(UPSText.summary(snapshot, now: self.now) ?? "нет данных", privacy: .public), выключит \(snapshot.reading.shutdownBy?.rawValue ?? "?", privacy: .public), источник \(snapshot.reading.via?.rawValue ?? "?", privacy: .public)")
         }
@@ -45,7 +75,16 @@ package final class PCPowerService: ObservableObject {
     }
 
     private func step() {
-        guard let snapshot else { return }
+        guard let raw else { return }
+        guard freshness.usable(raw, now: now) else {
+            // Старый кадр «пропал свет» (сон Mac, переподключение): ни окна, ни уведомлений, пока ПК не пришлёт новый.
+            if snapshot != nil { Log.moonlight.info("ДБЖ: кадр ПК устарел — окно закрыто до свежего status") }
+            snapshot = nil
+            stopTicker(); panel.close()
+            return
+        }
+        snapshot = raw
+        let snapshot = raw
         for notice in notifier.step(snapshot, now: now) {
             Log.moonlight.info("ДБЖ: уведомление «\(notice.title, privacy: .public)»")
             notify(notice)
@@ -65,8 +104,14 @@ package final class PCPowerService: ObservableObject {
         guard ticker == nil else { return }
         let timer = Timer(timeInterval: 1, repeats: true) { _ in
             MainActor.assumeIsolated {
-                PCPowerService.shared.now = Date()
-                PCPowerService.shared.step()
+                let service = PCPowerService.shared
+                service.now = Date()
+                if service.freshness.tick(now: service.now) {
+                    // Тёмное пробуждение без didWake: разрыв между шагами — сон.
+                    Log.moonlight.info("ДБЖ: разрыв шагов — Mac спал, жду свежий status ПК")
+                    service.notifier.linkLost()
+                }
+                service.step()
             }
         }
         RunLoop.main.add(timer, forMode: .common)
@@ -76,10 +121,12 @@ package final class PCPowerService: ObservableObject {
     private func stopTicker() {
         ticker?.invalidate()
         ticker = nil
+        freshness.sleep()
     }
 
     /// Снимки и тесты: состояние без уведомлений и окон.
     package func setForSnapshots(_ snapshot: UPSSnapshot?, now: Date) {
+        self.raw = snapshot
         self.snapshot = snapshot
         self.now = now
     }
