@@ -23,6 +23,10 @@ package enum Pref {
     package static let moonlightKeysQuit = "moonlightKeysQuit"
     /// ДБЖ ПК (MOON-7): окно «Пропал свет» на Mac при пропаже света у ПК.
     package static let pcPowerPanel = "pcPowerPanel"
+    /// Общий буфер Mac ↔ ПК (MOON-1): включён; «всегда» (иначе — пока открыт стрим); не передавать пароли.
+    package static let pcClipboard = "pcClipboard"
+    package static let pcClipboardAlways = "pcClipboardAlways"
+    package static let pcClipboardKeepPasswords = "pcClipboardKeepPasswords"
     /// Внутренние, без интерфейса — до результата проверки пользователя: уровень перехвата («session» | «hid»), путь своих
     /// событий и Win+L («pid» | «hid» | «session»), горячие клавиши Mac Utils в Moonlight («pass» | «capture»).
     package static let moonlightKeysTap = "moonlightKeysTapLevel"
@@ -324,6 +328,9 @@ package enum Pref {
             moonlightKeys: true,
             moonlightKeysQuit: "none",
             pcPowerPanel: true,
+            pcClipboard: true,
+            pcClipboardAlways: false,
+            pcClipboardKeepPasswords: true,
             smoothScroll: true,
             smoothSpeed: 1.0,
             smoothDuration: 0.35,

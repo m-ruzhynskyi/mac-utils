@@ -20,13 +20,19 @@ package final class LinkPCCore: @unchecked Sendable {
 
     package static let pairingLifetime: TimeInterval = 120
     package static let maxAttempts = 5
-    package static let defaultCaps = [LinkWire.Cap.lock, LinkWire.Cap.clipImage, LinkWire.Cap.shutdown]
+    package static let defaultCaps = [LinkWire.Cap.lock, LinkWire.Cap.clipImage, LinkWire.Cap.shutdown, LinkWire.Cap.clipText]
     /// Сколько раз ПК «показал окно выключения» (двойник ничего не выключает, только считает).
     package private(set) var shutdownCount = 0
     /// Тесты: что ответит ПК на `shutdown` (nil — успех).
     package var shutdownError: String?
     /// Тесты: питание, которое двойник отдаёт в `status`.
     package var power = LinkPower()
+    /// Общий буфер (§6.4): последний `clip-sync` от Mac, тексты с Mac, ответы Mac на тексты и картинки с ПК.
+    package private(set) var clipSync: (on: Bool, secrets: Bool)?
+    package private(set) var clipTexts: [String] = []
+    package private(set) var macAcks: [String: String?] = [:]
+    /// Тесты: что ответит ПК на текст (nil — положил в буфер).
+    package var clipTextError: String?
     /// Что умеет двойник (тесты: ПК без `clip-image` — старый Share).
     package var caps = LinkPCCore.defaultCaps
     /// Картинка, положенная «в буфер ПК» последней (двойник буфера не трогает), и сколько их было.
@@ -58,6 +64,15 @@ package final class LinkPCCore: @unchecked Sendable {
     package func forget(_ pub: String) { lock.withLock { knownMacs[pub] = nil } }
     package func performLock() -> String? { lock.withLock { lockCount += 1; return lockError } }
     package func performShutdown() -> String? { lock.withLock { shutdownCount += 1; return shutdownError } }
+    package func noteClipSync(on: Bool, secrets: Bool) { lock.withLock { clipSync = (on, secrets) } }
+    package func receiveClipText(_ text: String) -> String? {
+        lock.withLock {
+            if let clipTextError { return clipTextError }
+            clipTexts.append(text)
+            return nil
+        }
+    }
+    package func noteMacAck(_ id: String, error: String?) { lock.withLock { macAcks[id] = error } }
     package func writeClipboard(_ png: Data) -> String? {
         lock.withLock {
             if let clipError { return clipError }
@@ -204,6 +219,26 @@ package struct LinkPCSession {
             core.noteClipStart()
             return []
 
+        case let .clipSync(on, secrets):
+            guard isReady, let mac = macHello, core.isKnown(mac.pub) else { return [] }
+            core.noteClipSync(on: on, secrets: secrets)
+            return []
+
+        case .clipText(let text):
+            guard isReady, let mac = macHello, core.isKnown(mac.pub) else {
+                return [.send(LinkCodec.encode(.error(code: "not-paired", message: "Команда только от связанного Mac", attemptsLeft: nil)))]
+            }
+            guard core.caps.contains(LinkWire.Cap.clipText) else {
+                return [.send(LinkCodec.encode(.ack(ok: false, error: "unsupported"), id: frame.id))]
+            }
+            let error = text.utf8.count > LinkClipImage.maxTextBytes ? "too-large" : core.receiveClipText(text)
+            return [.send(LinkCodec.encode(.ack(ok: error == nil, error: error), id: frame.id))]
+
+        case let .ack(ok, error):
+            // Ответ Mac на текст или картинку буфера с ПК (§6.4).
+            core.noteMacAck(frame.id, error: ok ? nil : (error ?? "failed"))
+            return []
+
         case .unpair:
             guard isReady, let mac = macHello else { return [] }
             core.forget(mac.pub)
@@ -309,14 +344,39 @@ package final class LinkTwinServer: @unchecked Sendable {
 
     package var connectionCount: Int { queue.sync { sessions.count } }
 
+    /// Тесты (§6.4): ПК кладёт текст в буфер Mac. Возвращает id команды; ответ Mac — в `core.macAcks`.
+    @discardableResult
+    package func pushClipText(_ text: String) -> String {
+        let id = LinkCodec.newID()
+        queue.sync { for (c, s) in sessions.values where s.isReady { c.send(LinkCodec.encode(.clipText(text: text), id: id)) } }
+        return id
+    }
+
+    /// Тесты (§6.4): ПК кладёт картинку (PNG) в буфер Mac — `clip-image` и куски вида 2, как Mac → ПК.
+    @discardableResult
+    package func pushClipImage(_ png: Data, sha256: String? = nil) -> String {
+        let id = LinkCodec.newID()
+        let transfer = UUID()
+        queue.sync {
+            for (c, s) in sessions.values where s.isReady {
+                c.send(LinkCodec.encode(.clipImage(transfer: transfer.uuidString.lowercased(), size: png.count,
+                                                   sha256: sha256 ?? LinkClipImage.sha256Hex(png), width: 1, height: 1), id: id))
+                for chunk in LinkChunk.split(png, kind: .clipImage, transfer: transfer) { c.sendBinary(chunk.encoded) }
+            }
+        }
+        return id
+    }
+
     /// «Отвязать» на ПК: Mac на связи получает `unpair`, ключ забывается.
     package func unpair(_ macPub: String) {
         queue.sync {
             core.forget(macPub)
             for (id, (c, s)) in sessions where s.macPub == macPub {
-                if s.isReady { c.send(LinkCodec.encode(.unpair)) }
-                c.close(code: LinkWire.Close.normal)
                 sessions[id] = nil
+                guard s.isReady else { c.close(code: LinkWire.Close.normal); continue }
+                // Как на Windows: `unpair`, закрывает Mac; свой close — запасной, чтобы не обогнать `unpair`.
+                c.send(LinkCodec.encode(.unpair))
+                queue.asyncAfter(deadline: .now() + 1) { c.close(code: LinkWire.Close.normal) }
             }
         }
     }

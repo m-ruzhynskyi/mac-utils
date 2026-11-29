@@ -5,6 +5,7 @@ import XCTest
 @testable import MUCore
 @testable import MUDesign
 import MUPCPower
+import MUPCClipboard
 @testable import MUCutPaste
 @testable import MUAppSwitcher
 @testable import MUUninstaller
@@ -199,6 +200,21 @@ final class UISnapshotTests: XCTestCase {
         bothThemes("settings-pc-power", size: NSSize(width: 760, height: 900)) { PCPage(showPower: true) }
         PCPowerService.shared.setForSnapshots(nil, now: t0)
         bothThemes("settings-pc-power-offline", size: NSSize(width: 760, height: 900)) { PCPage(showPower: true) }
+    }
+
+    /// Общий буфер (MOON-1): блок на странице «Windows-ПК» — включён с записями «Буфер с ПК» и выключен.
+    func testPCClipboardCard() {
+        let pb = SnapshotPasteboard()
+        let service = PCClipboardService(pasteboard: pb)
+        service.update(pcReady: true, streamOpen: true)
+        service.stopPollingForTests()
+        _ = service.receiveText("https://example.com/orders/224")
+        _ = service.receiveText("SELECT * FROM orders WHERE status = 'new';")
+        bothThemes("pc-clipboard-card", size: NSSize(width: 760, height: 560)) {
+            ScrollView { VStack(alignment: .leading) { GroupLabel("Между Mac и ПК"); PCClipboardCard(service: service) }.padding(32) }
+                .background(Color.dsBg)
+        }
+        service.update(pcReady: false, streamOpen: false)
     }
 
     func testSettingsWindowWithSidebar() {
@@ -759,4 +775,15 @@ private final class CapturePreviewView: NSView {
         }
         CaptureView.drawSizeBadge(width: 1120, height: 660, selection: selection, canvas: bounds)
     }
+}
+
+/// Буфер в памяти для снимков: настоящий буфер Mac не трогается.
+@MainActor
+final class SnapshotPasteboard: PCPasteboard {
+    var changeCount = 0
+    var types: [String] = []
+    func readText() -> String? { nil }
+    func readImagePNG() -> (png: Data, width: Int, height: Int)? { nil }
+    func write(text: String) -> Int { changeCount += 1; return changeCount }
+    func write(png: Data) -> Int? { changeCount += 1; return changeCount }
 }

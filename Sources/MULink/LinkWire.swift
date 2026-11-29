@@ -21,6 +21,8 @@ package enum LinkWire {
         package static let lock = "lock"
         /// Выключить Windows по команде Mac (§6.3): окно «Выключение через 60 с — Отменить» на ПК, затем выключение.
         package static let shutdown = "shutdown"
+        /// Общий буфер (§6.4): ПК принимает `clip-sync` и `clip-text`, шлёт свой буфер Mac.
+        package static let clipText = "clip-text"
         /// Картинка в буфер ПК (§6.2).
         package static let clipImage = "clip-image"
     }
@@ -128,6 +130,10 @@ package enum LinkMessage: Equatable, Sendable {
     case lock
     /// Mac → ПК: выключить Windows (§6.3). Ответ — `ack` с тем же `id`, когда на ПК показано окно отсчёта.
     case shutdown
+    /// Mac → ПК: общий буфер включён/выключен (§6.4); `secrets` — передавать ли скрытое (пароли). Без ответа.
+    case clipSync(on: Bool, secrets: Bool)
+    /// Текст буфера (§6.4), в обе стороны. Ответ — `ack` с тем же `id`.
+    case clipText(text: String)
     /// Ответ на команду: `ok` и причина, если не вышло (`unsupported`, `not-paired`, код ошибки Windows).
     case ack(ok: Bool, error: String?)
     /// Отвязка: получивший стирает пару и закрывает соединение.
@@ -150,6 +156,8 @@ package enum LinkMessage: Equatable, Sendable {
         case .status: return "status"
         case .lock: return "lock"
         case .shutdown: return "shutdown"
+        case .clipSync: return "clip-sync"
+        case .clipText: return "clip-text"
         case .ack: return "ack"
         case .unpair: return "unpair"
         case .clipImage: return "clip-image"
@@ -215,6 +223,8 @@ package enum LinkCodec {
                                          version: (o["version"] as? String) ?? "", power: power))
         case "lock": message = .lock
         case "shutdown": message = .shutdown
+        case "clip-sync": message = .clipSync(on: (o["on"] as? Bool) ?? false, secrets: (o["secrets"] as? Bool) ?? false)
+        case "clip-text": message = .clipText(text: try str("text"))
         case "ack": message = .ack(ok: (o["ok"] as? Bool) ?? false, error: o["error"] as? String)
         case "unpair": message = .unpair
         case "clip-image":
@@ -241,6 +251,8 @@ package enum LinkCodec {
         case .paired(let proof): o["proof"] = proof
         case .ready(let name): o["name"] = name
         case .unknown, .lock, .shutdown, .unpair: break
+        case let .clipSync(on, secrets): o["on"] = on; o["secrets"] = secrets
+        case .clipText(let text): o["text"] = text
         case let .clipImage(transfer, size, sha256, width, height):
             o.merge(["transfer": transfer, "size": size, "sha256": sha256, "width": width, "height": height]) { $1 }
         case let .ack(ok, error): o["ok"] = ok; if let error { o["error"] = error }
@@ -422,6 +434,8 @@ package struct LinkChunk: Equatable, Sendable {
 package enum LinkClipImage {
     package static let maxBytes = 32 * 1024 * 1024
     package static let maxSide = 16_384
+    /// Текст общего буфера (§6.4): до 512 КиБ UTF-8 — кадр не больше 1 МиБ с запасом на экранирование JSON.
+    package static let maxTextBytes = 512 * 1024
     /// Ответ ПК после последнего куска — до 10 с.
     package static let ackTimeout: TimeInterval = 10
     /// Повтор после обрыва — один раз и только если снимку меньше 30 с.

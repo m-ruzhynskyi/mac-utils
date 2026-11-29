@@ -58,4 +58,15 @@ const out = {
     future: { v: 2, type: "clipboard", id: "f1", items: [{ kind: "text", text: "привет" }], extra: { nested: true } },
   },
 };
+addClip(out);
 process.stdout.write(JSON.stringify(out, null, 2) + "\n");
+
+// MOON-1: общий буфер Mac ↔ ПК (§6.4). Своя функция — см. .audit/mu-link-protocol-plan.md.
+function addClip(o) {
+  o.frames.helloPc.caps.push("clip-text");
+  Object.assign(o.frames, {
+    clipSync: { v: 1, type: "clip-sync", id: "b1", on: true, secrets: false },
+    clipText: { v: 1, type: "clip-text", id: "b2", text: "SELECT * FROM orders;\nпривет 👋" },
+    clipTextBusy: { v: 1, type: "ack", id: "b2", ok: false, error: "clipboard-busy" },
+  });
+}
