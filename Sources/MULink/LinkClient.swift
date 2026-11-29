@@ -261,15 +261,6 @@ package final class LinkClient: ObservableObject, @unchecked Sendable {
         await withCheckedContinuation { c in lock { c.resume(returning: $0) } }
     }
 
-    /// Выключить Windows на ПК (`shutdown`, §6.3): на ПК окно «Выключение через 60 с — Отменить». Ответ — за 3 с.
-    package func shutdown(completion: @escaping @Sendable (CommandResult) -> Void) {
-        command(.shutdown, cap: LinkWire.Cap.shutdown, completion: completion)
-    }
-
-    package func shutdown() async -> CommandResult {
-        await withCheckedContinuation { c in shutdown { c.resume(returning: $0) } }
-    }
-
     // MARK: общий буфер (§6.4)
 
     /// Mac решает, когда синхронизировать (по умолчанию — пока открыт стрим): ПК шлёт свой буфер только при `on`.
@@ -343,12 +334,6 @@ package final class LinkClient: ObservableObject, @unchecked Sendable {
         }
         let id = job.id
         handler(job.data) { [weak self] error in self?.reply(id, error) }
-    }
-
-    /// ПК на связи и умеет выключаться по команде.
-    package var canShutdown: Bool {
-        if case .online = state { return capabilities.contains(LinkWire.Cap.shutdown) }
-        return false
     }
 
     private func command(_ message: LinkMessage, cap: String, completion: @escaping @Sendable (CommandResult) -> Void) {

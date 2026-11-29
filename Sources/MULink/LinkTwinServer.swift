@@ -20,15 +20,11 @@ package final class LinkPCCore: @unchecked Sendable {
 
     package static let pairingLifetime: TimeInterval = 120
     package static let maxAttempts = 5
-    package static let defaultCaps = [LinkWire.Cap.lock, LinkWire.Cap.clipImage, LinkWire.Cap.shutdown, LinkWire.Cap.files,
+    package static let defaultCaps = [LinkWire.Cap.lock, LinkWire.Cap.clipImage, LinkWire.Cap.files,
                                       LinkWire.Cap.clipText, LinkWire.Cap.openURL]
     /// Ссылки, «открытые» на ПК (двойник браузер не запускает), и ответ на них в тестах.
     package private(set) var openedURLs: [String] = []
     package var openURLError: String?
-    /// Сколько раз ПК «показал окно выключения» (двойник ничего не выключает, только считает).
-    package private(set) var shutdownCount = 0
-    /// Тесты: что ответит ПК на `shutdown` (nil — успех).
-    package var shutdownError: String?
     /// Тесты: питание, которое двойник отдаёт в `status`.
     package var power = LinkPower()
     /// Общий буфер (§6.4): последний `clip-sync` от Mac, тексты с Mac, ответы Mac на тексты и картинки с ПК.
@@ -80,7 +76,6 @@ package final class LinkPCCore: @unchecked Sendable {
     package func forgetAll() { lock.withLock { knownMacs = [:] } }
     package func forget(_ pub: String) { lock.withLock { knownMacs[pub] = nil } }
     package func performLock() -> String? { lock.withLock { lockCount += 1; return lockError } }
-    package func performShutdown() -> String? { lock.withLock { shutdownCount += 1; return shutdownError } }
     package func noteClipSync(on: Bool, secrets: Bool) { lock.withLock { clipSync = (on, secrets) } }
     package func receiveClipText(_ text: String) -> String? {
         lock.withLock {
@@ -267,15 +262,12 @@ package struct LinkPCSession {
             let error = core.performLock()
             return [.send(LinkCodec.encode(.ack(ok: error == nil, error: error), id: frame.id))]
 
-        case .shutdown:
+        case .unknown(type: "shutdown"):
+            // Команда ранних бет (§6.3): Share ПК не выключает — как новый Share, `ack` `unsupported`.
             guard isReady, let mac = macHello, core.isKnown(mac.pub) else {
                 return [.send(LinkCodec.encode(.error(code: "not-paired", message: "Команда только от связанного Mac", attemptsLeft: nil)))]
             }
-            guard core.caps.contains(LinkWire.Cap.shutdown) else {
-                return [.send(LinkCodec.encode(.ack(ok: false, error: "unsupported"), id: frame.id))]
-            }
-            let error = core.performShutdown()
-            return [.send(LinkCodec.encode(.ack(ok: error == nil, error: error), id: frame.id))]
+            return [.send(LinkCodec.encode(.ack(ok: false, error: "unsupported"), id: frame.id))]
 
         case let .clipImage(transfer, size, sha256, width, height):
             guard isReady, let mac = macHello, core.isKnown(mac.pub) else {

@@ -61,8 +61,8 @@ enum PowerGlue {
         guard phase != .unknown else { return nil }
         let onBattery = phase.isOutage
         return PowerUPS(name: s.pcName, onBattery: onBattery, percent: s.reading.percent, minutesLeft: s.reading.minutesLeft,
-                        onBatterySec: onBattery ? UPSText.onBattery(s, now: now) : nil,
-                        note: onBattery ? UPSText.whoShutsDown(s, now: now) : nil)
+                        // Только состояние: кто и когда выключит ПК, решает приложение ДБЖ на ПК (Mac Utils этого не знает и не делает).
+                        onBatterySec: onBattery ? UPSText.onBattery(s, now: now) : nil, note: nil)
     }
 
     /// Что писать у значка ПК; nil — свет выключен или не настроен (значок живёт по правилам ПК).

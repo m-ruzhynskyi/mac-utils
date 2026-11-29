@@ -12,7 +12,7 @@ final class PowerGlueTests: XCTestCase {
     private let now = Date(timeIntervalSince1970: 1_800_000_000)
 
     private func snapshot(_ reading: UPSReading, age: TimeInterval = 0) -> UPSSnapshot {
-        UPSSnapshot(reading: reading, receivedAt: now.addingTimeInterval(-age), online: true, canShutdown: true, pcName: "Рабочий ПК")
+        UPSSnapshot(reading: reading, receivedAt: now.addingTimeInterval(-age), online: true, pcName: "Рабочий ПК")
     }
 
     func testUPSBlockFromSnapshot() {
@@ -21,10 +21,10 @@ final class PowerGlueTests: XCTestCase {
         XCTAssertNil(PowerGlue.ups(snapshot(UPSReading()), linkedPC: "Офис", now: now), "ДБЖ не найден — не выдумываем")
         let ac = PowerGlue.ups(snapshot(UPSReading(source: .ac, percent: 100)), linkedPC: "Офис", now: now)
         XCTAssertEqual(ac, PowerUPS(name: "Рабочий ПК", onBattery: false, percent: 100))
-        let battery = PowerGlue.ups(snapshot(UPSReading(source: .battery, percent: 64, minutesLeft: 18, onBatterySec: 100, shutdownBy: .viewpower), age: 20),
+        let battery = PowerGlue.ups(snapshot(UPSReading(source: .battery, percent: 64, minutesLeft: 18, via: .viewpower, onBatterySec: 100), age: 20),
                                     linkedPC: "Офис", now: now)
         XCTAssertEqual(battery?.onBatterySec, 120)
-        XCTAssertEqual(battery?.note, "ПК выключит ViewPower по своей настройке")
+        XCTAssertNil(battery?.note, "только состояние — без «кто выключит»")
         XCTAssertEqual(PowerGlue.ups(snapshot(UPSReading(source: .battery), age: 60), linkedPC: "Офис", now: now)?.onBattery, nil,
                        "старый кадр — не текущее состояние")
     }
