@@ -50,36 +50,49 @@ final class PowerPanelSnapshotTests: XCTestCase {
         }
     }
 
+    /// Часы монитора — того же дня, что и демо-свет: ПК в сети с 14:18 или пропал в 16:40, на часах 17:30.
     private func monitor(online: Bool, suite: UserDefaults) async -> PCStatusMonitor {
         let prefs: [String: Any] = ["hosts.size": NSNumber(value: 1), "hosts.1.manualaddress": "100.101.102.103",
                                     "hosts.1.customname": "Рабочий ПК", "width": NSNumber(value: 2560), "height": NSNumber(value: 1664),
                                     "fps": NSNumber(value: 60), "bitrate": NSNumber(value: 25_000)]
-        let probe = DemoProbe(), clock = Clock()
+        let probe = DemoProbe(), clock = Clock(), day = Self.today
+        clock.now = day.addingTimeInterval(16.66 * 3600)
         let m = PCStatusMonitor(probe: probe, tailscale: DemoTailscale(), network: nil, moonlight: { prefs[$0] }, defaults: suite,
                                 now: { clock.now })
         await m.check()
         m.noteLink(PCLinkSnapshot(online: true, pingMs: 18, uptime: 3 * 3600 + 720, host: "100.101.102.103"))
-        clock.now = clock.now.addingTimeInterval(3 * 3600 + 720)
-        if !online {
+        await settle(m)
+        if online {
+            XCTAssertEqual(m.headline, "В сети")
+        } else {
             m.noteLink(PCLinkSnapshot(online: false, host: "100.101.102.103"))
             probe.ms = nil
             // «Пропал» — после нескольких молчащих проверок подряд.
             for _ in 0..<8 {
                 clock.now = clock.now.addingTimeInterval(10)
-                try? await Task.sleep(nanoseconds: 20_000_000)
-                await m.check()
+                await settle(m)
             }
             XCTAssertEqual(m.state, .gone)
-            clock.now = clock.now.addingTimeInterval(24 * 60)
+            clock.now = day.addingTimeInterval(17.5 * 3600)
         }
         return m
     }
 
-    /// Выдуманный день: отключения 04–07, 11–14, 18–21 и 22–00.
-    private func demo(_ suite: UserDefaults, hour: Double, power: PowerState, ups: PowerUPS, silentSince: Double? = nil) -> PowerService {
+    private func settle(_ monitor: PCStatusMonitor) async {
+        try? await Task.sleep(nanoseconds: 20_000_000)
+        await monitor.check()
+    }
+
+    private static var demoCalendar: Calendar {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(secondsFromGMT: 3600)!
-        let start = calendar.date(from: DateComponents(year: 2026, month: 11, day: 10))!
+        return calendar
+    }
+    private static var today: Date { demoCalendar.startOfDay(for: Date()) }
+
+    /// Выдуманный день: отключения 04–07, 11–14, 18–21 и 22–00.
+    private func demo(_ suite: UserDefaults, hour: Double, power: PowerState, ups: PowerUPS, silentSince: Double? = nil) -> PowerService {
+        let calendar = Self.demoCalendar, start = Self.today
         func t(_ h: Double) -> Date { start.addingTimeInterval(h * 3600) }
         let now = t(hour)
         final class Box: @unchecked Sendable { var now = Date() }

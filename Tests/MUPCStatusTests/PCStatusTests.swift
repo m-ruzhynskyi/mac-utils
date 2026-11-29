@@ -283,6 +283,53 @@ final class PCStatusTests: XCTestCase {
         return d
     }
 
+    /// Ревью #243: после пробуждения Mac «В сети меньше минуты» рядом с «работает 3 ч 12 мин» читалось как противоречие.
+    @MainActor
+    func testOnlineDurationOnlyWhenComingOnlineWasSeen() async {
+        let prefs = FakePrefs(["hosts.size": NSNumber(value: 1), "hosts.1.manualaddress": "100.110.229.14"])
+        let probe = FakeProbe(), tailscale = FakeTailscale(), clock = Clock(t0)
+        let monitor = PCStatusMonitor(probe: probe, tailscale: tailscale, network: nil, moonlight: prefs.reader, defaults: defaults(),
+                                      now: { clock.now })
+        probe.answer = 18
+        monitor.noteLink(PCLinkSnapshot(online: true, pingMs: 12, uptime: 3 * 3600 + 720, host: "100.110.229.14"))
+        await monitor.check()
+        XCTAssertEqual(monitor.headline, "В сети", "после запуска начала не видели")
+
+        clock.now = at(3600)
+        monitor.wake()
+        await monitor.check()
+        XCTAssertEqual(monitor.state, .online)
+        XCTAssertEqual(monitor.headline, "В сети", "после пробуждения")
+        XCTAssertTrue(monitor.detail.contains("работает 3 ч 12 мин"), monitor.detail)
+
+        // Пропал и вернулся на глазах — длительность настоящая.
+        probe.answer = nil
+        tailscale.online = false
+        monitor.noteLink(PCLinkSnapshot(online: false, host: "100.110.229.14"))
+        for t in stride(from: 3610.0, through: 3690, by: 10) { clock.now = at(t); await monitor.check() }
+        XCTAssertEqual(monitor.state, .gone)
+        probe.answer = 18
+        clock.now = at(3700)
+        await monitor.check()
+        XCTAssertEqual(monitor.headline, "В сети меньше минуты")
+        for t in stride(from: 3710.0, through: 3820, by: 10) { clock.now = at(t); await monitor.check() }
+        XCTAssertEqual(monitor.headline, "В сети 2 мин")
+
+        // «Sunshine не отвечает» → в сети — тоже виденный переход; следующее пробуждение его забывает.
+        probe.answer = nil
+        tailscale.online = true
+        clock.now = at(3830)
+        await monitor.check()
+        XCTAssertEqual(monitor.state, .sunshineDown)
+        probe.answer = 18
+        clock.now = at(3840)
+        await monitor.check()
+        XCTAssertEqual(monitor.headline, "В сети меньше минуты")
+        clock.now = at(9000)
+        await monitor.check() // большой разрыв — Mac спал без `didWake`
+        XCTAssertEqual(monitor.headline, "В сети")
+    }
+
     @MainActor
     func testMonitorTargetOrderEventsAndPresets() async {
         let prefs = FakePrefs(["hosts.size": NSNumber(value: 1), "hosts.1.manualaddress": "100.110.229.14", "hosts.1.customname": "Рабочий ПК"])

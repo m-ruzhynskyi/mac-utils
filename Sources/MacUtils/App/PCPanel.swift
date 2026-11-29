@@ -30,10 +30,26 @@ struct PCPanelView: View {
     }
 }
 
+/// Содержимое поповера: прокрутка и высота того, что внутри, — по ней окно растёт и сжимается.
+struct PCPanelContainer: View {
+    let panel: PCPanelView
+    let resized: (CGFloat) -> Void
+
+    var body: some View {
+        ScrollView {
+            panel.onGeometryChange(for: CGFloat.self) { $0.size.height } action: { resized($0) }
+        }
+        .background(Color.dsBg)
+    }
+}
+
 @MainActor
 final class PCPanelController {
     nonisolated static let width: CGFloat = 400
     private var popover: NSPopover?
+
+    /// Высота окна: по содержимому, но не больше экрана; дальше прокрутка.
+    nonisolated static func height(content: CGFloat, room: CGFloat) -> CGFloat { min(ceil(content), room - 40) }
 
     var isShown: Bool { popover?.isShown == true }
 
@@ -49,16 +65,18 @@ final class PCPanelController {
             self?.close()
             SettingsWindowController.shared.show(section: .homeLight)
         })
-        // Высота — по содержимому, но не больше экрана; дальше прокрутка.
-        let height = NSHostingController(rootView: view).sizeThatFits(in: NSSize(width: Self.width, height: 10_000)).height
+        let first = NSHostingController(rootView: view).sizeThatFits(in: NSSize(width: Self.width, height: 10_000)).height
         let room = (button.window?.screen ?? NSScreen.main)?.visibleFrame.height ?? 700
-        let size = NSSize(width: Self.width, height: min(ceil(height), room - 40))
-        let controller = NSHostingController(rootView: ScrollView { view }.background(Color.dsBg))
-        controller.sizingOptions = []
         let popover = NSPopover()
+        // Раскрыли «7 дней» или «События», пришли данные — высота заново, в том же пределе.
+        let controller = NSHostingController(rootView: PCPanelContainer(panel: view) { [weak popover] content in
+            let size = NSSize(width: Self.width, height: Self.height(content: content, room: room))
+            if let popover, popover.contentSize != size { popover.contentSize = size }
+        })
+        controller.sizingOptions = []
         popover.behavior = .transient
         popover.contentViewController = controller
-        popover.contentSize = size
+        popover.contentSize = NSSize(width: Self.width, height: Self.height(content: first, room: room))
         self.popover = popover
         ScreenOutput.activateApp()
         popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
