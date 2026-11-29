@@ -4,7 +4,7 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const W = require("../../link/power");
-const { PowerMonitor } = require("../../link/power-monitor");
+const { PowerMonitor, pollDelay, POLL_AC_MS, POLL_BATTERY_MS, POLL_NONE_MS } = require("../../link/power-monitor");
 
 const nutOB = 'BEGIN LIST VAR ups\nVAR ups battery.charge "87"\nVAR ups battery.runtime "540"\nVAR ups ups.status "OB DISCHRG"\nEND LIST VAR ups\n';
 
@@ -44,167 +44,88 @@ test("один источник: ViewPower → NUT → Windows", () => {
 });
 
 const S = (source, extra = {}) => ({ via: "nut", source, low: false, percent: null, minutesLeft: null, ...extra });
+const tick = () => new Promise((r) => setImmediate(r));
 
-test("автовыключение: по умолчанию вкл, 3 мин на батарее → окно 60 с → выключение; отсчёт в power", () => {
-  const g = new W.PowerGuard();
-  assert.deepEqual(g.settings, { auto: true, thresholdMin: 3 });
-  assert.equal(g.observe(S("ac"), 0), null);
-  assert.equal(g.observe(S("battery"), 1000), null);
-  assert.deepEqual(g.power(31000), { source: "battery", percent: null, minutesLeft: null, via: "nut", shutdownBy: "share", onBatterySec: 30, shutdownInSec: 150 });
-  assert.equal(g.observe(S("battery"), 1000 + 179000), null, "ещё 1 с");
-  assert.equal(g.observe(S("battery"), 1000 + 180000), "open");
-  assert.equal(g.power(181000).shuttingDown, true);
-  assert.equal(g.windowLeft(181000 + 13000), 47);
-  assert.ok(!g.due(181000 + 59000));
-  assert.ok(g.due(181000 + 60000));
+test("состояние ДБЖ: только чтение — source/percent/minutesLeft/via/onBatterySec/low; полей выключения нет", () => {
+  const g = new W.PowerState();
+  assert.deepEqual(g.power(0), { source: "unknown", percent: null, minutesLeft: null }, "не найден — как в первой версии");
+  g.observe(S("battery", { percent: 64, minutesLeft: 9 }), 1000);
+  assert.deepEqual(g.power(31000), { source: "battery", percent: 64, minutesLeft: 9, via: "nut", onBatterySec: 30 });
+  g.observe(S("battery", { low: true }), 40000);
+  assert.equal(g.power(40000).low, true);
+  g.observe(S("ac"), 50000);
+  assert.deepEqual(g.power(50000), { source: "ac", percent: null, minutesLeft: null, via: "nut" });
+  for (const p of [g.power(0), g.power(99999)]) for (const k of ["shutdownBy", "shutdownInSec", "shuttingDown"]) assert.ok(!(k in p), k);
 });
 
-test("свет вернулся — отсчёт и окно автовыключения отменяются; «Отменить» — до следующей пропажи", () => {
-  const g = new W.PowerGuard({ thresholdMin: 1 });
-  g.observe(S("battery"), 0);
-  assert.equal(g.observe(S("battery"), 60000), "open");
-  assert.equal(g.observe(S("ac"), 70000), "close");
-  assert.equal(g.power(70000).shuttingDown, undefined);
-  assert.equal(g.power(70000).shutdownInSec, undefined);
-  g.observe(S("battery"), 80000);
-  assert.equal(g.observe(S("battery"), 140000), "open", "новая пропажа — новый отсчёт с нуля");
-  g.cancel();
-  assert.equal(g.observe(S("battery"), 300000), null, "отменили на ПК — не повторять в эту пропажу");
-  assert.equal(g.power(300000).shutdownInSec, undefined);
-  g.observe(S("ac"), 310000);
-  g.observe(S("battery"), 320000);
-  assert.equal(g.observe(S("battery"), 380000), "open");
+test("ViewPower держит признак 3 опроса (сбой tasklist не сбивает источник)", () => {
+  const g = new W.PowerState();
+  g.observe(S("unknown", { via: "viewpower" }), 0, { poll: true });
+  g.observe(S("ac", { via: "windows" }), 1, { poll: true });
+  assert.equal(g.power(1).via, "viewpower");
+  g.observe(S("ac", { via: "windows" }), 2, { poll: true });
+  g.observe(S("ac", { via: "windows" }), 3, { poll: true });
+  assert.equal(g.power(3).via, "windows");
 });
 
-test("низкий заряд — окно сразу; ViewPower запущен — своё автовыключение выключено; выключено настройкой — off", () => {
-  const g = new W.PowerGuard();
-  g.observe(S("battery"), 0);
-  assert.equal(g.observe(S("battery", { low: true }), 5000), "open");
-  const vp = new W.PowerGuard();
-  vp.observe({ ...S("battery"), via: "viewpower" }, 0);
-  assert.equal(vp.observe({ ...S("battery", { low: true }), via: "viewpower" }, 600000), null, "выключает ViewPower");
-  assert.equal(vp.power(600000).shutdownBy, "viewpower");
-  assert.equal(vp.power(600000).shutdownInSec, undefined, "настройки ViewPower не читаем — отсчёта нет");
-  const off = new W.PowerGuard({ auto: false });
-  off.observe(S("battery"), 0);
-  assert.equal(off.observe(S("battery"), 600000), null);
-  assert.equal(off.power(600000).shutdownBy, "off");
-});
-
-test("команда Mac: окно 60 с, свет его не отменяет; повтор во время окна — то же окно", () => {
-  const g = new W.PowerGuard();
-  g.observe(S("ac"), 0);
-  assert.equal(g.request("MacBook Air", 1000), "open");
-  assert.equal(g.observe(S("ac"), 2000), null, "по команде — не отменяется светом");
-  assert.equal(g.request("MacBook Air", 3000), null);
-  assert.equal(g.windowLeft(3000), 58);
-  assert.ok(g.due(61000));
-});
-
-test("ДБЖ не найден — power как в первой версии; строка трея", () => {
-  assert.deepEqual(new W.PowerGuard().power(0), { source: "unknown", percent: null, minutesLeft: null });
+test("строка трея: сеть / батарея с временем и зарядом / не найден — без «выключения»", () => {
   assert.equal(W.describePower({ source: "unknown", percent: null, minutesLeft: null }), "ДБЖ: не найден");
-  assert.equal(W.describePower({ source: "ac", via: "viewpower", shutdownBy: "viewpower" }), "ДБЖ: от сети · ViewPower");
-  assert.equal(W.describePower({ source: "battery", via: "nut", onBatterySec: 75, shutdownBy: "share", shutdownInSec: 105 }),
-    "ДБЖ: на батарее 1:15 · выключение через 1:45");
-  assert.equal(W.describePower({ source: "battery", via: "viewpower", onBatterySec: 75, shutdownBy: "viewpower" }),
-    "ДБЖ: на батарее 1:15 · выключит ViewPower");
+  assert.equal(W.describePower({ source: "ac", via: "viewpower" }), "ДБЖ: от сети · ViewPower");
+  assert.equal(W.describePower({ source: "battery", via: "nut", onBatterySec: 75, percent: 64 }), "ДБЖ: на батарее 1:15 · 64 %");
+  assert.equal(W.describePower({ source: "battery", via: "windows", onBatterySec: 5, low: true }), "ДБЖ: на батарее 0:05 · садится");
 });
 
-test("монитор: status Mac сразу при смене и раз в 10 с на батарее; окно; выключение один раз; отмена с ПК", async () => {
-  let now = 0;
-  let sample = S("ac");
-  const events = [];
-  const mon = new PowerMonitor({ now: () => now, read: async () => sample, shutdown: async () => { events.push("shutdown"); return null; },
-    pushStatus: () => events.push("status"), openWindow: (v) => events.push(`open ${v.left}`), closeWindow: () => events.push("close"),
-    windowState: () => {} });
+test("Share ПК не выключает: нет shutdown.exe, окна выключения, автовыключения и настройки в коде", () => {
+  const fs = require("fs"), path = require("path");
+  const dir = path.join(__dirname, "../../link");
+  for (const f of fs.readdirSync(dir).filter((f) => /\.(js|html)$/.test(f))) {
+    const src = fs.readFileSync(path.join(dir, f), "utf8").replace(/\/\/.*$/gm, "");
+    assert.ok(!/shutdown\.exe|Выключение через|requestShutdown|shutdownWindows|thresholdMin|power\.json/.test(src), f);
+  }
+  assert.ok(!fs.existsSync(path.join(dir, "power.html")), "окна выключения нет");
+  const P = require("../../link/protocol");
+  assert.ok(!P.CAPS.includes("shutdown"));
+});
+
+test("опрос: ДБЖ не найден — раз в 5 мин; найден — 15 с; на батарее — 5 с", () => {
+  assert.equal(POLL_NONE_MS, 300000);
+  assert.equal(pollDelay(W.pickSource({})), POLL_NONE_MS);
+  assert.equal(pollDelay(S("ac")), POLL_AC_MS);
+  assert.equal(pollDelay(S("unknown", { via: "viewpower" })), POLL_AC_MS);
+  assert.equal(pollDelay(S("battery")), POLL_BATTERY_MS);
+});
+
+test("друг без Mac: ни одного опроса (ни tasklist, ни powershell); связали Mac — опрос сразу; отвязали — снова тишина", async () => {
+  let paired = false, reads = 0;
+  const mon = new PowerMonitor({ read: async () => { reads++; return S("ac", { via: "viewpower" }); }, paired: () => paired });
+  mon.start();
+  try {
+    await new Promise((r) => setTimeout(r, 30)); mon.step(); await tick();
+    assert.equal(reads, 0, "без Mac — readSample не зовётся вовсе");
+    assert.equal(mon.power().source, "unknown");
+    paired = true;
+    mon.wake(); await new Promise((r) => setTimeout(r, 10));
+    assert.equal(reads, 1, "связали — опрос сразу");
+    assert.equal(mon.power().via, "viewpower");
+    paired = false;
+    mon.wake(); mon.gen++; mon.schedule(0); await new Promise((r) => setTimeout(r, 10));
+    assert.equal(reads, 1, "отвязали — не опрашиваем");
+    assert.equal(mon.power().source, "unknown", "старое показание забыто");
+  } finally { mon.stop(); }
+});
+
+test("status Mac: сразу при смене источника и раз в 10 с на батарее", async () => {
+  let now = 0, sample = S("ac");
+  const pushes = [];
+  const mon = new PowerMonitor({ now: () => now, read: async () => sample, paired: () => true, pushStatus: () => pushes.push(now) });
   await mon.poll();
-  events.length = 0;
-  sample = S("battery");
-  now = 1000; await mon.poll();
-  assert.deepEqual(events, ["status"], "пропал свет — status сразу");
+  pushes.length = 0;
+  sample = S("battery"); now = 1000; await mon.poll();
+  assert.deepEqual(pushes, [1000], "пропал свет — status сразу");
   now = 5000; mon.step();
-  assert.deepEqual(events, ["status"], "внутри 10 с — без лишних кадров");
+  assert.deepEqual(pushes, [1000]);
   now = 11000; mon.step();
-  assert.deepEqual(events, ["status", "status"]);
-  events.length = 0;
-  now = 181000; mon.step();
-  assert.deepEqual(events, ["open 60", "status"]);
-  events.length = 0;
-  mon.cancel();
-  assert.deepEqual(events, ["close", "status"]);
-  events.length = 0;
-  assert.equal(await mon.requestFromMac("MacBook Air"), null);
-  assert.equal(events[0], "open 60");
-  now = 181000 + 60000; mon.step();
-  await new Promise((r) => setImmediate(r));
-  assert.ok(events.includes("shutdown"));
-  now += 5000; mon.step();
-  assert.equal(events.filter((e) => e === "shutdown").length, 1, "выключение — один раз");
-  assert.equal(mon.power().shuttingDown, true);
-});
-
-test("настройки: порог только 1/3/5 мин, сохраняются", () => {
-  const fs = require("fs");
-  const os = require("os");
-  const path = require("path");
-  const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "mu-power-")), "power.json");
-  const mon = new PowerMonitor({ file, read: async () => S("ac") });
-  mon.setSettings({ thresholdMin: 7 });
-  assert.equal(mon.settings.thresholdMin, 3);
-  mon.setSettings({ thresholdMin: 5, auto: false });
-  assert.deepEqual(new PowerMonitor({ file }).settings, { auto: false, thresholdMin: 5 });
-});
-
-test("ревью #234: после «Отменить» Mac видит «никто не выключит»; низкий заряд — окно всё равно, один раз", () => {
-  const g = new W.PowerGuard({ thresholdMin: 1 });
-  g.observe(S("battery"), 0);
-  assert.equal(g.observe(S("battery"), 60000), "open");
-  g.cancel();
-  assert.equal(g.power(61000).shutdownBy, "off", "отменили на ПК — до конца пропажи никто не выключит");
-  assert.equal(g.power(61000).shutdownInSec, undefined);
-  assert.equal(g.observe(S("battery", { low: true }), 90000), "open", "батарея садится — окно даже после «Отменить»");
-  g.cancel();
-  assert.equal(g.observe(S("battery", { low: true }), 95000), null, "один раз");
-  g.observe(S("ac"), 100000);
-  assert.equal(g.power(100000).shutdownBy, "share", "свет вернулся — снова как в настройке");
-});
-
-test("ревью #234: признак ViewPower держится 3 опроса — сбой tasklist не включает второе выключение", () => {
-  const g = new W.PowerGuard({ thresholdMin: 1 });
-  const vp = { ...S("battery"), via: "viewpower" };
-  g.observe(vp, 0, { poll: true });
-  assert.equal(g.observe(S("battery"), 61000, { poll: true }), null, "один опрос без ViewPower — всё ещё ViewPower");
-  assert.equal(g.observe(S("battery"), 62000), null, "секундный шаг промахом не считается");
-  assert.equal(g.power(62000).shutdownBy, "viewpower");
-  g.observe(S("battery"), 66000, { poll: true });
-  assert.equal(g.observe(S("battery"), 71000, { poll: true }), "open", "три опроса подряд без ViewPower — выключает Share");
-});
-
-test("ревью #234: shutdown.exe не сработал — «выключается» снимается, автоматически не повторяется", async () => {
-  let now = 0;
-  const mon = new PowerMonitor({ now: () => now, read: async () => S("battery", { low: true }), shutdown: async () => "access denied",
-    pushStatus: () => {}, openWindow: () => {}, closeWindow: () => {}, windowState: () => {} });
-  await mon.poll();
-  now = 60000; mon.step();
-  await new Promise((r) => setImmediate(r));
-  assert.equal(mon.power().shuttingDown, undefined);
-  now = 70000; mon.step();
-  assert.equal(mon.guard.window, null, "повторно само не открывается");
-});
-
-test("журнал ПК 29.11: «power: unknown, источник viewpower» — ни окна, ни выключения, ни остановки; в журнале кто выключит после показания", async () => {
-  let now = 0;
-  const events = [], logs = [];
-  const mon = new PowerMonitor({ now: () => now, read: async () => S("unknown", { via: "viewpower" }), log: (l) => logs.push(l),
-    shutdown: async () => { events.push("shutdown"); return null; }, pushStatus: () => {}, openWindow: () => events.push("open"),
-    closeWindow: () => events.push("close"), windowState: () => {} });
-  for (let i = 0; i < 30; i++) { now += 60000; await mon.poll(); mon.step(); }
-  assert.deepEqual(events, [], "unknown — ни окна, ни shutdown.exe");
-  assert.equal(mon.power().shuttingDown, undefined);
-  assert.equal(logs.length, 1);
-  assert.equal(logs[0], "power: unknown, источник viewpower, при пропаже света выключит ViewPower");
-  const src = require("fs").readFileSync(require("path").join(__dirname, "../../link/power-monitor.js"), "utf8")
-    + require("fs").readFileSync(require("path").join(__dirname, "../../link/power.js"), "utf8");
+  assert.deepEqual(pushes, [1000, 11000]);
+  const src = require("fs").readFileSync(require("path").join(__dirname, "../../link/power-monitor.js"), "utf8");
   assert.ok(!/app\.(quit|exit)|process\.exit/.test(src), "модуль питания Share не завершает");
 });

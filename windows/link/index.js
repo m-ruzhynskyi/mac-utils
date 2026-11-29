@@ -1,23 +1,20 @@
 "use strict";
 // MU Link в Mac Utils Share: сервер канала (server.js), пункт «Связать с Mac…» в трее и окно с кодом.
-// Без связанного Mac порт закрыт, ключ ПК не создаётся, Share работает как раньше. Удалённые функции (блокировка, выключение,
-// позже — файлы, ссылки) — только связанному Mac (docs/mu-link-protocol.md §6.1). ДБЖ (§6.3) — power-monitor.js: автовыключение
-// работает и без Mac.
+// Без связанного Mac порт закрыт, ключ ПК не создаётся, Share работает как раньше. Удалённые функции (блокировка, файлы,
+// ссылки, общий буфер) — только связанному Mac (docs/mu-link-protocol.md §6.1). ДБЖ (§6.3) — power-monitor.js: только чтение
+// и только при связанном Mac; Share ПК не выключает.
 const path = require("path");
 const { spawn } = require("child_process");
 const { Identity } = require("./identity");
 const { LinkStore } = require("./store");
 const { LinkServer } = require("./server");
 const { PowerMonitor } = require("./power-monitor");
-const { THRESHOLDS, WINDOW_SEC } = require("./power");
 const { ClipSync, startWatcher } = require("./clip");
 const links = require("./links");
 const clipIO = require("./clipboard-io");
 
 const PRELOAD = path.join(__dirname, "pair-preload.js");
 const PAGE = path.join(__dirname, "pair.html");
-const POWER_PRELOAD = path.join(__dirname, "power-preload.js");
-const POWER_PAGE = path.join(__dirname, "power.html");
 
 /** Заблокировать Windows (LockWorkStation). null — получилось, строка — причина. */
 function lockWindows(run = spawn) {
@@ -79,30 +76,10 @@ function init(electron, options = {}) {
   const log = options.log || (() => {});
   const store = new LinkStore(path.join(userData, "mu-link.json"));
   const identity = lazyIdentity(path.join(userData, "mu-link-identity.json"));
-  // ДБЖ: окно «Выключение через 60 с — Отменить» поверх всего; автовыключение — и без Mac.
-  let powerWin = null;
-  let powerView = null;
-  const powerAlive = () => powerWin && !powerWin.isDestroyed();
-  const power = new PowerMonitor({
-    file: path.join(userData, "power.json"), log,
+  // ДБЖ (§6.3): только чтение состояния для связанного Mac; Share ПК не выключает (решение 29.11).
+  const power = new PowerMonitor({ log, paired: () => store.hasPairs,
     pushStatus: () => server.pushStatus(),
-    onChange: () => options.onTrayChange?.(),
-    openWindow: (v) => {
-      powerView = v;
-      if (powerAlive()) { powerWin.show(); powerWin.webContents.send("power:state", v); return; }
-      powerWin = new BrowserWindow({ width: 440, height: 210, resizable: false, minimizable: false, maximizable: false, alwaysOnTop: true,
-        title: "Mac Utils Share · Выключение", autoHideMenuBar: true, backgroundColor: "#0E1013", icon: options.icon,
-        webPreferences: { preload: POWER_PRELOAD, contextIsolation: true, sandbox: true, nodeIntegration: false } });
-      powerWin.webContents.on?.("will-navigate", (e) => e.preventDefault());
-      powerWin.webContents.setWindowOpenHandler?.(() => ({ action: "deny" }));
-      powerWin.setAlwaysOnTop?.(true, "screen-saver");
-      powerWin.loadFile(POWER_PAGE);
-      // Закрыли крестиком — как «Отменить».
-      powerWin.on("closed", () => { powerWin = null; power.cancel(); });
-    },
-    closeWindow: () => { powerView = null; if (powerAlive()) { const w = powerWin; powerWin = null; w.removeAllListeners("closed"); w.destroy(); } },
-    windowState: (v) => { powerView = v; if (powerAlive()) powerWin.webContents.send("power:state", v); },
-  });
+    onChange: () => options.onTrayChange?.() });
   // Ссылки с Mac (§6.5): выключатель в трее, по умолчанию вкл.
   const linkPrefs = new links.LinkPrefs(path.join(userData, "links.json"));
   // Общий буфер (§6.4): включает Mac; наблюдатель буфера живёт, только пока синхронизация включена.
@@ -133,7 +110,7 @@ function init(electron, options = {}) {
       clip.noteOwnImageWrite(back);
       return error;
     },
-    shutdown: (macName) => power.requestFromMac(macName), power: () => power.power(),
+    power: () => power.power(),
     clipText: (text) => clip.receiveText(text), onClipSync: syncClip,
     openUrl: (url) => links.openUrl(url, (href, o) => electron.shell.openExternal(href, o), log, linkPrefs),
     // Файлы с Mac (§7.2): «Рабочий стол\С Mac» (рабочий стол может быть в OneDrive — путь берём у Windows).
@@ -141,10 +118,6 @@ function init(electron, options = {}) {
   // Недокачанное старше 7 дней — убрать при запуске и потом раз в час (Mac выключили посреди передачи).
   server.files.cleanup().catch(() => {});
   setInterval(() => server.files.cleanup().catch(() => {}), 3600000).unref?.();
-  const powerTrusted = (event) => powerAlive() && event?.sender === powerWin.webContents;
-  ipcMain.handle("power:state", (e) => (powerTrusted(e) ? powerView : null));
-  ipcMain.handle("power:cancel", (e) => { if (powerTrusted(e)) power.cancel(); return null; });
-  ipcMain.handle("power:now", (e) => { if (powerTrusted(e)) power.shutdownNow(); return null; });
   let win = null;
   const alive = (w) => w && !w.isDestroyed();
   const trusted = (event) => alive(win) && event?.sender === win.webContents;
@@ -154,7 +127,8 @@ function init(electron, options = {}) {
     if (alive(win)) win.webContents.send("link:state", view());
     options.onTrayChange?.();
   });
-  server.on("paired", ({ name }) => log(`link: связан с «${name}»`));
+  // Связали Mac — опросить ДБЖ сразу (до связывания у друзей ДБЖ не опрашивается).
+  server.on("paired", ({ name }) => { log(`link: связан с «${name}»`); power.wake(); });
 
   function openWindow() {
     if (!server.pairing.isOpen) server.openPairing();
@@ -180,31 +154,28 @@ function init(electron, options = {}) {
     return [
       { label: "Связать с Mac…", click: openWindow },
       ...d.lines.map((label) => ({ label, enabled: false })),
-      { label: "Открывать ссылки с Mac", type: "checkbox", checked: linkPrefs.enabled,
-        click: () => { linkPrefs.set(!linkPrefs.enabled); log(`link: открытие ссылок с Mac ${linkPrefs.enabled ? "вкл" : "выкл"}`); options.onTrayChange?.(); } },
-      ...powerTrayItems(power),
+      // Друг без Mac: в трее только то, что имеет смысл (ревью #229) — ссылки и ДБЖ при связанном Mac.
+      ...(store.hasPairs ? [{ label: "Открывать ссылки с Mac", type: "checkbox", checked: linkPrefs.enabled,
+        click: () => { linkPrefs.set(!linkPrefs.enabled); log(`link: открытие ссылок с Mac ${linkPrefs.enabled ? "вкл" : "выкл"}`); options.onTrayChange?.(); } }] : []),
+      ...powerTrayItems(power, { paired: store.hasPairs }),
     ];
   }
 
   server.start();
   power.start();
+  // Windows сменила питание (свет пропал / вернулся) — опросить ДБЖ сразу (если связан Mac).
+  try {
+    electron.powerMonitor?.on?.("on-battery", () => power.wake());
+    electron.powerMonitor?.on?.("on-ac", () => power.wake());
+  } catch (_) {}
   return { server, store, power, clip, trayItems, openWindow, view, // why — почему Share выходит (в журнал и в причину закрытия связи с Mac).
     dispose(why) { if (why) server.stopWhy = `Share выходит: ${why}`; server.stop(); power.stop(); watcher?.stop(); } };
 }
 
-/** ДБЖ в трее: состояние; автовыключение и порог (при ViewPower — выключает он, пункт неактивен). */
-function powerTrayItems(power) {
-  const p = power.power();
-  const s = power.settings;
-  const viewpower = p.shutdownBy === "viewpower";
-  return [
-    { type: "separator" },
-    { label: power.line(), enabled: false },
-    { label: viewpower ? "Автовыключение: выключает ViewPower" : "Выключать ПК при пропаже света", type: "checkbox", checked: viewpower || s.auto,
-      enabled: !viewpower, click: () => power.setSettings({ auto: !s.auto }) },
-    { label: "Через … на батарее", enabled: !viewpower && s.auto, submenu: THRESHOLDS.map((m) => ({ label: `${m} мин`, type: "radio",
-      checked: s.thresholdMin === m, click: () => power.setSettings({ thresholdMin: m }) })) },
-  ];
+/** ДБЖ в трее — одна строка состояния, только при связанном Mac (без Mac ДБЖ не опрашивается). Выключения в Share нет. */
+function powerTrayItems(power, { paired = false } = {}) {
+  if (!paired) return [];
+  return [{ type: "separator" }, { label: power.line(), enabled: false }];
 }
 
-module.exports = { init, lockWindows, describe, lazyIdentity, writeClipboardImage, powerTrayItems, WINDOW_SEC };
+module.exports = { init, lockWindows, describe, lazyIdentity, writeClipboardImage, powerTrayItems };

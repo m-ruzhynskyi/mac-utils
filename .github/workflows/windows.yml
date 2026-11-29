@@ -106,7 +106,7 @@ jobs:
           GH_REPO: ${{ github.repository }}
           VERSION: ${{ needs.build.outputs.version }}
         run: |
-          NOTES="Mac Utils Share для Windows $VERSION — трансляция экрана по коду и просмотр. Скачайте MacUtilsShare-Setup.exe; дальше приложение обновляется само."
+          NOTES="Mac Utils Share для Windows $VERSION — трансляция экрана по коду и просмотр. Связь с Mac (MU Link): общий буфер, файлы, ссылки, блокировка — включается только после связывания с Mac. Скачайте MacUtilsShare-Setup.exe; дальше приложение обновляется само."
           if gh release view windows-latest >/dev/null 2>&1; then
             gh release edit windows-latest --title "Mac Utils Share для Windows $VERSION" --notes "$NOTES" --prerelease
           else

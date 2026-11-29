@@ -28,7 +28,6 @@ class LinkServer extends EventEmitter {
   /**
    * identity: { publicKey, sign(message) }; store: LinkStore; version — версия Share.
    * lock(): Promise<null | string> — null: Windows заблокирована, строка — причина отказа.
-   * shutdown(macName): Promise<null | string> — команда `shutdown` (§6.3): null — окно «Выключение через 60 с» показано.
    * power(): объект `power` для `status` (§6.3); по умолчанию ДБЖ не найден.
    * clipText(text): Promise<null | string> — `clip-text` с Mac (§6.4): null — в буфере Windows.
    * onClipSync({ on, secrets }) — Mac включил или выключил общий буфер (§6.4).
@@ -45,7 +44,6 @@ class LinkServer extends EventEmitter {
     this.osName = o.osName || `Windows ${os.release()}`;
     this.uptime = o.uptime || (() => Math.round(os.uptime()));
     this.lockWindows = o.lock || (async () => "unsupported");
-    this.requestShutdown = o.shutdown || (async () => "unsupported");
     this.powerNow = o.power || (() => ({ source: "unknown", percent: null, minutesLeft: null }));
     this.receiveClipText = o.clipText || (async () => "unsupported");
     // Ссылка с Mac (§6.5): null — передано браузеру по умолчанию, строка — код для ack.
@@ -231,13 +229,10 @@ class LinkServer extends EventEmitter {
         return this.send(s, "ack", error ? { ok: false, error } : { ok: true }, f.id);
       }
       case "shutdown": {
-        // Удалённые функции — только связанному Mac после ready (§6.1). На ПК — окно «Выключение через 60 с — Отменить».
+        // Удалено (решение 29.11): Share ПК не выключает. Старый Mac, приславший команду, получает ack unsupported (§6.3).
         if (!this.remoteAllowed(s)) return this.send(s, "error", { code: "not-paired", message: "Команда только от связанного Mac" });
-        let error = null;
-        try { error = await this.requestShutdown(s.hello.name); } catch (e) { error = String(e && e.message || e); }
-        this.log(`link: shutdown от «${s.hello.name}»: ${error ? "не вышло (" + error + ")" : "окно выключения показано"}`);
-        this.pushStatus();
-        return this.send(s, "ack", error ? { ok: false, error } : { ok: true }, f.id);
+        this.log(`link: shutdown от «${s.hello.name}» — не поддерживается (Share ПК не выключает)`);
+        return this.send(s, "ack", { ok: false, error: "unsupported" }, f.id);
       }
       case "open-url": {
         // Удалённая функция (§6.1): только связанный Mac после ready. Ссылку проверяет openUrl (links.js).

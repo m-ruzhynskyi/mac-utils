@@ -785,7 +785,9 @@ app.whenReady().then(() => {
   const copyText = (text) => Promise.resolve().then(() => clipboard.writeText(String(text))).then(() => true, () => false);
   // MU Link: «Связать с Mac…» в трее. Без связанного Mac порт закрыт и ключ не создаётся — Share работает как раньше.
   // Журнал — только шаги и числа: %APPDATA%\Mac Utils Share\logs\mu-link.log.
-  linkLog = (line) => { try { fs.appendFileSync(path.join(app.getPath("logs"), "mu-link.log"), `${new Date().toISOString()} ${line}\n`); } catch (_) {} };
+  // Ротация: больше 1 МБ — в mu-link.old.log (link/logfile.js).
+  const linkLogFile = path.join(app.getPath("logs"), "mu-link.log");
+  linkLog = (line) => require("./link/logfile").appendLine(linkLogFile, line);
   try {
     // helper — mu-audio.exe: он же следит за буфером Windows для общего буфера (clipwatch).
     muLink = require("./link").init(require("electron"), { icon: path.join(__dirname, "assets", "icon.png"), version: app.getVersion(), log: linkLog, helper: HELPER,

@@ -1,156 +1,115 @@
 "use strict";
-// ДБЖ на ПК: опрос источника, машина автовыключения (power.js), status Mac при смене, окно «Выключение через 60 с» и выключение.
-// Работает и без Mac: защита ПК от связи не зависит. Настройки — %APPDATA%\Mac Utils Share\power.json.
-const fs = require("fs");
-const { PowerGuard, readSample, shutdownWindows, describePower, DEFAULTS, THRESHOLDS, WINDOW_SEC } = require("./power");
+// ДБЖ на ПК: опрос источника (power.js) и `status` связанному Mac при смене. Только чтение: Share ПК не выключает (решение 29.11 —
+// выключает приложение ДБЖ по своим настройкам; команды `shutdown` больше нет).
+// Опрос (tasklist, powershell) — только когда связан Mac: он показывает ДБЖ и уведомляет. Друг без Mac — ни одного запуска.
+// ДБЖ не найден — раз в 5 мин; найден — 15 с, на батарее 5 с; Windows сменила питание (powerMonitor on-battery/on-ac) — сразу.
+const { PowerState, readSample, describePower } = require("./power");
 
 const POLL_AC_MS = 15000;
 const POLL_BATTERY_MS = 5000;
-/** На батарее status уходит Mac раз в 10 с, отсчёт между кадрами Mac ведёт сам. */
+/** Ни ViewPower, ни NUT, ни ДБЖ как батареи Windows — проверяем, не появился ли, раз в 5 мин. */
+const POLL_NONE_MS = 5 * 60 * 1000;
+/** На батарее status уходит Mac раз в 10 с, время на батарее между кадрами Mac считает сам. */
 const BATTERY_STATUS_MS = 10000;
 
-function loadSettings(file) {
-  try {
-    const d = JSON.parse(fs.readFileSync(file, "utf8"));
-    return { auto: d.auto !== false, thresholdMin: THRESHOLDS.includes(d.thresholdMin) ? d.thresholdMin : DEFAULTS.thresholdMin };
-  } catch (_) { return { ...DEFAULTS }; }
+/** Пауза до следующего опроса: на батарее 5 с, источник есть — 15 с, источника нет — 5 мин. */
+function pollDelay(sample) {
+  if (sample?.source === "battery") return POLL_BATTERY_MS;
+  return sample?.via ? POLL_AC_MS : POLL_NONE_MS;
 }
 
 class PowerMonitor {
   /**
-   * options: { file?, read?, shutdown?, now?, log?, onChange?(), pushStatus?(), openWindow?(), closeWindow?(), windowState?(s) }.
-   * В тестах read/shutdown/now и окна подменяются; таймеры не ставятся без start().
+   * options: { read?, now?, log?, paired?() → связан ли Mac, onChange?(), pushStatus?() }.
+   * В тестах read/now подменяются; таймеры не ставятся без start().
    */
   constructor(options = {}) {
-    this.file = options.file || null;
     this.read = options.read || (() => readSample());
-    this.shutdown = options.shutdown || (() => shutdownWindows());
     this.now = options.now || (() => Date.now());
     this.log = options.log || (() => {});
+    this.paired = options.paired || (() => false);
     this.onChange = options.onChange || (() => {});
     this.pushStatus = options.pushStatus || (() => {});
-    this.ui = { open: options.openWindow || (() => {}), close: options.closeWindow || (() => {}), update: options.windowState || (() => {}) };
-    this.guard = new PowerGuard(this.file ? loadSettings(this.file) : {});
-    this.lastKey = this.guard.key();
+    this.state = new PowerState();
+    this.lastKey = this.state.key();
     this.lastPush = 0;
     this.timer = null;
     this.tick = null;
     this.reading = false;
+    this.running = false;
+    this.gen = 0;
+    /** Сколько раз опрашивали (tasklist/powershell) — для тестов. */
+    this.polls = 0;
   }
 
-  get settings() { return { ...this.guard.settings }; }
+  /** Опрос нужен, только когда связан Mac. */
+  get pollWanted() { return !!this.paired(); }
 
-  setSettings(patch) {
-    this.guard.settings = { ...this.guard.settings, ...patch };
-    if (!THRESHOLDS.includes(this.guard.settings.thresholdMin)) this.guard.settings.thresholdMin = DEFAULTS.thresholdMin;
-    if (this.file) { try { fs.writeFileSync(this.file, JSON.stringify(this.guard.settings)); } catch (_) {} }
-    this.log(`power: автовыключение ${this.guard.settings.auto ? "вкл" : "выкл"}, порог ${this.guard.settings.thresholdMin} мин`);
-    this.changed(true);
-  }
-
-  power() { return this.guard.power(this.now()); }
+  power() { return this.state.power(this.now()); }
 
   line() { return describePower(this.power()); }
 
   start() {
-    const loop = async () => {
-      await this.poll();
-      this.timer = setTimeout(loop, this.guard.sample.source === "battery" ? POLL_BATTERY_MS : POLL_AC_MS);
-      this.timer.unref?.();
-    };
-    loop();
-    // Раз в секунду: отсчёт окна и порог автовыключения между опросами.
+    this.running = true;
+    this.gen++;
+    this.schedule(0);
+    // Раз в секунду: поднять опрос, когда Mac связали, и status на батарее.
     this.tick = setInterval(() => this.step(), 1000);
     this.tick.unref?.();
   }
 
-  stop() { clearTimeout(this.timer); clearInterval(this.tick); this.timer = this.tick = null; }
+  stop() { this.running = false; this.gen++; clearTimeout(this.timer); clearInterval(this.tick); this.timer = this.tick = null; }
+
+  /** Следующий опрос через ms; старые цепочки (до wake/stop) дальше не планируются. */
+  schedule(ms) {
+    clearTimeout(this.timer);
+    const gen = this.gen;
+    this.timer = setTimeout(async () => {
+      this.timer = null;
+      // Mac не связан — цепочка встаёт (step() поднимет её после связывания), старое показание забываем.
+      if (!this.pollWanted) { this.forget(); return; }
+      await this.poll();
+      if (!this.running || gen !== this.gen) return;
+      this.schedule(pollDelay(this.state.sample));
+    }, ms);
+    this.timer.unref?.();
+  }
+
+  /** Связали Mac или Windows сменила питание — опросить сразу, не дожидаясь редкого опроса. */
+  wake() {
+    if (this.running && this.pollWanted) { this.gen++; this.schedule(0); }
+  }
+
+  /** Опрос остановлен: устаревшее показание не держим. */
+  forget() {
+    if (this.state.sample.via || this.state.sample.source !== "unknown") { this.state.reset(); this.changed(); }
+  }
 
   async poll() {
     if (this.reading) return;
+    this.polls++;
     this.reading = true;
     let sample;
     try { sample = await this.read(); } catch (_) { sample = null; } finally { this.reading = false; }
     if (!sample) return;
-    const before = this.guard.sample;
-    const action = this.guard.observe(sample, this.now(), { poll: true });
+    const before = this.state.sample;
+    this.state.observe(sample, this.now(), { poll: true });
     if (before.source !== sample.source || before.via !== sample.via) {
-      // Кто выключит ПК при пропаже света — уже после этого показания (раньше писалось прежнее: «выключает share» при
-      // найденном ViewPower, журнал ПК 29.11). Это настройка, а не действие: Share выключает Windows только на батарее,
-      // после окна «Выключение через 60 с»; при unknown — никогда, и сам Share/MU Link не останавливает ни при каком источнике.
-      const by = { viewpower: "ViewPower", share: "Share (на батарее, после окна 60 с)", off: "никто" }[this.guard.shutdownBy] || this.guard.shutdownBy;
-      this.log(`power: ${sample.source}${sample.low ? " (низкий заряд)" : ""}, источник ${sample.via || "нет"}, при пропаже света выключит ${by}`);
+      this.log(`power: ${sample.source}${sample.low ? " (низкий заряд)" : ""}, источник ${sample.via || "нет"}`);
     }
-    this.apply(action);
     this.changed();
   }
 
-  /** Секундный шаг: порог автовыключения, отсчёт окна, выключение. */
   step() {
-    const now = this.now();
-    this.apply(this.guard.observe(this.guard.sample, now));
-    if (this.guard.window) this.ui.update(this.windowView());
-    if (this.guard.due(now)) this.fire();
+    if (this.running && !this.timer && !this.reading && this.pollWanted) this.schedule(0);
     this.changed();
-  }
-
-  apply(action) {
-    if (action === "open") {
-      this.log(`power: окно «Выключение через ${WINDOW_SEC} с» (${this.guard.window.reason === "auto" ? "автовыключение" : "команда Mac"})`);
-      this.ui.open(this.windowView());
-    } else if (action === "close") {
-      this.log("power: свет вернулся — выключение отменено");
-      this.ui.close();
-    }
-  }
-
-  windowView() {
-    const w = this.guard.window;
-    if (!w) return null;
-    const why = w.reason === "mac" ? `Команда с ${w.by ? "«" + w.by + "»" : "Mac"}. Сохраните работу.` : "Пропал свет: ПК на батарее ДБЖ. Сохраните работу.";
-    return { left: this.guard.windowLeft(this.now()), total: WINDOW_SEC, why };
-  }
-
-  /** Команда `shutdown` от связанного Mac (§6.3). null — окно показано. */
-  async requestFromMac(macName) {
-    const action = this.guard.request(macName, this.now());
-    this.apply(action);
-    this.changed(true);
-    return null;
-  }
-
-  /** «Отменить» в окне. */
-  cancel() {
-    if (!this.guard.window) return;
-    this.log("power: выключение отменено на ПК");
-    this.guard.cancel();
-    this.ui.close();
-    this.changed(true);
-  }
-
-  /** «Выключить сейчас» в окне. */
-  shutdownNow() { if (this.guard.window) { this.guard.window.endsAt = this.now(); this.step(); } }
-
-  async fire() {
-    this.guard.fire();
-    this.guard.window = null;
-    this.ui.close();
-    this.log("power: выключаю Windows");
-    this.changed(true);
-    const error = await this.shutdown();
-    if (error) {
-      // Не выключилось — Mac не должен навсегда видеть «выключается»; повторять сами не будем.
-      this.log(`power: выключение не запустилось: ${error}`);
-      this.guard.failed();
-      this.changed(true);
-    }
   }
 
   /** status Mac: сразу при смене важного, на батарее — раз в 10 с. */
   changed(force = false) {
-    const key = this.guard.key();
+    const key = this.state.key();
     const now = this.now();
-    const battery = this.guard.sample.source === "battery";
+    const battery = this.state.sample.source === "battery";
     if (force || key !== this.lastKey || (battery && now - this.lastPush >= BATTERY_STATUS_MS)) {
       this.lastKey = key;
       this.lastPush = now;
@@ -160,4 +119,4 @@ class PowerMonitor {
   }
 }
 
-module.exports = { PowerMonitor, loadSettings, POLL_AC_MS, POLL_BATTERY_MS, BATTERY_STATUS_MS };
+module.exports = { PowerMonitor, pollDelay, POLL_AC_MS, POLL_BATTERY_MS, POLL_NONE_MS, BATTERY_STATUS_MS };

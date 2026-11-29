@@ -56,7 +56,7 @@ test("5 неверных кодов — код сгорает; верный по
   assert.equal(st.name, "TEST-PC");
   assert.equal(st.uptime, 42);
   assert.deepEqual(st.power, { source: "unknown", percent: null, minutesLeft: null });
-  assert.deepEqual(m.pc.caps, ["lock", "clip-image", "shutdown", "files", "clip-text", "open-url"]);
+  assert.deepEqual(m.pc.caps, ["lock", "clip-image", "files", "clip-text", "open-url"]);
   assert.ok(store.isKnown(m.key.publicKey));
   assert.equal(store.nameOf(m.key.publicKey), "Mac для теста");
   assert.equal(server.pairing.isOpen, false, "код использован");
@@ -268,35 +268,29 @@ test("картинка — только связанному Mac после read
   assert.equal(written.length, 0);
 });
 
-test("shutdown (§6.3): только связанному Mac после ready; ack с id; status несёт power и уходит сразу", async (t) => {
-  const asked = [];
-  let power = { source: "battery", percent: null, minutesLeft: null, via: "nut", onBatterySec: 30, shutdownBy: "share", shutdownInSec: 150 };
-  const { server } = setup(t, { shutdown: async (name) => { asked.push(name); power = { ...power, shuttingDown: true }; return null; }, power: () => power });
+test("ДБЖ (§6.3): status несёт power только для чтения; shutdown удалён — нет в caps, старый Mac получает ack unsupported", async (t) => {
+  const power = { source: "battery", percent: 64, minutesLeft: 9, via: "nut", onBatterySec: 30 };
+  const { server } = setup(t, { power: () => power });
   server.openPairing();
   const early = await mac(server, { raw: true });
   early.send("hello", { role: "mac", app: "Mac Utils", version: "1", pub: fromSeed(crypto.randomBytes(32)).publicKey, nonce: P.newNonce() });
   await early.waitFor((f) => f.type === "hello");
   early.send("shutdown", {}, "c0");
   assert.equal((await early.waitFor((f) => f.type === "error")).code, "not-paired");
-  assert.equal(asked.length, 0);
 
   const { m } = await pairMac(server);
+  assert.ok(!m.pc.caps.includes("shutdown"));
   const st = await m.waitFor((f) => f.type === "status");
-  assert.deepEqual(st.power, { source: "battery", percent: null, minutesLeft: null, via: "nut", onBatterySec: 30, shutdownBy: "share", shutdownInSec: 150 });
+  assert.deepEqual(st.power, power);
   m.send("shutdown", {}, "c9");
-  const ack = await m.waitFor((f) => f.type === "ack");
-  assert.deepEqual([ack.id, ack.ok], ["c9", true]);
-  assert.deepEqual(asked, ["Тестовый Mac"]);
-  await m.waitFor((f) => f.type === "status" && f.power.shuttingDown === true, 3000, "status со shuttingDown");
+  const ack = await m.waitFor((f) => f.type === "ack" && f.id === "c9");
+  assert.deepEqual([ack.ok, ack.error], [false, "unsupported"], "Share ПК не выключает");
 });
 
-test("shutdown не вышел — ack ok:false с причиной; без ДБЖ power как в первой версии", async (t) => {
-  const { server } = setup(t, { shutdown: async () => "unsupported" });
+test("без ДБЖ power как в первой версии", async (t) => {
+  const { server } = setup(t);
   const { m } = await pairMac(server);
   assert.deepEqual((await m.waitFor((f) => f.type === "status")).power, { source: "unknown", percent: null, minutesLeft: null });
-  m.send("shutdown", {}, "c3");
-  const ack = await m.waitFor((f) => f.type === "ack");
-  assert.deepEqual([ack.ok, ack.error], [false, "unsupported"]);
 });
 
 test("общий буфер (§6.4): clip-sync включает; clip-text с Mac → буфер, ack; ПК → Mac текст и картинка кусками с ack", async (t) => {

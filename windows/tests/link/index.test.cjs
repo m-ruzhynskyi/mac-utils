@@ -63,3 +63,36 @@ test("бета 1690345: Electron 44 без writeImage — раньше молч�
   assert.equal(await writeClipboardImage(old, Buffer.from([1]), 3, { log: (l) => logs.push(l), pauseMs: 1 }), "clipboard-busy");
   assert.match(logs.at(-1), /clipboard API недоступен/);
 });
+
+test("журнал mu-link.log: больше 1 МБ — в mu-link.old.log, новый с этой строки; прежний old заменяется", () => {
+  const fs = require("fs"), path = require("path"), os = require("os");
+  const { appendLine, oldName } = require("../../link/logfile");
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "mulog-"));
+  const file = path.join(dir, "mu-link.log");
+  assert.equal(oldName(file), path.join(dir, "mu-link.old.log"));
+  const now = () => new Date("2026-11-29T12:00:00Z");
+  appendLine(file, "раз", { max: 100, now });
+  assert.equal(fs.readFileSync(file, "utf8"), "2026-11-29T12:00:00.000Z раз\n");
+  fs.appendFileSync(file, "x".repeat(200));
+  fs.writeFileSync(oldName(file), "совсем старое");
+  appendLine(file, "два", { max: 100, now });
+  assert.equal(fs.readFileSync(file, "utf8"), "2026-11-29T12:00:00.000Z два\n", "новый журнал — с этой строки");
+  assert.match(fs.readFileSync(oldName(file), "utf8"), /раз[\s\S]*x{200}$/, "старый — целиком в .old");
+  appendLine(path.join(dir, "нет", "mu-link.log"), "без папки", { now }); // не бросает
+  assert.equal(require("../../link/logfile").MAX_BYTES, 1024 * 1024);
+});
+
+test("трей у друга без Mac: только «Связать с Mac…»; ссылки и ДБЖ — при связанном Mac", () => {
+  const { powerTrayItems } = require("../../link/index");
+  const power = { line: () => "ДБЖ: от сети · ViewPower" };
+  assert.deepEqual(powerTrayItems(power, { paired: false }), []);
+  assert.deepEqual(powerTrayItems(power, { paired: true }).map((i) => i.label).filter(Boolean), ["ДБЖ: от сети · ViewPower"]);
+  const src = require("fs").readFileSync(require("path").join(__dirname, "../../link/index.js"), "utf8");
+  assert.match(src, /\.\.\.\(store\.hasPairs \? \[\{ label: "Открывать ссылки с Mac"/, "ссылки — только при связанном Mac");
+  assert.match(src, /\{ label: "Связать с Mac…", click: openWindow \}/, "«Связать с Mac…» — всегда");
+});
+
+test("NOTES выпуска: строка про связь с Mac (включается только после связывания)", () => {
+  const ci = require("fs").readFileSync(require("path").join(__dirname, "../../../.github/workflows/windows.yml"), "utf8");
+  assert.match(ci, /NOTES="[^"]*Связь с Mac \(MU Link\): общий буфер, файлы, ссылки, блокировка — включается только после связывания с Mac/);
+});

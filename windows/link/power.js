@@ -1,17 +1,13 @@
 "use strict";
-// ДБЖ на ПК (MOON-7, docs/mu-link-protocol.md §6.3). Защиту делает сам ПК, без Mac: при пропаже света роутер тоже может погаснуть.
-// Источник состояния — один: ViewPower (если запущен — по факту процесса или его службы на 15178, настройки не читаем), иначе
+// ДБЖ на ПК (MOON-7, docs/mu-link-protocol.md §6.3): Share только ЧИТАЕТ состояние и отдаёт его связанному Mac. ПК не выключает
+// ни сам, ни по команде Mac (решение 29.11): выключением при пропаже света управляет приложение ДБЖ (ViewPower) по своим
+// настройкам. Источник — один: ViewPower (если запущен — по факту процесса или его службы на 15178, настройки не читаем), иначе
 // NUT (upsd на 127.0.0.1:3493), иначе ДБЖ как батарея Windows. ViewPower и NUT вместе не работают — оба держат USB ДБЖ.
-// Автовыключение Share: по умолчанию вкл, порог — 3 мин на батарее (1–5), только выключение. ViewPower запущен → выключает он,
-// автовыключение Share выключено. Перед выключением — окно «Выключение через 60 с — Отменить».
 const net = require("net");
 
 const VIEWPOWER_PORT = 15178;
 const NUT_PORT = 3493;
-const WINDOW_SEC = 60;
 const VIEWPOWER_HOLD = 3;
-const THRESHOLDS = [1, 3, 5];
-const DEFAULTS = Object.freeze({ auto: true, thresholdMin: 3 });
 
 // MARK: чтение источников (чистые функции разбора — в тестах)
 
@@ -70,108 +66,44 @@ function pickSource({ viewpower, nut, windows }) {
   return { via: null, source: "unknown", low: false, percent: null, minutesLeft: null };
 }
 
-// MARK: автовыключение (чистая машина — время снаружи)
+// MARK: состояние (чистое — время снаружи)
 
-class PowerGuard {
-  constructor(settings = {}) {
-    this.settings = { ...DEFAULTS, ...settings };
+class PowerState {
+  constructor() {
     this.sample = pickSource({});
     this.viewpower = false;
     this.batterySince = null;
-    /** Окно «Выключение через 60 с»: { reason: "auto" | "mac", endsAt, by } или null. */
-    this.window = null;
-    /** Человек отменил автовыключение — до возвращения света не повторять (кроме низкого заряда, один раз). */
-    this.autoCancelled = false;
-    this.lowOpened = false;
-    this.done = false;
-    /** Опросов подряд без признаков ViewPower: признак держится 3 опроса, чтобы сбой tasklist не включил второе выключение. */
+    /** Опросов подряд без признаков ViewPower: признак держится 3 опроса, чтобы сбой tasklist не сбивал источник. */
     this.viewpowerMisses = 0;
   }
 
-  /** Кто выключит ПК. Отменили на ПК — до конца пропажи никто (Mac пишет «автовыключение выключено»). */
-  get shutdownBy() {
-    if (this.viewpower) return "viewpower";
-    return this.settings.auto && !this.autoCancelled ? "share" : "off";
-  }
-
-  /**
-   * Новое показание. Возвращает действие: "open" (показать окно), "close" (свет вернулся — окно автовыключения закрыть), null.
-   * Свет вернулся — отсчёт отменяется; окно по команде Mac не отменяется (человек сам попросил).
-   */
+  /** Новое показание (poll — из опроса, а не повтор). */
   observe(sample, now, { poll = false } = {}) {
     if (sample.via === "viewpower") { this.viewpower = true; this.viewpowerMisses = 0; }
     else if (poll && this.viewpower && ++this.viewpowerMisses >= VIEWPOWER_HOLD) this.viewpower = false;
-    // ViewPower держит признак — источник оставляем «viewpower», чтобы Share не взялся выключать вторым.
     this.sample = this.viewpower && sample.via !== "viewpower" ? { ...sample, via: "viewpower" } : sample;
-    let action = null;
-    if (sample.source === "battery") {
-      if (this.batterySince == null) this.batterySince = now;
-    } else if (sample.source === "ac") {
-      this.batterySince = null;
-      this.autoCancelled = false;
-      this.lowOpened = false;
-      if (this.window?.reason === "auto") { this.window = null; action = "close"; }
-    }
-    if (!this.window && !this.done && !this.viewpower && this.settings.auto && sample.source === "battery") {
-      // Порог — только если не отменили; низкий заряд — окно даже после «Отменить» (один раз): иначе ПК погаснет без выключения.
-      const threshold = !this.autoCancelled && this.shutdownInSec(now) === 0;
-      const low = sample.low && !this.lowOpened;
-      if (threshold || low) {
-        if (low) this.lowOpened = true;
-        this.window = { reason: "auto", endsAt: now + WINDOW_SEC * 1000 };
-        action = "open";
-      }
-    }
-    return action;
+    if (sample.source === "battery") { if (this.batterySince == null) this.batterySince = now; }
+    else this.batterySince = null;
   }
 
-  /** Команда `shutdown` от связанного Mac. */
-  request(by, now) {
-    if (this.done) return null;
-    if (this.window) { this.window.reason = "mac"; this.window.by = by; return null; }
-    this.window = { reason: "mac", by, endsAt: now + WINDOW_SEC * 1000 };
-    return "open";
-  }
-
-  /** «Отменить» в окне на ПК. */
-  cancel() {
-    if (this.window?.reason === "auto") this.autoCancelled = true;
-    this.window = null;
-  }
-
-  /** Окно истекло или «Выключить сейчас» — пора выключать. */
-  due(now) { return !!this.window && !this.done && now >= this.window.endsAt; }
-
-  fire() { this.done = true; }
-
-  /** `shutdown.exe` не сработал: снова обычное состояние, повторять автоматически не будем. */
-  failed() { this.done = false; this.window = null; this.autoCancelled = true; }
+  /** Источник больше не опрашивается — состояние неизвестно. */
+  reset() { this.sample = pickSource({}); this.viewpower = false; this.viewpowerMisses = 0; this.batterySince = null; }
 
   secondsOnBattery(now) { return this.batterySince == null ? null : Math.max(0, Math.round((now - this.batterySince) / 1000)); }
-
-  shutdownInSec(now) {
-    if (this.shutdownBy !== "share" || this.sample.source !== "battery" || this.batterySince == null) return null;
-    return Math.max(0, this.settings.thresholdMin * 60 - this.secondsOnBattery(now));
-  }
-
-  windowLeft(now) { return this.window ? Math.max(0, Math.ceil((this.window.endsAt - now) / 1000)) : null; }
 
   /** `power` для `status` (§6.3). ДБЖ не найден — как в первой версии, три поля. */
   power(now) {
     const s = this.sample;
     if (!s.via && s.source === "unknown") return { source: "unknown", percent: null, minutesLeft: null };
-    const p = { source: s.source, percent: s.percent ?? null, minutesLeft: s.minutesLeft ?? null, via: s.via, shutdownBy: this.shutdownBy };
+    const p = { source: s.source, percent: s.percent ?? null, minutesLeft: s.minutesLeft ?? null, via: s.via };
     const on = this.secondsOnBattery(now);
     if (s.source === "battery" && on != null) p.onBatterySec = on;
     if (s.low) p.low = true;
-    const left = this.shutdownInSec(now);
-    if (left != null && !this.autoCancelled) p.shutdownInSec = left;
-    if (this.window || this.done) p.shuttingDown = true;
     return p;
   }
 
   /** Ключ «важных» полей: их смена — `status` сразу (§6.3). */
-  key() { return [this.sample.source, !!this.sample.low, this.shutdownBy, !!(this.window || this.done)].join("|"); }
+  key() { return [this.sample.source, !!this.sample.low, this.sample.via || ""].join("|"); }
 }
 
 // MARK: опрос Windows (только на win32; в тестах источники подменяются)
@@ -243,32 +175,20 @@ async function readSample({ execFile = require("child_process").execFile, platfo
   return pickSource({ viewpower, nut: viewpower ? null : nut, windows: ps ? parseWindowsBattery(ps.trim()) : null });
 }
 
-/** Выключить Windows (без сна и гибернации). null — запущено, строка — причина. */
-function shutdownWindows(execFile = require("child_process").execFile, platform = process.platform) {
-  if (platform !== "win32") return Promise.resolve("unsupported");
-  return new Promise((resolve) => {
-    try {
-      execFile("shutdown.exe", ["/s", "/t", "0"], { windowsHide: true }, (err) => resolve(err ? String(err.message || err) : null));
-    } catch (e) { resolve(String(e.message || e)); }
-  });
-}
-
-/** Строка трея и окна: «ДБЖ: от сети · ViewPower», «ДБЖ: на батарее 1:15 · выключение через 1:45». */
+/** Строка трея: «ДБЖ: от сети · ViewPower», «ДБЖ: на батарее 1:15 · 64 %». */
 function describePower(p) {
   if (p.source === "unknown" && !p.via) return "ДБЖ: не найден";
   const via = { viewpower: "ViewPower", nut: "NUT", windows: "Windows" }[p.via] || "";
   const clock = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
-  if (p.shuttingDown) return "ДБЖ: ПК выключается";
   if (p.source === "ac") return `ДБЖ: от сети${via ? " · " + via : ""}`;
   if (p.source === "battery") {
     const parts = [`ДБЖ: на батарее${p.onBatterySec != null ? " " + clock(p.onBatterySec) : ""}`];
-    if (p.shutdownBy === "viewpower") parts.push("выключит ViewPower");
-    else if (p.shutdownInSec != null) parts.push(`выключение через ${clock(p.shutdownInSec)}`);
-    else if (p.shutdownBy === "off") parts.push("автовыключение выключено");
+    if (p.percent != null) parts.push(`${p.percent} %`);
+    if (p.low) parts.push("садится");
     return parts.join(" · ");
   }
   return `ДБЖ: нет данных${via ? " · " + via : ""}`;
 }
 
-module.exports = { PowerGuard, parseNut, firstNutUps, viewPowerInTasklist, parseWindowsBattery, pickSource, queryNut, portOpen, readSample,
-  shutdownWindows, describePower, DEFAULTS, THRESHOLDS, WINDOW_SEC, VIEWPOWER_PORT, NUT_PORT };
+module.exports = { PowerState, parseNut, firstNutUps, viewPowerInTasklist, parseWindowsBattery, pickSource, queryNut, portOpen, readSample,
+  describePower, VIEWPOWER_PORT, NUT_PORT };
