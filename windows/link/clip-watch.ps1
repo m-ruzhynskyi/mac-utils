@@ -1,4 +1,4 @@
-# Наблюдатель буфера Windows для общего буфера с Mac (MOON-1, docs/mu-link-protocol.md §6.4).
+﻿# Наблюдатель буфера Windows для общего буфера с Mac (MOON-1, docs/mu-link-protocol.md §6.4).
 # Буфер НЕ открывается и не держится: только AddClipboardFormatListener (уведомление WM_CLIPBOARDUPDATE) и
 # IsClipboardFormatAvailable (без OpenClipboard). На каждое изменение — одна строка в stdout:
 #   change <seq> <text 0|1> <image 0|1> <files 0|1> <concealed 0|1>

@@ -12,6 +12,7 @@ const { PowerMonitor } = require("./power-monitor");
 const { THRESHOLDS, WINDOW_SEC } = require("./power");
 const { ClipSync, startWatcher } = require("./clip");
 const links = require("./links");
+const clipIO = require("./clipboard-io");
 
 const PRELOAD = path.join(__dirname, "pair-preload.js");
 const PAGE = path.join(__dirname, "pair.html");
@@ -32,19 +33,23 @@ function lockWindows(run = spawn) {
 /**
  * Картинка в буфер Windows как изображение (§6.2): одна запись, буфер не держится и не отслеживается.
  * Буфер занят другой программой — 3 попытки с паузой 100 мс, потом `clipboard-busy`. null — положено.
+ * Electron 44: `clipboard.write` с `image/png` (writeImage удалён — clipboard-io.js). Настоящая ошибка — в журнал.
  */
-async function writeClipboardImage(electron, png, attempts = 3) {
+async function writeClipboardImage(electron, png, attempts = 3, { log = () => {}, pauseMs = 100, io = clipIO } = {}) {
   const image = electron.nativeImage.createFromBuffer(png);
   if (image.isEmpty()) return "bad-image";
+  let last = null;
   for (let i = 0; i < attempts; i++) {
     try {
-      // Electron 44: запись в буфер асинхронная.
-      await electron.clipboard.writeImage(image);
+      await io.writeImagePng(electron, png);
+      if (i > 0) log(`clip: картинка в буфер Windows записана с попытки ${i + 1} (до этого: ${last})`);
       return null;
-    } catch (_) {
-      await new Promise((r) => setTimeout(r, 100));
+    } catch (e) {
+      last = clipIO.reason(e);
+      if (i + 1 < attempts) await new Promise((r) => setTimeout(r, pauseMs));
     }
   }
+  log(`clip: картинка в буфер Windows не записана после ${attempts} попыток: ${last}`);
   return "clipboard-busy";
 }
 
@@ -101,13 +106,12 @@ function init(electron, options = {}) {
   // Ссылки с Mac (§6.5): выключатель в трее, по умолчанию вкл.
   const linkPrefs = new links.LinkPrefs(path.join(userData, "links.json"));
   // Общий буфер (§6.4): включает Mac; наблюдатель буфера живёт, только пока синхронизация включена.
-  const { clipboard } = electron;
+  // Electron 44: чтение и запись буфера — Promise (clipboard-io.js).
   const clip = new ClipSync({
     log,
-    readText: () => clipboard.readText(),
-    readImagePng: () => { const img = clipboard.readImage(); return img.isEmpty() ? null : img.toPNG(); },
-    // Electron 44: запись в буфер асинхронная.
-    writeText: (text) => Promise.resolve(clipboard.writeText(text)),
+    readText: () => clipIO.readText(electron),
+    readImagePng: () => clipIO.readImagePng(electron),
+    writeText: (text) => clipIO.writeText(electron, text),
     sendText: (text) => server.sendClipText(text),
     sendImage: (png) => { const img = electron.nativeImage.createFromBuffer(png); const sz = img.getSize(); return server.sendClipImage(png, sz.width, sz.height); },
   });
@@ -122,10 +126,10 @@ function init(electron, options = {}) {
   const server = new LinkServer({ identity, store, version: options.version || app.getVersion(), lock: () => lockWindows(), log,
     writeImage: async (png) => {
       clip.noteOwnImageWrite();
-      const error = await writeClipboardImage(electron, png);
+      const error = await writeClipboardImage(electron, png, 3, { log });
       // Буфер Windows отдаёт картинку перекодированной: запомнить её такой, чтобы не вернуть на Mac (одно короткое чтение).
       let back = null;
-      if (!error) { try { const img = clipboard.readImage(); back = img.isEmpty() ? null : img.toPNG(); } catch (_) {} }
+      if (!error) { try { back = await clipIO.readImagePng(electron); } catch (e) { log(`clip: картинка с Mac записана, обратное чтение: ${clipIO.reason(e)}`); } }
       clip.noteOwnImageWrite(back);
       return error;
     },
@@ -184,7 +188,8 @@ function init(electron, options = {}) {
 
   server.start();
   power.start();
-  return { server, store, power, clip, trayItems, openWindow, view, dispose() { server.stop(); power.stop(); watcher?.stop(); } };
+  return { server, store, power, clip, trayItems, openWindow, view, // why — почему Share выходит (в журнал и в причину закрытия связи с Mac).
+    dispose(why) { if (why) server.stopWhy = `Share выходит: ${why}`; server.stop(); power.stop(); watcher?.stop(); } };
 }
 
 /** ДБЖ в трее: состояние; автовыключение и порог (при ViewPower — выключает он, пункт неактивен). */

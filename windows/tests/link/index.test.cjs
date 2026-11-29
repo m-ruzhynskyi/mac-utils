@@ -31,17 +31,35 @@ test("в коде MU Link нет городов и личных названий
   }
 });
 
-test("запись картинки в буфер Windows: изображение, 3 попытки с паузой, потом clipboard-busy", async () => {
+test("запись картинки в буфер Windows: image/png через clipboard.write (Electron 44), 3 попытки, потом clipboard-busy с причиной в журнале", async () => {
   const { writeClipboardImage } = require("../../link/index");
   let calls = 0, fail = 2;
+  const written = [];
+  class ClipboardItem { constructor(items) { this.items = items; this.types = Object.keys(items); } }
   const electron = {
     nativeImage: { createFromBuffer: (b) => ({ isEmpty: () => b.length === 0, buf: b }) },
-    clipboard: { writeImage: async () => { calls++; if (calls <= fail) throw new Error("busy"); } },
+    ClipboardItem,
+    clipboard: { read: async () => [], readText: async () => "", writeText: async () => {},
+      write: async (items) => { calls++; if (calls <= fail) throw new Error("OpenClipboard failed (5)"); written.push(items); } },
   };
-  assert.equal(await writeClipboardImage(electron, Buffer.from([1])), null, "третья попытка удалась");
+  const logs = [];
+  const opts = { log: (l) => logs.push(l), pauseMs: 1 };
+  assert.equal(await writeClipboardImage(electron, Buffer.from([1, 2]), 3, opts), null, "третья попытка удалась");
   assert.equal(calls, 3);
-  calls = 0; fail = 5;
-  assert.equal(await writeClipboardImage(electron, Buffer.from([1])), "clipboard-busy");
+  const item = written[0][0];
+  assert.deepEqual(item.types, ["image/png"]);
+  assert.deepEqual(Buffer.from(await item.items["image/png"].arrayBuffer()), Buffer.from([1, 2]), "PNG как есть, Blob");
+  calls = 0; fail = 5; logs.length = 0;
+  assert.equal(await writeClipboardImage(electron, Buffer.from([1]), 3, opts), "clipboard-busy");
   assert.equal(calls, 3);
-  assert.equal(await writeClipboardImage(electron, Buffer.alloc(0)), "bad-image");
+  assert.match(logs.at(-1), /не записана после 3 попыток: OpenClipboard failed \(5\)/, "настоящая ошибка — в журнал");
+  assert.equal(await writeClipboardImage(electron, Buffer.alloc(0), 3, opts), "bad-image");
+});
+
+test("бета 1690345: Electron 44 без writeImage — раньше молча clipboard-busy, теперь в журнале видно, что API нет", async () => {
+  const { writeClipboardImage } = require("../../link/index");
+  const old = { nativeImage: { createFromBuffer: () => ({ isEmpty: () => false }) }, clipboard: { writeText: async () => {} } };
+  const logs = [];
+  assert.equal(await writeClipboardImage(old, Buffer.from([1]), 3, { log: (l) => logs.push(l), pauseMs: 1 }), "clipboard-busy");
+  assert.match(logs.at(-1), /clipboard API недоступен/);
 });

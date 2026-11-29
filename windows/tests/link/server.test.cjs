@@ -394,3 +394,18 @@ test("ревью #236b: «Отвязать» на ПК — общий буфер
   await sleep(200);
   assert.equal(syncs.length, 2);
 });
+
+test("бета 1690345: причина закрытия связи — в журнале ПК (выход Share — код 1000 с причиной; закрыл Mac; отвязка)", async (t) => {
+  const logs = [];
+  const { server } = setup(t, { log: (l) => logs.push(l) });
+  const { m } = await pairMac(server);
+  m.conn.close(1000);
+  await until(() => logs.some((l) => /отключился \(код 1000, закрыл Mac\)/.test(l)), 2000, logs.join("\n"));
+  const again = await pairMac(server);
+  server.stopWhy = "Share выходит: закрыто главное окно";
+  server.stop();
+  await until(() => again.m.closed !== null);
+  assert.equal(again.m.closed, P.CLOSE.normal, "Mac видит штатный 1000");
+  assert.ok(logs.some((l) => l.includes("отключился (код 1000, Share выходит: закрыто главное окно)")), logs.join("\n"));
+  assert.equal(logs.filter((l) => /отключился/.test(l)).length, 2, "без двойных строк");
+});

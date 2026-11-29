@@ -187,6 +187,7 @@ async function start(world) {
     if (request === "child_process") return childProcess;
     if (request === "fs") return fakeFs;
     if (request === "./remote" && world.remote) return world.remote;
+    if (request === "./link" && world.link) return world.link;
     return load.call(this, request, ...rest);
   };
   global.setInterval = (...args) => { const id = realInterval(...args); intervals.push(id); return id; };
@@ -1232,4 +1233,95 @@ test("окна самого приложения (Electron 35+ их не пря�
     assert.equal(await host.fake.handles.get("choose")(page(), own, false, []), false, "и выбрать его нельзя");
     assert.match(host.log(), /choose denied reason=not-listed/);
   } finally { host.stop(); }
+});
+
+// «Экран трансляции» вкл/выкл (share-screen.js) и жизнь Share без главного окна (бета 1690345: закрытие окна рвало связь с Mac).
+function screenWorld({ enabled = true, paired = false } = {}) {
+  const w = oneScreen();
+  if (enabled === false) fs.writeFileSync(path.join(w.logs, "share-screen.json"), JSON.stringify({ enabled: false }));
+  w.calls = { link: 0, disposeWhy: [], notify: [], refresh: 0 };
+  w.link = { init: () => { w.calls.link++; return { store: { hasPairs: paired }, trayItems: () => [{ label: "Связать с Mac…" }], dispose: (why) => w.calls.disposeWhy.push(why) }; } };
+  w.remote = { init: (_e, opts) => { w.remoteOpts = opts; return { dispose: () => Promise.resolve(), refreshTray: () => { w.calls.refresh++; }, notify: (t) => w.calls.notify.push(t) }; } };
+  return w;
+}
+const screenItem = (w) => w.remoteOpts.trayExtras().find((i) => i.label === "Экран трансляции");
+const linkLogText = (w) => { const f = path.join(w.logs, "mu-link.log"); return fs.existsSync(f) ? fs.readFileSync(f, "utf8") : ""; };
+
+test("экран трансляции выключен: при запуске главного окна нет, MU Link и трей поднимаются, повторный запуск — подсказка", async () => {
+  const w = screenWorld({ enabled: false });
+  const host = await start(w);
+  try {
+    assert.equal(host.main, undefined, "главное окно не создано");
+    assert.equal(w.calls.link, 1, "MU Link запущен");
+    assert.equal(screenItem(w).checked, false);
+    assert.match(linkLogText(w), /экран трансляции выкл — окно не открыто, Share в трее/);
+    w.appEvents["second-instance"]();
+    assert.equal(host.main, undefined, "повторный запуск окно не открывает");
+    assert.deepEqual(w.calls.notify, ["Экран трансляции выключен"]);
+    w.appEvents["window-all-closed"]();
+    assert.equal(w.quits || 0, 0, "без окон Share не выходит");
+  } finally { host.stop(); }
+});
+
+test("экран трансляции: галочка в трее — включить одним кликом (окно сразу), выбор сохраняется; выключить — окно закрыто, Share жив", async () => {
+  const w = screenWorld({ enabled: false });
+  const host = await start(w);
+  try {
+    screenItem(w).click();
+    assert.ok(host.main && !host.main.destroyed, "окно открылось сразу");
+    assert.deepEqual(JSON.parse(fs.readFileSync(path.join(w.logs, "share-screen.json"), "utf8")), { enabled: true });
+    assert.equal(screenItem(w).checked, true);
+    assert.ok(w.calls.refresh > 0, "меню трея пересобрано");
+    screenItem(w).click();
+    assert.ok(host.main.destroyed, "окно закрыто");
+    assert.equal(w.quits || 0, 0, "Share не вышел");
+    assert.deepEqual(JSON.parse(fs.readFileSync(path.join(w.logs, "share-screen.json"), "utf8")), { enabled: false });
+    assert.ok(w.remoteOpts.trayExtras().some((i) => i.label === "Связать с Mac…"), "пункты MU Link на месте");
+  } finally { host.stop(); }
+});
+
+test("экран включён, Mac связан: закрыли главное окно — Share в трее (связь с Mac не рвётся), «Выйти» — выход с причиной", async () => {
+  const w = screenWorld({ paired: true });
+  const host = await start(w);
+  try {
+    assert.ok(host.main, "по умолчанию экран включён — окно при запуске есть");
+    host.main.close();
+    assert.equal(w.quits || 0, 0, "не вышли");
+    assert.deepEqual(w.calls.disposeWhy, [], "MU Link не остановлен");
+    assert.deepEqual(w.calls.notify, ["Mac Utils Share в трее"]);
+    w.remoteOpts.trayExtras().find((i) => i.label === "Выйти из Mac Utils Share").click();
+    assert.equal(w.quits, 1);
+    w.appEvents["will-quit"]({ preventDefault() {} });
+    assert.deepEqual(w.calls.disposeWhy, ["«Выйти» в трее"], "причина уходит в MU Link (журнал и закрытие связи)");
+    assert.match(linkLogText(w), /share: выход \(«Выйти» в трее\)/);
+  } finally { host.stop(); }
+});
+
+test("экран включён, Mac не связан: закрыли главное окно — выход как раньше, в журнале причина", async () => {
+  const w = screenWorld();
+  const host = await start(w);
+  try {
+    host.main.close();
+    assert.equal(w.quits, 1);
+    w.appEvents["will-quit"]({ preventDefault() {} });
+    assert.deepEqual(w.calls.disposeWhy, ["закрыто главное окно"]);
+  } finally { host.stop(); }
+});
+
+test("share-screen: настройка по умолчанию вкл, сохраняется; остаться в трее — только с треем; ошибки main — в журнал только в Electron", () => {
+  const S = require("../share-screen");
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "screen-"));
+  const file = path.join(dir, "share-screen.json");
+  assert.equal(new S.ScreenPrefs(file).enabled, true);
+  new S.ScreenPrefs(file).set(false);
+  assert.equal(new S.ScreenPrefs(file).enabled, false);
+  fs.writeFileSync(file, "не json");
+  assert.equal(new S.ScreenPrefs(file).enabled, true, "битый файл — вкл");
+  assert.equal(S.stayInTray({ hasTray: true, screenEnabled: true, linkPaired: false }), false);
+  assert.equal(S.stayInTray({ hasTray: true, screenEnabled: false, linkPaired: false }), true);
+  assert.equal(S.stayInTray({ hasTray: true, screenEnabled: true, linkPaired: true }), true);
+  assert.equal(S.stayInTray({ hasTray: false, screenEnabled: false, linkPaired: true }), false, "без трея Share было бы не достать");
+  const proc = new EventEmitter(); proc.versions = {};
+  assert.equal(S.logErrors(() => {}, proc), false, "не Electron (тесты) — не ставится");
+  assert.equal(proc.listenerCount("uncaughtException"), 0);
 });

@@ -85,7 +85,7 @@ class LinkServer extends EventEmitter {
     this.running = false;
     clearTimeout(this.scanTimer); this.scanTimer = null;
     clearTimeout(this.pairTimer); this.pairTimer = null;
-    for (const s of this.sessions) s.ws.close(P.CLOSE.normal);
+    for (const s of this.sessions) { s.closeWhy = this.stopWhy || "Share выключает MU Link (выход)"; this.drop(s, P.CLOSE.normal); s.ws.close(P.CLOSE.normal); }
     this.sessions.clear();
     for (const srv of this.servers.values()) try { srv.close(); } catch (_) {}
     this.servers.clear();
@@ -139,10 +139,10 @@ class LinkServer extends EventEmitter {
     s.handshakeTimer.unref?.();
     ws.on("text", (text) => this.onText(s, text));
     ws.on("binary", (buf) => { s.lastSeen = this.now(); this.onBinary(s, buf); });
-    ws.on("close", () => this.drop(s));
+    ws.on("close", (code) => this.drop(s, code));
   }
 
-  drop(s) {
+  drop(s, code) {
     clearTimeout(s.handshakeTimer); clearInterval(s.pulse); clearInterval(s.statusTimer);
     // Файл (§7.2): очередь закрытой сессии больше не пишет — докачку ведёт новая сессия того же Mac.
     s.closed = true;
@@ -152,7 +152,9 @@ class LinkServer extends EventEmitter {
     // И при отвязке (ready уже false), если пересчёт ещё не сделан.
     if (was) this.endClipSync(s);
     if (was && s.ready) {
-      this.log(`link: Mac «${s.hello?.name || "?"}» отключился`);
+      // Причина в журнал (тест беты 1690345: Mac видел «код 1000», а на ПК не было видно, кто и почему закрыл).
+      const who = s.closeWhy || (s.ws.peerCloseCode != null ? "закрыл Mac" : code === 1006 || code == null ? "обрыв сети" : "закрыл ПК");
+      this.log(`link: Mac «${s.hello?.name || "?"}» отключился (код ${code ?? "—"}, ${who})`);
       this.emitState();
     }
   }
@@ -161,6 +163,7 @@ class LinkServer extends EventEmitter {
 
   fail(s, code, message, close, extra = {}) {
     this.send(s, "error", { code, message, ...extra });
+    s.closeWhy = `ошибка ${code}`;
     s.ws.close(close);
   }
 
@@ -305,6 +308,7 @@ class LinkServer extends EventEmitter {
         s.ready = false;
         // Общий буфер — выключить сразу, не дожидаясь закрытия (ревью #236b).
         this.endClipSync(s);
+        s.closeWhy = "Mac отвязал ПК";
         s.ws.close(P.CLOSE.normal);
         this.emit("unpaired", { pub: s.hello.pub });
         return this.reconcile();
@@ -358,12 +362,12 @@ class LinkServer extends EventEmitter {
     clearTimeout(s.handshakeTimer);
     // Новое подключение того же Mac заменяет старое.
     for (const other of this.sessions) {
-      if (other !== s && other.ready && other.hello?.pub === s.hello.pub) { other.ready = false; other.ws.close(P.CLOSE.replaced); }
+      if (other !== s && other.ready && other.hello?.pub === s.hello.pub) { other.ready = false; other.closeWhy = "новое соединение того же Mac"; other.ws.close(P.CLOSE.replaced); }
     }
     this.send(s, "ready", { name: this.store.name });
     this.send(s, "status", this.status());
     s.pulse = setInterval(() => {
-      if (this.now() - s.lastSeen > this.timing.silence) { s.ws.close(P.CLOSE.timeout); return; }
+      if (this.now() - s.lastSeen > this.timing.silence) { s.closeWhy = "Mac молчит"; s.ws.close(P.CLOSE.timeout); return; }
       const id = P.newId();
       s.pings.set(id, this.now());
       if (s.pings.size > 8) s.pings.delete(s.pings.keys().next().value);
@@ -468,6 +472,7 @@ class LinkServer extends EventEmitter {
         if (s.ready) this.send(s, "unpair", {});
         s.ready = false;
         this.endClipSync(s);
+        s.closeWhy = "отвязан на ПК";
         s.ws.close(P.CLOSE.normal);
       }
     }

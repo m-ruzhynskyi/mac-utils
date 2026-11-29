@@ -589,6 +589,8 @@ function init(electron, options = {}) {
   return {
     // Пересобрать меню в трее (MU Link сообщает о смене состояния связи).
     refreshTray() { if (tray) { try { tray.setContextMenu(Menu.buildFromTemplate(trayTemplate())); } catch (_) {} } },
+    // Подсказка в трее без звука и без модальных окон (главное окно Share закрыто или выключено, share-screen.js).
+    notify(title, content) { try { tray?.displayBalloon?.({ title: String(title), content: String(content), iconType: "info", noSound: true }); } catch (_) {} },
     service, settings, store, entryMenu, entryItems, openWindow, openPalette, pickProgram, locator, registerHotkey, trayTemplate, rowMenuTemplate, connect, openRDP, copySecret, revealSecret, copyAddress, copyText, copyPhone, call, cardInfo, revealAccess, hudAction, writeConcealed, titles: TITLES,
     get hotkeyOk() { return hotkeyOk; },
     // Promise: секреты в буфере стёрты (выход его дожидается, main.js).

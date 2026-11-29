@@ -20,6 +20,7 @@ const WATCH_SCRIPT = path.join(__dirname, "clip-watch.ps1").replace(/([\\/])app\
 const POWERSHELL = "powershell.exe";
 
 const sha256 = (data) => crypto.createHash("sha256").update(data).digest("hex");
+const reason = (e) => String((e && (e.message || e)) ?? "unknown").slice(0, 200);
 
 /** Строка наблюдателя → событие. `change <seq> <text> <image> <files> <concealed>` (`ours` — необязательное, на будущее). */
 function parseWatchLine(line) {
@@ -83,29 +84,36 @@ class ClipSync {
     this.debounce = this.timers.set(() => { this.debounce = null; this.capture(); }, DEBOUNCE_MS);
   }
 
-  /** Прочитать буфер один раз (после 300 мс тишины) и отправить. */
-  capture() {
+  /**
+   * Прочитать буфер один раз (после 300 мс тишины) и отправить. Чтение в Electron 44 асинхронное (Promise); любая ошибка —
+   * в журнал, наружу не уходит (иначе исключение в таймере main process — окно ошибки Electron поверх всего).
+   */
+  async capture() {
     const kind = this.pendingChange;
     this.pendingChange = null;
     if (!this.on) return;
-    if (kind === "text") {
-      let text;
-      try { text = this.o.readText(); } catch (_) { return; }
-      if (!text) return;
-      if (Buffer.byteLength(text, "utf8") > MAX_TEXT_BYTES) { this.log("clip: текст больше 512 КиБ — на Mac не уходит"); return; }
-      const hash = sha256(text);
-      if (hash === this.lastWritten) return; // пришло с Mac — обратно не шлём
-      this.pending = { kind: "text", text, hash };
-    } else if (kind === "image") {
-      let png;
-      try { png = this.o.readImagePng(); } catch (_) { return; }
-      if (!png || !png.length) return;
-      if (png.length > MAX_IMAGE_BYTES) { this.log("clip: картинка больше 32 МиБ — на Mac не уходит"); return; }
-      // Картинка с Mac, уведомление о которой пришло позже окна своей записи, — обратно не шлём (ревью #236, п. 4).
-      if (this.lastWrittenImage && sha256(png) === this.lastWrittenImage) return;
-      this.pending = { kind: "image", png };
-    } else return;
-    this.flush();
+    try {
+      if (kind === "text") {
+        let text;
+        try { text = await this.o.readText(); } catch (e) { this.log(`clip: текст из буфера Windows не прочитан: ${reason(e)}`); return; }
+        if (typeof text !== "string" || !text) return;
+        if (Buffer.byteLength(text, "utf8") > MAX_TEXT_BYTES) { this.log("clip: текст больше 512 КиБ — на Mac не уходит"); return; }
+        const hash = sha256(text);
+        if (hash === this.lastWritten) return; // пришло с Mac — обратно не шлём
+        if (!this.on) return;
+        this.pending = { kind: "text", text, hash };
+      } else if (kind === "image") {
+        let png;
+        try { png = await this.o.readImagePng(); } catch (e) { this.log(`clip: картинка из буфера Windows не прочитана: ${reason(e)}`); return; }
+        if (!png || !png.length) return;
+        if (png.length > MAX_IMAGE_BYTES) { this.log("clip: картинка больше 32 МиБ — на Mac не уходит"); return; }
+        // Картинка с Mac, уведомление о которой пришло позже окна своей записи, — обратно не шлём (ревью #236, п. 4).
+        if (this.lastWrittenImage && sha256(png) === this.lastWrittenImage) return;
+        if (!this.on) return;
+        this.pending = { kind: "image", png };
+      } else return;
+      await this.flush();
+    } catch (e) { this.log(`clip: ПК → Mac: ${reason(e)}`); }
   }
 
   /** Отправить последнее неотправленное. Нет связи — останется до возвращения Mac (только последнее). */
@@ -129,12 +137,21 @@ class ClipSync {
     if (!this.on) return "off";
     if (typeof text !== "string" || Buffer.byteLength(text, "utf8") > MAX_TEXT_BYTES) return "too-large";
     this.lastWritten = sha256(text);
+    let last = null;
     for (let i = 0; i < WRITE_ATTEMPTS; i++) {
       this.ownWriteAt = this.now();
-      try { await this.o.writeText(text); this.ownWriteAt = this.now(); return null; } catch (_) {
-        await new Promise((r) => this.timers.set(r, WRITE_PAUSE_MS));
+      try {
+        await this.o.writeText(text);
+        this.ownWriteAt = this.now();
+        if (i > 0) this.log(`clip: текст с Mac записан с попытки ${i + 1} (до этого: ${last})`);
+        return null;
+      } catch (e) {
+        last = reason(e);
+        if (i + 1 < WRITE_ATTEMPTS) await new Promise((r) => this.timers.set(r, WRITE_PAUSE_MS));
       }
     }
+    // Настоящая причина — в журнал: «буфер занят» Mac видит кодом, а здесь видно, что именно ответил Windows/Electron.
+    this.log(`clip: текст с Mac не записан после ${WRITE_ATTEMPTS} попыток: ${last}`);
     return "clipboard-busy";
   }
 
@@ -163,7 +180,7 @@ function startWatcher(spawn, onChange, { script = WATCH_SCRIPT, powershell = POW
   const launch = () => {
     try {
       child = spawn(powershell, ["-NoProfile", "-NonInteractive", "-Sta", "-ExecutionPolicy", "Bypass", "-File", script],
-        { stdio: ["pipe", "pipe", "ignore"], windowsHide: true });
+        { stdio: ["pipe", "pipe", "pipe"], windowsHide: true });
     } catch (e) { log(`clip: наблюдатель не запустился: ${e.message || e}`); return false; }
     let buf = "";
     child.stdout?.on("data", (d) => {
@@ -173,7 +190,16 @@ function startWatcher(spawn, onChange, { script = WATCH_SCRIPT, powershell = POW
         const line = buf.slice(0, i); buf = buf.slice(i + 1);
         const change = parseWatchLine(line);
         if (change) onChange(change);
+        else if (/^ready\b/.test(line.trim())) log("clip: наблюдатель буфера запущен");
       }
+    });
+    // Ошибки PowerShell (политика, Add-Type, антивирус) — в журнал, коротко: первые строки, не больше 2 КиБ за запуск.
+    let errLeft = 2048;
+    child.stderr?.on("data", (d) => {
+      if (errLeft <= 0) return;
+      const text = d.toString("utf8").replace(/\s+/g, " ").trim().slice(0, errLeft);
+      errLeft -= text.length;
+      if (text) log(`clip: наблюдатель: ${text}`);
     });
     child.on("error", (e) => log(`clip: наблюдатель: ${e.message || e}`));
     // Упал сам (ревью #236, п. 7) — в журнал код выхода и перезапуск; иначе ПК → Mac молча перестанет работать.

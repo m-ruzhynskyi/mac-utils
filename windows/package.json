@@ -31,6 +31,7 @@
       "guard.js",
       "marks.js",
       "picker.js",
+      "share-screen.js",
       "remote/**",
       "link/**",
       "offline.html",

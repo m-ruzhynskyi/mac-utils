@@ -189,3 +189,44 @@ test("ревью #236: буфер не держим — ни OpenClipboard, ни
   }
   assert.match(ps1, /AddClipboardFormatListener\(Handle\)/, "только уведомления Windows");
 });
+
+test("бета 1690345: чтение буфера асинхронное (Electron 44) — текст и картинка уходят; ошибка чтения — в журнал, не исключение", async () => {
+  const logs = [];
+  const { c, sent, sync } = make({ o: { readText: async () => "с ПК", readImagePng: async () => Buffer.from("89504e47", "hex"), log: (l) => logs.push(l) } });
+  sync.setSync({ on: true });
+  sync.noteChange(change());
+  await c.advance(400);
+  assert.deepEqual(sent, [["text", "с ПК"]], "Promise из readText — это текст, а не объект");
+  sync.noteChange(change({ text: false, image: true }));
+  await c.advance(400);
+  assert.deepEqual(sent.at(-1), ["image", 4]);
+  const bad = make({ o: { readText: async () => { throw new TypeError("readText is not a function"); }, log: (l) => logs.push(l) } });
+  bad.sync.setSync({ on: true });
+  bad.sync.noteChange(change());
+  await bad.c.advance(400);
+  assert.deepEqual(bad.sent, []);
+  assert.ok(logs.some((l) => /текст из буфера Windows не прочитан: readText is not a function/.test(l)), logs.join("\n"));
+});
+
+test("бета 1690345: текст с Mac не записан — в журнале настоящая ошибка, Mac получает clipboard-busy", async () => {
+  const logs = [];
+  const { c, sync } = make({ o: { writeText: async () => { throw new Error("OpenClipboard: access denied"); }, log: (l) => logs.push(l) } });
+  sync.setSync({ on: true });
+  const p = sync.receiveText("x");
+  await c.advance(100); await c.advance(100);
+  assert.equal(await p, "clipboard-busy");
+  assert.match(logs.at(-1), /не записан после 3 попыток: OpenClipboard: access denied/);
+});
+
+test("наблюдатель: «ready» и ошибки PowerShell (stderr) — в журнал", () => {
+  const { EventEmitter } = require("events");
+  let child;
+  const spawn = (_f, _a, opts) => { assert.equal(opts.stdio[2], "pipe", "stderr читается"); child = new EventEmitter(); child.stdout = new EventEmitter(); child.stderr = new EventEmitter(); child.stdin = { end() {} }; child.kill = () => {}; return child; };
+  const logs = [];
+  const w = C.startWatcher(spawn, () => {}, { log: (l) => logs.push(l) });
+  child.stdout.emit("data", Buffer.from("ready 12\n"));
+  child.stderr.emit("data", Buffer.from("Add-Type : Cannot add type.\r\n  At line 7"));
+  assert.ok(logs.includes("clip: наблюдатель буфера запущен"));
+  assert.ok(logs.some((l) => l.startsWith("clip: наблюдатель: Add-Type : Cannot add type. At line 7")));
+  w.stop();
+});
