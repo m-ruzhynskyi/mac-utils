@@ -6,6 +6,7 @@ import XCTest
 @testable import MUDesign
 import MUPCPower
 import MUPCClipboard
+import MUPCLinks
 @testable import MUCutPaste
 @testable import MUAppSwitcher
 @testable import MUUninstaller
@@ -216,6 +217,19 @@ final class UISnapshotTests: XCTestCase {
                 .background(Color.dsBg)
         }
         service.update(pcReady: false, streamOpen: false)
+    }
+
+    /// Ссылки на ПК (MOON-5): блок без связанного ПК (как у всех до связи).
+    func testPCLinksCard() {
+        bothThemes("pc-links-card", size: NSSize(width: 760, height: 220)) {
+            ScrollView { PCLinksCard(service: PCLinkService.shared).padding(32) }.background(Color.dsBg)
+        }
+        // ПК связан, но не на связи: поле и подсказка «Открыть, когда вернётся».
+        let linked = PCLinkService(defaults: UserDefaults(suiteName: "pc-links-snapshot")!)
+        linked.update(linked: true, online: false)
+        bothThemes("pc-links-card-linked", size: NSSize(width: 760, height: 300)) {
+            ScrollView { PCLinksCard(service: linked).padding(32) }.background(Color.dsBg)
+        }
     }
 
     func testSettingsWindowWithSidebar() {
