@@ -11,6 +11,9 @@ package final class PCPowerService: ObservableObject {
     package static let shared = PCPowerService()
 
     @Published package private(set) var snapshot: UPSSnapshot?
+    /// Последние данные ДБЖ — переживают обрыв связи и перезапуск приложения.
+    @Published package private(set) var last: UPSLast?
+    private var asleep = false
     /// Тикает раз в секунду, пока нет света: время без света в окне и в настройках.
     @Published package private(set) var now = Date()
 
@@ -30,6 +33,7 @@ package final class PCPowerService: ObservableObject {
     private var panelDismissed = false
 
     private init() {
+        last = UserDefaults.standard.data(forKey: Pref.pcPowerLast).flatMap { try? JSONDecoder().decode(UPSLast.self, from: $0) }
         let center = NSWorkspace.shared.notificationCenter
         sleepObservers.append(center.addObserver(forName: NSWorkspace.willSleepNotification, object: nil, queue: .main) { _ in
             MainActor.assumeIsolated { PCPowerService.shared.willSleep() }
@@ -40,6 +44,7 @@ package final class PCPowerService: ObservableObject {
     }
 
     private func willSleep() {
+        asleep = true
         // Обрыв считается с момента засыпания: ПК с меньшим `uptime` после пробуждения — перезапускался во сне Mac.
         notifier.linkLost(at: Date())
         freshness.sleep()
@@ -47,6 +52,7 @@ package final class PCPowerService: ObservableObject {
     }
 
     private func didWake() {
+        asleep = false
         Log.moonlight.info("ДБЖ: Mac проснулся — жду свежий status ПК")
         freshness.wake(now: Date())
         notifier.linkLost(at: Date())
@@ -67,6 +73,11 @@ package final class PCPowerService: ObservableObject {
                 Log.moonlight.info("ДБЖ: уведомление «\(notice.title, privacy: .public)»")
                 notify(notice)
             }
+            // Выключение — только обрыв живой связи: после сна Mac неизвестно, когда ПК пропал.
+            if self.snapshot != nil, !asleep, var dropped = last, freshness.wokeAt.map({ dropped.at >= $0 }) ?? true {
+                dropped.linkDropped(at: now)
+                remember(dropped)
+            }
             self.snapshot = nil
             stopTicker(); panel.close(); return
         }
@@ -85,6 +96,7 @@ package final class PCPowerService: ObservableObject {
             stopTicker(); panel.close()
             return
         }
+        if let seen = UPSLast(raw) { remember(seen) }
         snapshot = raw
         let snapshot = raw
         for notice in notifier.step(snapshot, now: now) {
@@ -101,6 +113,16 @@ package final class PCPowerService: ObservableObject {
             panelDismissed = false
         }
     }
+
+    private func remember(_ value: UPSLast?) {
+        guard value != last else { return }
+        last = value
+        if let value, let data = try? JSONEncoder().encode(value) { UserDefaults.standard.set(data, forKey: Pref.pcPowerLast) }
+        else { UserDefaults.standard.removeObject(forKey: Pref.pcPowerLast) }
+    }
+
+    /// Пару разорвали или связали другой ПК — прежние данные не о нём.
+    package func forget() { remember(nil) }
 
     private func startTicker() {
         guard ticker == nil else { return }
@@ -127,7 +149,8 @@ package final class PCPowerService: ObservableObject {
     }
 
     /// Снимки и тесты: состояние без уведомлений и окон.
-    package func setForSnapshots(_ snapshot: UPSSnapshot?, now: Date) {
+    package func setForSnapshots(_ snapshot: UPSSnapshot?, now: Date, last: UPSLast? = nil) {
+        self.last = last
         self.raw = snapshot
         self.snapshot = snapshot
         self.now = now

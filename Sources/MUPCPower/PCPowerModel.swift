@@ -46,6 +46,36 @@ package struct UPSSnapshot: Equatable, Sendable {
     }
 }
 
+/// Последнее, что ПК сообщил о ДБЖ: без связи показываем это, а не «ДБЖ не найден».
+package struct UPSLast: Codable, Equatable, Sendable {
+    package var pcName: String
+    /// Время кадра.
+    package var at: Date
+    package var onBattery: Bool
+    package var percent: Int?
+    /// Связь пропала, пока ПК был на батарее.
+    package var offAt: Date?
+
+    /// Обрыв позже этого после кадра «на батарее» (на батарее кадр раз в 10 с, тишина — 15 с) — уже не про выключение.
+    package static let offWithin: TimeInterval = 60
+
+    package init(pcName: String, at: Date, onBattery: Bool, percent: Int? = nil, offAt: Date? = nil) {
+        self.pcName = pcName; self.at = at; self.onBattery = onBattery; self.percent = percent; self.offAt = offAt
+    }
+
+    /// nil — кадр без сведений о ДБЖ (не найден, ViewPower закрылся раньше выключения): прежнее не затирается.
+    package init?(_ s: UPSSnapshot) {
+        let phase = UPSPhase.of(s.reading)
+        guard phase != .unknown else { return nil }
+        self.init(pcName: s.pcName, at: s.receivedAt, onBattery: phase.isOutage, percent: s.reading.percent)
+    }
+
+    package mutating func linkDropped(at now: Date) {
+        guard onBattery, offAt == nil, now.timeIntervalSince(at) <= Self.offWithin else { return }
+        offAt = now
+    }
+}
+
 /// Фаза ДБЖ — чистая функция показания.
 package enum UPSPhase: Equatable, Sendable {
     /// ДБЖ не найден или нет данных.
@@ -96,6 +126,24 @@ package enum UPSText {
             if s.reading.low { parts.append("садится") }
             return parts.joined(separator: " · ")
         }
+    }
+
+    /// ПК не на связи: «ПК выключился в 14:05» или «ПК не в сети · последние данные ДБЖ в 14:05 (заряд 64 %)».
+    package static func offline(_ last: UPSLast?, now: Date, calendar: Calendar = .autoupdatingCurrent) -> String {
+        guard let last else { return "ПК не в сети" }
+        if let offAt = last.offAt { return "ПК выключился в \(time(offAt, now: now, calendar: calendar))" }
+        let charge = last.percent.map { " (заряд \($0) %)" } ?? ""
+        return "ПК не в сети · последние данные ДБЖ в \(time(last.at, now: now, calendar: calendar))\(charge)"
+    }
+
+    /// Время в поясе Mac; не сегодняшнее — с датой.
+    private static func time(_ date: Date, now: Date, calendar: Calendar) -> String {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "ru_RU")
+        f.calendar = calendar
+        f.timeZone = calendar.timeZone
+        f.dateFormat = calendar.isDate(date, inSameDayAs: now) ? "HH:mm" : "d MMM HH:mm"
+        return f.string(from: date)
     }
 
     /// Откуда Share берёт данные — для настроек.
