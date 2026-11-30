@@ -4,7 +4,7 @@
 #   SHARD_PRELOAD=0=170 — секунды шарда не на тесты (см. scripts/test-shard.py)
 #   SHARD_REPORT=файл   — куда записать «listed= assigned= executed= tree= scope=» для сверки шардов
 #   TEST_SCOPE_BASE=SHA — PR: гонять только тесты модулей, затронутых против SHA (scripts/ci-test-scope.py); иначе все
-#   SHARD_STALL=300      — сколько секунд тишины в выводе считать зависанием (стеки в лог, xctest — SIGABRT)
+#   SHARD_STALL=600      — сколько секунд тишины в выводе считать зависанием (стеки в лог, xctest — SIGABRT)
 #   SHARD_HANG_SIGNAL=ABRT — чем остановить зависший xctest (ABRT даёт отчёт о падении со всеми потоками)
 # Падает, если XCTest выполнил не столько тестов, сколько досталось шарду: тест не теряется молча.
 # Зависание и падение xctest называют последний начатый тест и печатают стеки/отчёт о падении (scripts/ci-crash-report.py).
@@ -65,13 +65,15 @@ run_part() {
     local filter="^($(sed 's/\./\\./g' "$list" | paste -sd'|' -))\$"
     touch "$WORK/started"
     # Tests/CrashTrace: при падении xctest — стек упавшего потока в лог (блок «MU_CRASH_TRACE»).
-    MU_CRASH_TRACE=1 swift test --skip-build --filter "$filter" > "$LOG" 2>&1 &
+    # NSUnbufferedIO (как у xcodebuild): xctest пишет в трубу построчно, а не кусками по несколько минут — сторож
+    # видит, что тесты идут, а последний «started» в логе — правда последний.
+    NSUnbufferedIO=YES MU_CRASH_TRACE=1 swift test --skip-build --filter "$filter" > "$LOG" 2>&1 &
     local test_pid=$! tail_pid
     tail -n +1 -f "$LOG" &
     tail_pid=$!
-    # Сторож: вывод молчит SHARD_STALL секунд (самый долгий тест — ~1,5 мин) — тест завис. Стеки xctest — в лог (sample),
+    # Сторож: вывод молчит SHARD_STALL секунд (самый долгий тест — ~1,5 мин, см. test-weights.txt) — тест завис. Стеки xctest — в лог (sample),
     # затем SIGABRT: отчёт со всеми потоками, и шард падает сразу с именем теста, а не через 35 мин по тайм-ауту шага.
-    local stall="${SHARD_STALL:-300}" hung="" crashed="" last_size=-1 quiet=0 size status=0 signal pid
+    local stall="${SHARD_STALL:-600}" hung="" crashed="" last_size=-1 quiet=0 size status=0 signal pid
     while kill -0 "$test_pid" 2>/dev/null; do
         sleep 5
         size=$(stat -f %z "$LOG" 2>/dev/null || echo 0)
