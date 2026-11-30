@@ -9,19 +9,18 @@ import XCTest
 final class CopilotReviewFixesTests: XCTestCase {
     private var folder: URL!
     private var marker = ""
-    private var savedCodexHome: String?
 
-    override func setUpWithError() throws {
+    override func setUp() async throws {
         marker = "mu-copilot-fix-\(UUID().uuidString.prefix(8))"
         folder = FileManager.default.temporaryDirectory.appendingPathComponent(marker, isDirectory: true)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        savedCodexHome = ProcessInfo.processInfo.environment["CODEX_HOME"]
-        setenv("CODEX_HOME", folder.path, 1)
+        // Не setenv: окружение детей — явно, без общего состояния процесса (ProcessEnvironmentGuardTests).
+        await CLIEnvironment.shared.setAdditions(["CODEX_HOME": folder.path])
     }
 
-    override func tearDownWithError() throws {
-        for pid in pids() { kill(pid, SIGKILL) }
-        if let savedCodexHome { setenv("CODEX_HOME", savedCodexHome, 1) } else { unsetenv("CODEX_HOME") }
+    override func tearDown() async throws {
+        FakeCLIProcesses.killAll(marker: marker)
+        await CLIEnvironment.shared.setAdditions([:])
         CodexWarmHost.mcpListSeconds = 15
         ClaudeWarmHost.primeSeconds = 20
         try? FileManager.default.removeItem(at: folder)
