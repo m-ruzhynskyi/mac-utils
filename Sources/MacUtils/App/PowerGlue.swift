@@ -82,7 +82,14 @@ enum PowerGlue {
         case .off: tone = .alert
         case .unknown: tone = .muted
         }
-        return PCStatusItemExtra(text: label.text, tone: tone, accessibility: title)
+        // Значок и цвет VoiceOver не прочтёт — сказать словами то, что написано у значка.
+        let spoken: String
+        switch label.tone {
+        case .soon: spoken = "\(title), отключение \(label.text)"
+        case .unknown: spoken = "Свет: состояние неизвестно"
+        case .off, .plain: spoken = title
+        }
+        return PCStatusItemExtra(text: label.text, tone: tone, accessibility: spoken)
     }
 
     private static func show(_ notice: PowerNotice) {
