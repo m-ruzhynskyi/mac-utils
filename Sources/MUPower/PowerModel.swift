@@ -235,7 +235,7 @@ package struct PowerBarLabel: Equatable, Sendable {
 /// от модуля ДБЖ.
 package struct PowerUPS: Equatable, Sendable {
     package var name: String
-    /// nil — ПК не на связи.
+    /// nil — ПК не на связи; тогда `note` — что известно (последние данные или «выключился»).
     package var onBattery: Bool?
     package var percent: Int?
     package var minutesLeft: Int?
@@ -249,14 +249,14 @@ package struct PowerUPS: Equatable, Sendable {
 
     package var title: String {
         switch onBattery {
-        case .none: return "\(name) · нет данных"
+        case .none: return name
         case .some(false): return "\(name) · от сети"
         case .some(true): return "\(name) · от батареи" + (onBatterySec.map { " \(PowerText.duration(TimeInterval($0)))" } ?? "")
         }
     }
 
     package var subtitle: String {
-        guard onBattery != nil else { return "ПК не на связи" }
+        guard onBattery != nil else { return note ?? "ПК не в сети" }
         var parts = [percent.map { "заряд \($0) %" } ?? "заряд: ДБЖ не сообщает",
                      minutesLeft.map { "осталось \($0) мин" } ?? "осталось: —"]
         if let note { parts.append(note) }

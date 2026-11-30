@@ -24,14 +24,14 @@ enum PowerGlue {
         service.notify = show
         service.onChange = { PCStatusCenter.lightChanged(extra(service)) }
         let link = LinkCenter.client
-        PCPowerService.shared.$snapshot.combineLatest(link.$pair)
+        Publishers.CombineLatest3(PCPowerService.shared.$snapshot, PCPowerService.shared.$last, link.$pair)
             .receive(on: RunLoop.main)
-            .sink { snapshot, pair in MainActor.assumeIsolated { syncUPS(snapshot, pcName: pair?.displayName) } }
+            .sink { snapshot, last, pair in MainActor.assumeIsolated { syncUPS(snapshot, last: last, pcName: pair?.displayName) } }
             .store(in: &observers)
         // Время идёт: «нет 47 мин», «через 30 мин», «нет данных» и смена настроек.
         timer = Timer.scheduledTimer(withTimeInterval: 15, repeats: true) { _ in
             MainActor.assumeIsolated {
-                syncUPS(PCPowerService.shared.snapshot, pcName: LinkCenter.client.pair?.displayName)
+                syncUPS(PCPowerService.shared.snapshot, last: PCPowerService.shared.last, pcName: LinkCenter.client.pair?.displayName)
                 service.tick()
             }
         }
@@ -46,17 +46,21 @@ enum PowerGlue {
         service.stop()
     }
 
-    private static func syncUPS(_ snapshot: UPSSnapshot?, pcName: String?) {
+    private static func syncUPS(_ snapshot: UPSSnapshot?, last: UPSLast?, pcName: String?) {
         let block = PowerPrefs.bool(PowerPrefs.upsBlock, default: true, in: service.defaults)
-        let value = block ? ups(snapshot, linkedPC: pcName, now: Date()) : nil
+        let value = block ? ups(snapshot, last: last, linkedPC: pcName, now: Date()) : nil
         if value != service.ups { service.ups = value }
     }
 
-    /// nil — блока нет: ПК не связан или ДБЖ на нём не найден. Нет связи или старый кадр — «нет данных».
-    static func ups(_ snapshot: UPSSnapshot?, linkedPC: String?, now: Date) -> PowerUPS? {
+    /// nil — блока нет: ПК не связан или он на связи и ДБЖ на нём не найден. Нет связи или старый кадр — что было
+    /// последним (`last`).
+    static func ups(_ snapshot: UPSSnapshot?, last: UPSLast? = nil, linkedPC: String?, now: Date,
+                    calendar: Calendar = .autoupdatingCurrent) -> PowerUPS? {
         guard let linkedPC else { return nil }
         let name = linkedPC.isEmpty ? "ПК" : linkedPC
-        guard let s = snapshot, !s.isStale(now: now) else { return PowerUPS(name: name, onBattery: nil) }
+        guard let s = snapshot, !s.isStale(now: now) else {
+            return PowerUPS(name: name, onBattery: nil, note: UPSText.offline(last, now: now, calendar: calendar))
+        }
         let phase = UPSPhase.of(s.reading)
         guard phase != .unknown else { return nil }
         let onBattery = phase.isOutage
@@ -78,7 +82,14 @@ enum PowerGlue {
         case .off: tone = .alert
         case .unknown: tone = .muted
         }
-        return PCStatusItemExtra(text: label.text, tone: tone, accessibility: title)
+        // Значок и цвет VoiceOver не прочтёт — сказать словами то, что написано у значка.
+        let spoken: String
+        switch label.tone {
+        case .soon: spoken = "\(title), отключение \(label.text)"
+        case .unknown: spoken = "Свет: состояние неизвестно"
+        case .off, .plain: spoken = title
+        }
+        return PCStatusItemExtra(text: label.text, tone: tone, accessibility: spoken)
     }
 
     private static func show(_ notice: PowerNotice) {

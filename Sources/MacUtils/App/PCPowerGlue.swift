@@ -15,6 +15,7 @@ enum PCPowerGlue {
         // Время получения — на каждый `status` (пинг меняет `state` каждые 5 с, но не трогает кадр).
         var current: (LinkStatus, Date)?
         var lastState = client.state
+        var pcKey = client.pair?.pcKey
         func push() {
             MainActor.assumeIsolated {
                 PCPowerService.shared.update(snapshot(status: current?.0, receivedAt: current?.1 ?? Date(), state: client.state,
@@ -26,7 +27,10 @@ enum PCPowerGlue {
             push()
         }
         let otherSink = Publishers.CombineLatest3(client.$state, client.$capabilities, client.$pair).receive(on: DispatchQueue.main)
-            .sink { state, _, _ in
+            .sink { state, _, pair in
+                // Пара могла ещё не прочитаться при запуске — забываем только при смене известной.
+                if pcKey != nil, pair?.pcKey != pcKey { MainActor.assumeIsolated { PCPowerService.shared.forget() } }
+                pcKey = pair?.pcKey
                 if !isOnline(state) || !isOnline(lastState) { current = nil }
                 lastState = state
                 push()

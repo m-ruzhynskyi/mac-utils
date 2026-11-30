@@ -126,7 +126,8 @@ final class PowerModelTests: XCTestCase {
         log.note(onBattery: false, at: now.addingTimeInterval(3))
         XCTAssertEqual(log.events.map(\.text), ["сеть вернулась", "переход на батарею"])
         XCTAssertEqual(PowerUPS(name: "ПК", onBattery: false).subtitle, "заряд: ДБЖ не сообщает · осталось: —")
-        XCTAssertEqual(PowerUPS(name: "ПК", onBattery: nil, percent: 90).subtitle, "ПК не на связи")
+        XCTAssertEqual(PowerUPS(name: "ПК", onBattery: nil, percent: 90).subtitle, "ПК не в сети")
+        XCTAssertEqual(PowerUPS(name: "ПК", onBattery: nil, note: "ПК выключился в 14:05").subtitle, "ПК выключился в 14:05")
     }
 }
 

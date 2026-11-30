@@ -1,6 +1,50 @@
 import XCTest
 @testable import MUPCPower
 
+/// Что показывать о ДБЖ без связи с ПК.
+final class UPSLastTests: XCTestCase {
+    private let t0 = Date(timeIntervalSince1970: 1_800_000_000) // 2027-01-15 08:00 UTC
+    private var utc: Calendar = {
+        var c = Calendar(identifier: .gregorian)
+        c.timeZone = TimeZone(secondsFromGMT: 0)!
+        return c
+    }()
+
+    private func snap(_ r: UPSReading) -> UPSSnapshot { UPSSnapshot(reading: r, receivedAt: t0, online: true, pcName: "Рабочий ПК") }
+
+    func testFrameWithoutUPSIsNotRemembered() {
+        XCTAssertNil(UPSLast(snap(UPSReading())))
+        XCTAssertEqual(UPSLast(snap(UPSReading(source: .battery, percent: 40, low: true))),
+                       UPSLast(pcName: "Рабочий ПК", at: t0, onBattery: true, percent: 40))
+    }
+
+    func testOffOnlyWhenLinkDroppedOnBattery() {
+        var ac = UPSLast(pcName: "ПК", at: t0, onBattery: false)
+        ac.linkDropped(at: t0.addingTimeInterval(15))
+        XCTAssertNil(ac.offAt, "от сети — просто не в сети")
+        var late = UPSLast(pcName: "ПК", at: t0, onBattery: true)
+        late.linkDropped(at: t0.addingTimeInterval(600))
+        XCTAssertNil(late.offAt, "обрыв через 10 минут после кадра — когда выключился, неизвестно")
+        var battery = UPSLast(pcName: "ПК", at: t0, onBattery: true)
+        battery.linkDropped(at: t0.addingTimeInterval(28))
+        battery.linkDropped(at: t0.addingTimeInterval(50))
+        XCTAssertEqual(battery.offAt, t0.addingTimeInterval(28), "первый обрыв")
+    }
+
+    func testOfflineText() {
+        let now = t0.addingTimeInterval(1800)
+        XCTAssertEqual(UPSText.offline(nil, now: now, calendar: utc), "ПК не в сети")
+        var last = UPSLast(pcName: "ПК", at: t0, onBattery: false)
+        XCTAssertEqual(UPSText.offline(last, now: now, calendar: utc), "ПК не в сети · последние данные ДБЖ в 08:00")
+        last.percent = 64
+        XCTAssertEqual(UPSText.offline(last, now: now, calendar: utc), "ПК не в сети · последние данные ДБЖ в 08:00 (заряд 64 %)")
+        XCTAssertEqual(UPSText.offline(last, now: t0.addingTimeInterval(86_400), calendar: utc),
+                       "ПК не в сети · последние данные ДБЖ в 15 янв. 08:00 (заряд 64 %)")
+        last.offAt = t0.addingTimeInterval(20)
+        XCTAssertEqual(UPSText.offline(last, now: now, calendar: utc), "ПК выключился в 08:00")
+    }
+}
+
 /// ДБЖ ПК (MOON-7): фазы, тексты и машина уведомлений — чистые функции, без окон и сети. Только показ: ПК выключает
 /// приложение ДБЖ (ViewPower) по своим настройкам, Mac им не управляет.
 final class PCPowerTests: XCTestCase {

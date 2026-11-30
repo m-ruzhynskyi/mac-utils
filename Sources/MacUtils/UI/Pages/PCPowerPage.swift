@@ -12,7 +12,7 @@ struct PCPowerRow: View {
 
     var body: some View {
         ListCard {
-            Row("ДБЖ на ПК", subtitle: PCPowerCopy.rowSubtitle(service.snapshot, now: service.now), systemImage: "minus.plus.batteryblock") {
+            Row("ДБЖ на ПК", subtitle: PCPowerCopy.rowSubtitle(service.snapshot, last: service.last, now: service.now), systemImage: "minus.plus.batteryblock") {
                 Button("Подробнее") { open() }
                     .buttonStyle(.graphite(.secondary, size: .compact))
             }
@@ -47,7 +47,8 @@ struct PCPowerPage: View {
                     }
                 }
                 ListCard {
-                    Row(PCPowerCopy.stateTitle(service.snapshot, now: service.now), subtitle: PCPowerCopy.stateSubtitle(service.snapshot),
+                    Row(PCPowerCopy.stateTitle(service.snapshot, last: service.last, now: service.now),
+                        subtitle: PCPowerCopy.stateSubtitle(service.snapshot, last: service.last),
                         systemImage: "minus.plus.batteryblock", tile: service.snapshot.map { UPSPhase.of($0.reading).isOutage } == true ? .record : .accent) {
                         EmptyView()
                     }
@@ -73,20 +74,29 @@ struct PCPowerPage: View {
 
 /// Подписи страницы ДБЖ (чистые функции — тесты).
 enum PCPowerCopy {
-    static func rowSubtitle(_ s: UPSSnapshot?, now: Date) -> String {
-        guard let s else { return "Состояние ДБЖ — когда ПК связан и на связи. Уведомления о пропаже света" }
+    static func rowSubtitle(_ s: UPSSnapshot?, last: UPSLast? = nil, now: Date, calendar: Calendar = .autoupdatingCurrent) -> String {
+        guard let s else {
+            guard let last else { return "Состояние ДБЖ — когда ПК связан и на связи. Уведомления о пропаже света" }
+            return UPSText.offline(last, now: now, calendar: calendar)
+        }
         guard let summary = UPSText.summary(s, now: now) else { return "Mac Utils Share на ПК не видит ДБЖ" }
         return "\(s.pcName): \(summary)"
     }
 
-    static func stateTitle(_ s: UPSSnapshot?, now: Date) -> String {
-        guard let s else { return "Нет связи с ПК" }
+    static func stateTitle(_ s: UPSSnapshot?, last: UPSLast? = nil, now: Date, calendar: Calendar = .autoupdatingCurrent) -> String {
+        guard let s else {
+            guard let last else { return "Нет связи с ПК" }
+            return UPSText.offline(last, now: now, calendar: calendar)
+        }
         guard let summary = UPSText.summary(s, now: now) else { return "ДБЖ не найден" }
         return "\(s.pcName): \(summary)"
     }
 
-    static func stateSubtitle(_ s: UPSSnapshot?) -> String {
-        guard let s else { return "Состояние ДБЖ приходит по MU Link от Mac Utils Share — свяжите ПК выше" }
+    static func stateSubtitle(_ s: UPSSnapshot?, last: UPSLast? = nil) -> String {
+        guard let s else {
+            return last == nil ? "Состояние ДБЖ приходит по MU Link от Mac Utils Share — свяжите ПК выше"
+                : "Состояние обновится, когда ПК вернётся в сеть"
+        }
         if s.reading.source == .unknown {
             return "Share не нашёл ДБЖ: кабель данных USB-B → USB-A напрямую, ViewPower или NUT на ПК"
         }
