@@ -155,7 +155,7 @@ jobs:
         with:
           node-version: 22
       - name: Script tests
-        run: ./scripts/test-version.sh && python3 scripts/test-shard.py --self-test && python3 scripts/ci-test-scope.py --self-test
+        run: ./scripts/test-version.sh && python3 scripts/test-shard.py --self-test && python3 scripts/ci-test-scope.py --self-test && python3 scripts/ci-crash-report.py --self-test
       - name: Relay regression tests
         run: npm test --prefix relay
       - name: Toolchain

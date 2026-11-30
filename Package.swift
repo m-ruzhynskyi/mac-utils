@@ -297,9 +297,14 @@ let package = Package(
             dependencies: ["MURemoteConnections"],
             path: "Tests/MURemoteConnectionsTests"
         ),
+        // Стек упавшего потока xctest в лог CI (MU_CRASH_TRACE=1, scripts/test-shard.sh): только для тестов.
+        .target(
+            name: "CrashTrace",
+            path: "Tests/CrashTrace"
+        ),
         .testTarget(
             name: "MacUtilsTests",
-            dependencies: ["MacUtils", "MUCore", "MUDesign", "MUCutPaste", "MUWinKeys", "MUHiddenScreen", "MUCopilot", "MUFocus", "MUSmoothScroll", "MUAppSwitcher", "MUUninstaller", "MUMusic", "MUWellbeing", "MUAppInputSource", "MUMeetings", "MUQR", "MUUpdate", "MUAudio", "MULayoutFix", "MUAppVolume", "MUWindowSnap", "MUAI", "MUDownloadsSorter", "MUDropShelf", "MURemoteConnections", "MUCheatSheet", "MUAnnotate", "MUScreenShare", "MUScreenshot", "MUVideoPlayer", "MUTextEditor", "MUGaze", "MUAIBackend", "MULink", "MUPCStatus", "MUPCPower", "MUPCDesktop", "MUPCClipboard", "MUPCFiles", "MUPCLinks", "MUMoonlightKeys", "MUPower"],
+            dependencies: ["CrashTrace", "MacUtils", "MUCore", "MUDesign", "MUCutPaste", "MUWinKeys", "MUHiddenScreen", "MUCopilot", "MUFocus", "MUSmoothScroll", "MUAppSwitcher", "MUUninstaller", "MUMusic", "MUWellbeing", "MUAppInputSource", "MUMeetings", "MUQR", "MUUpdate", "MUAudio", "MULayoutFix", "MUAppVolume", "MUWindowSnap", "MUAI", "MUDownloadsSorter", "MUDropShelf", "MURemoteConnections", "MUCheatSheet", "MUAnnotate", "MUScreenShare", "MUScreenshot", "MUVideoPlayer", "MUTextEditor", "MUGaze", "MUAIBackend", "MULink", "MUPCStatus", "MUPCPower", "MUPCDesktop", "MUPCClipboard", "MUPCFiles", "MUPCLinks", "MUMoonlightKeys", "MUPower"],
             path: "Tests/MacUtilsTests"
         ),
     ]

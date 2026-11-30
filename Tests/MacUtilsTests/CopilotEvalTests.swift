@@ -274,20 +274,18 @@ final class CopilotEvalRunTests: XCTestCase {
 /// Настоящие программы не запускаются, запросов нет.
 final class CopilotEvalStubTests: XCTestCase {
     private var out: URL!
-    private var savedCodexHome: String?
+    /// Окружение подставных codex и claude: задержка до первого куска и пустой CODEX_HOME (тёплый Codex смотрит там
+    /// config.toml — не настоящий ~/.codex). Не setenv: окружение детей — явно (ProcessEnvironmentGuardTests).
+    private var stubEnvironment: [String: String] { ["MU_STUB_DELAY": "0.05", "CODEX_HOME": out.path] }
 
-    override func setUpWithError() throws {
+    override func setUp() async throws {
         out = FileManager.default.temporaryDirectory.appendingPathComponent("mu-copilot-eval-\(UUID().uuidString.prefix(8))", isDirectory: true)
-        setenv("MU_STUB_DELAY", "0.05", 1)
-        // Тёплый Codex смотрит config.toml в CODEX_HOME: в тестах — пустая папка, а не настоящий ~/.codex.
-        savedCodexHome = ProcessInfo.processInfo.environment["CODEX_HOME"]
         try FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
-        setenv("CODEX_HOME", out.path, 1)
+        await CLIEnvironment.shared.setAdditions(stubEnvironment)
     }
 
-    override func tearDownWithError() throws {
-        unsetenv("MU_STUB_DELAY")
-        if let savedCodexHome { setenv("CODEX_HOME", savedCodexHome, 1) } else { unsetenv("CODEX_HOME") }
+    override func tearDown() async throws {
+        await CLIEnvironment.shared.setAdditions([:])
         try? FileManager.default.removeItem(at: out)
     }
 
@@ -310,8 +308,7 @@ final class CopilotEvalStubTests: XCTestCase {
     func testCodexGetsFastModelAndEffortOnBothPaths() async throws {
         let log = out.appendingPathComponent("stub.log")
         try FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
-        setenv("MU_STUB_LOG", log.path, 1)
-        defer { unsetenv("MU_STUB_LOG") }
+        await CLIEnvironment.shared.setAdditions(stubEnvironment.merging(["MU_STUB_LOG": log.path]) { $1 })
         for mode in ["warm-fast", "cold-fast"] {
             try? FileManager.default.removeItem(at: log)
             try await CopilotEvalRunTests.run(backend: "codex", mode: mode, only: "ru-01", out: out, stub: CopilotEvalRunTests.stubDirectory)
@@ -329,9 +326,7 @@ final class CopilotEvalStubTests: XCTestCase {
         }
         let summary = try String(contentsOf: out.appendingPathComponent("codex-cold-fast/summary.md"), encoding: .utf8)
         XCTAssertTrue(summary.contains("Модель Codex: gpt-6.2-sol"), summary)
-        setenv("MU_COPILOT_CODEX_MODEL", "gpt-6-luna", 1)
-        defer { unsetenv("MU_COPILOT_CODEX_MODEL") }
-        let forced = await CopilotModels.resolved(.codex, .fast, executable: nil)
+        let forced = await CopilotModels.resolved(.codex, .fast, executable: nil, environment: ["MU_COPILOT_CODEX_MODEL": "gpt-6-luna"])
         XCTAssertEqual(forced, "gpt-6-luna")
     }
 

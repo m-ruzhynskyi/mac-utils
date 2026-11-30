@@ -11,20 +11,19 @@ import XCTest
 final class CopilotWarmCodexTests: XCTestCase {
     private var folder: URL!
     private var marker = ""
-    private var savedCodexHome: String?
     private var log: URL { folder.appendingPathComponent("fake.log") }
 
-    override func setUpWithError() throws {
+    override func setUp() async throws {
         marker = "mu-copilot-40-\(UUID().uuidString.prefix(8))"
         folder = FileManager.default.temporaryDirectory.appendingPathComponent(marker, isDirectory: true)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        savedCodexHome = ProcessInfo.processInfo.environment["CODEX_HOME"]
-        setenv("CODEX_HOME", folder.path, 1)
+        // Не setenv: окружение детей — явно, без общего состояния процесса (ProcessEnvironmentGuardTests).
+        await CLIEnvironment.shared.setAdditions(["CODEX_HOME": folder.path])
     }
 
-    override func tearDownWithError() throws {
-        for pid in pids() { kill(pid, SIGKILL) }
-        if let savedCodexHome { setenv("CODEX_HOME", savedCodexHome, 1) } else { unsetenv("CODEX_HOME") }
+    override func tearDown() async throws {
+        FakeCLIProcesses.killAll(marker: marker)
+        await CLIEnvironment.shared.setAdditions([:])
         try? FileManager.default.removeItem(at: folder)
     }
 
@@ -166,20 +165,6 @@ final class CopilotWarmCodexTests: XCTestCase {
 
     private func lines() -> [String] {
         ((try? String(contentsOf: log, encoding: .utf8)) ?? "").split(separator: "\n").map(String.init)
-    }
-
-    private func pids() -> [pid_t] {
-        let pipe = Pipe()
-        let ps = Process()
-        ps.executableURL = URL(fileURLWithPath: "/bin/ps")
-        ps.arguments = ["-axo", "pid=,command="]
-        ps.standardOutput = pipe
-        try? ps.run()
-        let data = pipe.fileHandleForReading.readDataToEndOfFile()
-        ps.waitUntilExit()
-        return String(decoding: data, as: UTF8.self).split(separator: "\n")
-            .filter { $0.contains("/bin/sh") && $0.contains(marker) }
-            .compactMap { pid_t($0.trimmingCharacters(in: .whitespaces).split(separator: " ").first ?? "") }
     }
 
     private func waitFor(_ timeout: TimeInterval = 5, _ condition: @escaping () -> Bool) async throws {

@@ -8,19 +8,18 @@ import XCTest
 final class CopilotLifecycleTests: XCTestCase {
     private var folder: URL!
     private var marker = ""
-    private var savedCodexHome: String?
 
-    override func setUpWithError() throws {
+    override func setUp() async throws {
         marker = "mu-copilot-fake-\(UUID().uuidString.prefix(8))"
         folder = FileManager.default.temporaryDirectory.appendingPathComponent(marker, isDirectory: true)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         // Тёплый Codex смотрит config.toml в CODEX_HOME: в тестах — пустая папка, а не настоящий ~/.codex.
-        savedCodexHome = ProcessInfo.processInfo.environment["CODEX_HOME"]
-        setenv("CODEX_HOME", folder.path, 1)
+        // Не setenv: окружение детей — явно, без общего состояния процесса (ProcessEnvironmentGuardTests).
+        await CLIEnvironment.shared.setAdditions(["CODEX_HOME": folder.path])
     }
 
-    override func tearDownWithError() throws {
-        if let savedCodexHome { setenv("CODEX_HOME", savedCodexHome, 1) } else { unsetenv("CODEX_HOME") }
+    override func tearDown() async throws {
+        await CLIEnvironment.shared.setAdditions([:])
         killAll()
         try? FileManager.default.removeItem(at: folder)
     }
@@ -43,33 +42,36 @@ final class CopilotLifecycleTests: XCTestCase {
         let host = ClaudeWarmHost(executable: try fakeClaude(delay: 1.5), system: "s", model: nil, effort: nil)
         let warm = Task { await host.warmUp() }
         try await waitFor { self.count() >= 1 }
-        await host.shutdown()
-        await warm.value
+        try await bounded(10, "выключение во время прогрева") { await host.shutdown() }
+        try await bounded(10, "прогрев после выключения") { await warm.value }
         try await waitFor { self.count() == 0 }
         XCTAssertEqual(count(), 0, "процесс, запущенный прогревом до выключения, должен закрыться")
     }
 
     func testClaudeSpareSessionIsClosedOnShutdown() async throws {
         let host = ClaudeWarmHost(executable: try fakeClaude(delay: 0), system: "s", model: nil, effort: nil)
-        await host.warmUp()
+        try await bounded(10, "прогрев") { await host.warmUp() }
         // Пятый вопрос заводит запасную сессию в фоне.
-        for _ in 0..<(ClaudeWarmHost.recycleAfter - 1) { try await host.ask("вопрос") { _ in } }
+        for _ in 0..<(ClaudeWarmHost.recycleAfter - 1) { try await bounded(10, "вопрос") { try await host.ask("вопрос") { _ in } } }
         try await waitFor { self.count() >= 2 }
-        await host.shutdown()
+        try await bounded(10, "выключение") { await host.shutdown() }
         try await waitFor { self.count() == 0 }
         XCTAssertEqual(count(), 0, "запасная сессия не должна пережить выключение")
     }
 
     func testClaudeAnswersFromWarmSession() async throws {
         let host = ClaudeWarmHost(executable: try fakeClaude(delay: 0), system: "s", model: nil, effort: nil)
-        await host.warmUp()
-        var text = ""
-        try await host.ask("вопрос") { text += $0 }
+        try await bounded(10, "прогрев") { await host.warmUp() }
+        let text = try await bounded(10, "вопрос") {
+            let box = TextBox()
+            try await host.ask("вопрос") { box.append($0) }
+            return box.text
+        }
         XCTAssertEqual(text, "ок")
         let info = await host.lastInfo
         XCTAssertEqual(info?.cold, false)
         XCTAssertEqual(count(), 1)
-        await host.shutdown()
+        try await bounded(10, "выключение") { await host.shutdown() }
     }
 
     // MARK: Codex
@@ -87,11 +89,13 @@ final class CopilotLifecycleTests: XCTestCase {
 
     func testCodexConcurrentWarmUpsStartOneServer() async throws {
         let host = CodexWarmHost(executable: try fakeCodex(pause: 0.5))
-        async let a: Void = host.warmUp()
-        async let b: Void = host.warmUp()
-        _ = try await (a, b)
+        try await bounded(10, "два прогрева сразу") {
+            async let a: Void = host.warmUp()
+            async let b: Void = host.warmUp()
+            _ = try await (a, b)
+        }
         XCTAssertEqual(count(), 1, "гибрид (два вопроса сразу) не должен убивать и перезапускать сервер")
-        await host.shutdown()
+        try await bounded(10, "выключение") { await host.shutdown() }
         try await waitFor { self.count() == 0 }
         XCTAssertEqual(count(), 0)
     }
@@ -100,8 +104,8 @@ final class CopilotLifecycleTests: XCTestCase {
         let host = CodexWarmHost(executable: try fakeCodex(pause: 1.5))
         let warm = Task { try? await host.warmUp() }
         try await waitFor { self.count() >= 1 }
-        await host.shutdown()
-        await warm.value
+        try await bounded(10, "выключение во время запуска") { await host.shutdown() }
+        try await bounded(10, "запуск после выключения") { await warm.value }
         try await waitFor { self.count() == 0 }
         XCTAssertEqual(count(), 0)
     }
@@ -125,13 +129,12 @@ final class CopilotLifecycleTests: XCTestCase {
         done
         """)
         let host = CodexWarmHost(executable: codex)
-        let stream = try await host.ask(prompt: "вопрос", system: "s", model: nil, effort: "low")
-        do {
-            for try await _ in stream {}
-            XCTFail("ход с инструментом не должен дойти до ответа")
-        } catch let failure as AIFailure {
-            XCTAssertEqual(failure, AIFailure.toolUse(.codex, kind: "commandExecution"))
+        let failure = try await bounded(15, "ход с инструментом") { () -> AIFailure? in
+            let stream = try await host.ask(prompt: "вопрос", system: "s", model: nil, effort: "low")
+            do { for try await _ in stream {} } catch let failure as AIFailure { return failure }
+            return nil
         }
+        XCTAssertEqual(failure, AIFailure.toolUse(.codex, kind: "commandExecution"), "ход с инструментом не должен дойти до ответа")
         try await waitFor { self.count() == 0 }
         XCTAssertEqual(count(), 0, "процесс и его sleep остановлены")
         let launched = try String(contentsOfFile: args, encoding: .utf8)
@@ -198,12 +201,20 @@ final class CopilotLifecycleTests: XCTestCase {
             .compactMap { pid_t($0.trimmingCharacters(in: .whitespaces).split(separator: " ").first ?? "") }
     }
 
-    private func killAll() { for pid in pids() { kill(pid, SIGKILL) } }
+    private func killAll() { FakeCLIProcesses.killAll(marker: marker) }
 
     private func waitFor(_ timeout: TimeInterval = 5, _ condition: @escaping () -> Bool) async throws {
         let deadline = Date().addingTimeInterval(timeout)
         while !condition(), Date() < deadline { try await Task.sleep(nanoseconds: 50_000_000) }
     }
+}
+
+/// Куски ответа из `@Sendable`-замыкания.
+private final class TextBox: @unchecked Sendable {
+    private let lock = NSLock()
+    private var value = ""
+    var text: String { lock.withLock { value } }
+    func append(_ piece: String) { lock.withLock { value += piece } }
 }
 
 private final class OrderedAI: CopilotAIClient, @unchecked Sendable {

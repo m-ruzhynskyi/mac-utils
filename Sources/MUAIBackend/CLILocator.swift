@@ -57,12 +57,18 @@ package actor CLIEnvironment {
 
     private var loginPath: String??
     private var located: [AIProvider: String] = [:]
+    /// Добавки к окружению дочерних программ (тесты: свой `CODEX_HOME`, задержка заглушек) — вместо `setenv`, который
+    /// меняет окружение всего процесса, пока другие потоки могут его читать.
+    private var additions: [String: String] = [:]
 
     /// Забыть найденное: человек мог только что поставить программу.
     package func reset() {
         loginPath = nil
         located = [:]
     }
+
+    /// Задать добавки к окружению дочерних программ (пустой словарь — убрать).
+    package func setAdditions(_ values: [String: String]) { additions = values }
 
     package func executable(for provider: AIProvider) async -> String? {
         if let path = located[provider], FileManager.default.isExecutableFile(atPath: path) { return path }
@@ -80,6 +86,7 @@ package actor CLIEnvironment {
         environment["NO_COLOR"] = "1"
         // Если Mac Utils запущен из сессии Claude Code, не выдаём дочерний claude за вложенный.
         environment.removeValue(forKey: "CLAUDECODE")
+        environment.merge(additions) { $1 }
         return environment
     }
 
