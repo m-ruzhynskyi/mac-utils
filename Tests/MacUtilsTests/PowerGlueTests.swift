@@ -17,7 +17,7 @@ final class PowerGlueTests: XCTestCase {
 
     func testUPSBlockFromSnapshot() {
         XCTAssertNil(PowerGlue.ups(nil, linkedPC: nil, now: now), "ПК не связан — блока нет")
-        XCTAssertEqual(PowerGlue.ups(nil, linkedPC: "Офис", now: now), PowerUPS(name: "Офис", onBattery: nil))
+        XCTAssertEqual(PowerGlue.ups(nil, linkedPC: "Офис", now: now), PowerUPS(name: "Офис", onBattery: nil, note: "ПК не в сети"))
         XCTAssertNil(PowerGlue.ups(snapshot(UPSReading()), linkedPC: "Офис", now: now), "ДБЖ не найден — не выдумываем")
         let ac = PowerGlue.ups(snapshot(UPSReading(source: .ac, percent: 100)), linkedPC: "Офис", now: now)
         XCTAssertEqual(ac, PowerUPS(name: "Рабочий ПК", onBattery: false, percent: 100))
@@ -27,6 +27,23 @@ final class PowerGlueTests: XCTestCase {
         XCTAssertNil(battery?.note, "только состояние — без «кто выключит»")
         XCTAssertEqual(PowerGlue.ups(snapshot(UPSReading(source: .battery), age: 60), linkedPC: "Офис", now: now)?.onBattery, nil,
                        "старый кадр — не текущее состояние")
+    }
+
+    /// ПК не на связи — последние данные или «выключился», без «ДБЖ не найден».
+    func testOfflineUPSShowsLastData() {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(secondsFromGMT: 3600)!
+        // now = 2027-01-15 09:00 по этому поясу.
+        let last = UPSLast(pcName: "Рабочий ПК", at: now.addingTimeInterval(-300), onBattery: false, percent: 90)
+        XCTAssertEqual(PowerGlue.ups(nil, last: last, linkedPC: "Офис", now: now, calendar: calendar)?.subtitle,
+                       "ПК не в сети · последние данные ДБЖ в 08:55 (заряд 90 %)")
+        var off = last
+        off.offAt = now.addingTimeInterval(-240)
+        XCTAssertEqual(PowerGlue.ups(nil, last: off, linkedPC: "Офис", now: now, calendar: calendar)?.subtitle, "ПК выключился в 08:56")
+        XCTAssertEqual(PCPowerCopy.stateTitle(nil, last: off, now: now, calendar: calendar), "ПК выключился в 08:56")
+        XCTAssertEqual(PCPowerCopy.rowSubtitle(nil, last: last, now: now, calendar: calendar),
+                       "ПК не в сети · последние данные ДБЖ в 08:55 (заряд 90 %)")
+        XCTAssertNil(PowerGlue.ups(nil, last: last, linkedPC: nil, now: now), "пару разорвали — блока нет")
     }
 
     func testPCIconStaysForLightWithoutAddress() {

@@ -38,7 +38,8 @@ final class PowerPanelSnapshotTests: XCTestCase {
         let states: [(String, PowerService, PCStatusMonitor)] = [
             ("normal", demo(suite, hour: 17.5, power: .on, ups: ac), on),
             ("off", demo(suite, hour: 18.78, power: .off, ups: battery), on),
-            ("pc-gone", demo(suite, hour: 17.5, power: .on, ups: PowerUPS(name: "Рабочий ПК", onBattery: nil)), gone),
+            ("pc-gone", demo(suite, hour: 17.5, power: .on,
+                             ups: PowerUPS(name: "Рабочий ПК", onBattery: nil, note: "ПК не в сети · последние данные ДБЖ в 16:40 (заряд 100 %)")), gone),
             ("no-pi", demo(suite, hour: 17.5, power: .on, ups: ac, silentSince: 16.1), on),
         ]
         for (name, service, monitor) in states {

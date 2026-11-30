@@ -23,6 +23,8 @@ package enum Pref {
     package static let moonlightKeysQuit = "moonlightKeysQuit"
     /// ДБЖ ПК (MOON-7): окно «Пропал свет» на Mac при пропаже света у ПК.
     package static let pcPowerPanel = "pcPowerPanel"
+    /// Последние данные ДБЖ ПК — состояние, не настройка.
+    package static let pcPowerLast = "pcPowerLast"
     /// Общий буфер Mac ↔ ПК (MOON-1): включён; «всегда» (иначе — пока открыт стрим); не передавать пароли.
     package static let pcClipboard = "pcClipboard"
     package static let pcClipboardAlways = "pcClipboardAlways"
