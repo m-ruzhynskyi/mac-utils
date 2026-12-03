@@ -43,6 +43,10 @@
       {
         "from": "bin/mu-audio.exe",
         "to": "mu-audio.exe"
+      },
+      {
+        "from": "bin/mu-winter.exe",
+        "to": "mu-winter.exe"
       }
     ],
     "win": {

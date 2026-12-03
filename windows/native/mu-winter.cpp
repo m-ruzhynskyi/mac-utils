@@ -1,0 +1,281 @@
+// mu-winter.exe — помощник «Зимы» в Mac Utils Share (Windows 10 2004+). Только прямоугольники и номера: заголовков
+// и содержимого окон не читает (ТЗ «Зимы» 4.2).
+//   watch   → в stdout строки JSON — снимок окон, когда что-то изменилось (события SetWinEventHook + опрос 4 раза в секунду):
+//             {"w":[[hwnd,pid,x,y,w,h,flags],…],      окна спереди назад, физические пиксели, рамка DWMWA_EXTENDED_FRAME_BOUNDS;
+//                                                     flags: 1 — поверх всех, 2 — развёрнуто, 4 — скрыто от захвата,
+//                                                     8 — вспомогательное (tool window)
+//              "m":[[x,y,w,h,dpi],…],                 мониторы (физические пиксели)
+//              "bars":[[x,y,w,h],…],"autohide":0|1,"centered":0|1,  панели задач (основная и на других мониторах)
+//              "qu":N,                                SHQueryUserNotificationState: 2 — полный экран, 3 — игра (D3D), 4 — презентация
+//              "fg":pid,                              процесс окна впереди
+//              "names":{"pid":"имя.exe",…}}           имена exe — только для исключений в настройках (без путей)
+//             Из stdin: «ignore <hwnd> …» — свои окна оверлея (их нет ни среди кромок, ни среди заслонок); пустая строка или
+//             закрытый stdin — выход.
+#define WIN32_LEAN_AND_MEAN
+#define NOMINMAX
+#include <windows.h>
+#include <dwmapi.h>
+#include <shellapi.h>
+#include <shellscalingapi.h>
+#include <cstdio>
+#include <cwchar>
+#include <string>
+#include <vector>
+#include <map>
+#include <set>
+#include <mutex>
+
+#pragma comment(lib, "dwmapi.lib")
+#pragma comment(lib, "user32.lib")
+#pragma comment(lib, "shell32.lib")
+#pragma comment(lib, "shcore.lib")
+#pragma comment(lib, "advapi32.lib")
+
+#ifndef EVENT_OBJECT_CLOAKED
+#define EVENT_OBJECT_CLOAKED 0x8017
+#define EVENT_OBJECT_UNCLOAKED 0x8018
+#endif
+
+static DWORD g_ownPid = 0;
+static DWORD g_mainThread = 0;
+static std::mutex g_ignoreLock;
+static std::set<HWND> g_ignore;
+static volatile LONG g_dirty = 1;
+static std::map<DWORD, std::string> g_names;
+
+static std::string jsonEscape(const std::string& s) {
+  std::string out;
+  for (char c : s) {
+    if (c == '"' || c == '\\') { out += '\\'; out += c; }
+    else if ((unsigned char)c < 0x20) out += ' ';
+    else out += c;
+  }
+  return out;
+}
+
+// Имя exe процесса без пути (для «Не класть снег на окна программ» и «Пауза, когда впереди»). Не получилось — пусто.
+static const std::string& exeName(DWORD pid) {
+  auto it = g_names.find(pid);
+  if (it != g_names.end()) return it->second;
+  std::string name;
+  HANDLE h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid);
+  if (h) {
+    wchar_t buf[MAX_PATH * 2];
+    DWORD len = (DWORD)(sizeof(buf) / sizeof(buf[0]));
+    if (QueryFullProcessImageNameW(h, 0, buf, &len)) {
+      const wchar_t* base = wcsrchr(buf, L'\\');
+      base = base ? base + 1 : buf;
+      int n = WideCharToMultiByte(CP_UTF8, 0, base, -1, nullptr, 0, nullptr, nullptr);
+      if (n > 1) { name.resize(n - 1); WideCharToMultiByte(CP_UTF8, 0, base, -1, &name[0], n, nullptr, nullptr); }
+    }
+    CloseHandle(h);
+  }
+  return g_names.emplace(pid, name).first->second;
+}
+
+static bool isCloaked(HWND w) {
+  DWORD cloaked = 0;
+  return SUCCEEDED(DwmGetWindowAttribute(w, DWMWA_CLOAKED, &cloaked, sizeof(cloaked))) && cloaked != 0;
+}
+
+struct Win { HWND h; DWORD pid; RECT r; int flags; };
+
+static BOOL CALLBACK collect(HWND w, LPARAM param) {
+  auto* out = reinterpret_cast<std::vector<Win>*>(param);
+  if (!IsWindowVisible(w) || IsIconic(w) || isCloaked(w)) return TRUE;
+  {
+    std::lock_guard<std::mutex> lock(g_ignoreLock);
+    if (g_ignore.count(w)) return TRUE;
+  }
+  wchar_t cls[64] = {};
+  GetClassNameW(w, cls, 64);
+  // Рабочий стол и панели задач — не окна для снега (панели отдаются отдельно).
+  if (!wcscmp(cls, L"Progman") || !wcscmp(cls, L"WorkerW") || !wcscmp(cls, L"Shell_TrayWnd") || !wcscmp(cls, L"Shell_SecondaryTrayWnd")) return TRUE;
+  LONG_PTR ex = GetWindowLongPtrW(w, GWL_EXSTYLE);
+  // Сквозные слои (оверлеи других программ) ничего не заслоняют.
+  if ((ex & WS_EX_TRANSPARENT) && (ex & WS_EX_LAYERED)) return TRUE;
+  if (ex & WS_EX_LAYERED) {
+    BYTE alpha = 255; DWORD lflags = 0;
+    if (GetLayeredWindowAttributes(w, nullptr, &alpha, &lflags) && (lflags & LWA_ALPHA) && alpha < 3) return TRUE;
+  }
+  RECT r = {};
+  if (FAILED(DwmGetWindowAttribute(w, DWMWA_EXTENDED_FRAME_BOUNDS, &r, sizeof(r)))) GetWindowRect(w, &r);
+  if (r.right - r.left < 2 || r.bottom - r.top < 2) return TRUE;
+  DWORD pid = 0;
+  GetWindowThreadProcessId(w, &pid);
+  int flags = 0;
+  if (ex & WS_EX_TOPMOST) flags |= 1;
+  if (IsZoomed(w)) flags |= 2;
+  DWORD affinity = 0;
+  if (GetWindowDisplayAffinity(w, &affinity) && affinity != 0) flags |= 4;
+  if ((ex & WS_EX_TOOLWINDOW) && !(ex & WS_EX_APPWINDOW)) flags |= 8;
+  out->push_back({ w, pid, r, flags });
+  return TRUE;
+}
+
+static BOOL CALLBACK collectMonitor(HMONITOR m, HDC, LPRECT, LPARAM param) {
+  auto* out = reinterpret_cast<std::string*>(param);
+  MONITORINFO mi = { sizeof(mi) };
+  if (!GetMonitorInfoW(m, &mi)) return TRUE;
+  UINT dx = 96, dy = 96;
+  GetDpiForMonitor(m, MDT_EFFECTIVE_DPI, &dx, &dy);
+  char buf[96];
+  const RECT& r = mi.rcMonitor;
+  snprintf(buf, sizeof(buf), "%s[%ld,%ld,%ld,%ld,%u]", out->empty() ? "" : ",", r.left, r.top, r.right - r.left, r.bottom - r.top, dx);
+  *out += buf;
+  return TRUE;
+}
+
+static BOOL CALLBACK collectBar(HWND w, LPARAM param) {
+  auto* out = reinterpret_cast<std::vector<RECT>*>(param);
+  wchar_t cls[64] = {};
+  GetClassNameW(w, cls, 64);
+  if (wcscmp(cls, L"Shell_TrayWnd") && wcscmp(cls, L"Shell_SecondaryTrayWnd")) return TRUE;
+  if (!IsWindowVisible(w)) return TRUE;
+  RECT r = {};
+  if (GetWindowRect(w, &r)) out->push_back(r);
+  return TRUE;
+}
+
+// Значки панели задач по центру: Windows 11 (TaskbarAl = 1 или нет значения); Windows 10 — слева.
+static int taskbarCentered() {
+  DWORD value = 0, size = sizeof(value);
+  if (RegGetValueW(HKEY_CURRENT_USER, L"Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced", L"TaskbarAl",
+                   RRF_RT_REG_DWORD, nullptr, &value, &size) == ERROR_SUCCESS) return value ? 1 : 0;
+  wchar_t build[16] = {};
+  DWORD bsize = sizeof(build);
+  if (RegGetValueW(HKEY_LOCAL_MACHINE, L"SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion", L"CurrentBuildNumber",
+                   RRF_RT_REG_SZ, nullptr, build, &bsize) == ERROR_SUCCESS) return _wtoi(build) >= 22000 ? 1 : 0;
+  return 0;
+}
+
+static std::string snapshot() {
+  std::vector<Win> wins;
+  EnumWindows(collect, reinterpret_cast<LPARAM>(&wins));
+  std::string s = "{\"w\":[";
+  char buf[160];
+  std::set<DWORD> pids;
+  for (size_t i = 0; i < wins.size(); i++) {
+    const Win& w = wins[i];
+    snprintf(buf, sizeof(buf), "%s[%lld,%lu,%ld,%ld,%ld,%ld,%d]", i ? "," : "", (long long)(INT_PTR)w.h, w.pid,
+             w.r.left, w.r.top, w.r.right - w.r.left, w.r.bottom - w.r.top, w.flags);
+    s += buf;
+    pids.insert(w.pid);
+  }
+  std::string mons;
+  EnumDisplayMonitors(nullptr, nullptr, collectMonitor, reinterpret_cast<LPARAM>(&mons));
+  s += "],\"m\":[" + mons + "],\"bars\":[";
+  std::vector<RECT> bars;
+  EnumWindows(collectBar, reinterpret_cast<LPARAM>(&bars));
+  for (size_t i = 0; i < bars.size(); i++) {
+    snprintf(buf, sizeof(buf), "%s[%ld,%ld,%ld,%ld]", i ? "," : "", bars[i].left, bars[i].top, bars[i].right - bars[i].left, bars[i].bottom - bars[i].top);
+    s += buf;
+  }
+  APPBARDATA abd = { sizeof(abd) };
+  UINT_PTR state = SHAppBarMessage(ABM_GETSTATE, &abd);
+  QUERY_USER_NOTIFICATION_STATE qu = QUNS_ACCEPTS_NOTIFICATIONS;
+  if (FAILED(SHQueryUserNotificationState(&qu))) qu = QUNS_ACCEPTS_NOTIFICATIONS;
+  DWORD fg = 0;
+  HWND fgw = GetForegroundWindow();
+  if (fgw) GetWindowThreadProcessId(fgw, &fg);
+  if (fg) pids.insert(fg);
+  snprintf(buf, sizeof(buf), "],\"autohide\":%d,\"centered\":%d,\"qu\":%d,\"fg\":%lu,\"names\":{",
+           (state & ABS_AUTOHIDE) ? 1 : 0, taskbarCentered(), (int)qu, fg);
+  s += buf;
+  bool first = true;
+  for (DWORD pid : pids) {
+    const std::string& n = exeName(pid);
+    if (n.empty()) continue;
+    snprintf(buf, sizeof(buf), "%s\"%lu\":\"", first ? "" : ",", pid);
+    s += buf;
+    s += jsonEscape(n);
+    s += "\"";
+    first = false;
+  }
+  s += "}}";
+  // Кэш имён не растёт бесконечно: процессы приходят и уходят.
+  if (g_names.size() > 512) g_names.clear();
+  return s;
+}
+
+static void CALLBACK onEvent(HWINEVENTHOOK, DWORD event, HWND hwnd, LONG idObject, LONG idChild, DWORD, DWORD) {
+  if (event == EVENT_OBJECT_LOCATIONCHANGE) {
+    // Каретка и курсор тоже шлют LOCATIONCHANGE — нужны только окна верхнего уровня.
+    if (idObject != OBJID_WINDOW || idChild != CHILDID_SELF || !hwnd || GetAncestor(hwnd, GA_ROOT) != hwnd) return;
+  } else if (hwnd && idObject != OBJID_WINDOW) {
+    return;
+  }
+  InterlockedExchange(&g_dirty, 1);
+}
+
+static DWORD WINAPI readInput(LPVOID) {
+  HANDLE in = GetStdHandle(STD_INPUT_HANDLE);
+  std::string line;
+  char ch;
+  DWORD got = 0;
+  while (ReadFile(in, &ch, 1, &got, nullptr) && got == 1) {
+    if (ch == '\r') continue;
+    if (ch != '\n') { if (line.size() < 65536) line += ch; continue; }
+    if (line.empty()) break;
+    if (line.rfind("ignore", 0) == 0) {
+      std::set<HWND> next;
+      const char* p = line.c_str() + 6;
+      while (*p) {
+        char* end = nullptr;
+        long long v = _strtoi64(p, &end, 10);
+        if (end == p) { p++; continue; }
+        if (v) next.insert((HWND)(INT_PTR)v);
+        p = end;
+      }
+      std::lock_guard<std::mutex> lock(g_ignoreLock);
+      g_ignore.swap(next);
+      InterlockedExchange(&g_dirty, 1);
+    }
+    line.clear();
+  }
+  PostThreadMessageW(g_mainThread, WM_QUIT, 0, 0);
+  return 0;
+}
+
+static int watch() {
+  g_mainThread = GetCurrentThreadId();
+  // Две полосы событий: системные (передний план, перемещение, сворачивание) и объекты (показ, скрытие, место, cloak).
+  HWINEVENTHOOK h1 = SetWinEventHook(EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_MINIMIZEEND, nullptr, onEvent, 0, 0, WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS);
+  HWINEVENTHOOK h2 = SetWinEventHook(EVENT_OBJECT_DESTROY, EVENT_OBJECT_HIDE, nullptr, onEvent, 0, 0, WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS);
+  HWINEVENTHOOK h3 = SetWinEventHook(EVENT_OBJECT_REORDER, EVENT_OBJECT_REORDER, nullptr, onEvent, 0, 0, WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS);
+  HWINEVENTHOOK h4 = SetWinEventHook(EVENT_OBJECT_LOCATIONCHANGE, EVENT_OBJECT_LOCATIONCHANGE, nullptr, onEvent, 0, 0, WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS);
+  HWINEVENTHOOK h5 = SetWinEventHook(EVENT_OBJECT_CLOAKED, EVENT_OBJECT_UNCLOAKED, nullptr, onEvent, 0, 0, WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS);
+  CreateThread(nullptr, 0, readInput, nullptr, 0, nullptr);
+  // Частый таймер (16 мс) отдаёт снимок только при событиях; раз в 250 мс снимок снимается и без событий (пропущенные хуком).
+  SetTimer(nullptr, 1, 16, nullptr);
+  std::string last;
+  DWORD lastPoll = 0;
+  MSG msg;
+  while (GetMessageW(&msg, nullptr, 0, 0) > 0) {
+    if (msg.message != WM_TIMER) { DispatchMessageW(&msg); continue; }
+    DWORD now = GetTickCount();
+    bool dirty = InterlockedExchange(&g_dirty, 0) != 0;
+    if (!dirty && now - lastPoll < 250) continue;
+    lastPoll = now;
+    std::string s = snapshot();
+    if (s == last) continue;
+    last = s;
+    if (fwrite(s.data(), 1, s.size(), stdout) != s.size() || fputc('\n', stdout) == EOF || fflush(stdout) != 0) break;
+  }
+  for (HWINEVENTHOOK h : { h1, h2, h3, h4, h5 }) if (h) UnhookWinEvent(h);
+  return 0;
+}
+
+int wmain(int argc, wchar_t** argv) {
+  // Физические пиксели на всех мониторах (Per-Monitor V2): пересчёт в DIP — в приложении, по монитору.
+  SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
+  g_ownPid = GetCurrentProcessId();
+  if (argc > 1 && std::wstring(argv[1]) == L"watch") return watch();
+  if (argc > 1 && std::wstring(argv[1]) == L"once") {
+    std::string s = snapshot();
+    printf("%s\n", s.c_str());
+    return 0;
+  }
+  fprintf(stderr, "usage: mu-winter.exe watch | once\n");
+  return 2;
+}
