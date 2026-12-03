@@ -1,0 +1,28 @@
+"use strict";
+// Числа поведения «Зимы» — те же, что `WinterConstants` на Mac (docs/winter-constants.json). Тест
+// tests/winter/core.test.cjs сверяет их с копией общего файла в tests/winter/fixtures/winter-constants.json.
+(function (factory) {
+  if (typeof module === "object" && module.exports) module.exports = factory(require);
+  else { const W = (globalThis.WinterCore ||= {}); Object.assign(W, factory(() => W)); }
+})(function () {
+  const WinterConstants = Object.freeze({
+    // Сугробы, pt (на Windows — DIP): окно, панель задач (на Mac — Док), земля.
+    windowMaxHeight: 12, dockMaxHeight: 8, groundMaxHeight: 40,
+    driftStep: 2, windowOverhang: 5, dockOverhang: 6,
+    windowFullSeconds: 900, dockFullSeconds: 900, groundFullSeconds: 1500,
+    densityGrowth: [0.4, 0.7, 1.0, 1.4, 2.0],
+    minWindowWidth: 60, minVisibleSegment: 16, menuBarGap: 4,
+    // Осыпание
+    jerkSpeed: 1800, jerkKeep: 0.14, dragSpeed: 500, dragLossPerSecond: 0.35, clearSeconds: 1.2, maxShedParticles: 400,
+    // Снег в воздухе
+    flakesPerMegapoint: [150, 300, 480, 700, 1000], maxFlakes: 1500, layerShare: [0.55, 0.35, 0.10],
+    speedScale: [0.6, 0.8, 1.0, 1.25, 1.55], sizeScale: [0.7, 0.85, 1.0, 1.2, 1.45],
+    windBase: 7, windGust: 62, windStrength: [0.35, 0.65, 1.0, 1.4, 1.8],
+    calmWind: 3, calmSpeed: 0.35, calmSway: 0.4,
+    // Гирлянда
+    garlandSpan: 80, garlandSag: 19, garlandBulbT: [0.2, 0.5, 0.78], breathPeriod: 3.2, brightness: [0.55, 0.8, 1.0],
+    // Кадры и опрос окон
+    frameRates: [30, 60, 120], idlePollHz: 4, movingPollHz: 60, movingHoldSeconds: 0.5,
+  });
+  return { WinterConstants };
+});
