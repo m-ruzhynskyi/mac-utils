@@ -28,6 +28,8 @@
     decorScale: 1.35, ballStartRadius: 6, ballMaxRadius: 23, rollGrowth: 2.07, rollSnap: 10, ballSink: 0.18, tierOverlap: 0.45,
     tierShrink: 0.85, stackReach: 14, maxTiers: 3, maxSnowmen: 10, maxTrees: 3, treeHalfWidth: 39, treeHeight: 126,
     dropTolerance: 6, decorGravity: 900, decorMeltSeconds: 0.9, trailSeconds: 45, maxTrailPoints: 400, minHitSize: 24, altStripMin: 40,
+    // Гости (этап 4): сколько сразу, сколько гостят, как близко к курсору, кнопки заголовка, сколько сидит птица
+    maxGuests: 3, guestStayMin: 60, guestStayMax: 180, guestCursorGap: 60, titleButtonsZone: 110, perchSeconds: 6.3,
     // Кадры и опрос окон
     frameRates: [30, 60, 120], idlePollHz: 4, movingPollHz: 60, movingHoldSeconds: 0.5,
   });

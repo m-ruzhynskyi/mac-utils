@@ -14,9 +14,11 @@ const { defaultWinterSettings, normalizeWinterSettings, applyAtmosphere } = requ
 const { winterState, effectivePerformance } = require("./core/policy");
 const { SnowField } = require("./core/snow");
 const { WinterConstants: C } = require("./core/constants");
+const { WinterRandom } = require("./core/random");
 const geometry = require("./geometry");
 const { winterMenu } = require("./menu");
 const { JsonFile, normalizeScene } = require("./store");
+const { GUEST_KINDS } = require("./core/guests");
 
 const EXCLUDE_FROM_CAPTURE = 0x11;
 const RESTART_MS = [1000, 5000, 30000]; // помощник упал — перезапуск с паузой; после трёх подряд — раз в 30 с
@@ -41,6 +43,8 @@ function init(electron, options = {}) {
   const cond = { onBattery: false, lowPowerMode: false, reduceMotion: false, screenLocked: false, frontmostExe: null, broadcasting: false, fullscreenApp: false };
   const overlays = new Map(); // ключ дисплея → { win, display, phys, ready, protected, hwnd, mouse, counts }
   let altWanted = null, altDown = false;
+  let guestTimer = null, nextGuestVisit = null; // гости заходят сами (этап 4)
+  const guestRandom = new WinterRandom(4711);
   let state = { state: "off" };
   let helper = null, helperBuf = "", restarts = 0, restartTimer = null, lastPayload = null;
   let settingsWindow = null;
@@ -78,6 +82,7 @@ function init(electron, options = {}) {
       syncOverlays();
     }
     if (changed) { log(`winter: ${state.state}${state.reason ? ` (${state.reason})` : ""}`); options.onTrayChange?.(); }
+    scheduleGuests();
     sendSettingsView();
   });
 
@@ -123,7 +128,7 @@ function init(electron, options = {}) {
       webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false, backgroundThrottling: false, spellcheck: false,
         preload: path.join(__dirname, "overlay-preload.js") },
     });
-    const o = { win, display, phys: physOf(display), ready: false, protected: null, hwnd: null, mouse: false, counts: { snowmen: 0, trees: 0, total: 0 } };
+    const o = { win, display, phys: physOf(display), ready: false, protected: null, hwnd: null, mouse: false, counts: { snowmen: 0, trees: 0, total: 0, guests: 0 } };
     overlays.set(key, o);
     win.setAlwaysOnTop(true, "screen-saver");
     setMouse(o, false);
@@ -319,10 +324,12 @@ function init(electron, options = {}) {
   handle("winter:decor", safe((event, c) => {
     const o = overlayOf(event);
     if (!o || !c) return;
-    const next = { snowmen: Math.max(0, Number(c.snowmen) || 0), trees: Math.max(0, Number(c.trees) || 0), total: Math.max(0, Number(c.total) || 0) };
+    const n = (v) => Math.max(0, Math.min(1000, Number(v) || 0));
+    const next = { snowmen: n(c.snowmen), trees: n(c.trees), total: n(c.total), guests: n(c.guests) };
     if (JSON.stringify(next) === JSON.stringify(o.counts)) return;
     o.counts = next;
     options.onTrayChange?.();
+    sendSettingsView();
   }));
 
   invoke("winter:get", (event) => (fromSettings(event) ? viewModel() : null));
@@ -341,6 +348,7 @@ function init(electron, options = {}) {
     if (cmd === "clearSnow") clearSnow();
     else if (cmd === "resetScene") resetScene();
     else if (cmd === "defaults") update({ ...defaultWinterSettings(), enabled: settings.data.enabled });
+    else if (typeof cmd === "string" && cmd.startsWith("callGuest:")) { const ok = callGuest(cmd.slice(10)); sendSettingsView(); return ok; }
     return true;
   });
 
@@ -349,6 +357,7 @@ function init(electron, options = {}) {
     return {
       settings: settings.data, state,
       displays: all.map((d, i) => ({ key: geometry.displayKey(d), title: geometry.displayTitle(d, i, primary.id) })),
+      canCallGuest: Object.fromEntries(GUEST_KINDS.map((k) => [k, canCallGuest(k)])),
     };
   }
   function sendSettingsView() {
@@ -397,7 +406,44 @@ function init(electron, options = {}) {
       addTree: () => decorCommand(targetOverlay(), "addTree"),
       addSnowman: () => decorCommand(targetOverlay(), "addSnowman"),
       remove: () => { for (const o of overlays.values()) decorCommand(o, "removeDecor"); },
+      canCallGuest, callGuest,
     };
+  }
+
+  // ---------- гости (этап 4) ----------
+  const guestCount = () => [...overlays.values()].reduce((n, o) => n + (o.counts.guests || 0), 0);
+  /** Позвать можно, пока зима идёт и есть место (снегири — двое). */
+  function canCallGuest(kind) {
+    return state.state === "running" && C.maxGuests - guestCount() >= (kind === "bullfinches" ? 2 : 1) && !!targetOverlay();
+  }
+  /** Гость приходит на монитор, где курсор (там и работают). */
+  function callGuest(kind) {
+    if (!GUEST_KINDS.includes(kind) || !canCallGuest(kind)) return false;
+    const o = targetOverlay();
+    if (!o || !o.ready || o.win.isDestroyed()) return false;
+    o.win.webContents.send("winter:command", { type: "callGuest", kind });
+    o.counts = { ...o.counts, guests: o.counts.guests + (kind === "bullfinches" ? 2 : 1) }; // до ответа оверлея — чтобы не позвать лишнего
+    return true;
+  }
+  /** Сами заходят раз в guestInterval минут ±20 % (первый — через 40–70 % интервала); выключено или пауза — таймера нет. */
+  function scheduleGuests() {
+    const s = settings.data;
+    const want = state.state === "running" && s.guestsAuto && s.guestKinds.length > 0;
+    if (!want) { clearTimeout(guestTimer); guestTimer = null; nextGuestVisit = null; return; }
+    if (guestTimer) return;
+    const period = s.guestInterval * 60 * 1000, now = Date.now();
+    if (nextGuestVisit == null) nextGuestVisit = now + period * (0.4 + 0.3 * guestRandom.next());
+    guestTimer = setTimeout(safe(() => {
+      guestTimer = null;
+      const cur = settings.data;
+      if (state.state === "running" && cur.guestsAuto && cur.guestKinds.length) {
+        const kind = cur.guestKinds[Math.floor(guestRandom.next() * cur.guestKinds.length) % cur.guestKinds.length];
+        callGuest(kind);
+      }
+      nextGuestVisit = Date.now() + cur.guestInterval * 60 * 1000 * (0.8 + 0.4 * guestRandom.next());
+      scheduleGuests();
+    }), Math.max(1000, nextGuestVisit - now));
+    guestTimer.unref?.();
   }
   function decorCommand(o, type) {
     if (o && o.ready && !o.win.isDestroyed()) o.win.webContents.send("winter:command", { type });
@@ -448,6 +494,7 @@ function init(electron, options = {}) {
   function dispose() {
     if (disposed) return;
     disposed = true;
+    clearTimeout(guestTimer); guestTimer = null;
     stopHelper();
     scene.flush();
     closeOverlays();

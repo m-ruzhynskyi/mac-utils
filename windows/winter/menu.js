@@ -2,11 +2,12 @@
 // Пункт «Зима ›» в трее Share — как в макете. Чистая функция: состояние и настройки → шаблон Menu (тесты в Node).
 const { WinterTitles: T, matchingAtmosphere } = require("./core/settings");
 const { PAUSE_TITLES } = require("./core/policy");
+const { GUEST_KINDS, GUEST_TITLES } = require("./core/guests");
 
 /**
  * state — { state, reason } из winterState; s — настройки; act — обработчики:
  * { toggle(on), pause(on), atmosphere(name), set(patch), clearSnow(), openSettings(), extras?: () => items[],
- *   decor?: { canTree, canSnowman, has, addTree(), addSnowman(), remove() } }.
+ *   decor?: { canTree, canSnowman, has, addTree(), addSnowman(), remove(), canCallGuest(kind), callGuest(kind) } }.
  * extras — пункты следующих этапов (декорации, гости, звери, звук, обои), вставляются после «Огни ›».
  */
 function winterMenu(state, s, act) {
@@ -30,6 +31,11 @@ function winterMenu(state, s, act) {
       items.push({ label: "Добавить ёлку", enabled: !!dc.canTree, toolTip: "Не больше трёх; перетаскивается мышью", click: () => dc.addTree() });
       items.push({ label: "Слепить снеговика", enabled: !!dc.canSnowman,
         toolTip: "Или Alt-клик по сугробу внизу экрана. Катайте ком — растёт; ком на ком — снеговик; двойной клик — разрушить", click: () => dc.addSnowman() });
+      items.push({ label: "Позвать гостей", submenu: [
+        ...GUEST_KINDS.map((k) => ({ label: GUEST_TITLES[k], enabled: !!(dc.canCallGuest && dc.canCallGuest(k)), click: () => dc.callGuest(k) })),
+        { type: "separator" },
+        { label: "Заходят сами", type: "checkbox", checked: s.guestsAuto, click: () => act.set({ guestsAuto: !s.guestsAuto }) },
+      ] });
     }
     let extra = [];
     try { extra = (typeof act.extras === "function" && act.extras()) || []; } catch (_) { extra = []; }

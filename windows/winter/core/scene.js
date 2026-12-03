@@ -12,6 +12,7 @@
   const { windowEdges, hasFullscreen, WindowTracker, ShakeDetector, taskbarEdge } = require("./surfaces");
   const { windAt, SnowField, ShedField } = require("./snow");
   const { DecorField, installDecor } = require("./decor");
+  const { GuestField, installGuests } = require("./guests");
 
   const windowSeed = (id) => (Math.abs(Number(id) || 0) % 9973) + 3;
 
@@ -33,6 +34,9 @@
       this.lowBar = false;
       this.baseY = geometry.h; // линия земли без сугроба: верх панели задач внизу или низ экрана
       this.decor = new DecorField(seed); // снеговики, ёлки, след кома (этап 3)
+      this.guests = new GuestField(seed); // гости (этап 4)
+      this.cursor = null; // курсор на этом мониторе (y вниз) — гости его обходят
+      this.frontWindowID = null; // переднее обычное окно — у него птицы не садятся на кнопки заголовка
     }
 
     setGeometry(g) {
@@ -56,6 +60,8 @@
     updateSurfaces({ windows, taskbar, settings, rules, now }) {
       const screen = { w: this.geometry.w, h: this.geometry.h };
       this.fullscreenHere = hasFullscreen(windows, screen);
+      const front = windows.find((w) => !w.topmost);
+      this.frontWindowID = front ? front.id : null;
       const before = this.drifts.map((d) => d.signature()).join("|");
 
       for (const ch of this.tracker.update(windows, now)) {
@@ -159,6 +165,7 @@
       if (!this.clearing && floor) for (const l of landings) floor.bump(l.x, l.amount);
       this.stepClearing(time);
       this.stepDecor(dt, time);
+      if (running) this.stepGuests(dt, time, this.cursor);
       return wind;
     }
 
@@ -210,6 +217,7 @@
   }
 
   installDecor(WinterScene);
+  installGuests(WinterScene);
 
   return { WinterScene, windowSeed };
 });

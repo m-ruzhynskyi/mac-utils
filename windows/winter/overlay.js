@@ -51,11 +51,12 @@
     if (want !== wantMouse) { wantMouse = want; window.winterHost.mouse(want); }
   }
   function reportCounts() {
-    const c = stage.decorCounts, key = `${c.snowmen}:${c.trees}:${c.total}`;
+    const c = stage.decorCounts, key = `${c.snowmen}:${c.trees}:${c.total}:${c.guests}`;
     if (key !== countsSent) { countsSent = key; window.winterHost.counts(c); }
   }
   window.addEventListener("mousemove", (e) => {
     lastPoint = pointOf(e);
+    stage.setCursor(lastPoint);
     eventAlt = e.altKey;
     stage.pointerMove(lastPoint);
     if (stage.scene && stage.scene.decor.draggingID != null) kick();
@@ -71,11 +72,18 @@
     if (e.button !== 0) return;
     stage.pointerUp(); kick(); updateMouse();
   });
-  window.addEventListener("mouseleave", () => { stage.pointerUp(); lastPoint = null; updateMouse(); });
+  window.addEventListener("mouseleave", () => { stage.pointerUp(); lastPoint = null; stage.setCursor(null); updateMouse(); });
   window.addEventListener("blur", () => { stage.pointerUp(); updateMouse(); });
   window.winterHost.onAlt((down) => { helperAlt = !!down; if (!down) eventAlt = false; updateMouse(); });
 
-  window.winterHost.onConfig((cfg) => { stage.configure(cfg); fit(); kick(); updateMouse(); });
+  let prewarmed = false; // мех гостей считается один раз (~0.1 с) — заранее, в простое, а не в кадре прихода гостя
+  window.winterHost.onConfig((cfg) => {
+    stage.configure(cfg); fit(); kick(); updateMouse();
+    if (!prewarmed && cfg.state.state === "running" && cfg.settings.guestKinds.length && window.WinterGuestDraw?.prewarm) {
+      prewarmed = true;
+      (window.requestIdleCallback || setTimeout)(() => window.WinterGuestDraw.prewarm(), { timeout: 5000 });
+    }
+  });
   window.winterHost.onSurfaces((s) => { stage.setSurfaces(s, performance.now() / 1000); kick(); updateMouse(); });
   window.winterHost.onCommand((cmd) => {
     if (cmd && cmd.type === "clearSnow") stage.clearSnow();
@@ -83,6 +91,7 @@
     else if (cmd && cmd.type === "addSnowman") stage.addSnowman();
     else if (cmd && cmd.type === "addTree") stage.addTree();
     else if (cmd && cmd.type === "removeDecor") stage.removeDecor();
+    else if (cmd && cmd.type === "callGuest") stage.callGuest(String(cmd.kind));
     kick(); reportCounts(); updateMouse();
   });
   window.addEventListener("resize", () => { fit(); kick(); });

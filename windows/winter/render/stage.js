@@ -3,6 +3,7 @@
 // Без IPC и без DOM-окна: тот же код рисует и оверлей (overlay.js), и офскрин-проверку (PNG в .audit/winter-design/shots-win).
 (function (root) {
   const W = root.WinterCore, D = root.WinterDraw, DD = root.WinterDecorDraw;
+  const GD = () => root.WinterGuestDraw; // вид гостей (этап 4)
   const { WinterScene, Garland, SnowField, garlandBlocked, FRAME_RATE } = W;
 
   const QUANT = 300; // кэш сугробов перерисовывается, когда наполнение сдвинулось на 1/300
@@ -80,7 +81,21 @@
     removeDecor() { this.scene?.removeAllDecor(this.time); }
     get decorCounts() {
       const dc = this.scene ? this.scene.decor : null;
-      return dc ? { snowmen: dc.snowmanCount, trees: dc.treeCount, total: dc.items.filter((d) => d.melt == null).length } : { snowmen: 0, trees: 0, total: 0 };
+      if (!dc) return { snowmen: 0, trees: 0, total: 0, guests: 0 };
+      return { snowmen: dc.snowmanCount, trees: dc.treeCount, total: dc.items.filter((d) => d.melt == null).length, guests: this.scene.guests.count };
+    }
+
+    /** «Позвать гостей ›» / сами зашли (main). */
+    callGuest(kind) { return this.running && this.scene ? this.scene.spawnGuest(kind, this.time) : 0; }
+    /** Курсор на этом мониторе (или null) — гости его обходят. */
+    setCursor(p) { if (this.scene) this.scene.cursor = p ? { x: p.x, y: p.y } : null; }
+    guestAt(p) {
+      const hits = this.scene ? this.scene.guestHitRects : [];
+      for (let i = hits.length - 1; i >= 0; i--) {
+        const r = hits[i].rect;
+        if (p.x >= r.x && p.x <= r.x + r.w && p.y >= r.y && p.y <= r.y + r.h) return hits[i].id;
+      }
+      return null;
     }
 
     /** Фигура под точкой (верхняя — последняя нарисованная). */
@@ -97,13 +112,15 @@
     /** Ловить ли мышь в этой точке: только над фигурами, полоса Alt-клика — пока зажат Alt; на паузе — нигде. */
     wantsMouse(p, alt) {
       if (!this.scene || !this.running || this.hiddenHere) return false;
-      return this.scene.decor.draggingID != null || this.hitAt(p) != null || (!!alt && this.inAltStrip(p));
+      return this.scene.decor.draggingID != null || this.hitAt(p) != null || this.guestAt(p) != null || (!!alt && this.inAltStrip(p));
     }
 
     /** Нажатие: Alt-клик по полосе — новый ком сразу в руке; двойной клик — снеговик рассыпается, ёлка тает. */
     pointerDown(p, { alt = false, clicks = 1 } = {}) {
       if (!this.wantsMouse(p, alt)) return false;
       const sc = this.scene, id = this.hitAt(p);
+      const guest = id == null ? this.guestAt(p) : null;
+      if (guest != null && !(alt && this.inAltStrip(p))) { sc.pokeGuest(guest, this.time); return true; } // гостя не таскают — отзывается
       if (id == null) {
         const ball = sc.addBall(p.x);
         if (ball == null) return false;
@@ -196,6 +213,7 @@
       this.drawLayer(ctx, drifts, pal, pxW, pxH, scale, dark);
       for (const d of drifts) D.drawDriftLive(ctx, d, this.auxOf(d), S, T, calm);
       if (DD && this.scene.decor.items.length + this.scene.decor.trail.length) DD.drawDecor(ctx, this.scene, pal, S, T, calm, dark, scale, this.time);
+      if (GD() && this.scene.guests.items.length) GD().drawGuests(ctx, this.scene.guests.items, pal, T, gust, calm, scale);
       D.drawShed(ctx, this.scene.shed.parts, pal, S);
       if (s.garlandOn && !this.garlandHidden && this.garland) D.drawGarland(ctx, this.garland, T, gust, pal, dark, S);
       D.drawFlakes(ctx, flakes, 1, S, T, sway, H);

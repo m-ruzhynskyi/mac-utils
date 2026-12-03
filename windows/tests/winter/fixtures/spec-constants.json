@@ -52,6 +52,9 @@
   "garlandSpan" : 120,
   "groundFullSeconds" : 1500,
   "groundMaxHeight" : 40,
+  "guestCursorGap" : 60,
+  "guestStayMax" : 180,
+  "guestStayMin" : 60,
   "idlePollHz" : 4,
   "jerkKeep" : 0.14000000000000001,
   "jerkSpeed" : 1800,
@@ -67,6 +70,7 @@
     0.10000000000000001
   ],
   "maxFlakes" : 1500,
+  "maxGuests" : 3,
   "maxShedParticles" : 400,
   "maxSnowmen" : 10,
   "maxTiers" : 3,
@@ -78,6 +82,7 @@
   "minWindowWidth" : 60,
   "movingHoldSeconds" : 0.5,
   "movingPollHz" : 60,
+  "perchSeconds" : 6.2999999999999998,
   "rollGrowth" : 2.0699999999999998,
   "rollSnap" : 10,
   "shakeBurstShares" : [
@@ -106,6 +111,7 @@
   "stackReach" : 14,
   "tierOverlap" : 0.45000000000000001,
   "tierShrink" : 0.84999999999999998,
+  "titleButtonsZone" : 110,
   "trailSeconds" : 45,
   "treeHalfWidth" : 39,
   "treeHeight" : 126,

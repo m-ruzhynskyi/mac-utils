@@ -39,10 +39,15 @@
       disabledDisplays: [], overFullscreen: false,
       // Общее
       showInCapture: false, noDriftApps: [], pauseApps: ["Moonlight.exe"], performance: "balance", pauseDuringBroadcast: true,
+      // Гости (этап 4): кто приходит (лиса — по желанию), заходят ли сами и раз в сколько минут
+      guestKinds: ["penguin", "bullfinches", "hare"], guestsAuto: true, guestInterval: 20,
     };
   }
 
   const KEYS = Object.keys(defaultWinterSettings());
+  /** Раз в сколько минут гости заходят сами (как на Mac: 20 по умолчанию, 10, 60). */
+  const GUEST_INTERVALS = [20, 10, 60];
+  const GUEST_KIND_IDS = ["penguin", "bullfinches", "hare", "fox"];
   const ENUMS = { wind: WIND, garlandMode: GARLAND_MODE, palette: PALETTE, garlandBrightness: BRIGHTNESS, performance: PERFORMANCE };
   const LEVELS = ["density", "flakeSize", "speed", "windStrength"];
 
@@ -59,6 +64,8 @@
       else s[k] = typeof v === "string" && ENUMS[k] && Object.prototype.hasOwnProperty.call(ENUMS[k], v) ? v : def;
     }
     for (const k of LEVELS) s[k] = Math.min(5, Math.max(1, s[k]));
+    s.guestInterval = GUEST_INTERVALS.includes(src.guestInterval) ? src.guestInterval : d.guestInterval;
+    s.guestKinds = Array.isArray(src.guestKinds) ? [...new Set(src.guestKinds.filter((k) => GUEST_KIND_IDS.includes(k)))] : d.guestKinds.slice();
     return s;
   }
 
@@ -80,6 +87,7 @@
 
   return {
     WinterTitles: { WIND, GARLAND_MODE, PALETTE, BRIGHTNESS, PERFORMANCE, ATMOSPHERE },
+    GUEST_INTERVALS,
     PALETTE_COLORS, BRIGHTNESS_VALUE, FRAME_RATE, calmGarlandMode, flakeShare,
     defaultWinterSettings, normalizeWinterSettings, applyAtmosphere, matchingAtmosphere, sameSettings,
   };

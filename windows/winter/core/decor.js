@@ -228,6 +228,7 @@
       for (const it of dc.items) if (it.melt == null) { it.melt = time; it.dragging = false; }
       dc.grab = null;
       if (dc.trail.length) { dc.trail = []; dc.trailVersion++; }
+      if (this.guestsLeave) this.guestsLeave(time);
       this.clearSnow(time);
     },
 

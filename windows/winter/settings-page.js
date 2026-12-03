@@ -94,6 +94,25 @@
         toggle("Прятать над развёрнутыми окнами", "Чтобы не закрывать кнопки «свернуть» и «закрыть»", "hideGarlandOverMaximized", { disabled: off }),
       ];
     },
+    "Гости": () => {
+      const s = view.settings, kinds = s.guestKinds;
+      const kind = (k, title, sub) => toggle(title, sub, null, {
+        value: kinds.includes(k), onToggle: (on) => set({ guestKinds: on ? [...kinds.filter((x) => x !== k), k] : kinds.filter((x) => x !== k) }) });
+      const can = view.canCallGuest || {};
+      return [
+        kind("penguin", "Пингвинёнок", "Ходит вперевалку, хлопает крылышками"),
+        kind("bullfinches", "Снегири", "Пара: садятся на окна и сугробы"),
+        kind("hare", "Заяц", "Беляк, прыгает по сугробу"),
+        kind("fox", "Лиса", "Мышкует — ныряет в снег"),
+        toggle("Заходят сами", "Уходят через 1–3 минуты. Одновременно не больше трёх", "guestsAuto"),
+        row("Как часто", null, el("div", { class: "seg", role: "group", "aria-labelledby": idOf("Как часто") },
+          W.GUEST_INTERVALS.map((m) => el("button", { "aria-pressed": s.guestInterval === m, disabled: !s.guestsAuto, onclick: () => set({ guestInterval: m }) }, m === 60 ? "час" : `${m} мин`))),
+          !s.guestsAuto),
+        row("Позвать сейчас", "Гость придёт на монитор, где курсор. Под курсор не заходят, на кнопки заголовка не садятся; клик по гостю — он отзовётся",
+          el("div", { class: "seg", role: "group", "aria-labelledby": idOf("Позвать сейчас") },
+            Object.entries(W.GUEST_TITLES).map(([k, title]) => el("button", { disabled: !can[k], onclick: () => api.command(`callGuest:${k}`) }, title)))),
+      ];
+    },
     "Мониторы": () => {
       const s = view.settings;
       return [

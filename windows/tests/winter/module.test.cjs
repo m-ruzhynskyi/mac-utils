@@ -287,3 +287,27 @@ test("пауза: помощнику — alt 0, мышь насквозь", asyn
   assert.equal(first.ignore, true);
   t.mod.dispose();
 });
+
+test("гости: «Позвать гостей ›» — на монитор оверлея; сами заходят раз в интервал, на паузе таймера нет", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout", "Date"], now: 1_000_000 });
+  const w = make();
+  await enable(w);
+  const [first] = live(w.wins);
+  const guestsMenu = () => w.mod.trayItems()[0].submenu.find((i) => i.label === "Позвать гостей").submenu;
+  assert.equal(guestsMenu().find((i) => i.label === "Снегири").enabled, true);
+  guestsMenu().find((i) => i.label === "Снегири").click();
+  assert.deepEqual(first.sentOf("winter:command").at(-1), { type: "callGuest", kind: "bullfinches" });
+  assert.equal(guestsMenu().find((i) => i.label === "Снегири").enabled, false, "места на пару больше нет (до ответа оверлея)");
+  w.ipc.on.get("winter:decor")({ sender: first.webContents }, { snowmen: 0, trees: 0, total: 0, guests: 0 });
+  const before = first.sentOf("winter:command").filter((c) => c.type === "callGuest").length;
+  t.mock.timers.tick(20 * 60 * 1000 * 0.75); // первый — через 40–70 % интервала
+  const calls = first.sentOf("winter:command").filter((c) => c.type === "callGuest");
+  assert.equal(calls.length, before + 1, "зашёл сам");
+  assert.ok(["penguin", "bullfinches", "hare"].includes(calls.at(-1).kind), "лиса по умолчанию не ходит");
+  w.mod.trayItems()[0].submenu.find((i) => i.label === "Пауза").click();
+  await tick();
+  w.ipc.on.get("winter:decor")({ sender: first.webContents }, { snowmen: 0, trees: 0, total: 0, guests: 0 });
+  t.mock.timers.tick(3 * 60 * 60 * 1000);
+  assert.equal(first.sentOf("winter:command").filter((c) => c.type === "callGuest").length, before + 1, "на паузе не заходят");
+  w.mod.dispose();
+});
