@@ -85,8 +85,9 @@ test("настройки и меню «Сияющие звери ›»", () => {
   const m = winterMenu({ state: "running" }, { ...settings, enabled: true }, { set: (p) => called.push(p),
     decor: { canCallGlow: (k) => k === "owl", callGlow: (k) => called.push(k) } })[0].submenu;
   const sub = m.find((i) => i.label === "Сияющие звери").submenu;
-  assert.deepEqual(sub.filter((i) => i.label).map((i) => [i.label, i.enabled !== false]), [["Олень", false], ["Лиса", false], ["Сова", true], ["Приходят сами", true]]);
+  assert.deepEqual(sub.filter((i) => i.label).map((i) => [i.label, i.enabled !== false]), [["Позвать случайного", true], ["Олень", false], ["Лиса", false], ["Сова", true], ["Приходят сами", true]]);
+  sub.find((i) => i.label === "Позвать случайного").click();
   sub.find((i) => i.label === "Сова").click();
   sub.find((i) => i.label === "Приходят сами").click();
-  assert.deepEqual(called, ["owl", { glowAuto: false }]);
+  assert.deepEqual(called, ["owl", "owl", { glowAuto: false }]);
 });

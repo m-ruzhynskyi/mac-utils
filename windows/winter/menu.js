@@ -37,7 +37,10 @@ function winterMenu(state, s, act) {
         { type: "separator" },
         { label: "Заходят сами", type: "checkbox", checked: s.guestsAuto, click: () => act.set({ guestsAuto: !s.guestsAuto }) },
       ] });
+      const glowFree = GLOW_KINDS.filter((k) => dc.canCallGlow && dc.canCallGlow(k));
       items.push({ label: "Сияющие звери", submenu: [
+        { label: "Позвать случайного", enabled: glowFree.length > 0, click: () => dc.callGlow(glowFree[Math.floor(Math.random() * glowFree.length)]) },
+        { type: "separator" },
         ...GLOW_KINDS.map((k) => ({ label: GLOW_TITLES[k], enabled: !!(dc.canCallGlow && dc.canCallGlow(k)), click: () => dc.callGlow(k) })),
         { type: "separator" },
         { label: "Приходят сами", type: "checkbox", checked: s.glowAuto, click: () => act.set({ glowAuto: !s.glowAuto }) },

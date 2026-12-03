@@ -113,7 +113,7 @@
             Object.entries(W.GUEST_TITLES).map(([k, title]) => el("button", { disabled: !can[k], onclick: () => api.command(`callGuest:${k}`) }, title)))),
       ];
     },
-    "Звери": () => {
+    "Сияющие": () => {
       const s = view.settings, kinds = s.glowKinds, can = view.canCallGlow || {};
       const kind = (k, title, sub) => toggle(title, sub, null, {
         value: kinds.includes(k), onToggle: (on) => set({ glowKinds: on ? [...kinds.filter((x) => x !== k), k] : kinds.filter((x) => x !== k) }) });
