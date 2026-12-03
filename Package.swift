@@ -226,9 +226,15 @@ let package = Package(
             dependencies: ["MUCore", "MUDesign"],
             path: "Sources/MUGaze"
         ),
+        // «Зима»: снег, сугробы на окнах и Доке, гирлянда под строкой меню. Окна, Док, питание — через протоколы.
+        .target(
+            name: "MUWinter",
+            dependencies: ["MUCore"],
+            path: "Sources/MUWinter"
+        ),
         .executableTarget(
             name: "MacUtils",
-            dependencies: ["MUCore", "MUDesign", "MUCutPaste", "MUWinKeys", "MUCopilot", "MUFocus", "MUSmoothScroll", "MUAppSwitcher", "MUUninstaller", "MUMusic", "MUWellbeing", "MUAppInputSource", "MUMeetings", "MUQR", "MUUpdate", "MUAudio", "MULayoutFix", "MUAppVolume", "MUWindowSnap", "MUAI", "MUDownloadsSorter", "MUDropShelf", "MURemoteConnections", "MUCheatSheet", "MUAnnotate", "MUScreenShare", "MUScreenshot", "MUVideoPlayer", "MUTextEditor", "MUGaze", "MULink", "MUAIBackend", "MUHiddenScreen", "MUMoonlightKeys", "MUPCStatus", "MUPCPower", "MUPCDesktop", "MUPCClipboard", "MUPCFiles", "MUPCLinks", "MUPower"],
+            dependencies: ["MUCore", "MUDesign", "MUCutPaste", "MUWinKeys", "MUCopilot", "MUFocus", "MUSmoothScroll", "MUAppSwitcher", "MUUninstaller", "MUMusic", "MUWellbeing", "MUAppInputSource", "MUMeetings", "MUQR", "MUUpdate", "MUAudio", "MULayoutFix", "MUAppVolume", "MUWindowSnap", "MUAI", "MUDownloadsSorter", "MUDropShelf", "MURemoteConnections", "MUCheatSheet", "MUAnnotate", "MUScreenShare", "MUScreenshot", "MUVideoPlayer", "MUTextEditor", "MUGaze", "MULink", "MUAIBackend", "MUHiddenScreen", "MUMoonlightKeys", "MUPCStatus", "MUPCPower", "MUPCDesktop", "MUPCClipboard", "MUPCFiles", "MUPCLinks", "MUPower", "MUWinter"],
             path: "Sources/MacUtils"
         ),
         // Процесс-помощник «Скрытого экрана»: держит виртуальный дисплей и прячет программы ИИ, если Mac Utils упала.
@@ -291,6 +297,11 @@ let package = Package(
             name: "MUPCStatusTests",
             dependencies: ["MUPCStatus"],
             path: "Tests/MUPCStatusTests"
+        ),
+        .testTarget(
+            name: "MUWinterTests",
+            dependencies: ["MUWinter", "MUCore"],
+            path: "Tests/MUWinterTests"
         ),
         .testTarget(
             name: "MURemoteConnectionsTests",

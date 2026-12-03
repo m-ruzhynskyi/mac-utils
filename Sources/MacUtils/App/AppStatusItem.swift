@@ -91,6 +91,8 @@ final class AppStatusItem: NSObject {
             copilot.keyEquivalentModifierMask = key.mask
         }
         menu.addItem(.separator())
+        menu.addItem(WinterGlue.shared.menuItem())
+        menu.addItem(.separator())
         let open = menu.addItem(withTitle: "Открыть панель", action: #selector(openPanel), keyEquivalent: "")
         open.target = self
         item?.menu = menu

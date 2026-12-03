@@ -40,6 +40,8 @@ package final class AppRouter {
 
     /// Запись экрана идёт: обновить, какие окна в неё попадают (после появления или исчезновения рисунков).
     package var refreshRecordingFilter: () -> Void = {}
+    /// Окна других функций, которые трансляция экрана не показывает зрителям (например, оверлей «Зимы», пока он скрыт от захвата).
+    package var shareHiddenWindowNumbers: () -> Set<Int> = { [] }
 
     private init() {}
 }
