@@ -74,7 +74,7 @@
     }
 
     /** Нижняя граница гирлянды с огоньками, DIP от верха экрана. */
-    get bottom() { return this.y0 + C.garlandSag + 2.2 + 3 + 14; }
+    get bottom() { return this.y0 + C.garlandSag + 2.2 + 3 + 11 * C.garlandBulbScale; }
   }
 
   return { Garland };

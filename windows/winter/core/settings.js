@@ -1,5 +1,5 @@
 "use strict";
-// Настройки «Зимы»: те же поля и значения по умолчанию, что `WinterSettings` на Mac. Отличия Windows: программы
+// Настройки «Зимы»: те же поля и значения по умолчанию, что `WinterSettings` на Mac (пауза, пока впереди Moonlight). Отличия Windows: программы
 // в исключениях — имена exe («Moonlight.exe»), мониторы — по id дисплея Electron, «Док» — панель задач.
 (function (factory) {
   if (typeof module === "object" && module.exports) module.exports = factory(require);
@@ -38,7 +38,7 @@
       // Мониторы
       disabledDisplays: [], overFullscreen: false,
       // Общее
-      showInCapture: false, noDriftApps: [], pauseApps: [], performance: "balance", pauseDuringBroadcast: true,
+      showInCapture: false, noDriftApps: [], pauseApps: ["Moonlight.exe"], performance: "balance", pauseDuringBroadcast: true,
     };
   }
 

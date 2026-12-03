@@ -31,6 +31,7 @@
       else if (kind === "bar") { this.maxHeight = BAR_MAX_HEIGHT; this.roughness = 0.5; }
       else { this.maxHeight = C.groundMaxHeight; this.roughness = 0.45; }
       this.visible = [span(left, left + this.width)];
+      this.extraVersion = 0;
       this.rebuild();
     }
 
@@ -54,6 +55,9 @@
           + 0.07 * Math.sin(x * 0.29 + ph[2]) + 0.035 * Math.sin(x * 0.71 + ph[3]));
         this.base[i] = env * nz;
       }
+      // Горки от упавших комьев: прибавка высоты в точках формы, pt (не зависит от fill).
+      this.extra = new Array(n).fill(0);
+      this.extraVersion += 1;
       r.next(); // фаза нижней кромки (зарезервирована в спецификации)
       this.drips = [];
       this.icicles = [];
@@ -96,7 +100,36 @@
       if (!(rel >= 0 && rel <= this.width) || this.base.length === 0) return 0;
       const i = M.clamp(rel / this.step, 0, this.base.length - 1);
       const i0 = Math.floor(i), i1 = Math.min(this.base.length - 1, i0 + 1);
-      return M.lerp(this.base[i0], this.base[i1], i - i0) * this.fill * this.maxHeight;
+      const f = i - i0;
+      const bump = this.extra.length === this.base.length ? M.lerp(this.extra[i0], this.extra[i1], f) : 0;
+      return M.lerp(this.base[i0], this.base[i1], f) * this.fill * this.maxHeight + bump;
+    }
+
+    /** Предел прибавки от упавших комьев, pt: окно, Док, земля (панель задач Windows — как земля). */
+    get landCap() { return this.kind === "window" ? C.landCap[0] : this.kind === "dock" ? C.landCap[1] : C.landCap[2]; }
+
+    /** Ком упал в точку x: горка шириной ~3 × amount точек формы (как `bump` в макете). */
+    bump(x, amount) {
+      if (!(amount > 0) || !this.extra.length) return;
+      const i = M.roundHalfAway((x - this.left) / this.step);
+      const w = Math.max(3, M.roundHalfAway(amount * 3));
+      let changed = false;
+      for (let j = -w; j <= w; j++) {
+        const k = i + j;
+        if (k < 0 || k >= this.extra.length) continue;
+        const v = Math.min(this.landCap, this.extra[k] + amount * 0.55 * (1 - Math.abs(j) / (w + 1)));
+        if (v !== this.extra[k]) { this.extra[k] = v; changed = true; }
+      }
+      if (changed) this.extraVersion += 1;
+    }
+
+    /** Снег стряхнули: остаётся доля keep наросшего, горки от комьев почти пропадают. */
+    shed(keep) { this.fill *= keep; this.clearExtra(0.2); }
+
+    clearExtra(keep = 0) {
+      if (!this.extra.some((v) => v > 0)) return;
+      this.extra = this.extra.map((v) => v * keep);
+      this.extraVersion += 1;
     }
 
     top(x) { return this.edgeY - this.height(x); }
@@ -109,7 +142,12 @@
       return y;
     }
 
-    get peak() { let m = 0; for (const b of this.base) if (b > m) m = b; return m * this.fill * this.maxHeight; }
+    get peak() {
+      let m = 0, e = 0;
+      for (const b of this.base) if (b > m) m = b;
+      for (const v of this.extra) if (v > e) e = v;
+      return m * this.fill * this.maxHeight + e;
+    }
 
     move(dx, dy) {
       this.left += dx;
@@ -140,7 +178,7 @@
     }
 
     /** Отпечаток для сравнения «изменилось ли» между опросами. */
-    signature() { return `${this.kind}:${this.seed}:${this.left}:${this.width}:${this.edgeY}:${this.fill}:${this.visible.map((s) => s.a + "-" + s.b).join(",")}`; }
+    signature() { return `${this.kind}:${this.seed}:${this.left}:${this.width}:${this.edgeY}:${this.fill}:${this.extraVersion}:${this.visible.map((s) => s.a + "-" + s.b).join(",")}`; }
   }
 
   /**

@@ -142,7 +142,7 @@
     }
 
     drawLayer(ctx, drifts, pal, pxW, pxH, scale, dark) {
-      const key = `${pxW}x${pxH}@${scale}:${dark ? 1 : 0}|` + drifts.map((d) => `${d.kind}:${d.seed}:${d.left.toFixed(1)}:${d.width.toFixed(1)}:${d.edgeY.toFixed(1)}:${Math.round(d.fill * QUANT)}:${d.visible.map((v) => v.a.toFixed(0) + "-" + v.b.toFixed(0)).join(",")}`).join("|");
+      const key = `${pxW}x${pxH}@${scale}:${dark ? 1 : 0}|` + drifts.map((d) => `${d.kind}:${d.seed}:${d.left.toFixed(1)}:${d.width.toFixed(1)}:${d.edgeY.toFixed(1)}:${Math.round(d.fill * QUANT)}:${d.extraVersion}:${d.visible.map((v) => v.a.toFixed(0) + "-" + v.b.toFixed(0)).join(",")}`).join("|");
       if (!this.layer || this.layer.width !== pxW || this.layer.height !== pxH) {
         this.layer = typeof OffscreenCanvas === "function" ? new OffscreenCanvas(pxW, pxH) : Object.assign(document.createElement("canvas"), { width: pxW, height: pxH });
         this.layerKey = "";

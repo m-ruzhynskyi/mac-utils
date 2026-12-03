@@ -14,13 +14,16 @@
     minWindowWidth: 60, minVisibleSegment: 16, menuBarGap: 4,
     // Осыпание
     jerkSpeed: 1800, jerkKeep: 0.14, dragSpeed: 500, dragLossPerSecond: 0.35, clearSeconds: 1.2, maxShedParticles: 400,
+    // Встряска окна (контракт v3): развороты по осям; доли осыпания; что остаётся; горки от упавших комьев
+    shakeMinLeg: 6, shakeReversalWindow: 0.45, shakeBurstShares: [1.0, 0.4, 0.3], shakeKeepFirst: 0.14, shakeKeepNext: 0.6,
+    landCap: [3, 5, 9], landedSeconds: 1.4,
     // Снег в воздухе
     flakesPerMegapoint: [150, 300, 480, 700, 1000], maxFlakes: 1500, layerShare: [0.55, 0.35, 0.10],
     speedScale: [0.6, 0.8, 1.0, 1.25, 1.55], sizeScale: [0.7, 0.85, 1.0, 1.2, 1.45],
     windBase: 7, windGust: 62, windStrength: [0.35, 0.65, 1.0, 1.4, 1.8],
     calmWind: 3, calmSpeed: 0.35, calmSway: 0.4,
     // Гирлянда
-    garlandSpan: 80, garlandSag: 19, garlandBulbT: [0.2, 0.5, 0.78], breathPeriod: 3.2, brightness: [0.55, 0.8, 1.0],
+    garlandSpan: 120, garlandSag: 15, garlandBulbScale: 1.35, garlandBulbT: [0.2, 0.5, 0.78], breathPeriod: 3.2, brightness: [0.55, 0.8, 1.0],
     // Кадры и опрос окон
     frameRates: [30, 60, 120], idlePollHz: 4, movingPollHz: 60, movingHoldSeconds: 0.5,
   });

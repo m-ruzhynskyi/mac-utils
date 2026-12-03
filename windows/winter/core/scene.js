@@ -9,7 +9,7 @@
   const { WinterMath: M } = require("./random");
   const { WinterConstants: C } = require("./constants");
   const { Drift, span, barDip, BAR_MAX_HEIGHT } = require("./drift");
-  const { windowEdges, hasFullscreen, WindowTracker, taskbarEdge } = require("./surfaces");
+  const { windowEdges, hasFullscreen, WindowTracker, ShakeDetector, taskbarEdge } = require("./surfaces");
   const { windAt, SnowField, ShedField } = require("./snow");
 
   const windowSeed = (id) => (Math.abs(Number(id) || 0) % 9973) + 3;
@@ -25,6 +25,7 @@
       this.floor = null; // земля или панель задач
       this.fullscreenHere = false;
       this.tracker = new WindowTracker();
+      this.shakes = new ShakeDetector();
       this.lastJerk = new Map();
       this.clearing = null;
       this.pendingRestore = null;
@@ -59,10 +60,18 @@
           const d = this.windowDrifts.get(ch.id);
           if (!d) continue;
           d.move(ch.dx, ch.dy);
-          if (ch.speed > C.jerkSpeed && now - (this.lastJerk.get(ch.id) ?? -10) > 0.3 && d.fill > 0.05) {
+          const k = this.shakes.moved(ch.id, ch.dx, ch.dy, now);
+          if (k !== null) {
+            // Встряска: сначала падает почти всё (пласты), потом остатки. Важнее рывка.
+            if (d.fill > 0.02 || d.extra.some((v) => v > 0.3)) {
+              this.shed.burst(d, C.shakeBurstShares[k]);
+              d.shed(k === 0 ? C.shakeKeepFirst : C.shakeKeepNext);
+            }
+            this.lastJerk.set(ch.id, now);
+          } else if (ch.speed > C.jerkSpeed && now - (this.lastJerk.get(ch.id) ?? -10) > 0.3 && d.fill > 0.05) {
             this.lastJerk.set(ch.id, now);
             this.shed.burst(d, 0.4);
-            d.fill *= C.jerkKeep;
+            d.shed(C.jerkKeep);
           } else if (ch.speed > C.dragSpeed) {
             d.fill *= Math.max(0, 1 - C.dragLossPerSecond / C.movingPollHz);
           }
@@ -73,6 +82,7 @@
           this.windowDrifts.delete(ch.id);
           if (d && d.visible.length && d.fill > 0.02) this.shed.burst(d, 1);
           this.lastJerk.delete(ch.id);
+          this.shakes.forget(ch.id);
         }
       }
 
@@ -140,7 +150,9 @@
         }
       } else this.snow.clear();
       const floor = this.floor, h = this.geometry.h;
-      this.shed.step(dt, wind.speed, (x) => (floor ? floor.top(x) : h));
+      // Ком падает на панель задач или на землю (на сугробы окон не ложится: с них он и сорвался) и насыпает горку.
+      const landings = this.shed.step(dt, wind.speed, (x) => (floor && x >= floor.left && x <= floor.right ? floor.top(x) : h));
+      if (!this.clearing && floor) for (const l of landings) floor.bump(l.x, l.amount);
       this.stepClearing(time);
       return wind;
     }
@@ -160,7 +172,11 @@
       const u = M.clamp((time - c.start) / C.clearSeconds, 0, 1), k = 1 - M.ease(u);
       for (const [id, d] of this.windowDrifts) d.fill = (c.from.get(id) ?? 0) * k;
       if (this.floor) this.floor.fill = c.floor * k;
-      if (u >= 1) this.clearing = null;
+      if (u >= 1) {
+        this.clearing = null;
+        for (const d of this.windowDrifts.values()) d.clearExtra();
+        this.floor?.clearExtra();
+      }
     }
 
     advanceGrowth(seconds, density) {

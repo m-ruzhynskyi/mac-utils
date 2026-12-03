@@ -181,6 +181,7 @@
   // ---------- гирлянда ----------
   function drawGarland(c, g, T, gust, pal, dark, S) {
     const bulbs = g.bulbs(T, gust);
+    const B = (root.WinterCore && root.WinterCore.WinterConstants.garlandBulbScale) || 1; // огоньки крупнее макета (контракт v2)
     for (let i = 0; i < g.spans; i++) {
       const a = g.arc(i, T, gust);
       c.strokeStyle = pal.wire; c.lineWidth = 1.5; c.beginPath(); c.moveTo(a.ax, g.y0); c.quadraticCurveTo(a.cx, a.cy, a.bx, g.y0); c.stroke();
@@ -189,13 +190,13 @@
     const L = bulbs.map((b) => ({ ...b, col: b.kind === "tree" ? "#5FB36B" : hex(b.color), b: g.level(b, T), ang: (g.calm ? 0 : 0.18 * Math.sin(T * 1.3 + b.index * 2)) + gust * 0.25 }));
     c.globalCompositeOperation = dark ? "lighter" : "source-over";
     for (const b of L) {
-      const rr = (dark ? 17 : 12) * (0.75 + 0.4 * b.b);
+      const rr = (dark ? 17 : 12) * (0.75 + 0.4 * b.b) * B;
       c.globalAlpha = (dark ? 0.95 : 0.55) * b.b;
-      c.drawImage(glow(S, b.kind === "tree" ? "#9BE07A" : b.col), b.x - rr, b.y + 5 - rr, rr * 2, rr * 2);
+      c.drawImage(glow(S, b.kind === "tree" ? "#9BE07A" : b.col), b.x - rr, b.y + 5 * B - rr, rr * 2, rr * 2);
     }
     c.globalCompositeOperation = "source-over"; c.globalAlpha = 1;
     for (const b of L) {
-      c.save(); c.translate(b.x, b.y); c.rotate(b.ang);
+      c.save(); c.translate(b.x, b.y); c.rotate(b.ang); c.scale(B, B);
       c.fillStyle = "#2B3B30"; c.fillRect(-1.6, 0, 3.2, 2.6);
       if (b.kind === "star") { c.beginPath(); for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, rr = i % 2 ? 2 : 4.6; c.lineTo(Math.cos(a) * rr, 7 + Math.sin(a) * rr); } c.closePath(); }
       else if (b.kind === "tree") { c.beginPath(); c.moveTo(0, 2.4); c.lineTo(4.4, 10.5); c.lineTo(-4.4, 10.5); c.closePath(); }
@@ -225,6 +226,12 @@
   function drawShed(c, parts, pal, S) {
     for (const p of parts) {
       if (p.kind === "powder") { c.globalAlpha = clamp(p.life / p.life0, 0, 1) * 0.85; c.drawImage(S.far, p.x - p.radius * 1.3, p.y - p.radius * 1.3, p.radius * 2.6, p.radius * 2.6); continue; }
+      if (p.kind === "landed") { // лёг на сугроб: приплюснутый, тает (как 'l' в макете)
+        const v = clamp(p.life / p.life0, 0, 1);
+        c.globalAlpha = Math.min(1, v * 1.6);
+        clump(c, p.x, p.y + p.radius * 0.45, p.radius * (0.6 + 0.4 * v), p.stretch * 1.3, p.seed, 0, pal, 0.45);
+        continue;
+      }
       c.globalAlpha = clamp(p.life / 0.5, 0, 1);
       clump(c, p.x, p.y, p.radius, p.stretch, p.seed, p.rotation, pal);
     }

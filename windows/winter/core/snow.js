@@ -105,6 +105,18 @@
 
     burst(drift, share) {
       const r = this.rng, big = share > 0.6;
+      if (big) {
+        // Пласты шапки — крупные вытянутые куски (как в макете).
+        for (const s of drift.visible) {
+          let x = s.a + 10;
+          while (x < s.b - 20) {
+            this.add({ kind: "clump", x, y: drift.top(x) + 4, vx: (r.next() - 0.5) * 30, vy: -r.next() * 25,
+              radius: 4 + r.next() * 3, stretch: 1.9 + r.next() * 0.9, rotation: (r.next() - 0.5) * 0.4,
+              spin: (r.next() - 0.5) * 3, life: 4, life0: 4, seed: 1 + Math.floor(r.next() * 90) });
+            x += 34 + r.next() * 40;
+          }
+        }
+      }
       for (const s of drift.visible) {
         let x = s.a + 3;
         while (x < s.b - 3) {
@@ -128,32 +140,50 @@
       if (this.parts.length > C.maxShedParticles) this.parts.splice(0, this.parts.length - C.maxShedParticles);
     }
 
-    /** Шаг: комья падают до floor(x) и рассыпаются в пыль. */
+    /**
+     * Шаг: комья падают до floor(x) (верх сугроба под ними или низ экрана), рассыпаются в пыль и ненадолго остаются лежать
+     * (landedSeconds). Возвращает, куда и сколько упало: [{ x, amount }] — сцена насыпает горки.
+     */
     step(dt, wind, floor) {
-      if (!(dt > 0) || !this.parts.length) return;
-      const r = this.rng, extra = [];
+      if (!(dt > 0) || !this.parts.length) return [];
+      const r = this.rng, extra = [], landings = [];
       for (const p of this.parts) {
         if (p.kind === "powder") {
           p.vx += (wind * 0.6 - p.vx) * dt * 1.4;
           p.vy += (30 - p.vy) * dt * 1.3;
           p.x += p.vx * dt; p.y += p.vy * dt;
           p.life -= dt;
+        } else if (p.kind === "landed") {
+          p.life -= dt;
         } else {
           p.vy += 330 * dt; p.vx *= 1 - dt * 0.6;
           p.x += p.vx * dt; p.y += p.vy * dt; p.rotation += p.spin * dt;
           p.life -= dt;
-          if (p.y + p.radius * 0.4 >= floor(p.x)) {
+          const ground = floor(p.x);
+          if (p.y + p.radius * 0.4 >= ground) {
+            landings.push({ x: p.x, amount: p.radius * 0.45 * p.stretch });
             const n = Math.trunc(4 + p.radius * 1.5);
             for (let j = 0; j < n; j++) {
               extra.push({ kind: "powder", x: p.x + (r.next() - 0.5) * p.radius * 2, y: p.y - 1, vx: (r.next() - 0.5) * 55, vy: -12 - r.next() * 34,
                 radius: 0.6 + r.next() * 1.2, stretch: 1, rotation: 0, spin: 0, life: 0.6 + r.next() * 0.7, life0: 1.3, seed: 0 });
             }
-            p.life = 0;
+            if (p.radius > 3.2) {
+              // Крупный кусок раскалывается на три.
+              for (let j = 0; j < 3; j++) {
+                extra.push({ kind: "clump", x: p.x + (j - 1) * p.radius, y: ground - p.radius, vx: (j - 1) * 30 + (r.next() - 0.5) * 20,
+                  vy: -50 - r.next() * 40, radius: p.radius * 0.4, stretch: 1.2, rotation: r.next() * 2 * Math.PI,
+                  spin: (r.next() - 0.5) * 10, life: 3, life0: 3, seed: p.seed + j + 1 });
+              }
+            }
+            p.kind = "landed";
+            p.y = ground - p.radius * 0.3;
+            p.life = C.landedSeconds; p.life0 = C.landedSeconds;
           }
         }
       }
       this.parts = this.parts.filter((p) => p.life > 0);
       for (const p of extra) this.add(p);
+      return landings;
     }
 
     clear() { this.parts = []; }

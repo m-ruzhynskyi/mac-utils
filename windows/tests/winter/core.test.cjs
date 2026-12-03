@@ -1,6 +1,6 @@
 "use strict";
-// JS-ядро «Зимы» против общих векторов: fixtures/winter-vectors.json посчитан Swift-ядром Mac (MUWinter, ветка feature/winter)
-// программой fixtures/make-vectors.swift. Числа должны совпадать — одинаковое зерно даёт одинаковые сугробы и снег.
+// JS-ядро «Зимы» против расширенных векторов: fixtures/winter-vectors.json посчитан Swift-ядром Mac (MUWinter 02269d6, ветка
+// feature/winter) программой fixtures/make-vectors.swift — шаг снега, осыпание, сцена; дополняет общие векторы (spec.test.cjs). Числа должны совпадать — одинаковое зерно даёт одинаковые сугробы и снег.
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const V = require("./fixtures/winter-vectors.json");
@@ -14,10 +14,7 @@ const S = require("../../winter/core/settings");
 const near = (a, b, eps = 2e-6, msg) => assert.ok(Math.abs(a - b) <= eps, `${msg || ""} ${a} ≠ ${b}`);
 const nearAll = (a, b, eps, msg) => { assert.equal(a.length, b.length, msg); a.forEach((x, i) => near(x, b[i], eps, `${msg}[${i}]`)); };
 
-test("константы совпадают с Mac", () => {
-  for (const [k, v] of Object.entries(V.constants)) assert.deepEqual(WinterConstants[k], v, k);
-  assert.deepEqual(Object.keys(WinterConstants).sort(), Object.keys(V.constants).sort());
-});
+// Константы целиком — в spec.test.cjs (общий docs/winter-constants.json).
 
 test("ГПСЧ как в макете и на Mac", () => {
   const r = new WinterRandom(42);

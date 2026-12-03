@@ -98,6 +98,41 @@
   }
 
   /**
+   * Встряска окна: быстрые развороты туда-обратно. Второй разворот подряд (в пределах shakeReversalWindow) — стряхивание
+   * №0, следующие — №1, №2 (доли shakeBurstShares). Плечо короче shakeMinLeg — дрожь, не встряска. Как ShakeDetector на Mac.
+   */
+  class ShakeDetector {
+    constructor() { this.states = new Map(); }
+
+    /** Окно id сдвинулось на (dx, dy) в момент now. Номер стряхивания, если оно случилось сейчас, иначе null. */
+    moved(id, dx, dy, now) {
+      const s = this.states.get(id) || { x: { dir: 0, leg: 0 }, y: { dir: 0, leg: 0 }, reversals: 0, lastReversal: -Infinity };
+      if (now - s.lastReversal > C.shakeReversalWindow) s.reversals = 0;
+      const rx = ShakeDetector.feed(s.x, dx), ry = ShakeDetector.feed(s.y, dy);
+      let burst = null;
+      if (rx || ry) {
+        s.reversals += 1;
+        s.lastReversal = now;
+        const k = s.reversals - 2;
+        if (k >= 0 && k < C.shakeBurstShares.length) burst = k;
+      }
+      this.states.set(id, s);
+      return burst;
+    }
+
+    forget(id) { this.states.delete(id); }
+
+    static feed(a, d) {
+      if (!(Math.abs(d) > 0.01)) return false;
+      const dir = d > 0 ? 1 : -1;
+      if (dir === a.dir || a.dir === 0) { a.dir = dir; a.leg += Math.abs(d); return false; }
+      const reversed = a.leg >= C.shakeMinLeg;
+      a.dir = dir; a.leg = Math.abs(d);
+      return reversed;
+    }
+  }
+
+  /**
    * Панель задач на этом мониторе: { frame (локальная), edge: bottom|top|left|right, autohide, centered }.
    * Кромка для сугроба — только снизу, без автоскрытия и с правдоподобной рамкой; при сомнении сугроба нет (ТЗ 8).
    */
@@ -108,5 +143,5 @@
     return f;
   }
 
-  return { windowEdges, hasFullscreen, garlandBlocked, WindowTracker, taskbarEdge };
+  return { windowEdges, hasFullscreen, garlandBlocked, WindowTracker, ShakeDetector, taskbarEdge };
 });
