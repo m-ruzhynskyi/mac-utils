@@ -10,7 +10,7 @@ struct WinterPage: View {
     @ObservedObject private var winter = WinterController.shared
     @State private var tab: Tab = .snow
 
-    enum Tab: String, CaseIterable { case snow, lights, guests, displays, general }
+    enum Tab: String, CaseIterable { case snow, lights, guests, glow, displays, general }
 
     private func bind<T: Equatable>(_ key: WritableKeyPath<WinterSettings, T>) -> Binding<T> {
         Binding(get: { winter.settings[keyPath: key] }, set: { v in winter.update { $0[keyPath: key] = v } })
@@ -31,11 +31,12 @@ struct WinterPage: View {
                     }
                 }
             }
-            Segmented(selection: $tab, options: [(.snow, "Снег"), (.lights, "Огни"), (.guests, "Гости"), (.displays, "Мониторы"), (.general, "Общее")])
+            Segmented(selection: $tab, options: [(.snow, "Снег"), (.lights, "Огни"), (.guests, "Гости"), (.glow, "Сияющие"), (.displays, "Мониторы"), (.general, "Общее")])
             switch tab {
             case .snow: snow
             case .lights: lights
             case .guests: guests
+            case .glow: glow
             case .displays: displays
             case .general: general
             }
@@ -148,6 +149,50 @@ struct WinterPage: View {
             }
         }
         Footnote("Гости не заходят под курсор и не садятся на кнопки заголовка окна. Клик по гостю — он отзовётся.")
+    }
+
+    // MARK: Сияющие звери
+
+    private func glowOn(_ k: GlowKind) -> Binding<Bool> {
+        Binding(get: { winter.settings.glowKinds.contains(k) },
+                set: { on in winter.update { s in s.glowKinds.removeAll { $0 == k }; if on { s.glowKinds.append(k) } } })
+    }
+
+    /// Как часто: 30 мин / 10 мин / час / только по вызову (0).
+    private var glowEvery: Binding<Int> {
+        Binding(get: { winter.settings.glowAuto ? winter.settings.glowInterval : 0 },
+                set: { v in winter.update { s in s.glowAuto = v != 0; if v != 0 { s.glowInterval = v } } })
+    }
+
+    @ViewBuilder private var glow: some View {
+        ListCard {
+            ToggleRow("Олень", subtitle: "Идёт по сугробу, щиплет снег, оглядывается", systemImage: "sparkles", isOn: glowOn(.deer))
+            ToggleRow("Лиса", subtitle: "Пробегает рысью, оставляет следы-искры", systemImage: "sparkle", isOn: glowOn(.fox))
+            ToggleRow("Сова", subtitle: "Прилетает и садится на окно", systemImage: "moon.stars", isOn: glowOn(.owl))
+        }
+        ListCard {
+            Row("Приходят сами", systemImage: "clock.arrow.circlepath") {
+                Segmented(selection: glowEvery, options: [(30, "30 мин"), (10, "10 мин"), (60, "час"), (0, "по вызову")])
+            }
+            SliderRow("Яркость", systemImage: "sun.max", value: level(\.glowBrightness), in: 1...5) { "\(Int($0.rounded()))" }
+            ToggleRow("Свет на снег и окна", subtitle: "Мягкий отсвет вокруг зверя", systemImage: "light.max", isOn: bind(\.glowLight))
+        }
+        GroupLabel("Позвать сейчас")
+        ListCard {
+            Row("Зверь придёт на экран, где вы работаете", systemImage: "wand.and.stars") {
+                HStack(spacing: 6) {
+                    Button("Случайного") { winter.summonGlow(nil) }
+                        .buttonStyle(.graphite(.secondary, size: .compact))
+                        .disabled(!winter.canSummonGlow)
+                    ForEach(GlowKind.allCases, id: \.self) { k in
+                        Button(k.title) { winter.summonGlow(k) }
+                            .buttonStyle(.graphite(.secondary, size: .compact))
+                            .disabled(!winter.canSummonGlow)
+                    }
+                }
+            }
+        }
+        Footnote("Звери из света: появляются во вспышке искр и тают. Не больше одного на экран. На светлой теме — мягче.")
     }
 
     // MARK: Мониторы

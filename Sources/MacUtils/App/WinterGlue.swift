@@ -77,6 +77,14 @@ final class WinterGlue: NSObject {
         add(menu, "Добавить ёлку", enabled: winter.canAddTree, #selector(addTree)).toolTip = "Не больше трёх; перетаскивается мышью"
         add(menu, "Слепить снеговика", enabled: winter.canAddSnowman, #selector(addSnowman)).toolTip =
             "Или ⌥-клик по сугробу внизу экрана. Катайте ком — растёт; ком на ком — снеговик; двойной клик — разрушить"
+        let glow = NSMenu()
+        glow.autoenablesItems = false
+        add(glow, "Позвать случайного", enabled: winter.canSummonGlow, #selector(summonGlow(_:)), object: "")
+        glow.addItem(.separator())
+        for k in GlowKind.allCases { add(glow, k.title, enabled: winter.canSummonGlow, #selector(summonGlow(_:)), object: k.rawValue) }
+        glow.addItem(.separator())
+        add(glow, "Приходят сами", state: s.glowAuto, enabled: on, #selector(toggleGlowAuto))
+        addSub(menu, "Сияющие звери", glow, enabled: on)
         let guests = NSMenu()
         guests.autoenablesItems = false
         for k in GuestKind.allCases { add(guests, k.title, enabled: winter.canCallGuest(k), #selector(callGuest(_:)), object: k.rawValue) }
@@ -127,6 +135,10 @@ final class WinterGlue: NSObject {
     @objc private func addSnowman() { winter.addSnowman() }
     @objc private func removeDecorations() { winter.removeDecorations() }
     @objc private func toggleGuestsAuto() { winter.update { $0.guestsAuto.toggle() } }
+    @objc private func toggleGlowAuto() { winter.update { $0.glowAuto.toggle() } }
+    @objc private func summonGlow(_ sender: NSMenuItem) {
+        winter.summonGlow((sender.representedObject as? String).flatMap(GlowKind.init(rawValue:)))
+    }
     @objc private func callGuest(_ sender: NSMenuItem) {
         guard let raw = sender.representedObject as? String, let k = GuestKind(rawValue: raw) else { return }
         winter.callGuest(k)

@@ -217,6 +217,7 @@ package final class WinterController: ObservableObject {
         if before != conditions { sync() }
         if Date().timeIntervalSince(lastSave) > 30, state.isRunning { saveScene() }
         autoVisit()
+        autoGlow()
     }
 
     // MARK: Гости (этап 4)
@@ -246,6 +247,48 @@ package final class WinterController: ObservableObject {
     package func callGuest(_ kind: GuestKind) {
         guard canCallGuest(kind), let o = targetOverlay else { return }
         o.scene.spawnGuest(kind, time: now)
+    }
+
+    // MARK: Сияющие звери (этап 5)
+
+    private var nextGlowVisit: Double?
+    private var glowRandom = WinterRandom(seed: 8123)
+    private var glowPrewarmed: Set<String> = []
+
+    /// Приходят сами раз в `glowInterval` минут (±20 %); «только по вызову» — `glowAuto = false`.
+    private func autoGlow() {
+        guard state.isRunning, settings.glowAuto, !settings.glowKinds.isEmpty else { nextGlowVisit = nil; return }
+        let t = now, period = Double(settings.glowInterval) * 60
+        guard let next = nextGlowVisit else {
+            nextGlowVisit = t + period * (0.5 + 0.3 * glowRandom.next())
+            if let o = targetOverlay { prewarmGlow(dark: o.renderer.isDark) }
+            return
+        }
+        guard t >= next else { return }
+        nextGlowVisit = t + period * (0.8 + 0.4 * glowRandom.next())
+        summonGlow(nil)
+    }
+
+    /// Можно позвать: зима идёт и на экране, где работают, нет зверя.
+    package var canSummonGlow: Bool { state.isRunning && (targetOverlay.map { $0.scene.glow.beast == nil } ?? false) }
+
+    /// «Сияющие звери › Позвать случайного» (kind == nil) или конкретного.
+    package func summonGlow(_ kind: GlowKind?) {
+        guard canSummonGlow, let o = targetOverlay else { return }
+        let pool = settings.glowKinds.isEmpty ? GlowKind.allCases : settings.glowKinds
+        let k = kind ?? pool[Int(glowRandom.next() * Double(pool.count)) % pool.count]
+        prewarmGlow(dark: o.renderer.isDark)
+        o.scene.summonGlow(k, time: now)
+    }
+
+    /// Части из света готовятся один раз на тему — заранее и не на главном потоке, чтобы первый кадр не дёрнулся.
+    private func prewarmGlow(dark: Bool) {
+        let key = dark ? "d" : "l"
+        guard !glowPrewarmed.contains(key) else { return }
+        glowPrewarmed.insert(key)
+        DispatchQueue.global(qos: .utility).async {
+            for k in GlowKind.allCases { GlowPainter.prewarm(k, dark: dark) }
+        }
     }
 
     private func refreshConditions() {
@@ -386,6 +429,8 @@ package final class WinterController: ObservableObject {
         o.scene.cursor = o.screenFrame.contains(mouse) ? local(mouse, in: o) : nil
         o.scene.step(dt: dt, time: t, settings: settings, running: running, calm: calm, flakeCount: o.flakeCount)
         let wind = WinterWindState.at(time: t, settings: settings, calm: calm)
+        o.renderer.glowBrightness = settings.glowAlpha
+        o.renderer.glowLight = settings.glowLight
         o.renderer.render(scene: o.scene, garland: garland(for: o, calm: calm), time: t, gust: wind.gust, calm: calm,
                           drawSnow: running && settings.snowOn)
         updateHits(o)

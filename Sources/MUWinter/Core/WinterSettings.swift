@@ -177,6 +177,21 @@ package struct WinterSettings: Codable, Equatable, Sendable {
     package var guestInterval = 20
 
     package static let guestIntervals = [20, 10, 60]
+
+    // Сияющие звери
+    package var glowKinds: [GlowKind] = GlowKind.allCases
+    /// false — только по вызову.
+    package var glowAuto = true
+    /// Раз в сколько минут приходят сами: 10, 30 или 60.
+    package var glowInterval = 30
+    /// Яркость 1…5 (5 — как в макете).
+    package var glowBrightness = 5
+    /// Отсвет на снег и окна рядом.
+    package var glowLight = true
+
+    package static let glowIntervals = [30, 10, 60]
+    /// Яркость зверя 0.4…1 по ползунку 1…5.
+    package var glowAlpha: Double { 0.4 + 0.15 * Double(min(5, max(1, glowBrightness)) - 1) }
     package static let moonlightBundleID = "com.moonlight-stream.Moonlight"
 
     package init() {}
@@ -191,6 +206,10 @@ package struct WinterSettings: Codable, Equatable, Sendable {
         if !Self.guestIntervals.contains(s.guestInterval) { s.guestInterval = 20 }
         var seen = Set<GuestKind>()
         s.guestKinds = s.guestKinds.filter { seen.insert($0).inserted }
+        if !Self.glowIntervals.contains(s.glowInterval) { s.glowInterval = 30 }
+        s.glowBrightness = min(5, max(1, s.glowBrightness))
+        var seenGlow = Set<GlowKind>()
+        s.glowKinds = s.glowKinds.filter { seenGlow.insert($0).inserted }
         return s
     }
 
@@ -212,6 +231,9 @@ package struct WinterSettings: Codable, Equatable, Sendable {
         pauseDuringBroadcast = v(.pauseDuringBroadcast, d.pauseDuringBroadcast)
         guestKinds = (try? c.decodeIfPresent([String].self, forKey: .guestKinds))?.compactMap(GuestKind.init(rawValue:)) ?? d.guestKinds
         guestsAuto = v(.guestsAuto, d.guestsAuto); guestInterval = v(.guestInterval, d.guestInterval)
+        glowKinds = (try? c.decodeIfPresent([String].self, forKey: .glowKinds))?.compactMap(GlowKind.init(rawValue:)) ?? d.glowKinds
+        glowAuto = v(.glowAuto, d.glowAuto); glowInterval = v(.glowInterval, d.glowInterval)
+        glowBrightness = v(.glowBrightness, d.glowBrightness); glowLight = v(.glowLight, d.glowLight)
         self = normalized()
     }
 }

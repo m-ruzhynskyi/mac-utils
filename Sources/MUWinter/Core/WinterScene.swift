@@ -27,6 +27,8 @@ package struct WinterScene: Sendable {
     package internal(set) var decor: DecorField
     /// Гости (этап 4).
     package internal(set) var guests: GuestField
+    /// Сияющие звери (этап 5).
+    package internal(set) var glow: GlowField
     /// Курсор на этом экране (y вниз) — гости его обходят; nil — курсор на другом экране.
     package var cursor: CGPoint?
     /// Переднее обычное окно (у него не садятся на кнопки заголовка).
@@ -47,6 +49,7 @@ package struct WinterScene: Sendable {
         shed = ShedField(seed: seed)
         decor = DecorField(seed: seed)
         guests = GuestField(seed: seed)
+        glow = GlowField(seed: seed)
     }
 
     package mutating func setGeometry(_ g: WinterScreenGeometry) {
@@ -204,6 +207,7 @@ package struct WinterScene: Sendable {
         stepClearing(time: time)
         stepDecor(dt: dt, time: time)
         if running { stepGuests(dt: dt, time: time, cursor: cursor) }
+        if running || !glow.isEmpty { stepGlow(dt: dt, time: time, calm: calm) }
     }
 
     // MARK: «Расчистить снег»

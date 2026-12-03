@@ -276,6 +276,7 @@ extension WinterScene {
         decor.grab = nil
         if !decor.trail.isEmpty { decor.trail.removeAll(); decor.trailVersion += 1 }
         guestsLeave(time: time)
+        dismissGlow()
         clearSnow(time: time)
     }
 

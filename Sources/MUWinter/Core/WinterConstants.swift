@@ -99,6 +99,15 @@ package enum WinterConstants {
     /// Номера мыши гостей начинаются отсюда (декорации — меньше).
     package static let guestHitBase = 100_000
 
+    // Сияющие звери (этап 5)
+    /// Не больше искр на экран (ТЗ 7).
+    package static let glowMaxSparks = 260
+    /// Искр во вспышке появления.
+    package static let glowBurst = 60
+    /// Сколько гаснет след-искра, с; и сколько следов держим.
+    package static let glowPrintSeconds = 2.4
+    package static let glowMaxPrints = 40
+
     // MARK: Снег в воздухе
     /// Снежинок на миллион pt² площади экрана для плотности 1…5.
     package static let flakesPerMegapoint: [Double] = [150, 300, 480, 700, 1000]

@@ -13,6 +13,13 @@ package final class WinterLayerRenderer {
     private let decorLayer = CALayer()
     private let trailLayer = CAShapeLayer()
     private let guestLayer = CALayer()
+    private let glowLayer = CALayer()
+    private var glowPool: [CAShapeLayer] = []
+    /// Сияющие звери: яркость 0…1 и отсвет на снег (из настроек; задаёт контроллер).
+    package var glowBrightness = 1.0
+    package var glowLight = true
+    /// Сколько слоёв занято сияющим зверем в последнем кадре (тесты и замер).
+    package private(set) var glowLayersInUse = 0
     private var guestLayers: [Int: CALayer] = [:]
     private var guestDrawn: [Int: Double] = [:]
     private let shedLayer = CALayer()
@@ -62,6 +69,10 @@ package final class WinterLayerRenderer {
         decorLayer.addSublayer(trailLayer)
         guestLayer.actions = Self.noActions
         root.addSublayer(guestLayer)
+        glowLayer.actions = Self.noActions
+        // Координаты зверя — экранные, y вниз: так проще переносить преобразования из рисования.
+        glowLayer.isGeometryFlipped = true
+        root.addSublayer(glowLayer)
         root.addSublayer(shedLayer)
         root.addSublayer(garlandLayer)
         root.addSublayer(nearLayer)
@@ -101,7 +112,7 @@ package final class WinterLayerRenderer {
         let size = scene.size
         if size != self.size {
             self.size = size
-            for l in [root, farLayer, driftLayer, decorLayer, trailLayer, shedLayer, garlandLayer, nearLayer, wire, wireHighlight] {
+            for l in [root, farLayer, driftLayer, decorLayer, trailLayer, shedLayer, garlandLayer, nearLayer, wire, wireHighlight, glowLayer] {
                 l.frame = CGRect(origin: .zero, size: size)
             }
         }
@@ -110,6 +121,7 @@ package final class WinterLayerRenderer {
         renderDrifts(scene: scene)
         renderDecor(scene: scene, time: time, calm: calm)
         renderGuests(scene: scene, time: time, gust: gust, calm: calm)
+        renderGlow(scene: scene, time: time, calm: calm)
         renderShed(scene: scene)
         renderGarland(garland, time: time, gust: gust)
     }
@@ -343,6 +355,60 @@ package final class WinterLayerRenderer {
             guestLayers[id] = nil
             guestDrawn[id] = nil
         }
+    }
+
+    // MARK: Сияющие звери
+
+    /// Зверь, его искры, следы и отсвет — слои Core Animation: части из света готовы заранее,
+    /// в кадре у слоёв меняются только преобразование и прозорость, картинку собирает GPU (без растра на процессоре).
+    private func renderGlow(scene: WinterScene, time: Double, calm: Bool) {
+        let rec = GlowRecorder()
+        if !scene.glow.isEmpty {
+            GlowPainter.draw(rec, scene.glow, time: time, dark: palette.dark, brightness: glowBrightness, light: glowLight, quiet: calm)
+        }
+        var n = 0
+        for item in rec.items {
+            let l: CAShapeLayer
+            if n < glowPool.count { l = glowPool[n] } else {
+                l = CAShapeLayer()
+                l.actions = Self.noActions
+                l.anchorPoint = .zero
+                l.position = .zero
+                l.lineCap = .round
+                l.lineJoin = .round
+                l.fillColor = nil
+                l.contentsScale = scale
+                glowLayer.addSublayer(l)
+                glowPool.append(l)
+            }
+            n += 1
+            l.isHidden = false
+            // Свет складывается: на тёмной теме — как огни гирлянды, на светлой — обычное наложение.
+            let blend: String? = palette.dark ? "screenBlendMode" : nil
+            if (l.compositingFilter as? String) != blend { l.compositingFilter = blend }
+            switch item {
+            case let .image(img, r, t, alpha):
+                l.path = nil
+                if l.contents.map({ ($0 as AnyObject) !== img }) ?? true { l.contents = img }
+                l.bounds = CGRect(origin: .zero, size: r.size)
+                l.setAffineTransform(CGAffineTransform(translationX: r.minX, y: r.minY).concatenating(t))
+                l.opacity = Float(alpha)
+            case let .stroke(path, width, color):
+                l.contents = nil
+                l.bounds = .zero
+                l.setAffineTransform(.identity)
+                l.path = path
+                l.lineWidth = width
+                l.strokeColor = color
+                l.opacity = 1
+            }
+        }
+        for k in n..<glowPool.count where !glowPool[k].isHidden {
+            glowPool[k].isHidden = true
+            glowPool[k].contents = nil
+            glowPool[k].path = nil
+        }
+        glowLayersInUse = n
     }
 
     /// След кома: полоса примятого снега по верху земли или Дока.

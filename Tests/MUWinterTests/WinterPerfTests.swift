@@ -24,7 +24,7 @@ final class WinterPerfTests: XCTestCase {
 
     struct Result { var profile: WinterPerformance; var flakes: Int; var msPerFrame: Double; var cpuPercent: Double; var memMB: Double }
 
-    func measure(_ profile: WinterPerformance, frames: Int = 240) -> Result {
+    func measure(_ profile: WinterPerformance, frames: Int = 240, setup: ((inout WinterScene, Double) -> Void)? = nil) -> Result {
         var s = WinterSettings()
         s.enabled = true
         s.performance = profile
@@ -35,6 +35,7 @@ final class WinterPerfTests: XCTestCase {
         let garland = Garland(width: WinterStage.size.width, y0: WinterStage.menuBar, settings: s, calm: false)
         let dt = 1.0 / Double(profile.frameRate)
         var t = 10.0
+        setup?(&scene, t)
         // Прогрев: пулы слоёв и битмапы сугробов создаются один раз.
         for _ in 0..<10 {
             t += dt
@@ -76,5 +77,31 @@ final class WinterPerfTests: XCTestCase {
         // Грубая граница, чтобы заметить регресс (бюджет ТЗ — 6 % CPU на «Балансе» вместе с WindowServer).
         let balance = measure(.balance, frames: 120)
         XCTAssertLessThan(balance.msPerFrame, 4, "кадр «Баланса» в нашем процессе стал дорогим")
+    }
+
+    /// Этап 4–5: тот же кадр с тремя гостями и сияющим зверем (олень идёт, искры, следы, отсвет).
+    func testFrameCostWithGuestsAndGlow() {
+        var lines: [String] = []
+        let t0 = CFAbsoluteTimeGetCurrent()
+        GlowPainter.prewarm(.deer, dark: true)
+        let deerBuild = (CFAbsoluteTimeGetCurrent() - t0) * 1000
+        let t1 = CFAbsoluteTimeGetCurrent()
+        GlowPainter.prewarm(.fox, dark: true); GlowPainter.prewarm(.owl, dark: true)
+        let restBuild = (CFAbsoluteTimeGetCurrent() - t1) * 1000
+        lines.append(String(format: "подготовка частей света (один раз на тему): олень %.0f мс, лиса+сова %.0f мс", deerBuild, restBuild))
+        for p in WinterPerformance.allCases {
+            let r = measure(p, frames: 240) { scene, t in
+                scene.spawnGuest(.penguin, time: t - 20)
+                scene.spawnGuest(.bullfinches, time: t - 20)
+                scene.summonGlow(.deer, time: t - 2)
+            }
+            lines.append(String(format: "%@ + 3 гостя + олень: %.3f мс/кадр, ~%.1f%% CPU при %d к/с, +%.0f МБ", p.title, r.msPerFrame, r.cpuPercent, p.frameRate, r.memMB))
+        }
+        for l in lines { print("[winter-perf] " + l) }
+        if let out = ProcessInfo.processInfo.environment["MU_WINTER_PERF_OUT"] {
+            try? (lines.joined(separator: "\n") + "\n").write(toFile: out, atomically: true, encoding: .utf8)
+        }
+        let balance = measure(.balance, frames: 120) { scene, t in scene.summonGlow(.deer, time: t - 2) }
+        XCTAssertLessThan(balance.msPerFrame, 6, "кадр «Баланса» со зверем стал дорогим")
     }
 }

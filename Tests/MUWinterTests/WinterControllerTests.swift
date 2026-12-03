@@ -146,4 +146,24 @@ final class WinterControllerTests: XCTestCase {
         c.refreshHits()
         XCTAssertTrue(c.hitPanels.isEmpty, "на паузе ни декораций из меню, ни панелей мыши")
     }
+
+    /// Этап 5: «Сияющие звери › Позвать…» — зверь приходит на экран, второй туда не придёт; мышь зверь не ловит.
+    func testSummonGlowOnePerScreen() throws {
+        _ = NSApplication.shared
+        let c = controller()
+        c.windowSource = NoWindows()
+        c.dockSource = NoDock()
+        c.update { $0.pauseApps = []; $0.glowAuto = false }
+        c.setEnabled(true)
+        defer { c.setEnabled(false) }
+        guard c.state.isRunning else { throw XCTSkip("зима на паузе по условиям машины: \(c.state)") }
+        XCTAssertTrue(c.canSummonGlow)
+        c.summonGlow(.deer)
+        XCTAssertEqual(c.scenes.filter { $0.glow.beast != nil }.count, 1)
+        XCTAssertFalse(c.canSummonGlow, "не больше одного зверя на экран")
+        c.refreshHits()
+        XCTAssertTrue(c.hitPanels.isEmpty, "зверь мышь не перехватывает")
+        c.removeDecorations()
+        XCTAssertTrue(c.scenes.allSatisfy { $0.glow.beast == nil })
+    }
 }

@@ -37,6 +37,7 @@ final class WinterSpecTests: XCTestCase {
             "minHitSize": C.minHitSize, "altStripMin": C.altStripMin,
             "maxGuests": C.maxGuests, "guestStayMin": C.guestStayMin, "guestStayMax": C.guestStayMax,
             "guestCursorGap": C.guestCursorGap, "titleButtonsZone": C.titleButtonsZone, "perchSeconds": C.perchSeconds,
+            "glowMaxSparks": C.glowMaxSparks, "glowBurst": C.glowBurst, "glowPrintSeconds": C.glowPrintSeconds, "glowMaxPrints": C.glowMaxPrints,
         ]
     }
 
@@ -198,6 +199,27 @@ final class WinterSpecTests: XCTestCase {
         ds.endDrag(time: 2)
         let sm = ds.decor.item(a)!
         out["snowman"] = ["roll": rollSteps, "tiers": sm.tiers.map(r6), "centers": sm.tierCenters.map(r6), "count": ds.decor.snowmanCount]
+
+        // Сияющие звери: позы по времени выхода (формулы макета) и шаг ноги.
+        func pose(_ p: GlowPose) -> [String: Any] {
+            ["mode": p.mode.rawValue, "x": r6(p.x), "y": r6(p.y), "a": r6(p.a), "g": r6(p.g), "neck": r6(p.neck), "look": r6(p.look),
+             "turn": r6(p.turn), "land": r6(p.land), "dir": p.dir]
+        }
+        var deer = GlowBeast(kind: .deer, start: 0); deer.x0 = 300; deer.x1 = 155; deer.x2 = 35
+        var fox = GlowBeast(kind: .fox, start: 0); fox.x0 = 100; fox.x1 = 250; fox.x2 = 500
+        var owl = GlowBeast(kind: .owl, start: 0)
+        owl.from = CGPoint(x: -20, y: 160); owl.via = CGPoint(x: 200, y: 140); owl.perchPoint = CGPoint(x: 420, y: 300.5); owl.to = CGPoint(x: 1480, y: 80)
+        let us = [0.5, 1.0, 3.0, 5.5, 7.0, 9.0, 10.5, 11.5, 12.2, 14.0, 16.0, 17.0]
+        out["glow"] = [
+            "scale": GlowKind.allCases.map { ["kind": $0.rawValue, "scale": r6($0.scale), "duration": $0.duration] },
+            "deer": us.map { ["u": $0, "pose": pose(deer.poseAt($0))] },
+            "fox": us.map { ["u": $0, "pose": pose(fox.poseAt($0))] },
+            "owl": us.map { ["u": $0, "pose": pose(owl.poseAt($0))] },
+            "gaitFoot": [0.0, 0.2, 0.45, 0.6, 0.85].map { g -> [String: Any] in
+                let f = glowGaitFoot(g, 0.25, duty: 0.62, amp: 8.4, lift: 3.6)
+                return ["g": g, "dx": r6(f.dx), "dy": r6(f.dy), "down": f.down]
+            },
+        ]
 
         // Политика.
         var s = WinterSettings()
