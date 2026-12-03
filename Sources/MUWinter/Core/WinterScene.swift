@@ -25,6 +25,12 @@ package struct WinterScene: Sendable {
     package private(set) var fullscreenHere = false
     /// Снеговики, ёлки, след кома (этап 3).
     package internal(set) var decor: DecorField
+    /// Гости (этап 4).
+    package internal(set) var guests: GuestField
+    /// Курсор на этом экране (y вниз) — гости его обходят; nil — курсор на другом экране.
+    package var cursor: CGPoint?
+    /// Переднее обычное окно (у него не садятся на кнопки заголовка).
+    package private(set) var frontWindowID: Int?
     private var tracker = WindowTracker()
     private var shakes = ShakeDetector()
     private var lastJerk: [Int: Double] = [:]
@@ -40,6 +46,7 @@ package struct WinterScene: Sendable {
         snow = SnowField(width: geometry.frame.width, height: geometry.frame.height, seed: seed)
         shed = ShedField(seed: seed)
         decor = DecorField(seed: seed)
+        guests = GuestField(seed: seed)
     }
 
     package mutating func setGeometry(_ g: WinterScreenGeometry) {
@@ -71,6 +78,7 @@ package struct WinterScene: Sendable {
         fullscreenHere = WinterSurfaces.hasFullscreen(windows: local, screen: screen, ownPID: rules.ownPID)
         let before = drifts
         let mine = local.filter { !ownWindowIDs.contains($0.id) }
+        frontWindowID = mine.first { $0.layer == 0 && $0.pid != rules.ownPID }?.id
 
         // События окон: сдвиг, рывок, пропажа.
         for change in tracker.update(mine, now: now) {
@@ -195,6 +203,7 @@ package struct WinterScene: Sendable {
         }
         stepClearing(time: time)
         stepDecor(dt: dt, time: time)
+        if running { stepGuests(dt: dt, time: time, cursor: cursor) }
     }
 
     // MARK: «Расчистить снег»

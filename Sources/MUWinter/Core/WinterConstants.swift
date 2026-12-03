@@ -84,6 +84,21 @@ package enum WinterConstants {
     package static let minHitSize = 24.0
     package static let altStripMin = 40.0
 
+    // MARK: Гости (этап 4)
+    /// Одновременно не больше гостей на экране (пара снегирей — двое).
+    package static let maxGuests = 3
+    /// Гость уходит через столько секунд (1–3 минуты).
+    package static let guestStayMin = 60.0
+    package static let guestStayMax = 180.0
+    /// Ближе этого к курсору гость не подходит; птица с насеста улетает, pt.
+    package static let guestCursorGap = 60.0
+    /// У переднего окна птица не садится на левые столько pt кромки — там кнопки заголовка.
+    package static let titleButtonsZone = 110.0
+    /// Птица сидит на насесте, с (действия — как `birdAt` в макете).
+    package static let perchSeconds = 6.3
+    /// Номера мыши гостей начинаются отсюда (декорации — меньше).
+    package static let guestHitBase = 100_000
+
     // MARK: Снег в воздухе
     /// Снежинок на миллион pt² площади экрана для плотности 1…5.
     package static let flakesPerMegapoint: [Double] = [150, 300, 480, 700, 1000]

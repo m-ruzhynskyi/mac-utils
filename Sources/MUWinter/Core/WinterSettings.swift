@@ -122,6 +122,19 @@ package enum WinterAtmosphere: String, Codable, CaseIterable, Sendable {
     }
 }
 
+/// Гости (этап 4): кто приходит.
+package enum GuestKind: String, Codable, CaseIterable, Sendable {
+    case penguin, bullfinches, hare, fox
+    package var title: String {
+        switch self {
+        case .penguin: return "Пингвинёнок"
+        case .bullfinches: return "Снегири"
+        case .hare: return "Заяц"
+        case .fox: return "Лиса"
+        }
+    }
+}
+
 /// Все настройки «Зимы». Хранятся одним JSON в UserDefaults (`WinterSettingsStore`).
 package struct WinterSettings: Codable, Equatable, Sendable {
     package var enabled = false
@@ -157,6 +170,13 @@ package struct WinterSettings: Codable, Equatable, Sendable {
     package var performance: WinterPerformance = .balance
     package var pauseDuringBroadcast = true
 
+    // Гости
+    package var guestKinds: [GuestKind] = [.penguin, .bullfinches, .hare]
+    package var guestsAuto = true
+    /// Раз в сколько минут заходят сами: 10, 20 или 60.
+    package var guestInterval = 20
+
+    package static let guestIntervals = [20, 10, 60]
     package static let moonlightBundleID = "com.moonlight-stream.Moonlight"
 
     package init() {}
@@ -168,6 +188,9 @@ package struct WinterSettings: Codable, Equatable, Sendable {
         s.flakeSize = min(5, max(1, s.flakeSize))
         s.speed = min(5, max(1, s.speed))
         s.windStrength = min(5, max(1, s.windStrength))
+        if !Self.guestIntervals.contains(s.guestInterval) { s.guestInterval = 20 }
+        var seen = Set<GuestKind>()
+        s.guestKinds = s.guestKinds.filter { seen.insert($0).inserted }
         return s
     }
 
@@ -187,6 +210,8 @@ package struct WinterSettings: Codable, Equatable, Sendable {
         showInCapture = v(.showInCapture, d.showInCapture); noDriftApps = v(.noDriftApps, d.noDriftApps)
         pauseApps = v(.pauseApps, d.pauseApps); performance = v(.performance, d.performance)
         pauseDuringBroadcast = v(.pauseDuringBroadcast, d.pauseDuringBroadcast)
+        guestKinds = (try? c.decodeIfPresent([String].self, forKey: .guestKinds))?.compactMap(GuestKind.init(rawValue:)) ?? d.guestKinds
+        guestsAuto = v(.guestsAuto, d.guestsAuto); guestInterval = v(.guestInterval, d.guestInterval)
         self = normalized()
     }
 }

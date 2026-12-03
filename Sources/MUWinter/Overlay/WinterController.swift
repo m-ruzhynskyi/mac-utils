@@ -216,6 +216,36 @@ package final class WinterController: ObservableObject {
         refreshConditions()
         if before != conditions { sync() }
         if Date().timeIntervalSince(lastSave) > 30, state.isRunning { saveScene() }
+        autoVisit()
+    }
+
+    // MARK: Гости (этап 4)
+
+    private var nextGuestVisit: Double?
+    private var guestRandom = WinterRandom(seed: 4711)
+
+    /// Сами заходят раз в `guestInterval` минут (±20 %), если гости включены и есть место.
+    private func autoVisit() {
+        guard state.isRunning, settings.guestsAuto, !settings.guestKinds.isEmpty else { nextGuestVisit = nil; return }
+        let t = now, period = Double(settings.guestInterval) * 60
+        guard let next = nextGuestVisit else { nextGuestVisit = t + period * (0.4 + 0.3 * guestRandom.next()); return }
+        guard t >= next else { return }
+        nextGuestVisit = t + period * (0.8 + 0.4 * guestRandom.next())
+        let kind = settings.guestKinds[Int(guestRandom.next() * Double(settings.guestKinds.count)) % settings.guestKinds.count]
+        callGuest(kind)
+    }
+
+    /// Гостей сейчас на всех экранах.
+    package var guestCount: Int { overlays.values.reduce(0) { $0 + $1.scene.guests.count } }
+
+    package func canCallGuest(_ kind: GuestKind) -> Bool {
+        state.isRunning && WinterConstants.maxGuests - guestCount >= (kind == .bullfinches ? 2 : 1)
+    }
+
+    /// «Позвать гостей ›»: гость приходит на экран, где сейчас работают.
+    package func callGuest(_ kind: GuestKind) {
+        guard canCallGuest(kind), let o = targetOverlay else { return }
+        o.scene.spawnGuest(kind, time: now)
     }
 
     private func refreshConditions() {
@@ -352,6 +382,8 @@ package final class WinterController: ObservableObject {
         let t = now
         let running = state.isRunning
         let calm = { if case let .running(_, c) = state { return c } else { return true } }()
+        let mouse = NSEvent.mouseLocation
+        o.scene.cursor = o.screenFrame.contains(mouse) ? local(mouse, in: o) : nil
         o.scene.step(dt: dt, time: t, settings: settings, running: running, calm: calm, flakeCount: o.flakeCount)
         let wind = WinterWindState.at(time: t, settings: settings, calm: calm)
         o.renderer.render(scene: o.scene, garland: garland(for: o, calm: calm), time: t, gust: wind.gust, calm: calm,
@@ -367,6 +399,7 @@ package final class WinterController: ObservableObject {
         var want: [Int: CGRect] = [:]
         if state.isRunning, !o.hiddenForFullscreen {
             for h in o.scene.decorHitRects { want[h.id] = h.rect }
+            for h in o.scene.guestHitRects { want[h.id] = h.rect }
             let option = NSEvent.modifierFlags.intersection(.deviceIndependentFlagsMask)
             if option.contains(.option), !option.contains(.command), let strip = o.scene.altClickStrip { want[WinterHitPanel.altStripID] = strip }
             // Тащат — панель держится, даже если ⌥ отпустили или декорация на миг скрылась.
@@ -517,6 +550,10 @@ extension WinterController: WinterHitDelegate {
             guard let id = o.scene.addBall(atX: Double(p.x), time: now) else { return }
             o.scene.beginDrag(id, at: p)
             o.dragID = WinterHitPanel.altStripID
+        } else if panel.decorID >= WinterConstants.guestHitBase {
+            // Гостя не таскают: на клик он отзывается (птица перелетает, лиса ныряет в снег).
+            o.scene.pokeGuest(panel.decorID - WinterConstants.guestHitBase, time: now)
+            o.dragID = nil
         } else if clickCount >= 2 {
             o.scene.destroyDecor(panel.decorID, time: now)
             o.dragID = nil

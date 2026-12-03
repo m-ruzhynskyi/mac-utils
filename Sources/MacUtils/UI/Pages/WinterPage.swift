@@ -10,7 +10,7 @@ struct WinterPage: View {
     @ObservedObject private var winter = WinterController.shared
     @State private var tab: Tab = .snow
 
-    enum Tab: String, CaseIterable { case snow, lights, displays, general }
+    enum Tab: String, CaseIterable { case snow, lights, guests, displays, general }
 
     private func bind<T: Equatable>(_ key: WritableKeyPath<WinterSettings, T>) -> Binding<T> {
         Binding(get: { winter.settings[keyPath: key] }, set: { v in winter.update { $0[keyPath: key] = v } })
@@ -31,10 +31,11 @@ struct WinterPage: View {
                     }
                 }
             }
-            Segmented(selection: $tab, options: [(.snow, "Снег"), (.lights, "Огни"), (.displays, "Мониторы"), (.general, "Общее")])
+            Segmented(selection: $tab, options: [(.snow, "Снег"), (.lights, "Огни"), (.guests, "Гости"), (.displays, "Мониторы"), (.general, "Общее")])
             switch tab {
             case .snow: snow
             case .lights: lights
+            case .guests: guests
             case .displays: displays
             case .general: general
             }
@@ -111,6 +112,42 @@ struct WinterPage: View {
         }
         .disabled(!winter.settings.garlandOn)
         Footnote("При «Уменьшить движение» в системе огни горят ровно или медленно дышат.")
+    }
+
+    // MARK: Гости
+
+    private func guestOn(_ k: GuestKind) -> Binding<Bool> {
+        Binding(get: { winter.settings.guestKinds.contains(k) },
+                set: { on in winter.update { s in s.guestKinds.removeAll { $0 == k }; if on { s.guestKinds.append(k) } } })
+    }
+
+    @ViewBuilder private var guests: some View {
+        ListCard {
+            ToggleRow("Пингвинёнок", subtitle: "Ходит вперевалку, хлопает крылышками", systemImage: "bird", isOn: guestOn(.penguin))
+            ToggleRow("Снегири", subtitle: "Пара: садятся на окна, Док и сугробы", systemImage: "bird.fill", isOn: guestOn(.bullfinches))
+            ToggleRow("Заяц", subtitle: "Беляк, прыгает по сугробу", systemImage: "hare", isOn: guestOn(.hare))
+            ToggleRow("Лиса", subtitle: "Мышкует — ныряет в снег", systemImage: "pawprint", isOn: guestOn(.fox))
+        }
+        ListCard {
+            ToggleRow("Заходят сами", subtitle: "Уходят через 1–3 минуты. Одновременно не больше трёх", systemImage: "clock.arrow.circlepath", isOn: bind(\.guestsAuto))
+            Row("Как часто", systemImage: "timer") {
+                Segmented(selection: bind(\.guestInterval), options: WinterSettings.guestIntervals.map { ($0, $0 == 60 ? "час" : "\($0) мин") })
+            }
+            .disabled(!winter.settings.guestsAuto)
+        }
+        GroupLabel("Позвать сейчас")
+        ListCard {
+            Row("Гость придёт на экран, где вы работаете", systemImage: "hand.wave") {
+                HStack(spacing: 6) {
+                    ForEach(GuestKind.allCases, id: \.self) { k in
+                        Button(k.title) { winter.callGuest(k) }
+                            .buttonStyle(.graphite(.secondary, size: .compact))
+                            .disabled(!winter.canCallGuest(k))
+                    }
+                }
+            }
+        }
+        Footnote("Гости не заходят под курсор и не садятся на кнопки заголовка окна. Клик по гостю — он отзовётся.")
     }
 
     // MARK: Мониторы

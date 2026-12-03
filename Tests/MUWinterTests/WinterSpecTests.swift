@@ -35,6 +35,8 @@ final class WinterSpecTests: XCTestCase {
             "treeHeight": C.treeHeight, "dropTolerance": C.dropTolerance, "decorGravity": C.decorGravity,
             "decorMeltSeconds": C.decorMeltSeconds, "trailSeconds": C.trailSeconds, "maxTrailPoints": C.maxTrailPoints,
             "minHitSize": C.minHitSize, "altStripMin": C.altStripMin,
+            "maxGuests": C.maxGuests, "guestStayMin": C.guestStayMin, "guestStayMax": C.guestStayMax,
+            "guestCursorGap": C.guestCursorGap, "titleButtonsZone": C.titleButtonsZone, "perchSeconds": C.perchSeconds,
         ]
     }
 

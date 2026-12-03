@@ -77,6 +77,12 @@ final class WinterGlue: NSObject {
         add(menu, "Добавить ёлку", enabled: winter.canAddTree, #selector(addTree)).toolTip = "Не больше трёх; перетаскивается мышью"
         add(menu, "Слепить снеговика", enabled: winter.canAddSnowman, #selector(addSnowman)).toolTip =
             "Или ⌥-клик по сугробу внизу экрана. Катайте ком — растёт; ком на ком — снеговик; двойной клик — разрушить"
+        let guests = NSMenu()
+        guests.autoenablesItems = false
+        for k in GuestKind.allCases { add(guests, k.title, enabled: winter.canCallGuest(k), #selector(callGuest(_:)), object: k.rawValue) }
+        guests.addItem(.separator())
+        add(guests, "Заходят сами", state: s.guestsAuto, enabled: on, #selector(toggleGuestsAuto))
+        addSub(menu, "Позвать гостей", guests, enabled: on)
         add(menu, "Расчистить снег", enabled: on, #selector(clearSnow))
         add(menu, "Убрать декорации", enabled: on && winter.hasDecorations, #selector(removeDecorations))
         menu.addItem(.separator())
@@ -120,6 +126,11 @@ final class WinterGlue: NSObject {
     @objc private func addTree() { winter.addTree() }
     @objc private func addSnowman() { winter.addSnowman() }
     @objc private func removeDecorations() { winter.removeDecorations() }
+    @objc private func toggleGuestsAuto() { winter.update { $0.guestsAuto.toggle() } }
+    @objc private func callGuest(_ sender: NSMenuItem) {
+        guard let raw = sender.representedObject as? String, let k = GuestKind(rawValue: raw) else { return }
+        winter.callGuest(k)
+    }
     @objc private func toggleGarland() { winter.update { $0.garlandOn.toggle() } }
     @objc private func openSettings() { SettingsWindowController.shared.show(section: .winter) }
 

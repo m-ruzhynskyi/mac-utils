@@ -12,6 +12,9 @@ package final class WinterLayerRenderer {
     private let driftLayer = CALayer()
     private let decorLayer = CALayer()
     private let trailLayer = CAShapeLayer()
+    private let guestLayer = CALayer()
+    private var guestLayers: [Int: CALayer] = [:]
+    private var guestDrawn: [Int: Double] = [:]
     private let shedLayer = CALayer()
     private let garlandLayer = CALayer()
     private let wire = CAShapeLayer()
@@ -57,6 +60,8 @@ package final class WinterLayerRenderer {
         root.addSublayer(driftLayer)
         root.addSublayer(decorLayer)
         decorLayer.addSublayer(trailLayer)
+        guestLayer.actions = Self.noActions
+        root.addSublayer(guestLayer)
         root.addSublayer(shedLayer)
         root.addSublayer(garlandLayer)
         root.addSublayer(nearLayer)
@@ -104,6 +109,7 @@ package final class WinterLayerRenderer {
         renderFlakes(scene: scene, time: time, calm: calm, visible: drawSnow)
         renderDrifts(scene: scene)
         renderDecor(scene: scene, time: time, calm: calm)
+        renderGuests(scene: scene, time: time, gust: gust, calm: calm)
         renderShed(scene: scene)
         renderGarland(garland, time: time, gust: gust)
     }
@@ -293,6 +299,49 @@ package final class WinterLayerRenderer {
         for (id, l) in decorLayers where !used.contains(id) {
             l.body.removeFromSuperlayer()
             decorLayers[id] = nil
+        }
+    }
+
+    // MARK: Гости
+
+    /// Сколько кадров гостей нарисовано (тесты и замер).
+    package private(set) var guestRedraws = 0
+
+    /// Гость — один слой; кадр рисуется не чаще 30 раз в секунду (мех — готовые спрайты, сверху поворот и масштаб).
+    private func renderGuests(scene: WinterScene, time: Double, gust: Double, calm: Bool) {
+        let H = Double(size.height)
+        var used = Set<Int>()
+        for g in scene.guests.items {
+            used.insert(g.id)
+            let l = guestLayers[g.id] ?? {
+                let l = CALayer()
+                l.actions = Self.noActions
+                guestLayer.addSublayer(l)
+                guestLayers[g.id] = l
+                return l
+            }()
+            l.isHidden = g.hidden
+            guard !g.hidden else { continue }
+            let box = GuestPainter.frameBox(g.species), k = g.unit
+            if time - (guestDrawn[g.id] ?? -1) >= 1.0 / 30 || l.contents == nil {
+                guestDrawn[g.id] = time
+                guestRedraws += 1
+                let pal = palette
+                let flip = g.species != .penguin && g.pose.dir < 0
+                l.contents = WinterBitmap.make(width: box.width * k, height: box.height * k, scale: scale) { c in
+                    c.translateBy(x: -box.minX * k, y: -box.minY * k)
+                    c.scaleBy(x: flip ? -k : k, y: k)
+                    GuestPainter.draw(c, g, time: time, pal: pal, gust: gust, calm: calm)
+                }
+                l.bounds = CGRect(x: 0, y: 0, width: box.width * k, height: box.height * k)
+                l.anchorPoint = CGPoint(x: -box.minX / box.width, y: box.maxY / box.height)
+            }
+            l.position = CGPoint(x: g.pose.x, y: H - g.pose.y)
+        }
+        for (id, l) in guestLayers where !used.contains(id) {
+            l.removeFromSuperlayer()
+            guestLayers[id] = nil
+            guestDrawn[id] = nil
         }
     }
 

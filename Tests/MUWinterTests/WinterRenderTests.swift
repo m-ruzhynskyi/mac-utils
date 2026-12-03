@@ -95,4 +95,41 @@ final class WinterRenderTests: XCTestCase {
             XCTAssertGreaterThan(p.r + p.g + p.b, 3 * 150, "снеговик виден")
         }
     }
+
+    /// Этап 4: пингвинёнок, снегири на окне и Доке, заяц, лиса — процедурный мех.
+    func testGuestsRender() throws {
+        var scene = WinterStage.scene(minutes: 30)
+        scene.spawnGuest(.penguin, time: 0)
+        scene.spawnGuest(.bullfinches, time: 0)
+        var t = 0.0
+        for _ in 0..<(14 * 30) {
+            t += 1.0 / 30
+            scene.step(dt: 1.0 / 30, time: t, settings: WinterSettings(), running: true, calm: false, flakeCount: 0)
+        }
+        var second = WinterStage.scene(minutes: 30)
+        second.spawnGuest(.hare, time: 0)
+        second.spawnGuest(.fox, time: 0)
+        for _ in 0..<(9 * 30) {
+            t += 1.0 / 30
+            second.step(dt: 1.0 / 30, time: t, settings: WinterSettings(), running: true, calm: false, flakeCount: 0)
+        }
+        XCTAssertEqual(scene.guests.items.count, 3)
+        for (name, sc) in [("a", scene), ("b", second)] {
+            for dark in [false, true] {
+                let image = WinterStage.render(scene: sc, dark: dark, time: t)
+                WinterStage.write(image, name: "winter-mac-guests-\(name)-\(dark ? "dark" : "light")")
+                for g in sc.guests.items where !g.hidden && g.pose.x > 20 && g.pose.x < 1420 {
+                    let r = g.hitRect
+                    var lit = 0
+                    for dx in stride(from: r.minX + 2, to: r.maxX - 2, by: 3) {
+                        for dy in stride(from: r.minY + 2, to: r.maxY - 2, by: 3) {
+                            let p = WinterStage.pixel(image, x: dx, y: dy)
+                            if abs(p.r - p.b) > 40 || p.r + p.g + p.b > 600 { lit += 1 }
+                        }
+                    }
+                    XCTAssertGreaterThan(lit, 3, "\(g.species) виден")
+                }
+            }
+        }
+    }
 }
