@@ -215,3 +215,15 @@ test("помощник упал — перезапуск; выключенная
   assert.equal(t.children.length, 2);
   t.mod.dispose();
 });
+
+test("снежинок не больше 1500 на все мониторы вместе: предел делится по площади", async () => {
+  const t = make();
+  await enable(t);
+  const sw = (t.mod.openSettings(), t.wins.find((w) => w.opts.focusable !== false));
+  await t.ipc.handle.get("winter:set")({ sender: sw.webContents }, { density: 5, performance: "max" });
+  const caps = live(t.wins).map((w) => w.sentOf("winter:config").at(-1).flakeCap);
+  assert.ok(caps.every((c) => c > 0));
+  assert.ok(caps.reduce((a, b) => a + b, 0) <= 1500, `сумма ${caps}`);
+  assert.ok(caps[0] > caps[1], "больший монитор — больше снега");
+  t.mod.dispose();
+});

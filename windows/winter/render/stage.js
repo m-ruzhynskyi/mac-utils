@@ -77,7 +77,8 @@
       const flakes = sc.snow.flakes;
       if (this.prevY.length < flakes.length) this.prevY = new Float32Array(flakes.length * 2);
       for (let i = 0; i < flakes.length; i++) this.prevY[i] = flakes[i].y;
-      const target = Math.min(W.WinterConstants.maxFlakes, SnowField.target(this.cfg.w, this.cfg.h, { ...s, performance: this.performance }));
+      const cap = Number.isFinite(this.cfg.flakeCap) ? this.cfg.flakeCap : W.WinterConstants.maxFlakes;
+      const target = Math.min(cap, SnowField.target(this.cfg.w, this.cfg.h, { ...s, performance: this.performance }));
       this.wind = sc.step(dt, this.time, s, running, this.calm, target);
       if (running && dt > 0) this.settle();
       if (this.time - this.lastSave >= SAVE_EVERY) {

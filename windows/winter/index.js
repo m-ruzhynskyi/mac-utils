@@ -11,7 +11,8 @@ const path = require("path");
 const fs = require("fs");
 const { spawn, execFile } = require("child_process");
 const { defaultWinterSettings, normalizeWinterSettings, applyAtmosphere } = require("./core/settings");
-const { winterState } = require("./core/policy");
+const { winterState, effectivePerformance } = require("./core/policy");
+const { SnowField } = require("./core/snow");
 const geometry = require("./geometry");
 const { winterMenu } = require("./menu");
 const { JsonFile, normalizeScene } = require("./store");
@@ -100,9 +101,10 @@ function init(electron, options = {}) {
         o.display = d; o.phys = physOf(d);
         if (moved && o.ready) placeOverlay(o);
         applyVisibility(o);
-        sendConfig(o);
       }
     }
+    const caps = flakeCaps();
+    for (const o of overlays.values()) sendConfig(o, caps);
     sendIgnore();
   }
 
@@ -182,12 +184,20 @@ function init(electron, options = {}) {
     if (force || !o.win.isVisible()) { o.win.showInactive(); o.win.setAlwaysOnTop(true, "screen-saver"); }
   }
 
-  function sendConfig(o) {
+  /** Снежинок не больше maxFlakes на все мониторы вместе (ТЗ 5): предел делится пропорционально площади. */
+  function flakeCaps() {
+    const list = [...overlays.entries()];
+    const s = { ...settings.data, performance: effectivePerformance(settings.data, cond) };
+    const caps = SnowField.budget(list.map(([, o]) => SnowField.target(o.display.bounds.width, o.display.bounds.height, s)));
+    return new Map(list.map(([key], i) => [key, caps[i]]));
+  }
+
+  function sendConfig(o, caps = flakeCaps()) {
     if (!o.ready || o.win.isDestroyed()) return;
     const key = geometry.displayKey(o.display);
     o.win.webContents.send("winter:config", {
       key, w: o.display.bounds.width, h: o.display.bounds.height,
-      settings: settings.data, state, dark: dark(),
+      settings: settings.data, state, dark: dark(), flakeCap: caps.get(key) ?? 0,
       saved: scene.data.displays[key] || null,
     });
   }
@@ -312,7 +322,6 @@ function init(electron, options = {}) {
     }
     if (next.enabled !== before.enabled) log(`winter: ${next.enabled ? "включена" : "выключена"}`);
     refresh();
-    for (const o of overlays.values()) sendConfig(o);
     options.onTrayChange?.();
   }
 
