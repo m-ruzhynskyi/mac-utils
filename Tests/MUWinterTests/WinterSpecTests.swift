@@ -27,6 +27,8 @@ final class WinterSpecTests: XCTestCase {
             "garlandSpan": C.garlandSpan, "garlandSag": C.garlandSag, "garlandBulbScale": C.garlandBulbScale, "garlandBulbT": C.garlandBulbT,
             "breathPeriod": C.breathPeriod, "brightness": C.brightness, "frameRates": C.frameRates,
             "idlePollHz": C.idlePollHz, "movingPollHz": C.movingPollHz, "movingHoldSeconds": C.movingHoldSeconds,
+            "shakeMinLeg": C.shakeMinLeg, "shakeReversalWindow": C.shakeReversalWindow, "shakeBurstShares": C.shakeBurstShares,
+            "shakeKeepFirst": C.shakeKeepFirst, "shakeKeepNext": C.shakeKeepNext, "landCap": C.landCap, "landedSeconds": C.landedSeconds,
         ]
     }
 
@@ -149,6 +151,23 @@ final class WinterSpecTests: XCTestCase {
             steps.append(["t": r6(t), "x": x, "fill": r6(scene.windowDrifts[1]!.fill)])
         }
         out["sceneDrag"] = steps
+
+        // Встряска: смещения окна по кадрам 60 Гц → номер стряхивания (или -1) и наполнение после кадра.
+        var shakeScene = WinterScene(geometry: WinterScreenGeometry(key: "s", frame: CGRect(x: 0, y: 0, width: 1440, height: 900), menuBarHeight: 24))
+        var sw = WinterWindow(id: 1, pid: 2, frame: CGRect(x: 300, y: 300, width: 500, height: 300))
+        shakeScene.updateSurfaces(windows: [sw], dock: WinterDockInfo(frame: nil), settings: WinterSettings(), rules: rules, ownWindowIDs: [], now: 0)
+        shakeScene.advanceGrowth(seconds: 900, density: 3)
+        var detector = ShakeDetector()
+        var shake: [[String: Any]] = []
+        let pattern: [Double] = [8, 8, 8, -8, -8, -8, 8, 8, 8, -8, -8, -8, 8, 8, 8, 2, 2, 2]
+        for (i, dx) in pattern.enumerated() {
+            let t = Double(i + 1) / 60
+            let k = detector.moved(id: 1, dx: dx, dy: 0, now: t) ?? -1
+            sw.frame.origin.x += dx
+            shakeScene.updateSurfaces(windows: [sw], dock: WinterDockInfo(frame: nil), settings: WinterSettings(), rules: rules, ownWindowIDs: [], now: t)
+            shake.append(["t": r6(t), "dx": dx, "burst": k, "fill": r6(shakeScene.windowDrifts[1]!.fill)])
+        }
+        out["shake"] = shake
 
         // Политика.
         var s = WinterSettings()

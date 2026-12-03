@@ -143,7 +143,7 @@ package struct SnowField: Sendable {
 
 /// Осыпающийся снег: комья (падают с ускорением, крутятся) и снежная пыль (тает).
 package struct ShedParticle: Equatable, Sendable {
-    package enum Kind: Sendable { case clump, powder }
+    package enum Kind: Sendable { case clump, powder, landed }
     package var kind: Kind
     package var x: Double
     package var y: Double
@@ -158,6 +158,12 @@ package struct ShedParticle: Equatable, Sendable {
     package var seed: Int
 }
 
+/// Ком упал на сугроб или на низ экрана.
+package struct ShedLanding: Equatable, Sendable {
+    package var x: Double
+    package var amount: Double
+}
+
 package struct ShedField: Sendable {
     package private(set) var parts: [ShedParticle] = []
     private var rng: WinterRandom
@@ -167,6 +173,18 @@ package struct ShedField: Sendable {
     /// Снег срывается с сугроба: `share` — доля, которая падает (1 — весь, при закрытии окна).
     package mutating func burst(from drift: Drift, share: Double) {
         let big = share > 0.6
+        if big {
+            // Пласты шапки — крупные куски (как в макете).
+            for span in drift.visible {
+                var x = span.a + 10
+                while x < span.b - 20 {
+                    add(ShedParticle(kind: .clump, x: x, y: drift.top(atX: x) + 4, vx: (rng.next() - 0.5) * 30, vy: -rng.next() * 25,
+                                     radius: 4 + rng.next() * 3, stretch: 1.9 + rng.next() * 0.9, rotation: (rng.next() - 0.5) * 0.4,
+                                     spin: (rng.next() - 0.5) * 3, life: 4, life0: 4, seed: 1 + Int(rng.next() * 90)))
+                    x += 34 + rng.next() * 40
+                }
+            }
+        }
         for span in drift.visible {
             var x = span.a + 3
             while x < span.b - 3 {
@@ -192,9 +210,12 @@ package struct ShedField: Sendable {
         if parts.count > WinterConstants.maxShedParticles { parts.removeFirst(parts.count - WinterConstants.maxShedParticles) }
     }
 
-    /// Шаг: комья падают до `floor(x)` (верх сугроба под ними или низ экрана) и рассыпаются в пыль.
-    package mutating func step(dt: Double, wind: Double, floor: (Double) -> Double) {
-        guard dt > 0, !parts.isEmpty else { return }
+    /// Шаг: комья падают до `floor(x)` (верх сугроба под ними или низ экрана), рассыпаются в пыль и ненадолго
+    /// остаются лежать. Возвращает, куда и сколько упало (сцена насыпает горки на сугробы).
+    @discardableResult
+    package mutating func step(dt: Double, wind: Double, floor: (Double) -> Double) -> [ShedLanding] {
+        guard dt > 0, !parts.isEmpty else { return [] }
+        var landings: [ShedLanding] = []
         var add: [ShedParticle] = []
         for i in parts.indices {
             var p = parts[i]
@@ -204,23 +225,39 @@ package struct ShedField: Sendable {
                 p.vy += (30 - p.vy) * dt * 1.3
                 p.x += p.vx * dt; p.y += p.vy * dt
                 p.life -= dt
+            case .landed:
+                p.life -= dt
             case .clump:
                 p.vy += 330 * dt; p.vx *= 1 - dt * 0.6
                 p.x += p.vx * dt; p.y += p.vy * dt; p.rotation += p.spin * dt
                 p.life -= dt
-                if p.y + p.radius * 0.4 >= floor(p.x) {
+                let ground = floor(p.x)
+                if p.y + p.radius * 0.4 >= ground {
+                    landings.append(ShedLanding(x: p.x, amount: p.radius * 0.45 * p.stretch))
                     for _ in 0..<Int(4 + p.radius * 1.5) {
                         add.append(ShedParticle(kind: .powder, x: p.x + (rng.next() - 0.5) * p.radius * 2, y: p.y - 1,
                                                 vx: (rng.next() - 0.5) * 55, vy: -12 - rng.next() * 34, radius: 0.6 + rng.next() * 1.2,
                                                 stretch: 1, rotation: 0, spin: 0, life: 0.6 + rng.next() * 0.7, life0: 1.3, seed: 0))
                     }
-                    p.life = 0
+                    if p.radius > 3.2 {
+                        // Крупный кусок раскалывается на три.
+                        for j in 0..<3 {
+                            add.append(ShedParticle(kind: .clump, x: p.x + Double(j - 1) * p.radius, y: ground - p.radius, vx: Double(j - 1) * 30 + (rng.next() - 0.5) * 20,
+                                                    vy: -50 - rng.next() * 40, radius: p.radius * 0.4, stretch: 1.2, rotation: rng.next() * 2 * .pi,
+                                                    spin: (rng.next() - 0.5) * 10, life: 3, life0: 3, seed: p.seed + j + 1))
+                        }
+                    }
+                    p.kind = .landed
+                    p.y = ground - p.radius * 0.3
+                    p.life = WinterConstants.landedSeconds
+                    p.life0 = WinterConstants.landedSeconds
                 }
             }
             parts[i] = p
         }
         parts.removeAll { $0.life <= 0 }
         for p in add { self.add(p) }
+        return landings
     }
 
     package mutating func clear() { parts.removeAll() }

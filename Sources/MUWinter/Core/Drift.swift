@@ -37,10 +37,14 @@ package struct Drift: Equatable, Sendable {
     package private(set) var icicles: [(Double, Double, Double)]
     /// Провал формы под Доком у земли: абсолютный отрезок, где сугроб низкий.
     package private(set) var dip: Span?
+    /// Упавшие сверху комья: прибавка высоты в точках формы, pt (не зависит от `fill`).
+    package private(set) var extra: [Double] = []
+    /// Меняется при каждом изменении `extra` (ключ перерисовки).
+    package private(set) var extraVersion = 0
 
     package static func == (l: Drift, r: Drift) -> Bool {
         l.kind == r.kind && l.seed == r.seed && l.left == r.left && l.width == r.width && l.edgeY == r.edgeY
-            && l.fill == r.fill && l.visible == r.visible && l.base == r.base
+            && l.fill == r.fill && l.visible == r.visible && l.base == r.base && l.extra == r.extra
     }
 
     package init(kind: DriftKind, seed: Int, left: Double, width: Double, edgeY: Double, fill: Double = 0, dip: Span? = nil) {
@@ -86,6 +90,8 @@ package struct Drift: Equatable, Sendable {
                 + 0.07 * sin(x * 0.29 + ph[2]) + 0.035 * sin(x * 0.71 + ph[3]))
             return env * nz
         }
+        extra = Array(repeating: 0, count: n)
+        extraVersion += 1
         _ = r.next() // фаза нижней кромки (зарезервирована в спецификации)
         drips = []
         icicles = []
@@ -123,8 +129,45 @@ package struct Drift: Equatable, Sendable {
         let rel = x - left
         guard rel >= 0, rel <= width, !base.isEmpty else { return 0 }
         let i = WinterMath.clamp(rel / step, 0, Double(base.count - 1))
-        let i0 = Int(i), i1 = min(base.count - 1, i0 + 1)
-        return WinterMath.lerp(base[i0], base[i1], i - Double(i0)) * fill * maxHeight
+        let i0 = Int(i), i1 = min(base.count - 1, i0 + 1), f = i - Double(i0)
+        let bump = extra.count == base.count ? WinterMath.lerp(extra[i0], extra[i1], f) : 0
+        return WinterMath.lerp(base[i0], base[i1], f) * fill * maxHeight + bump
+    }
+
+    /// Предел прибавки от упавших комьев, pt.
+    package var landCap: Double {
+        switch kind {
+        case .window: return WinterConstants.landCap[0]
+        case .dock: return WinterConstants.landCap[1]
+        case .ground: return WinterConstants.landCap[2]
+        }
+    }
+
+    /// Ком упал в точку x: горка шириной ~3 × amount точек формы (как `bump` в макете).
+    package mutating func bump(atX x: Double, amount: Double) {
+        guard amount > 0, !extra.isEmpty else { return }
+        let i = Int(((x - left) / step).rounded())
+        let w = max(3, Int((amount * 3).rounded()))
+        var changed = false
+        for j in -w...w {
+            let k = i + j
+            guard k >= 0, k < extra.count else { continue }
+            let v = min(landCap, extra[k] + amount * 0.55 * (1 - Double(abs(j)) / Double(w + 1)))
+            if v != extra[k] { extra[k] = v; changed = true }
+        }
+        if changed { extraVersion += 1 }
+    }
+
+    /// Снег стряхнули: остаётся доля `keep` наросшего, горки от комьев почти пропадают.
+    package mutating func shed(keep: Double) {
+        fill *= keep
+        clearExtra(keep: 0.2)
+    }
+
+    package mutating func clearExtra(keep: Double = 0) {
+        guard extra.contains(where: { $0 > 0 }) else { return }
+        extra = extra.map { $0 * keep }
+        extraVersion += 1
     }
 
     /// Верх сугроба в точке x (экранный y).
@@ -142,7 +185,7 @@ package struct Drift: Equatable, Sendable {
     }
 
     /// Самая высокая точка сугроба, pt.
-    package var peak: Double { (base.max() ?? 0) * fill * maxHeight }
+    package var peak: Double { (base.max() ?? 0) * fill * maxHeight + (extra.max() ?? 0) }
 
     /// Окно сдвинулось: сугроб едет следом, форма та же.
     package mutating func move(dx: Double, dy: Double) {

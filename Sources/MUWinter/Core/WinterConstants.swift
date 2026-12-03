@@ -37,6 +37,20 @@ package enum WinterConstants {
     /// Предел осыпающихся частиц на экран.
     package static let maxShedParticles = 400
 
+    // MARK: Встряска окна (этап 2)
+    /// Плечо встряски: окно прошло хотя бы столько pt в одну сторону, прежде чем повернуть назад.
+    package static let shakeMinLeg = 6.0
+    /// Развороты считаются одной встряской, если между ними не больше, с.
+    package static let shakeReversalWindow = 0.45
+    /// Встряска = второй разворот подряд; следующие развороты стряхивают остатки. Доли осыпания по разворотам.
+    package static let shakeBurstShares: [Double] = [1.0, 0.4, 0.3]
+    /// Сколько остаётся после первого и после следующих стряхиваний.
+    package static let shakeKeepFirst = 0.14
+    package static let shakeKeepNext = 0.6
+    /// Ком упал на сугроб: прибавка высоты не больше (pt) — окно, Док, земля; ком лежит, прежде чем осесть, с.
+    package static let landCap: [Double] = [3, 5, 9]
+    package static let landedSeconds = 1.4
+
     // MARK: Снег в воздухе
     /// Снежинок на миллион pt² площади экрана для плотности 1…5.
     package static let flakesPerMegapoint: [Double] = [150, 300, 480, 700, 1000]

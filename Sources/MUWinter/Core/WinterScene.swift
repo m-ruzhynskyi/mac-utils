@@ -24,6 +24,7 @@ package struct WinterScene: Sendable {
     /// На экране полноэкранная программа (и зима не должна быть над ней).
     package private(set) var fullscreenHere = false
     private var tracker = WindowTracker()
+    private var shakes = ShakeDetector()
     private var lastJerk: [Int: Double] = [:]
     /// «Расчистить снег»: момент начала и с какого наполнения убираем.
     private var clearing: (start: Double, from: [String: Double])?
@@ -74,10 +75,18 @@ package struct WinterScene: Sendable {
             case let .moved(id, dx, dy, speed):
                 guard var d = windowDrifts[id] else { continue }
                 d.move(dx: dx, dy: dy)
-                if speed > WinterConstants.jerkSpeed, now - (lastJerk[id] ?? -10) > 0.3, d.fill > 0.05 {
+                let shake = shakes.moved(id: id, dx: dx, dy: dy, now: now)
+                if let k = shake {
+                    // Встряска: сначала падает почти всё (пласты), потом остатки.
+                    if d.fill > 0.02 || d.extra.contains(where: { $0 > 0.3 }) {
+                        shed.burst(from: d, share: WinterConstants.shakeBurstShares[k])
+                        d.shed(keep: k == 0 ? WinterConstants.shakeKeepFirst : WinterConstants.shakeKeepNext)
+                    }
+                    lastJerk[id] = now
+                } else if speed > WinterConstants.jerkSpeed, now - (lastJerk[id] ?? -10) > 0.3, d.fill > 0.05 {
                     lastJerk[id] = now
                     shed.burst(from: d, share: 0.4)
-                    d.fill *= WinterConstants.jerkKeep
+                    d.shed(keep: WinterConstants.jerkKeep)
                 } else if speed > WinterConstants.dragSpeed {
                     d.fill *= max(0, 1 - WinterConstants.dragLossPerSecond * tracker.pollGap)
                 }
@@ -89,6 +98,7 @@ package struct WinterScene: Sendable {
                     shed.burst(from: d, share: 1)
                 }
                 lastJerk[id] = nil
+                shakes.forget(id)
             }
         }
 
@@ -165,11 +175,20 @@ package struct WinterScene: Sendable {
             snow.clear()
         }
         let ground = self.ground, dock = self.dock, h = Double(size.height)
-        shed.step(dt: dt, wind: wind.speed) { x in
+        let landings = shed.step(dt: dt, wind: wind.speed) { x in
             // Ком падает на Док или на землю (на сугробы окон не ложится: с них он и сорвался).
             var y = ground?.top(atX: x) ?? h
             if let d = dock, x >= d.left, x <= d.right { y = min(y, d.top(atX: x)) }
             return y
+        }
+        if clearing == nil {
+            for l in landings {
+                if let d = self.dock, l.x >= d.left, l.x <= d.right, d.top(atX: l.x) <= (self.ground?.top(atX: l.x) ?? h) {
+                    self.dock?.bump(atX: l.x, amount: l.amount)
+                } else {
+                    self.ground?.bump(atX: l.x, amount: l.amount)
+                }
+            }
         }
         stepClearing(time: time)
     }
@@ -195,7 +214,12 @@ package struct WinterScene: Sendable {
         for id in Array(windowDrifts.keys) { windowDrifts[id]?.fill = (c.from["w\(id)"] ?? 0) * k }
         dock?.fill = (c.from["dock"] ?? 0) * k
         ground?.fill = (c.from["ground"] ?? 0) * k
-        if u >= 1 { clearing = nil }
+        if u >= 1 {
+            clearing = nil
+            for id in Array(windowDrifts.keys) { windowDrifts[id]?.clearExtra() }
+            dock?.clearExtra()
+            ground?.clearExtra()
+        }
     }
 
     /// Пропуск времени без рендера (для снимков и тестов): сугробы дорастают так, будто прошло `seconds`.

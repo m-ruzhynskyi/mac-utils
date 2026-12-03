@@ -47,6 +47,12 @@
   "idlePollHz" : 4,
   "jerkKeep" : 0.14000000000000001,
   "jerkSpeed" : 1800,
+  "landCap" : [
+    3,
+    5,
+    9
+  ],
+  "landedSeconds" : 1.3999999999999999,
   "layerShare" : [
     0.55000000000000004,
     0.34999999999999998,
@@ -59,6 +65,15 @@
   "minWindowWidth" : 60,
   "movingHoldSeconds" : 0.5,
   "movingPollHz" : 60,
+  "shakeBurstShares" : [
+    1,
+    0.40000000000000002,
+    0.29999999999999999
+  ],
+  "shakeKeepFirst" : 0.14000000000000001,
+  "shakeKeepNext" : 0.59999999999999998,
+  "shakeMinLeg" : 6,
+  "shakeReversalWindow" : 0.45000000000000001,
   "sizeScale" : [
     0.69999999999999996,
     0.84999999999999998,

@@ -151,7 +151,7 @@ package final class WinterLayerRenderer {
             let b = DriftPainter.bounds(of: d, screenHeight: H)
             // Ключ формы — всё, кроме положения: окно двигается — слой едет без перерисовки.
             let spans = DriftPainter.clipSpans(of: d).map { "\(Int(($0.a - d.left) * 2)):\(Int(($0.b - d.left) * 2))" }.joined(separator: ",")
-            let key = "\(Int(d.width)):\(Int(d.fill * 200)):\(spans):\(palette.dark)"
+            let key = "\(Int(d.width)):\(Int(d.fill * 200)):\(d.extraVersion):\(spans):\(palette.dark)"
             if driftKeys[id] != key {
                 driftKeys[id] = key
                 driftRedraws += 1
@@ -185,12 +185,12 @@ package final class WinterLayerRenderer {
                 l.bounds = CGRect(x: 0, y: 0, width: 2 * r, height: 2 * r)
                 l.opacity = Float(WinterMath.clamp(p.life / p.life0, 0, 1) * 0.85)
                 l.setAffineTransform(.identity)
-            case .clump:
+            case .clump, .landed:
                 l.contents = sprites.clumps[p.seed % sprites.clumps.count]
                 let r = p.radius * 1.2
-                l.bounds = CGRect(x: 0, y: 0, width: 2 * r * p.stretch, height: 2 * r)
-                l.opacity = 1
-                l.setAffineTransform(CGAffineTransform(rotationAngle: -p.rotation))
+                l.bounds = CGRect(x: 0, y: 0, width: 2 * r * p.stretch, height: 2 * r * (p.kind == .landed ? 0.7 : 1))
+                l.opacity = p.kind == .landed ? Float(WinterMath.clamp(p.life / p.life0, 0, 1)) : 1
+                l.setAffineTransform(CGAffineTransform(rotationAngle: p.kind == .landed ? 0 : -p.rotation))
             }
             l.position = CGPoint(x: p.x, y: H - p.y)
             l.isHidden = false

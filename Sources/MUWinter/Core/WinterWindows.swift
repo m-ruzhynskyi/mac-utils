@@ -100,6 +100,56 @@ package enum WindowChange: Equatable, Sendable {
 }
 
 /// Сравнивает опросы окон и выдаёт события. Без AppKit — тестируется на списках.
+/// Встряска окна: быстрые развороты туда-обратно. Второй разворот подряд (в пределах `shakeReversalWindow`) —
+/// стряхивание №0, следующие — №1, №2 (доли `shakeBurstShares`). Плечо короче `shakeMinLeg` — дрожь, не встряска.
+package struct ShakeDetector: Sendable {
+    private struct Axis: Sendable {
+        var dir: Double = 0
+        var leg: Double = 0
+    }
+    private struct State: Sendable {
+        var x = Axis(), y = Axis()
+        var reversals = 0
+        var lastReversal = -Double.infinity
+    }
+    private var states: [Int: State] = [:]
+
+    package init() {}
+
+    /// Окно `id` сдвинулось на (dx, dy) в момент `now`. Возвращает номер стряхивания, если оно случилось сейчас.
+    package mutating func moved(id: Int, dx: Double, dy: Double, now: Double) -> Int? {
+        var s = states[id] ?? State()
+        if now - s.lastReversal > WinterConstants.shakeReversalWindow { s.reversals = 0 }
+        let rx = Self.feed(&s.x, dx), ry = Self.feed(&s.y, dy)
+        var burst: Int?
+        if rx || ry {
+            s.reversals += 1
+            s.lastReversal = now
+            let k = s.reversals - 2
+            if k >= 0, k < WinterConstants.shakeBurstShares.count { burst = k }
+        }
+        states[id] = s
+        return burst
+    }
+
+    package mutating func forget(_ id: Int) { states[id] = nil }
+
+    /// Разворот по оси: направление сменилось, а прошлое плечо было не короче минимума.
+    private static func feed(_ a: inout Axis, _ d: Double) -> Bool {
+        guard abs(d) > 0.01 else { return false }
+        let dir: Double = d > 0 ? 1 : -1
+        if dir == a.dir || a.dir == 0 {
+            a.dir = dir
+            a.leg += abs(d)
+            return false
+        }
+        let reversed = a.leg >= WinterConstants.shakeMinLeg
+        a.dir = dir
+        a.leg = abs(d)
+        return reversed
+    }
+}
+
 package struct WindowTracker: Sendable {
     package private(set) var frames: [Int: CGRect] = [:]
     private var lastTime: Double?
