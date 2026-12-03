@@ -19,6 +19,7 @@ const geometry = require("./geometry");
 const { winterMenu } = require("./menu");
 const { JsonFile, normalizeScene } = require("./store");
 const { GUEST_KINDS } = require("./core/guests");
+const { GLOW_KINDS } = require("./core/glow");
 
 const EXCLUDE_FROM_CAPTURE = 0x11;
 const RESTART_MS = [1000, 5000, 30000]; // помощник упал — перезапуск с паузой; после трёх подряд — раз в 30 с
@@ -43,8 +44,32 @@ function init(electron, options = {}) {
   const cond = { onBattery: false, lowPowerMode: false, reduceMotion: false, screenLocked: false, frontmostExe: null, broadcasting: false, fullscreenApp: false };
   const overlays = new Map(); // ключ дисплея → { win, display, phys, ready, protected, hwnd, mouse, counts }
   let altWanted = null, altDown = false;
-  let guestTimer = null, nextGuestVisit = null; // гости заходят сами (этап 4)
-  const guestRandom = new WinterRandom(4711);
+  // Гости (этап 4) и сияющие звери (этап 5) приходят сами: раз в интервал ±20 %, первый — через 40–70 % интервала.
+  // Пауза, выключено или некого звать — таймера нет.
+  function visits(seed, want, minutes, come) {
+    const rng = new WinterRandom(seed);
+    let timer = null, next = null;
+    const stop = () => { clearTimeout(timer); timer = null; next = null; };
+    function schedule() {
+      if (!want()) { stop(); return; }
+      if (timer) return;
+      const now = Date.now();
+      if (next == null) next = now + minutes() * 60000 * (0.4 + 0.3 * rng.next());
+      timer = setTimeout(safe(() => {
+        timer = null;
+        if (want()) come(rng);
+        next = Date.now() + minutes() * 60000 * (0.8 + 0.4 * rng.next());
+        schedule();
+      }), Math.max(1000, next - now));
+      timer.unref?.();
+    }
+    return { schedule, stop };
+  }
+  const running = () => state.state === "running";
+  const guestVisits = visits(4711, () => running() && settings.data.guestsAuto && settings.data.guestKinds.length > 0,
+    () => settings.data.guestInterval, (rng) => { const k = settings.data.guestKinds; callGuest(k[Math.floor(rng.next() * k.length) % k.length]); });
+  const glowVisits = visits(7919, () => running() && settings.data.glowAuto && settings.data.glowKinds.length > 0,
+    () => settings.data.glowInterval, (rng) => { const k = settings.data.glowKinds; callGlow(k[Math.floor(rng.next() * k.length) % k.length]); });
   let state = { state: "off" };
   let helper = null, helperBuf = "", restarts = 0, restartTimer = null, lastPayload = null;
   let settingsWindow = null;
@@ -82,7 +107,7 @@ function init(electron, options = {}) {
       syncOverlays();
     }
     if (changed) { log(`winter: ${state.state}${state.reason ? ` (${state.reason})` : ""}`); options.onTrayChange?.(); }
-    scheduleGuests();
+    guestVisits.schedule(); glowVisits.schedule();
     sendSettingsView();
   });
 
@@ -128,7 +153,7 @@ function init(electron, options = {}) {
       webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false, backgroundThrottling: false, spellcheck: false,
         preload: path.join(__dirname, "overlay-preload.js") },
     });
-    const o = { win, display, phys: physOf(display), ready: false, protected: null, hwnd: null, mouse: false, counts: { snowmen: 0, trees: 0, total: 0, guests: 0 } };
+    const o = { win, display, phys: physOf(display), ready: false, protected: null, hwnd: null, mouse: false, counts: { snowmen: 0, trees: 0, total: 0, guests: 0, glow: 0 } };
     overlays.set(key, o);
     win.setAlwaysOnTop(true, "screen-saver");
     setMouse(o, false);
@@ -325,7 +350,7 @@ function init(electron, options = {}) {
     const o = overlayOf(event);
     if (!o || !c) return;
     const n = (v) => Math.max(0, Math.min(1000, Number(v) || 0));
-    const next = { snowmen: n(c.snowmen), trees: n(c.trees), total: n(c.total), guests: n(c.guests) };
+    const next = { snowmen: n(c.snowmen), trees: n(c.trees), total: n(c.total), guests: n(c.guests), glow: n(c.glow) };
     if (JSON.stringify(next) === JSON.stringify(o.counts)) return;
     o.counts = next;
     options.onTrayChange?.();
@@ -349,6 +374,7 @@ function init(electron, options = {}) {
     else if (cmd === "resetScene") resetScene();
     else if (cmd === "defaults") update({ ...defaultWinterSettings(), enabled: settings.data.enabled });
     else if (typeof cmd === "string" && cmd.startsWith("callGuest:")) { const ok = callGuest(cmd.slice(10)); sendSettingsView(); return ok; }
+    else if (typeof cmd === "string" && cmd.startsWith("callGlow:")) { const ok = callGlow(cmd.slice(9)); sendSettingsView(); return ok; }
     return true;
   });
 
@@ -358,6 +384,7 @@ function init(electron, options = {}) {
       settings: settings.data, state,
       displays: all.map((d, i) => ({ key: geometry.displayKey(d), title: geometry.displayTitle(d, i, primary.id) })),
       canCallGuest: Object.fromEntries(GUEST_KINDS.map((k) => [k, canCallGuest(k)])),
+      canCallGlow: Object.fromEntries(GLOW_KINDS.map((k) => [k, canCallGlow(k)])),
     };
   }
   function sendSettingsView() {
@@ -406,7 +433,7 @@ function init(electron, options = {}) {
       addTree: () => decorCommand(targetOverlay(), "addTree"),
       addSnowman: () => decorCommand(targetOverlay(), "addSnowman"),
       remove: () => { for (const o of overlays.values()) decorCommand(o, "removeDecor"); },
-      canCallGuest, callGuest,
+      canCallGuest, callGuest, canCallGlow, callGlow,
     };
   }
 
@@ -425,25 +452,18 @@ function init(electron, options = {}) {
     o.counts = { ...o.counts, guests: o.counts.guests + (kind === "bullfinches" ? 2 : 1) }; // до ответа оверлея — чтобы не позвать лишнего
     return true;
   }
-  /** Сами заходят раз в guestInterval минут ±20 % (первый — через 40–70 % интервала); выключено или пауза — таймера нет. */
-  function scheduleGuests() {
-    const s = settings.data;
-    const want = state.state === "running" && s.guestsAuto && s.guestKinds.length > 0;
-    if (!want) { clearTimeout(guestTimer); guestTimer = null; nextGuestVisit = null; return; }
-    if (guestTimer) return;
-    const period = s.guestInterval * 60 * 1000, now = Date.now();
-    if (nextGuestVisit == null) nextGuestVisit = now + period * (0.4 + 0.3 * guestRandom.next());
-    guestTimer = setTimeout(safe(() => {
-      guestTimer = null;
-      const cur = settings.data;
-      if (state.state === "running" && cur.guestsAuto && cur.guestKinds.length) {
-        const kind = cur.guestKinds[Math.floor(guestRandom.next() * cur.guestKinds.length) % cur.guestKinds.length];
-        callGuest(kind);
-      }
-      nextGuestVisit = Date.now() + cur.guestInterval * 60 * 1000 * (0.8 + 0.4 * guestRandom.next());
-      scheduleGuests();
-    }), Math.max(1000, nextGuestVisit - now));
-    guestTimer.unref?.();
+  // ---------- сияющие звери (этап 5) ----------
+  /** Один зверь на монитор: зовём туда, где курсор, если там свободно. */
+  function canCallGlow(kind) {
+    const o = targetOverlay();
+    return running() && GLOW_KINDS.includes(kind) && !!o && o.ready && !o.counts.glow;
+  }
+  function callGlow(kind) {
+    if (!canCallGlow(kind)) return false;
+    const o = targetOverlay();
+    o.win.webContents.send("winter:command", { type: "callGlow", kind });
+    o.counts = { ...o.counts, glow: 1 };
+    return true;
   }
   function decorCommand(o, type) {
     if (o && o.ready && !o.win.isDestroyed()) o.win.webContents.send("winter:command", { type });
@@ -494,7 +514,7 @@ function init(electron, options = {}) {
   function dispose() {
     if (disposed) return;
     disposed = true;
-    clearTimeout(guestTimer); guestTimer = null;
+    guestVisits.stop(); glowVisits.stop();
     stopHelper();
     scene.flush();
     closeOverlays();

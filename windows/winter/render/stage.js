@@ -4,6 +4,7 @@
 (function (root) {
   const W = root.WinterCore, D = root.WinterDraw, DD = root.WinterDecorDraw;
   const GD = () => root.WinterGuestDraw; // вид гостей (этап 4)
+  const GL = () => root.WinterGlowDraw; // сияющие звери (этап 5)
   const { WinterScene, Garland, SnowField, garlandBlocked, FRAME_RATE } = W;
 
   const QUANT = 300; // кэш сугробов перерисовывается, когда наполнение сдвинулось на 1/300
@@ -48,7 +49,7 @@
     /** Монитор занят полноэкранным окном, а «Над полноэкранными программами» выключено — тут зимы нет. */
     get hiddenHere() { return !!(this.scene && this.scene.fullscreenHere && !this.settings.overFullscreen); }
     /** Нужны ли кадры: снег идёт, осыпание или расчистка доигрывают. В паузе без движения — ни одного кадра. */
-    get animating() { return !!this.scene && (this.running || this.scene.shed.parts.length > 0 || this.scene.isClearing || this.decorBusy); }
+    get animating() { return !!this.scene && (this.running || this.scene.shed.parts.length > 0 || this.scene.isClearing || this.decorBusy || !this.scene.glow.isEmpty); }
     /** Декорацию несут, она падает или тает — кадры нужны и на паузе. */
     get decorBusy() { return this.scene.decor.items.some((d) => d.dragging || !d.anchor || d.melt != null); }
 
@@ -82,8 +83,12 @@
     get decorCounts() {
       const dc = this.scene ? this.scene.decor : null;
       if (!dc) return { snowmen: 0, trees: 0, total: 0, guests: 0 };
-      return { snowmen: dc.snowmanCount, trees: dc.treeCount, total: dc.items.filter((d) => d.melt == null).length, guests: this.scene.guests.count };
+      return { snowmen: dc.snowmanCount, trees: dc.treeCount, total: dc.items.filter((d) => d.melt == null).length, guests: this.scene.guests.count,
+        glow: this.scene.glow.beast ? 1 : 0 };
     }
+
+    /** «Сияющие звери ›» / пришёл сам (main). Один зверь на монитор. */
+    callGlow(kind) { return this.running && this.scene ? this.scene.summonGlow(kind, this.time) : false; }
 
     /** «Позвать гостей ›» / сами зашли (main). */
     callGuest(kind) { return this.running && this.scene ? this.scene.spawnGuest(kind, this.time) : 0; }
@@ -140,7 +145,7 @@
     step(dt) {
       if (!this.scene) return null;
       const sc = this.scene, s = this.settings, running = this.running;
-      if (running) this.time += dt; else if (sc.shed.parts.length || sc.isClearing || this.decorBusy) this.time += dt;
+      if (running) this.time += dt; else if (sc.shed.parts.length || sc.isClearing || this.decorBusy || !sc.glow.isEmpty) this.time += dt;
       const flakes = sc.snow.flakes;
       if (this.prevY.length < flakes.length) this.prevY = new Float32Array(flakes.length * 2);
       for (let i = 0; i < flakes.length; i++) this.prevY[i] = flakes[i].y;
@@ -214,6 +219,7 @@
       for (const d of drifts) D.drawDriftLive(ctx, d, this.auxOf(d), S, T, calm);
       if (DD && this.scene.decor.items.length + this.scene.decor.trail.length) DD.drawDecor(ctx, this.scene, pal, S, T, calm, dark, scale, this.time);
       if (GD() && this.scene.guests.items.length) GD().drawGuests(ctx, this.scene.guests.items, pal, T, gust, calm, scale);
+      if (GL() && !this.scene.glow.isEmpty) GL().draw(ctx, this.scene.glow, T, dark, W.glowAlpha(s), s.glowLight !== false, calm, scale);
       D.drawShed(ctx, this.scene.shed.parts, pal, S);
       if (s.garlandOn && !this.garlandHidden && this.garland) D.drawGarland(ctx, this.garland, T, gust, pal, dark, S);
       D.drawFlakes(ctx, flakes, 1, S, T, sway, H);

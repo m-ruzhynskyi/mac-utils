@@ -113,6 +113,25 @@
             Object.entries(W.GUEST_TITLES).map(([k, title]) => el("button", { disabled: !can[k], onclick: () => api.command(`callGuest:${k}`) }, title)))),
       ];
     },
+    "Звери": () => {
+      const s = view.settings, kinds = s.glowKinds, can = view.canCallGlow || {};
+      const kind = (k, title, sub) => toggle(title, sub, null, {
+        value: kinds.includes(k), onToggle: (on) => set({ glowKinds: on ? [...kinds.filter((x) => x !== k), k] : kinds.filter((x) => x !== k) }) });
+      return [
+        kind("deer", "Олень", "Выходит из света, нюхает снег, уходит"),
+        kind("fox", "Лиса", "Пробегает рысцой, оглядывается"),
+        kind("owl", "Сова", "Прилетает на край окна, вертит головой"),
+        toggle("Приходят сами", "Один зверь на монитор, на полминуты", "glowAuto"),
+        row("Как часто", null, el("div", { class: "seg", role: "group", "aria-labelledby": idOf("Как часто") },
+          W.GLOW_INTERVALS.map((m) => el("button", { "aria-pressed": s.glowInterval === m, disabled: !s.glowAuto, onclick: () => set({ glowInterval: m }) }, m === 60 ? "час" : `${m} мин`))),
+          !s.glowAuto),
+        range("Яркость", null, "glowBrightness"),
+        toggle("Отсвет", "Свет зверя на снегу и окнах рядом", "glowLight"),
+        row("Позвать сейчас", "Зверь придёт на монитор, где курсор",
+          el("div", { class: "seg", role: "group", "aria-labelledby": idOf("Позвать сейчас") },
+            Object.entries(W.GLOW_TITLES).map(([k, title]) => el("button", { disabled: !can[k], onclick: () => api.command(`callGlow:${k}`) }, title)))),
+      ];
+    },
     "Мониторы": () => {
       const s = view.settings;
       return [

@@ -229,6 +229,7 @@
       dc.grab = null;
       if (dc.trail.length) { dc.trail = []; dc.trailVersion++; }
       if (this.guestsLeave) this.guestsLeave(time);
+      if (this.dismissGlow) this.dismissGlow();
       this.clearSnow(time);
     },
 

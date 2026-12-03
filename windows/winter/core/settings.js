@@ -41,6 +41,8 @@
       showInCapture: false, noDriftApps: [], pauseApps: ["Moonlight.exe"], performance: "balance", pauseDuringBroadcast: true,
       // Гости (этап 4): кто приходит (лиса — по желанию), заходят ли сами и раз в сколько минут
       guestKinds: ["penguin", "bullfinches", "hare"], guestsAuto: true, guestInterval: 20,
+      // Сияющие звери (этап 5): кто, приходят ли сами и раз в сколько минут, яркость 1…5, отсвет на снег и окна
+      glowKinds: ["deer", "fox", "owl"], glowAuto: true, glowInterval: 30, glowBrightness: 5, glowLight: true,
     };
   }
 
@@ -48,6 +50,11 @@
   /** Раз в сколько минут гости заходят сами (как на Mac: 20 по умолчанию, 10, 60). */
   const GUEST_INTERVALS = [20, 10, 60];
   const GUEST_KIND_IDS = ["penguin", "bullfinches", "hare", "fox"];
+  /** Сияющие звери: раз в сколько минут (30 по умолчанию, 10, 60), кто. */
+  const GLOW_INTERVALS = [30, 10, 60];
+  const GLOW_KIND_IDS = ["deer", "fox", "owl"];
+  /** Яркость зверя 0.4…1 по ползунку 1…5. */
+  const glowAlpha = (s) => 0.4 + 0.15 * (Math.min(5, Math.max(1, s.glowBrightness)) - 1);
   const ENUMS = { wind: WIND, garlandMode: GARLAND_MODE, palette: PALETTE, garlandBrightness: BRIGHTNESS, performance: PERFORMANCE };
   const LEVELS = ["density", "flakeSize", "speed", "windStrength"];
 
@@ -66,6 +73,8 @@
     for (const k of LEVELS) s[k] = Math.min(5, Math.max(1, s[k]));
     s.guestInterval = GUEST_INTERVALS.includes(src.guestInterval) ? src.guestInterval : d.guestInterval;
     s.guestKinds = Array.isArray(src.guestKinds) ? [...new Set(src.guestKinds.filter((k) => GUEST_KIND_IDS.includes(k)))] : d.guestKinds.slice();
+    s.glowInterval = GLOW_INTERVALS.includes(src.glowInterval) ? src.glowInterval : d.glowInterval;
+    s.glowKinds = Array.isArray(src.glowKinds) ? [...new Set(src.glowKinds.filter((k) => GLOW_KIND_IDS.includes(k)))] : d.glowKinds.slice();
     return s;
   }
 
@@ -87,7 +96,7 @@
 
   return {
     WinterTitles: { WIND, GARLAND_MODE, PALETTE, BRIGHTNESS, PERFORMANCE, ATMOSPHERE },
-    GUEST_INTERVALS,
+    GUEST_INTERVALS, GLOW_INTERVALS, glowAlpha,
     PALETTE_COLORS, BRIGHTNESS_VALUE, FRAME_RATE, calmGarlandMode, flakeShare,
     defaultWinterSettings, normalizeWinterSettings, applyAtmosphere, matchingAtmosphere, sameSettings,
   };

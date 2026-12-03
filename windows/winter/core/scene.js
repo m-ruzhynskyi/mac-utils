@@ -13,6 +13,7 @@
   const { windAt, SnowField, ShedField } = require("./snow");
   const { DecorField, installDecor } = require("./decor");
   const { GuestField, installGuests } = require("./guests");
+  const { GlowField, installGlow } = require("./glow");
 
   const windowSeed = (id) => (Math.abs(Number(id) || 0) % 9973) + 3;
 
@@ -35,6 +36,7 @@
       this.baseY = geometry.h; // линия земли без сугроба: верх панели задач внизу или низ экрана
       this.decor = new DecorField(seed); // снеговики, ёлки, след кома (этап 3)
       this.guests = new GuestField(seed); // гости (этап 4)
+      this.glow = new GlowField(seed); // сияющие звери (этап 5)
       this.cursor = null; // курсор на этом мониторе (y вниз) — гости его обходят
       this.frontWindowID = null; // переднее обычное окно — у него птицы не садятся на кнопки заголовка
     }
@@ -166,6 +168,7 @@
       this.stepClearing(time);
       this.stepDecor(dt, time);
       if (running) this.stepGuests(dt, time, this.cursor);
+      if (running || !this.glow.isEmpty) this.stepGlow(dt, time, calm);
       return wind;
     }
 
@@ -218,6 +221,7 @@
 
   installDecor(WinterScene);
   installGuests(WinterScene);
+  installGlow(WinterScene);
 
   return { WinterScene, windowSeed };
 });

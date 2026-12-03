@@ -51,7 +51,7 @@
     if (want !== wantMouse) { wantMouse = want; window.winterHost.mouse(want); }
   }
   function reportCounts() {
-    const c = stage.decorCounts, key = `${c.snowmen}:${c.trees}:${c.total}:${c.guests}`;
+    const c = stage.decorCounts, key = `${c.snowmen}:${c.trees}:${c.total}:${c.guests}:${c.glow}`;
     if (key !== countsSent) { countsSent = key; window.winterHost.counts(c); }
   }
   window.addEventListener("mousemove", (e) => {
@@ -92,6 +92,7 @@
     else if (cmd && cmd.type === "addTree") stage.addTree();
     else if (cmd && cmd.type === "removeDecor") stage.removeDecor();
     else if (cmd && cmd.type === "callGuest") stage.callGuest(String(cmd.kind));
+    else if (cmd && cmd.type === "callGlow") stage.callGlow(String(cmd.kind));
     kick(); reportCounts(); updateMouse();
   });
   window.addEventListener("resize", () => { fit(); kick(); });

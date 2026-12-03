@@ -3,11 +3,12 @@
 const { WinterTitles: T, matchingAtmosphere } = require("./core/settings");
 const { PAUSE_TITLES } = require("./core/policy");
 const { GUEST_KINDS, GUEST_TITLES } = require("./core/guests");
+const { GLOW_KINDS, GLOW_TITLES } = require("./core/glow");
 
 /**
  * state — { state, reason } из winterState; s — настройки; act — обработчики:
  * { toggle(on), pause(on), atmosphere(name), set(patch), clearSnow(), openSettings(), extras?: () => items[],
- *   decor?: { canTree, canSnowman, has, addTree(), addSnowman(), remove(), canCallGuest(kind), callGuest(kind) } }.
+ *   decor?: { canTree, canSnowman, has, addTree(), addSnowman(), remove(), canCallGuest(kind), callGuest(kind), canCallGlow(kind), callGlow(kind) } }.
  * extras — пункты следующих этапов (декорации, гости, звери, звук, обои), вставляются после «Огни ›».
  */
 function winterMenu(state, s, act) {
@@ -35,6 +36,11 @@ function winterMenu(state, s, act) {
         ...GUEST_KINDS.map((k) => ({ label: GUEST_TITLES[k], enabled: !!(dc.canCallGuest && dc.canCallGuest(k)), click: () => dc.callGuest(k) })),
         { type: "separator" },
         { label: "Заходят сами", type: "checkbox", checked: s.guestsAuto, click: () => act.set({ guestsAuto: !s.guestsAuto }) },
+      ] });
+      items.push({ label: "Сияющие звери", submenu: [
+        ...GLOW_KINDS.map((k) => ({ label: GLOW_TITLES[k], enabled: !!(dc.canCallGlow && dc.canCallGlow(k)), click: () => dc.callGlow(k) })),
+        { type: "separator" },
+        { label: "Приходят сами", type: "checkbox", checked: s.glowAuto, click: () => act.set({ glowAuto: !s.glowAuto }) },
       ] });
     }
     let extra = [];

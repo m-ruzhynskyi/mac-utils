@@ -311,3 +311,21 @@ test("гости: «Позвать гостей ›» — на монитор о
   assert.equal(first.sentOf("winter:command").filter((c) => c.type === "callGuest").length, before + 1, "на паузе не заходят");
   w.mod.dispose();
 });
+
+test("сияющие звери: зовём на монитор оверлея, один зверь на монитор; сами приходят раз в 30 мин ±20 %", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout", "Date"], now: 2_000_000 });
+  const w = make();
+  await w.mod.trayItems()[0].submenu[0].click();
+  await tick(); await tick();
+  const [first] = live(w.wins);
+  const menu = () => w.mod.trayItems()[0].submenu.find((i) => i.label === "Сияющие звери").submenu;
+  menu().find((i) => i.label === "Сова").click();
+  assert.deepEqual(first.sentOf("winter:command").at(-1), { type: "callGlow", kind: "owl" });
+  assert.equal(menu().find((i) => i.label === "Олень").enabled, false, "зверь уже есть");
+  w.ipc.on.get("winter:decor")({ sender: first.webContents }, { snowmen: 0, trees: 0, total: 0, guests: 0, glow: 0 });
+  const n = () => first.sentOf("winter:command").filter((c) => c.type === "callGlow").length;
+  const before = n();
+  t.mock.timers.tick(30 * 60 * 1000 * 0.72);
+  assert.equal(n(), before + 1, "пришёл сам");
+  w.mod.dispose();
+});
