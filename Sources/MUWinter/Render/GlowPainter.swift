@@ -193,7 +193,7 @@ enum GlowPass { case all, aura, body }
 
 package enum GlowPainter {
     /// Пикселей части на единицу макета: как на экране (зверь ×1.5 × Retina 2 ≈ 3–4), чтобы в кадре не пережимать большие картинки.
-    static let R = 4.0
+    static let R = 6.0
 
     private static func smooth01(_ a: Double, _ b: Double, _ x: Double) -> Double { Fur.smooth01(a, b, x) }
 
@@ -303,7 +303,7 @@ package enum GlowPainter {
         let bc = CGContext(data: nil, width: W, height: H, bitsPerComponent: 8, bytesPerRow: 0, space: space, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
         bc.setBlendMode(P.op)
         let full = CGRect(x: 0, y: 0, width: W, height: H)
-        bc.draw(N, in: full); bc.setAlpha(0.8); bc.draw(A, in: full); bc.draw(B, in: full)
+        bc.draw(N, in: full); bc.setAlpha(dark ? 0.85 : 1); bc.draw(A, in: full); bc.draw(B, in: full)
         // Аура: ореол (и белая аура на светлой теме), с полями 5 ед. со всех сторон; размытая — хватает трети разрешения.
         let w = Double(W) / R, h = Double(H) / R, k = R / 3
         let AW = Int(((w + 10) * k).rounded(.up)), AH = Int(((h + 10) * k).rounded(.up))
@@ -316,7 +316,7 @@ package enum GlowPainter {
             ac.draw(Hw, in: inset)
         }
         ac.setAlpha(P.ha); ac.draw(Himg, in: inset)
-        let picked = Array(inner.prefix(6))
+        let picked = Array(inner.prefix(12))
         return GlowPart(body: bc.makeImage()!, aura: ac.makeImage()!, ox: ox, oy: oy, w: w, h: h, inner: picked, ph: rnd.next() * 2 * .pi)
     }
 
@@ -359,7 +359,7 @@ package enum GlowPainter {
         if pass != .body { c.glowImage(G.aura, CGRect(x: G.ox - 5, y: G.oy - 5, width: G.w + 10, height: G.h + 10), alpha: a, blend: P.op) }
         if pass != .aura {
             let tw = 0.5 + 0.5 * sin(T * 1.6 + G.ph)
-            c.glowImage(G.body, CGRect(x: G.ox, y: G.oy, width: G.w, height: G.h), alpha: a * (0.88 + 0.12 * tw), blend: P.op)
+            c.glowImage(G.body, CGRect(x: G.ox, y: G.oy, width: G.w, height: G.h), alpha: a * (0.92 + 0.08 * tw), blend: P.op)
             for (x, y, ph) in G.inner {
                 let k = max(0, sin(T * 2.3 + ph))
                 if k < 0.2 { continue }

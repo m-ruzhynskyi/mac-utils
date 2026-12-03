@@ -19,8 +19,8 @@ package enum GlowKind: String, Codable, CaseIterable, Sendable {
     package var scale: Double {
         switch self {
         case .deer: return 1.15 * WinterConstants.decorScale
-        case .fox: return 1.1 * WinterConstants.decorScale
-        case .owl: return 1.3 * WinterConstants.decorScale
+        case .fox: return 1.5 * WinterConstants.decorScale
+        case .owl: return 1.45 * WinterConstants.decorScale
         }
     }
 
@@ -247,7 +247,11 @@ extension WinterScene {
             // Идёт по земле в стороне от Дока — там, где свободнее.
             var regions = [Span(40, W - 40)]
             if let d = dock { regions = [Span(40, d.left - 30), Span(d.right + 30, W - 40)] }
-            let r = regions.max { $0.width < $1.width } ?? Span(40, W - 40)
+            // Тело выступает от опорной точки: у лисы хвост на 44 ед. назад и нос на 31 вперёд, у оленя — 26 в обе стороны.
+            // Полоса сужается на этот вылет, чтобы ни хвост, ни морда не заходили на Док.
+            let pad = (kind == .deer ? 26.0 : 44.0) * s
+            let widest = regions.max { $0.width < $1.width } ?? Span(40, W - 40)
+            let r = widest.width > 2 * pad + 20 ? Span(widest.a + pad, widest.b - pad) : widest
             let (first, second) = kind == .deer ? (126.0, 104.0) : (110.0, 185.0)
             let need = (first + second) * s
             let k = min(1, max(0.3, r.width / need))

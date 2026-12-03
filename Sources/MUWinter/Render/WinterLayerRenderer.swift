@@ -359,6 +359,20 @@ package final class WinterLayerRenderer {
 
     // MARK: Сияющие звери
 
+    /// Снимок для проверок: `render(in:)` не применяет `compositingFilter`, поэтому свет зверя на тёмной теме
+    /// дорисовывается поверх тем же сложением, что даёт `plusL` на экране. Контекст — как у `root.render(in:)`.
+    package func renderSnapshot(in ctx: CGContext, scene: WinterScene, time: Double, calm: Bool) {
+        let overlay = palette.dark && !scene.glow.isEmpty
+        glowLayer.isHidden = overlay
+        root.render(in: ctx)
+        glowLayer.isHidden = false
+        guard overlay else { return }
+        ctx.saveGState()
+        ctx.translateBy(x: 0, y: root.bounds.height); ctx.scaleBy(x: 1, y: -1)
+        GlowPainter.draw(ctx, scene.glow, time: time, dark: true, brightness: glowBrightness, light: glowLight, quiet: calm)
+        ctx.restoreGState()
+    }
+
     /// Зверь, его искры, следы и отсвет — слои Core Animation: части из света готовы заранее,
     /// в кадре у слоёв меняются только преобразование и прозорость, картинку собирает GPU (без растра на процессоре).
     private func renderGlow(scene: WinterScene, time: Double, calm: Bool) {
@@ -383,8 +397,8 @@ package final class WinterLayerRenderer {
             }
             n += 1
             l.isHidden = false
-            // Свет складывается: на тёмной теме — как огни гирлянды, на светлой — обычное наложение.
-            let blend: String? = palette.dark ? "screenBlendMode" : nil
+            // На тёмной теме свет складывается (plusL — как plusLighter в макете), на светлой — обычное наложение.
+            let blend: String? = palette.dark ? "plusL" : nil
             if (l.compositingFilter as? String) != blend { l.compositingFilter = blend }
             switch item {
             case let .image(img, r, t, alpha):

@@ -59,7 +59,7 @@ enum WinterStage {
             ctx.restoreGState()
         }
         ctx.scaleBy(x: CGFloat(scale), y: CGFloat(scale))
-        renderer.root.render(in: ctx)
+        renderer.renderSnapshot(in: ctx, scene: scene, time: time, calm: false)
         return ctx.makeImage()!
     }
 

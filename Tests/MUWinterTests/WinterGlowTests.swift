@@ -1,4 +1,5 @@
 import CoreGraphics
+import ImageIO
 import XCTest
 @testable import MUWinter
 
@@ -35,6 +36,24 @@ final class WinterGlowTests: XCTestCase {
         run(&s, from: 17, to: 21)
         XCTAssertTrue(s.glow.isEmpty, "искры и следы погасли")
         XCTAssertTrue(s.summonGlow(.fox, time: 21), "экран свободен — можно звать снова")
+    }
+
+    /// Ни хвост, ни морда не заходят на Док: опора идёт с отступом на вылет тела.
+    func testGroundBeastsBodyStaysOffDock() {
+        let dock = WinterStage.dock
+        for kind in [GlowKind.fox, .deer] {
+            var s = WinterStage.scene(minutes: 30)
+            for visit in 0..<4 {
+                // Подряд несколько выходов: направление каждый раз выбирается заново.
+                let t0 = Double(visit) * 30
+                XCTAssertTrue(s.summonGlow(kind, time: t0))
+                let pad = (kind == .deer ? 26.0 : 44.0) * kind.scale
+                run(&s, from: t0, to: t0 + kind.duration + 4) { sc, _ in
+                    guard let b = sc.glow.beast, b.pose.a > 0.05 else { return }
+                    XCTAssertTrue(b.pose.x + pad <= dock.minX || b.pose.x - pad >= dock.maxX, "\(kind): тело на Доке, x \(b.pose.x)")
+                }
+            }
+        }
     }
 
     func testDeerGrazesThenLooksUp() {
@@ -139,5 +158,75 @@ final class WinterGlowTests: XCTestCase {
                 WinterStage.write(out.makeImage()!, name: "winter-mac-glow-\(kind.rawValue)-\(dark ? "dark" : "light")")
             }
         }
+    }
+
+    /// Кадр сцены в прямоугольнике экрана (pt, y вниз) с любым увеличением — без растра на весь экран.
+    static func renderCrop(scene: WinterScene, dark: Bool, time: Double, rect: CGRect, scale: Double) -> CGImage {
+        let renderer = WinterLayerRenderer(dark: dark, scale: scale)
+        renderer.render(scene: scene, garland: nil, time: time, gust: 0.3, calm: false, drawSnow: false)
+        let w = Int(rect.width * scale), h = Int(rect.height * scale)
+        let ctx = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+        ctx.saveGState()
+        ctx.translateBy(x: 0, y: CGFloat(h)); ctx.scaleBy(x: scale, y: -scale); ctx.translateBy(x: -rect.minX, y: -rect.minY)
+        WinterStage.drawDesktop(ctx, dark: dark)
+        ctx.restoreGState()
+        ctx.scaleBy(x: scale, y: scale); ctx.translateBy(x: -rect.minX, y: -(WinterStage.size.height - rect.maxY))
+        renderer.renderSnapshot(in: ctx, scene: scene, time: time, calm: false)
+        return ctx.makeImage()!
+    }
+
+    /// Коллаж «макет v6 | застосунок»: те же позы в том же масштабе, светлая и тёмная темы.
+    /// Кадры макета — из каталога `MU_WINTER_V6` (.audit/winter-design/shots-v6), без него тест пропускается.
+    func testGlowVsMockupCollage() throws {
+        guard let dir = ProcessInfo.processInfo.environment["MU_WINTER_V6"] else { throw XCTSkip("нет MU_WINTER_V6") }
+        // (кадр макета, зверь, u, пикселей макета на единицу, сдвиг центра кадра в единицах)
+        let plan: [(String, GlowKind, Double, Double, CGPoint)] = [
+            ("fox-trot", .fox, 3.0, 7.5, CGPoint(x: -6, y: -4)), ("fox-look", .fox, 6.5, 7.5, CGPoint(x: -6, y: -4)),
+            ("deer-walk", .deer, 4.0, 5.8, CGPoint(x: 0, y: -16)), ("deer-graze", .deer, 10.5, 5.8, CGPoint(x: 0, y: -6)),
+            ("owl-perch", .owl, 6.0, 7.4, CGPoint(x: 0, y: -4)), ("owl-fly", .owl, 2.0, 7.0, CGPoint(x: 0, y: 0)),
+        ]
+        var rows: [(CGImage, CGImage, GlowKind)] = []
+        for (name, kind, u, k, off) in plan {
+            for dark in [false, true] {
+                let url = URL(fileURLWithPath: dir).appendingPathComponent("v6-crop-\(name)-\(dark ? "dark" : "light").png")
+                guard let src = CGImageSourceCreateWithURL(url as CFURL, nil), let mock = CGImageSourceCreateImageAtIndex(src, 0, nil) else {
+                    XCTFail("нет \(url.lastPathComponent)"); continue
+                }
+                var s = WinterStage.scene(minutes: 30)
+                XCTAssertTrue(s.summonGlow(kind, time: 0))
+                run(&s, from: 0, to: u)
+                guard let b = s.glow.beast else { XCTFail("\(kind) в \(u)"); continue }
+                let scale = k / kind.scale
+                let w = Double(mock.width) / scale, h = Double(mock.height) / scale
+                let c = CGPoint(x: b.center.x + off.x * kind.scale * b.pose.dir, y: b.center.y + off.y * kind.scale)
+                var app = Self.renderCrop(scene: s, dark: dark, time: u, rect: CGRect(x: c.x - w / 2, y: c.y - h / 2, width: w, height: h), scale: scale)
+                // В макете звери смотрят вправо — для сравнения отражаем кадр, если наш идёт влево.
+                if b.pose.dir < 0 {
+                    let m = CGContext(data: nil, width: app.width, height: app.height, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+                    m.translateBy(x: CGFloat(app.width), y: 0); m.scaleBy(x: -1, y: 1)
+                    m.draw(app, in: CGRect(x: 0, y: 0, width: app.width, height: app.height))
+                    app = m.makeImage()!
+                }
+                rows.append((mock, app, kind))
+            }
+        }
+        func collage(_ rows: [(CGImage, CGImage, GlowKind)]) -> CGImage {
+            let gap = 8, W = rows.map { $0.0.width * 2 + gap }.max() ?? 1, H = rows.reduce(0) { $0 + $1.0.height + gap }
+            let out = CGContext(data: nil, width: W, height: H, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+            out.setFillColor(gray: 0.5, alpha: 1); out.fill(CGRect(x: 0, y: 0, width: W, height: H))
+            var y = H
+            for (mock, app, _) in rows {
+                y -= mock.height
+                out.draw(mock, in: CGRect(x: 0, y: y, width: mock.width, height: mock.height))
+                out.draw(app, in: CGRect(x: mock.width + gap, y: y, width: mock.width, height: mock.height))
+                y -= gap
+            }
+            return out.makeImage()!
+        }
+        for kind in GlowKind.allCases { WinterStage.write(collage(rows.filter { $0.2 == kind }), name: "winter-mac-glow-vs-v6-\(kind.rawValue)") }
+        WinterStage.write(collage(rows), name: "winter-mac-glow-vs-v6")
     }
 }
