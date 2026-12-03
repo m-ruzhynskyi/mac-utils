@@ -12,6 +12,8 @@ package struct FurShape {
     var fadeTop = 0.0
     /// Сила светлого ободка на пушинках края (на тёмных «чулках» меньше).
     var rimK = 1.0
+    /// Свой контур: радиус по углу (например, тело и голова одной кулькой). nil — эллипс rx × ry.
+    var radius: ((Double) -> Double)?
     var edgeMask: ((Double) -> Bool)?
     var col: (_ ux: Double, _ uy: Double, _ nx: Double, _ ny: Double) -> RGB
 }
@@ -36,6 +38,7 @@ package enum Fur {
     }
 
     static func blobR(_ sh: FurShape, _ a: Double) -> Double {
+        if let f = sh.radius { return f(a) }
         let c = cos(a - sh.rot), s = sin(a - sh.rot)
         return 1 / ((c / sh.rx) * (c / sh.rx) + (s / sh.ry) * (s / sh.ry)).squareRoot() * (1 + sh.egg * sin(a))
     }
@@ -203,29 +206,53 @@ package final class GuestSprites: @unchecked Sendable {
     }
 
     // Снегирь: самец с красной грудью, самка серо-бурая.
+    /// Голова снегиря относительно середины тела (единицы макета).
+    static let bfHead = (x: 4.6, y: -5.6, r: 5.5)
+
+    /// Снегирь — одна пухлая кулька: тело и голова одним мехом (контур — плавное объединение двух шаров),
+    /// окрас по месту: чёрная шапочка и «уздечка» у клюва, красные щёки и грудь (у самки — серо-бурые), серая спина, белое подхвостье.
     func bullfinchBody(male: Bool) -> FurSprite {
         cached("bf.body.\(male)") {
-            let red: RGB = male ? (232, 78, 56) : (182, 165, 150), grey: RGB = male ? (128, 137, 150) : (140, 132, 124)
-            let white: RGB = (240, 238, 234)
-            return Fur.sprite(w: 24, h: 22, ox: 12, oy: 11, shapes: [
-                FurShape(rx: 8.7, ry: 8.1, seed: 21, dens: 12, len: 0.9, edgeLen: 0.6, flow: 0.35, col: { ux, uy, _, _ in
-                    let br = Fur.smooth01(-2.2, 1.2, ux * 0.62 + uy * 0.8), wh = Fur.smooth01(3.6, 6.6, uy) * Fur.smooth01(1.5, -2.5, ux)
-                    return Fur.mix(Fur.mix(grey, red, br), white, wh)
+            let red: RGB = male ? (226, 80, 58) : (176, 160, 146), grey: RGB = male ? (132, 140, 152) : (142, 134, 126)
+            let white: RGB = (240, 238, 234), black: RGB = (28, 30, 36)
+            let H = Self.bfHead
+            let radius: (Double) -> Double = { a in
+                let cs = cos(a), sn = sin(a)
+                let rb = 1 / ((cs / 8.5) * (cs / 8.5) + (sn / 7.9) * (sn / 7.9)).squareRoot()
+                let d = cs * H.x + sn * H.y, disc = d * d - (H.x * H.x + H.y * H.y) + H.r * H.r
+                let rh = disc > 0 ? d + disc.squareRoot() : 0
+                let k = 1.4
+                return log(exp(k * rb) + exp(k * rh)) / k - 0.2
+            }
+            return Fur.sprite(w: 28, h: 30, ox: 13, oy: 17, shapes: [
+                FurShape(rx: 9, ry: 9, seed: 21, dens: 12, len: 0.85, edgeLen: 0.6, flow: 0.3, radius: radius, col: { ux, uy, _, _ in
+                    let u = ux - H.x, v = uy - H.y, hd = (u * u + v * v).squareRoot()
+                    let head = Fur.smooth01(6.6, 4.0, hd)
+                    let br = Fur.smooth01(-2.4, 1.4, ux * 0.62 + uy * 0.8), wh = Fur.smooth01(3.8, 6.8, uy) * Fur.smooth01(1.5, -2.5, ux)
+                    var c = Fur.mix(Fur.mix(grey, red, br), white, wh)
+                    let cheek = Fur.mix(grey, red, Fur.smooth01(-3.0, -0.6, u))
+                    c = Fur.mix(c, cheek, head)
+                    let cap = Fur.smooth01(-0.1, -1.3, v - u * 0.15) * Fur.smooth01(7.4, 5.2, hd)
+                    let bib = Fur.smooth01(2.4, 3.8, u) * Fur.smooth01(-1.6, 0.6, v) * head
+                    return Fur.mix(Fur.mix(c, black, cap), black, bib)
                 }),
             ])
         }
     }
-    func bullfinchHead(male: Bool) -> FurSprite {
-        cached("bf.head.\(male)") {
-            let red: RGB = male ? (232, 78, 56) : (182, 165, 150), grey: RGB = male ? (128, 137, 150) : (140, 132, 124), black: RGB = (30, 32, 38)
-            return Fur.sprite(w: 16, h: 16, ox: 8, oy: 8, shapes: [FurShape(rx: 5.5, ry: 5.3, seed: 25, dens: 14, len: 0.7, edgeLen: 0.55, flow: 0.2,
-                col: { ux, uy, _, _ in
-                    let cap = Fur.smooth01(-0.2, -1.2, uy - ux * 0.12), bib = Fur.smooth01(2.6, 3.8, ux) * Fur.smooth01(-1.5, 0.5, uy), nape = Fur.smooth01(-1.2, -3, ux)
-                    return Fur.mix(Fur.mix(Fur.mix(red, grey, nape * 0.85), black, cap), black, bib)
-                })])
+
+    /// Сложенное крыло: плотный тёмный мех-перо вдоль бока, тонкая светлая полоса кроющих, мягкие края.
+    var bullfinchWing: FurSprite {
+        cached("bf.wing") {
+            let dark: RGB = (40, 43, 50), deep: RGB = (20, 22, 26), bar: RGB = (212, 218, 225)
+            return Fur.sprite(w: 20, h: 12, ox: 11, oy: 6, shapes: [
+                FurShape(rx: 7.5, ry: 2.75, rot: -0.24, egg: 0.06, seed: 27, dens: 16, len: 0.8, edgeLen: 0.7, flow: 0.15, rimK: 0.25, col: { ux, uy, _, _ in
+                    let q = ux + 0.35 * uy
+                    let b = Fur.smooth01(0.4, 0.95, q) * Fur.smooth01(2.0, 1.45, q) * Fur.smooth01(2.6, 0.8, uy)
+                    return Fur.mix(Fur.mix(dark, deep, Fur.smooth01(-1, -6, ux)), bar, b * 0.9)
+                }),
+            ])
         }
     }
-
     // Заяц-беляк: зимой белый, кончики ушей чёрные.
     var hareBody: FurSprite {
         cached("hare.body") {
@@ -261,7 +288,7 @@ package final class GuestSprites: @unchecked Sendable {
     /// Сегмент ноги из меха вдоль +y: сустав — в (0, 0), длина `L`, книзу сужается.
     /// `stock` — с какой доли длины начинается «чулок» цвета `bottom`; `shade` < 1 — дальняя нога (темнее).
     func leg(_ key: String, L: Double, w: Double, top: RGB, bottom: RGB, stock: Double, seed: Int, shade: Double, len: Double = 0.9, fade: Bool = true) -> FurSprite {
-        cached("leg.\(key).\(shade)") {
+        cached("leg.\(key).\(shade).\(fade)") {
             let k = shade, t: RGB = (top.0 * k, top.1 * k, top.2 * k), b: RGB = (bottom.0 * k, bottom.1 * k, bottom.2 * k)
             let cy = L / 2 - 0.2
             return Fur.sprite(w: w + 5, h: L + 6, ox: (w + 5) / 2, oy: 2.5, shapes: [
@@ -395,43 +422,21 @@ package enum GuestPainter {
     // MARK: Снегирь
 
     static func bird(_ c: CGContext, _ st: GuestPose, male: Bool, _ T: Double, _ pal: WinterPalette, _ B: GuestSprites) {
-        let fly = st.mode == .fly
+        let fly = st.mode == .fly, open = fly && !st.folded
         let f = 1 + st.fluff * 0.09, breath = sin(T * 3.1 + st.x) * 0.015
         let blink = blinkAt(T * 1.06, st.x * 3, period: 4.3, len: 0.14)
         if !fly { DecorPainter.contact(c, 0, 0, rx: 7.5, ry: 1.6, pal, a: 0.3) }
         c.saveGState()
         if st.squash != 0 { c.scaleBy(x: 1 + st.squash * 0.14, y: 1 - st.squash * 0.2) }
-        c.rotate(by: fly ? -0.08 : st.peck * 0.3)
-        func wing(_ near: Bool) {
-            c.saveGState(); c.translateBy(x: near ? 0.5 : 1.5, y: -11.5); c.scaleBy(x: 1, y: max(0.05, abs(st.wing)) * (st.wing < 0 ? -1 : 1))
-            let p = CGMutablePath()
-            p.move(to: CGPoint(x: 2.5, y: 0)); p.addCurve(to: CGPoint(x: -14, y: -13), control1: CGPoint(x: 1, y: -9), control2: CGPoint(x: -6, y: -15))
-            p.addLine(to: CGPoint(x: -11, y: -8.5)); p.addLine(to: CGPoint(x: -12.5, y: -6.5)); p.addLine(to: CGPoint(x: -8, y: -3)); p.closeSubpath()
-            c.addPath(p); c.setFillColor(rgb(near ? 0x1A1D23 : 0x0E1014)); c.fillPath()
-            // Маховые перья: тонкие светлые стержни-каёмки веером от плеча к заднему краю.
-            c.saveGState(); c.addPath(p); c.clip()
-            c.setStrokeColor(rgb(near ? 0x56606B : 0x2C3138, 0.9)); c.setLineWidth(0.35); c.setLineCap(.round)
-            for (tx, ty) in [(-13.6, -12.2), (-12.6, -10.4), (-11.4, -8.6), (-12.0, -6.9), (-10.2, -5.0), (-8.0, -3.4)] {
-                c.move(to: CGPoint(x: 1.2, y: -1.2)); c.addQuadCurve(to: CGPoint(x: tx, y: ty), control: CGPoint(x: (1.2 + tx) / 2, y: (ty - 1.2) / 2 - 1.6))
-            }
-            c.strokePath()
-            c.restoreGState()
-            if near {
-                let bar = CGMutablePath()
-                bar.move(to: CGPoint(x: 0.6, y: -4)); bar.addCurve(to: CGPoint(x: -6.5, y: -10.4), control1: CGPoint(x: -1.5, y: -8), control2: CGPoint(x: -4, y: -10))
-                bar.addLine(to: CGPoint(x: -5.6, y: -8)); bar.addCurve(to: CGPoint(x: -0.2, y: -2.6), control1: CGPoint(x: -3.6, y: -7.4), control2: CGPoint(x: -1.6, y: -5.6))
-                bar.closeSubpath(); c.addPath(bar); c.setFillColor(rgb(0xD5DBE1)); c.fillPath()
-            }
-            c.restoreGState()
-        }
-        if fly && !st.folded { wing(false) }
+        // Голова — часть той же кульки: клюёт и наклоняет её всем телом от лапок.
+        c.rotate(by: fly ? -0.08 : st.peck * 0.42 + st.tilt * 0.5)
+        if open { openWing(c, st.wing, near: false) }
+        // Хвост: чёрный, с белым подхвостьем.
         let tY = fly ? -9.0 : -4.0
         let tail = CGMutablePath()
         tail.move(to: CGPoint(x: -5.5, y: -10.5)); tail.addLine(to: CGPoint(x: -14, y: tY - 2))
         tail.addQuadCurve(to: CGPoint(x: -14.2, y: tY + 1.4), control: CGPoint(x: -12.6, y: tY)); tail.addLine(to: CGPoint(x: -5, y: -6.2)); tail.closeSubpath()
-        c.addPath(tail); c.setFillColor(rgb(0x16191E)); c.fillPath()
-        c.saveGState(); c.translateBy(x: -6.8, y: -9.8); c.rotate(by: -0.3)
-        c.setFillColor(rgb(0xF2F1ED)); c.fillEllipse(in: CGRect(x: -3, y: -2, width: 6, height: 4)); c.restoreGState()
+        DecorPainter.fillLinear(c, tail, from: CGPoint(x: -6, y: -9), to: CGPoint(x: -14, y: tY), [(0, rgb(0x23272E)), (1, rgb(0x101215))])
         if !fly {
             c.setStrokeColor(rgb(0x2C3036)); c.setLineWidth(0.9); c.setLineCap(.round)
             for (a, b) in [((-0.6, -3.0), (-1.0, 0.0)), ((-2.6, 0.0), (0.6, 0.1)), ((2.0, -3.0), (2.0, 0.0)), ((0.6, 0.0), (3.6, 0.1))] {
@@ -441,74 +446,82 @@ package enum GuestPainter {
         }
         c.saveGState(); c.translateBy(x: 0, y: -8.7); c.scaleBy(x: f * (1 + breath), y: f * (1 + breath * 1.4))
         Fur.draw(c, B.bullfinchBody(male: male))
-        if !fly || st.folded { foldedWing(c) }
-        c.restoreGState()
-        if fly && !st.folded { wing(true) }
-        c.saveGState(); c.translateBy(x: 4.6, y: -14.3); c.rotate(by: st.peck * 0.7 + st.tilt); c.scaleBy(x: st.head == 0 ? 0.01 : st.head, y: 1)
-        Fur.draw(c, B.bullfinchHead(male: male))
+        if !open {
+            Fur.draw(c, B.bullfinchWing, ax: 2.4, ay: 0.9)
+            // Концы маховых — тонкие, едва светлее, к хвосту.
+            c.setStrokeColor(rgb(0x6A727E, 0.32)); c.setLineWidth(0.22); c.setLineCap(.round)
+            for i in 0..<4 {
+                let t = Double(i)
+                c.move(to: CGPoint(x: -3.2 - t * 1.1, y: -1.6 + t * 0.5)); c.addQuadCurve(to: CGPoint(x: -8.4 - t * 0.6, y: 1.0 + t * 0.35), control: CGPoint(x: -6.0 - t * 0.9, y: -0.6 + t * 0.5))
+            }
+            c.strokePath()
+        }
+        // Глаз и клюв — на голове той же кульки; поворот головы сдвигает их по кругу.
+        let H = GuestSprites.bfHead, turn = st.head
+        c.saveGState(); c.translateBy(x: H.x, y: H.y)
         let beak = CGMutablePath()
-        beak.move(to: CGPoint(x: 4.6, y: -1.6)); beak.addQuadCurve(to: CGPoint(x: 7.7, y: 0.8), control: CGPoint(x: 8, y: -1))
-        beak.addQuadCurve(to: CGPoint(x: 4.7, y: 1.8), control: CGPoint(x: 6.4, y: 2)); beak.closeSubpath()
-        c.addPath(beak); c.setFillColor(rgb(0x16191E)); c.fillPath()
-        c.translateBy(x: 2.6, y: -0.8)
-        eye(c, 1.35, blink: blink, lid: rgb(0x1B1E24), iris: (0x33405A, 0x050608))
+        beak.move(to: CGPoint(x: 4.4 * turn, y: -1.5)); beak.addQuadCurve(to: CGPoint(x: 7.4 * turn, y: 0.8), control: CGPoint(x: 7.7 * turn, y: -1))
+        beak.addQuadCurve(to: CGPoint(x: 4.5 * turn, y: 1.8), control: CGPoint(x: 6.2 * turn, y: 2)); beak.closeSubpath()
+        DecorPainter.fillLinear(c, beak, from: CGPoint(x: 0, y: -1.5), to: CGPoint(x: 0, y: 1.8), [(0, rgb(0x3A3F47)), (1, rgb(0x121417))])
+        if turn > -0.3 {
+            c.translateBy(x: 2.5 * turn, y: -0.9)
+            eye(c, 1.3, blink: blink, lid: rgb(0x1B1E24), iris: (0x33405A, 0x050608))
+        }
         c.restoreGState()
+        c.restoreGState()
+        if open { openWing(c, st.wing, near: true) }
         c.restoreGState()
     }
 
-    /// Сложенное крыло снегиря: плотное, из перьев — чёрные маховые с каёмкой, светлая полоса кроющих, чешуйки сверху.
-    /// Координаты — от середины тела (как у спрайта тела).
-    static func foldedWing(_ c: CGContext) {
-        let wing = CGMutablePath()
-        wing.move(to: CGPoint(x: 3.4, y: -3.6))
-        wing.addCurve(to: CGPoint(x: -9.8, y: 1.4), control1: CGPoint(x: 0.4, y: -5.6), control2: CGPoint(x: -6.6, y: -4.4))
-        wing.addCurve(to: CGPoint(x: 2.4, y: 1.2), control1: CGPoint(x: -6.2, y: 2.9), control2: CGPoint(x: -1.2, y: 2.7))
-        wing.addQuadCurve(to: CGPoint(x: 3.4, y: -3.6), control: CGPoint(x: 4.6, y: -1.2))
-        wing.closeSubpath()
+    /// Раскрытое крыло снегиря из перьев: маховые веером от кисти, второстепенные вдоль руки,
+    /// светлая полоса больших кроющих и тёмные малые кроющие у переднего края. `w` — взмах (−1…1).
+    static func openWing(_ c: CGContext, _ w: Double, near: Bool) {
         c.saveGState()
-        // Мягкая тень крыла на теле.
-        c.setShadow(offset: CGSize(width: 0, height: 0.4), blur: 1.2, color: CGColor(gray: 0, alpha: 0.35))
-        c.addPath(wing); c.setFillColor(rgb(0x1A1D23)); c.fillPath()
-        c.restoreGState()
-        c.saveGState()
-        c.addPath(wing); c.clip()
-        DecorPainter.fillLinear(c, wing, from: CGPoint(x: 0, y: -5), to: CGPoint(x: 0, y: 2.6), [(0, rgb(0x343A44)), (0.45, rgb(0x1E2228)), (1, rgb(0x0F1114))])
-        // Маховые и третьестепенные: перья лежат назад, каждое с тонкой светлой каёмкой.
-        c.setLineCap(.round)
-        for i in 0..<5 {
-            let t = Double(i)
+        c.translateBy(x: near ? 0.5 : 1.5, y: -11.5)
+        c.scaleBy(x: 1, y: max(0.08, abs(w)) * (w < 0 ? -1 : 1))
+        let base = near ? rgb(0x363C46) : rgb(0x1F232A), tip = near ? rgb(0x111317) : rgb(0x08090B)
+        let edge = near ? rgb(0x66707C, 0.55) : rgb(0x3A4048, 0.5)
+        func feather(_ b: CGPoint, _ ang: Double, _ L: Double, _ wd: Double, top: CGColor = CGColor(gray: 0, alpha: 0), bottom: CGColor? = nil, rachis: Bool = true) {
+            let d = CGPoint(x: cos(ang), y: sin(ang)), n = CGPoint(x: -d.y, y: d.x)
+            let t = CGPoint(x: b.x + d.x * L, y: b.y + d.y * L)
             let p = CGMutablePath()
-            p.move(to: CGPoint(x: -2.2 - t * 1.4, y: -3.4 + t * 0.35))
-            p.addQuadCurve(to: CGPoint(x: -4.2 - t * 1.35, y: 2.2 + t * 0.05), control: CGPoint(x: -2.4 - t * 1.6, y: -0.4))
-            c.addPath(p); c.setStrokeColor(rgb(0x58616D, 0.85)); c.setLineWidth(0.32); c.strokePath()
-            c.addPath(p.copy(using: [CGAffineTransform(translationX: 0.35, y: 0)])!); c.setStrokeColor(rgb(0x07080A, 0.7)); c.setLineWidth(0.45); c.strokePath()
+            p.move(to: CGPoint(x: b.x + n.x * wd / 2, y: b.y + n.y * wd / 2))
+            p.addQuadCurve(to: t, control: CGPoint(x: b.x + d.x * L * 0.75 + n.x * wd * 0.62, y: b.y + d.y * L * 0.75 + n.y * wd * 0.62))
+            p.addQuadCurve(to: CGPoint(x: b.x - n.x * wd / 2, y: b.y - n.y * wd / 2), control: CGPoint(x: b.x + d.x * L * 0.75 - n.x * wd * 0.62, y: b.y + d.y * L * 0.75 - n.y * wd * 0.62))
+            p.closeSubpath()
+            let top = top.alpha > 0 ? top : base
+            DecorPainter.fillLinear(c, p, from: b, to: t, [(0, top), (1, bottom ?? tip)])
+            c.addPath(p); c.setStrokeColor(edge); c.setLineWidth(0.22); c.strokePath()
+            if rachis {
+                c.move(to: b); c.addLine(to: CGPoint(x: b.x + d.x * L * 0.92, y: b.y + d.y * L * 0.92))
+                c.setStrokeColor(near ? rgb(0x7A838E, 0.45) : rgb(0x40464E, 0.4)); c.setLineWidth(0.15); c.strokePath()
+            }
         }
-        // Светлая полоса больших кроющих.
-        let bar = CGMutablePath()
-        bar.move(to: CGPoint(x: 1.2, y: -4.4))
-        bar.addCurve(to: CGPoint(x: -0.4, y: 2.0), control1: CGPoint(x: 1.6, y: -2.2), control2: CGPoint(x: 0.6, y: 0.4))
-        bar.addLine(to: CGPoint(x: -1.9, y: 2.2))
-        bar.addCurve(to: CGPoint(x: -0.9, y: -4.0), control1: CGPoint(x: -0.9, y: 0.4), control2: CGPoint(x: -0.6, y: -2.0))
-        bar.closeSubpath()
-        DecorPainter.fillLinear(c, bar, from: CGPoint(x: 0, y: -4.4), to: CGPoint(x: 0, y: 2.2), [(0, rgb(0xE2E6EB)), (1, rgb(0xAEB6C0))])
-        // Кончики кроющих — чешуйками по краю полосы.
-        c.setStrokeColor(rgb(0x7D8590, 0.9)); c.setLineWidth(0.28)
-        for k in 0..<5 {
-            let y = -3.4 + Double(k) * 1.25, x = -1.2 + (Double(k) * 0.12) - 0.1 * Double(k * k) * 0.1
-            c.move(to: CGPoint(x: x + 0.1, y: y - 0.5)); c.addQuadCurve(to: CGPoint(x: x + 0.2, y: y + 0.6), control: CGPoint(x: x - 0.7, y: y + 0.1))
+        let shoulder = CGPoint(x: 1.2, y: -0.6), wrist = CGPoint(x: -4.4, y: -8.6)
+        func arm(_ t: Double) -> CGPoint { CGPoint(x: WinterMath.lerp(shoulder.x, wrist.x, t), y: WinterMath.lerp(shoulder.y, wrist.y, t)) }
+        // Второстепенные маховые: назад вдоль руки (от тела наружу — длиннее).
+        for i in 0..<6 {
+            let t = 0.08 + Double(i) * 0.17
+            feather(arm(t), .pi - 0.18 + 0.22 * t, 7.2 + 1.6 * t, 2.7)
         }
-        c.strokePath()
-        // Малые кроющие у плеча — мелкая чешуя.
-        c.setStrokeColor(rgb(0x4A525D, 0.8)); c.setLineWidth(0.25)
-        for (x, y) in [(2.4, -3.0), (2.6, -1.6), (2.2, -0.2), (3.2, -2.2), (3.1, -0.8)] {
-            c.move(to: CGPoint(x: x + 0.5, y: y - 0.4)); c.addQuadCurve(to: CGPoint(x: x + 0.5, y: y + 0.5), control: CGPoint(x: x - 0.3, y: y))
+        // Первостепенные: веером от кисти к концу крыла, внешнее — длиннее и острее.
+        for i in (0..<5).reversed() {
+            let k = Double(i) / 4
+            feather(CGPoint(x: wrist.x + 0.4 * k, y: wrist.y + 0.9 * k), -2.2 - 0.55 * k, 11.0 - 2.2 * k, 2.3)
         }
-        c.strokePath()
+        // Большие кроющие — та самая светлая полоса снегиря.
+        for i in 0..<7 {
+            let t = 0.06 + Double(i) * 0.15
+            feather(arm(t), .pi - 0.35 + 0.3 * t, 3.6, 2.4, top: near ? rgb(0x9BA3AD) : rgb(0x5D646C), bottom: near ? rgb(0xE3E8EE) : rgb(0x8C939B), rachis: false)
+        }
+        // Малые кроющие и передний край крыла.
+        for i in 0..<6 {
+            let t = 0.05 + Double(i) * 0.17, p = arm(t)
+            feather(CGPoint(x: p.x + 0.5, y: p.y - 0.4), .pi - 0.5 + 0.3 * t, 2.4, 2.2, top: near ? rgb(0x2E333B) : rgb(0x181B20), bottom: near ? rgb(0x1E2228) : rgb(0x0E1013), rachis: false)
+        }
+        let lead = CGMutablePath(); lead.move(to: shoulder); lead.addQuadCurve(to: wrist, control: CGPoint(x: -0.6, y: -6.4))
+        c.addPath(lead); c.setStrokeColor(near ? rgb(0x2A2F36) : rgb(0x16191D)); c.setLineWidth(1.6); c.setLineCap(.round); c.strokePath()
         c.restoreGState()
-        // Блик по верхней кромке.
-        let top = CGMutablePath()
-        top.move(to: CGPoint(x: 3.0, y: -3.7)); top.addCurve(to: CGPoint(x: -8.6, y: 0.6), control1: CGPoint(x: 0.2, y: -5.4), control2: CGPoint(x: -6.2, y: -4.0))
-        c.addPath(top); c.setStrokeColor(rgb(0x8D96A2, 0.55)); c.setLineWidth(0.3); c.strokePath()
     }
 
     // MARK: Заяц-беляк
@@ -590,16 +603,17 @@ package enum GuestPainter {
         // Рысь — диагональные пары, два сустава (как `gaitFoot` + `ik2` в макете). Дальние ноги темнее и рисуются под телом.
         let gait = ph * 0.5 / (2 * .pi), bob = trot ? -0.5 * (0.5 + 0.5 * cos(gait * 4 * .pi)) : 0
         func leg(hx: Double, hy: Double, front: Bool, ph: Double, near: Bool) {
-            let k = near ? 1.0 : 0.66
-            let upper = front ? F.leg("fox.fu", L: 7.6, w: 4.2, top: (210, 104, 42), bottom: (140, 66, 32), stock: 0.8, seed: 71, shade: k)
-                : F.leg("fox.hu", L: 8.0, w: 5.6, top: (210, 102, 40), bottom: (160, 76, 32), stock: 0.85, seed: 73, shade: k)
+            let k = near ? 1.0 : 0.66, fade = !pounce
+            let upper = front ? F.leg("fox.fu", L: 7.6, w: 4.2, top: (210, 104, 42), bottom: (140, 66, 32), stock: 0.8, seed: 71, shade: k, fade: fade)
+                : F.leg("fox.hu", L: 8.0, w: 5.6, top: (210, 102, 40), bottom: (160, 76, 32), stock: 0.85, seed: 73, shade: k, fade: fade)
             let lower = front ? F.leg("fox.fl", L: 7.0, w: 2.2, top: (150, 72, 32), bottom: (58, 38, 30), stock: 0.2, seed: 72, shade: k, fade: false)
                 : F.leg("fox.hl", L: 6.6, w: 2.4, top: (176, 84, 34), bottom: (58, 38, 30), stock: 0.35, seed: 74, shade: k, fade: false)
             let pawS = F.paw("fox", rx: 1.55, ry: 0.85, color: (52, 36, 29), seed: 75, shade: k)
             let hip = CGPoint(x: hx, y: hy + bob)
             var foot: CGPoint, down = true
             if pounce {
-                foot = CGPoint(x: hx + (front ? 5 : -6), y: hy + 8.6)
+                // В прыжке ноги вытянуты: задние назад, передние вперёд.
+                foot = CGPoint(x: hx + (front ? 11.4 : -12.6), y: hy + (front ? 8.4 : 9.2))
                 down = false
             } else {
                 let f = glowGaitFoot(gait, ph, duty: 0.5, amp: trot ? 3.4 : 0, lift: front ? 2.4 : 2)
@@ -608,6 +622,9 @@ package enum GuestPainter {
             }
             let (L1, L2) = front ? (7.2, 7.0) : (7.7, 6.6)
             let j = glowIK(hip.x, hip.y, foot.x, foot.y, L1, L2, front ? -1 : 1)
+            // Нога не дотягивается до цели (прыжок) — стопа там, куда достала голень.
+            let fd = hypot(foot.x - j.x, foot.y - j.y)
+            if fd > L2 { foot = CGPoint(x: j.x + (foot.x - j.x) / fd * L2, y: j.y + (foot.y - j.y) / fd * L2) }
             func seg(_ sp: FurSprite, _ a: CGPoint, _ b: CGPoint) {
                 c.saveGState(); c.translateBy(x: a.x, y: a.y); c.rotate(by: atan2(b.y - a.y, b.x - a.x) - .pi / 2); Fur.draw(c, sp); c.restoreGState()
             }
@@ -615,17 +632,28 @@ package enum GuestPainter {
             seg(upper, hip, j)
             c.saveGState(); c.translateBy(x: foot.x, y: foot.y + 0.3); c.rotate(by: down ? 0 : 0.8); Fur.draw(c, pawS); c.restoreGState()
         }
+        // Хвост — пышный, покачивается. В прыжке он под ногами (задние ноги вытянуты к хвосту).
+        func drawTail() {
+            let swish = quiet ? 0 : sin(T * 1.6) * 0.08 + g * 0.1 + (trot ? sin(ph * 0.5) * 0.05 : 0)
+            c.saveGState(); c.translateBy(x: -12, y: -17); c.rotate(by: 0.32 + swish + (pounce ? -0.4 : 0))
+            Fur.draw(c, F.foxTail); c.restoreGState()
+        }
+        if pounce { drawTail() }
         // Пары по диагонали: ближняя задняя с дальней передней.
         leg(hx: -10.4, hy: -15.4, front: false, ph: 0.5, near: false)
         leg(hx: 8.6, hy: -15.0, front: true, ph: 0, near: false)
-        // Хвост — пышный, покачивается.
-        let swish = quiet ? 0 : sin(T * 1.6) * 0.08 + g * 0.1 + (trot ? sin(ph * 0.5) * 0.05 : 0)
-        c.saveGState(); c.translateBy(x: -12, y: -17); c.rotate(by: 0.32 + swish + (pounce ? -0.4 : 0))
-        Fur.draw(c, F.foxTail); c.restoreGState()
+        // В прыжке и ближние ноги растут из-под тела: мех тела закрывает стык.
+        if pounce {
+            leg(hx: -8.6, hy: -15.6, front: false, ph: 0, near: true)
+            leg(hx: 10.0, hy: -15.4, front: true, ph: 0.5, near: true)
+        }
+        if !pounce { drawTail() }
         c.saveGState(); c.translateBy(x: 0, y: -17 + bob); c.scaleBy(x: 1 + breath * 0.008, y: 1 + breath * 0.016)
         Fur.draw(c, F.foxBody); c.restoreGState()
-        leg(hx: -8.6, hy: -15.2, front: false, ph: 0, near: true)
-        leg(hx: 10.4, hy: -14.8, front: true, ph: 0.5, near: true)
+        if !pounce {
+            leg(hx: -8.6, hy: -15.2, front: false, ph: 0, near: true)
+            leg(hx: 10.4, hy: -14.8, front: true, ph: 0.5, near: true)
+        }
         // Голова, уши, морда.
         c.saveGState(); c.translateBy(x: 13, y: -21.5 + bob); c.rotate(by: st.tilt * 0.4 + (pounce ? 0.5 : 0) + (st.mode == .stand ? st.gaze * 0.06 : 0))
         for (ex, rot) in [(-3.6, -0.25), (0.4, 0.05)] {
