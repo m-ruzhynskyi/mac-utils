@@ -58,8 +58,10 @@ package enum WinterConstants {
 
     // MARK: Гирлянда
     /// Пролёт дуги, pt (число дуг = ширина / пролёт, не меньше 4) и провис, pt.
-    package static let garlandSpan = 80.0
-    package static let garlandSag = 19.0
+    package static let garlandSpan = 120.0
+    package static let garlandSag = 15.0
+    /// Огоньки крупнее, чем в макете 640 pt: на настоящем экране лампочка ~14 pt.
+    package static let garlandBulbScale = 1.35
     /// Положение лампочек на дуге (параметр кривой Безье).
     package static let garlandBulbT: [Double] = [0.2, 0.5, 0.78]
     /// Период дыхания, с (в спокойном режиме — вдвое медленнее).

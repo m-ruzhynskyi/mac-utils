@@ -89,5 +89,5 @@ package struct Garland: Sendable {
     }
 
     /// Нижняя граница гирлянды с огоньками, pt от верха экрана (что закрывает строка меню + гирлянда).
-    package var bottom: Double { y0 + WinterConstants.garlandSag + 2.2 + 3 + 14 }
+    package var bottom: Double { y0 + WinterConstants.garlandSag + 2.2 + 3 + 11 * WinterConstants.garlandBulbScale }
 }

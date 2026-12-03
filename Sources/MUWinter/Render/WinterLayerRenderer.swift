@@ -229,8 +229,9 @@ package final class WinterLayerRenderer {
                 glow.actions = Self.noActions
                 body.actions = Self.noActions
                 glow.contents = sprites.glow(b.color)
-                body.contents = sprites.bulb(b.kind, color: b.color, scale: max(2, scale))
-                body.bounds = CGRect(origin: .zero, size: WinterSprites.bulbSize)
+                body.contents = sprites.bulb(b.kind, color: b.color, scale: max(2, scale) * WinterConstants.garlandBulbScale)
+                let k = WinterConstants.garlandBulbScale
+                body.bounds = CGRect(x: 0, y: 0, width: WinterSprites.bulbSize.width * k, height: WinterSprites.bulbSize.height * k)
                 body.anchorPoint = CGPoint(x: 0.5, y: 1)
                 body.contentsScale = max(2, scale)
                 garlandLayer.insertSublayer(glow, below: wire)
@@ -242,9 +243,9 @@ package final class WinterLayerRenderer {
         for (i, b) in bulbs.enumerated() where i < bulbLayers.count {
             let level = g.level(of: b, time: time, count: bulbs.count)
             let (glow, body) = bulbLayers[i]
-            let rr = (dark ? 17.0 : 12.0) * (0.75 + 0.4 * level)
+            let rr = (dark ? 17.0 : 12.0) * WinterConstants.garlandBulbScale * (0.75 + 0.4 * level)
             glow.bounds = CGRect(x: 0, y: 0, width: 2 * rr, height: 2 * rr)
-            glow.position = CGPoint(x: b.x, y: H - b.y - 5)
+            glow.position = CGPoint(x: b.x, y: H - b.y - 5 * WinterConstants.garlandBulbScale)
             glow.opacity = Float((dark ? 0.95 : 0.55) * level)
             body.position = CGPoint(x: b.x, y: H - b.y)
             body.opacity = Float(0.55 + 0.45 * level / max(0.01, g.brightness))

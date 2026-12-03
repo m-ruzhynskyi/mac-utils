@@ -1,0 +1,195 @@
+import CoreGraphics
+import XCTest
+@testable import MUWinter
+
+/// Общая спецификация с Windows-версией: `docs/winter-constants.json` и `Tests/Fixtures/winter/vectors.json`.
+/// Пересоздать векторы после осознанного изменения поведения: `MU_WINTER_WRITE_VECTORS=1 swift test --filter WinterSpecTests`
+/// (и строка в `.audit/winter-shared.log` для Windows-версии).
+final class WinterSpecTests: XCTestCase {
+    static let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+    static let constantsURL = root.appendingPathComponent("docs/winter-constants.json")
+    static let vectorsURL = root.appendingPathComponent("Tests/Fixtures/winter/vectors.json")
+
+    // MARK: Константы
+
+    static var constants: [String: Any] {
+        typealias C = WinterConstants
+        return [
+            "windowMaxHeight": C.windowMaxHeight, "dockMaxHeight": C.dockMaxHeight, "groundMaxHeight": C.groundMaxHeight,
+            "driftStep": C.driftStep, "windowOverhang": C.windowOverhang, "dockOverhang": C.dockOverhang,
+            "windowFullSeconds": C.windowFullSeconds, "dockFullSeconds": C.dockFullSeconds, "groundFullSeconds": C.groundFullSeconds,
+            "densityGrowth": C.densityGrowth, "minWindowWidth": C.minWindowWidth, "minVisibleSegment": C.minVisibleSegment,
+            "menuBarGap": C.menuBarGap, "jerkSpeed": C.jerkSpeed, "jerkKeep": C.jerkKeep, "dragSpeed": C.dragSpeed,
+            "dragLossPerSecond": C.dragLossPerSecond, "clearSeconds": C.clearSeconds, "maxShedParticles": C.maxShedParticles,
+            "flakesPerMegapoint": C.flakesPerMegapoint, "maxFlakes": C.maxFlakes, "layerShare": C.layerShare,
+            "speedScale": C.speedScale, "sizeScale": C.sizeScale, "windBase": C.windBase, "windGust": C.windGust,
+            "windStrength": C.windStrength, "calmWind": C.calmWind, "calmSpeed": C.calmSpeed, "calmSway": C.calmSway,
+            "garlandSpan": C.garlandSpan, "garlandSag": C.garlandSag, "garlandBulbScale": C.garlandBulbScale, "garlandBulbT": C.garlandBulbT,
+            "breathPeriod": C.breathPeriod, "brightness": C.brightness, "frameRates": C.frameRates,
+            "idlePollHz": C.idlePollHz, "movingPollHz": C.movingPollHz, "movingHoldSeconds": C.movingHoldSeconds,
+        ]
+    }
+
+    func testConstantsFileMatchesCode() throws {
+        if ProcessInfo.processInfo.environment["MU_WINTER_WRITE_VECTORS"] != nil {
+            let data = try JSONSerialization.data(withJSONObject: Self.constants, options: [.prettyPrinted, .sortedKeys])
+            try data.write(to: Self.constantsURL)
+        }
+        let file = try JSONSerialization.jsonObject(with: Data(contentsOf: Self.constantsURL)) as! [String: Any]
+        XCTAssertEqual(Set(file.keys), Set(Self.constants.keys))
+        for (k, v) in Self.constants {
+            XCTAssertTrue(Self.same(file[k] as Any, v), "\(k): в файле \(String(describing: file[k])), в коде \(v)")
+        }
+    }
+
+    static func same(_ a: Any, _ b: Any) -> Bool {
+        if let x = a as? NSNumber, let y = b as? Double { return abs(x.doubleValue - y) < 1e-9 }
+        if let x = a as? NSNumber, let y = b as? Int { return x.intValue == y }
+        if let x = a as? [Any], let y = b as? [Double] { return x.count == y.count && zip(x, y).allSatisfy { same($0, $1) } }
+        if let x = a as? [Any], let y = b as? [Int] { return x.count == y.count && zip(x, y).allSatisfy { same($0, $1) } }
+        return false
+    }
+
+    // MARK: Векторы
+
+    static func r6(_ v: Double) -> Double { (v * 1e6).rounded() / 1e6 }
+
+    static func makeVectors() -> [String: Any] {
+        var out: [String: Any] = ["version": 1]
+
+        // Случайность.
+        out["random"] = [0, 7, 3 * 7919, 123_456].map { seed -> [String: Any] in
+            var r = WinterRandom(seed: Double(seed))
+            return ["seed": seed, "values": (0..<5).map { _ in r6(r.next()) }]
+        }
+
+        // Сугробы: высоты в точках при fill = 1 и 0.5.
+        var drifts: [[String: Any]] = []
+        for (kind, seed, width, dip) in [(DriftKind.window, 3, 290.0, nil as Span?), (.window, 11, 61, nil), (.dock, 19, 640, nil),
+                                         (.ground, 29, 1452, Span(400, 1040))] {
+            let d = Drift(kind: kind, seed: seed, left: kind == .ground ? -6 : 0, width: width, edgeY: 500, fill: 1, dip: dip)
+            var half = d
+            half.fill = 0.5
+            let xs = stride(from: d.left, through: d.right, by: max(1, width / 12)).map { $0 }
+            drifts.append(["kind": kind.rawValue, "seed": seed, "left": d.left, "width": width, "edgeY": 500,
+                           "dip": dip.map { [$0.a, $0.b] } as Any,
+                           "x": xs.map(r6), "heightFull": xs.map { r6(d.height(atX: $0)) }, "heightHalf": xs.map { r6(half.height(atX: $0)) },
+                           "bottom": xs.map { r6(d.bottom(atX: $0)) }])
+        }
+        out["drifts"] = drifts
+
+        // Рост.
+        out["growth"] = [(DriftKind.window, 1, 300.0), (.window, 5, 300), (.ground, 3, 600), (.dock, 2, 1000)].map { kind, density, dt -> [String: Any] in
+            var d = Drift(kind: kind, seed: 1, left: 0, width: 100, edgeY: 0)
+            d.grow(dt: dt, density: density)
+            return ["kind": kind.rawValue, "density": density, "seconds": dt, "fill": r6(d.fill)]
+        }
+
+        // Видимые куски кромки.
+        let cases: [(Span, Double, [CGRect])] = [
+            (Span(100, 500), 200, [CGRect(x: 300, y: 150, width: 400, height: 300)]),
+            (Span(100, 500), 200, [CGRect(x: 200, y: 50, width: 100, height: 145)]),
+            (Span(100, 500), 200, [CGRect(x: 200, y: 50, width: 100, height: 100)]),
+            (Span(-100, 400), 200, [CGRect(x: 10, y: 100, width: 380, height: 200)]),
+            (Span(0, 1000), 300, [CGRect(x: 100, y: 0, width: 50, height: 900), CGRect(x: 120, y: 290, width: 300, height: 30),
+                                  CGRect(x: 900, y: 299, width: 50, height: 10)]),
+        ]
+        out["visibility"] = cases.map { edge, y, occ -> [String: Any] in
+            let spans = DriftVisibility.visibleSpans(edge: edge, y: y, occluders: occ, clip: Span(0, 1440), capHeight: 12)
+            return ["edge": [edge.a, edge.b], "y": y, "occluders": occ.map { [$0.minX, $0.minY, $0.width, $0.height] },
+                    "clip": [0, 1440], "capHeight": 12, "visible": spans.map { [$0.a, $0.b] }]
+        }
+
+        // Ветер.
+        var wind: [[String: Any]] = []
+        for mode in WinterWind.allCases {
+            for strength in [1, 3, 5] {
+                var s = WinterSettings()
+                s.wind = mode; s.windStrength = strength
+                let ts = [0.0, 1.5, 4, 9.25, 30]
+                wind.append(["mode": mode.rawValue, "strength": strength, "t": ts,
+                             "speed": ts.map { r6(WinterWindState.at(time: $0, settings: s, calm: false).speed) },
+                             "gust": ts.map { r6(WinterWindState.at(time: $0, settings: s, calm: false).gust) }])
+            }
+        }
+        out["wind"] = wind
+
+        // Гирлянда.
+        var garland: [[String: Any]] = []
+        for mode in GarlandMode.allCases {
+            for calm in [false, true] {
+                var s = WinterSettings()
+                s.garlandMode = mode
+                let g = Garland(width: 1000, y0: 24, settings: s, calm: calm)
+                let bulbs = g.bulbs(time: 2, gust: 0.4)
+                garland.append(["mode": mode.rawValue, "calm": calm, "width": 1000, "y0": 24, "time": 2, "gust": 0.4, "spans": g.spans,
+                                "bulbs": bulbs.prefix(7).map { ["x": r6($0.x), "y": r6($0.y), "kind": $0.kind.rawValue, "color": String(format: "#%06X", $0.color)] },
+                                "level": [0.0, 0.7, 2.2].map { t in bulbs.prefix(7).map { r6(g.level(of: $0, time: t, count: bulbs.count)) } }])
+            }
+        }
+        out["garland"] = garland
+
+        // Снег: число снежинок по плотности и общий предел.
+        out["flakes"] = [
+            "targets1440x900": (1...5).map { d -> Int in var s = WinterSettings(); s.density = d; return SnowField.target(width: 1440, height: 900, settings: s) },
+            "budget": ["in": [1200, 900, 600], "out": SnowField.budget(targets: [1200, 900, 600])],
+        ]
+
+        // Сцена: перетаскивание, рывок, закрытие.
+        var scene = WinterScene(geometry: WinterScreenGeometry(key: "s", frame: CGRect(x: 0, y: 0, width: 1440, height: 900), menuBarHeight: 24))
+        let rules = WinterSurfaceRules(ownPID: 1)
+        let w = WinterWindow(id: 1, pid: 2, frame: CGRect(x: 100, y: 300, width: 400, height: 300))
+        scene.updateSurfaces(windows: [w], dock: WinterDockInfo(frame: nil), settings: WinterSettings(), rules: rules, ownWindowIDs: [], now: 0)
+        scene.advanceGrowth(seconds: 900, density: 3)
+        var steps: [[String: Any]] = [["t": 0, "x": 100, "fill": r6(scene.windowDrifts[1]!.fill)]]
+        for (t, x) in [(0.25, 130.0), (0.25 + 1.0 / 60, 140), (0.25 + 2.0 / 60, 260)] {
+            var m = w
+            m.frame.origin.x = x
+            scene.updateSurfaces(windows: [m], dock: WinterDockInfo(frame: nil), settings: WinterSettings(), rules: rules, ownWindowIDs: [], now: t)
+            steps.append(["t": r6(t), "x": x, "fill": r6(scene.windowDrifts[1]!.fill)])
+        }
+        out["sceneDrag"] = steps
+
+        // Политика.
+        var s = WinterSettings()
+        s.enabled = true
+        out["policy"] = [
+            ["conditions": "none", "state": describe(WinterPolicy.state(settings: s, conditions: WinterConditions()))],
+            ["conditions": "battery", "state": describe(WinterPolicy.state(settings: s, conditions: WinterConditions(onBattery: true)))],
+            ["conditions": "reduceMotion", "state": describe(WinterPolicy.state(settings: s, conditions: WinterConditions(reduceMotion: true)))],
+            ["conditions": "moonlightFront", "state": describe(WinterPolicy.state(settings: s, conditions: WinterConditions(frontmostBundleID: WinterSettings.moonlightBundleID)))],
+        ]
+
+        // Пресеты.
+        out["presets"] = WinterAtmosphere.allCases.map { p -> [String: Any] in
+            var s = WinterSettings()
+            p.apply(to: &s)
+            return ["id": p.rawValue, "snowOn": s.snowOn, "density": s.density, "speed": s.speed, "wind": s.wind.rawValue,
+                    "windStrength": s.windStrength, "garlandOn": s.garlandOn, "garlandMode": s.garlandMode.rawValue, "palette": s.palette.rawValue]
+        }
+        return out
+    }
+
+    static func describe(_ s: WinterRunState) -> String {
+        switch s {
+        case .off: return "off"
+        case .paused(let r): return "paused:\(r.rawValue)"
+        case let .running(p, calm): return "running:\(p.rawValue)\(calm ? ":calm" : "")"
+        }
+    }
+
+    func testVectorsMatch() throws {
+        let fresh = Self.makeVectors()
+        let data = try JSONSerialization.data(withJSONObject: fresh, options: [.prettyPrinted, .sortedKeys])
+        if ProcessInfo.processInfo.environment["MU_WINTER_WRITE_VECTORS"] != nil {
+            try FileManager.default.createDirectory(at: Self.vectorsURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try data.write(to: Self.vectorsURL)
+        }
+        let saved = try Data(contentsOf: Self.vectorsURL)
+        let a = try JSONSerialization.jsonObject(with: saved) as! NSDictionary
+        let b = try JSONSerialization.jsonObject(with: data) as! NSDictionary
+        for key in b.allKeys as! [String] {
+            XCTAssertEqual(a[key] as? NSObject, b[key] as? NSObject, "раздел \(key) разошёлся с Tests/Fixtures/winter/vectors.json")
+        }
+    }
+}

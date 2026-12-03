@@ -1,0 +1,88 @@
+{
+  "breathPeriod" : 3.2000000000000002,
+  "brightness" : [
+    0.55000000000000004,
+    0.80000000000000004,
+    1
+  ],
+  "calmSpeed" : 0.34999999999999998,
+  "calmSway" : 0.40000000000000002,
+  "calmWind" : 3,
+  "clearSeconds" : 1.2,
+  "densityGrowth" : [
+    0.40000000000000002,
+    0.69999999999999996,
+    1,
+    1.3999999999999999,
+    2
+  ],
+  "dockFullSeconds" : 900,
+  "dockMaxHeight" : 8,
+  "dockOverhang" : 6,
+  "dragLossPerSecond" : 0.34999999999999998,
+  "dragSpeed" : 500,
+  "driftStep" : 2,
+  "flakesPerMegapoint" : [
+    150,
+    300,
+    480,
+    700,
+    1000
+  ],
+  "frameRates" : [
+    30,
+    60,
+    120
+  ],
+  "garlandBulbScale" : 1.3500000000000001,
+  "garlandBulbT" : [
+    0.20000000000000001,
+    0.5,
+    0.78000000000000003
+  ],
+  "garlandSag" : 15,
+  "garlandSpan" : 120,
+  "groundFullSeconds" : 1500,
+  "groundMaxHeight" : 40,
+  "idlePollHz" : 4,
+  "jerkKeep" : 0.14000000000000001,
+  "jerkSpeed" : 1800,
+  "layerShare" : [
+    0.55000000000000004,
+    0.34999999999999998,
+    0.10000000000000001
+  ],
+  "maxFlakes" : 1500,
+  "maxShedParticles" : 400,
+  "menuBarGap" : 4,
+  "minVisibleSegment" : 16,
+  "minWindowWidth" : 60,
+  "movingHoldSeconds" : 0.5,
+  "movingPollHz" : 60,
+  "sizeScale" : [
+    0.69999999999999996,
+    0.84999999999999998,
+    1,
+    1.2,
+    1.45
+  ],
+  "speedScale" : [
+    0.59999999999999998,
+    0.80000000000000004,
+    1,
+    1.25,
+    1.55
+  ],
+  "windBase" : 7,
+  "windGust" : 62,
+  "windowFullSeconds" : 900,
+  "windowMaxHeight" : 12,
+  "windowOverhang" : 5,
+  "windStrength" : [
+    0.34999999999999998,
+    0.65000000000000002,
+    1,
+    1.3999999999999999,
+    1.8
+  ]
+}

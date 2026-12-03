@@ -44,7 +44,7 @@ enum WinterStage {
     // MARK: Рисование
 
     static func render(scene: WinterScene, settings: WinterSettings = WinterSettings(), dark: Bool, time: Double = 3,
-                       scale: Double = 2, background: Bool = true) -> CGImage {
+                       scale: Double = WinterStage.shotScale, background: Bool = true) -> CGImage {
         let renderer = WinterLayerRenderer(dark: dark, scale: scale)
         let garland = settings.garlandOn ? Garland(width: size.width, y0: menuBar, settings: settings, calm: false) : nil
         renderer.render(scene: scene, garland: garland, time: time, gust: 0.3, calm: false, drawSnow: settings.snowOn)
@@ -60,9 +60,6 @@ enum WinterStage {
         }
         ctx.scaleBy(x: CGFloat(scale), y: CGFloat(scale))
         renderer.root.render(in: ctx)
-        if background {
-            // Строка меню поверх сугробов не нужна — она под оверлеем, но текст меню рисуем, чтобы видеть гирлянду под ним.
-        }
         return ctx.makeImage()!
     }
 
@@ -92,11 +89,14 @@ enum WinterStage {
         c.addPath(near); c.setFillColor(dark ? col(0x22344F) : col(0xBFD0E2)); c.fillPath()
         // Окна: «Заметки» сзади, «Отчёт» спереди.
         for (f, title) in [(notes, "Заметки"), (report, "Отчёт за ноябрь")] {
-            c.saveGState()
-            c.setShadow(offset: CGSize(width: 0, height: -12), blur: 28, color: CGColor(srgbRed: 11 / 255, green: 24 / 255, blue: 48 / 255, alpha: dark ? 0.6 : 0.2))
+            // Тень окна — несколько полупрозрачных слоёв (размытие CG на весь кадр слишком медленное для тестов).
+            for k in stride(from: 24.0, through: 2, by: -4) {
+                c.addPath(CGPath(roundedRect: f.insetBy(dx: -k * 0.6, dy: -k * 0.6).offsetBy(dx: 0, dy: 10), cornerWidth: 12 + k, cornerHeight: 12 + k, transform: nil))
+                c.setFillColor(CGColor(srgbRed: 11 / 255, green: 24 / 255, blue: 48 / 255, alpha: (dark ? 0.6 : 0.2) / 7))
+                c.fillPath()
+            }
             c.addPath(CGPath(roundedRect: f, cornerWidth: 12, cornerHeight: 12, transform: nil))
             c.setFillColor(dark ? col(0x171A1F) : col(0xFFFFFF)); c.fillPath()
-            c.restoreGState()
             c.addPath(CGPath(roundedRect: f, cornerWidth: 12, cornerHeight: 12, transform: nil))
             c.setStrokeColor(dark ? col(0x2A2F37) : col(0xD9DDD3)); c.setLineWidth(1); c.strokePath()
             c.setFillColor(dark ? col(0x2A2F37) : col(0xD9DDD3)); c.fill(CGRect(x: f.minX, y: f.minY + 52, width: f.width, height: 1))
@@ -124,6 +124,9 @@ enum WinterStage {
 
     // MARK: Файлы
 
+    /// Снимки для людей — в @2x; в обычном прогоне тестов хватает @1x (рендер слоёв офскрин небыстрый).
+    static var shotScale: Double { ProcessInfo.processInfo.environment["MU_WINTER_SHOTS"] == nil ? 1 : 2 }
+
     /// Куда класть снимки: `MU_WINTER_SHOTS` (например `.audit/winter-design/shots-app`), иначе временная папка.
     static var shotsDir: URL {
         if let p = ProcessInfo.processInfo.environment["MU_WINTER_SHOTS"], !p.isEmpty { return URL(fileURLWithPath: p, isDirectory: true) }
@@ -142,7 +145,7 @@ enum WinterStage {
     }
 
     /// Пиксель (RGBA 0…255) в точке экрана (pt).
-    static func pixel(_ image: CGImage, x: Double, y: Double, scale: Double = 2) -> (r: Int, g: Int, b: Int, a: Int) {
+    static func pixel(_ image: CGImage, x: Double, y: Double, scale: Double = WinterStage.shotScale) -> (r: Int, g: Int, b: Int, a: Int) {
         let ctx = CGContext(data: nil, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4, space: CGColorSpace(name: CGColorSpace.sRGB)!,
                             bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
         ctx.draw(image, in: CGRect(x: -x * scale, y: -(Double(image.height) - y * scale - 1), width: Double(image.width), height: Double(image.height)))
