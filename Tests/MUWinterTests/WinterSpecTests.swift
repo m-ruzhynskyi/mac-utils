@@ -236,7 +236,8 @@ final class WinterSpecTests: XCTestCase {
             var s = WinterSettings()
             p.apply(to: &s)
             return ["id": p.rawValue, "snowOn": s.snowOn, "density": s.density, "speed": s.speed, "wind": s.wind.rawValue,
-                    "windStrength": s.windStrength, "garlandOn": s.garlandOn, "garlandMode": s.garlandMode.rawValue, "palette": s.palette.rawValue]
+                    "windStrength": s.windStrength, "garlandOn": s.garlandOn, "garlandMode": s.garlandMode.rawValue, "palette": s.palette.rawValue,
+                    "soundOn": s.soundOn, "soundWind": s.soundWind, "soundCrunch": s.soundCrunch, "soundFire": s.soundFire]
         }
         return out
     }

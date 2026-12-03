@@ -1604,6 +1604,10 @@
       "id" : "quietEvening",
       "palette" : "warm",
       "snowOn" : true,
+      "soundCrunch" : 2,
+      "soundFire" : 3,
+      "soundOn" : false,
+      "soundWind" : 1,
       "speed" : 2,
       "wind" : "gusts",
       "windStrength" : 2
@@ -1615,6 +1619,10 @@
       "id" : "blizzard",
       "palette" : "cold",
       "snowOn" : true,
+      "soundCrunch" : 1,
+      "soundFire" : 1,
+      "soundOn" : false,
+      "soundWind" : 5,
       "speed" : 4,
       "wind" : "gusts",
       "windStrength" : 5
@@ -1626,6 +1634,10 @@
       "id" : "morningAfter",
       "palette" : "warm",
       "snowOn" : true,
+      "soundCrunch" : 3,
+      "soundFire" : 0,
+      "soundOn" : false,
+      "soundWind" : 1,
       "speed" : 2,
       "wind" : "gusts",
       "windStrength" : 1
@@ -1637,6 +1649,10 @@
       "id" : "garlandOnly",
       "palette" : "warm",
       "snowOn" : false,
+      "soundCrunch" : 0,
+      "soundFire" : 3,
+      "soundOn" : false,
+      "soundWind" : 0,
       "speed" : 3,
       "wind" : "gusts",
       "windStrength" : 3

@@ -91,6 +91,7 @@ final class WinterGlue: NSObject {
         guests.addItem(.separator())
         add(guests, "Заходят сами", state: s.guestsAuto, enabled: on, #selector(toggleGuestsAuto))
         addSub(menu, "Позвать гостей", guests, enabled: on)
+        add(menu, "Звуки зимы", state: s.soundOn, enabled: on, #selector(toggleSound)).toolTip = "Ветер, хруст снега, камин. Молчат на созвоне и на паузе"
         add(menu, "Расчистить снег", enabled: on, #selector(clearSnow))
         add(menu, "Убрать декорации", enabled: on && winter.hasDecorations, #selector(removeDecorations))
         menu.addItem(.separator())
@@ -136,6 +137,7 @@ final class WinterGlue: NSObject {
     @objc private func removeDecorations() { winter.removeDecorations() }
     @objc private func toggleGuestsAuto() { winter.update { $0.guestsAuto.toggle() } }
     @objc private func toggleGlowAuto() { winter.update { $0.glowAuto.toggle() } }
+    @objc private func toggleSound() { winter.update { $0.soundOn.toggle() } }
     @objc private func summonGlow(_ sender: NSMenuItem) {
         winter.summonGlow((sender.representedObject as? String).flatMap(GlowKind.init(rawValue:)))
     }

@@ -100,15 +100,19 @@ package enum WinterAtmosphere: String, Codable, CaseIterable, Sendable {
         case .quietEvening:
             s.snowOn = true; s.density = 2; s.speed = 2; s.wind = .gusts; s.windStrength = 2
             s.garlandOn = true; s.garlandMode = .breath; s.palette = .warm
+            s.soundWind = 1; s.soundCrunch = 2; s.soundFire = 3
         case .blizzard:
             s.snowOn = true; s.density = 5; s.speed = 4; s.wind = .gusts; s.windStrength = 5
             s.garlandOn = true; s.garlandMode = .twinkle; s.palette = .cold
+            s.soundWind = 5; s.soundCrunch = 1; s.soundFire = 1
         case .morningAfter:
             s.snowOn = true; s.density = 1; s.speed = 2; s.wind = .gusts; s.windStrength = 1
             s.garlandOn = true; s.garlandMode = .steady; s.palette = .warm
+            s.soundWind = 1; s.soundCrunch = 3; s.soundFire = 0
         case .garlandOnly:
             s.snowOn = false
             s.garlandOn = true
+            s.soundWind = 0; s.soundCrunch = 0; s.soundFire = 3
         }
     }
 
@@ -189,6 +193,12 @@ package struct WinterSettings: Codable, Equatable, Sendable {
     /// Отсвет на снег и окна рядом.
     package var glowLight = true
 
+    // Звук (этап 6): по умолчанию выключен; громкости 0…5.
+    package var soundOn = false
+    package var soundWind = 2
+    package var soundCrunch = 2
+    package var soundFire = 3
+
     package static let glowIntervals = [30, 10, 60]
     /// Яркость зверя 0.4…1 по ползунку 1…5.
     package var glowAlpha: Double { 0.4 + 0.15 * Double(min(5, max(1, glowBrightness)) - 1) }
@@ -210,6 +220,9 @@ package struct WinterSettings: Codable, Equatable, Sendable {
         s.glowBrightness = min(5, max(1, s.glowBrightness))
         var seenGlow = Set<GlowKind>()
         s.glowKinds = s.glowKinds.filter { seenGlow.insert($0).inserted }
+        s.soundWind = min(5, max(0, s.soundWind))
+        s.soundCrunch = min(5, max(0, s.soundCrunch))
+        s.soundFire = min(5, max(0, s.soundFire))
         return s
     }
 
@@ -234,6 +247,8 @@ package struct WinterSettings: Codable, Equatable, Sendable {
         glowKinds = (try? c.decodeIfPresent([String].self, forKey: .glowKinds))?.compactMap(GlowKind.init(rawValue:)) ?? d.glowKinds
         glowAuto = v(.glowAuto, d.glowAuto); glowInterval = v(.glowInterval, d.glowInterval)
         glowBrightness = v(.glowBrightness, d.glowBrightness); glowLight = v(.glowLight, d.glowLight)
+        soundOn = v(.soundOn, d.soundOn); soundWind = v(.soundWind, d.soundWind)
+        soundCrunch = v(.soundCrunch, d.soundCrunch); soundFire = v(.soundFire, d.soundFire)
         self = normalized()
     }
 }

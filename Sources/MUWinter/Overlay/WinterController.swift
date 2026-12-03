@@ -89,6 +89,10 @@ package final class WinterController: ObservableObject {
     package var dockSource: WinterDockSource = AXDockSource()
     /// Изменилось состояние (для меню и трансляции).
     package var onChange: [() -> Void] = []
+    /// Звук (этап 6). Под тестами — тихий вывод, который только считает запуски.
+    package var audioOutput: WinterAudioOutput = WinterAudioGuard.underTests ? SilentAudioOutput() : WinterEngineOutput()
+    /// «На созвоне» — звук молчит. Подменяется в тестах.
+    package var callDetector: () -> Bool = { WinterCallDetector.inCall }
 
     private let store: WinterSettingsStore
     private let sceneStore: WinterSceneStore
@@ -178,7 +182,75 @@ package final class WinterController: ObservableObject {
             rebuildScreens()
             applyState()
         }
+        updateSound()
         if changed { onChange.forEach { $0() } }
+    }
+
+    // MARK: Звук (этап 6)
+
+    private let soundBridge = WinterSoundBridge()
+    private var soundStopTimer: Timer?
+    private var inCall = false
+    private var lastRoll: Double?
+    private var lastShed = 0
+    private var crunchBoost = 0.0
+
+    /// Звучит, только если включён в настройках, зима идёт и нет созвона.
+    package var soundWanted: Bool {
+        settings.soundOn && state.isRunning && !inCall && (settings.soundWind + settings.soundCrunch + settings.soundFire) > 0
+    }
+
+    package var isSoundPlaying: Bool { audioOutput.isRunning }
+
+    private func updateSound() {
+        if settings.soundOn && state.isRunning { inCall = callDetector() }
+        if soundWanted {
+            soundStopTimer?.invalidate(); soundStopTimer = nil
+            var m = soundBridge.mix
+            let lv = WinterSoundMix.levels(settings)
+            m.master = 1; m.wind = lv.wind; m.crunch = lv.crunch; m.fire = lv.fire
+            soundBridge.mix = m
+            if !audioOutput.isRunning { audioOutput.start(bridge: soundBridge) }
+        } else {
+            stopSound(now: false)
+        }
+    }
+
+    /// Тихо гаснет за 1.5 с, потом вывод останавливается (без щелчка).
+    private func stopSound(now immediately: Bool) {
+        var m = soundBridge.mix
+        m.master = 0
+        soundBridge.mix = m
+        guard audioOutput.isRunning else { return }
+        if immediately {
+            soundStopTimer?.invalidate(); soundStopTimer = nil
+            audioOutput.stop()
+            return
+        }
+        guard soundStopTimer == nil else { return }
+        soundStopTimer = Timer.scheduledTimer(withTimeInterval: 1.5, repeats: false) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                self.soundStopTimer = nil
+                if !self.soundWanted { self.audioOutput.stop() }
+            }
+        }
+    }
+
+    /// Каждый кадр: порыв ветра и хруст (катят ком, снег срывается с окна) на экране, где работают.
+    private func feedSound(_ o: ScreenOverlay, gust: Double, dt: Double) {
+        guard audioOutput.isRunning, o === targetOverlay else { return }
+        let roll = o.scene.decor.items.reduce(0.0) { $0 + $1.roll }
+        let rolled = lastRoll.map { abs(roll - $0) } ?? 0
+        lastRoll = roll
+        let shed = o.scene.shed.parts.count
+        if shed > lastShed + 3 { crunchBoost = min(30, crunchBoost + Double(shed - lastShed) * 0.6) }
+        lastShed = shed
+        crunchBoost *= exp(-dt * 2.5)
+        var m = soundBridge.mix
+        m.gust = min(1, max(0, gust / 1.4))
+        m.crunchRate = min(16, (dt > 0 ? rolled / dt : 0) * 2.2) + crunchBoost
+        soundBridge.mix = m
     }
 
     private func applyState() {
@@ -214,7 +286,7 @@ package final class WinterController: ObservableObject {
     private func slowTick() {
         let before = conditions
         refreshConditions()
-        if before != conditions { sync() }
+        if before != conditions { sync() } else { updateSound() }
         if Date().timeIntervalSince(lastSave) > 30, state.isRunning { saveScene() }
         autoVisit()
         autoGlow()
@@ -368,6 +440,7 @@ package final class WinterController: ObservableObject {
     }
 
     private func stopEverything() {
+        stopSound(now: true)
         saveScene()
         for k in Array(overlays.keys) { teardown(k) }
         pollTimer?.invalidate(); pollTimer = nil
@@ -429,6 +502,7 @@ package final class WinterController: ObservableObject {
         o.scene.cursor = o.screenFrame.contains(mouse) ? local(mouse, in: o) : nil
         o.scene.step(dt: dt, time: t, settings: settings, running: running, calm: calm, flakeCount: o.flakeCount)
         let wind = WinterWindState.at(time: t, settings: settings, calm: calm)
+        feedSound(o, gust: wind.gust, dt: dt)
         o.renderer.glowBrightness = settings.glowAlpha
         o.renderer.glowLight = settings.glowLight
         o.renderer.render(scene: o.scene, garland: garland(for: o, calm: calm), time: t, gust: wind.gust, calm: calm,

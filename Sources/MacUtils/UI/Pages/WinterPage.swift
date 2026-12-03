@@ -10,7 +10,7 @@ struct WinterPage: View {
     @ObservedObject private var winter = WinterController.shared
     @State private var tab: Tab = .snow
 
-    enum Tab: String, CaseIterable { case snow, lights, guests, glow, displays, general }
+    enum Tab: String, CaseIterable { case snow, lights, guests, glow, sound, displays, general }
 
     private func bind<T: Equatable>(_ key: WritableKeyPath<WinterSettings, T>) -> Binding<T> {
         Binding(get: { winter.settings[keyPath: key] }, set: { v in winter.update { $0[keyPath: key] = v } })
@@ -31,12 +31,13 @@ struct WinterPage: View {
                     }
                 }
             }
-            Segmented(selection: $tab, options: [(.snow, "Снег"), (.lights, "Огни"), (.guests, "Гости"), (.glow, "Сияющие"), (.displays, "Мониторы"), (.general, "Общее")])
+            Segmented(selection: $tab, options: [(.snow, "Снег"), (.lights, "Огни"), (.guests, "Гости"), (.glow, "Сияющие"), (.sound, "Звук"), (.displays, "Мониторы"), (.general, "Общее")])
             switch tab {
             case .snow: snow
             case .lights: lights
             case .guests: guests
             case .glow: glow
+            case .sound: sound
             case .displays: displays
             case .general: general
             }
@@ -194,6 +195,23 @@ struct WinterPage: View {
         }
         Footnote("Звери из света: появляются во вспышке искр и тают. Не больше одного на экран. На светлой теме — мягче.")
     }
+
+    // MARK: Звук
+
+    @ViewBuilder private var sound: some View {
+        ListCard {
+            ToggleRow("Звуки зимы", subtitle: "По умолчанию выключены. Молчат на созвоне и на паузе", systemImage: "speaker.wave.2", isOn: bind(\.soundOn))
+        }
+        ListCard {
+            SliderRow("Ветер", systemImage: "wind", value: level(\.soundWind), in: 0...5) { Self.soundLevel(Int($0.rounded())) }
+            SliderRow("Хруст снега", systemImage: "shoeprints.fill", value: level(\.soundCrunch), in: 0...5) { Self.soundLevel(Int($0.rounded())) }
+            SliderRow("Камин", systemImage: "flame", value: level(\.soundFire), in: 0...5) { Self.soundLevel(Int($0.rounded())) }
+        }
+        .disabled(!winter.settings.soundOn)
+        Footnote("Ветер следует за порывами снега, хруст — когда катите ком или снег срывается с окна. Пресеты «Атмосферы» подбирают громкости, но звук не включают. Звуки синтезируются на лету, без записей; лицензия CC0.")
+    }
+
+    private static func soundLevel(_ v: Int) -> String { v == 0 ? "выкл." : "\(v)" }
 
     // MARK: Мониторы
 
