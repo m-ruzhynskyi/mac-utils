@@ -28,6 +28,7 @@
 #include <shellscalingapi.h>
 #include <shobjidl.h>
 #include <winsock2.h>
+#include <ws2tcpip.h>  // ws2ipdef.h: без него iphlpapi.h не объявляет таблицы IPv6 (MIB_UDP6TABLE_OWNER_PID)
 #include <iphlpapi.h>
 #include <tlhelp32.h>
 #include <cstdio>
