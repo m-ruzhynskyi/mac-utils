@@ -103,6 +103,21 @@
   class ShedField {
     constructor(seed) { this.rng = new WinterRandom(seed * 31 + 5); this.parts = []; }
 
+    /** Снеговик рассыпался или декорация упала: комья и пыль из рамки {x, y, w, h} (как `puff` на Mac). */
+    puff(rect, big) {
+      if (!(rect.w > 0 && rect.h > 0)) return;
+      const r = this.rng, n = big ? Math.floor(Math.min(40, rect.w * rect.h / 60)) : 10;
+      for (let i = 0; i < Math.max(6, n); i++) {
+        const x = rect.x + r.next() * rect.w, y = rect.y + r.next() * rect.h;
+        if (big && r.next() < 0.45) {
+          this.add({ kind: "clump", x, y, vx: (r.next() - 0.5) * 90, vy: -r.next() * 120, radius: 1.5 + r.next() * 3.5,
+            stretch: 1 + r.next() * 0.6, rotation: r.next() * 2 * Math.PI, spin: (r.next() - 0.5) * 8, life: 4, life0: 4, seed: 1 + Math.floor(r.next() * 90) });
+        }
+        this.add({ kind: "powder", x, y, vx: (r.next() - 0.5) * 70, vy: -r.next() * 50, radius: 0.6 + r.next() * 1.4,
+          stretch: 1, rotation: 0, spin: 0, life: 0.8 + r.next() * 1.2, life0: 2, seed: 0 });
+      }
+    }
+
     burst(drift, share) {
       const r = this.rng, big = share > 0.6;
       if (big) {

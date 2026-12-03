@@ -11,6 +11,7 @@
   const { Drift, span, barDip, BAR_MAX_HEIGHT } = require("./drift");
   const { windowEdges, hasFullscreen, WindowTracker, ShakeDetector, taskbarEdge } = require("./surfaces");
   const { windAt, SnowField, ShedField } = require("./snow");
+  const { DecorField, installDecor } = require("./decor");
 
   const windowSeed = (id) => (Math.abs(Number(id) || 0) % 9973) + 3;
 
@@ -30,6 +31,8 @@
       this.clearing = null;
       this.pendingRestore = null;
       this.lowBar = false;
+      this.baseY = geometry.h; // линия земли без сугроба: верх панели задач внизу или низ экрана
+      this.decor = new DecorField(seed); // снеговики, ёлки, след кома (этап 3)
     }
 
     setGeometry(g) {
@@ -113,6 +116,7 @@
      *  выезжая, панель оказалась бы под снегом. «Сугроб на панели задач» выключен — земля тоже по её верху не ложится. */
     updateFloor(taskbar, settings, screen) {
       const bar = taskbarEdge(taskbar, screen);
+      this.baseY = bar ? bar.y : screen.h;
       let want = null;
       if (bar && settings.driftOnDock) want = { kind: "bar", left: -6, width: screen.w + 12, edgeY: bar.y, dip: barDip(-6, screen.w + 12, taskbar.centered !== false) };
       else if (!bar && settings.driftsOnGround && !(taskbar && taskbar.edge === "bottom" && taskbar.autohide)) {
@@ -154,6 +158,7 @@
       const landings = this.shed.step(dt, wind.speed, (x) => (floor && x >= floor.left && x <= floor.right ? floor.top(x) : h));
       if (!this.clearing && floor) for (const l of landings) floor.bump(l.x, l.amount);
       this.stepClearing(time);
+      this.stepDecor(dt, time);
       return wind;
     }
 
@@ -184,11 +189,15 @@
       this.floor?.grow(seconds, density);
     }
 
-    /** Сохраняется только земля (номера окон после перезапуска другие). */
-    get saved() { return { ground: this.floor ? this.floor.fill : 0 }; }
+    /** Сохраняются земля и декорации (номера окон после перезапуска другие — декорации с окон встают на землю). */
+    get saved() {
+      const decor = this.savedDecor;
+      return decor.length ? { ground: this.floor ? this.floor.fill : 0, decor } : { ground: this.floor ? this.floor.fill : 0 };
+    }
 
     restore(s) {
       this.pendingRestore = s;
+      if (s && s.decor) this.restoreDecor(s.decor); // высоту опоры шаг декораций уточнит, когда придут кромки
       this.applyPendingRestore();
     }
 
@@ -199,6 +208,8 @@
       this.pendingRestore = null;
     }
   }
+
+  installDecor(WinterScene);
 
   return { WinterScene, windowSeed };
 });

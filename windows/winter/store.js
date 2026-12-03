@@ -53,8 +53,25 @@ function normalizeScene(raw) {
     if (!/^[\w.-]{1,40}$/.test(key) || !v || typeof v !== "object") continue;
     const ground = Number(v.ground);
     out.displays[key] = { ground: Number.isFinite(ground) ? Math.min(1, Math.max(0, ground)) : 0 };
+    const decor = normalizeDecor(v.decor);
+    if (decor.length) out.displays[key].decor = decor;
   }
   return out;
 }
 
-module.exports = { JsonFile, normalizeScene };
+/** Снеговики и ёлки экрана: [{kind, tiers, scale, x, onDock, seed}] — только числа, не больше 13 (10 + 3). */
+function normalizeDecor(raw) {
+  if (!Array.isArray(raw)) return [];
+  const num = (v, a, b, d) => { const n = Number(v); return Number.isFinite(n) ? Math.min(b, Math.max(a, n)) : d; };
+  const out = [];
+  for (const d of raw.slice(0, 13)) {
+    if (!d || (d.kind !== "snowman" && d.kind !== "tree")) continue;
+    const tiers = Array.isArray(d.tiers) ? d.tiers.slice(0, 3).map((r) => Math.round(num(r, 1, 23, 6) * 1000) / 1000) : [];
+    if (d.kind === "snowman" && !tiers.length) continue;
+    out.push({ kind: d.kind, tiers: d.kind === "snowman" ? tiers : [], scale: Math.round(num(d.scale, 0.5, 2, 1) * 1000) / 1000,
+      x: Math.round(num(d.x, 0, 100000, 0) * 10) / 10, onDock: false, seed: Math.round(num(d.seed, 1, 100000, 1)) });
+  }
+  return out;
+}
+
+module.exports = { JsonFile, normalizeScene, normalizeDecor };

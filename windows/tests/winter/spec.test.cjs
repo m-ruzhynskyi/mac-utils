@@ -134,3 +134,29 @@ test("presets", () => {
     for (const k of ["snowOn", "density", "speed", "wind", "windStrength", "garlandOn", "garlandMode", "palette"]) assert.equal(s[k], c[k], `${c.id}.${k}`);
   }
 });
+
+test("snowman: ком катят по земле, второй ком встаёт ярусом", () => {
+  const sc = new WinterScene({ key: "s", w: 1440, h: 900 }, 5); // зерно по умолчанию у Mac — 5 (форма земли)
+  sc.updateSurfaces({ windows: [], taskbar: null, settings: S.defaultWinterSettings(), rules: { noDriftApps: new Set() }, now: 0 });
+  sc.advanceGrowth(1200, 3);
+  const a = sc.addBall(100);
+  sc.beginDrag(a, { x: 100, y: sc.decor.item(a).y - 3 });
+  let x = 100;
+  const roll = [];
+  for (let i = 1; i <= 50; i++) {
+    x += 3;
+    sc.dragDecor({ x, y: sc.decor.item(a).y - 3 }, 1);
+    if (i % 10 === 0) roll.push({ x, r: sc.decor.item(a).tiers[0], y: sc.decor.item(a).y });
+  }
+  sc.endDrag(1);
+  const b = sc.addBall(600);
+  const t = sc.decor.item(a);
+  sc.beginDrag(b, { x: 600, y: sc.decor.item(b).y });
+  sc.dragDecor({ x: t.x, y: t.y + t.tierCenters[0] - t.tiers[0] - 2 }, 2);
+  sc.endDrag(2);
+  const sm = sc.decor.item(a);
+  roll.forEach((s, i) => { assert.equal(s.x, V.snowman.roll[i].x); eq6(s.r, V.snowman.roll[i].r, `roll[${i}].r`); eq6(s.y, V.snowman.roll[i].y, `roll[${i}].y`); });
+  all6(sm.tiers, V.snowman.tiers, "tiers");
+  all6(sm.tierCenters, V.snowman.centers, "centers");
+  assert.equal(sc.decor.snowmanCount, V.snowman.count);
+});

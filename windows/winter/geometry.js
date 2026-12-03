@@ -88,4 +88,11 @@ function displayTitle(display, index, primaryId) {
   return [`Монитор ${index + 1}`, display.id === primaryId ? "основной" : null, phys || null].filter(Boolean).join(" · ");
 }
 
-module.exports = { FLAG, parseHelperLine, fullscreenApp, frontmostExe, toLocal, barEdge, forDisplay, displayKey, displayTitle };
+/** Строка помощника {"alt":0|1} — зажат ли Alt (для Alt-клика по сугробу); иначе null. */
+function parseAltLine(line) {
+  const s = String(line);
+  if (!s.startsWith('{"alt":')) return null;
+  try { const v = JSON.parse(s); return v && typeof v === "object" && !Array.isArray(v.w) ? Number(v.alt) === 1 : null; } catch (_) { return null; }
+}
+
+module.exports = { FLAG, parseHelperLine, parseAltLine, fullscreenApp, frontmostExe, toLocal, barEdge, forDisplay, displayKey, displayTitle };

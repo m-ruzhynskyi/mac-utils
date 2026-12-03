@@ -13,6 +13,7 @@ const { spawn, execFile } = require("child_process");
 const { defaultWinterSettings, normalizeWinterSettings, applyAtmosphere } = require("./core/settings");
 const { winterState, effectivePerformance } = require("./core/policy");
 const { SnowField } = require("./core/snow");
+const { WinterConstants: C } = require("./core/constants");
 const geometry = require("./geometry");
 const { winterMenu } = require("./menu");
 const { JsonFile, normalizeScene } = require("./store");
@@ -38,7 +39,8 @@ function init(electron, options = {}) {
   const settings = new JsonFile(path.join(userData, "winter-settings.json"), normalizeWinterSettings);
   const scene = new JsonFile(path.join(userData, "winter-scene.json"), normalizeScene);
   const cond = { onBattery: false, lowPowerMode: false, reduceMotion: false, screenLocked: false, frontmostExe: null, broadcasting: false, fullscreenApp: false };
-  const overlays = new Map(); // ключ дисплея → { win, display, phys, ready, protected, hwnd }
+  const overlays = new Map(); // ключ дисплея → { win, display, phys, ready, protected, hwnd, mouse, counts }
+  let altWanted = null, altDown = false;
   let state = { state: "off" };
   let helper = null, helperBuf = "", restarts = 0, restartTimer = null, lastPayload = null;
   let settingsWindow = null;
@@ -104,8 +106,12 @@ function init(electron, options = {}) {
       }
     }
     const caps = flakeCaps();
-    for (const o of overlays.values()) sendConfig(o, caps);
+    for (const o of overlays.values()) {
+      sendConfig(o, caps);
+      if (o.mouse && state.state !== "running") setMouse(o, false); // на паузе фигуры мышь не ловят
+    }
     sendIgnore();
+    sendAltWanted();
   }
 
   function createOverlay(key, display) {
@@ -117,10 +123,10 @@ function init(electron, options = {}) {
       webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false, backgroundThrottling: false, spellcheck: false,
         preload: path.join(__dirname, "overlay-preload.js") },
     });
-    const o = { win, display, phys: physOf(display), ready: false, protected: null, hwnd: null };
+    const o = { win, display, phys: physOf(display), ready: false, protected: null, hwnd: null, mouse: false, counts: { snowmen: 0, trees: 0, total: 0 } };
     overlays.set(key, o);
     win.setAlwaysOnTop(true, "screen-saver");
-    win.setIgnoreMouseEvents(true);
+    setMouse(o, false);
     if (!settings.data.showInCapture) win.setContentProtection(true);
     win.on("closed", () => { if (overlays.get(key) === o) overlays.delete(key); sendIgnore(); });
     win.webContents.on("render-process-gone", safe(() => { if (overlays.get(key) === o) { overlays.delete(key); try { win.destroy(); } catch (_) {} setTimeout(refresh, 2000).unref?.(); } }));
@@ -164,7 +170,7 @@ function init(electron, options = {}) {
       if (affinity === EXCLUDE_FROM_CAPTURE) { o.protected = true; applyVisibility(o); return; }
       if (attempt === 1) {
         o.win.hide(); o.win.setContentProtection(false); o.win.setContentProtection(true);
-        applyVisibility(o, true); o.win.setIgnoreMouseEvents(true);
+        applyVisibility(o, true); setMouse(o, o.mouse);
         return check(2);
       }
       o.protected = false;
@@ -174,6 +180,12 @@ function init(electron, options = {}) {
       applyVisibility(o);
     }));
     check(1);
+  }
+
+  /** Мышь: насквозь (движения всё равно приходят странице — forward), над снеговиком или ёлкой — ловит окно. */
+  function setMouse(o, catchMouse) {
+    o.mouse = !!catchMouse;
+    try { if (!o.win.isDestroyed()) o.win.setIgnoreMouseEvents(!o.mouse, { forward: true }); } catch (_) {}
   }
 
   /** Показан ли оверлей: трансляция идёт, а исключение из захвата не подтверждено — прячем. */
@@ -215,11 +227,14 @@ function init(electron, options = {}) {
       let i;
       while ((i = helperBuf.indexOf("\n")) >= 0) {
         const line = helperBuf.slice(0, i); helperBuf = helperBuf.slice(i + 1);
+        const alt = geometry.parseAltLine(line);
+        if (alt !== null) { onAlt(alt); continue; }
         const payload = geometry.parseHelperLine(line);
         if (payload) { restarts = 0; onPayload(payload); }
       }
     }));
     child.stdin.on("error", () => {});
+    altWanted = null; altDown = false;
     child.on("error", () => {});
     child.on("exit", safe((code) => {
       if (helper !== child) return;
@@ -231,6 +246,7 @@ function init(electron, options = {}) {
       restartTimer = setTimeout(() => { restartTimer = null; if (state.state !== "off") startHelper(); }, wait);
     }));
     sendIgnore();
+    sendAltWanted();
   }
 
   function stopHelper() {
@@ -246,6 +262,20 @@ function init(electron, options = {}) {
     if (!helper) return;
     const list = [...overlays.values()].map((o) => o.hwnd).filter(Boolean);
     try { helper.stdin.write(`ignore ${list.join(" ")}\n`); } catch (_) {}
+  }
+
+  /** Alt-клик лепит ком: помощник сообщает, зажат ли Alt, — только пока зима идёт и есть оверлеи. */
+  function sendAltWanted() {
+    const want = state.state === "running" && overlays.size > 0;
+    if (!helper || want === altWanted) return;
+    altWanted = want;
+    try { helper.stdin.write(`alt ${want ? 1 : 0}\n`); } catch (_) {}
+    if (!want && altDown) onAlt(false);
+  }
+
+  function onAlt(down) {
+    altDown = !!down;
+    for (const o of overlays.values()) if (o.ready && !o.win.isDestroyed()) o.win.webContents.send("winter:alt", altDown);
   }
 
   function onPayload(payload) {
@@ -265,7 +295,8 @@ function init(electron, options = {}) {
   }
 
   // ---------- IPC оверлея и окна настроек ----------
-  const fromOverlay = (event) => [...overlays.values()].some((o) => !o.win.isDestroyed() && o.win.webContents === event.sender);
+  const overlayOf = (event) => [...overlays.values()].find((o) => !o.win.isDestroyed() && o.win.webContents === event.sender) || null;
+  const fromOverlay = (event) => !!overlayOf(event);
   const fromSettings = (event) => !!settingsWindow && !settingsWindow.isDestroyed() && settingsWindow.webContents === event.sender;
   const handlers = [];
   const handle = (channel, fn) => { ipcMain.on(channel, fn); handlers.push(["on", channel, fn]); };
@@ -274,8 +305,24 @@ function init(electron, options = {}) {
   // Сцена от оверлея: только числа (сколько снега на земле), по ключу дисплея.
   handle("winter:saved", safe((event, data) => {
     if (!fromOverlay(event) || !data || typeof data.key !== "string") return;
-    const next = normalizeScene({ displays: { ...scene.data.displays, [data.key]: { ground: data.ground } } });
+    const prev = scene.data.displays[data.key] || {};
+    const entry = { ground: data.ground, decor: Array.isArray(data.decor) ? data.decor : prev.decor };
+    const next = normalizeScene({ displays: { ...scene.data.displays, [data.key]: entry } });
     scene.setLater(next);
+  }));
+  // Над фигурой — окно ловит мышь, иначе клики идут насквозь.
+  handle("winter:mouse", safe((event, on) => {
+    const o = overlayOf(event), want = !!on && state.state === "running";
+    if (o && o.mouse !== want) setMouse(o, want);
+  }));
+  // Сколько снеговиков и ёлок на мониторе — для пунктов трея.
+  handle("winter:decor", safe((event, c) => {
+    const o = overlayOf(event);
+    if (!o || !c) return;
+    const next = { snowmen: Math.max(0, Number(c.snowmen) || 0), trees: Math.max(0, Number(c.trees) || 0), total: Math.max(0, Number(c.total) || 0) };
+    if (JSON.stringify(next) === JSON.stringify(o.counts)) return;
+    o.counts = next;
+    options.onTrayChange?.();
   }));
 
   invoke("winter:get", (event) => (fromSettings(event) ? viewModel() : null));
@@ -334,6 +381,28 @@ function init(electron, options = {}) {
     for (const o of overlays.values()) if (o.ready && !o.win.isDestroyed()) o.win.webContents.send("winter:command", { type: "resetScene" });
   }
 
+  // ---------- снеговики и ёлки ----------
+  /** Монитор для «Слепить снеговика» / «Добавить ёлку»: где курсор (трей — на нём же), иначе первый. */
+  function targetOverlay() {
+    let key = null;
+    try { key = geometry.displayKey(screen.getDisplayNearestPoint(screen.getCursorScreenPoint())); } catch (_) {}
+    return (key && overlays.get(key)) || [...overlays.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([, o]) => o)[0] || null;
+  }
+  function decorMenu() {
+    const running = state.state === "running", t = targetOverlay();
+    return {
+      canTree: running && !!t && t.ready && t.counts.trees < C.maxTrees,
+      canSnowman: running && !!t && t.ready && t.counts.snowmen < C.maxSnowmen,
+      has: [...overlays.values()].some((o) => o.counts.total > 0),
+      addTree: () => decorCommand(targetOverlay(), "addTree"),
+      addSnowman: () => decorCommand(targetOverlay(), "addSnowman"),
+      remove: () => { for (const o of overlays.values()) decorCommand(o, "removeDecor"); },
+    };
+  }
+  function decorCommand(o, type) {
+    if (o && o.ready && !o.win.isDestroyed()) o.win.webContents.send("winter:command", { type });
+  }
+
   function openSettings() {
     if (settingsWindow && !settingsWindow.isDestroyed()) {
       if (settingsWindow.isMinimized()) settingsWindow.restore();
@@ -362,6 +431,7 @@ function init(electron, options = {}) {
         atmosphere: (name) => update(applyAtmosphere(name, settings.data)),
         set: (patch) => update(patch),
         clearSnow, openSettings,
+        decor: decorMenu(),
         extras: options.trayExtras,
       });
     } catch (e) { log(`winter: меню: ${e && e.message}`); return []; }

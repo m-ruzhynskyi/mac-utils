@@ -2,7 +2,7 @@
 // Сцена одного монитора для отрисовки: ядро (WinterScene, Garland) + кэш-слой сугробов + порядок слоёв как в макете v6.
 // Без IPC и без DOM-окна: тот же код рисует и оверлей (overlay.js), и офскрин-проверку (PNG в .audit/winter-design/shots-win).
 (function (root) {
-  const W = root.WinterCore, D = root.WinterDraw;
+  const W = root.WinterCore, D = root.WinterDraw, DD = root.WinterDecorDraw;
   const { WinterScene, Garland, SnowField, garlandBlocked, FRAME_RATE } = W;
 
   const QUANT = 300; // кэш сугробов перерисовывается, когда наполнение сдвинулось на 1/300
@@ -20,6 +20,7 @@
       this.layer = null; this.layerKey = "";
       this.prevY = new Float32Array(0);
       this.lastSave = 0; this.savedGround = -1;
+      this.savedDecor = ""; this.lastDecorCheck = 0;
       this.rnd = D.prng(77);
     }
 
@@ -31,6 +32,7 @@
         this.scene = new WinterScene({ key: cfg.key, w: cfg.w, h: cfg.h }, 9);
         if (cfg.saved) this.scene.restore(cfg.saved);
         this.savedGround = cfg.saved ? cfg.saved.ground : -1;
+        this.savedDecor = this.decorSignature();
       } else this.scene.setGeometry({ key: cfg.key, w: cfg.w, h: cfg.h });
       this.updateGarland();
       if (this.lastSurfaces) this.setSurfaces(this.lastSurfaces, performance.now() / 1000);
@@ -45,7 +47,9 @@
     /** Монитор занят полноэкранным окном, а «Над полноэкранными программами» выключено — тут зимы нет. */
     get hiddenHere() { return !!(this.scene && this.scene.fullscreenHere && !this.settings.overFullscreen); }
     /** Нужны ли кадры: снег идёт, осыпание или расчистка доигрывают. В паузе без движения — ни одного кадра. */
-    get animating() { return !!this.scene && (this.running || this.scene.shed.parts.length > 0 || this.scene.isClearing); }
+    get animating() { return !!this.scene && (this.running || this.scene.shed.parts.length > 0 || this.scene.isClearing || this.decorBusy); }
+    /** Декорацию несут, она падает или тает — кадры нужны и на паузе. */
+    get decorBusy() { return this.scene.decor.items.some((d) => d.dragging || !d.anchor || d.melt != null); }
 
     updateGarland() {
       const s = this.settings, calm = this.calm;
@@ -69,11 +73,57 @@
     clearSnow() { this.scene?.clearSnow(this.time); }
     resetScene() { if (this.scene) { this.scene.clearSnow(this.time); this.savedGround = 0; } }
 
+    // ---------- декорации (этап 3) ----------
+    /** «Слепить снеговика» / «Добавить ёлку» / «Убрать декорации» из трея. */
+    addSnowman() { return this.running && this.scene ? this.scene.addBall() : null; }
+    addTree() { return this.running && this.scene ? this.scene.addTree() : null; }
+    removeDecor() { this.scene?.removeAllDecor(this.time); }
+    get decorCounts() {
+      const dc = this.scene ? this.scene.decor : null;
+      return dc ? { snowmen: dc.snowmanCount, trees: dc.treeCount, total: dc.items.filter((d) => d.melt == null).length } : { snowmen: 0, trees: 0, total: 0 };
+    }
+
+    /** Фигура под точкой (верхняя — последняя нарисованная). */
+    hitAt(p) {
+      const hits = this.scene ? this.scene.decorHitRects : [];
+      for (let i = hits.length - 1; i >= 0; i--) {
+        const r = hits[i].rect;
+        if (p.x >= r.x && p.x <= r.x + r.w && p.y >= r.y && p.y <= r.y + r.h) return hits[i].id;
+      }
+      return null;
+    }
+    inAltStrip(p) { const r = this.scene && this.scene.altClickStrip; return !!r && p.y >= r.y && p.x >= r.x && p.x <= r.x + r.w; }
+
+    /** Ловить ли мышь в этой точке: только над фигурами, полоса Alt-клика — пока зажат Alt; на паузе — нигде. */
+    wantsMouse(p, alt) {
+      if (!this.scene || !this.running || this.hiddenHere) return false;
+      return this.scene.decor.draggingID != null || this.hitAt(p) != null || (!!alt && this.inAltStrip(p));
+    }
+
+    /** Нажатие: Alt-клик по полосе — новый ком сразу в руке; двойной клик — снеговик рассыпается, ёлка тает. */
+    pointerDown(p, { alt = false, clicks = 1 } = {}) {
+      if (!this.wantsMouse(p, alt)) return false;
+      const sc = this.scene, id = this.hitAt(p);
+      if (id == null) {
+        const ball = sc.addBall(p.x);
+        if (ball == null) return false;
+        sc.beginDrag(ball, p);
+      } else if (clicks >= 2) sc.destroyDecor(id, this.time);
+      else sc.beginDrag(id, p);
+      return true;
+    }
+    pointerMove(p) { if (this.scene && this.scene.decor.draggingID != null) this.scene.dragDecor(p, this.time); }
+    pointerUp() { if (this.scene && this.scene.decor.draggingID != null) this.scene.endDrag(this.time); }
+
+    decorSignature() {
+      return this.scene ? JSON.stringify(this.scene.savedDecor.map((d) => [d.kind, d.tiers.map((r) => Math.round(r * 10)), Math.round(d.x), d.seed])) : "";
+    }
+
     /** Шаг на dt секунд. Возвращает { ground } раз в SAVE_EVERY с, если земля изменилась (для сохранения сцены). */
     step(dt) {
       if (!this.scene) return null;
       const sc = this.scene, s = this.settings, running = this.running;
-      if (running) this.time += dt; else if (sc.shed.parts.length || sc.isClearing) this.time += dt;
+      if (running) this.time += dt; else if (sc.shed.parts.length || sc.isClearing || this.decorBusy) this.time += dt;
       const flakes = sc.snow.flakes;
       if (this.prevY.length < flakes.length) this.prevY = new Float32Array(flakes.length * 2);
       for (let i = 0; i < flakes.length; i++) this.prevY[i] = flakes[i].y;
@@ -81,11 +131,20 @@
       const target = Math.min(cap, SnowField.target(this.cfg.w, this.cfg.h, { ...s, performance: this.performance }));
       this.wind = sc.step(dt, this.time, s, running, this.calm, target);
       if (running && dt > 0) this.settle();
+      // Декорации — раз в секунду, когда их никто не несёт; земля — раз в SAVE_EVERY с.
+      let decorChanged = false;
+      if (Math.abs(this.time - this.lastDecorCheck) >= 1 && sc.decor.draggingID == null) {
+        this.lastDecorCheck = this.time;
+        const sig = this.decorSignature();
+        if (sig !== this.savedDecor) { this.savedDecor = sig; decorChanged = true; }
+      }
+      let groundChanged = false;
       if (this.time - this.lastSave >= SAVE_EVERY) {
         this.lastSave = this.time;
         const ground = sc.floor ? sc.floor.fill : 0;
-        if (Math.abs(ground - this.savedGround) > 0.002) { this.savedGround = ground; return { key: this.cfg.key, ground }; }
+        if (Math.abs(ground - this.savedGround) > 0.002) { this.savedGround = ground; groundChanged = true; }
       }
+      if (decorChanged || groundChanged) return { key: this.cfg.key, ground: sc.floor ? sc.floor.fill : Math.max(0, this.savedGround), decor: sc.savedDecor };
       return null;
     }
 
@@ -136,6 +195,7 @@
       const drifts = this.scene.drifts;
       this.drawLayer(ctx, drifts, pal, pxW, pxH, scale, dark);
       for (const d of drifts) D.drawDriftLive(ctx, d, this.auxOf(d), S, T, calm);
+      if (DD && this.scene.decor.items.length + this.scene.decor.trail.length) DD.drawDecor(ctx, this.scene, pal, S, T, calm, dark, scale, this.time);
       D.drawShed(ctx, this.scene.shed.parts, pal, S);
       if (s.garlandOn && !this.garlandHidden && this.garland) D.drawGarland(ctx, this.garland, T, gust, pal, dark, S);
       D.drawFlakes(ctx, flakes, 1, S, T, sway, H);

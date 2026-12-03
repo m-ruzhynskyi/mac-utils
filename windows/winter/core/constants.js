@@ -24,6 +24,10 @@
     calmWind: 3, calmSpeed: 0.35, calmSway: 0.4,
     // Гирлянда
     garlandSpan: 120, garlandSag: 15, garlandBulbScale: 1.35, garlandBulbT: [0.2, 0.5, 0.78], breathPeriod: 3.2, brightness: [0.55, 0.8, 1.0],
+    // Снеговики и ёлки (этап 3): ком, катание, ярусы, падение, таяние, след, мышь
+    decorScale: 1.35, ballStartRadius: 6, ballMaxRadius: 23, rollGrowth: 2.07, rollSnap: 10, ballSink: 0.18, tierOverlap: 0.45,
+    tierShrink: 0.85, stackReach: 14, maxTiers: 3, maxSnowmen: 10, maxTrees: 3, treeHalfWidth: 39, treeHeight: 126,
+    dropTolerance: 6, decorGravity: 900, decorMeltSeconds: 0.9, trailSeconds: 45, maxTrailPoints: 400, minHitSize: 24, altStripMin: 40,
     // Кадры и опрос окон
     frameRates: [30, 60, 120], idlePollHz: 4, movingPollHz: 60, movingHoldSeconds: 0.5,
   });

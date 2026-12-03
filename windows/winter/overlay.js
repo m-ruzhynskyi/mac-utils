@@ -30,6 +30,7 @@
       const saved = stage.step(step);
       if (saved) window.winterHost.save(saved);
       stage.draw(ctx, pxW, pxH, scale);
+      reportCounts();
     }
     if (stage.animating && !stage.hiddenHere) raf = requestAnimationFrame(frame);
     else { last = 0; acc = 0; }
@@ -38,12 +39,51 @@
   /** Перерисовать: в движении — цикл уже идёт; в покое — один кадр. */
   function kick() { if (!raf) raf = requestAnimationFrame(frame); }
 
-  window.winterHost.onConfig((cfg) => { stage.configure(cfg); fit(); kick(); });
-  window.winterHost.onSurfaces((s) => { stage.setSurfaces(s, performance.now() / 1000); kick(); });
+  // ---------- мышь: снеговики и ёлки ----------
+  // Окно пропускает клики насквозь (setIgnoreMouseEvents с forward — движения всё равно приходят). Над фигурой,
+  // в полосе Alt-клика при зажатом Alt и пока фигуру несут — просим main ловить мышь; иначе снова насквозь.
+  let helperAlt = false, eventAlt = false, wantMouse = false, lastPoint = null, countsSent = "";
+  const pointOf = (e) => ({ x: e.clientX, y: e.clientY });
+  function updateMouse() {
+    const want = !!lastPoint && stage.wantsMouse(lastPoint, helperAlt || eventAlt);
+    const dragging = !!stage.scene && stage.scene.decor.draggingID != null;
+    document.body.style.cursor = dragging ? "grabbing" : want && stage.hitAt(lastPoint) != null ? "grab" : want ? "copy" : "";
+    if (want !== wantMouse) { wantMouse = want; window.winterHost.mouse(want); }
+  }
+  function reportCounts() {
+    const c = stage.decorCounts, key = `${c.snowmen}:${c.trees}:${c.total}`;
+    if (key !== countsSent) { countsSent = key; window.winterHost.counts(c); }
+  }
+  window.addEventListener("mousemove", (e) => {
+    lastPoint = pointOf(e);
+    eventAlt = e.altKey;
+    stage.pointerMove(lastPoint);
+    if (stage.scene && stage.scene.decor.draggingID != null) kick();
+    updateMouse();
+  });
+  window.addEventListener("mousedown", (e) => {
+    if (e.button !== 0) return;
+    lastPoint = pointOf(e);
+    if (stage.pointerDown(lastPoint, { alt: helperAlt || e.altKey, clicks: e.detail || 1 })) { e.preventDefault(); kick(); }
+    updateMouse();
+  });
+  window.addEventListener("mouseup", (e) => {
+    if (e.button !== 0) return;
+    stage.pointerUp(); kick(); updateMouse();
+  });
+  window.addEventListener("mouseleave", () => { stage.pointerUp(); lastPoint = null; updateMouse(); });
+  window.addEventListener("blur", () => { stage.pointerUp(); updateMouse(); });
+  window.winterHost.onAlt((down) => { helperAlt = !!down; if (!down) eventAlt = false; updateMouse(); });
+
+  window.winterHost.onConfig((cfg) => { stage.configure(cfg); fit(); kick(); updateMouse(); });
+  window.winterHost.onSurfaces((s) => { stage.setSurfaces(s, performance.now() / 1000); kick(); updateMouse(); });
   window.winterHost.onCommand((cmd) => {
     if (cmd && cmd.type === "clearSnow") stage.clearSnow();
     else if (cmd && cmd.type === "resetScene") stage.resetScene();
-    kick();
+    else if (cmd && cmd.type === "addSnowman") stage.addSnowman();
+    else if (cmd && cmd.type === "addTree") stage.addTree();
+    else if (cmd && cmd.type === "removeDecor") stage.removeDecor();
+    kick(); reportCounts(); updateMouse();
   });
   window.addEventListener("resize", () => { fit(); kick(); });
 })();

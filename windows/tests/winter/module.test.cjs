@@ -22,7 +22,7 @@ function fakeElectron(displays) {
       wins.push(this);
     }
     setAlwaysOnTop(_on, level) { this.level = level; }
-    setIgnoreMouseEvents(v) { this.ignore = v; }
+    setIgnoreMouseEvents(v, opts) { this.ignore = v; this.forward = !!(opts && opts.forward); }
     setContentProtection(v) { this.protection = v; }
     setMenuBarVisibility() {}
     loadFile() { setImmediate(() => this.webContents.emit("did-finish-load")); return Promise.resolve(); }
@@ -225,5 +225,65 @@ test("снежинок не больше 1500 на все мониторы вм�
   assert.ok(caps.every((c) => c > 0));
   assert.ok(caps.reduce((a, b) => a + b, 0) <= 1500, `сумма ${caps}`);
   assert.ok(caps[0] > caps[1], "больший монитор — больше снега");
+  t.mod.dispose();
+});
+
+test("снеговики: над фигурой окно ловит мышь, иначе насквозь (с forward); Alt — от помощника; пункты трея", async () => {
+  const t = make();
+  await enable(t);
+  const child = t.children[0];
+  assert.ok(child.input.includes("alt 1\n"), "пока зима идёт, помощник сообщает про Alt");
+  const [first, second] = live(t.wins);
+  assert.equal(first.ignore, true); assert.equal(first.forward, true, "движения мыши странице приходят и сквозь окно");
+  const ev = { sender: first.webContents };
+  t.ipc.on.get("winter:mouse")(ev, true);
+  assert.equal(first.ignore, false);
+  assert.equal(second.ignore, true, "чужой монитор не трогаем");
+  t.ipc.on.get("winter:mouse")(ev, false);
+  assert.equal(first.ignore, true);
+  t.ipc.on.get("winter:mouse")({ sender: {} }, true);
+  assert.equal(first.ignore, true, "не от оверлея — не слушаем");
+
+  child.stdout.emit("data", '{"alt":1}\n');
+  assert.deepEqual(first.sentOf("winter:alt").at(-1), true);
+  assert.deepEqual(second.sentOf("winter:alt").at(-1), true);
+  child.stdout.emit("data", '{"alt":0}\n');
+  assert.deepEqual(first.sentOf("winter:alt").at(-1), false);
+
+  const sub = () => t.mod.trayItems()[0].submenu;
+  const item = (label) => sub().find((i) => i.label === label);
+  const labels = sub().map((i) => i.label).filter(Boolean);
+  assert.ok(labels.indexOf("Добавить ёлку") < labels.indexOf("Слепить снеговика"));
+  assert.ok(labels.indexOf("Слепить снеговика") < labels.indexOf("Расчистить снег"));
+  assert.ok(labels.indexOf("Расчистить снег") < labels.indexOf("Убрать декорации"));
+  assert.equal(item("Слепить снеговика").enabled, true);
+  assert.equal(item("Убрать декорации").enabled, false, "декораций нет");
+  item("Слепить снеговика").click();
+  assert.deepEqual(first.sentOf("winter:command").at(-1), { type: "addSnowman" });
+  t.ipc.on.get("winter:decor")(ev, { snowmen: 10, trees: 3, total: 13 });
+  assert.equal(item("Слепить снеговика").enabled, false, "уже 10");
+  assert.equal(item("Добавить ёлку").enabled, false, "уже 3");
+  assert.equal(item("Убрать декорации").enabled, true);
+  item("Убрать декорации").click();
+  for (const w of [first, second]) assert.deepEqual(w.sentOf("winter:command").at(-1), { type: "removeDecor" });
+
+  // Декорации сохраняются вместе с землёй, только числа.
+  t.mod.dispose();
+});
+
+test("пауза: помощнику — alt 0, мышь насквозь", async () => {
+  const t = make();
+  await enable(t);
+  const child = t.children[0];
+  const [first] = live(t.wins);
+  t.ipc.on.get("winter:mouse")({ sender: first.webContents }, true);
+  child.stdout.emit("data", '{"alt":1}\n');
+  t.mod.trayItems()[0].submenu.find((i) => i.label === "Пауза").click();
+  await tick();
+  assert.equal(child.input.at(-1), "alt 0\n");
+  assert.deepEqual(first.sentOf("winter:alt").at(-1), false, "Alt отпущен для страницы");
+  assert.equal(first.ignore, true, "на паузе фигуры мышь не ловят");
+  t.ipc.on.get("winter:mouse")({ sender: first.webContents }, true);
+  assert.equal(first.ignore, true);
   t.mod.dispose();
 });

@@ -9,8 +9,9 @@
 //              "qu":N,                                SHQueryUserNotificationState: 2 — полный экран, 3 — игра (D3D), 4 — презентация
 //              "fg":pid,                              процесс окна впереди
 //              "names":{"pid":"имя.exe",…}}           имена exe — только для исключений в настройках (без путей)
-//             Из stdin: «ignore <hwnd> …» — свои окна оверлея (их нет ни среди кромок, ни среди заслонок); пустая строка или
-//             закрытый stdin — выход.
+//             Из stdin: «ignore <hwnd> …» — свои окна оверлея (их нет ни среди кромок, ни среди заслонок); «alt 1» / «alt 0» —
+//             сообщать ли, зажат ли Alt (Alt-клик по сугробу лепит снеговика): тогда отдельные строки {"alt":1} / {"alt":0}
+//             при смене (опрос GetAsyncKeyState раз в 16 мс, без перехвата клавиатуры); пустая строка или закрытый stdin — выход.
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
 #include <windows.h>
@@ -37,6 +38,7 @@
 #endif
 
 static DWORD g_ownPid = 0;
+static volatile LONG g_altWanted = 0;
 static DWORD g_mainThread = 0;
 static std::mutex g_ignoreLock;
 static std::set<HWND> g_ignore;
@@ -230,6 +232,8 @@ static DWORD WINAPI readInput(LPVOID) {
       std::lock_guard<std::mutex> lock(g_ignoreLock);
       g_ignore.swap(next);
       InterlockedExchange(&g_dirty, 1);
+    } else if (line == "alt 1" || line == "alt 0") {
+      InterlockedExchange(&g_altWanted, line == "alt 1" ? 1 : 0);
     }
     line.clear();
   }
@@ -250,9 +254,19 @@ static int watch() {
   SetTimer(nullptr, 1, 16, nullptr);
   std::string last;
   DWORD lastPoll = 0;
+  int altSent = -1;  // что последним ушло: -1 — ничего (или Alt не нужен)
   MSG msg;
   while (GetMessageW(&msg, nullptr, 0, 0) > 0) {
     if (msg.message != WM_TIMER) { DispatchMessageW(&msg); continue; }
+    if (InterlockedCompareExchange(&g_altWanted, 0, 0)) {
+      int alt = (GetAsyncKeyState(VK_MENU) & 0x8000) ? 1 : 0;
+      if (alt != altSent) {
+        altSent = alt;
+        if (printf("{\"alt\":%d}\n", alt) < 0 || fflush(stdout) != 0) break;
+      }
+    } else {
+      altSent = -1;
+    }
     DWORD now = GetTickCount();
     bool dirty = InterlockedExchange(&g_dirty, 0) != 0;
     if (!dirty && now - lastPoll < 250) continue;
