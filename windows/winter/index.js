@@ -20,6 +20,8 @@ const { winterMenu } = require("./menu");
 const { JsonFile, normalizeScene } = require("./store");
 const { GUEST_KINDS } = require("./core/guests");
 const { GLOW_KINDS } = require("./core/glow");
+const { createWallpapers, neededSize } = require("./wallpaper");
+const WALLPAPER_IDS = require("./wallpapers").list.map((w) => w.id);
 
 const EXCLUDE_FROM_CAPTURE = 0x11;
 const RESTART_MS = [1000, 5000, 30000]; // помощник упал — перезапуск с паузой; после трёх подряд — раз в 30 с
@@ -44,9 +46,10 @@ function init(electron, options = {}) {
   const cond = { onBattery: false, lowPowerMode: false, reduceMotion: false, screenLocked: false, frontmostExe: null, broadcasting: false, broadcastAudio: false, micBusy: false, fullscreenApp: false };
   const overlays = new Map(); // ключ дисплея → { win, display, phys, ready, protected, hwnd, mouse, counts }
   let altWanted = null, altDown = false, micWanted = null; // Alt и микрофон: что последним попросили у помощника
-  // Гости (этап 4) и сияющие звери (этап 5) приходят сами: раз в интервал ±20 %, первый — через 40–70 % интервала.
+  // Гости (этап 4) и сияющие звери (этап 5) приходят сами: раз в интервал ±20 %, первый — через first[0]…first[1]
+  // интервала (гости 40–70 %, звери 50–80 % — как на Mac).
   // Пауза, выключено или некого звать — таймера нет.
-  function visits(seed, want, minutes, come) {
+  function visits(seed, want, minutes, come, first = [0.4, 0.7]) {
     const rng = new WinterRandom(seed);
     let timer = null, next = null;
     const stop = () => { clearTimeout(timer); timer = null; next = null; };
@@ -54,7 +57,7 @@ function init(electron, options = {}) {
       if (!want()) { stop(); return; }
       if (timer) return;
       const now = Date.now();
-      if (next == null) next = now + minutes() * 60000 * (0.4 + 0.3 * rng.next());
+      if (next == null) next = now + minutes() * 60000 * (first[0] + (first[1] - first[0]) * rng.next());
       timer = setTimeout(safe(() => {
         timer = null;
         if (want()) come(rng);
@@ -69,7 +72,7 @@ function init(electron, options = {}) {
   const guestVisits = visits(4711, () => running() && settings.data.guestsAuto && settings.data.guestKinds.length > 0,
     () => settings.data.guestInterval, (rng) => { const k = settings.data.guestKinds; callGuest(k[Math.floor(rng.next() * k.length) % k.length]); });
   const glowVisits = visits(7919, () => running() && settings.data.glowAuto && settings.data.glowKinds.length > 0,
-    () => settings.data.glowInterval, (rng) => { const k = settings.data.glowKinds; callGlow(k[Math.floor(rng.next() * k.length) % k.length]); });
+    () => settings.data.glowInterval, (rng) => { const k = settings.data.glowKinds; callGlow(k[Math.floor(rng.next() * k.length) % k.length]); }, [0.5, 0.8]);
   let state = { state: "off" };
   let helper = null, helperBuf = "", restarts = 0, restartTimer = null, lastPayload = null;
   let settingsWindow = null;
@@ -398,6 +401,27 @@ function init(electron, options = {}) {
     sendSettingsView();
   }));
 
+  // ---------- обои (этап 7): только по кнопке в окне настроек ----------
+  const runHelper = (args) => new Promise((resolve, reject) => {
+    if (!has(winterHelper)) { reject(new Error("нет mu-winter.exe")); return; }
+    execFn(winterHelper, args, { windowsHide: true, timeout: 15000 }, (err, stdout) => (err && !stdout ? reject(err) : resolve(String(stdout || ""))));
+  });
+  const wallpapers = createWallpapers({ dir: path.join(userData, "winter-wallpapers"), stateFile: path.join(userData, "winter-wallpaper.json"),
+    run: runHelper, ids: WALLPAPER_IDS, log });
+  invoke("winter:wallpaperSize", (event) => (fromSettings(event) ? neededSize(screen.getAllDisplays()) : null));
+  invoke("winter:wallpaper", async (event, id, bytes, size) => {
+    if (!fromSettings(event)) return null;
+    const r = await wallpapers.apply(String(id), bytes, size);
+    sendSettingsView();
+    return r;
+  });
+  invoke("winter:wallpaperRestore", async (event) => {
+    if (!fromSettings(event)) return null;
+    const r = await wallpapers.restore();
+    sendSettingsView();
+    return r;
+  });
+
   invoke("winter:get", (event) => (fromSettings(event) ? viewModel() : null));
   invoke("winter:set", (event, patch) => {
     if (!fromSettings(event) || !patch || typeof patch !== "object") return null;
@@ -426,6 +450,7 @@ function init(electron, options = {}) {
       displays: all.map((d, i) => ({ key: geometry.displayKey(d), title: geometry.displayTitle(d, i, primary.id) })),
       canCallGuest: Object.fromEntries(GUEST_KINDS.map((k) => [k, canCallGuest(k)])),
       canCallGlow: Object.fromEntries(GLOW_KINDS.map((k) => [k, canCallGlow(k)])),
+      wallpaper: { ...wallpapers.view, available: has(winterHelper) },
     };
   }
   function sendSettingsView() {
@@ -510,10 +535,13 @@ function init(electron, options = {}) {
     if (o && o.ready && !o.win.isDestroyed()) o.win.webContents.send("winter:command", { type });
   }
 
-  function openSettings() {
+  /** tab — открыть сразу на вкладке («Обои…» в меню). */
+  function openSettings(tab) {
+    const want = typeof tab === "string" ? tab : null;
     if (settingsWindow && !settingsWindow.isDestroyed()) {
       if (settingsWindow.isMinimized()) settingsWindow.restore();
       settingsWindow.show(); settingsWindow.focus();
+      if (want) settingsWindow.webContents.send("winter:tab", want);
       return;
     }
     settingsWindow = new BrowserWindow({
@@ -527,7 +555,7 @@ function init(electron, options = {}) {
     // Ссылки и переходы из окна настроек не открываются: это локальная страница без внешних адресов.
     settingsWindow.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
     settingsWindow.webContents.on("will-navigate", (e) => e.preventDefault());
-    settingsWindow.loadFile(path.join(__dirname, "settings.html")).catch(() => {});
+    settingsWindow.loadFile(path.join(__dirname, "settings.html"), want ? { query: { tab: want } } : undefined).catch(() => {});
   }
 
   function trayItems() {

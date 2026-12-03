@@ -8,7 +8,40 @@
   const api = window.winterSettings;
   const $ = (id) => document.getElementById(id);
   let view = null;
-  let tab = "Снег";
+  let tab = new URLSearchParams(location.search).get("tab") || "Снег";
+  // Обои: превью рисуются один раз; выбранные и строка состояния живут, пока открыто окно.
+  const WP = globalThis.WinterWallpapers;
+  const thumbs = new Map();
+  let wallPick = null, wallNote = "", wallBusy = false;
+  const thumb = (id) => {
+    if (!thumbs.has(id)) {
+      const c = document.createElement("canvas"); c.width = 320; c.height = 180;
+      try { WP.render(c.getContext("2d"), id, 320, 180); } catch (_) {}
+      thumbs.set(id, c.toDataURL("image/png"));
+    }
+    return thumbs.get(id);
+  };
+  /** Нарисовать выбранные обои под самый большой монитор и отдать в main — он ставит их на все экраны. */
+  async function applyWallpaper(id) {
+    wallBusy = true; wallNote = "Рисуем обои…"; render(view);
+    try {
+      const size = await api.wallpaperSize();
+      const canvas = new OffscreenCanvas(size.w, size.h);
+      WP.render(canvas.getContext("2d"), id, size.w, size.h);
+      const blob = await canvas.convertToBlob({ type: "image/png" });
+      const r = await api.setWallpaper(id, new Uint8Array(await blob.arrayBuffer()), size);
+      wallNote = r && r.ok ? "Обои стоят на всех экранах. Прежние можно вернуть." : "Не получилось поставить обои.";
+    } catch (_) { wallNote = "Не получилось поставить обои."; }
+    wallBusy = false;
+    const v = await api.get(); if (v) render(v);
+  }
+  async function restoreWallpaper() {
+    wallBusy = true; render(view);
+    const r = await api.restoreWallpaper().catch(() => null);
+    wallNote = r && r.ok ? "Прежние обои вернулись." : "Прежние обои не нашлись (файл удалён или мониторы сменились).";
+    wallBusy = false;
+    const v = await api.get(); if (v) render(v);
+  }
 
   const el = (tag, attrs = {}, ...kids) => {
     const n = document.createElement(tag);
@@ -142,6 +175,21 @@
         row("Когда молчит", "На паузе и при заблокированном экране, пока занят микрофон (созвон) и пока идёт трансляция со звуком", null),
       ];
     },
+    "Обои": () => {
+      const wv = view.wallpaper || {}, list = WP ? WP.list : [];
+      const pick = wallPick || wv.current || (list[0] && list[0].id);
+      const grid = el("div", { class: "walls", role: "radiogroup", "aria-label": "Обои" }, list.map((w) =>
+        el("button", { class: "wall", role: "radio", "aria-checked": w.id === pick, title: w.title, onclick: () => { wallPick = w.id; render(view); } },
+          el("img", { src: thumb(w.id), alt: "" }), el("span", {}, w.title, w.id === wv.current ? " · сейчас" : ""))));
+      return [
+        el("div", { class: "row" }, grid),
+        row("Поставить на все экраны", wv.available === false ? "Помощник mu-winter.exe не найден" : "Сама зима обои не меняет — только эта кнопка",
+          el("button", { class: "btn", disabled: wallBusy || wv.available === false || !pick, onclick: () => applyWallpaper(pick) }, "Поставить")),
+        row("Вернуть прежние", wv.canRestore ? "Каждому монитору — его прежние обои" : "Нечего возвращать: наши обои не ставились",
+          el("button", { class: "btn", disabled: wallBusy || !wv.canRestore, onclick: restoreWallpaper }, "Вернуть"), !wv.canRestore),
+        wallNote ? el("div", { class: "row note", role: "status" }, wallNote) : null,
+      ];
+    },
     "Мониторы": () => {
       const s = view.settings;
       return [
@@ -178,7 +226,7 @@
     tabs.replaceChildren(...Object.keys(TABS).map((name) => el("button", { role: "tab", "aria-selected": name === tab, "aria-pressed": name === tab, tabindex: name === tab ? 0 : -1,
       onclick: () => { tab = name; render(view); } }, name)));
     const focused = document.activeElement && document.activeElement.closest(".card") ? document.activeElement.getAttribute("aria-labelledby") || document.activeElement.textContent : null;
-    $("card").replaceChildren(...TABS[tab]());
+    $("card").replaceChildren(...TABS[tab]().filter(Boolean));
     if (focused) { // фокус остаётся на том же переключателе после перерисовки
       const again = [...$("card").querySelectorAll("button,input")].find((n) => (n.getAttribute("aria-labelledby") || n.textContent) === focused);
       again?.focus();
@@ -194,5 +242,6 @@
     $("tabs").querySelector('[aria-selected="true"]')?.focus();
   });
   api.onChanged((v) => render(v));
+  api.onTab((name) => { if (TABS[name]) { tab = name; if (view) render(view); } });
   api.get().then((v) => v && render(v));
 })();

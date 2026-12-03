@@ -35,3 +35,11 @@ input[type=range]{accent-color:var(--accLine);width:170px;max-width:100%}
 .empty{color:var(--mute);font-size:12px}
 .note{color:var(--mute);font-size:12px;margin:0}
 @media (prefers-reduced-motion:no-preference){.sw::after{transition:left .15s,right .15s}}
+/* Обои: сетка превью 16:9 */
+.walls{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:10px;width:100%}
+.wall{display:flex;flex-direction:column;gap:6px;padding:0;border:0;background:none;color:var(--text);font:inherit;font-size:12px;text-align:left;cursor:pointer}
+.wall img{width:100%;aspect-ratio:16/9;border-radius:10px;border:2px solid transparent;display:block;object-fit:cover}
+.wall[aria-checked="true"] img{border-color:var(--acc)}
+.wall span{color:var(--mute)}.wall[aria-checked="true"] span{color:var(--text);font-weight:600}
+.btn:disabled{opacity:.5;cursor:default}
+.row.note{color:var(--mute);font-size:12px}

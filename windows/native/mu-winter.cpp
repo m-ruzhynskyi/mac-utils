@@ -15,12 +15,16 @@
 //             микрофон (звук зимы молчит на созвоне): строки {"mic":1} / {"mic":0} при смене, опрос раз в секунду того же
 //             реестра, что читает «Параметры › Конфиденциальность › Микрофон» (LastUsedTimeStop = 0 — пишет сейчас); сам
 //             микрофон не открывается. Пустая строка или закрытый stdin — выход.
+//   wallpaper get              → {"m":[["id","путь",x,y,w,h],…]} — обои каждого монитора (IDesktopWallpaper), чтобы вернуть прежние
+//   wallpaper set <id|*> <путь> → поставить обои на монитор (или на все: *) с заполнением; ответ {"ok":1} или {"ok":0,"hr":N}.
+//             Вызывается только по явному действию пользователя («Поставить на все экраны», «Вернуть прежние»).
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
 #include <windows.h>
 #include <dwmapi.h>
 #include <shellapi.h>
 #include <shellscalingapi.h>
+#include <shobjidl.h>
 #include <cstdio>
 #include <cwchar>
 #include <string>
@@ -34,6 +38,7 @@
 #pragma comment(lib, "shell32.lib")
 #pragma comment(lib, "shcore.lib")
 #pragma comment(lib, "advapi32.lib")
+#pragma comment(lib, "ole32.lib")
 
 #ifndef EVENT_OBJECT_CLOAKED
 #define EVENT_OBJECT_CLOAKED 0x8017
@@ -326,16 +331,71 @@ static int watch() {
   return 0;
 }
 
+static std::string utf8(const wchar_t* w) {
+  if (!w) return std::string();
+  int n = WideCharToMultiByte(CP_UTF8, 0, w, -1, nullptr, 0, nullptr, nullptr);
+  if (n <= 1) return std::string();
+  std::string out((size_t)n - 1, '\0');
+  WideCharToMultiByte(CP_UTF8, 0, w, -1, &out[0], n, nullptr, nullptr);
+  return out;
+}
+
+// Обои рабочего стола через IDesktopWallpaper (Windows 8+): у каждого монитора свои.
+static int wallpaper(int argc, wchar_t** argv) {
+  if (FAILED(CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED))) { printf("{\"ok\":0,\"hr\":-1}\n"); return 1; }
+  IDesktopWallpaper* dw = nullptr;
+  HRESULT hr = CoCreateInstance(CLSID_DesktopWallpaper, nullptr, CLSCTX_ALL, IID_PPV_ARGS(&dw));
+  int code = 0;
+  if (FAILED(hr) || !dw) { printf("{\"ok\":0,\"hr\":%ld}\n", (long)hr); CoUninitialize(); return 1; }
+  std::wstring cmd = argc > 2 ? argv[2] : L"";
+  if (cmd == L"get") {
+    UINT count = 0;
+    dw->GetMonitorDevicePathCount(&count);
+    std::string out = "{\"m\":[";
+    for (UINT i = 0; i < count; i++) {
+      LPWSTR id = nullptr, path = nullptr;
+      if (FAILED(dw->GetMonitorDevicePathAt(i, &id)) || !id) continue;
+      RECT r = {};
+      if (FAILED(dw->GetMonitorRECT(id, &r))) { CoTaskMemFree(id); continue; } // монитор отключён
+      dw->GetWallpaper(id, &path);
+      char nums[96];
+      snprintf(nums, sizeof(nums), ",%ld,%ld,%ld,%ld]", r.left, r.top, r.right - r.left, r.bottom - r.top);
+      if (out.back() != '[') out += ",";
+      out += "[\"" + jsonEscape(utf8(id)) + "\",\"" + jsonEscape(utf8(path)) + "\"" + nums;
+      CoTaskMemFree(id);
+      if (path) CoTaskMemFree(path);
+    }
+    out += "]}";
+    printf("%s\n", out.c_str());
+  } else if (cmd == L"set" && argc > 4) {
+    std::wstring id = argv[3];
+    const wchar_t* path = argv[4];
+    if (GetFileAttributesW(path) == INVALID_FILE_ATTRIBUTES) { printf("{\"ok\":0,\"hr\":-2}\n"); code = 1; }
+    else {
+      if (id == L"*") dw->SetPosition(DWPOS_FILL);
+      hr = dw->SetWallpaper(id == L"*" ? nullptr : id.c_str(), path);
+      if (SUCCEEDED(hr)) printf("{\"ok\":1}\n"); else { printf("{\"ok\":0,\"hr\":%ld}\n", (long)hr); code = 1; }
+    }
+  } else {
+    fprintf(stderr, "usage: mu-winter.exe wallpaper get | wallpaper set <id|*> <path>\n");
+    code = 2;
+  }
+  dw->Release();
+  CoUninitialize();
+  return code;
+}
+
 int wmain(int argc, wchar_t** argv) {
   // Физические пиксели на всех мониторах (Per-Monitor V2): пересчёт в DIP — в приложении, по монитору.
   SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
   g_ownPid = GetCurrentProcessId();
   if (argc > 1 && std::wstring(argv[1]) == L"watch") return watch();
+  if (argc > 1 && std::wstring(argv[1]) == L"wallpaper") return wallpaper(argc, argv);
   if (argc > 1 && std::wstring(argv[1]) == L"once") {
     std::string s = snapshot();
     printf("%s\n", s.c_str());
     return 0;
   }
-  fprintf(stderr, "usage: mu-winter.exe watch | once\n");
+  fprintf(stderr, "usage: mu-winter.exe watch | once | wallpaper …\n");
   return 2;
 }

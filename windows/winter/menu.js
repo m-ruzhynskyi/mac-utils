@@ -7,7 +7,7 @@ const { GLOW_KINDS, GLOW_TITLES } = require("./core/glow");
 
 /**
  * state — { state, reason } из winterState; s — настройки; act — обработчики:
- * { toggle(on), pause(on), atmosphere(name), set(patch), clearSnow(), openSettings(), extras?: () => items[],
+ * { toggle(on), pause(on), atmosphere(name), set(patch), clearSnow(), openSettings(tab?), extras?: () => items[],
  *   decor?: { canTree, canSnowman, has, addTree(), addSnowman(), remove(), canCallGuest(kind), callGuest(kind), canCallGlow(kind), callGlow(kind) } }.
  * extras — пункты следующих этапов (декорации, гости, звери, звук, обои), вставляются после «Огни ›».
  */
@@ -58,6 +58,8 @@ function winterMenu(state, s, act) {
     items.push(...extra);
     items.push({ label: "Расчистить снег", click: () => act.clearSnow() });
     if (dc) items.push({ label: "Убрать декорации", enabled: !!dc.has, click: () => dc.remove() });
+    // Обои ставятся только кнопкой в окне настроек — пункт лишь открывает вкладку.
+    items.push({ label: "Обои…", click: () => act.openSettings("Обои") });
     items.push({ type: "separator" });
     items.push({ label: "Производительность", submenu: Object.entries(T.PERFORMANCE).map(([k, label]) => ({ label, type: "radio", checked: s.performance === k, click: () => act.set({ performance: k }) })) });
   } else items.push({ type: "separator" });

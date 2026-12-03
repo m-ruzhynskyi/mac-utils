@@ -325,7 +325,7 @@ test("сияющие звери: зовём на монитор оверлея, 
   w.ipc.on.get("winter:decor")({ sender: first.webContents }, { snowmen: 0, trees: 0, total: 0, guests: 0, glow: 0 });
   const n = () => first.sentOf("winter:command").filter((c) => c.type === "callGlow").length;
   const before = n();
-  t.mock.timers.tick(30 * 60 * 1000 * 0.72);
+  t.mock.timers.tick(30 * 60 * 1000 * 0.82);
   assert.equal(n(), before + 1, "пришёл сам");
   w.mod.dispose();
 });

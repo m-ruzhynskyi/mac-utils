@@ -67,7 +67,7 @@ test("меню «Зима ›»: выключена — два пункта; в�
   assert.deepEqual(labels(off[0].submenu), ["Включить зиму", "—", "Настройки зимы…"]);
   const s = { ...defaultWinterSettings(), enabled: true };
   const on = winterMenu({ state: "running", performance: "balance", calm: false }, s, act)[0].submenu;
-  assert.deepEqual(labels(on), ["Включить зиму", "Пауза", "—", "Атмосфера", "Саундскейп", "Огни", "—", "Расчистить снег", "—", "Производительность", "Настройки зимы…"]);
+  assert.deepEqual(labels(on), ["Включить зиму", "Пауза", "—", "Атмосфера", "Саундскейп", "Огни", "—", "Расчистить снег", "Обои…", "—", "Производительность", "Настройки зимы…"]);
   const paused = winterMenu({ state: "paused", reason: "fullscreen" }, s, act)[0].submenu;
   assert.equal(paused[2].label, "Пауза: игра или полноэкранная программа");
   assert.equal(paused[2].enabled, false);
