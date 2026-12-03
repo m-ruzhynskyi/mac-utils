@@ -112,7 +112,7 @@
       }
       return null;
     }
-    inAltStrip(p) { const r = this.scene && this.scene.altClickStrip; return !!r && p.y >= r.y && p.x >= r.x && p.x <= r.x + r.w; }
+    inAltStrip(p) { return !!this.scene && this.scene.inAltClickStrip(p); }
 
     /** Ловить ли мышь в этой точке: только над фигурами, полоса Alt-клика — пока зажат Alt; на паузе — нигде. */
     wantsMouse(p, alt) {

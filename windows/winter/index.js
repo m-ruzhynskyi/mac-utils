@@ -25,8 +25,11 @@ const WALLPAPER_IDS = require("./wallpapers").list.map((w) => w.id);
 
 const EXCLUDE_FROM_CAPTURE = 0x11;
 const RESTART_MS = [1000, 5000, 30000]; // помощник упал — перезапуск с паузой; после трёх подряд — раз в 30 с
-/** Причины паузы, при которых оверлей прячется совсем (игра, блокировка): снег поверх игры не нужен даже неподвижным. */
-const HIDE_REASONS = new Set(["fullscreen", "screenLocked"]);
+/** Причины паузы, при которых оверлей прячется совсем (игра, блокировка, стрим Sunshine — его захват может видеть окна,
+ *  исключённые из захвата): снег поверх игры не нужен даже неподвижным. */
+const HIDE_REASONS = new Set(["fullscreen", "screenLocked", "sunshine"]);
+const VERIFY_MS = 15000; // перепроверка исключения из захвата (как у окна меток): setIgnoreMouseEvents может сбросить стиль окна
+const CRASH_MS = [2000, 10000, 30000, 120000]; // рендерер оверлея упал — пересоздание с растущей паузой
 
 /**
  * options: { log?, helper (mu-audio.exe), winterHelper (mu-winter.exe), userData?, onTrayChange?, icon?, trayExtras? }
@@ -43,9 +46,12 @@ function init(electron, options = {}) {
 
   const settings = new JsonFile(path.join(userData, "winter-settings.json"), normalizeWinterSettings);
   const scene = new JsonFile(path.join(userData, "winter-scene.json"), normalizeScene);
-  const cond = { onBattery: false, lowPowerMode: false, reduceMotion: false, screenLocked: false, frontmostExe: null, broadcasting: false, broadcastAudio: false, micBusy: false, fullscreenApp: false };
+  const cond = { onBattery: false, lowPowerMode: false, reduceMotion: false, screenLocked: false, frontmostExe: null, broadcasting: false, broadcastAudio: false, micBusy: false, sunshine: false,
+    fullscreenApp: false, fullscreenList: null };
   const overlays = new Map(); // ключ дисплея → { win, display, phys, ready, protected, hwnd, mouse, counts }
-  let altWanted = null, altDown = false, micWanted = null; // Alt и микрофон: что последним попросили у помощника
+  let altWanted = null, altDown = false, micWanted = null, idleSent = null;
+  const crashes = new Map(); // монитор → { n, at }: сколько раз подряд падал рендерер оверлея
+  let verifyTimer = null; // Alt и микрофон: что последним попросили у помощника
   // Гости (этап 4) и сияющие звери (этап 5) приходят сами: раз в интервал ±20 %, первый — через first[0]…first[1]
   // интервала (гости 40–70 %, звери 50–80 % — как на Mac).
   // Пауза, выключено или некого звать — таймера нет.
@@ -111,6 +117,8 @@ function init(electron, options = {}) {
     }
     if (changed) { log(`winter: ${state.state}${state.reason ? ` (${state.reason})` : ""}`); options.onTrayChange?.(); }
     guestVisits.schedule(); glowVisits.schedule();
+    sendIdle();
+    scheduleVerify();
     syncSound();
     sendSettingsView();
   });
@@ -123,7 +131,9 @@ function init(electron, options = {}) {
   function wantedDisplays() {
     const s = settings.data;
     if (state.state === "paused" && HIDE_REASONS.has(state.reason)) return [];
-    return screen.getAllDisplays().filter((d) => !s.disabledDisplays.includes(geometry.displayKey(d)));
+    // Полный экран — только на своём мониторе: игра на одном экране не убирает зиму с других.
+    return screen.getAllDisplays().filter((d) => !s.disabledDisplays.includes(geometry.displayKey(d))
+      && (s.overFullscreen || !geometry.coveredBy(cond.fullscreenList, physOf(d))));
   }
 
   function syncOverlays() {
@@ -147,6 +157,15 @@ function init(electron, options = {}) {
     sendIgnore();
     sendAltWanted();
     sendMicWanted();
+    sendIdle();
+  }
+
+  /** Зима на паузе — помощник опрашивает окна реже (500 мс вместо 16 мс). */
+  function sendIdle() {
+    const idle = state.state !== "running";
+    if (!helper || idle === idleSent) return;
+    idleSent = idle;
+    try { helper.stdin.write(`idle ${idle ? 1 : 0}\n`); } catch (_) {}
   }
 
   function createOverlay(key, display) {
@@ -164,7 +183,23 @@ function init(electron, options = {}) {
     setMouse(o, false);
     if (!settings.data.showInCapture) win.setContentProtection(true);
     win.on("closed", () => { if (overlays.get(key) === o) overlays.delete(key); sendIgnore(); syncSound(); });
-    win.webContents.on("render-process-gone", safe(() => { if (overlays.get(key) === o) { overlays.delete(key); try { win.destroy(); } catch (_) {} setTimeout(refresh, 2000).unref?.(); } }));
+    // Рендерер упал — оверлей пересоздаётся с растущей паузой (2 с, 10 с, 30 с, потом раз в 2 мин); спокойная минута — счёт заново.
+    win.webContents.on("render-process-gone", safe(() => {
+      if (overlays.get(key) !== o) return;
+      overlays.delete(key);
+      try { win.destroy(); } catch (_) {}
+      const now = Date.now(), c = crashes.get(key) || { n: 0, at: 0 };
+      const n = now - c.at > 60000 + CRASH_MS[Math.min(c.n, CRASH_MS.length - 1)] ? 0 : c.n;
+      crashes.set(key, { n: n + 1, at: now });
+      const wait = CRASH_MS[Math.min(n, CRASH_MS.length - 1)];
+      log(`winter: оверлей ${key} упал — пересоздание через ${wait / 1000} с`);
+      setTimeout(refresh, wait).unref?.();
+    }));
+    // Зависший рендерер не держит мышь: окно снова пропускает клики насквозь, пока не отвиснет.
+    win.on("unresponsive", safe(() => { if (o.mouse) log(`winter: оверлей ${key} не отвечает — мышь отпущена`); setMouse(o, false); }));
+    // Переходов у оверлея нет (файл, брошенный на снеговика, не открывается вместо зимы), новых окон тоже.
+    win.webContents.on("will-navigate", (e) => e.preventDefault());
+    win.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
     win.webContents.once("did-finish-load", safe(() => {
       if (win.isDestroyed()) return;
       o.ready = true;
@@ -218,6 +253,29 @@ function init(electron, options = {}) {
     check(1);
   }
 
+  /** Раз в 15 с помощник перечитывает исключение из захвата у всех оверлеев; слетело — снова protect (в эфире окно
+   *  прячется до подтверждения). Пока зимы нет или «показывать в захвате» — таймера нет. */
+  function scheduleVerify() {
+    const want = overlays.size > 0 && !settings.data.showInCapture && has(audioHelper) && !disposed;
+    if (!want) { clearTimeout(verifyTimer); verifyTimer = null; return; }
+    if (verifyTimer) return;
+    verifyTimer = setTimeout(safe(() => {
+      verifyTimer = null;
+      for (const o of overlays.values()) {
+        if (!o.ready || !o.hwnd || o.win.isDestroyed() || o.protected !== true) continue;
+        execFn(audioHelper, ["protect", o.hwnd], { windowsHide: true, timeout: 3000 }, safe((_e, stdout) => {
+          if (o.win.isDestroyed() || o.protected !== true) return;
+          const m = /affinity=0x([0-9a-f]+)/i.exec(String(stdout || ""));
+          if (m && parseInt(m[1], 16) === EXCLUDE_FROM_CAPTURE) return;
+          log(`winter: исключение из захвата слетело (${o.key}) — ставим заново`);
+          o.protected = null; applyVisibility(o); protect(o);
+        }));
+      }
+      scheduleVerify();
+    }), VERIFY_MS);
+    verifyTimer.unref?.();
+  }
+
   /** Мышь: насквозь (движения всё равно приходят странице — forward), над снеговиком или ёлкой — ловит окно. */
   function setMouse(o, catchMouse) {
     o.mouse = !!catchMouse;
@@ -265,6 +323,8 @@ function init(electron, options = {}) {
         const line = helperBuf.slice(0, i); helperBuf = helperBuf.slice(i + 1);
         const alt = geometry.parseAltLine(line);
         if (alt !== null) { onAlt(alt); continue; }
+        const sun = geometry.parseSunLine(line);
+        if (sun !== null) { if (cond.sunshine !== sun) { cond.sunshine = sun; log(`winter: Sunshine ${sun ? "стримит — зима спрятана" : "сеанс кончился"}`); refresh(); } continue; }
         const mic = geometry.parseMicLine(line);
         if (mic !== null) { if (cond.micBusy !== mic) { cond.micBusy = mic; log(`winter: микрофон ${mic ? "занят — звук молчит" : "свободен"}`); syncSound(); } continue; }
         const payload = geometry.parseHelperLine(line);
@@ -272,7 +332,7 @@ function init(electron, options = {}) {
       }
     }));
     child.stdin.on("error", () => {});
-    altWanted = null; altDown = false; micWanted = null; cond.micBusy = false;
+    altWanted = null; altDown = false; micWanted = null; idleSent = null; cond.micBusy = false; cond.sunshine = false;
     child.on("error", () => {});
     child.on("exit", safe((code) => {
       if (helper !== child) return;
@@ -354,11 +414,16 @@ function init(electron, options = {}) {
 
   function onPayload(payload) {
     lastPayload = payload;
-    const full = geometry.fullscreenApp(payload), front = geometry.frontmostExe(payload);
-    if (full !== cond.fullscreenApp || front !== cond.frontmostExe) {
-      cond.fullscreenApp = full; cond.frontmostExe = front;
+    const list = geometry.fullscreenMonitors(payload), front = geometry.frontmostExe(payload);
+    // Пауза «полный экран» — только если игра закрывает все мониторы зимы; иначе прячется лишь оверлей её монитора.
+    const s = settings.data;
+    const mine = screen.getAllDisplays().filter((d) => !s.disabledDisplays.includes(geometry.displayKey(d)));
+    const full = list !== null && mine.every((d) => geometry.coveredBy(list, physOf(d)));
+    const listChanged = JSON.stringify(list) !== JSON.stringify(cond.fullscreenList);
+    if (full !== cond.fullscreenApp || front !== cond.frontmostExe || listChanged) {
+      cond.fullscreenApp = full; cond.frontmostExe = front; cond.fullscreenList = list;
       const before = JSON.stringify(state);
-      if (JSON.stringify(winterState(settings.data, cond)) !== before) refresh();
+      if (listChanged || JSON.stringify(winterState(settings.data, cond)) !== before) refresh();
     }
     for (const o of overlays.values()) sendSurfaces(o, payload);
   }
@@ -574,9 +639,11 @@ function init(electron, options = {}) {
 
   /** main.js: эфир начался или кончился. */
   function setBroadcasting(on, audio = false) {
-    const a = !!on && !!audio;
+    const a = !!on && !!audio, starting = !!on && !cond.broadcasting;
     if (cond.broadcasting === !!on && cond.broadcastAudio === a) return;
     cond.broadcasting = !!on; cond.broadcastAudio = a;
+    // Эфир начался: старому «защищено» не верим — оверлей прячется, пока помощник заново не подтвердит 0x11.
+    if (starting && !settings.data.showInCapture) for (const o of overlays.values()) { if (!o.ready) continue; o.protected = null; applyVisibility(o); protect(o); }
     refresh();
     for (const o of overlays.values()) applyVisibility(o);
   }
@@ -585,6 +652,7 @@ function init(electron, options = {}) {
     if (disposed) return;
     disposed = true;
     guestVisits.stop(); glowVisits.stop();
+    clearTimeout(verifyTimer); verifyTimer = null;
     stopHelper();
     scene.flush();
     closeOverlays();

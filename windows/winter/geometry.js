@@ -34,6 +34,23 @@ function parseHelperLine(line) {
 }
 
 const fullscreenApp = (payload) => !!payload && FULLSCREEN_STATES.has(payload.qu);
+
+/**
+ * На каких мониторах полный экран (SHQueryUserNotificationState общий на всю систему — уточняем по окнам): монитор,
+ * который целиком закрывает самое переднее его окно. null — полного экрана нет; "all" — есть, но монитор не определить
+ * (нет списка мониторов или ни одно окно не закрывает монитор целиком, например эксклюзивный D3D) — как раньше, везде.
+ */
+function fullscreenMonitors(payload) {
+  if (!fullscreenApp(payload)) return null;
+  const out = [];
+  for (const m of payload.monitors) {
+    const front = payload.windows.find((w) => !(w.flags & FLAG.toolwindow) && intersects(w, m));
+    if (front && front.x <= m.x + 1 && front.y <= m.y + 1 && front.x + front.w >= m.x + m.w - 1 && front.y + front.h >= m.y + m.h - 1) out.push(m);
+  }
+  return out.length ? out : "all";
+}
+/** Физическая рамка монитора Electron {x, y, width, height} — среди мониторов с полным экраном? */
+const coveredBy = (list, phys) => list === "all" || (Array.isArray(list) && list.some((m) => Math.abs(m.x - phys.x) <= 2 && Math.abs(m.y - phys.y) <= 2 && Math.abs(m.w - phys.width) <= 2 && Math.abs(m.h - phys.height) <= 2));
 const frontmostExe = (payload) => (payload && payload.fg ? payload.names[String(payload.fg)] || null : null);
 
 const intersects = (a, b) => a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
@@ -95,11 +112,15 @@ function parseAltLine(line) {
   try { const v = JSON.parse(s); return v && typeof v === "object" && !Array.isArray(v.w) ? Number(v.alt) === 1 : null; } catch (_) { return null; }
 }
 
-/** Строка помощника {"mic":0|1} (занят ли микрофон) → true/false; другая строка → null. */
-function parseMicLine(line) {
+/** Строка помощника-флага {"<key>":0|1} → true/false; другая строка → null. */
+function parseFlagLine(line, key) {
   const s = String(line);
-  if (!s.startsWith('{"mic":')) return null;
-  try { const v = JSON.parse(s); return v && typeof v === "object" ? Number(v.mic) === 1 : null; } catch (_) { return null; }
+  if (!s.startsWith(`{"${key}":`)) return null;
+  try { const v = JSON.parse(s); return v && typeof v === "object" && !Array.isArray(v.w) ? Number(v[key]) === 1 : null; } catch (_) { return null; }
 }
+/** {"mic":0|1} — занят ли микрофон. */
+const parseMicLine = (line) => parseFlagLine(line, "mic");
+/** {"sun":0|1} — идёт ли сеанс Sunshine. */
+const parseSunLine = (line) => parseFlagLine(line, "sun");
 
-module.exports = { FLAG, parseHelperLine, parseAltLine, parseMicLine, fullscreenApp, frontmostExe, toLocal, barEdge, forDisplay, displayKey, displayTitle };
+module.exports = { FLAG, parseHelperLine, parseAltLine, parseMicLine, parseSunLine, fullscreenApp, fullscreenMonitors, coveredBy, frontmostExe, toLocal, barEdge, forDisplay, displayKey, displayTitle };

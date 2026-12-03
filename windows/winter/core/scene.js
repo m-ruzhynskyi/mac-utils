@@ -64,6 +64,8 @@
       this.fullscreenHere = hasFullscreen(windows, screen);
       const front = windows.find((w) => !w.topmost);
       this.frontWindowID = front ? front.id : null;
+      // Где Alt-клик не лепит ком: окна и сама панель задач (с зажатым Alt нажатие должно дойти до них).
+      this.altBlockers = windows.map((w) => w.frame).concat(taskbar && taskbar.frame ? [taskbar.frame] : []);
       const before = this.drifts.map((d) => d.signature()).join("|");
 
       for (const ch of this.tracker.update(windows, now)) {

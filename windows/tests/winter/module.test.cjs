@@ -280,7 +280,8 @@ test("пауза: помощнику — alt 0, мышь насквозь", asyn
   child.stdout.emit("data", '{"alt":1}\n');
   t.mod.trayItems()[0].submenu.find((i) => i.label === "Пауза").click();
   await tick();
-  assert.equal(child.input.at(-1), "alt 0\n");
+  assert.ok(child.input.includes("alt 0\n"));
+  assert.equal(child.input.at(-1), "idle 1\n", "на паузе помощник опрашивает реже");
   assert.deepEqual(first.sentOf("winter:alt").at(-1), false, "Alt отпущен для страницы");
   assert.equal(first.ignore, true, "на паузе фигуры мышь не ловят");
   t.ipc.on.get("winter:mouse")({ sender: first.webContents }, true);
@@ -373,4 +374,93 @@ test("звук: выключен по умолчанию — оверлеям н
   assert.equal(first.sentOf("winter:sound").at(-1).on, false, "пауза — молчит");
   assert.ok(child.input.includes("mic 0\n"), "на паузе микрофон не спрашиваем");
   t.mod.dispose();
+});
+
+test("ревью #251: сеанс Sunshine — зима спрятана; начало эфира — защита перепроверяется заново; раз в 15 с — перепроверка", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const w = make();
+  await enable(w);
+  const child = w.children[0];
+  child.stdout.emit("data", '{"sun":1}\n');
+  assert.deepEqual(w.mod.state, { state: "paused", reason: "sunshine" });
+  assert.equal(live(w.wins).length, 0, "пока Sunshine стримит, оверлеев нет");
+  assert.equal(child.input.at(-1), "idle 1\n");
+  child.stdout.emit("data", '{"sun":0}\n');
+  t.mock.timers.tick(10); await tick(); await tick();
+  assert.equal(w.mod.state.state, "running");
+  assert.equal(live(w.wins).length, 2);
+  assert.ok(child.input.includes("idle 0\n"));
+
+  const protects = () => w.calls.filter((a) => a[0] === "protect").length;
+  const before = protects();
+  w.mod.setBroadcasting(true);
+  assert.equal(protects(), before + 2, "в начале эфира — protect каждому оверлею заново");
+  const n = protects();
+  t.mock.timers.tick(15000);
+  assert.equal(protects(), n + 2, "перепроверка раз в 15 с");
+  w.mod.dispose();
+});
+
+test("ревью #251: защита слетела — в эфире оверлей прячется и ставится заново", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const w = make();
+  let affinity = "0x11";
+  const execFile = (file, args, _o, cb) => { w.calls.push(args); cb(null, args[0] === "protect" ? `affinity=${affinity}\n` : "0 0 3840 2160 144\n"); };
+  w.mod.dispose(); // свой экземпляр — с помощником, чей ответ меняется по ходу теста
+  const mod = require("../../winter").init(w.electron, { helper: "mu-audio.exe", winterHelper: "mu-winter.exe", spawn: w.spawn, execFile, exists: () => true, log() {} });
+  mod.trayItems()[0].submenu[0].click(); await tick(); await tick();
+  const [first] = live(w.wins);
+  mod.setBroadcasting(true);
+  assert.equal(first.visible, true);
+  affinity = "0x0";
+  t.mock.timers.tick(15000);
+  assert.equal(first.visible, false, "исключение не подтвердилось — в эфире спрятан");
+  mod.dispose();
+});
+
+test("ревью #251: оверлей не переходит по ссылкам, зависший отпускает мышь, после падения — растущая пауза", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const w = make();
+  await enable(w);
+  const [first] = live(w.wins);
+  let prevented = false;
+  first.webContents.emit("will-navigate", { preventDefault: () => { prevented = true; } }, "file:///C:/x.png");
+  assert.equal(prevented, true);
+  w.ipc.on.get("winter:mouse")({ sender: first.webContents }, true);
+  assert.equal(first.ignore, false);
+  first.emit("unresponsive");
+  assert.equal(first.ignore, true, "завис — клики снова насквозь");
+
+  const count = () => live(w.wins).length;
+  first.webContents.emit("render-process-gone");
+  assert.equal(count(), 1);
+  t.mock.timers.tick(2000); await tick(); await tick();
+  assert.equal(count(), 2, "первый раз — через 2 с");
+  const again = live(w.wins).find((x) => x !== first && x.opts.x === first.opts.x) || live(w.wins).at(-1);
+  again.webContents.emit("render-process-gone");
+  t.mock.timers.tick(2000); await tick();
+  assert.equal(count(), 1, "второй раз подряд — дольше");
+  t.mock.timers.tick(8000); await tick(); await tick();
+  assert.equal(count(), 2);
+  w.mod.dispose();
+});
+
+test("ревью #251: игра на весь экран на одном мониторе убирает зиму только с него", async () => {
+  const w = make();
+  await enable(w);
+  const child = w.children[0];
+  const mons = [[0, 0, 3840, 2160], [3840, 0, 1920, 1080]];
+  const game = { w: [[90, 9, 3840, 0, 1920, 1080, 0], [77, 8, 300, 150, 1200, 900, 0]], m: mons, bars: [], autohide: 0, centered: 1, qu: 3, fg: 9, names: { 9: "Game.exe" } };
+  child.stdout.emit("data", JSON.stringify(game) + "\n");
+  await tick(); await tick();
+  assert.equal(w.mod.state.state, "running", "второй монитор свободен — зима идёт");
+  assert.equal(live(w.wins).length, 1);
+  assert.equal(live(w.wins)[0].opts.x, 0, "остался оверлей первого монитора");
+  child.stdout.emit("data", JSON.stringify({ ...game, w: [[90, 9, 3840, 0, 1920, 1080, 0], [91, 9, 0, 0, 3840, 2160, 0]] }) + "\n");
+  await tick();
+  assert.deepEqual(w.mod.state, { state: "paused", reason: "fullscreen" }, "игры на обоих — пауза");
+  child.stdout.emit("data", JSON.stringify({ ...game, qu: 1 }) + "\n");
+  await tick(); await tick();
+  assert.equal(live(w.wins).length, 2);
+  w.mod.dispose();
 });

@@ -127,3 +127,20 @@ test("сугроб на панели задач: под развёрнутым �
   sc.updateSurfaces({ windows: [], taskbar, settings: s, rules, now: 2 });
   assert.equal(sc.floor.maxHeight, 30);
 });
+
+test("ревью #251: строки помощника {sun}/{mic}; полный экран — по мониторам; Sunshine — пауза с причиной", () => {
+  assert.equal(G.parseSunLine('{"sun":1}'), true);
+  assert.equal(G.parseSunLine('{"sun":0}'), false);
+  assert.equal(G.parseSunLine('{"mic":1}'), null);
+  const mons = [[0, 0, 1920, 1080], [1920, 0, 1920, 1080]];
+  const p = (w, qu = 3) => G.parseHelperLine(line({ w, m: mons, qu }));
+  assert.equal(G.fullscreenMonitors(p([[1, 1, 1920, 0, 1920, 1080, 0]], 1)), null, "не полный экран");
+  assert.deepEqual(G.fullscreenMonitors(p([[1, 1, 1920, 0, 1920, 1080, 0], [2, 2, 100, 100, 800, 600, 0]])), [{ x: 1920, y: 0, w: 1920, h: 1080 }]);
+  assert.equal(G.fullscreenMonitors(p([[2, 2, 100, 100, 800, 600, 0]])), "all", "монитор не определить — везде, как раньше");
+  assert.equal(G.coveredBy([{ x: 1920, y: 0, w: 1920, h: 1080 }], { x: 1920, y: 0, width: 1920, height: 1080 }), true);
+  assert.equal(G.coveredBy([{ x: 1920, y: 0, w: 1920, h: 1080 }], { x: 0, y: 0, width: 1920, height: 1080 }), false);
+  const { winterState, PAUSE_TITLES } = require("../../winter/core/policy");
+  const s = { ...defaultWinterSettings(), enabled: true };
+  assert.deepEqual(winterState(s, { sunshine: true }), { state: "paused", reason: "sunshine" });
+  assert.ok(PAUSE_TITLES.sunshine);
+});

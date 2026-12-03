@@ -140,6 +140,20 @@ test("мышь: рамки не меньше minHitSize; полоса Alt-кли
   assert.equal(strip.y, Math.min(1080 - C.altStripMin, top - 8));
 });
 
+test("Windows: полоса Alt-клика кончается у панели задач и не накрывает окна", () => {
+  const win = { id: 3, pid: 1, frame: { x: 200, y: 700, w: 600, h: 330 } };
+  const sc = new WinterScene({ key: "1", w: 1920, h: 1080 }, 9);
+  sc.updateSurfaces({ windows: [win], taskbar: { frame: { x: 0, y: 1032, w: 1920, h: 48 }, edge: "bottom", autohide: false, centered: true },
+    settings: S.defaultWinterSettings(), rules: { noDriftApps: new Set(), showInCapture: false }, now: 0 });
+  sc.advanceGrowth(600, 3);
+  const strip = sc.altClickStrip;
+  assert.equal(strip.y + strip.h, 1032, "до верха панели задач");
+  const y = strip.y + 4;
+  assert.equal(sc.inAltClickStrip({ x: 1500, y }), true);
+  assert.equal(sc.inAltClickStrip({ x: 500, y }), false, "на окне — клик окну");
+  assert.equal(sc.inAltClickStrip({ x: 1500, y: 1060 }), false, "на панели задач — клик панели");
+});
+
 test("сохранение: декорации — на землю после перезапуска; мусор отброшен", () => {
   const win = { id: 7, pid: 1, frame: { x: 400, y: 500, w: 600, h: 300 } };
   const sc = sceneWith([win]);

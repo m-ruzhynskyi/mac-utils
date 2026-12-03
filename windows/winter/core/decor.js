@@ -295,11 +295,19 @@
     /** Полоса над землёй, где Alt-клик лепит ком: от низа экрана до верха сугроба − 8 (не ниже altStripMin). */
     get altClickStrip() {
       if (this.decor.snowmanCount >= C.maxSnowmen) return null;
-      const W = this.geometry.w, H = this.geometry.h;
+      // Отличие Windows: полоса кончается у верха панели задач (baseY), а не у низа экрана — панель под ней не накрыта.
+      const W = this.geometry.w, H = this.baseY ?? this.geometry.h;
       let top = this.groundLine;
       for (let x = 0; x <= W; x += 16) top = Math.min(top, this.surfaceTop(GROUND, x));
       const y = Math.min(H - C.altStripMin, top - 8);
       return { x: 0, y, w: W, h: H - y };
+    },
+
+    /** Точка в полосе Alt-клика и не на окне или панели задач (их низ остаётся кликабельным и с зажатым Alt). */
+    inAltClickStrip(p) {
+      const r = this.altClickStrip;
+      if (!r || p.y < r.y || p.y > r.y + r.h || p.x < r.x || p.x > r.x + r.w) return false;
+      return !(this.altBlockers || []).some((f) => p.x >= f.x && p.x <= f.x + f.w && p.y >= f.y && p.y <= f.y + f.h);
     },
 
     // ---------- сохранение ----------

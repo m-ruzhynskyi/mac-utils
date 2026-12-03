@@ -14,7 +14,9 @@
 //             при смене (опрос GetAsyncKeyState раз в 16 мс, без перехвата клавиатуры); «mic 1» / «mic 0» — сообщать ли, занят ли
 //             микрофон (звук зимы молчит на созвоне): строки {"mic":1} / {"mic":0} при смене, опрос раз в секунду того же
 //             реестра, что читает «Параметры › Конфиденциальность › Микрофон» (LastUsedTimeStop = 0 — пишет сейчас); сам
-//             микрофон не открывается. Пустая строка или закрытый stdin — выход.
+//             микрофон не открывается. «idle 1» / «idle 0» — зима на паузе: опрос раз в 500 мс вместо 16 мс (события окон
+//             по-прежнему копятся и уходят на следующем тике). Строки {"sun":0|1} — идёт ли сеанс Sunshine (см. sunshineSession),
+//             раз в 2 с и сразу при старте. Пустая строка или закрытый stdin — выход.
 //   wallpaper get              → {"m":[["id","путь",x,y,w,h],…]} — обои каждого монитора (IDesktopWallpaper), чтобы вернуть прежние
 //   wallpaper set <id|*> <путь> → поставить обои на монитор (или на все: *) с заполнением; ответ {"ok":1} или {"ok":0,"hr":N}.
 //             Вызывается только по явному действию пользователя («Поставить на все экраны», «Вернуть прежние»).
@@ -25,6 +27,9 @@
 #include <shellapi.h>
 #include <shellscalingapi.h>
 #include <shobjidl.h>
+#include <winsock2.h>
+#include <iphlpapi.h>
+#include <tlhelp32.h>
 #include <cstdio>
 #include <cwchar>
 #include <string>
@@ -39,6 +44,7 @@
 #pragma comment(lib, "shcore.lib")
 #pragma comment(lib, "advapi32.lib")
 #pragma comment(lib, "ole32.lib")
+#pragma comment(lib, "iphlpapi.lib")
 
 #ifndef EVENT_OBJECT_CLOAKED
 #define EVENT_OBJECT_CLOAKED 0x8017
@@ -48,6 +54,7 @@
 static DWORD g_ownPid = 0;
 static volatile LONG g_altWanted = 0;
 static volatile LONG g_micWanted = 0;
+static volatile LONG g_idle = 0;
 
 // Пишет ли кто-то с микрофона сейчас: у программы в ConsentStore\microphone (и в NonPackaged) LastUsedTimeStop = 0
 // при ненулевом LastUsedTimeStart. Только чтение HKCU, без открытия устройства.
@@ -78,7 +85,9 @@ static DWORD g_mainThread = 0;
 static std::mutex g_ignoreLock;
 static std::set<HWND> g_ignore;
 static volatile LONG g_dirty = 1;
-static std::map<DWORD, std::string> g_names;
+// Имя exe по pid; pid может достаться новому процессу — запись сверяется по времени создания (не чаще раза в 2 с).
+struct ExeEntry { std::string name; ULONGLONG created = 0; DWORD checked = 0; };
+static std::map<DWORD, ExeEntry> g_names;
 
 static std::string jsonEscape(const std::string& s) {
   std::string out;
@@ -91,12 +100,28 @@ static std::string jsonEscape(const std::string& s) {
 }
 
 // Имя exe процесса без пути (для «Не класть снег на окна программ» и «Пауза, когда впереди»). Не получилось — пусто.
+static ULONGLONG processCreated(HANDLE h) {
+  FILETIME c, e, k, u;
+  if (!GetProcessTimes(h, &c, &e, &k, &u)) return 0;
+  return ((ULONGLONG)c.dwHighDateTime << 32) | c.dwLowDateTime;
+}
+
 static const std::string& exeName(DWORD pid) {
+  DWORD now = GetTickCount();
   auto it = g_names.find(pid);
-  if (it != g_names.end()) return it->second;
+  if (it != g_names.end()) {
+    if (now - it->second.checked < 2000) return it->second.name;
+    HANDLE h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid);
+    ULONGLONG created = h ? processCreated(h) : 0;
+    if (h) CloseHandle(h);
+    if (created && created == it->second.created) { it->second.checked = now; return it->second.name; }
+    g_names.erase(it);  // процесс сменился (или ушёл) — имя читаем заново
+  }
   std::string name;
+  ULONGLONG created = 0;
   HANDLE h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid);
   if (h) {
+    created = processCreated(h);
     wchar_t buf[MAX_PATH * 2];
     DWORD len = (DWORD)(sizeof(buf) / sizeof(buf[0]));
     if (QueryFullProcessImageNameW(h, 0, buf, &len)) {
@@ -107,7 +132,47 @@ static const std::string& exeName(DWORD pid) {
     }
     CloseHandle(h);
   }
-  return g_names.emplace(pid, name).first->second;
+  ExeEntry& e = g_names[pid];
+  e.name = name; e.created = created; e.checked = now;
+  return e.name;
+}
+
+// Идёт ли сеанс Sunshine (стрим на Moonlight). Только чтение: список процессов и таблица UDP-сокетов (кто какой порт
+// держит). Sunshine поднимает сокеты видео, управления и звука (база+9, +10, +11; по умолчанию 47998–48000) только на
+// время сеанса — три подряд идущих UDP-порта у sunshine.exe (или порт видео/звука по умолчанию) = сеанс идёт.
+// К Sunshine не подключаемся, его конфиг и ключи не читаем.
+static void udpPorts(ULONG family, const std::set<DWORD>& pids, std::set<int>& ports) {
+  ULONG size = 0;
+  if (GetExtendedUdpTable(nullptr, &size, FALSE, family, UDP_TABLE_OWNER_PID, 0) != ERROR_INSUFFICIENT_BUFFER || !size) return;
+  std::vector<unsigned char> buf(size + 1024);
+  size = (ULONG)buf.size();
+  if (GetExtendedUdpTable(buf.data(), &size, FALSE, family, UDP_TABLE_OWNER_PID, 0) != NO_ERROR) return;
+  auto port = [](DWORD p) { return (int)(((p & 0xff) << 8) | ((p >> 8) & 0xff)); };
+  if (family == AF_INET) {
+    auto* t = (MIB_UDPTABLE_OWNER_PID*)buf.data();
+    for (DWORD i = 0; i < t->dwNumEntries; i++) if (pids.count(t->table[i].dwOwningPid)) ports.insert(port(t->table[i].dwLocalPort));
+  } else {
+    auto* t = (MIB_UDP6TABLE_OWNER_PID*)buf.data();
+    for (DWORD i = 0; i < t->dwNumEntries; i++) if (pids.count(t->table[i].dwOwningPid)) ports.insert(port(t->table[i].dwLocalPort));
+  }
+}
+
+static bool sunshineSession() {
+  std::set<DWORD> pids;
+  HANDLE snap = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+  if (snap == INVALID_HANDLE_VALUE) return false;
+  PROCESSENTRY32W pe = {};
+  pe.dwSize = sizeof(pe);
+  for (BOOL ok = Process32FirstW(snap, &pe); ok; ok = Process32NextW(snap, &pe))
+    if (!_wcsicmp(pe.szExeFile, L"sunshine.exe")) pids.insert(pe.th32ProcessID);
+  CloseHandle(snap);
+  if (pids.empty()) return false;
+  std::set<int> ports;
+  udpPorts(AF_INET, pids, ports);
+  udpPorts(AF_INET6, pids, ports);
+  if (ports.count(47998) || ports.count(48000)) return true;
+  for (int p : ports) if (ports.count(p + 1) && ports.count(p + 2)) return true;
+  return false;
 }
 
 static bool isCloaked(HWND w) {
@@ -269,6 +334,8 @@ static DWORD WINAPI readInput(LPVOID) {
       InterlockedExchange(&g_dirty, 1);
     } else if (line == "alt 1" || line == "alt 0") {
       InterlockedExchange(&g_altWanted, line == "alt 1" ? 1 : 0);
+    } else if (line == "idle 1" || line == "idle 0") {
+      InterlockedExchange(&g_idle, line == "idle 1" ? 1 : 0);
     } else if (line == "mic 1" || line == "mic 0") {
       InterlockedExchange(&g_micWanted, line == "mic 1" ? 1 : 0);
     }
@@ -288,7 +355,11 @@ static int watch() {
   HWINEVENTHOOK h5 = SetWinEventHook(EVENT_OBJECT_CLOAKED, EVENT_OBJECT_UNCLOAKED, nullptr, onEvent, 0, 0, WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS);
   CreateThread(nullptr, 0, readInput, nullptr, 0, nullptr);
   // Частый таймер (16 мс) отдаёт снимок только при событиях; раз в 250 мс снимок снимается и без событий (пропущенные хуком).
-  SetTimer(nullptr, 1, 16, nullptr);
+  // На паузе (idle 1) таймер реже — 500 мс: Alt не нужен, а окна и полный экран всё равно отслеживаются.
+  UINT_PTR timer = SetTimer(nullptr, 0, 16, nullptr);
+  bool slow = false;
+  int sunSent = -1;
+  DWORD lastSun = 0;
   std::string last;
   DWORD lastPoll = 0;
   int altSent = -1;  // что последним ушло: -1 — ничего (или Alt не нужен)
@@ -297,6 +368,23 @@ static int watch() {
   MSG msg;
   while (GetMessageW(&msg, nullptr, 0, 0) > 0) {
     if (msg.message != WM_TIMER) { DispatchMessageW(&msg); continue; }
+    bool wantSlow = InterlockedCompareExchange(&g_idle, 0, 0) != 0;
+    if (wantSlow != slow) {
+      slow = wantSlow;
+      KillTimer(nullptr, timer);
+      timer = SetTimer(nullptr, 0, slow ? 500 : 16, nullptr);
+    }
+    {
+      DWORD t = GetTickCount();
+      if (sunSent < 0 || t - lastSun >= 2000) {
+        lastSun = t;
+        int sun = sunshineSession() ? 1 : 0;
+        if (sun != sunSent) {
+          sunSent = sun;
+          if (printf("{\"sun\":%d}\n", sun) < 0 || fflush(stdout) != 0) break;
+        }
+      }
+    }
     if (InterlockedCompareExchange(&g_altWanted, 0, 0)) {
       int alt = (GetAsyncKeyState(VK_MENU) & 0x8000) ? 1 : 0;
       if (alt != altSent) {
