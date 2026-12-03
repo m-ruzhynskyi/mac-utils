@@ -10,6 +10,8 @@ package final class WinterLayerRenderer {
     package let root = CALayer()
     private let farLayer = CALayer()
     private let driftLayer = CALayer()
+    private let decorLayer = CALayer()
+    private let trailLayer = CAShapeLayer()
     private let shedLayer = CALayer()
     private let garlandLayer = CALayer()
     private let wire = CAShapeLayer()
@@ -23,6 +25,18 @@ package final class WinterLayerRenderer {
     private var driftKeys: [String: String] = [:]
     private var bulbLayers: [(glow: CALayer, body: CALayer)] = []
     private var garlandKey = ""
+    private var decorLayers: [Int: DecorLayers] = [:]
+    private var trailKey = ""
+
+    /// Слои одной декорации: тело-битмап, у кома — вращающееся зерно, у ёлки — свечение огоньков и звезды.
+    private final class DecorLayers {
+        let body = CALayer()
+        let grain = CALayer()
+        var glows: [(layer: CALayer, i: Int)] = []
+        let star = CALayer()
+        var key = ""
+        var bounds = CGRect.zero
+    }
 
     private var sprites: WinterSprites
     private var palette: WinterPalette
@@ -35,12 +49,14 @@ package final class WinterLayerRenderer {
         sprites = WinterSprites(dark: dark)
         palette = WinterPalette(dark: dark)
         self.scale = scale
-        for l in [root, farLayer, driftLayer, shedLayer, garlandLayer, nearLayer] {
+        for l in [root, farLayer, driftLayer, decorLayer, trailLayer, shedLayer, garlandLayer, nearLayer] {
             l.actions = Self.noActions
             l.masksToBounds = false
         }
         root.addSublayer(farLayer)
         root.addSublayer(driftLayer)
+        root.addSublayer(decorLayer)
+        decorLayer.addSublayer(trailLayer)
         root.addSublayer(shedLayer)
         root.addSublayer(garlandLayer)
         root.addSublayer(nearLayer)
@@ -67,6 +83,8 @@ package final class WinterLayerRenderer {
         self.scale = scale
         driftKeys.removeAll()
         garlandKey = ""
+        trailKey = ""
+        for d in decorLayers.values { d.key = "" }
         for l in farPool + nearPool + shedPool { l.contents = nil }
     }
 
@@ -78,13 +96,14 @@ package final class WinterLayerRenderer {
         let size = scene.size
         if size != self.size {
             self.size = size
-            for l in [root, farLayer, driftLayer, shedLayer, garlandLayer, nearLayer, wire, wireHighlight] {
+            for l in [root, farLayer, driftLayer, decorLayer, trailLayer, shedLayer, garlandLayer, nearLayer, wire, wireHighlight] {
                 l.frame = CGRect(origin: .zero, size: size)
             }
         }
         root.contentsScale = scale
         renderFlakes(scene: scene, time: time, calm: calm, visible: drawSnow)
         renderDrifts(scene: scene)
+        renderDecor(scene: scene, time: time, calm: calm)
         renderShed(scene: scene)
         renderGarland(garland, time: time, gust: gust)
     }
@@ -169,6 +188,144 @@ package final class WinterLayerRenderer {
             driftLayers[id] = nil
             driftKeys[id] = nil
         }
+    }
+
+    // MARK: Снеговики и ёлки
+
+    /// Сколько раз перерисовывалась декорация (тесты: катание кома не перерисовывает всё подряд).
+    package private(set) var decorRedraws = 0
+
+    private func renderDecor(scene: WinterScene, time: Double, calm: Bool) {
+        let H = Double(size.height)
+        renderTrail(scene: scene)
+        var used = Set<Int>()
+        for d in scene.decor.items {
+            used.insert(d.id)
+            let L = decorLayers[d.id] ?? {
+                let l = DecorLayers()
+                for x in [l.body, l.grain, l.star] { x.actions = Self.noActions }
+                l.body.addSublayer(l.grain)
+                l.body.addSublayer(l.star)
+                decorLayer.addSublayer(l.body)
+                decorLayers[d.id] = l
+                return l
+            }()
+            let pal = palette, sc = scale
+            // Ком катится — радиус меняется плавно; битмап переделывается шагами по 0.25 pt.
+            let shapeKey: String
+            switch d.kind {
+            case .snowman: shapeKey = "s:" + d.tiers.map { String(Int(($0 * 4).rounded())) }.joined(separator: ",")
+            case .tree: shapeKey = "t:\(Int(d.scale * 100))"
+            }
+            let key = "\(shapeKey):\(d.seed):\(pal.dark):\(sc)"
+            if key != L.key {
+                L.key = key
+                decorRedraws += 1
+                var still = d
+                still.roll = 0
+                let b = d.kind == .tree ? DecorPainter.treeBounds(d) : DecorPainter.snowmanBounds(d)
+                L.bounds = b
+                L.body.contents = WinterBitmap.make(width: b.width, height: b.height, scale: sc) { c in
+                    c.translateBy(x: -b.minX, y: -b.minY)
+                    if d.isBall {
+                        DecorPainter.contact(c, 2 * d.tiers[0] / 17, 0, rx: d.tiers[0] * 27 / 17, ry: d.tiers[0] * 6 / 17, pal, a: 0.42)
+                        DecorPainter.snowBall(c, 0, still.tierCenters[0], d.tiers[0], seed: d.seed + 1, pal, grain: false)
+                    } else if d.kind == .tree {
+                        DecorPainter.drawTree(c, still, pal)
+                    } else {
+                        DecorPainter.drawSnowman(c, still, pal)
+                    }
+                }
+                L.body.bounds = CGRect(origin: .zero, size: b.size)
+                L.body.anchorPoint = CGPoint(x: -b.minX / b.width, y: b.maxY / b.height)
+                // Зерно кома — отдельный слой, крутится при катании.
+                if d.isBall {
+                    let r = d.tiers[0]
+                    L.grain.contents = WinterBitmap.make(width: 2 * r, height: 2 * r, scale: sc) { c in
+                        DecorPainter.snowBall(c, r, r, r, seed: d.seed + 1, pal, shading: false)
+                    }
+                    L.grain.bounds = CGRect(x: 0, y: 0, width: 2 * r, height: 2 * r)
+                    L.grain.position = CGPoint(x: -b.minX, y: b.maxY - still.tierCenters[0])
+                    L.grain.isHidden = false
+                } else {
+                    L.grain.isHidden = true
+                    L.grain.contents = nil
+                }
+                for g in L.glows { g.layer.removeFromSuperlayer() }
+                L.glows = []
+                L.star.isHidden = d.kind != .tree
+                if d.kind == .tree {
+                    let k = DecorPainter.treeUnit(d)
+                    for p in DecorPainter.treeLightPoints(scale: k) {
+                        let g = CALayer()
+                        g.actions = Self.noActions
+                        g.contents = sprites.glow(p.color)
+                        let rr = (pal.dark ? 10.0 : 7.0) * k
+                        g.bounds = CGRect(x: 0, y: 0, width: 2 * rr, height: 2 * rr)
+                        g.position = CGPoint(x: -b.minX + p.x, y: b.maxY - p.y)
+                        if pal.dark { g.compositingFilter = "screenBlendMode" }
+                        L.body.insertSublayer(g, below: L.star)
+                        L.glows.append((g, p.i))
+                    }
+                    let s = DecorPainter.treeStar(scale: k)
+                    L.star.contents = sprites.glow(0xFFD66B)
+                    L.star.bounds = CGRect(x: 0, y: 0, width: 32 * k, height: 32 * k)
+                    L.star.position = CGPoint(x: -b.minX + Double(s.x), y: b.maxY - Double(s.y))
+                    if pal.dark { L.star.compositingFilter = "screenBlendMode" }
+                }
+            }
+            L.body.isHidden = d.hidden
+            L.body.position = CGPoint(x: d.x, y: H - d.y)
+            if d.isBall { L.grain.setAffineTransform(CGAffineTransform(rotationAngle: -d.roll)) }
+            var melt = 0.0
+            if let m = d.melt { melt = WinterMath.ease(WinterMath.clamp((time - m) / WinterConstants.decorMeltSeconds, 0, 1)) }
+            L.body.opacity = Float(1 - melt)
+            L.body.setAffineTransform(melt > 0 ? CGAffineTransform(scaleX: 1 + 0.15 * melt, y: 1 - 0.85 * melt) : .identity)
+            if d.kind == .tree {
+                for g in L.glows {
+                    let b = calm ? 0.85 : 0.55 + 0.45 * (0.5 + 0.5 * sin(time * 2.1 + Double(g.i) * 1.9))
+                    g.layer.opacity = Float((palette.dark ? 0.95 : 0.6) * b)
+                    g.layer.setAffineTransform(CGAffineTransform(scaleX: 0.75 + 0.35 * b, y: 0.75 + 0.35 * b))
+                }
+                L.star.opacity = Float((palette.dark ? 1 : 0.7) * (calm ? 1 : 0.8 + 0.2 * sin(time * 2.6)))
+            }
+        }
+        for (id, l) in decorLayers where !used.contains(id) {
+            l.body.removeFromSuperlayer()
+            decorLayers[id] = nil
+        }
+    }
+
+    /// След кома: полоса примятого снега по верху земли или Дока.
+    private func renderTrail(scene: WinterScene) {
+        let trail = scene.decor.trail
+        let H = Double(size.height)
+        let key = "\(scene.decor.trailVersion):\(Int((scene.ground?.fill ?? 0) * 200)):\(Int((scene.dock?.fill ?? 0) * 200)):\(palette.dark)"
+        guard key != trailKey else { return }
+        trailKey = key
+        trailLayer.fillColor = palette.shadow(0.13)
+        trailLayer.strokeColor = nil
+        guard !trail.isEmpty else { trailLayer.path = nil; return }
+        let path = CGMutablePath()
+        var run: [DecorTrailPoint] = []
+        func flush() {
+            defer { run.removeAll() }
+            guard run.count >= 2 else { return }
+            let pts = run.sorted { $0.x < $1.x }
+            func top(_ p: DecorTrailPoint) -> Double {
+                (p.onDock ? scene.dock?.top(atX: p.x) : scene.ground?.top(atX: p.x)) ?? H
+            }
+            path.move(to: CGPoint(x: pts[0].x, y: H - (top(pts[0]) + 0.6)))
+            for p in pts.dropFirst() { path.addLine(to: CGPoint(x: p.x, y: H - (top(p) + 0.6))) }
+            for p in pts.reversed() { path.addLine(to: CGPoint(x: p.x, y: H - (top(p) + 1 + p.width * 0.75))) }
+            path.closeSubpath()
+        }
+        for p in trail {
+            if let last = run.last, abs(last.x - p.x) > 8 || last.onDock != p.onDock { flush() }
+            run.append(p)
+        }
+        flush()
+        trailLayer.path = path
     }
 
     // MARK: Осыпание

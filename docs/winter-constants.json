@@ -1,4 +1,8 @@
 {
+  "altStripMin" : 40,
+  "ballMaxRadius" : 23,
+  "ballSink" : 0.17999999999999999,
+  "ballStartRadius" : 6,
   "breathPeriod" : 3.2000000000000002,
   "brightness" : [
     0.55000000000000004,
@@ -9,6 +13,9 @@
   "calmSway" : 0.40000000000000002,
   "calmWind" : 3,
   "clearSeconds" : 1.2,
+  "decorGravity" : 900,
+  "decorMeltSeconds" : 0.90000000000000002,
+  "decorScale" : 1.3500000000000001,
   "densityGrowth" : [
     0.40000000000000002,
     0.69999999999999996,
@@ -22,6 +29,7 @@
   "dragLossPerSecond" : 0.34999999999999998,
   "dragSpeed" : 500,
   "driftStep" : 2,
+  "dropTolerance" : 6,
   "flakesPerMegapoint" : [
     150,
     300,
@@ -60,11 +68,18 @@
   ],
   "maxFlakes" : 1500,
   "maxShedParticles" : 400,
+  "maxSnowmen" : 10,
+  "maxTiers" : 3,
+  "maxTrailPoints" : 400,
+  "maxTrees" : 3,
   "menuBarGap" : 4,
+  "minHitSize" : 24,
   "minVisibleSegment" : 16,
   "minWindowWidth" : 60,
   "movingHoldSeconds" : 0.5,
   "movingPollHz" : 60,
+  "rollGrowth" : 2.0699999999999998,
+  "rollSnap" : 10,
   "shakeBurstShares" : [
     1,
     0.40000000000000002,
@@ -88,6 +103,12 @@
     1.25,
     1.55
   ],
+  "stackReach" : 14,
+  "tierOverlap" : 0.45000000000000001,
+  "tierShrink" : 0.84999999999999998,
+  "trailSeconds" : 45,
+  "treeHalfWidth" : 39,
+  "treeHeight" : 126,
   "windBase" : 7,
   "windGust" : 62,
   "windowFullSeconds" : 900,

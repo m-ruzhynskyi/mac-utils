@@ -17,12 +17,14 @@ package struct WinterScreenGeometry: Equatable, Sendable {
 package struct WinterScene: Sendable {
     package private(set) var geometry: WinterScreenGeometry
     package private(set) var snow: SnowField
-    package private(set) var shed: ShedField
+    package internal(set) var shed: ShedField
     package private(set) var windowDrifts: [Int: Drift] = [:]
     package private(set) var dock: Drift?
     package private(set) var ground: Drift?
     /// На экране полноэкранная программа (и зима не должна быть над ней).
     package private(set) var fullscreenHere = false
+    /// Снеговики, ёлки, след кома (этап 3).
+    package internal(set) var decor: DecorField
     private var tracker = WindowTracker()
     private var shakes = ShakeDetector()
     private var lastJerk: [Int: Double] = [:]
@@ -37,6 +39,7 @@ package struct WinterScene: Sendable {
         seedBase = seed
         snow = SnowField(width: geometry.frame.width, height: geometry.frame.height, seed: seed)
         shed = ShedField(seed: seed)
+        decor = DecorField(seed: seed)
     }
 
     package mutating func setGeometry(_ g: WinterScreenGeometry) {
@@ -191,6 +194,7 @@ package struct WinterScene: Sendable {
             }
         }
         stepClearing(time: time)
+        stepDecor(dt: dt, time: time)
     }
 
     // MARK: «Расчистить снег»
@@ -231,7 +235,9 @@ package struct WinterScene: Sendable {
 
     // MARK: Сохранение
 
-    package var saved: WinterSavedScreen { WinterSavedScreen(ground: ground?.fill ?? 0, dock: dock?.fill ?? 0) }
+    package var saved: WinterSavedScreen {
+        WinterSavedScreen(ground: ground?.fill ?? 0, dock: dock?.fill ?? 0, decor: savedDecor.isEmpty ? nil : savedDecor)
+    }
 
     package mutating func restore(_ s: WinterSavedScreen) {
         ground?.fill = WinterMath.clamp(s.ground, 0, 1)
@@ -246,7 +252,10 @@ package struct WinterScene: Sendable {
         guard let s = pendingRestore else { return }
         if ground != nil { ground?.fill = WinterMath.clamp(s.ground, 0, 1) }
         if dock != nil { dock?.fill = WinterMath.clamp(s.dock, 0, 1) }
-        if ground != nil || dock != nil { pendingRestore = nil }
+        if ground != nil || dock != nil {
+            pendingRestore = nil
+            if let d = s.decor { restoreDecor(d) }
+        }
     }
 }
 
@@ -260,7 +269,9 @@ private extension WindowTracker {
 package struct WinterSavedScreen: Codable, Equatable, Sendable {
     package var ground: Double
     package var dock: Double
-    package init(ground: Double, dock: Double) { self.ground = ground; self.dock = dock }
+    /// Снеговики и ёлки (этап 3; в старых файлах нет).
+    package var decor: [WinterSavedDecor]?
+    package init(ground: Double, dock: Double, decor: [WinterSavedDecor]? = nil) { self.ground = ground; self.dock = dock; self.decor = decor }
 }
 
 package struct WinterSavedScene: Codable, Equatable, Sendable {

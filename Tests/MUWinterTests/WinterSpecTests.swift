@@ -29,6 +29,12 @@ final class WinterSpecTests: XCTestCase {
             "idlePollHz": C.idlePollHz, "movingPollHz": C.movingPollHz, "movingHoldSeconds": C.movingHoldSeconds,
             "shakeMinLeg": C.shakeMinLeg, "shakeReversalWindow": C.shakeReversalWindow, "shakeBurstShares": C.shakeBurstShares,
             "shakeKeepFirst": C.shakeKeepFirst, "shakeKeepNext": C.shakeKeepNext, "landCap": C.landCap, "landedSeconds": C.landedSeconds,
+            "decorScale": C.decorScale, "ballStartRadius": C.ballStartRadius, "ballMaxRadius": C.ballMaxRadius, "rollGrowth": C.rollGrowth,
+            "rollSnap": C.rollSnap, "ballSink": C.ballSink, "tierOverlap": C.tierOverlap, "tierShrink": C.tierShrink, "stackReach": C.stackReach,
+            "maxTiers": C.maxTiers, "maxSnowmen": C.maxSnowmen, "maxTrees": C.maxTrees, "treeHalfWidth": C.treeHalfWidth,
+            "treeHeight": C.treeHeight, "dropTolerance": C.dropTolerance, "decorGravity": C.decorGravity,
+            "decorMeltSeconds": C.decorMeltSeconds, "trailSeconds": C.trailSeconds, "maxTrailPoints": C.maxTrailPoints,
+            "minHitSize": C.minHitSize, "altStripMin": C.altStripMin,
         ]
     }
 
@@ -168,6 +174,28 @@ final class WinterSpecTests: XCTestCase {
             shake.append(["t": r6(t), "dx": dx, "burst": k, "fill": r6(shakeScene.windowDrifts[1]!.fill)])
         }
         out["shake"] = shake
+
+        // Снеговик: ком катят по земле на 150 pt шагами по 3, ставят на него второй ком; ярусы и центры ярусов.
+        var ds = WinterScene(geometry: WinterScreenGeometry(key: "s", frame: CGRect(x: 0, y: 0, width: 1440, height: 900), menuBarHeight: 24))
+        ds.updateSurfaces(windows: [], dock: WinterDockInfo(frame: nil), settings: WinterSettings(), rules: rules, ownWindowIDs: [], now: 0)
+        ds.advanceGrowth(seconds: 1200, density: 3)
+        var rollSteps: [[String: Any]] = []
+        let a = ds.addBall(atX: 100)!
+        ds.beginDrag(a, at: CGPoint(x: 100, y: ds.decor.item(a)!.y - 3))
+        var x = 100.0
+        for i in 1...50 {
+            x += 3
+            ds.dragDecor(to: CGPoint(x: x, y: ds.decor.item(a)!.y - 3), time: 1)
+            if i % 10 == 0 { rollSteps.append(["x": x, "r": r6(ds.decor.item(a)!.tiers[0]), "y": r6(ds.decor.item(a)!.y)]) }
+        }
+        ds.endDrag(time: 1)
+        let b = ds.addBall(atX: 600)!
+        let t = ds.decor.item(a)!
+        ds.beginDrag(b, at: CGPoint(x: 600, y: ds.decor.item(b)!.y))
+        ds.dragDecor(to: CGPoint(x: t.x, y: t.y + t.tierCenters[0] - t.tiers[0] - 2), time: 2)
+        ds.endDrag(time: 2)
+        let sm = ds.decor.item(a)!
+        out["snowman"] = ["roll": rollSteps, "tiers": sm.tiers.map(r6), "centers": sm.tierCenters.map(r6), "count": ds.decor.snowmanCount]
 
         // Политика.
         var s = WinterSettings()

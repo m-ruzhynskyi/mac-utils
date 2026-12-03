@@ -205,6 +205,11 @@ package struct ShedField: Sendable {
         }
     }
 
+    /// Случайное число поля осыпания (для частиц из других мест сцены).
+    package mutating func next() -> Double { rng.next() }
+
+    package mutating func append(_ p: ShedParticle) { add(p) }
+
     private mutating func add(_ p: ShedParticle) {
         parts.append(p)
         if parts.count > WinterConstants.maxShedParticles { parts.removeFirst(parts.count - WinterConstants.maxShedParticles) }

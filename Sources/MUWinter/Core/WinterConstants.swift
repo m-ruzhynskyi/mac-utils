@@ -51,6 +51,39 @@ package enum WinterConstants {
     package static let landCap: [Double] = [3, 5, 9]
     package static let landedSeconds = 1.4
 
+    // MARK: Снеговики и ёлки (этап 3)
+    /// Масштаб фигур относительно макета 640 pt (как огоньки гирлянды).
+    package static let decorScale = 1.35
+    /// Ком: начальный и наибольший радиус, pt; рост при катании: r² += rollGrowth × путь (pt).
+    package static let ballStartRadius = 6.0
+    package static let ballMaxRadius = 23.0
+    package static let rollGrowth = 2.07
+    /// Ком катится, пока его низ не дальше радиус + rollSnap от снега под ним; выше — его просто несут.
+    package static let rollSnap = 10.0
+    /// Нижний ярус утоплен в снег на долю радиуса; ярус заходит в нижний на долю своего радиуса.
+    package static let ballSink = 0.18
+    package static let tierOverlap = 0.45
+    /// Ком на ком: новый ярус не больше tierShrink от верхнего; дотянуться можно с запасом stackReach pt над макушкой.
+    package static let tierShrink = 0.85
+    package static let stackReach = 14.0
+    package static let maxTiers = 3
+    package static let maxSnowmen = 10
+    package static let maxTrees = 3
+    /// Ёлка: полуширина и высота при масштабе 1, pt (макет × 1.15).
+    package static let treeHalfWidth = 39.0
+    package static let treeHeight = 126.0
+    /// Опора считается «под» точкой, если её верх не выше точки больше чем на dropTolerance pt.
+    package static let dropTolerance = 6.0
+    /// Падение декорации, pt/с²; таяние при уборке, с.
+    package static let decorGravity = 900.0
+    package static let decorMeltSeconds = 0.9
+    /// След кома: сколько живёт, с, и сколько точек хранится.
+    package static let trailSeconds = 45.0
+    package static let maxTrailPoints = 400
+    /// Панель мыши под декорацией не меньше этого, pt; полоса ⌥-клика над землёй не ниже altStripMin pt.
+    package static let minHitSize = 24.0
+    package static let altStripMin = 40.0
+
     // MARK: Снег в воздухе
     /// Снежинок на миллион pt² площади экрана для плотности 1…5.
     package static let flakesPerMegapoint: [Double] = [150, 300, 480, 700, 1000]

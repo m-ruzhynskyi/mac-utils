@@ -67,7 +67,26 @@ struct WinterPage: View {
                     .disabled(!winter.settings.enabled)
             }
         }
-        Footnote("Сугробы растут постепенно. Окно передвинули — снег едет с ним; дёрнули или закрыли — осыпается.")
+        Footnote("Сугробы растут постепенно. Окно передвинули — снег едет с ним; встряхнули или закрыли — осыпается.")
+        GroupLabel("Снеговики и ёлки")
+        ListCard {
+            Row("Слепить снеговика", subtitle: "Или ⌥-клик по сугробу внизу экрана", systemImage: "snowflake.circle") {
+                Button("Слепить") { winter.addSnowman() }
+                    .buttonStyle(.graphite(.secondary, size: .compact))
+                    .disabled(!winter.canAddSnowman)
+            }
+            Row("Ёлка с огоньками", subtitle: "Не больше трёх", systemImage: "tree") {
+                Button("Добавить") { winter.addTree() }
+                    .buttonStyle(.graphite(.secondary, size: .compact))
+                    .disabled(!winter.canAddTree)
+            }
+            Row("Убрать декорации", subtitle: "Снеговики и ёлки тают, сугробы расчищаются", systemImage: "trash") {
+                Button("Убрать") { winter.removeDecorations() }
+                    .buttonStyle(.graphite(.secondary, size: .compact))
+                    .disabled(!winter.settings.enabled)
+            }
+        }
+        Footnote("Ком катают мышью — растёт и оставляет след. Ком на ком — снеговик до трёх ярусов. Перетаскивайте куда угодно: на землю, Док или окно. Двойной клик — разрушить. Мышь ловят только сами фигуры.")
     }
 
     static func densityTitle(_ v: Int) -> String {

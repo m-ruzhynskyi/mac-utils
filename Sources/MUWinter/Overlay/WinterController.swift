@@ -32,11 +32,17 @@ private final class ScreenOverlay: NSObject {
     var flakeCount = 0
     var hiddenForFullscreen = false
     weak var owner: WinterController?
+    /// Панели мыши под декорациями и полоса ⌥-клика (`WinterHitPanel.altStripID`).
+    var hits: [Int: WinterHitPanel] = [:]
+    /// Что сейчас тащат мышью на этом экране.
+    var dragID: Int?
+    var screenFrame: NSRect
 
     init(key: String, displayID: CGDirectDisplayID, nsFrame: NSRect, geometry: WinterScreenGeometry, scale: Double, dark: Bool,
          showInCapture: Bool, seed: Int) {
         self.key = key
         self.displayID = displayID
+        screenFrame = nsFrame
         panel = WinterOverlayPanel(frame: nsFrame, showInCapture: showInCapture)
         host = NSView(frame: NSRect(origin: .zero, size: nsFrame.size))
         host.wantsLayer = true
@@ -146,7 +152,9 @@ package final class WinterController: ObservableObject {
     }
 
     /// Номера окон «Зимы» (трансляция их скрывает, пока зима не должна быть видна в захвате).
-    package var windowNumbers: Set<Int> { Set(overlays.values.map { $0.panel.windowNumber }.filter { $0 > 0 }) }
+    package var windowNumbers: Set<Int> {
+        Set(overlays.values.flatMap { o in [o.panel.windowNumber] + o.hits.values.map(\.windowNumber) }.filter { $0 > 0 })
+    }
 
     /// Окна «Зимы», которые надо прятать из нашей трансляции.
     package var shareHiddenWindowNumbers: Set<Int> { settings.showInCapture ? [] : windowNumbers }
@@ -189,6 +197,7 @@ package final class WinterController: ObservableObject {
             pollTimer?.invalidate()
             pollTimer = nil
             for o in overlays.values {
+                closeHits(o)
                 o.stopLink()
                 o.scene.step(dt: 0, time: now, settings: settings, running: false, calm: calm, flakeCount: 0)
                 o.renderer.render(scene: o.scene, garland: garland(for: o), time: now, gust: 0, calm: true, drawSnow: false)
@@ -257,6 +266,7 @@ package final class WinterController: ObservableObject {
             let scale = Double(screen.backingScaleFactor)
             if let o = overlays[key] {
                 o.displayID = id
+                o.screenFrame = screen.frame
                 if o.panel.frame != screen.frame { o.panel.setFrame(screen.frame, display: false) }
                 o.host.frame = NSRect(origin: .zero, size: screen.frame.size)
                 o.renderer.root.frame = o.host.bounds
@@ -270,7 +280,7 @@ package final class WinterController: ObservableObject {
             o.owner = self
             if let s = saved.screens[key] { o.scene.restore(s) }
             overlays[key] = o
-            o.panel.orderFrontRegardless()
+            o.panel.orderFrontRegardlessOnScreen("Зима")
             pollNow()
         }
     }
@@ -278,6 +288,7 @@ package final class WinterController: ObservableObject {
     private func teardown(_ key: String) {
         guard let o = overlays.removeValue(forKey: key) else { return }
         saved.screens[key] = o.scene.saved
+        closeHits(o)
         o.stopLink()
         o.panel.orderOut(nil)
         o.panel.close()
@@ -324,12 +335,13 @@ package final class WinterController: ObservableObject {
             let hide = o.scene.fullscreenHere && !settings.overFullscreen
             if hide != o.hiddenForFullscreen {
                 o.hiddenForFullscreen = hide
-                if hide { o.stopLink(); o.panel.orderOut(nil) } else { o.panel.orderFrontRegardless() }
+                if hide { o.stopLink(); o.panel.orderOut(nil) } else { o.panel.orderFrontRegardlessOnScreen("Зима") }
             }
             if case let .running(perf, _) = state, !hide { o.startLink(fps: perf.frameRate) }
             if !state.isRunning {
                 o.renderer.render(scene: o.scene, garland: garland(for: o), time: t, gust: 0, calm: true, drawSnow: false)
             }
+            updateHits(o)
         }
         if state.isRunning { schedulePoll(after: interval) }
     }
@@ -344,7 +356,112 @@ package final class WinterController: ObservableObject {
         let wind = WinterWindState.at(time: t, settings: settings, calm: calm)
         o.renderer.render(scene: o.scene, garland: garland(for: o, calm: calm), time: t, gust: wind.gust, calm: calm,
                           drawSnow: running && settings.snowOn)
+        updateHits(o)
     }
+
+    // MARK: Мышь (этап 3)
+
+    /// Панели мыши — ровно под видимыми декорациями; полоса над сугробом — только пока зажат ⌥.
+    /// На паузе, над полноэкранной программой и без зимы панелей нет.
+    private func updateHits(_ o: ScreenOverlay) {
+        var want: [Int: CGRect] = [:]
+        if state.isRunning, !o.hiddenForFullscreen {
+            for h in o.scene.decorHitRects { want[h.id] = h.rect }
+            let option = NSEvent.modifierFlags.intersection(.deviceIndependentFlagsMask)
+            if option.contains(.option), !option.contains(.command), let strip = o.scene.altClickStrip { want[WinterHitPanel.altStripID] = strip }
+            // Тащат — панель держится, даже если ⌥ отпустили или декорация на миг скрылась.
+            if let d = o.dragID, want[d] == nil, let p = o.hits[d] { want[d] = local(p.frame, in: o) }
+            if o.dragID != nil, want[WinterHitPanel.altStripID] == nil, let p = o.hits[WinterHitPanel.altStripID] {
+                want[WinterHitPanel.altStripID] = local(p.frame, in: o)
+            }
+        }
+        for (id, p) in o.hits where want[id] == nil || p.isCaptureVisible != settings.showInCapture {
+            if o.dragID == id, want[id] != nil { continue }
+            p.orderOut(nil)
+            p.close()
+            o.hits[id] = nil
+        }
+        for (id, r) in want {
+            let frame = NSRect(x: o.screenFrame.minX + r.minX, y: o.screenFrame.maxY - r.maxY, width: r.width, height: r.height)
+            if let p = o.hits[id] {
+                if abs(p.frame.minX - frame.minX) > 0.5 || abs(p.frame.minY - frame.minY) > 0.5
+                    || abs(p.frame.width - frame.width) > 0.5 || abs(p.frame.height - frame.height) > 0.5 {
+                    p.setFrame(frame, display: false)
+                }
+            } else {
+                let p = WinterHitPanel(decorID: id, frame: frame, showInCapture: settings.showInCapture)
+                p.hitDelegate = self
+                o.hits[id] = p
+                p.orderFrontRegardlessOnScreen("Зима: мышь")
+                AppRouter.shared.refreshRecordingFilter()
+            }
+        }
+    }
+
+    private func closeHits(_ o: ScreenOverlay) {
+        for p in o.hits.values { p.orderOut(nil); p.close() }
+        o.hits.removeAll()
+        o.dragID = nil
+    }
+
+    private func local(_ r: NSRect, in o: ScreenOverlay) -> CGRect {
+        CGRect(x: r.minX - o.screenFrame.minX, y: o.screenFrame.maxY - r.maxY, width: r.width, height: r.height)
+    }
+
+    private func local(_ p: NSPoint, in o: ScreenOverlay) -> CGPoint {
+        CGPoint(x: p.x - o.screenFrame.minX, y: o.screenFrame.maxY - p.y)
+    }
+
+    private func overlay(of panel: WinterHitPanel) -> ScreenOverlay? {
+        overlays.values.first { $0.hits[panel.decorID] === panel }
+    }
+
+    // MARK: Декорации из меню
+
+    /// Экран для новых декораций: где сейчас активное окно, иначе первый.
+    private var targetOverlay: ScreenOverlay? {
+        if let id = NSScreen.main?.displayID, let o = overlays.values.first(where: { $0.displayID == id }) { return o }
+        return overlays.values.sorted { $0.key < $1.key }.first
+    }
+
+    package var canAddSnowman: Bool { state.isRunning && (targetOverlay.map { $0.scene.decor.snowmanCount < WinterConstants.maxSnowmen } ?? false) }
+    package var canAddTree: Bool { state.isRunning && (targetOverlay.map { $0.scene.decor.treeCount < WinterConstants.maxTrees } ?? false) }
+    /// Панели мыши всех экранов (тесты).
+    package var hitPanels: [WinterHitPanel] { overlays.values.flatMap { Array($0.hits.values) } }
+    /// Сцены экранов (тесты, снимки).
+    package var scenes: [WinterScene] { overlays.values.sorted { $0.key < $1.key }.map(\.scene) }
+    /// Обновить панели мыши сейчас (тесты; в программе — каждый кадр и опрос).
+    package func refreshHits() { for o in overlays.values { updateHits(o) } }
+
+    package var hasDecorations: Bool { overlays.values.contains { !$0.scene.decor.items.isEmpty } }
+
+    /// «Слепить снеговика»: ком на свободном месте земли — дальше его катают мышью.
+    package func addSnowman() {
+        guard state.isRunning, let o = targetOverlay else { return }
+        o.scene.addBall(time: now)
+        updateHits(o)
+    }
+
+    /// «Добавить ёлку».
+    package func addTree() {
+        guard state.isRunning, let o = targetOverlay else { return }
+        o.scene.addTree(time: now)
+        updateHits(o)
+    }
+
+    /// «Убрать декорации»: снеговики и ёлки тают, сугробы расчищаются; снегопад и гирлянда остаются.
+    package func removeDecorations() {
+        let t = now
+        for o in overlays.values {
+            closeHits(o)
+            o.scene.removeAllDecor(time: t)
+        }
+        if !state.isRunning {
+            for o in overlays.values where !o.hiddenForFullscreen { o.startLink(fps: 30) }
+            DispatchQueue.main.asyncAfter(deadline: .now() + max(WinterConstants.clearSeconds, WinterConstants.decorMeltSeconds) + 0.2) { [weak self] in self?.sync() }
+        }
+    }
+
 
     private func garland(for o: ScreenOverlay, calm: Bool = true) -> Garland? {
         guard settings.garlandOn else { return nil }
@@ -388,5 +505,36 @@ package final class WinterController: ObservableObject {
         appearanceObservation = NSApp.observe(\.effectiveAppearance) { [weak self] _, _ in
             DispatchQueue.main.async { MainActor.assumeIsolated { self?.sync() } }
         }
+    }
+}
+
+extension WinterController: WinterHitDelegate {
+    package func hitBegan(panel: WinterHitPanel, at point: NSPoint, clickCount: Int) {
+        guard state.isRunning, let o = overlay(of: panel) else { return }
+        let p = local(point, in: o)
+        if panel.decorID == WinterHitPanel.altStripID {
+            // ⌥-клик по сугробу: ком появляется под курсором, и его сразу можно катать.
+            guard let id = o.scene.addBall(atX: Double(p.x), time: now) else { return }
+            o.scene.beginDrag(id, at: p)
+            o.dragID = WinterHitPanel.altStripID
+        } else if clickCount >= 2 {
+            o.scene.destroyDecor(panel.decorID, time: now)
+            o.dragID = nil
+        } else {
+            o.scene.beginDrag(panel.decorID, at: p)
+            o.dragID = panel.decorID
+        }
+    }
+
+    package func hitDragged(panel: WinterHitPanel, to point: NSPoint) {
+        guard let o = overlay(of: panel), o.dragID != nil else { return }
+        o.scene.dragDecor(to: local(point, in: o), time: now)
+    }
+
+    package func hitEnded(panel: WinterHitPanel) {
+        guard let o = overlay(of: panel), o.dragID != nil else { return }
+        o.scene.endDrag(time: now)
+        o.dragID = nil
+        updateHits(o)
     }
 }

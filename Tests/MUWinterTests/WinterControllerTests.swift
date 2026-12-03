@@ -91,4 +91,59 @@ final class WinterControllerTests: XCTestCase {
         XCTAssertEqual(WinterController.key(for: id), WinterController.key(for: id))
         XCTAssertFalse(WinterController.key(for: id).isEmpty)
     }
+
+    // MARK: Этап 3: мышь только у декораций
+
+    private final class NoWindows: WinterWindowSource { func windows() -> [WinterWindow] { [] } }
+    private final class NoDock: WinterDockSource { func dock() -> WinterDockInfo { WinterDockInfo(frame: nil) } }
+
+    /// Зима включена в процессе тестов: панели создаются, но ScreenOutput не выводит их на экран.
+    func testDecorationsGetSmallHitPanelsAndMouseRollsBall() throws {
+        _ = NSApplication.shared
+        let c = controller()
+        c.windowSource = NoWindows()
+        c.dockSource = NoDock()
+        c.update { $0.pauseApps = [] } // на машине может быть впереди Moonlight
+        c.setEnabled(true)
+        defer { c.setEnabled(false) }
+        guard c.state.isRunning else { throw XCTSkip("зима на паузе по условиям машины: \(c.state)") }
+        XCTAssertTrue(c.hitPanels.isEmpty, "без декораций мышь не перехватывается нигде")
+        XCTAssertTrue(c.canAddSnowman)
+        c.addSnowman()
+        c.refreshHits()
+        let panel = try XCTUnwrap(c.hitPanels.first)
+        XCTAssertEqual(c.hitPanels.count, 1)
+        XCTAssertFalse(panel.isVisible, "под тестами панель не показана")
+        XCTAssertFalse(panel.ignoresMouseEvents)
+        XCTAssertEqual(panel.level, WinterOverlayPanel.level)
+        XCTAssertEqual(panel.sharingType, .none)
+        XCTAssertLessThan(panel.frame.width, 80, "панель — по размеру кома, не на экран")
+        XCTAssertTrue(c.windowNumbers.contains(panel.windowNumber), "панели мыши тоже скрываются из трансляции")
+
+        // Катим ком мышью вправо на 150 pt.
+        let r0 = try XCTUnwrap(c.scenes.first?.decor.items.first?.tiers.first)
+        var p = NSPoint(x: panel.frame.midX, y: panel.frame.midY)
+        c.hitBegan(panel: panel, at: p, clickCount: 1)
+        for _ in 0..<50 {
+            p.x += 3
+            c.hitDragged(panel: panel, to: p)
+        }
+        c.hitEnded(panel: panel)
+        let grown = try XCTUnwrap(c.scenes.first?.decor.items.first?.tiers.first)
+        XCTAssertGreaterThan(grown, r0 + 5, "ком вырос")
+
+        // Двойной клик — разрушить; панели больше нет.
+        c.refreshHits()
+        let again = try XCTUnwrap(c.hitPanels.first)
+        c.hitBegan(panel: again, at: NSPoint(x: again.frame.midX, y: again.frame.midY), clickCount: 2)
+        c.hitEnded(panel: again)
+        c.refreshHits()
+        XCTAssertTrue(c.scenes.allSatisfy { $0.decor.items.isEmpty })
+        XCTAssertTrue(c.hitPanels.isEmpty)
+
+        c.togglePause()
+        c.addTree()
+        c.refreshHits()
+        XCTAssertTrue(c.hitPanels.isEmpty, "на паузе ни декораций из меню, ни панелей мыши")
+    }
 }

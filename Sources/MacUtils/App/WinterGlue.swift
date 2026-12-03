@@ -74,7 +74,11 @@ final class WinterGlue: NSObject {
         }
         addSub(menu, "Огни", lights, enabled: on)
         menu.addItem(.separator())
+        add(menu, "Добавить ёлку", enabled: winter.canAddTree, #selector(addTree)).toolTip = "Не больше трёх; перетаскивается мышью"
+        add(menu, "Слепить снеговика", enabled: winter.canAddSnowman, #selector(addSnowman)).toolTip =
+            "Или ⌥-клик по сугробу внизу экрана. Катайте ком — растёт; ком на ком — снеговик; двойной клик — разрушить"
         add(menu, "Расчистить снег", enabled: on, #selector(clearSnow))
+        add(menu, "Убрать декорации", enabled: on && winter.hasDecorations, #selector(removeDecorations))
         menu.addItem(.separator())
 
         let perf = NSMenu()
@@ -113,6 +117,9 @@ final class WinterGlue: NSObject {
     @objc private func toggleEnabled() { winter.setEnabled(!winter.settings.enabled) }
     @objc private func togglePause() { winter.togglePause() }
     @objc private func clearSnow() { winter.clearSnow() }
+    @objc private func addTree() { winter.addTree() }
+    @objc private func addSnowman() { winter.addSnowman() }
+    @objc private func removeDecorations() { winter.removeDecorations() }
     @objc private func toggleGarland() { winter.update { $0.garlandOn.toggle() } }
     @objc private func openSettings() { SettingsWindowController.shared.show(section: .winter) }
 
