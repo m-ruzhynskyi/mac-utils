@@ -717,6 +717,7 @@ package final class ScreenShare: NSObject, ObservableObject {
 
     package static var hiddenWindowNumbers: Set<Int> {
         Set([ShareMarksOverlay.shared.windowNumber, ScreenShare.shared.hud?.windowNumber, ShareRequestQueue.shared.windowNumber].compactMap { $0 })
+            .union(AppRouter.shared.shareHiddenWindowNumbers())
     }
 
     /// Какой экран транслируем (nil — окно или программа).

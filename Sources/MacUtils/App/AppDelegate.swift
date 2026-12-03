@@ -372,6 +372,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         for controller in PlayerWindowController.windows { controller.model.savePosition() }
         CopilotGlue.shared.shutdown()
         HiddenScreenEngine.shared.shutdown()
+        WinterGlue.shared.shutdown()
         WarmScreen.shared.shutdown()
         KeepAwake.shared.shutdown()
         AppSwitcher.shared.shutdown()
@@ -423,6 +424,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         CopilotGlue.shared.registerHotKeys()
         HiddenScreenUI.controller = HiddenScreenEngine.shared
         HiddenScreenGlue.shared.sync()
+        WinterGlue.shared.sync()
         SmoothScroll.shared.sync()
         AppSwitcher.shared.sync()
         ScreenshotService.shared.sync()

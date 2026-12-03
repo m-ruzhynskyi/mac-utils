@@ -1,0 +1,174 @@
+import AppKit
+import SwiftUI
+import MUCore
+import MUDesign
+import MUWinter
+
+/// Настройки → «Ещё» → «Зима»: вкладки Снег, Огни, Мониторы, Общее (как в макете). Пункты следующих этапов
+/// (ёлка, снеговики, гости, сияющие звери, звук, обои) появятся вместе с ними.
+struct WinterPage: View {
+    @ObservedObject private var winter = WinterController.shared
+    @State private var tab: Tab = .snow
+
+    enum Tab: String, CaseIterable { case snow, lights, displays, general }
+
+    private func bind<T: Equatable>(_ key: WritableKeyPath<WinterSettings, T>) -> Binding<T> {
+        Binding(get: { winter.settings[keyPath: key] }, set: { v in winter.update { $0[keyPath: key] = v } })
+    }
+
+    private func level(_ key: WritableKeyPath<WinterSettings, Int>) -> Binding<Double> {
+        Binding(get: { Double(winter.settings[keyPath: key]) }, set: { v in winter.update { $0[keyPath: key] = Int(v.rounded()) } })
+    }
+
+    var body: some View {
+        SettingsPage(.winter, isOn: Binding(get: { winter.settings.enabled }, set: { winter.setEnabled($0) }), toggleLabel: "Зима") {
+            if winter.settings.enabled, case let .paused(reason) = winter.state {
+                ListCard {
+                    Row(reason.title, systemImage: "pause.circle") {
+                        if reason == .user {
+                            Button("Возобновить") { winter.togglePause() }.buttonStyle(.graphite(.secondary, size: .compact))
+                        }
+                    }
+                }
+            }
+            Segmented(selection: $tab, options: [(.snow, "Снег"), (.lights, "Огни"), (.displays, "Мониторы"), (.general, "Общее")])
+            switch tab {
+            case .snow: snow
+            case .lights: lights
+            case .displays: displays
+            case .general: general
+            }
+        }
+    }
+
+    // MARK: Снег
+
+    @ViewBuilder private var snow: some View {
+        ListCard {
+            ToggleRow("Снегопад", subtitle: "Выключен — остаются только огни", systemImage: "snowflake", isOn: bind(\.snowOn))
+            SliderRow("Плотность", systemImage: "cloud.snow", value: level(\.density), in: 1...5) { Self.densityTitle(Int($0.rounded())) }
+            SliderRow("Размер снежинок", systemImage: "circle.grid.2x1", value: level(\.flakeSize), in: 1...5) { "\(Int($0.rounded()))" }
+            SliderRow("Скорость", systemImage: "arrow.down", value: level(\.speed), in: 1...5) { "\(Int($0.rounded()))" }
+            Row("Ветер", systemImage: "wind") {
+                Segmented(selection: bind(\.wind), options: WinterWind.allCases.map { ($0, $0.title) })
+            }
+            SliderRow("Сила ветра", systemImage: "wind.circle", value: level(\.windStrength), in: 1...5) { "\(Int($0.rounded()))" }
+            ToggleRow("Глубина", subtitle: "Три слоя снега с разным размытием", systemImage: "square.3.layers.3d", isOn: bind(\.depth))
+        }
+        .disabled(!winter.settings.snowOn)
+        GroupLabel("Сугробы")
+        ListCard {
+            ToggleRow("На окнах", subtitle: "Только на видимой части верхней кромки", systemImage: "macwindow", isOn: bind(\.driftsOnWindows))
+            ToggleRow("На Доке", subtitle: "Нет, если Док сбоку или скрывается", systemImage: "dock.rectangle", isOn: bind(\.driftOnDock))
+            ToggleRow("Внизу экрана", systemImage: "square.bottomhalf.filled", isOn: bind(\.driftsOnGround))
+            Row("Лежащий снег", systemImage: "wand.and.rays") {
+                Button("Расчистить") { winter.clearSnow() }
+                    .buttonStyle(.graphite(.secondary, size: .compact))
+                    .disabled(!winter.settings.enabled)
+            }
+        }
+        Footnote("Сугробы растут постепенно. Окно передвинули — снег едет с ним; дёрнули или закрыли — осыпается.")
+    }
+
+    static func densityTitle(_ v: Int) -> String {
+        ["Редкий", "Лёгкий", "Обычный", "Густой", "Метель"][min(4, max(0, v - 1))]
+    }
+
+    // MARK: Огни
+
+    @ViewBuilder private var lights: some View {
+        ListCard {
+            ToggleRow("Гирлянда", subtitle: "Под строкой меню. Меню кликается как раньше", systemImage: "lightbulb.2", isOn: bind(\.garlandOn))
+            Row("Режим", systemImage: "sparkles") {
+                Segmented(selection: bind(\.garlandMode), options: GarlandMode.allCases.map { ($0, $0 == .chase ? "Бегущий" : $0.title) })
+            }
+            Row("Цвета", systemImage: "paintpalette") {
+                Segmented(selection: bind(\.palette), options: GarlandPalette.allCases.map { ($0, $0 == .multi ? "Разные" : $0.title) })
+            }
+            Row("Яркость", systemImage: "sun.max") {
+                Segmented(selection: bind(\.garlandBrightness), options: GarlandBrightness.allCases.map { ($0, $0.title) })
+            }
+            ToggleRow("Звёздочки и ёлочки", systemImage: "star", isOn: bind(\.starsAndTrees))
+        }
+        .disabled(!winter.settings.garlandOn)
+        Footnote("При «Уменьшить движение» в системе огни горят ровно или медленно дышат.")
+    }
+
+    // MARK: Мониторы
+
+    @ViewBuilder private var displays: some View {
+        ListCard {
+            ForEach(NSScreen.screens.compactMap { s in s.displayID.map { (s, $0) } }, id: \.1) { screen, id in
+                let key = WinterController.key(for: id)
+                ToggleRow(screen.localizedName, subtitle: screen == NSScreen.screens.first ? "Основной" : nil, systemImage: "display",
+                          isOn: Binding(get: { !winter.settings.disabledDisplays.contains(key) },
+                                        set: { on in winter.update { s in
+                                            s.disabledDisplays.removeAll { $0 == key }
+                                            if !on { s.disabledDisplays.append(key) }
+                                        } }))
+            }
+            ToggleRow("Над полноэкранными программами", subtitle: "Иначе там зимы нет", systemImage: "arrow.up.left.and.arrow.down.right",
+                      isOn: bind(\.overFullscreen))
+        }
+        Footnote("На виртуальном экране «Скрытого экрана» зимы не бывает.")
+    }
+
+    // MARK: Общее
+
+    @ViewBuilder private var general: some View {
+        ListCard {
+            ToggleRow("Показывать на снимках, записи и в трансляции", subtitle: "Зрители увидят снег и огни. По умолчанию зима видна только вам",
+                      systemImage: "record.circle", isOn: bind(\.showInCapture))
+            ToggleRow("Пауза во время трансляции", systemImage: "dot.radiowaves.left.and.right", isOn: bind(\.pauseDuringBroadcast))
+            Row("Производительность", subtitle: "На батарее и в энергосбережении всегда Эко", systemImage: "gauge.with.dots.needle.33percent") {
+                Segmented(selection: bind(\.performance), options: WinterPerformance.allCases.map { ($0, $0.title) })
+            }
+        }
+        GroupLabel("Пауза, пока программа впереди")
+        AppListEditor(WinterAppList.pause, fallbackSymbol: "pause.rectangle") { EmptyView() }
+        GroupLabel("Не копить снег над окнами программ")
+        AppListEditor(WinterAppList.noDrift, fallbackSymbol: "macwindow") { EmptyView() }
+        ListCard {
+            Row("Сцена", subtitle: "Забыть весь лежащий снег", systemImage: "arrow.counterclockwise") {
+                Button("Сбросить") { winter.resetScene() }.buttonStyle(.graphite(.secondary, size: .compact))
+            }
+        }
+    }
+}
+
+/// Списки программ «Зимы» для общего редактора списков.
+@MainActor
+final class WinterAppList: ObservableObject, AppListStore {
+    static let pause = WinterAppList(\.pauseApps, defaults: [WinterSettings.moonlightBundleID])
+    static let noDrift = WinterAppList(\.noDriftApps, defaults: [])
+
+    private let key: WritableKeyPath<WinterSettings, [String]>
+    private let defaults: [String]
+
+    init(_ key: WritableKeyPath<WinterSettings, [String]>, defaults: [String]) {
+        self.key = key
+        self.defaults = defaults
+    }
+
+    var list: [String] { WinterController.shared.settings[keyPath: key] }
+
+    func add(_ entry: String) {
+        objectWillChange.send()
+        let key = self.key
+        WinterController.shared.update { s in s[keyPath: key] = AppExclusions.adding(entry, to: s[keyPath: key]) }
+    }
+
+    func remove(_ entry: String) {
+        objectWillChange.send()
+        let key = self.key
+        WinterController.shared.update { $0[keyPath: key].removeAll { $0 == entry } }
+    }
+
+    func resetToDefaults() {
+        objectWillChange.send()
+        let key = self.key, defaults = self.defaults
+        WinterController.shared.update { $0[keyPath: key] = defaults }
+    }
+
+    func isExcluded(_ bundleID: String?) -> Bool { AppExclusions.matches(bundleID, in: list) }
+}

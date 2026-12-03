@@ -4,7 +4,7 @@ import MUCore
 package enum SettingsSection: String, CaseIterable, Identifiable {
     case general, hotKeys, exclusions, panel, music, share, hiddenScreen, copilot, focus, textInput, cutPaste, winKeys, smoothScroll, switcher, screenshot, windows, volume, layout, shelf, cheatSheet, downloads, qr,
          annotate, wellbeing, meetings, gaze, ai,
-         uninstaller, monitor, tasks, cleanup, shots, textEditor, videoPlayer, remote, pc, homeLight
+         uninstaller, monitor, tasks, cleanup, shots, textEditor, videoPlayer, remote, pc, homeLight, winter
 
     package var id: String { rawValue }
 
@@ -21,6 +21,7 @@ package enum SettingsSection: String, CaseIterable, Identifiable {
         case .remote: return "Удалённые"
         case .pc: return "ПК"
         case .homeLight: return "Свет"
+        case .winter: return "Зима"
         case .cutPaste: return "Вырезать"
         case .winKeys: return "Ctrl"
         case .copilot: return "Подсказчик"
@@ -90,6 +91,7 @@ package enum SettingsSection: String, CaseIterable, Identifiable {
         case .remote: return "Удалённые подключения"
         case .pc: return "Windows-ПК"
         case .homeLight: return "Свет дома"
+        case .winter: return "Зима"
         }
     }
 
@@ -132,6 +134,7 @@ package enum SettingsSection: String, CaseIterable, Identifiable {
         case .remote: return "display.2"
         case .pc: return "pc"
         case .homeLight: return "lightbulb"
+        case .winter: return "snowflake"
         }
     }
 }
