@@ -4,10 +4,11 @@ import MUCore
 import MUDesign
 import MUWinter
 
-/// Настройки → «Ещё» → «Зима»: вкладки Снег, Огни, Мониторы, Общее (как в макете). Пункты следующих этапов
-/// (ёлка, снеговики, гости, сияющие звери, звук, обои) появятся вместе с ними.
+/// Настройки → «Ещё» → «Зима»: вкладки Снег, Огни, Гости, Сияющие, Звук, Мониторы, Общее (как в макете);
+/// обои — окно из «Общее» и из меню «Зима › Обои…».
 struct WinterPage: View {
     @ObservedObject private var winter = WinterController.shared
+    @ObservedObject private var wallpapers = WinterWallpaperManager.shared
     @State private var tab: Tab = .snow
 
     enum Tab: String, CaseIterable { case snow, lights, guests, glow, sound, displays, general }
@@ -42,6 +43,7 @@ struct WinterPage: View {
             case .general: general
             }
         }
+        .sheet(isPresented: $wallpapers.showPicker) { WinterWallpaperSheet() }
     }
 
     // MARK: Снег
@@ -247,6 +249,11 @@ struct WinterPage: View {
         AppListEditor(WinterAppList.pause, fallbackSymbol: "pause.rectangle") { EmptyView() }
         GroupLabel("Не копить снег над окнами программ")
         AppListEditor(WinterAppList.noDrift, fallbackSymbol: "macwindow") { EmptyView() }
+        ListCard {
+            Row("Обои", subtitle: wallpapers.applied.map { "Сейчас: «\($0.title)»" } ?? "\(WinterWallpaper.allCases.count) зимних картин", systemImage: "photo.on.rectangle") {
+                Button("Выбрать…") { wallpapers.showPicker = true }.buttonStyle(.graphite(.secondary, size: .compact))
+            }
+        }
         ListCard {
             Row("Сцена", subtitle: "Забыть весь лежащий снег", systemImage: "arrow.counterclockwise") {
                 Button("Сбросить") { winter.resetScene() }.buttonStyle(.graphite(.secondary, size: .compact))

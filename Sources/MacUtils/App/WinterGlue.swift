@@ -107,6 +107,7 @@ final class WinterGlue: NSObject {
         perf.addItem(.separator())
         add(perf, "На батарее всегда Эко", state: true, enabled: false, nil)
         addSub(menu, "Производительность", perf, enabled: on)
+        add(menu, "Обои…", #selector(openWallpapers)).toolTip = "Восемь своих зимних картин; ставятся только кнопкой в окне обоев"
         add(menu, "Настройки зимы…", #selector(openSettings))
         return menu
     }
@@ -149,6 +150,10 @@ final class WinterGlue: NSObject {
     }
     @objc private func toggleGarland() { winter.update { $0.garlandOn.toggle() } }
     @objc private func openSettings() { SettingsWindowController.shared.show(section: .winter) }
+    @objc private func openWallpapers() {
+        SettingsWindowController.shared.show(section: .winter)
+        WinterWallpaperManager.shared.showPicker = true
+    }
 
     @objc private func applyPreset(_ sender: NSMenuItem) {
         guard let raw = sender.representedObject as? String, let p = WinterAtmosphere(rawValue: raw) else { return }
