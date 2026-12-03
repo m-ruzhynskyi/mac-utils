@@ -20,11 +20,15 @@
   const rgba = (r, g, b, a) => `rgba(${ch(r)},${ch(g)},${ch(b)},${a})`;
 
   function blobR(sh, a) {
+    if (sh.radius) return sh.radius(a);
     const c = Math.cos(a - sh.rot), s = Math.sin(a - sh.rot);
     return 1 / Math.sqrt((c / sh.rx) * (c / sh.rx) + (s / sh.ry) * (s / sh.ry)) * (1 + sh.egg * Math.sin(a));
   }
 
-  const SHAPE = { cx: 0, cy: 0, rot: 0, egg: 0, seed: 11, dens: 7, len: 1.6, edgeLen: 1.4, flow: 0.45, edge: 16, noEdge: false, edgeMask: null };
+  const SHAPE = { cx: 0, cy: 0, rot: 0, egg: 0, seed: 11, dens: 7, len: 1.6, edgeLen: 1.4, flow: 0.45, edge: 16, noEdge: false, edgeMask: null,
+    fadeTop: 0, // верх части плавно гаснет на этой высоте (ноги уходят в тело без шва); 0 — не гаснет
+    rimK: 1,   // сила светлого ободка на пушинках края (на тёмных «чулках» меньше)
+    radius: null }; // свой контур: радиус по углу (тело и голова одной кулькой); null — эллипс rx × ry
 
   /** Спрайт части тела: w×h единиц, опорная точка (ox, oy); shapes — «шары» меха (поля как FurShape на Mac). */
   function furSprite(w, h, ox, oy, shapes) {
@@ -45,11 +49,14 @@
             if (dist > r + 0.3) continue;
             const nx = ux / r, ny = uy / r, nz = Math.sqrt(Math.max(0, 1 - nx * nx - ny * ny));
             const lam = Math.max(0, nx * Lx + ny * Ly + nz * Lz), rim = Math.pow(1 - nz, 3) * Math.max(0, 0.3 + nx * 0.5 - ny * 0.4);
+            let alpha = clamp((r - dist) * S * 0.7 + 0.3, 0, 1);
+            if (sh.fadeTop > 0) alpha *= smooth01(-sh.ry, -sh.ry + sh.fadeTop, uy);
+            if (alpha <= 0) continue;
             const c = sh.col(ux, uy, nx, ny), k = 0.64 + 0.46 * lam, o = ((py - y0) * bw + (px - x0)) * 4;
             d[o] = clamp(c[0] * k + rim * 90 + lam * 12, 0, 255);
             d[o + 1] = clamp(c[1] * k + rim * 95 + lam * 5, 0, 255);
             d[o + 2] = clamp(c[2] * k + rim * 105 - lam * 2, 0, 255);
-            d[o + 3] = 255 * clamp((r - dist) * S * 0.7 + 0.3, 0, 1);
+            d[o + 3] = 255 * alpha;
           }
         }
         tx.putImageData(img, 0, 0);
@@ -70,11 +77,15 @@
         const L = sh.len * (0.5 + rnd() * 0.7) * (0.45 + 0.55 * t);
         const nx = ux / br, ny = uy / br, nz = Math.sqrt(Math.max(0, 1 - nx * nx - ny * ny));
         const lam = Math.max(0, nx * Lx + ny * Ly + nz * Lz), k = 0.5 + 0.62 * lam, c = sh.col(ux, uy, nx, ny);
+        const fade = sh.fadeTop > 0 ? smooth01(-sh.ry, -sh.ry + sh.fadeTop, uy) : 1;
+        if (fade <= 0.02) continue;
+        x.globalAlpha = fade;
         x.strokeStyle = rgba(c[0] * k * 0.8, c[1] * k * 0.8, c[2] * k * 0.8, 0.2); x.lineWidth = 0.3;
         x.beginPath(); x.moveTo(ux, uy); x.lineTo(ux + dx * L, uy + dy * L); x.stroke();
         const kk = Math.min(1.25, k * 1.16);
         x.strokeStyle = rgba(c[0] * kk, c[1] * kk, c[2] * kk, 0.34); x.lineWidth = 0.2;
         x.beginPath(); x.moveTo(ux + dx * L * 0.35, uy + dy * L * 0.35); x.lineTo(ux + dx * L * 1.05, uy + dy * L * 1.05); x.stroke();
+        x.globalAlpha = 1;
       }
       x.restore();
       // 3) Пушинки по контуру с ободком света.
@@ -87,8 +98,8 @@
           const q = Math.max(1e-6, Math.sqrt(dx * dx + dy * dy)); dx /= q; dy /= q;
           const L = sh.edgeLen * (0.3 + rnd() * 0.6), c = sh.col(ux, uy, Math.cos(a), Math.sin(a));
           const lam = Math.max(0, Math.cos(a) * Lx + Math.sin(a) * Ly + 0.25), rim = Math.max(0, 0.35 + Math.cos(a) * 0.6 - Math.sin(a) * 0.3);
-          const k = 0.74 + 0.4 * lam, cc = mix([c[0] * k, c[1] * k, c[2] * k], [255, 248, 240], Math.min(0.7, rim * 0.75));
-          x.strokeStyle = rgba(cc[0], cc[1], cc[2], 0.28 + rim * 0.3); x.lineWidth = 0.16 + rnd() * 0.1;
+          const k = 0.74 + 0.4 * lam, cc = mix([c[0] * k, c[1] * k, c[2] * k], [255, 248, 240], Math.min(0.7, rim * 0.75) * sh.rimK);
+          x.strokeStyle = rgba(cc[0], cc[1], cc[2], 0.28 + rim * 0.3 * sh.rimK); x.lineWidth = 0.16 + rnd() * 0.1;
           x.beginPath(); x.moveTo(ux - dx * L * 0.4, uy - dy * L * 0.4);
           x.quadraticCurveTo(ux + dx * L * 0.5 + (rnd() - 0.5) * 0.5, uy + dy * L * 0.5, ux + dx * L, uy + dy * L);
           x.stroke();
@@ -120,24 +131,35 @@
   const penguinFlip = () => sprite("pen.flip", () => furSprite(10, 20, 5, 3, [{ cx: 0, cy: 6.5, rx: 2.9, ry: 7.4, egg: 0.12, seed: 9, dens: 9, len: 1, edgeLen: 0.9, flow: 0.6,
     col: (ux, uy) => mix([242, 238, 238], [214, 210, 216], smooth01(-2, 6, uy)) }]));
 
-  // Снегирь: самец с красной грудью, самка серо-бурая.
-  const birdColors = (male) => ({ red: male ? [232, 78, 56] : [182, 165, 150], grey: male ? [128, 137, 150] : [140, 132, 124] });
+  // Снегирь — одна пухлая кулька: тело и голова одним мехом (контур — плавное объединение двух шаров), окрас по месту:
+  // чёрная шапочка и «уздечка» у клюва, красные щёки и грудь (у самки — серо-бурые), серая спина, белое подхвостье.
+  const BF_HEAD = { x: 4.6, y: -5.6, r: 5.5 }; // голова относительно середины тела
   const bullfinchBody = (male) => sprite("bf.body." + male, () => {
-    const { red, grey } = birdColors(male), white = [240, 238, 234], black = [30, 32, 38], bar = [200, 206, 214];
-    return furSprite(24, 22, 12, 11, [
-      { rx: 8.7, ry: 8.1, seed: 21, dens: 12, len: 0.9, edgeLen: 0.6, flow: 0.35, col: (ux, uy) => {
-        const br = smooth01(-2.2, 1.2, ux * 0.62 + uy * 0.8), wh = smooth01(3.6, 6.6, uy) * smooth01(1.5, -2.5, ux);
-        return mix(mix(grey, red, br), white, wh);
-      } },
-      { cx: -2.3, cy: -1.1, rx: 6.3, ry: 3.5, rot: -0.12, seed: 23, dens: 10, len: 0.7, edgeLen: 0.45, flow: 0.5, edgeMask: (a) => Math.sin(a) > -0.2,
-        col: (ux, uy) => { const q = ux + 0.45 * uy, b = smooth01(-0.5, 0.1, q + 0.4) * smooth01(0.5, -0.1, q - 0.6); return mix(black, bar, b * 0.85); } },
-    ]);
+    const red = male ? [226, 80, 58] : [176, 160, 146], grey = male ? [132, 140, 152] : [142, 134, 126];
+    const white = [240, 238, 234], black = [28, 30, 36], H = BF_HEAD;
+    const radius = (a) => {
+      const cs = Math.cos(a), sn = Math.sin(a);
+      const rb = 1 / Math.sqrt((cs / 8.5) * (cs / 8.5) + (sn / 7.9) * (sn / 7.9));
+      const d = cs * H.x + sn * H.y, disc = d * d - (H.x * H.x + H.y * H.y) + H.r * H.r;
+      const rh = disc > 0 ? d + Math.sqrt(disc) : 0, k = 1.4;
+      return Math.log(Math.exp(k * rb) + Math.exp(k * rh)) / k - 0.2;
+    };
+    return furSprite(28, 30, 13, 17, [{ rx: 9, ry: 9, seed: 21, dens: 12, len: 0.85, edgeLen: 0.6, flow: 0.3, radius, col: (ux, uy) => {
+      const u = ux - H.x, v = uy - H.y, hd = Math.sqrt(u * u + v * v), head = smooth01(6.6, 4.0, hd);
+      const br = smooth01(-2.4, 1.4, ux * 0.62 + uy * 0.8), wh = smooth01(3.8, 6.8, uy) * smooth01(1.5, -2.5, ux);
+      let c = mix(mix(grey, red, br), white, wh);
+      c = mix(c, mix(grey, red, smooth01(-3.0, -0.6, u)), head);
+      const cap = smooth01(-0.1, -1.3, v - u * 0.15) * smooth01(7.4, 5.2, hd);
+      const bib = smooth01(2.4, 3.8, u) * smooth01(-1.6, 0.6, v) * head;
+      return mix(mix(c, black, cap), black, bib);
+    } }]);
   });
-  const bullfinchHead = (male) => sprite("bf.head." + male, () => {
-    const { red, grey } = birdColors(male), black = [30, 32, 38];
-    return furSprite(16, 16, 8, 8, [{ rx: 5.5, ry: 5.3, seed: 25, dens: 14, len: 0.7, edgeLen: 0.55, flow: 0.2, col: (ux, uy) => {
-      const cap = smooth01(-0.2, -1.2, uy - ux * 0.12), bib = smooth01(2.6, 3.8, ux) * smooth01(-1.5, 0.5, uy), nape = smooth01(-1.2, -3, ux);
-      return mix(mix(mix(red, grey, nape * 0.85), black, cap), black, bib);
+  /** Сложенное крыло: плотный тёмный мех-перо вдоль бока, тонкая светлая полоса кроющих, мягкие края. */
+  const bullfinchWing = () => sprite("bf.wing", () => {
+    const dark = [40, 43, 50], deep = [20, 22, 26], bar = [212, 218, 225];
+    return furSprite(20, 12, 11, 6, [{ rx: 7.5, ry: 2.75, rot: -0.24, egg: 0.06, seed: 27, dens: 16, len: 0.8, edgeLen: 0.7, flow: 0.15, rimK: 0.25, col: (ux, uy) => {
+      const q = ux + 0.35 * uy, b = smooth01(0.4, 0.95, q) * smooth01(2.0, 1.45, q) * smooth01(2.6, 0.8, uy);
+      return mix(mix(dark, deep, smooth01(-1, -6, ux)), bar, b * 0.9);
     } }]);
   });
 
@@ -182,12 +204,78 @@
       col: (ux) => mix(orange, white, smooth01(-6.5, -9.5, ux)) }]);
   });
 
+  // ---------- ноги из меха ----------
+  /** Сегмент ноги из меха вдоль +y: сустав — в (0, 0), длина L, книзу сужается. stock — с какой доли длины начинается
+   *  «чулок» цвета bottom; shade < 1 — дальняя нога (темнее). Пух по краю только с боков и снизу: верх уходит в тело. */
+  const legSprite = (key, L, w, top, bottom, stock, seed, shade, fade = true) => sprite(`leg.${key}.${shade}.${fade}`, () => {
+    const t = [top[0] * shade, top[1] * shade, top[2] * shade], b = [bottom[0] * shade, bottom[1] * shade, bottom[2] * shade], cy = L / 2 - 0.2;
+    return furSprite(w + 5, L + 6, (w + 5) / 2, 2.5, [{ cx: 0, cy, rx: w / 2, ry: L / 2 + 0.9, egg: -0.4, seed, dens: 12, len: 0.7, edgeLen: 0.75, flow: 0.9,
+      fadeTop: fade ? L * 0.45 : 0, rimK: 0.25, edgeMask: (a) => Math.sin(a) > -0.25, col: (ux, uy) => mix(t, b, smooth01(L * stock - 1, L * stock + 1.5, uy + cy)) }]);
+  });
+  /** Лапа: пушистая подушечка вперёд от щиколотки. */
+  const pawSprite = (key, rx, ry, color, seed, shade) => sprite(`paw.${key}.${shade}`, () => {
+    const c = [color[0] * shade, color[1] * shade, color[2] * shade];
+    return furSprite(rx * 2 + 4, ry * 2 + 4, rx * 0.6 + 2, ry + 2, [{ cx: rx * 0.4, cy: 0, rx, ry, seed, dens: 14, len: 0.5, edgeLen: 0.6, flow: 0.2, rimK: 0.3, col: () => c }]);
+  });
+  const hareHindLeg = (k) => legSprite("hare.hf", 8.4, 3.2, [244, 244, 247], [226, 227, 234], 0.7, 81, k);
+  const hareFrontUp = (k) => legSprite("hare.fu", 4.6, 3.0, [246, 246, 249], [236, 236, 241], 0.8, 83, k);
+  const hareFrontLo = (k) => legSprite("hare.fl", 4.6, 1.9, [240, 240, 244], [250, 250, 252], 0.6, 84, k, false);
+  const harePaw = (k) => pawSprite("hare", 1.7, 1.05, [248, 248, 250], 85, k);
+  const foxUpper = (front, k, fade = true) => front ? legSprite("fox.fu", 7.6, 4.2, [210, 104, 42], [140, 66, 32], 0.8, 71, k, fade)
+    : legSprite("fox.hu", 8.0, 5.6, [210, 102, 40], [160, 76, 32], 0.85, 73, k, fade);
+  const foxLower = (front, k) => front ? legSprite("fox.fl", 7.0, 2.2, [150, 72, 32], [58, 38, 30], 0.2, 72, k, false)
+    : legSprite("fox.hl", 6.6, 2.4, [176, 84, 34], [58, 38, 30], 0.35, 74, k, false);
+  const foxPaw = (k) => pawSprite("fox", 1.55, 0.85, [52, 36, 29], 75, k);
+
+  // ---------- раскрытое крыло снегиря ----------
+  // Из перьев: маховые веером от кисти, второстепенные вдоль руки, светлая полоса больших кроющих, тёмные малые кроющие
+  // у переднего края. На Mac рисуется векторами в каждом кадре со сжатием по y (взмах); здесь — один раз в спрайт
+  // (ближнее и дальнее), в кадре — тот же спрайт со сжатием по y: толщина линий на Mac сжимается так же.
+  const hexA = (n, a = 1) => `rgba(${n >> 16},${(n >> 8) & 255},${n & 255},${a})`;
+  const lerp = (a, b, u) => a + (b - a) * u;
+  const openWing = (near) => sprite("bf.open." + near, () => {
+    const S = FUR_S, w = 20, h = 25, ox = 15.5, oy = 20.5, cv = canvasOf(w * S, h * S), x = cv.getContext("2d");
+    x.scale(S, S); x.translate(ox, oy);
+    const base = near ? "#363C46" : "#1F232A", tip = near ? "#111317" : "#08090B", edge = near ? hexA(0x66707C, 0.55) : hexA(0x3A4048, 0.5);
+    const feather = (bx, by, ang, L, wd, top = base, bottom = tip, rachis = true) => {
+      const dx = Math.cos(ang), dy = Math.sin(ang), nx = -dy, ny = dx, tx = bx + dx * L, ty = by + dy * L;
+      x.beginPath(); x.moveTo(bx + nx * wd / 2, by + ny * wd / 2);
+      x.quadraticCurveTo(bx + dx * L * 0.75 + nx * wd * 0.62, by + dy * L * 0.75 + ny * wd * 0.62, tx, ty);
+      x.quadraticCurveTo(bx + dx * L * 0.75 - nx * wd * 0.62, by + dy * L * 0.75 - ny * wd * 0.62, bx - nx * wd / 2, by - ny * wd / 2);
+      x.closePath();
+      x.fillStyle = lin(x, bx, by, tx, ty, [[0, top], [1, bottom]]); x.fill();
+      x.strokeStyle = edge; x.lineWidth = 0.22; x.stroke();
+      if (rachis) {
+        x.beginPath(); x.moveTo(bx, by); x.lineTo(bx + dx * L * 0.92, by + dy * L * 0.92);
+        x.strokeStyle = near ? hexA(0x7A838E, 0.45) : hexA(0x40464E, 0.4); x.lineWidth = 0.15; x.stroke();
+      }
+    };
+    const sh = [1.2, -0.6], wr = [-4.4, -8.6], arm = (t) => [lerp(sh[0], wr[0], t), lerp(sh[1], wr[1], t)];
+    // Второстепенные маховые: назад вдоль руки (от тела наружу — длиннее).
+    for (let i = 0; i < 6; i++) { const t = 0.08 + i * 0.17, [bx, by] = arm(t); feather(bx, by, Math.PI - 0.18 + 0.22 * t, 7.2 + 1.6 * t, 2.7); }
+    // Первостепенные: веером от кисти к концу крыла, внешнее — длиннее и острее.
+    for (let i = 4; i >= 0; i--) { const k = i / 4; feather(wr[0] + 0.4 * k, wr[1] + 0.9 * k, -2.2 - 0.55 * k, 11.0 - 2.2 * k, 2.3); }
+    // Большие кроющие — та самая светлая полоса снегиря.
+    for (let i = 0; i < 7; i++) {
+      const t = 0.06 + i * 0.15, [bx, by] = arm(t);
+      feather(bx, by, Math.PI - 0.35 + 0.3 * t, 3.6, 2.4, near ? "#9BA3AD" : "#5D646C", near ? "#E3E8EE" : "#8C939B", false);
+    }
+    // Малые кроющие и передний край крыла.
+    for (let i = 0; i < 6; i++) {
+      const t = 0.05 + i * 0.17, [px, py] = arm(t);
+      feather(px + 0.5, py - 0.4, Math.PI - 0.5 + 0.3 * t, 2.4, 2.2, near ? "#2E333B" : "#181B20", near ? "#1E2228" : "#0E1013", false);
+    }
+    x.beginPath(); x.moveTo(sh[0], sh[1]); x.quadraticCurveTo(-0.6, -6.4, wr[0], wr[1]);
+    x.strokeStyle = near ? "#2A2F36" : "#16191D"; x.lineWidth = 1.6; x.lineCap = "round"; x.stroke();
+    return { cv, w, h, ox, oy, fit: new Map() };
+  });
+
   const SPRITES = {
     penguin: () => [penguinBody(), penguinHead(), penguinFlip()],
-    bullfinchMale: () => [bullfinchBody(true), bullfinchHead(true)],
-    bullfinchFemale: () => [bullfinchBody(false), bullfinchHead(false)],
-    hare: () => [hareBody(), hareHead(), hareEar(), hareTail()],
-    fox: () => [foxBody(), foxHead(), foxTail()],
+    bullfinchMale: () => [bullfinchBody(true), bullfinchWing(), openWing(true), openWing(false)],
+    bullfinchFemale: () => [bullfinchBody(false), bullfinchWing(), openWing(true), openWing(false)],
+    hare: () => [hareBody(), hareHead(), hareEar(), hareTail(), ...[1, 0.8].flatMap((k) => [hareHindLeg(k), hareFrontUp(k), hareFrontLo(k), harePaw(k)])],
+    fox: () => [foxBody(), foxHead(), foxTail(), ...[1, 0.66].flatMap((k) => [foxUpper(true, k), foxUpper(false, k), foxUpper(true, k, false), foxUpper(false, k, false), foxLower(true, k), foxLower(false, k), foxPaw(k)])],
   };
 
   // ---------- спрайт под плотность экрана ----------
@@ -240,6 +328,27 @@
     return t >= 0 && t < len ? Math.sin(t / len * Math.PI) : 0;
   }
 
+  // ---------- ноги: шаг и два сустава (Kinematics.swift, из макета v6) ----------
+  const ease = (u) => (u < 0.5 ? 2 * u * u : 1 - Math.pow(-2 * u + 2, 2) / 2);
+  /** Шаг ноги (gaitFoot): смещение стопы от нейтрали; опора — назад по земле, перенос — дугой вперёд. */
+  function gaitFoot(g, ph, duty, A, lift) {
+    const v = (((g + ph) % 1) + 1) % 1;
+    if (v < duty) return { dx: A - 2 * A * (v / duty), dy: 0, down: true, v };
+    const w = (v - duty) / (1 - duty);
+    return { dx: -A + 2 * A * ease(w), dy: -lift * Math.sin(Math.PI * w), down: false, v };
+  }
+  /** Два звена (бедро → сустав → стопа), k — в какую сторону гнётся сустав (ik2). Возвращает сустав. */
+  function ik2(hx, hy, fx, fy, L1, L2, k) {
+    const dx = fx - hx, dy = fy - hy, d = Math.sqrt(dx * dx + dy * dy);
+    const dd = clamp(d, Math.abs(L1 - L2) + 0.01, L1 + L2 - 0.01);
+    const a = Math.acos(clamp((L1 * L1 + dd * dd - L2 * L2) / (2 * L1 * dd), -1, 1)), t = Math.atan2(dy, dx) + k * a;
+    return [hx + Math.cos(t) * L1, hy + Math.sin(t) * L1];
+  }
+  /** Сегмент ноги от a к b (ось +y спрайта — вдоль сегмента). */
+  function seg(c, sp, ax, ay, bx, by) {
+    c.save(); c.translate(ax, ay); c.rotate(Math.atan2(by - ay, bx - ax) - Math.PI / 2); spr(c, sp); c.restore();
+  }
+
   // ---------- пингвинёнок ----------
   // Смотрит на зрителя и не отражается (как на Mac): направление показывает взгляд (gaze).
   function penguin(c, st, T, pal, g, quiet) {
@@ -271,15 +380,10 @@
   }
 
   // ---------- снегирь ----------
-  function wing(c, st, near) {
-    c.save(); c.translate(near ? 0.5 : 1.5, -11.5); c.scale(1, Math.max(0.05, Math.abs(st.wing)) * (st.wing < 0 ? -1 : 1));
-    c.beginPath(); c.moveTo(2.5, 0); c.bezierCurveTo(1, -9, -6, -15, -14, -13); c.lineTo(-11, -8.5); c.lineTo(-12.5, -6.5); c.lineTo(-8, -3); c.closePath();
-    c.fillStyle = near ? "#1A1D23" : "#0E1014"; c.fill();
-    if (near) {
-      c.beginPath(); c.moveTo(0.6, -4); c.bezierCurveTo(-1.5, -8, -4, -10, -6.5, -10.4); c.lineTo(-5.6, -8); c.bezierCurveTo(-3.6, -7.4, -1.6, -5.6, -0.2, -2.6); c.closePath();
-      c.fillStyle = "#D5DBE1"; c.fill();
-    }
-    c.restore();
+  /** Раскрытое крыло: спрайт со сжатием по y (взмах w −1…1). */
+  function drawOpenWing(c, w, near) {
+    c.save(); c.translate(near ? 0.5 : 1.5, -11.5); c.scale(1, Math.max(0.08, Math.abs(w)) * (w < 0 ? -1 : 1));
+    spr(c, openWing(near)); c.restore();
   }
 
   function bird(c, st, male, T, pal) {
@@ -288,27 +392,35 @@
     const blink = blinkAt(T * 1.06, st.x * 3, 4.3, 0.14);
     if (!fly) contact(c, 0, 0, 7.5, 1.6, pal, 0.3);
     if (st.squash) c.scale(1 + st.squash * 0.14, 1 - st.squash * 0.2);
-    c.rotate(fly ? -0.08 : st.peck * 0.3);
-    if (open) wing(c, st, false);
-    // Хвост и белое надхвостье.
+    // Голова — часть той же кульки: клюёт и наклоняет её всем телом от лапок.
+    c.rotate(fly ? -0.08 : st.peck * 0.42 + st.tilt * 0.5);
+    if (open) drawOpenWing(c, st.wing, false);
+    // Хвост: чёрный, с белым подхвостьем (оно — в мехе тела).
     const tY = fly ? -9 : -4;
     c.beginPath(); c.moveTo(-5.5, -10.5); c.lineTo(-14, tY - 2); c.quadraticCurveTo(-12.6, tY, -14.2, tY + 1.4); c.lineTo(-5, -6.2); c.closePath();
-    c.fillStyle = "#16191E"; c.fill();
-    c.fillStyle = "#F2F1ED"; c.beginPath(); c.ellipse(-6.8, -9.8, 3, 2, -0.3, 0, TAU); c.fill();
+    c.fillStyle = lin(c, -6, -9, -14, tY, [[0, "#23272E"], [1, "#101215"]]); c.fill();
     if (!fly) {
       c.strokeStyle = "#2C3036"; c.lineWidth = 0.9; c.lineCap = "round"; c.beginPath();
       c.moveTo(-0.6, -3); c.lineTo(-1, 0); c.moveTo(-2.6, 0); c.lineTo(0.6, 0.1); c.moveTo(2, -3); c.lineTo(2, 0); c.moveTo(0.6, 0); c.lineTo(3.6, 0.1);
       c.stroke();
     }
-    c.save(); c.translate(0, -8.7); c.scale(f * (1 + breath), f * (1 + breath * 1.4)); spr(c, bullfinchBody(male)); c.restore();
-    if (open) wing(c, st, true);
-    // Голова: наклон, поворот, клевок; короткий толстый клюв; глаз с бликом.
-    c.translate(4.6, -14.3); c.rotate(st.peck * 0.7 + st.tilt); c.scale(st.head === 0 ? 0.01 : st.head, 1);
-    spr(c, bullfinchHead(male));
-    c.beginPath(); c.moveTo(4.6, -1.6); c.quadraticCurveTo(8, -1, 7.7, 0.8); c.quadraticCurveTo(6.4, 2, 4.7, 1.8); c.closePath();
-    c.fillStyle = "#16191E"; c.fill();
-    c.translate(2.6, -0.8);
-    eye(c, 1.35, blink, "#1B1E24", "#33405A", "#050608");
+    c.save(); c.translate(0, -8.7); c.scale(f * (1 + breath), f * (1 + breath * 1.4));
+    spr(c, bullfinchBody(male));
+    if (!open) {
+      spr(c, bullfinchWing(), 2.4, 0.9);
+      // Концы маховых — тонкие, едва светлее, к хвосту.
+      c.strokeStyle = "rgba(106,114,126,.32)"; c.lineWidth = 0.22; c.lineCap = "round"; c.beginPath();
+      for (let t = 0; t < 4; t++) { c.moveTo(-3.2 - t * 1.1, -1.6 + t * 0.5); c.quadraticCurveTo(-6.0 - t * 0.9, -0.6 + t * 0.5, -8.4 - t * 0.6, 1.0 + t * 0.35); }
+      c.stroke();
+    }
+    // Глаз и клюв — на голове той же кульки; поворот головы (head 1 → −1) сдвигает их по кругу.
+    const turn = st.head;
+    c.translate(BF_HEAD.x, BF_HEAD.y);
+    c.beginPath(); c.moveTo(4.4 * turn, -1.5); c.quadraticCurveTo(7.7 * turn, -1, 7.4 * turn, 0.8); c.quadraticCurveTo(6.2 * turn, 2, 4.5 * turn, 1.8); c.closePath();
+    c.fillStyle = lin(c, 0, -1.5, 0, 1.8, [[0, "#3A3F47"], [1, "#121417"]]); c.fill();
+    if (turn > -0.3) { c.translate(2.5 * turn, -0.9); eye(c, 1.3, blink, "#1B1E24", "#33405A", "#050608"); }
+    c.restore();
+    if (open) drawOpenWing(c, st.wing, true);
   }
 
   // ---------- заяц-беляк ----------
@@ -318,17 +430,27 @@
     contact(c, -1, 0, 14 * (1 - 0.35 * air), 2.8 * (1 - 0.35 * air), pal, 0.34);
     c.translate(0, -st.lift);
     c.rotate(hop ? -0.18 * Math.sin(air * Math.PI) + (st.lift > 0 ? 0.08 : 0) : 0);
-    // Хвост, задние лапы, тело.
+    // Лапы из того же белого меха: длинная задняя стопа под бедром, тонкие передние с двумя суставами.
+    // В прыжке задние вытягиваются назад, передние тянутся вперёд. Дальние — темнее, под телом.
+    const hind = (near) => {
+      c.save(); c.translate((near ? -9.2 : -10.6) - 3.5 * air, -2.2 - 1.5 * air);
+      // Стопа лежит вперёд (ось +y сегмента → вперёд по x); в прыжке отталкивается и уходит назад-вниз.
+      c.rotate(-Math.PI / 2 + 0.12 + (hop ? 2.2 * air : 0));
+      spr(c, hareHindLeg(near ? 1 : 0.8)); c.restore();
+    };
+    const front = (near) => {
+      const k = near ? 1 : 0.8, sx = near ? 6.6 : 5.0, sy = -8.4, fx = sx + 0.8 + 4.5 * air, fy = -1.0 - 2.5 * air;
+      const [jx, jy] = ik2(sx, sy, fx, fy, 4.2, 4.3, -1);
+      seg(c, hareFrontLo(k), jx, jy, fx, fy);
+      seg(c, hareFrontUp(k), sx, sy, jx, jy);
+      c.save(); c.translate(fx, fy + 0.2); c.rotate(air * 0.6); spr(c, harePaw(k)); c.restore();
+    };
+    hind(false); front(false);
     spr(c, hareTail(), 14, 10.5);
-    c.fillStyle = "#E6E7EE"; oval(c, -12 - (hop ? 3 * air : 0), -2.6, 11 + (hop ? 4 * air : 0), 3.2); c.fill();
     c.save(); c.translate(0, -11);
     c.scale((hop ? 1 + 0.15 * air : 1) * (1 + breath * 0.01), (hop ? 1 - 0.1 * air : 1) * (1 + breath * 0.015));
     spr(c, hareBody()); c.restore();
-    // Передние лапки.
-    c.fillStyle = "#F4F4F7";
-    const paw = hop ? 3 * air : 0;
-    oval(c, 4.2 + paw, -2.6, 4.4, 2.8); c.fill();
-    oval(c, 7.2 + paw, -2.4, 4.2, 2.6); c.fill();
+    hind(true); front(true);
     // Голова и уши.
     c.translate(8.5, -20.5); c.rotate(st.tilt * 0.7 + (hop ? 0.12 * air : 0));
     const tw = st.twitch, ear = hareEar();
@@ -346,7 +468,6 @@
   }
 
   // ---------- лиса ----------
-  const FOX_LEGS = [[-12, 0], [-9, Math.PI], [8, Math.PI], [11, 0]];
   const FOX_EARS = [[-3.6, -0.25], [0.4, 0.05]];
   function fox(c, st, T, pal, g, quiet) {
     const trot = st.mode === "walk", pounce = st.mode === "pounce";
@@ -354,20 +475,42 @@
     contact(c, -2, 0, 24 * (pounce ? 0.6 : 1), 3.4, pal, pounce ? 0.18 : 0.34);
     c.translate(0, -st.lift);
     c.rotate(st.tilt);
-    // Ноги: рысь — диагональные пары.
-    c.strokeStyle = "#3E2A20"; c.lineCap = "round"; c.lineWidth = 2.1; c.beginPath();
-    for (const [hx, phase] of FOX_LEGS) {
-      const sw = trot ? Math.sin(ph * 0.5 + phase) * 3.2 : 0, up = trot ? Math.max(0, Math.cos(ph * 0.5 + phase)) * 1.6 : 0, tuck = pounce ? 5 : 0;
-      c.moveTo(hx, -10); c.lineTo(hx + sw * 0.5, -5 - up * 0.5);
-      c.lineTo(hx + sw + (pounce ? (hx > 0 ? 4 : -4) : 0), -0.6 - up - tuck);
-    }
-    c.stroke();
-    // Хвост — пышный, покачивается.
-    const swish = quiet ? 0 : Math.sin(T * 1.6) * 0.08 + g * 0.1 + (trot ? Math.sin(ph * 0.5) * 0.05 : 0);
-    c.save(); c.translate(-12, -15); c.rotate(0.32 + swish + (pounce ? -0.4 : 0)); spr(c, foxTail()); c.restore();
-    c.save(); c.translate(0, -15); c.scale(1 + breath * 0.008, 1 + breath * 0.016); spr(c, foxBody()); c.restore();
+    // Ноги из того же меха: пушистое бедро/плечо уходит в тело, голень тоньше, тёмный «чулок», пушистая лапа.
+    // Рысь — диагональные пары, два сустава (gaitFoot + ik2). Дальние ноги темнее и рисуются под телом.
+    const gait = ph * 0.5 / TAU, bob = trot ? -0.5 * (0.5 + 0.5 * Math.cos(gait * 2 * TAU)) : 0;
+    const leg = (hx, hy, front, lph, near) => {
+      const k = near ? 1 : 0.66, hipY = hy + bob;
+      let fx, fy, down;
+      // В прыжке ноги вытянуты: задние назад, передние вперёд (и бедро без растушёвки — оно торчит из-под тела).
+      if (pounce) { fx = hx + (front ? 11.4 : -12.6); fy = hy + (front ? 8.4 : 9.2); down = false; }
+      else {
+        const f = gaitFoot(gait, lph, 0.5, trot ? 3.4 : 0, front ? 2.4 : 2);
+        fx = hx + (front ? 0.6 : -0.4) + f.dx; fy = f.dy - 1.1; down = f.down;
+      }
+      const L2 = front ? 7.0 : 6.6, [jx, jy] = front ? ik2(hx, hipY, fx, fy, 7.2, L2, -1) : ik2(hx, hipY, fx, fy, 7.7, L2, 1);
+      // Нога не дотягивается до цели (прыжок) — стопа там, куда достала голень.
+      const fd = Math.hypot(fx - jx, fy - jy);
+      if (fd > L2) { fx = jx + (fx - jx) / fd * L2; fy = jy + (fy - jy) / fd * L2; }
+      seg(c, foxLower(front, k), jx, jy, fx, fy);
+      seg(c, foxUpper(front, k, !pounce), hx, hipY, jx, jy);
+      c.save(); c.translate(fx, fy + 0.3); c.rotate(down ? 0 : 0.8); spr(c, foxPaw(k)); c.restore();
+    };
+    // Хвост — пышный, покачивается. В прыжке он под ногами (задние ноги вытянуты к хвосту).
+    const drawTail = () => {
+      const swish = quiet ? 0 : Math.sin(T * 1.6) * 0.08 + g * 0.1 + (trot ? Math.sin(ph * 0.5) * 0.05 : 0);
+      c.save(); c.translate(-12, -17); c.rotate(0.32 + swish + (pounce ? -0.4 : 0)); spr(c, foxTail()); c.restore();
+    };
+    if (pounce) drawTail();
+    // Пары по диагонали: ближняя задняя с дальней передней.
+    leg(-10.4, -15.4, false, 0.5, false);
+    leg(8.6, -15.0, true, 0, false);
+    // В прыжке и ближние ноги растут из-под тела: мех тела закрывает стык.
+    if (pounce) { leg(-8.6, -15.6, false, 0, true); leg(10.0, -15.4, true, 0.5, true); }
+    else drawTail();
+    c.save(); c.translate(0, -17 + bob); c.scale(1 + breath * 0.008, 1 + breath * 0.016); spr(c, foxBody()); c.restore();
+    if (!pounce) { leg(-8.6, -15.2, false, 0, true); leg(10.4, -14.8, true, 0.5, true); }
     // Голова, уши, морда.
-    c.translate(13, -19.5); c.rotate(st.tilt * 0.4 + (pounce ? 0.5 : 0) + (st.mode === "stand" ? st.gaze * 0.06 : 0));
+    c.translate(13, -21.5 + bob); c.rotate(st.tilt * 0.4 + (pounce ? 0.5 : 0) + (st.mode === "stand" ? st.gaze * 0.06 : 0));
     for (const [ex, rot] of FOX_EARS) {
       c.save(); c.translate(ex, -4.2); c.rotate(rot + st.twitch * 0.1);
       c.beginPath(); c.moveTo(-2.4, 0.6); c.quadraticCurveTo(-1.6, -4, 0.2, -6.4); c.quadraticCurveTo(1.8, -3.6, 2.6, 0.8); c.closePath();
