@@ -1,0 +1,217 @@
+"use strict";
+// winter/index.js с поддельным Electron: выключена — ни окон, ни помощника; включена — оверлей на каждый монитор,
+// исключён из захвата, сквозь него кликается; в трансляции без подтверждённого исключения — спрятан; игра — пауза.
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("fs");
+const os = require("os");
+const path = require("path");
+const { EventEmitter } = require("events");
+const winter = require("../../winter");
+
+const tick = () => new Promise((r) => setImmediate(r));
+
+function fakeElectron(displays) {
+  const wins = [];
+  class Win extends EventEmitter {
+    constructor(opts) {
+      super();
+      this.opts = opts; this.visible = false; this.destroyed = false; this.protection = false; this.ignore = false; this.level = null; this.sent = [];
+      this.id = wins.length + 1;
+      this.webContents = Object.assign(new EventEmitter(), { send: (ch, d) => this.sent.push([ch, d]), setWindowOpenHandler() {} });
+      wins.push(this);
+    }
+    setAlwaysOnTop(_on, level) { this.level = level; }
+    setIgnoreMouseEvents(v) { this.ignore = v; }
+    setContentProtection(v) { this.protection = v; }
+    setMenuBarVisibility() {}
+    loadFile() { setImmediate(() => this.webContents.emit("did-finish-load")); return Promise.resolve(); }
+    getNativeWindowHandle() { const b = Buffer.alloc(8); b.writeBigUInt64LE(BigInt(5000 + this.id)); return b; }
+    isDestroyed() { return this.destroyed; }
+    destroy() { if (this.destroyed) return; this.destroyed = true; this.emit("closed"); }
+    isVisible() { return this.visible; }
+    showInactive() { this.visible = true; }
+    show() { this.visible = true; }
+    hide() { this.visible = false; }
+    focus() {} restore() {} isMinimized() { return false; }
+    sentOf(ch) { return this.sent.filter(([c]) => c === ch).map(([, d]) => d); }
+  }
+  const ipc = { on: new Map(), handle: new Map() };
+  const screen = Object.assign(new EventEmitter(), {
+    getAllDisplays: () => displays,
+    getPrimaryDisplay: () => displays[0],
+    dipToScreenRect: (_w, b) => { const d = displays.find((x) => x.bounds === b); const k = d.scaleFactor; return { x: d.physX, y: 0, width: b.width * k, height: b.height * k }; },
+  });
+  const electron = {
+    app: { getPath: () => fs.mkdtempSync(path.join(os.tmpdir(), "winter-mod-")) },
+    BrowserWindow: Win,
+    screen,
+    ipcMain: { on: (c, f) => ipc.on.set(c, f), handle: (c, f) => ipc.handle.set(c, f), removeHandler: (c) => ipc.handle.delete(c), removeAllListeners: (c) => ipc.on.delete(c) },
+    powerMonitor: Object.assign(new EventEmitter(), { isOnBatteryPower: () => false }),
+    nativeTheme: Object.assign(new EventEmitter(), { shouldUseDarkColors: true }),
+    systemPreferences: { getAnimationSettings: () => ({ prefersReducedMotion: false }) },
+  };
+  return { electron, wins, ipc };
+}
+
+function fakeHelper() {
+  const children = [];
+  const spawn = (file, args) => {
+    const child = new EventEmitter();
+    child.file = file; child.args = args; child.input = []; child.killed = false;
+    child.stdout = Object.assign(new EventEmitter(), { setEncoding() {} });
+    child.stdin = Object.assign(new EventEmitter(), { write: (s) => child.input.push(s), end: (s) => { child.input.push(s); child.ended = true; } });
+    child.kill = () => { child.killed = true; };
+    children.push(child);
+    return child;
+  };
+  return { spawn, children };
+}
+
+const displays = () => [
+  { id: 1, bounds: { x: 0, y: 0, width: 2560, height: 1440 }, size: { width: 2560, height: 1440 }, scaleFactor: 1.5, physX: 0 },
+  { id: 2, bounds: { x: 2560, y: 0, width: 1920, height: 1080 }, size: { width: 1920, height: 1080 }, scaleFactor: 1, physX: 3840 },
+];
+
+function make({ affinity = "0x11", helperExists = true } = {}) {
+  const f = fakeElectron(displays());
+  const h = fakeHelper();
+  const calls = [];
+  const execFile = (file, args, _opts, cb) => { calls.push(args); cb(null, args[0] === "protect" ? `affinity=${affinity}\n` : "0 0 3840 2160 144\n"); };
+  const mod = winter.init(f.electron, { helper: "mu-audio.exe", winterHelper: "mu-winter.exe", spawn: h.spawn, execFile, exists: () => helperExists, log() {} });
+  return { ...f, ...h, calls, mod };
+}
+const live = (wins) => wins.filter((w) => !w.destroyed && w.opts.focusable === false);
+const enable = async (t) => { t.mod.trayItems()[0].submenu[0].click(); await tick(); await tick(); };
+
+test("по умолчанию выключена: ни окон, ни помощника; в меню «Включить зиму» без галочки", () => {
+  const t = make();
+  assert.equal(t.mod.state.state, "off");
+  assert.equal(t.wins.length, 0);
+  assert.equal(t.children.length, 0);
+  const item = t.mod.trayItems()[0].submenu[0];
+  assert.equal(item.label, "Включить зиму");
+  assert.equal(item.checked, false);
+  t.mod.dispose();
+});
+
+test("включили: оверлей на каждый монитор — прозрачный, без фокуса, сквозь него кликается, исключён из захвата, поверх всех", async () => {
+  const t = make();
+  await enable(t);
+  assert.equal(t.mod.state.state, "running");
+  const o = live(t.wins);
+  assert.equal(o.length, 2);
+  for (const w of o) {
+    assert.equal(w.opts.transparent, true);
+    assert.equal(w.opts.skipTaskbar, true);
+    assert.equal(w.ignore, true);
+    assert.equal(w.protection, true);
+    assert.equal(w.level, "screen-saver");
+    assert.equal(w.visible, true);
+    assert.equal(w.sentOf("winter:config").at(-1).settings.enabled, true);
+  }
+  assert.deepEqual(t.calls.filter((a) => a[0] === "place").map((a) => a.slice(2)), [["0", "0", "3840", "2160"], ["3840", "0", "1920", "1080"]]);
+  assert.equal(t.children.length, 1, "один помощник на все мониторы");
+  assert.deepEqual(t.children[0].args, ["watch"]);
+  assert.match(t.children[0].input.at(-1), /^ignore 500\d 500\d\n$/, "свои оверлеи помощник не считает окнами");
+  t.mod.dispose();
+  assert.equal(live(t.wins).length, 0);
+  assert.equal(t.children[0].ended, true);
+});
+
+test("рамки от помощника — каждому оверлею в его DIP; игра на весь экран — пауза и оверлеи убраны", async () => {
+  const t = make();
+  await enable(t);
+  const child = t.children[0];
+  const payload = { w: [[77, 9, 300, 150, 1200, 900, 0]], m: [], bars: [[0, 2088, 3840, 72]], autohide: 0, centered: 1, qu: 1, fg: 9, names: { 9: "Excel.exe" } };
+  child.stdout.emit("data", JSON.stringify(payload) + "\n");
+  const [first, second] = live(t.wins);
+  const s1 = first.sentOf("winter:surfaces").at(-1);
+  assert.deepEqual(s1.windows[0].frame, { x: 200, y: 100, w: 800, h: 600 });
+  assert.equal(s1.taskbar.edge, "bottom");
+  assert.equal(second.sentOf("winter:surfaces").at(-1).windows.length, 0);
+  // строка приходит кусками — собирается целиком
+  const text = JSON.stringify({ ...payload, qu: 3, fg: 9, names: { 9: "Game.exe" } }) + "\n";
+  child.stdout.emit("data", text.slice(0, 20));
+  assert.equal(t.mod.state.state, "running");
+  child.stdout.emit("data", text.slice(20));
+  assert.deepEqual(t.mod.state, { state: "paused", reason: "fullscreen" });
+  assert.equal(live(t.wins).length, 0, "поверх игры зимы нет");
+  child.stdout.emit("data", JSON.stringify(payload) + "\n");
+  await tick(); await tick();
+  assert.equal(t.mod.state.state, "running");
+  assert.equal(live(t.wins).length, 2);
+  t.mod.dispose();
+});
+
+test("трансляция: исключение подтверждено (0x11) — оверлей остаётся; не встало — прячется на время эфира", async () => {
+  const ok = make();
+  await enable(ok);
+  ok.mod.setBroadcasting(true);
+  assert.deepEqual(ok.mod.state, { state: "paused", reason: "broadcast" }, "по умолчанию — пауза на время трансляции");
+  assert.ok(live(ok.wins).every((w) => w.visible));
+  ok.mod.dispose();
+
+  const bad = make({ affinity: "0x0" });
+  await enable(bad);
+  assert.ok(live(bad.wins).every((w) => w.visible), "без эфира — видно");
+  assert.equal(bad.calls.filter((a) => a[0] === "protect").length, 4, "по две попытки на окно");
+  bad.mod.setBroadcasting(true);
+  assert.ok(live(bad.wins).every((w) => !w.visible), "в эфире — спрятано");
+  bad.mod.setBroadcasting(false);
+  assert.ok(live(bad.wins).every((w) => w.visible));
+  bad.mod.dispose();
+
+  const none = make({ helperExists: false });
+  await enable(none);
+  none.mod.setBroadcasting(true);
+  assert.ok(live(none.wins).every((w) => !w.visible), "нечем проверить исключение — в эфире прячемся");
+  none.mod.dispose();
+});
+
+test("блокировка экрана — оверлеи убраны; выключили — помощник остановлен, окон нет", async () => {
+  const t = make();
+  await enable(t);
+  t.electron.powerMonitor.emit("lock-screen");
+  assert.deepEqual(t.mod.state, { state: "paused", reason: "screenLocked" });
+  assert.equal(live(t.wins).length, 0);
+  t.electron.powerMonitor.emit("unlock-screen");
+  await tick(); await tick();
+  assert.equal(live(t.wins).length, 2);
+  t.mod.trayItems()[0].submenu[0].click();
+  assert.equal(t.mod.state.state, "off");
+  assert.equal(live(t.wins).length, 0);
+  assert.equal(t.children[0].ended, true);
+  t.mod.dispose();
+});
+
+test("монитор выключен в настройках — на нём оверлея нет; «Расчистить» уходит всем оверлеям", async () => {
+  const t = make();
+  await enable(t);
+  const settingsWin = { webContents: null };
+  t.mod.openSettings();
+  const sw = t.wins.find((w) => w.opts.focusable !== false);
+  settingsWin.webContents = sw.webContents;
+  const ev = { sender: sw.webContents };
+  const view = await t.ipc.handle.get("winter:set")(ev, { disabledDisplays: ["2"] });
+  assert.deepEqual(view.settings.disabledDisplays, ["2"]);
+  assert.equal(live(t.wins).length, 1);
+  await t.ipc.handle.get("winter:command")(ev, "clearSnow");
+  assert.deepEqual(live(t.wins)[0].sentOf("winter:command").at(-1), { type: "clearSnow" });
+  assert.equal(await t.ipc.handle.get("winter:set")({ sender: {} }, { enabled: false }), null, "чужое окно настройки не меняет");
+  assert.equal(t.mod.settings.enabled, true);
+  t.mod.dispose();
+});
+
+test("помощник упал — перезапуск; выключенная зима его не поднимает", async () => {
+  const t = make();
+  await enable(t);
+  t.children[0].emit("exit", 1);
+  await new Promise((r) => setTimeout(r, 1100));
+  assert.equal(t.children.length, 2);
+  t.mod.trayItems()[0].submenu[0].click();
+  t.children[1].emit("exit", 0);
+  await new Promise((r) => setTimeout(r, 1100));
+  assert.equal(t.children.length, 2);
+  t.mod.dispose();
+});

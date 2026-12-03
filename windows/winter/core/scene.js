@@ -8,7 +8,7 @@
 })(function (require) {
   const { WinterMath: M } = require("./random");
   const { WinterConstants: C } = require("./constants");
-  const { Drift, span, barDip } = require("./drift");
+  const { Drift, span, barDip, BAR_MAX_HEIGHT } = require("./drift");
   const { windowEdges, hasFullscreen, WindowTracker, taskbarEdge } = require("./surfaces");
   const { windAt, SnowField, ShedField } = require("./snow");
 
@@ -28,6 +28,7 @@
       this.lastJerk = new Map();
       this.clearing = null;
       this.pendingRestore = null;
+      this.lowBar = false;
     }
 
     setGeometry(g) {
@@ -91,6 +92,9 @@
         else this.windowDrifts.delete(id);
       }
 
+      // Развёрнутое окно стоит прямо на панели задач: высокий сугроб закрыл бы его низ (строку состояния, прокрутку) —
+      // над панелью остаётся низкая шапка, как над окном.
+      this.lowBar = windows.some((w) => w.maximized && !w.topmost);
       this.updateFloor(taskbar, settings, screen);
       return this.drifts.map((d) => d.signature()).join("|") !== before;
     }
@@ -105,6 +109,12 @@
         want = { kind: "ground", left: -6, width: screen.w + 12, edgeY: screen.h, dip: null };
       }
       if (!want) { this.floor = null; return; }
+      this.syncFloor(want);
+      if (this.floor.kind === "bar") this.floor.maxHeight = this.lowBar ? C.windowMaxHeight : BAR_MAX_HEIGHT;
+      this.applyPendingRestore();
+    }
+
+    syncFloor(want) {
       const f = this.floor;
       if (f && f.kind === want.kind) {
         f.reshape(want.left, want.width, want.edgeY);
@@ -114,7 +124,6 @@
         const seed = want.kind === "bar" ? this.seedBase * 3 + 19 : this.seedBase * 5 + 29;
         this.floor = new Drift({ kind: want.kind, seed, left: want.left, width: want.width, edgeY: want.edgeY, fill, dip: want.dip });
       }
-      this.applyPendingRestore();
     }
 
     pollInterval(now) { return this.tracker.pollInterval(now); }

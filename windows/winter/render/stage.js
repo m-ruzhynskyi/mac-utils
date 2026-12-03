@@ -1,0 +1,161 @@
+"use strict";
+// Сцена одного монитора для отрисовки: ядро (WinterScene, Garland) + кэш-слой сугробов + порядок слоёв как в макете v6.
+// Без IPC и без DOM-окна: тот же код рисует и оверлей (overlay.js), и офскрин-проверку (PNG в .audit/winter-design/shots-win).
+(function (root) {
+  const W = root.WinterCore, D = root.WinterDraw;
+  const { WinterScene, Garland, SnowField, garlandBlocked, FRAME_RATE } = W;
+
+  const QUANT = 300; // кэш сугробов перерисовывается, когда наполнение сдвинулось на 1/300
+  const SAVE_EVERY = 10; // с: сколько снега на земле — в main для winter-scene.json
+
+  class WinterStage {
+    constructor() {
+      this.cfg = null;
+      this.scene = null;
+      this.time = 0;
+      this.garland = null; this.garlandKey = "";
+      this.garlandHidden = false;
+      this.windows = [];
+      this.aux = new WeakMap();
+      this.layer = null; this.layerKey = "";
+      this.prevY = new Float32Array(0);
+      this.lastSave = 0; this.savedGround = -1;
+      this.rnd = D.prng(77);
+    }
+
+    /** cfg: { key, w, h, settings, state, dark, saved } */
+    configure(cfg) {
+      const fresh = !this.scene || !this.cfg || this.cfg.key !== cfg.key;
+      this.cfg = cfg;
+      if (fresh) {
+        this.scene = new WinterScene({ key: cfg.key, w: cfg.w, h: cfg.h }, 9);
+        if (cfg.saved) this.scene.restore(cfg.saved);
+        this.savedGround = cfg.saved ? cfg.saved.ground : -1;
+      } else this.scene.setGeometry({ key: cfg.key, w: cfg.w, h: cfg.h });
+      this.updateGarland();
+      if (this.lastSurfaces) this.setSurfaces(this.lastSurfaces, performance.now() / 1000);
+      this.layerKey = "";
+    }
+
+    get settings() { return this.cfg.settings; }
+    get running() { return !!this.cfg && this.cfg.state.state === "running"; }
+    get calm() { return !!(this.cfg && this.cfg.state.calm); }
+    get performance() { return (this.cfg && this.cfg.state.performance) || (this.cfg ? this.cfg.settings.performance : "balance"); }
+    get frameInterval() { return 1 / (FRAME_RATE[this.performance] || 60); }
+    /** Монитор занят полноэкранным окном, а «Над полноэкранными программами» выключено — тут зимы нет. */
+    get hiddenHere() { return !!(this.scene && this.scene.fullscreenHere && !this.settings.overFullscreen); }
+    /** Нужны ли кадры: снег идёт, осыпание или расчистка доигрывают. В паузе без движения — ни одного кадра. */
+    get animating() { return !!this.scene && (this.running || this.scene.shed.parts.length > 0 || this.scene.isClearing); }
+
+    updateGarland() {
+      const s = this.settings, calm = this.calm;
+      const key = [this.cfg.w, s.garlandMode, s.palette, s.garlandBrightness, s.starsAndTrees, calm].join(":");
+      if (key !== this.garlandKey) { this.garlandKey = key; this.garland = new Garland(this.cfg.w, 0, s, calm); }
+    }
+
+    /** Окна и панель задач этого монитора (локальные DIP, спереди назад). */
+    setSurfaces(surfaces, now = performance.now() / 1000) {
+      this.lastSurfaces = surfaces;
+      if (!this.scene) return;
+      const s = this.settings;
+      this.windows = surfaces.windows || [];
+      this.scene.updateSurfaces({
+        windows: this.windows, taskbar: surfaces.taskbar || null, settings: s, now,
+        rules: { noDriftApps: new Set(s.noDriftApps.map((a) => a.toLowerCase())), showInCapture: s.showInCapture },
+      });
+      this.garlandHidden = s.hideGarlandOverMaximized !== false && garlandBlocked(this.windows, { w: this.cfg.w, h: this.cfg.h }, this.garland ? this.garland.bottom : 40);
+    }
+
+    clearSnow() { this.scene?.clearSnow(this.time); }
+    resetScene() { if (this.scene) { this.scene.clearSnow(this.time); this.savedGround = 0; } }
+
+    /** Шаг на dt секунд. Возвращает { ground } раз в SAVE_EVERY с, если земля изменилась (для сохранения сцены). */
+    step(dt) {
+      if (!this.scene) return null;
+      const sc = this.scene, s = this.settings, running = this.running;
+      if (running) this.time += dt; else if (sc.shed.parts.length || sc.isClearing) this.time += dt;
+      const flakes = sc.snow.flakes;
+      if (this.prevY.length < flakes.length) this.prevY = new Float32Array(flakes.length * 2);
+      for (let i = 0; i < flakes.length; i++) this.prevY[i] = flakes[i].y;
+      const target = Math.min(W.WinterConstants.maxFlakes, SnowField.target(this.cfg.w, this.cfg.h, { ...s, performance: this.performance }));
+      this.wind = sc.step(dt, this.time, s, running, this.calm, target);
+      if (running && dt > 0) this.settle();
+      if (this.time - this.lastSave >= SAVE_EVERY) {
+        this.lastSave = this.time;
+        const ground = sc.floor ? sc.floor.fill : 0;
+        if (Math.abs(ground - this.savedGround) > 0.002) { this.savedGround = ground; return { key: this.cfg.key, ground }; }
+      }
+      return null;
+    }
+
+    /** Средний слой садится на сугробы: снежинка исчезает, на кромке на 6 с остаётся блёстка (как в макете). */
+    settle() {
+      const sc = this.scene, fl = sc.snow.flakes, sway = this.calm ? W.WinterConstants.calmSway : 1;
+      const drifts = sc.drifts;
+      if (!drifts.length) return;
+      for (let i = 0; i < fl.length; i++) {
+        const f = fl[i];
+        if (f.layer !== 1) continue;
+        const py = this.prevY[i], xd = SnowField.drawX(f, this.time, sway);
+        for (const d of drifts) {
+          if (xd < d.left || xd > d.right) continue;
+          if (d.kind === "window" && !d.visible.some((v) => xd >= v.a && xd <= v.b)) continue;
+          const ty = d.top(xd);
+          if (py < ty && f.y >= ty) {
+            if (this.rnd() < 0.6) {
+              const aux = this.auxOf(d);
+              aux.settled.push({ x: xd - d.left, r: f.radius, t0: this.time });
+              if (aux.settled.length > 90) aux.settled.shift();
+              fl[i] = sc.snow.spawn(false, this.settings, 1);
+            }
+            break;
+          }
+        }
+      }
+    }
+
+    auxOf(d) {
+      let a = this.aux.get(d);
+      if (!a || Math.abs(a.width - d.width) > 0.5) { a = D.driftAux(d); this.aux.set(d, a); }
+      return a;
+    }
+
+    /** Кадр. ctx — контекст холста pxW×pxH; scale — пикселей на DIP. */
+    draw(ctx, pxW, pxH, scale) {
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.clearRect(0, 0, pxW, pxH);
+      if (!this.scene || this.hiddenHere) return;
+      const s = this.settings, dark = !!this.cfg.dark, pal = dark ? D.PAL.dark : D.PAL.light, S = D.sprites(dark);
+      const T = this.time, H = this.cfg.h, calm = this.calm, sway = calm ? W.WinterConstants.calmSway : 1;
+      const gust = this.wind ? this.wind.gust : 0;
+      const flakes = this.scene.snow.flakes;
+      ctx.setTransform(scale, 0, 0, scale, 0, 0);
+      D.drawFlakes(ctx, flakes, 0, S, T, sway, H);
+      // сугробы — из кэш-слоя, искорки и осевшие снежинки — живьём
+      const drifts = this.scene.drifts;
+      this.drawLayer(ctx, drifts, pal, pxW, pxH, scale, dark);
+      for (const d of drifts) D.drawDriftLive(ctx, d, this.auxOf(d), S, T, calm);
+      D.drawShed(ctx, this.scene.shed.parts, pal, S);
+      if (s.garlandOn && !this.garlandHidden && this.garland) D.drawGarland(ctx, this.garland, T, gust, pal, dark, S);
+      D.drawFlakes(ctx, flakes, 1, S, T, sway, H);
+    }
+
+    drawLayer(ctx, drifts, pal, pxW, pxH, scale, dark) {
+      const key = `${pxW}x${pxH}@${scale}:${dark ? 1 : 0}|` + drifts.map((d) => `${d.kind}:${d.seed}:${d.left.toFixed(1)}:${d.width.toFixed(1)}:${d.edgeY.toFixed(1)}:${Math.round(d.fill * QUANT)}:${d.visible.map((v) => v.a.toFixed(0) + "-" + v.b.toFixed(0)).join(",")}`).join("|");
+      if (!this.layer || this.layer.width !== pxW || this.layer.height !== pxH) {
+        this.layer = typeof OffscreenCanvas === "function" ? new OffscreenCanvas(pxW, pxH) : Object.assign(document.createElement("canvas"), { width: pxW, height: pxH });
+        this.layerKey = "";
+      }
+      if (key !== this.layerKey) {
+        this.layerKey = key;
+        const c = this.layer.getContext("2d");
+        c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, pxW, pxH);
+        c.setTransform(scale, 0, 0, scale, 0, 0);
+        for (const d of drifts) D.drawDriftBody(c, d, pal, this.cfg.h);
+      }
+      ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(this.layer, 0, 0); ctx.restore();
+    }
+  }
+
+  root.WinterStage = WinterStage;
+})(globalThis);

@@ -18,6 +18,7 @@ let window = null;
 let chosen = null; // { source, audio }
 let remoteConnections = null; // модуль «Удалённые подключения» (remote/index.js)
 let muLink = null; // MU Link — прямой канал с Mac через Tailscale (link/index.js)
+let winter = null; // «Зима» — снег и гирлянда поверх рабочего стола (winter/index.js), по умолчанию выключена
 let screenPrefs = null; // «Экран трансляции» вкл/выкл (share-screen.js); null — до app ready
 let quitReason = null; // почему Share выходит — в mu-link.log и в причину закрытия связи с Mac
 let linkLog = () => {}; // журнал MU Link и жизни Share (после app ready — %APPDATA%\Mac Utils Share\logs\mu-link.log)
@@ -46,6 +47,8 @@ const markRate = marks.createRate();
 // Помощник mu-audio.exe (native/mu-audio.cpp): звук отдельных программ и положение окон.
 const HELPER = app.isPackaged ? path.join(process.resourcesPath, "mu-audio.exe") : path.join(__dirname, "bin", "mu-audio.exe");
 const hasHelper = () => fs.existsSync(HELPER);
+// Помощник «Зимы» mu-winter.exe (native/mu-winter.cpp): только рамки окон, мониторы, панели задач и полноэкранный режим.
+const WINTER_HELPER = app.isPackaged ? path.join(process.resourcesPath, "mu-winter.exe") : path.join(__dirname, "bin", "mu-winter.exe");
 
 // Окно для меток: поверх того, что транслируется (экран или окно), сквозь него кликается.
 // В саму трансляцию оно не попадает — иначе зритель видел бы свою метку дважды (свою и в видео).
@@ -614,6 +617,7 @@ app.whenReady().then(() => {
       return callback(null);
     }
     broadcasting = true;
+    winter?.setBroadcasting(true);
     // Зритель переключил монитор: тот же эфир, другой экран; окно меток (prepareOverlay) — на него.
     if (nextSource) { previousSource = chosen.source; chosen.source = nextSource; nextSource = null; }
     // Звук без выбранных программ идёт через помощник (mu-audio.exe), а не через общий loopback.
@@ -793,11 +797,18 @@ app.whenReady().then(() => {
     muLink = require("./link").init(require("electron"), { icon: path.join(__dirname, "assets", "icon.png"), version: app.getVersion(), log: linkLog, helper: HELPER,
       onTrayChange: () => remoteConnections?.refreshTray?.() });
   } catch (e) { linkLog(`link: не запустился: ${e && e.message}`); }
+  // «Зима»: свой журнал winter.log, свой сбой трансляцию не трогает. Выключена — ни окон, ни помощника, ни таймеров.
+  try {
+    const winterLogFile = path.join(app.getPath("logs"), "winter.log");
+    winter = require("./winter").init(require("electron"), { icon: path.join(__dirname, "assets", "icon.png"), helper: HELPER, winterHelper: WINTER_HELPER,
+      log: (line) => require("./link/logfile").appendLine(winterLogFile, line), onTrayChange: () => remoteConnections?.refreshTray?.() });
+    if (broadcasting) winter.setBroadcasting(true);
+  } catch (e) { linkLog(`winter: не запустилась: ${e && e.message}`); winter = null; }
   shareScreen.logErrors(linkLog);
   shareScreen.watchProcesses(app, linkLog);
   try {
     remoteConnections = require("./remote").init(require("electron"), { icon: path.join(__dirname, "assets", "icon.png"), copyText,
-      trayExtras: () => [...(muLink ? muLink.trayItems() : []), { type: "separator" }, ...screenTrayItems()] });
+      trayExtras: () => [...(muLink ? muLink.trayItems() : []), { type: "separator" }, ...winterTrayItems(), ...screenTrayItems()] });
   } catch (_) {}
   // Трея нет (модуль не поднялся) — без окна Share было бы не достать: окно открывается и при выключенном экране.
   if (!window && !remoteConnections) createWindow();
@@ -843,6 +854,12 @@ function setScreen(on) {
   } else if (window && !window.isDestroyed()) window.close();
   remoteConnections?.refreshTray?.();
 }
+// «Зима ›» — между MU Link и «Экраном трансляции», отделена чертой; сбой меню «Зимы» меню трея не ломает.
+function winterTrayItems() {
+  let items = [];
+  try { items = winter ? winter.trayItems() : []; } catch (_) { items = []; }
+  return items.length ? [...items, { type: "separator" }] : [];
+}
 function screenTrayItems() {
   if (!screenPrefs) return [];
   return shareScreen.trayItems({ enabled: screenPrefs.enabled, onToggle: setScreen, onQuit: () => quitWith("«Выйти» в трее") });
@@ -853,6 +870,7 @@ const QUIT_WAIT_MS = 3000;
 let disposed = false;
 app.on("will-quit", (event) => {
   stopAudio(); hideOverlay();
+  if (winter) { try { winter.dispose(); } catch (_) {} winter = null; }
   if (muLink && !muLink.disposed) {
     muLink.disposed = true;
     linkLog(`share: выход (${quitReason || "Windows, обновление или другое"})`);
@@ -876,6 +894,7 @@ function checkForUpdates() {
 // иначе `broadcasting` остался бы включённым и окно обновления не появилось бы до следующего эфира.
 function endBroadcast() {
   broadcasting = false;
+  winter?.setBroadcasting(false);
   if (!pendingUpdate) return;
   // Новый эфир, начатый за эти 1,5 с, окно не получает: оно придёт после его конца.
   setTimeout(() => {

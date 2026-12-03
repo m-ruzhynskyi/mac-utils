@@ -1,0 +1,384 @@
+"use strict";
+// «Зима» в Mac Utils Share для Windows: снег, сугробы на окнах и панели задач, гирлянда по верху экрана.
+// По образцу link/ и remote/: init(electron, options) → { trayItems, setBroadcasting, dispose }. Свой сбой не ломает
+// трансляцию: main.js поднимает модуль в try/catch, а всё внутри ловит свои ошибки.
+// По умолчанию выключена: пока выключена, нет ни окон, ни помощника, ни таймеров.
+// Оверлей — прозрачное окно на каждый монитор, сквозь него кликается, исключено из захвата (setContentProtection) —
+// зрители трансляции зимы не видят. Исключение проверяет mu-audio.exe (protect, как у окна меток): не подтвердилось —
+// на время трансляции оверлей этого монитора прячется.
+// Рамки окон даёт mu-winter.exe (native/mu-winter.cpp): только прямоугольники, номера процессов и имена exe.
+const path = require("path");
+const fs = require("fs");
+const { spawn, execFile } = require("child_process");
+const { defaultWinterSettings, normalizeWinterSettings, applyAtmosphere } = require("./core/settings");
+const { winterState } = require("./core/policy");
+const geometry = require("./geometry");
+const { winterMenu } = require("./menu");
+const { JsonFile, normalizeScene } = require("./store");
+
+const EXCLUDE_FROM_CAPTURE = 0x11;
+const RESTART_MS = [1000, 5000, 30000]; // помощник упал — перезапуск с паузой; после трёх подряд — раз в 30 с
+/** Причины паузы, при которых оверлей прячется совсем (игра, блокировка): снег поверх игры не нужен даже неподвижным. */
+const HIDE_REASONS = new Set(["fullscreen", "screenLocked"]);
+
+/**
+ * options: { log?, helper (mu-audio.exe), winterHelper (mu-winter.exe), userData?, onTrayChange?, icon?, trayExtras? }
+ * Для тестов: spawn, execFile, exists — подмена запуска помощников и проверки файлов.
+ */
+function init(electron, options = {}) {
+  const { app, BrowserWindow, screen, ipcMain, powerMonitor, systemPreferences, nativeTheme } = electron;
+  const log = typeof options.log === "function" ? options.log : () => {};
+  const userData = options.userData || app.getPath("userData");
+  const audioHelper = options.helper;
+  const winterHelper = options.winterHelper;
+  const spawnFn = options.spawn || spawn, execFn = options.execFile || execFile;
+  const has = options.exists || ((file) => { try { return !!file && fs.existsSync(file); } catch (_) { return false; } });
+
+  const settings = new JsonFile(path.join(userData, "winter-settings.json"), normalizeWinterSettings);
+  const scene = new JsonFile(path.join(userData, "winter-scene.json"), normalizeScene);
+  const cond = { onBattery: false, lowPowerMode: false, reduceMotion: false, screenLocked: false, frontmostExe: null, broadcasting: false, fullscreenApp: false };
+  const overlays = new Map(); // ключ дисплея → { win, display, phys, ready, protected, hwnd }
+  let state = { state: "off" };
+  let helper = null, helperBuf = "", restarts = 0, restartTimer = null, lastPayload = null;
+  let settingsWindow = null;
+  let disposed = false;
+  const listeners = [];
+
+  const on = (emitter, event, fn) => { try { emitter?.on?.(event, fn); listeners.push([emitter, event, fn]); } catch (_) {} };
+  const safe = (fn) => (...args) => { try { return fn(...args); } catch (e) { log(`winter: ошибка ${e && e.message}`); return undefined; } };
+
+  // ---------- условия ----------
+  const readReduceMotion = () => { try { return !!systemPreferences?.getAnimationSettings?.().prefersReducedMotion; } catch (_) { return false; } };
+  const readBattery = () => { try { return !!powerMonitor?.isOnBatteryPower?.(); } catch (_) { return false; } };
+  cond.onBattery = readBattery();
+  cond.reduceMotion = readReduceMotion();
+  on(powerMonitor, "on-battery", safe(() => { cond.onBattery = true; refresh(); }));
+  on(powerMonitor, "on-ac", safe(() => { cond.onBattery = false; refresh(); }));
+  on(powerMonitor, "lock-screen", safe(() => { cond.screenLocked = true; refresh(); }));
+  on(powerMonitor, "unlock-screen", safe(() => { cond.screenLocked = false; refresh(); }));
+  on(powerMonitor, "suspend", safe(() => { cond.screenLocked = true; refresh(); }));
+  on(powerMonitor, "resume", safe(() => { cond.screenLocked = false; refresh(); }));
+  // «Анимация в Windows» и тема меняются в Параметрах — Electron сообщает через nativeTheme.updated.
+  on(nativeTheme, "updated", safe(() => { cond.reduceMotion = readReduceMotion(); refresh(); }));
+  for (const ev of ["display-added", "display-removed", "display-metrics-changed"]) on(screen, ev, safe(() => refresh()));
+
+  // ---------- главная развилка ----------
+  const refresh = safe(() => {
+    if (disposed) return;
+    const s = settings.data;
+    const next = winterState(s, cond);
+    const changed = JSON.stringify(next) !== JSON.stringify(state);
+    state = next;
+    if (state.state === "off") { stopHelper(); closeOverlays(); }
+    else {
+      startHelper();
+      syncOverlays();
+    }
+    if (changed) { log(`winter: ${state.state}${state.reason ? ` (${state.reason})` : ""}`); options.onTrayChange?.(); }
+    sendSettingsView();
+  });
+
+  // ---------- оверлеи ----------
+  const physOf = (d) => screen.dipToScreenRect(null, d.bounds);
+  const hwndOf = (win) => { const h = win.getNativeWindowHandle(); return String(h.length >= 8 ? h.readBigUInt64LE(0) : h.readUInt32LE(0)); };
+  const dark = () => { try { return !!nativeTheme.shouldUseDarkColors; } catch (_) { return false; } };
+
+  function wantedDisplays() {
+    const s = settings.data;
+    if (state.state === "paused" && HIDE_REASONS.has(state.reason)) return [];
+    return screen.getAllDisplays().filter((d) => !s.disabledDisplays.includes(geometry.displayKey(d)));
+  }
+
+  function syncOverlays() {
+    const want = new Map(wantedDisplays().map((d) => [geometry.displayKey(d), d]));
+    for (const [key, o] of overlays) if (!want.has(key)) closeOverlay(key, o);
+    for (const [key, d] of want) {
+      const o = overlays.get(key);
+      if (!o) createOverlay(key, d);
+      else {
+        const moved = JSON.stringify(o.display.bounds) !== JSON.stringify(d.bounds) || o.display.scaleFactor !== d.scaleFactor;
+        o.display = d; o.phys = physOf(d);
+        if (moved && o.ready) placeOverlay(o);
+        applyVisibility(o);
+        sendConfig(o);
+      }
+    }
+    sendIgnore();
+  }
+
+  function createOverlay(key, display) {
+    const win = new BrowserWindow({
+      ...display.bounds,
+      show: false, transparent: true, frame: false, resizable: false, movable: false, focusable: false, minimizable: false, maximizable: false,
+      skipTaskbar: true, hasShadow: false, alwaysOnTop: true, enableLargerThanScreen: true, backgroundColor: "#00000000",
+      title: "Mac Utils Share · Зима",
+      webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false, backgroundThrottling: false, spellcheck: false,
+        preload: path.join(__dirname, "overlay-preload.js") },
+    });
+    const o = { win, display, phys: physOf(display), ready: false, protected: null, hwnd: null };
+    overlays.set(key, o);
+    win.setAlwaysOnTop(true, "screen-saver");
+    win.setIgnoreMouseEvents(true);
+    if (!settings.data.showInCapture) win.setContentProtection(true);
+    win.on("closed", () => { if (overlays.get(key) === o) overlays.delete(key); sendIgnore(); });
+    win.webContents.on("render-process-gone", safe(() => { if (overlays.get(key) === o) { overlays.delete(key); try { win.destroy(); } catch (_) {} setTimeout(refresh, 2000).unref?.(); } }));
+    win.webContents.once("did-finish-load", safe(() => {
+      if (win.isDestroyed()) return;
+      o.ready = true;
+      try { o.hwnd = hwndOf(win); } catch (_) { o.hwnd = null; }
+      sendConfig(o);
+      if (lastPayload) sendSurfaces(o, lastPayload);
+      placeOverlay(o);
+      applyVisibility(o);
+      protect(o);
+      sendIgnore();
+    }));
+    win.loadFile(path.join(__dirname, "overlay.html")).catch(() => {});
+  }
+
+  function closeOverlay(key, o) {
+    overlays.delete(key);
+    try { if (!o.win.isDestroyed()) o.win.destroy(); } catch (_) {}
+  }
+  function closeOverlays() { for (const [key, o] of [...overlays]) closeOverlay(key, o); }
+
+  // Оверлей — ровно на физическую рамку монитора (mu-audio.exe place): DIP-границы Electron на мониторах с разным
+  // масштабом уводят окно в сторону (тот же урок, что у окна меток).
+  function placeOverlay(o) {
+    if (!o.hwnd || !has(audioHelper)) return;
+    const p = o.phys;
+    execFn(audioHelper, ["place", o.hwnd, p.x, p.y, p.width, p.height].map(String), { windowsHide: true, timeout: 3000 }, () => {});
+  }
+
+  // Исключение из захвата: ставит само окно, проверяет помощник. Не 0x11 — ещё раз через скрытие (как третий порядок
+  // у окна меток); снова нет — оверлей этого монитора прячется на время трансляции.
+  function protect(o) {
+    if (settings.data.showInCapture) { o.protected = null; return; }
+    if (!o.hwnd || !has(audioHelper)) { o.protected = false; applyVisibility(o); return; }
+    const check = (attempt) => execFn(audioHelper, ["protect", o.hwnd], { windowsHide: true, timeout: 3000 }, safe((_e, stdout) => {
+      if (o.win.isDestroyed()) return;
+      const m = /affinity=0x([0-9a-f]+)/i.exec(String(stdout || ""));
+      const affinity = m ? parseInt(m[1], 16) : null;
+      if (affinity === EXCLUDE_FROM_CAPTURE) { o.protected = true; applyVisibility(o); return; }
+      if (attempt === 1) {
+        o.win.hide(); o.win.setContentProtection(false); o.win.setContentProtection(true);
+        applyVisibility(o, true); o.win.setIgnoreMouseEvents(true);
+        return check(2);
+      }
+      o.protected = false;
+      // Старая Windows 10 (0x1): в захвате окно было бы чёрным — снимаем защиту, а в трансляции оверлей прячется.
+      if (affinity === 0x1) o.win.setContentProtection(false);
+      log(`winter: исключение из захвата не встало (affinity=${affinity == null ? "-" : "0x" + affinity.toString(16)}) — на время трансляции зима прячется`);
+      applyVisibility(o);
+    }));
+    check(1);
+  }
+
+  /** Показан ли оверлей: трансляция идёт, а исключение из захвата не подтверждено — прячем. */
+  function applyVisibility(o, force) {
+    if (!o.ready || o.win.isDestroyed()) return;
+    const hide = cond.broadcasting && !settings.data.showInCapture && o.protected !== true;
+    if (hide) { if (o.win.isVisible()) o.win.hide(); return; }
+    if (force || !o.win.isVisible()) { o.win.showInactive(); o.win.setAlwaysOnTop(true, "screen-saver"); }
+  }
+
+  function sendConfig(o) {
+    if (!o.ready || o.win.isDestroyed()) return;
+    const key = geometry.displayKey(o.display);
+    o.win.webContents.send("winter:config", {
+      key, w: o.display.bounds.width, h: o.display.bounds.height,
+      settings: settings.data, state, dark: dark(),
+      saved: scene.data.displays[key] || null,
+    });
+  }
+
+  // ---------- помощник mu-winter.exe ----------
+  function startHelper() {
+    if (helper || restartTimer || !has(winterHelper)) return;
+    let child;
+    try { child = spawnFn(winterHelper, ["watch"], { windowsHide: true, stdio: ["pipe", "pipe", "ignore"] }); } catch (e) { log(`winter: помощник не запустился: ${e && e.message}`); return; }
+    helper = child; helperBuf = "";
+    child.stdout.setEncoding("utf8");
+    child.stdout.on("data", safe((chunk) => {
+      helperBuf += chunk;
+      if (helperBuf.length > 4 * 1024 * 1024) helperBuf = ""; // строка без конца — что-то не так, не копим
+      let i;
+      while ((i = helperBuf.indexOf("\n")) >= 0) {
+        const line = helperBuf.slice(0, i); helperBuf = helperBuf.slice(i + 1);
+        const payload = geometry.parseHelperLine(line);
+        if (payload) { restarts = 0; onPayload(payload); }
+      }
+    }));
+    child.stdin.on("error", () => {});
+    child.on("error", () => {});
+    child.on("exit", safe((code) => {
+      if (helper !== child) return;
+      helper = null;
+      if (disposed || state.state === "off") return;
+      const wait = RESTART_MS[Math.min(restarts, RESTART_MS.length - 1)];
+      restarts += 1;
+      log(`winter: помощник вышел (${code}) — перезапуск через ${wait / 1000} с`);
+      restartTimer = setTimeout(() => { restartTimer = null; if (state.state !== "off") startHelper(); }, wait);
+    }));
+    sendIgnore();
+  }
+
+  function stopHelper() {
+    clearTimeout(restartTimer); restartTimer = null;
+    const child = helper; helper = null; lastPayload = null;
+    if (!child) return;
+    try { child.stdin.end("\n"); } catch (_) {}
+    setTimeout(() => { try { child.kill(); } catch (_) {} }, 1500).unref?.();
+  }
+
+  /** Свои окна (оверлеи) помощник не считает ни кромками, ни заслонками. */
+  function sendIgnore() {
+    if (!helper) return;
+    const list = [...overlays.values()].map((o) => o.hwnd).filter(Boolean);
+    try { helper.stdin.write(`ignore ${list.join(" ")}\n`); } catch (_) {}
+  }
+
+  function onPayload(payload) {
+    lastPayload = payload;
+    const full = geometry.fullscreenApp(payload), front = geometry.frontmostExe(payload);
+    if (full !== cond.fullscreenApp || front !== cond.frontmostExe) {
+      cond.fullscreenApp = full; cond.frontmostExe = front;
+      const before = JSON.stringify(state);
+      if (JSON.stringify(winterState(settings.data, cond)) !== before) refresh();
+    }
+    for (const o of overlays.values()) sendSurfaces(o, payload);
+  }
+
+  function sendSurfaces(o, payload) {
+    if (!o.ready || o.win.isDestroyed()) return;
+    o.win.webContents.send("winter:surfaces", geometry.forDisplay(payload, o.display, o.phys));
+  }
+
+  // ---------- IPC оверлея и окна настроек ----------
+  const fromOverlay = (event) => [...overlays.values()].some((o) => !o.win.isDestroyed() && o.win.webContents === event.sender);
+  const fromSettings = (event) => !!settingsWindow && !settingsWindow.isDestroyed() && settingsWindow.webContents === event.sender;
+  const handlers = [];
+  const handle = (channel, fn) => { ipcMain.on(channel, fn); handlers.push(["on", channel, fn]); };
+  const invoke = (channel, fn) => { ipcMain.handle(channel, fn); handlers.push(["handle", channel, fn]); };
+
+  // Сцена от оверлея: только числа (сколько снега на земле), по ключу дисплея.
+  handle("winter:saved", safe((event, data) => {
+    if (!fromOverlay(event) || !data || typeof data.key !== "string") return;
+    const next = normalizeScene({ displays: { ...scene.data.displays, [data.key]: { ground: data.ground } } });
+    scene.setLater(next);
+  }));
+
+  invoke("winter:get", (event) => (fromSettings(event) ? viewModel() : null));
+  invoke("winter:set", (event, patch) => {
+    if (!fromSettings(event) || !patch || typeof patch !== "object") return null;
+    update(patch);
+    return viewModel();
+  });
+  invoke("winter:atmosphere", (event, name) => {
+    if (!fromSettings(event)) return null;
+    update(applyAtmosphere(String(name), settings.data));
+    return viewModel();
+  });
+  invoke("winter:command", (event, cmd) => {
+    if (!fromSettings(event)) return false;
+    if (cmd === "clearSnow") clearSnow();
+    else if (cmd === "resetScene") resetScene();
+    else if (cmd === "defaults") update({ ...defaultWinterSettings(), enabled: settings.data.enabled });
+    return true;
+  });
+
+  function viewModel() {
+    const all = screen.getAllDisplays(), primary = screen.getPrimaryDisplay();
+    return {
+      settings: settings.data, state,
+      displays: all.map((d, i) => ({ key: geometry.displayKey(d), title: geometry.displayTitle(d, i, primary.id) })),
+    };
+  }
+  function sendSettingsView() {
+    if (settingsWindow && !settingsWindow.isDestroyed()) settingsWindow.webContents.send("winter:changed", viewModel());
+  }
+
+  // ---------- действия ----------
+  function update(patch) {
+    const before = settings.data;
+    const next = settings.set({ ...before, ...patch });
+    if (next.showInCapture !== before.showInCapture) {
+      for (const o of overlays.values()) {
+        if (o.win.isDestroyed()) continue;
+        o.win.setContentProtection(!next.showInCapture);
+        o.protected = null;
+        if (!next.showInCapture) protect(o);
+      }
+    }
+    if (next.enabled !== before.enabled) log(`winter: ${next.enabled ? "включена" : "выключена"}`);
+    refresh();
+    for (const o of overlays.values()) sendConfig(o);
+    options.onTrayChange?.();
+  }
+
+  function clearSnow() {
+    for (const o of overlays.values()) if (o.ready && !o.win.isDestroyed()) o.win.webContents.send("winter:command", { type: "clearSnow" });
+  }
+
+  function resetScene() {
+    scene.set({ displays: {} });
+    for (const o of overlays.values()) if (o.ready && !o.win.isDestroyed()) o.win.webContents.send("winter:command", { type: "resetScene" });
+  }
+
+  function openSettings() {
+    if (settingsWindow && !settingsWindow.isDestroyed()) {
+      if (settingsWindow.isMinimized()) settingsWindow.restore();
+      settingsWindow.show(); settingsWindow.focus();
+      return;
+    }
+    settingsWindow = new BrowserWindow({
+      width: 620, height: 700, minWidth: 480, minHeight: 420, title: "Mac Utils Share · Зима", autoHideMenuBar: true,
+      icon: options.icon, backgroundColor: dark() ? "#0E1013" : "#F4F5F2", show: false,
+      webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false, preload: path.join(__dirname, "settings-preload.js") },
+    });
+    settingsWindow.setMenuBarVisibility(false);
+    settingsWindow.once("ready-to-show", () => settingsWindow?.show());
+    settingsWindow.on("closed", () => { settingsWindow = null; });
+    // Ссылки и переходы из окна настроек не открываются: это локальная страница без внешних адресов.
+    settingsWindow.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+    settingsWindow.webContents.on("will-navigate", (e) => e.preventDefault());
+    settingsWindow.loadFile(path.join(__dirname, "settings.html")).catch(() => {});
+  }
+
+  function trayItems() {
+    try {
+      return winterMenu(state, settings.data, {
+        toggle: (on) => update({ enabled: on, paused: false }),
+        pause: (on) => update({ paused: on }),
+        atmosphere: (name) => update(applyAtmosphere(name, settings.data)),
+        set: (patch) => update(patch),
+        clearSnow, openSettings,
+        extras: options.trayExtras,
+      });
+    } catch (e) { log(`winter: меню: ${e && e.message}`); return []; }
+  }
+
+  /** main.js: эфир начался или кончился. */
+  function setBroadcasting(on) {
+    if (cond.broadcasting === !!on) return;
+    cond.broadcasting = !!on;
+    refresh();
+    for (const o of overlays.values()) applyVisibility(o);
+  }
+
+  function dispose() {
+    if (disposed) return;
+    disposed = true;
+    stopHelper();
+    scene.flush();
+    closeOverlays();
+    try { if (settingsWindow && !settingsWindow.isDestroyed()) settingsWindow.destroy(); } catch (_) {}
+    for (const [emitter, event, fn] of listeners) { try { emitter.removeListener(event, fn); } catch (_) {} }
+    for (const [kind, channel] of handlers) { try { if (kind === "handle") ipcMain.removeHandler(channel); else ipcMain.removeAllListeners(channel); } catch (_) {} }
+  }
+
+  refresh();
+  return { trayItems, setBroadcasting, openSettings, dispose, get state() { return state; }, get settings() { return settings.data; } };
+}
+
+module.exports = { init, HIDE_REASONS };

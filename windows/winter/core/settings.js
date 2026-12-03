@@ -33,6 +33,8 @@
       driftsOnWindows: true, driftOnDock: true, driftsOnGround: true,
       // Огни
       garlandOn: true, garlandMode: "breath", palette: "warm", garlandBrightness: "normal", starsAndTrees: true,
+      // Только Windows: гирлянда по верху экрана прячется над развёрнутым окном (кнопки «свернуть/закрыть»).
+      hideGarlandOverMaximized: true,
       // Мониторы
       disabledDisplays: [], overFullscreen: false,
       // Общее

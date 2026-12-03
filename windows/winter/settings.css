@@ -1,0 +1,37 @@
+/* «Настройки зимы» — как окно в макете v6 (.wwin): светлая и тёмная тема Windows. */
+:root{--bg:#F4F5F2;--panel:#FFFFFF;--field:#EEF0EA;--line:#D9DDD3;--off:#C9CEC4;--text:#14171A;--mute:#59626E;--acc:#C8F05A;--accInk:#10140A;--accText:#3D6600;--accLine:#6E9A00;color-scheme:light}
+@media (prefers-color-scheme:dark){:root{--bg:#0E1013;--panel:#171A1F;--field:#1F2329;--line:#2A2F37;--off:#2F353E;--text:#EDEFF2;--mute:#9AA3AF;--accText:#C8F05A;--accLine:#C8F05A;color-scheme:dark}}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--text);font:500 13px/1.45 "Segoe UI Variable","Segoe UI",system-ui,sans-serif}
+main{padding:18px 18px 22px;display:flex;flex-direction:column;gap:14px;max-width:760px;margin:0 auto}
+.phead{display:flex;gap:12px;align-items:center}
+.tile{width:42px;height:42px;border-radius:12px;display:grid;place-items:center;background:var(--acc);color:var(--accInk);font-size:22px;flex:none}
+.grow{flex:1;min-width:0}
+.phead .t{font-size:18px;font-weight:700;margin:0}.phead .s{color:var(--mute);font-size:12px;margin:0}
+.seg{display:inline-flex;background:var(--field);border:1px solid var(--line);border-radius:12px;padding:3px;gap:2px;flex-wrap:wrap;align-self:flex-start}
+.seg button{font:600 12px/1 inherit;font-family:inherit;border:0;background:none;color:var(--mute);padding:7px 11px;border-radius:9px;cursor:pointer;min-height:28px}
+.seg button[aria-pressed="true"],.seg button[aria-selected="true"]{background:var(--acc);color:var(--accInk)}
+.seg button:disabled{opacity:.5;cursor:default}
+button:focus-visible,input:focus-visible{outline:2px solid var(--accLine);outline-offset:2px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:16px}
+.row{display:flex;gap:10px 12px;align-items:center;padding:10px 14px;border-top:1px solid var(--line);flex-wrap:wrap}
+.row:first-child{border-top:0}
+.row .grow{flex:1 1 200px}.row .t{font-weight:600}.row .s{color:var(--mute);font-size:12px}
+.row.dim .t{color:var(--mute)}
+.sw{width:42px;height:24px;border-radius:999px;background:var(--acc);border:1px solid var(--accLine);position:relative;flex:none;cursor:pointer;padding:0}
+.sw::after{content:"";position:absolute;top:2px;right:2px;width:18px;height:18px;border-radius:50%;background:var(--accInk)}
+.sw[aria-checked="false"]{background:var(--off);border-color:var(--line)}.sw[aria-checked="false"]::after{right:auto;left:2px;background:var(--mute)}
+.sw:disabled{opacity:.5;cursor:default}
+input[type=range]{accent-color:var(--accLine);width:170px;max-width:100%}
+.btn{font:600 12px/1 inherit;font-family:inherit;background:var(--field);border:1px solid var(--line);color:var(--text);border-radius:10px;padding:7px 11px;cursor:pointer;min-height:30px}
+.btn:hover{border-color:var(--accLine)}
+.list{flex-basis:100%;display:flex;flex-direction:column;gap:6px}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{display:inline-flex;align-items:center;gap:6px;background:var(--field);border:1px solid var(--line);border-radius:999px;padding:3px 4px 3px 10px;font-weight:600;font-size:12px}
+.chip button{border:0;background:none;color:var(--mute);cursor:pointer;font:inherit;padding:2px 6px;border-radius:999px}
+.chip button:hover{color:var(--text)}
+.add{display:flex;gap:6px}
+.add input{flex:1;min-width:0;font:inherit;background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:10px;padding:6px 10px}
+.empty{color:var(--mute);font-size:12px}
+.note{color:var(--mute);font-size:12px;margin:0}
+@media (prefers-reduced-motion:no-preference){.sw::after{transition:left .15s,right .15s}}
