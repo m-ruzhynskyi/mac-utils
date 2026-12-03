@@ -1,0 +1,78 @@
+import Foundation
+
+/// Числа поведения «Зимы». Те же значения лежат в `docs/winter-constants.json` — их читает Windows-версия,
+/// а `WinterSpecTests` проверяет, что файл и этот код не разъехались.
+package enum WinterConstants {
+    // MARK: Сугробы
+    /// Предел высоты сугроба, pt: окно, Док, земля (ТЗ 1.2: ~12 / ~40).
+    package static let windowMaxHeight = 12.0
+    package static let dockMaxHeight = 8.0
+    package static let groundMaxHeight = 40.0
+    /// Шаг карты высот, pt.
+    package static let driftStep = 2.0
+    /// Шапка свисает за край окна на столько, pt.
+    package static let windowOverhang = 5.0
+    package static let dockOverhang = 6.0
+    /// За сколько секунд сугроб дорастает до предела при плотности 3 (рост — по времени, не по снежинкам).
+    package static let windowFullSeconds = 900.0
+    package static let dockFullSeconds = 900.0
+    package static let groundFullSeconds = 1500.0
+    /// Множитель скорости роста для плотности 1…5.
+    package static let densityGrowth: [Double] = [0.4, 0.7, 1.0, 1.4, 2.0]
+    /// Окно уже этого — сугроба нет; видимый кусок кромки короче — тоже нет.
+    package static let minWindowWidth = 60.0
+    package static let minVisibleSegment = 16.0
+    /// Верх окна ближе этого к низу строки меню — сугроба нет («окно у самой строки меню»).
+    package static let menuBarGap = 4.0
+
+    // MARK: Осыпание
+    /// Рывок: окно сдвинулось быстрее (pt/с) — шапка срывается; остаётся доля `jerkKeep`.
+    package static let jerkSpeed = 1800.0
+    package static let jerkKeep = 0.14
+    /// Ровное перетаскивание быстрее этого (pt/с) понемногу сдувает снег: доля в секунду.
+    package static let dragSpeed = 500.0
+    package static let dragLossPerSecond = 0.35
+    /// «Расчистить снег»: длительность анимации, с.
+    package static let clearSeconds = 1.2
+    /// Предел осыпающихся частиц на экран.
+    package static let maxShedParticles = 400
+
+    // MARK: Снег в воздухе
+    /// Снежинок на миллион pt² площади экрана для плотности 1…5.
+    package static let flakesPerMegapoint: [Double] = [150, 300, 480, 700, 1000]
+    /// Не больше снежинок суммарно на всех экранах (ТЗ 5).
+    package static let maxFlakes = 1500
+    /// Доли слоёв: дальний, средний, ближний (как в макете 11/20, 7/20, 2/20).
+    package static let layerShare: [Double] = [0.55, 0.35, 0.10]
+    /// Множитель скорости падения для «Скорость» 1…5 и размера для «Размер» 1…5.
+    package static let speedScale: [Double] = [0.6, 0.8, 1.0, 1.25, 1.55]
+    package static let sizeScale: [Double] = [0.7, 0.85, 1.0, 1.2, 1.45]
+    /// Ветер: база и размах порыва, pt/с, при силе 3; сила 1…5 — множитель.
+    package static let windBase = 7.0
+    package static let windGust = 62.0
+    package static let windStrength: [Double] = [0.35, 0.65, 1.0, 1.4, 1.8]
+    /// «Уменьшить движение»: ветер, доля скорости, доля раскачки.
+    package static let calmWind = 3.0
+    package static let calmSpeed = 0.35
+    package static let calmSway = 0.4
+
+    // MARK: Гирлянда
+    /// Пролёт дуги, pt (число дуг = ширина / пролёт, не меньше 4) и провис, pt.
+    package static let garlandSpan = 80.0
+    package static let garlandSag = 19.0
+    /// Положение лампочек на дуге (параметр кривой Безье).
+    package static let garlandBulbT: [Double] = [0.2, 0.5, 0.78]
+    /// Период дыхания, с (в спокойном режиме — вдвое медленнее).
+    package static let breathPeriod = 3.2
+    /// Яркость: приглушённо, обычно, ярко.
+    package static let brightness: [Double] = [0.55, 0.8, 1.0]
+
+    // MARK: Кадры
+    /// Кадров в секунду: Эко, Баланс, Максимум.
+    package static let frameRates: [Int] = [30, 60, 120]
+    /// Опрос окон: в покое и пока окно движется, раз в секунду.
+    package static let idlePollHz = 4.0
+    package static let movingPollHz = 60.0
+    /// Сколько секунд после последнего движения опрос остаётся частым.
+    package static let movingHoldSeconds = 0.5
+}
