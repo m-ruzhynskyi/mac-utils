@@ -30,6 +30,8 @@
     dropTolerance: 6, decorGravity: 900, decorMeltSeconds: 0.9, trailSeconds: 45, maxTrailPoints: 400, minHitSize: 24, altStripMin: 40,
     // Гости (этап 4): сколько сразу, сколько гостят, как близко к курсору, кнопки заголовка, сколько сидит птица
     maxGuests: 3, guestStayMin: 60, guestStayMax: 180, guestCursorGap: 60, titleButtonsZone: 110, perchSeconds: 6.3,
+    // Сияющие звери (этап 5): искр на экран, во вспышке появления; сколько гаснет след-искра и сколько следов держим
+    glowMaxSparks: 260, glowBurst: 60, glowPrintSeconds: 2.4, glowMaxPrints: 40,
     // Кадры и опрос окон
     frameRates: [30, 60, 120], idlePollHz: 4, movingPollHz: 60, movingHoldSeconds: 0.5,
   });

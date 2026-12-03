@@ -14,11 +14,11 @@
   const GLOW_TITLES = { deer: "Олень", fox: "Лиса", owl: "Сова" };
   const KIND = {
     deer: { scale: 1.15, duration: 16.6 },
-    fox: { scale: 1.1, duration: 12.6 },
-    owl: { scale: 1.3, duration: 13 },
+    fox: { scale: 1.5, duration: 12.6 }, // как в макете v6 (Mac 3cab4fd)
+    owl: { scale: 1.45, duration: 13 },
   };
-  // Искры и следы (Mac — WinterConstants, этап 5).
-  const GLOW = { maxSparks: 260, burst: 60, printSeconds: 2.4, maxPrints: 40 };
+  // Искры и следы — общие константы спецификации.
+  const GLOW = { maxSparks: C.glowMaxSparks, burst: C.glowBurst, printSeconds: C.glowPrintSeconds, maxPrints: C.glowMaxPrints };
 
   /** Шаг ноги (перенос `gaitFoot`): смещение стопы, подъём, стоит ли на снегу, фаза. */
   function glowGaitFoot(g, ph, duty, A, lift) {
@@ -181,7 +181,11 @@
         let regions = [{ a: 40, b: W - 40 }];
         const dip = this.floor && this.floor.kind === "bar" ? this.floor.dip : null;
         if (dip) regions = [{ a: 40, b: dip.a - 30 }, { a: dip.b + 30, b: W - 40 }];
-        const r = regions.reduce((best, x) => (x.b - x.a > best.b - best.a ? x : best));
+        // Тело выступает от опорной точки (у лисы хвост 44 ед. назад, у оленя 26 в обе стороны): полоса сужается на вылет,
+        // чтобы ни хвост, ни морда не заходили на значки панели задач.
+        const pad = (kind === "deer" ? 26 : 44) * s;
+        const widest = regions.reduce((best, x) => (x.b - x.a > best.b - best.a ? x : best));
+        const r = widest.b - widest.a > 2 * pad + 20 ? { a: widest.a + pad, b: widest.b - pad } : widest;
         const width = r.b - r.a;
         const [first, second] = kind === "deer" ? [126, 104] : [110, 185];
         const need = (first + second) * s, k = Math.min(1, Math.max(0.3, width / need));

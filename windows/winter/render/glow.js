@@ -593,7 +593,8 @@
       if (!DEFS[kd]) continue;
       const set = parts(kd, !!dark);
       if (scale) {
-        const sc = { deer: 1.15, fox: 1.1, owl: 1.3 }[kd] * ((C() && C().decorScale) || 1.35);
+        const core = root.WinterCore && root.WinterCore.GlowBeast;
+        const sc = core ? new core(kd, 0).s : { deer: 1.15, fox: 1.5, owl: 1.45 }[kd] * ((C() && C().decorScale) || 1.35); // масштабы как в макете v6
         density = Math.max(0.5, sc * scale);
         for (const name of Object.keys(set)) fitted(set[name]);
       }

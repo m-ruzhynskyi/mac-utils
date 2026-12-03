@@ -160,3 +160,30 @@ test("snowman: ком катят по земле, второй ком встаё
   all6(sm.tierCenters, V.snowman.centers, "centers");
   assert.equal(sc.decor.snowmanCount, V.snowman.count);
 });
+
+test("вектор glow (Mac 3cab4fd): масштаб и длительность зверей, позы оленя, лисы, совы по u, шаг ноги", () => {
+  const { GlowBeast, glowGaitFoot } = require("../../winter/core/glow");
+  const V = require("./fixtures/spec-vectors.json").glow;
+  for (const k of V.scale) {
+    const b = new GlowBeast(k.kind, 0);
+    assert.ok(Math.abs(b.s - k.scale) < 1e-6, `${k.kind} масштаб ${b.s} ≠ ${k.scale}`);
+    assert.equal(b.duration, k.duration);
+  }
+  const deer = new GlowBeast("deer", 0); Object.assign(deer, { x0: 300, x1: 155, x2: 35 });
+  const fox = new GlowBeast("fox", 0); Object.assign(fox, { x0: 100, x1: 250, x2: 500 });
+  const owl = new GlowBeast("owl", 0);
+  Object.assign(owl, { from: { x: -20, y: 160 }, via: { x: 200, y: 140 }, perchPoint: { x: 420, y: 300.5 }, to: { x: 1480, y: 80 } });
+  for (const [name, b] of [["deer", deer], ["fox", fox], ["owl", owl]]) {
+    for (const { u, pose } of V[name]) {
+      const p = b.poseAt(u);
+      assert.equal(p.mode, pose.mode, `${name} u=${u}: режим`);
+      assert.equal(p.dir, pose.dir, `${name} u=${u}: направление`);
+      for (const k of ["x", "y", "a", "g", "neck", "look", "turn", "land"]) assert.ok(Math.abs(p[k] - pose[k]) < 1e-5, `${name} u=${u}: ${k} ${p[k]} ≠ ${pose[k]}`);
+    }
+  }
+  for (const f of V.gaitFoot) {
+    const r = glowGaitFoot(f.g, 0.25, 0.62, 8.4, 3.6);
+    assert.equal(r.down, f.down);
+    assert.ok(Math.abs(r.dx - f.dx) < 1e-5 && Math.abs(r.dy - f.dy) < 1e-5, `шаг g=${f.g}`);
+  }
+});
