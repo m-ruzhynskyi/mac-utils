@@ -19,6 +19,13 @@ function winterMenu(state, s, act) {
     items.push({ type: "separator" });
     const atm = matchingAtmosphere(s);
     items.push({ label: "Атмосфера", submenu: Object.entries(T.ATMOSPHERE).map(([k, label]) => ({ label, type: "radio", checked: atm === k, click: () => act.atmosphere(k) })) });
+    // Саундскейп: звук включается только здесь или в настройках (пресеты его не включают); 0 — этот звук молчит.
+    const vol = (key, label) => ({ label, type: "checkbox", checked: s[key] > 0, enabled: s.soundOn, click: () => act.set({ [key]: s[key] > 0 ? 0 : 3 }) });
+    items.push({ label: "Саундскейп", submenu: [
+      { label: "Звук", type: "checkbox", checked: s.soundOn, click: () => act.set({ soundOn: !s.soundOn }) },
+      { type: "separator" },
+      vol("soundWind", "Ветер"), vol("soundCrunch", "Хруст снега"), vol("soundFire", "Камин"),
+    ] });
     items.push({ label: "Огни", submenu: [
       { label: "Гирлянда", type: "checkbox", checked: s.garlandOn, click: () => act.set({ garlandOn: !s.garlandOn }) },
       { type: "separator" },
@@ -32,11 +39,6 @@ function winterMenu(state, s, act) {
       items.push({ label: "Добавить ёлку", enabled: !!dc.canTree, toolTip: "Не больше трёх; перетаскивается мышью", click: () => dc.addTree() });
       items.push({ label: "Слепить снеговика", enabled: !!dc.canSnowman,
         toolTip: "Или Alt-клик по сугробу внизу экрана. Катайте ком — растёт; ком на ком — снеговик; двойной клик — разрушить", click: () => dc.addSnowman() });
-      items.push({ label: "Позвать гостей", submenu: [
-        ...GUEST_KINDS.map((k) => ({ label: GUEST_TITLES[k], enabled: !!(dc.canCallGuest && dc.canCallGuest(k)), click: () => dc.callGuest(k) })),
-        { type: "separator" },
-        { label: "Заходят сами", type: "checkbox", checked: s.guestsAuto, click: () => act.set({ guestsAuto: !s.guestsAuto }) },
-      ] });
       const glowFree = GLOW_KINDS.filter((k) => dc.canCallGlow && dc.canCallGlow(k));
       items.push({ label: "Сияющие звери", submenu: [
         { label: "Позвать случайного", enabled: glowFree.length > 0, click: () => dc.callGlow(glowFree[Math.floor(Math.random() * glowFree.length)]) },
@@ -44,6 +46,11 @@ function winterMenu(state, s, act) {
         ...GLOW_KINDS.map((k) => ({ label: GLOW_TITLES[k], enabled: !!(dc.canCallGlow && dc.canCallGlow(k)), click: () => dc.callGlow(k) })),
         { type: "separator" },
         { label: "Приходят сами", type: "checkbox", checked: s.glowAuto, click: () => act.set({ glowAuto: !s.glowAuto }) },
+      ] });
+      items.push({ label: "Позвать гостей", submenu: [
+        ...GUEST_KINDS.map((k) => ({ label: GUEST_TITLES[k], enabled: !!(dc.canCallGuest && dc.canCallGuest(k)), click: () => dc.callGuest(k) })),
+        { type: "separator" },
+        { label: "Заходят сами", type: "checkbox", checked: s.guestsAuto, click: () => act.set({ guestsAuto: !s.guestsAuto }) },
       ] });
     }
     let extra = [];

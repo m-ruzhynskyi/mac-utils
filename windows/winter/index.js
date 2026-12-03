@@ -41,9 +41,9 @@ function init(electron, options = {}) {
 
   const settings = new JsonFile(path.join(userData, "winter-settings.json"), normalizeWinterSettings);
   const scene = new JsonFile(path.join(userData, "winter-scene.json"), normalizeScene);
-  const cond = { onBattery: false, lowPowerMode: false, reduceMotion: false, screenLocked: false, frontmostExe: null, broadcasting: false, fullscreenApp: false };
+  const cond = { onBattery: false, lowPowerMode: false, reduceMotion: false, screenLocked: false, frontmostExe: null, broadcasting: false, broadcastAudio: false, micBusy: false, fullscreenApp: false };
   const overlays = new Map(); // ключ дисплея → { win, display, phys, ready, protected, hwnd, mouse, counts }
-  let altWanted = null, altDown = false;
+  let altWanted = null, altDown = false, micWanted = null; // Alt и микрофон: что последним попросили у помощника
   // Гости (этап 4) и сияющие звери (этап 5) приходят сами: раз в интервал ±20 %, первый — через 40–70 % интервала.
   // Пауза, выключено или некого звать — таймера нет.
   function visits(seed, want, minutes, come) {
@@ -108,6 +108,7 @@ function init(electron, options = {}) {
     }
     if (changed) { log(`winter: ${state.state}${state.reason ? ` (${state.reason})` : ""}`); options.onTrayChange?.(); }
     guestVisits.schedule(); glowVisits.schedule();
+    syncSound();
     sendSettingsView();
   });
 
@@ -142,6 +143,7 @@ function init(electron, options = {}) {
     }
     sendIgnore();
     sendAltWanted();
+    sendMicWanted();
   }
 
   function createOverlay(key, display) {
@@ -153,12 +155,12 @@ function init(electron, options = {}) {
       webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false, backgroundThrottling: false, spellcheck: false,
         preload: path.join(__dirname, "overlay-preload.js") },
     });
-    const o = { win, display, phys: physOf(display), ready: false, protected: null, hwnd: null, mouse: false, counts: { snowmen: 0, trees: 0, total: 0, guests: 0, glow: 0 } };
+    const o = { key, win, display, phys: physOf(display), ready: false, protected: null, hwnd: null, mouse: false, counts: { snowmen: 0, trees: 0, total: 0, guests: 0, glow: 0 } };
     overlays.set(key, o);
     win.setAlwaysOnTop(true, "screen-saver");
     setMouse(o, false);
     if (!settings.data.showInCapture) win.setContentProtection(true);
-    win.on("closed", () => { if (overlays.get(key) === o) overlays.delete(key); sendIgnore(); });
+    win.on("closed", () => { if (overlays.get(key) === o) overlays.delete(key); sendIgnore(); syncSound(); });
     win.webContents.on("render-process-gone", safe(() => { if (overlays.get(key) === o) { overlays.delete(key); try { win.destroy(); } catch (_) {} setTimeout(refresh, 2000).unref?.(); } }));
     win.webContents.once("did-finish-load", safe(() => {
       if (win.isDestroyed()) return;
@@ -170,6 +172,7 @@ function init(electron, options = {}) {
       applyVisibility(o);
       protect(o);
       sendIgnore();
+      syncSound();
     }));
     win.loadFile(path.join(__dirname, "overlay.html")).catch(() => {});
   }
@@ -259,12 +262,14 @@ function init(electron, options = {}) {
         const line = helperBuf.slice(0, i); helperBuf = helperBuf.slice(i + 1);
         const alt = geometry.parseAltLine(line);
         if (alt !== null) { onAlt(alt); continue; }
+        const mic = geometry.parseMicLine(line);
+        if (mic !== null) { if (cond.micBusy !== mic) { cond.micBusy = mic; log(`winter: микрофон ${mic ? "занят — звук молчит" : "свободен"}`); syncSound(); } continue; }
         const payload = geometry.parseHelperLine(line);
         if (payload) { restarts = 0; onPayload(payload); }
       }
     }));
     child.stdin.on("error", () => {});
-    altWanted = null; altDown = false;
+    altWanted = null; altDown = false; micWanted = null; cond.micBusy = false;
     child.on("error", () => {});
     child.on("exit", safe((code) => {
       if (helper !== child) return;
@@ -302,6 +307,42 @@ function init(electron, options = {}) {
     try { helper.stdin.write(`alt ${want ? 1 : 0}\n`); } catch (_) {}
     if (!want && altDown) onAlt(false);
   }
+
+  // ---------- звук (этап 6) ----------
+  /** Помощник следит за микрофоном, только пока звук включён и зима идёт. */
+  function sendMicWanted() {
+    const want = settings.data.soundOn && state.state === "running";
+    if (!helper || want === micWanted) return;
+    micWanted = want;
+    try { helper.stdin.write(`mic ${want ? 1 : 0}\n`); } catch (_) {}
+    if (!want) cond.micBusy = false;
+  }
+
+  /** Играет один оверлей — основного монитора (или первый готовый). Звук молчит на паузе, при блокировке
+   *  (это тоже пауза), пока занят микрофон и пока идёт наша трансляция со звуком. */
+  function soundView() {
+    const s = settings.data;
+    const on = s.soundOn && state.state === "running" && !cond.micBusy && !(cond.broadcasting && cond.broadcastAudio);
+    return { on, wind: s.soundWind, crunch: s.soundCrunch, fire: s.soundFire, windStrength: s.windStrength };
+  }
+  function soundOverlay() {
+    let primary = null;
+    try { primary = geometry.displayKey(screen.getPrimaryDisplay()); } catch (_) {}
+    const ready = [...overlays.values()].filter((o) => o.ready && !o.win.isDestroyed());
+    return ready.find((o) => o.key === primary) || ready[0] || null;
+  }
+  const syncSound = safe(() => {
+    sendMicWanted();
+    const view = soundView(), host = soundOverlay();
+    for (const o of overlays.values()) {
+      if (!o.ready || o.win.isDestroyed()) continue;
+      const next = o === host ? view : { ...view, on: false };
+      const key = JSON.stringify(next);
+      if (o.soundSent === key || (!o.soundSent && !next.on)) continue; // молчащему оверлею «выкл» не шлём впервые
+      o.soundSent = key;
+      o.win.webContents.send("winter:sound", next);
+    }
+  });
 
   function onAlt(down) {
     altDown = !!down;
@@ -504,9 +545,10 @@ function init(electron, options = {}) {
   }
 
   /** main.js: эфир начался или кончился. */
-  function setBroadcasting(on) {
-    if (cond.broadcasting === !!on) return;
-    cond.broadcasting = !!on;
+  function setBroadcasting(on, audio = false) {
+    const a = !!on && !!audio;
+    if (cond.broadcasting === !!on && cond.broadcastAudio === a) return;
+    cond.broadcasting = !!on; cond.broadcastAudio = a;
     refresh();
     for (const o of overlays.values()) applyVisibility(o);
   }

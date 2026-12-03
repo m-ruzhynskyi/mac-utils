@@ -74,6 +74,14 @@
   });
   window.addEventListener("mouseleave", () => { stage.pointerUp(); lastPoint = null; stage.setCursor(null); updateMouse(); });
   window.addEventListener("blur", () => { stage.pointerUp(); updateMouse(); });
+  // Звук играет только тот оверлей, кому main прислал on; AudioContext появляется при первом on.
+  let sound = null;
+  window.winterHost.onSound((v) => {
+    if (!v || (!v.on && !sound)) return;
+    if (!sound) sound = new window.WinterSound();
+    try { sound.set(v); } catch (_) {}
+  });
+  window.addEventListener("pagehide", () => { if (sound) sound.dispose(); });
   window.winterHost.onAlt((down) => { helperAlt = !!down; if (!down) eventAlt = false; updateMouse(); });
 
   let prewarmed = false; // мех гостей считается один раз (~0.1 с) — заранее, в простое, а не в кадре прихода гостя

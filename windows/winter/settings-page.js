@@ -33,8 +33,8 @@
     return row(title, sub, el("button", { class: "sw", role: "switch", "aria-checked": on, "aria-labelledby": idOf(title), disabled: opts.disabled,
       onclick: () => (opts.onToggle ? opts.onToggle(!on) : set({ [key]: !on })) }), opts.disabled);
   };
-  const range = (title, sub, key, disabled) => {
-    const input = el("input", { type: "range", min: 1, max: 5, step: 1, value: view.settings[key], "aria-labelledby": idOf(title), disabled });
+  const range = (title, sub, key, disabled, min = 1) => {
+    const input = el("input", { type: "range", min, max: 5, step: 1, value: view.settings[key], "aria-labelledby": idOf(title), disabled });
     input.addEventListener("change", () => set({ [key]: Number(input.value) }));
     return row(title, sub, input, disabled);
   };
@@ -130,6 +130,16 @@
         row("Позвать сейчас", "Зверь придёт на монитор, где курсор",
           el("div", { class: "seg", role: "group", "aria-labelledby": idOf("Позвать сейчас") },
             Object.entries(W.GLOW_TITLES).map(([k, title]) => el("button", { disabled: !can[k], onclick: () => api.command(`callGlow:${k}`) }, title)))),
+      ];
+    },
+    "Звук": () => {
+      const off = !view.settings.soundOn;
+      return [
+        toggle("Звук", "Выключен, пока его не включить здесь или в меню; пресеты «Атмосферы» его не включают", "soundOn"),
+        range("Ветер", null, "soundWind", off, 0),
+        range("Хруст снега", "Иногда кто-то проходит по снегу", "soundCrunch", off, 0),
+        range("Камин", "Тихий гул и потрескивание", "soundFire", off, 0),
+        row("Когда молчит", "На паузе и при заблокированном экране, пока занят микрофон (созвон) и пока идёт трансляция со звуком", null),
       ];
     },
     "Мониторы": () => {

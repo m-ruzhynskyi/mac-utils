@@ -617,7 +617,7 @@ app.whenReady().then(() => {
       return callback(null);
     }
     broadcasting = true;
-    winter?.setBroadcasting(true);
+    winter?.setBroadcasting(true, !!chosen?.audio); // эфир со звуком — звук зимы молчит
     // Зритель переключил монитор: тот же эфир, другой экран; окно меток (prepareOverlay) — на него.
     if (nextSource) { previousSource = chosen.source; chosen.source = nextSource; nextSource = null; }
     // Звук без выбранных программ идёт через помощник (mu-audio.exe), а не через общий loopback.
@@ -802,7 +802,7 @@ app.whenReady().then(() => {
     const winterLogFile = path.join(app.getPath("logs"), "winter.log");
     winter = require("./winter").init(require("electron"), { icon: path.join(__dirname, "assets", "icon.png"), helper: HELPER, winterHelper: WINTER_HELPER,
       log: (line) => require("./link/logfile").appendLine(winterLogFile, line), onTrayChange: () => remoteConnections?.refreshTray?.() });
-    if (broadcasting) winter.setBroadcasting(true);
+    if (broadcasting) winter.setBroadcasting(true, !!chosen?.audio);
   } catch (e) { linkLog(`winter: не запустилась: ${e && e.message}`); winter = null; }
   shareScreen.logErrors(linkLog);
   shareScreen.watchProcesses(app, linkLog);

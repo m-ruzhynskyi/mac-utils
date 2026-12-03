@@ -11,7 +11,10 @@
 //              "names":{"pid":"имя.exe",…}}           имена exe — только для исключений в настройках (без путей)
 //             Из stdin: «ignore <hwnd> …» — свои окна оверлея (их нет ни среди кромок, ни среди заслонок); «alt 1» / «alt 0» —
 //             сообщать ли, зажат ли Alt (Alt-клик по сугробу лепит снеговика): тогда отдельные строки {"alt":1} / {"alt":0}
-//             при смене (опрос GetAsyncKeyState раз в 16 мс, без перехвата клавиатуры); пустая строка или закрытый stdin — выход.
+//             при смене (опрос GetAsyncKeyState раз в 16 мс, без перехвата клавиатуры); «mic 1» / «mic 0» — сообщать ли, занят ли
+//             микрофон (звук зимы молчит на созвоне): строки {"mic":1} / {"mic":0} при смене, опрос раз в секунду того же
+//             реестра, что читает «Параметры › Конфиденциальность › Микрофон» (LastUsedTimeStop = 0 — пишет сейчас); сам
+//             микрофон не открывается. Пустая строка или закрытый stdin — выход.
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
 #include <windows.h>
@@ -39,6 +42,33 @@
 
 static DWORD g_ownPid = 0;
 static volatile LONG g_altWanted = 0;
+static volatile LONG g_micWanted = 0;
+
+// Пишет ли кто-то с микрофона сейчас: у программы в ConsentStore\microphone (и в NonPackaged) LastUsedTimeStop = 0
+// при ненулевом LastUsedTimeStart. Только чтение HKCU, без открытия устройства.
+static bool micKeyBusy(HKEY parent, const wchar_t* sub, bool recurseNonPackaged) {
+  HKEY k;
+  if (RegOpenKeyExW(parent, sub, 0, KEY_READ, &k) != ERROR_SUCCESS) return false;
+  bool busy = false;
+  wchar_t name[512];
+  for (DWORD i = 0; !busy; i++) {
+    DWORD len = 512;
+    if (RegEnumKeyExW(k, i, name, &len, nullptr, nullptr, nullptr, nullptr) != ERROR_SUCCESS) break;
+    if (recurseNonPackaged && wcscmp(name, L"NonPackaged") == 0) { busy = micKeyBusy(k, name, false); continue; }
+    ULONGLONG start = 0, stop = 1;
+    DWORD sz = sizeof(start);
+    if (RegGetValueW(k, name, L"LastUsedTimeStart", RRF_RT_REG_QWORD, nullptr, &start, &sz) != ERROR_SUCCESS) continue;
+    sz = sizeof(stop);
+    if (RegGetValueW(k, name, L"LastUsedTimeStop", RRF_RT_REG_QWORD, nullptr, &stop, &sz) != ERROR_SUCCESS) continue;
+    busy = start != 0 && stop == 0;
+  }
+  RegCloseKey(k);
+  return busy;
+}
+
+static bool micBusy() {
+  return micKeyBusy(HKEY_CURRENT_USER, L"Software\\Microsoft\\Windows\\CurrentVersion\\CapabilityAccessManager\\ConsentStore\\microphone", true);
+}
 static DWORD g_mainThread = 0;
 static std::mutex g_ignoreLock;
 static std::set<HWND> g_ignore;
@@ -234,6 +264,8 @@ static DWORD WINAPI readInput(LPVOID) {
       InterlockedExchange(&g_dirty, 1);
     } else if (line == "alt 1" || line == "alt 0") {
       InterlockedExchange(&g_altWanted, line == "alt 1" ? 1 : 0);
+    } else if (line == "mic 1" || line == "mic 0") {
+      InterlockedExchange(&g_micWanted, line == "mic 1" ? 1 : 0);
     }
     line.clear();
   }
@@ -255,6 +287,8 @@ static int watch() {
   std::string last;
   DWORD lastPoll = 0;
   int altSent = -1;  // что последним ушло: -1 — ничего (или Alt не нужен)
+  int micSent = -1;
+  DWORD lastMic = 0;
   MSG msg;
   while (GetMessageW(&msg, nullptr, 0, 0) > 0) {
     if (msg.message != WM_TIMER) { DispatchMessageW(&msg); continue; }
@@ -268,6 +302,18 @@ static int watch() {
       altSent = -1;
     }
     DWORD now = GetTickCount();
+    if (InterlockedCompareExchange(&g_micWanted, 0, 0)) {
+      if (micSent < 0 || now - lastMic >= 1000) {
+        lastMic = now;
+        int mic = micBusy() ? 1 : 0;
+        if (mic != micSent) {
+          micSent = mic;
+          if (printf("{\"mic\":%d}\n", mic) < 0 || fflush(stdout) != 0) break;
+        }
+      }
+    } else {
+      micSent = -1;
+    }
     bool dirty = InterlockedExchange(&g_dirty, 0) != 0;
     if (!dirty && now - lastPoll < 250) continue;
     lastPoll = now;

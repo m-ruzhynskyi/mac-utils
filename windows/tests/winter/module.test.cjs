@@ -329,3 +329,48 @@ test("сияющие звери: зовём на монитор оверлея, 
   assert.equal(n(), before + 1, "пришёл сам");
   w.mod.dispose();
 });
+
+test("звук: выключен по умолчанию — оверлеям ничего не шлём; включили — играет только основной монитор; молчит на паузе, на созвоне и в эфире со звуком", async () => {
+  const t = make();
+  await enable(t);
+  const [first, second] = live(t.wins);
+  const child = t.children[0];
+  assert.equal(t.mod.settings.soundOn, false);
+  assert.equal(first.sentOf("winter:sound").length + second.sentOf("winter:sound").length, 0, "звук не включали — плееру нечего делать");
+  assert.ok(!child.input.includes("mic 1\n"), "микрофон не спрашиваем, пока звук выключен");
+  // пресет «Атмосферы» меняет уровни, но звук не включает
+  t.mod.trayItems()[0].submenu.find((i) => i.label === "Атмосфера").submenu.find((i) => i.label === "Метель").click();
+  await tick();
+  assert.equal(t.mod.settings.soundOn, false);
+  assert.equal(t.mod.settings.soundWind, 5);
+  assert.equal(first.sentOf("winter:sound").length, 0);
+
+  t.mod.trayItems()[0].submenu.find((i) => i.label === "Саундскейп").submenu.find((i) => i.label === "Звук").click();
+  await tick();
+  assert.deepEqual(first.sentOf("winter:sound").at(-1), { on: true, wind: 5, crunch: 1, fire: 2, windStrength: 5 });
+  assert.equal(second.sentOf("winter:sound").length, 0, "второй монитор молчит");
+  assert.ok(child.input.includes("mic 1\n"), "звук включён — помощник следит за микрофоном");
+
+  child.stdout.emit("data", '{"mic":1}\n');
+  assert.equal(first.sentOf("winter:sound").at(-1).on, false, "созвон — звук молчит");
+  child.stdout.emit("data", '{"mic":0}\n');
+  assert.equal(first.sentOf("winter:sound").at(-1).on, true);
+
+  t.mod.setBroadcasting(true, false);
+  assert.equal(first.sentOf("winter:sound").at(-1).on, false, "по умолчанию в эфире зима на паузе — и звук молчит");
+  t.mod.setBroadcasting(false);
+  const sw = (t.mod.openSettings(), t.wins.find((w) => w.opts.focusable !== false));
+  await t.ipc.handle.get("winter:set")({ sender: sw.webContents }, { pauseDuringBroadcast: false });
+  t.mod.setBroadcasting(true, false);
+  assert.equal(first.sentOf("winter:sound").at(-1).on, true, "эфир без звука и без паузы — звук зимы не мешает");
+  t.mod.setBroadcasting(true, true);
+  assert.equal(first.sentOf("winter:sound").at(-1).on, false, "эфир со звуком — молчит");
+  t.mod.setBroadcasting(false);
+  assert.equal(first.sentOf("winter:sound").at(-1).on, true);
+
+  t.mod.trayItems()[0].submenu.find((i) => i.label === "Пауза").click();
+  await tick();
+  assert.equal(first.sentOf("winter:sound").at(-1).on, false, "пауза — молчит");
+  assert.ok(child.input.includes("mic 0\n"), "на паузе микрофон не спрашиваем");
+  t.mod.dispose();
+});

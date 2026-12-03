@@ -95,4 +95,11 @@ function parseAltLine(line) {
   try { const v = JSON.parse(s); return v && typeof v === "object" && !Array.isArray(v.w) ? Number(v.alt) === 1 : null; } catch (_) { return null; }
 }
 
-module.exports = { FLAG, parseHelperLine, parseAltLine, fullscreenApp, frontmostExe, toLocal, barEdge, forDisplay, displayKey, displayTitle };
+/** Строка помощника {"mic":0|1} (занят ли микрофон) → true/false; другая строка → null. */
+function parseMicLine(line) {
+  const s = String(line);
+  if (!s.startsWith('{"mic":')) return null;
+  try { const v = JSON.parse(s); return v && typeof v === "object" ? Number(v.mic) === 1 : null; } catch (_) { return null; }
+}
+
+module.exports = { FLAG, parseHelperLine, parseAltLine, parseMicLine, fullscreenApp, frontmostExe, toLocal, barEdge, forDisplay, displayKey, displayTitle };

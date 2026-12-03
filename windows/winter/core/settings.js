@@ -43,6 +43,8 @@
       guestKinds: ["penguin", "bullfinches", "hare"], guestsAuto: true, guestInterval: 20,
       // Сияющие звери (этап 5): кто, приходят ли сами и раз в сколько минут, яркость 1…5, отсвет на снег и окна
       glowKinds: ["deer", "fox", "owl"], glowAuto: true, glowInterval: 30, glowBrightness: 5, glowLight: true,
+      // Звук (этап 6): выключен, пока его не включили явно; громкость ветра, хруста снега и камина 0…5 (0 — молчит)
+      soundOn: false, soundWind: 3, soundCrunch: 2, soundFire: 3,
     };
   }
 
@@ -57,6 +59,8 @@
   const glowAlpha = (s) => 0.4 + 0.15 * (Math.min(5, Math.max(1, s.glowBrightness)) - 1);
   const ENUMS = { wind: WIND, garlandMode: GARLAND_MODE, palette: PALETTE, garlandBrightness: BRIGHTNESS, performance: PERFORMANCE };
   const LEVELS = ["density", "flakeSize", "speed", "windStrength"];
+  /** Громкости звука: 0…5, 0 — этот звук молчит. */
+  const SOUND_LEVELS = ["soundWind", "soundCrunch", "soundFire"];
 
   /** Из любого JSON (старый файл, ручная правка): неизвестное отбрасывается, недостающее — по умолчанию, числа в 1…5. */
   function normalizeWinterSettings(raw) {
@@ -71,6 +75,7 @@
       else s[k] = typeof v === "string" && ENUMS[k] && Object.prototype.hasOwnProperty.call(ENUMS[k], v) ? v : def;
     }
     for (const k of LEVELS) s[k] = Math.min(5, Math.max(1, s[k]));
+    for (const k of SOUND_LEVELS) s[k] = Number.isFinite(src[k]) ? Math.min(5, Math.max(0, Math.round(src[k]))) : d[k];
     s.guestInterval = GUEST_INTERVALS.includes(src.guestInterval) ? src.guestInterval : d.guestInterval;
     s.guestKinds = Array.isArray(src.guestKinds) ? [...new Set(src.guestKinds.filter((k) => GUEST_KIND_IDS.includes(k)))] : d.guestKinds.slice();
     s.glowInterval = GLOW_INTERVALS.includes(src.glowInterval) ? src.glowInterval : d.glowInterval;
@@ -78,13 +83,21 @@
     return s;
   }
 
+  /** Уровни звука пресетов «Атмосферы»; сам звук пресет не включает (ТЗ 1.7). */
+  const SOUND_PRESETS = {
+    quietEvening: { soundWind: 1, soundCrunch: 2, soundFire: 4 },
+    blizzard: { soundWind: 5, soundCrunch: 1, soundFire: 2 },
+    morningAfter: { soundWind: 1, soundCrunch: 4, soundFire: 1 },
+    garlandOnly: { soundWind: 0, soundCrunch: 0, soundFire: 3 },
+  };
+
   function applyAtmosphere(name, s) {
     const o = { ...s };
     switch (name) {
-      case "quietEvening": Object.assign(o, { snowOn: true, density: 2, speed: 2, wind: "gusts", windStrength: 2, garlandOn: true, garlandMode: "breath", palette: "warm" }); break;
-      case "blizzard": Object.assign(o, { snowOn: true, density: 5, speed: 4, wind: "gusts", windStrength: 5, garlandOn: true, garlandMode: "twinkle", palette: "cold" }); break;
-      case "morningAfter": Object.assign(o, { snowOn: true, density: 1, speed: 2, wind: "gusts", windStrength: 1, garlandOn: true, garlandMode: "steady", palette: "warm" }); break;
-      case "garlandOnly": Object.assign(o, { snowOn: false, garlandOn: true }); break;
+      case "quietEvening": Object.assign(o, { snowOn: true, density: 2, speed: 2, wind: "gusts", windStrength: 2, garlandOn: true, garlandMode: "breath", palette: "warm" }, SOUND_PRESETS.quietEvening); break;
+      case "blizzard": Object.assign(o, { snowOn: true, density: 5, speed: 4, wind: "gusts", windStrength: 5, garlandOn: true, garlandMode: "twinkle", palette: "cold" }, SOUND_PRESETS.blizzard); break;
+      case "morningAfter": Object.assign(o, { snowOn: true, density: 1, speed: 2, wind: "gusts", windStrength: 1, garlandOn: true, garlandMode: "steady", palette: "warm" }, SOUND_PRESETS.morningAfter); break;
+      case "garlandOnly": Object.assign(o, { snowOn: false, garlandOn: true }, SOUND_PRESETS.garlandOnly); break;
       default: break;
     }
     return o;
@@ -96,7 +109,7 @@
 
   return {
     WinterTitles: { WIND, GARLAND_MODE, PALETTE, BRIGHTNESS, PERFORMANCE, ATMOSPHERE },
-    GUEST_INTERVALS, GLOW_INTERVALS, glowAlpha,
+    GUEST_INTERVALS, GLOW_INTERVALS, glowAlpha, SOUND_PRESETS,
     PALETTE_COLORS, BRIGHTNESS_VALUE, FRAME_RATE, calmGarlandMode, flakeShare,
     defaultWinterSettings, normalizeWinterSettings, applyAtmosphere, matchingAtmosphere, sameSettings,
   };
