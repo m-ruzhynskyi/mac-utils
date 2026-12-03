@@ -52,7 +52,7 @@ jobs:
         run: |
           mkdir bin
           cl /nologo /O2 /EHsc /std:c++17 /W3 /DUNICODE /D_UNICODE native\mu-audio.cpp /Fe:bin\mu-audio.exe /Fo:bin\
-      - name: Помощник mu-winter.exe («Зима»: рамки окон, панели задач, полный экран)
+      - name: "Помощник mu-winter.exe (Зима — рамки окон, панели задач, полный экран)"
         shell: cmd
         run: |
           cl /nologo /O2 /EHsc /std:c++17 /W3 /DUNICODE /D_UNICODE native\mu-winter.cpp /Fe:bin\mu-winter.exe /Fo:bin\
