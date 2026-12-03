@@ -8,7 +8,7 @@
   "main": "main.js",
   "scripts": {
     "start": "electron .",
-    "test": "node --test \"tests/*.test.cjs\" \"tests/remote/*.test.cjs\" \"tests/link/*.test.cjs\"",
+    "test": "node --test \"tests/*.test.cjs\" \"tests/remote/*.test.cjs\" \"tests/link/*.test.cjs\" \"tests/winter/*.test.cjs\"",
     "dist": "electron-builder --win nsis --publish never"
   },
   "dependencies": {
@@ -34,6 +34,7 @@
       "share-screen.js",
       "remote/**",
       "link/**",
+      "winter/**",
       "offline.html",
       "package.json",
       "assets/icon.png"
@@ -42,6 +43,10 @@
       {
         "from": "bin/mu-audio.exe",
         "to": "mu-audio.exe"
+      },
+      {
+        "from": "bin/mu-winter.exe",
+        "to": "mu-winter.exe"
       }
     ],
     "win": {
