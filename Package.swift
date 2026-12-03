@@ -229,7 +229,7 @@ let package = Package(
         // «Зима»: снег, сугробы на окнах и Доке, гирлянда под строкой меню. Окна, Док, питание — через протоколы.
         .target(
             name: "MUWinter",
-            dependencies: ["MUCore", "MUDesign"],
+            dependencies: ["MUCore"],
             path: "Sources/MUWinter"
         ),
         .executableTarget(
@@ -300,7 +300,7 @@ let package = Package(
         ),
         .testTarget(
             name: "MUWinterTests",
-            dependencies: ["MUWinter"],
+            dependencies: ["MUWinter", "MUCore"],
             path: "Tests/MUWinterTests"
         ),
         .testTarget(
@@ -310,7 +310,7 @@ let package = Package(
         ),
         .testTarget(
             name: "MacUtilsTests",
-            dependencies: ["MacUtils", "MUCore", "MUDesign", "MUCutPaste", "MUWinKeys", "MUHiddenScreen", "MUCopilot", "MUFocus", "MUSmoothScroll", "MUAppSwitcher", "MUUninstaller", "MUMusic", "MUWellbeing", "MUAppInputSource", "MUMeetings", "MUQR", "MUUpdate", "MUAudio", "MULayoutFix", "MUAppVolume", "MUWindowSnap", "MUAI", "MUDownloadsSorter", "MUDropShelf", "MURemoteConnections", "MUCheatSheet", "MUAnnotate", "MUScreenShare", "MUScreenshot", "MUVideoPlayer", "MUTextEditor", "MUGaze", "MUAIBackend", "MULink", "MUPCStatus", "MUPCPower", "MUPCDesktop", "MUPCClipboard", "MUPCFiles", "MUPCLinks", "MUMoonlightKeys", "MUPower", "MUWinter"],
+            dependencies: ["MacUtils", "MUCore", "MUDesign", "MUCutPaste", "MUWinKeys", "MUHiddenScreen", "MUCopilot", "MUFocus", "MUSmoothScroll", "MUAppSwitcher", "MUUninstaller", "MUMusic", "MUWellbeing", "MUAppInputSource", "MUMeetings", "MUQR", "MUUpdate", "MUAudio", "MULayoutFix", "MUAppVolume", "MUWindowSnap", "MUAI", "MUDownloadsSorter", "MUDropShelf", "MURemoteConnections", "MUCheatSheet", "MUAnnotate", "MUScreenShare", "MUScreenshot", "MUVideoPlayer", "MUTextEditor", "MUGaze", "MUAIBackend", "MULink", "MUPCStatus", "MUPCPower", "MUPCDesktop", "MUPCClipboard", "MUPCFiles", "MUPCLinks", "MUMoonlightKeys", "MUPower"],
             path: "Tests/MacUtilsTests"
         ),
     ]

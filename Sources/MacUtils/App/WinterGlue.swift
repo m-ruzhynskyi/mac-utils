@@ -28,6 +28,8 @@ final class WinterGlue: NSObject {
             winter.environment = environment
             AppRouter.shared.shareHiddenWindowNumbers = { WinterController.shared.shareHiddenWindowNumbers }
             winter.onChange.append { if ScreenShare.shared.isLive { ScreenShare.shared.refreshVideoFilter() } }
+            // Окна «Зимы» появляются и без смены состояния (сброс сцены, новый монитор, панели мыши под декорациями).
+            winter.onWindowsChange.append { if ScreenShare.shared.isLive { ScreenShare.shared.refreshVideoFilter() } }
         }
         winter.sync()
     }

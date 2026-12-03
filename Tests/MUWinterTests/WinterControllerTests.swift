@@ -34,6 +34,10 @@ final class WinterControllerTests: XCTestCase {
         XCTAssertTrue(c.windowNumbers.isEmpty)
         XCTAssertTrue(c.shareHiddenWindowNumbers.isEmpty)
         XCTAssertFalse(c.isOn)
+        // sync зовут при каждой смене настроек приложения: выключенная зима не пишет файл сцены.
+        c.sync(); c.sync()
+        c.update { $0.density = 4 }
+        XCTAssertFalse(FileManager.default.fileExists(atPath: sceneURL.path), "выключенная зима не пишет winter.json")
     }
 
     func testChangingSettingsWhileOffStaysOffAndPersists() {
@@ -98,7 +102,16 @@ final class WinterControllerTests: XCTestCase {
     private final class NoDock: WinterDockSource { func dock() -> WinterDockInfo { WinterDockInfo(frame: nil) } }
 
     /// Зима включена в процессе тестов: панели создаются, но ScreenOutput не выводит их на экран.
+    /// Тесты, которые включают зиму на настоящих экранах (оверлей поверх экрана разработчика), — только по
+    /// `MU_WINTER_LIVE_TESTS=1`, как тесты снимков. По умолчанию пропускаются.
+    static func requireLiveScreens() throws {
+        guard ProcessInfo.processInfo.environment["MU_WINTER_LIVE_TESTS"] == "1" else {
+            throw XCTSkip("включает зиму на настоящих экранах — только с MU_WINTER_LIVE_TESTS=1")
+        }
+    }
+
     func testDecorationsGetSmallHitPanelsAndMouseRollsBall() throws {
+        try Self.requireLiveScreens()
         _ = NSApplication.shared
         let c = controller()
         c.windowSource = NoWindows()
@@ -149,6 +162,7 @@ final class WinterControllerTests: XCTestCase {
 
     /// Этап 5: «Сияющие звери › Позвать…» — зверь приходит на экран, второй туда не придёт; мышь зверь не ловит.
     func testSummonGlowOnePerScreen() throws {
+        try Self.requireLiveScreens()
         _ = NSApplication.shared
         let c = controller()
         c.windowSource = NoWindows()

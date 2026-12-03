@@ -86,11 +86,16 @@ package final class WinterController: ObservableObject {
 
     package var environment: WinterEnvironment = NoEnvironment()
     package var windowSource: WinterWindowSource = CGWindowSource()
+    /// Экраны для оверлеев. Тесты без живых экранов подставляют пустой список — окна не создаются.
+    package var screenSource: () -> [NSScreen] = { NSScreen.screens }
     package var dockSource: WinterDockSource = AXDockSource()
     /// Изменилось состояние (для меню и трансляции).
     package var onChange: [() -> Void] = []
+    /// Изменился набор окон «Зимы», которые прячутся из трансляции (панели оверлея и мыши, «Показывать в захвате»).
+    package var onWindowsChange: [() -> Void] = []
+    private var lastShareHidden: Set<Int> = []
     /// Звук (этап 6). Под тестами — тихий вывод, который только считает запуски.
-    package var audioOutput: WinterAudioOutput = WinterAudioGuard.underTests ? SilentAudioOutput() : WinterEngineOutput()
+    package var audioOutput: WinterAudioOutput = WinterTestGuard.underTests ? SilentAudioOutput() : WinterEngineOutput()
     /// «На созвоне» — звук молчит. Подменяется в тестах.
     package var callDetector: () -> Bool = { WinterCallDetector.inCall }
 
@@ -163,6 +168,15 @@ package final class WinterController: ObservableObject {
     /// Окна «Зимы», которые надо прятать из нашей трансляции.
     package var shareHiddenWindowNumbers: Set<Int> { settings.showInCapture ? [] : windowNumbers }
 
+    /// Набор окон для фильтров захвата поменялся — обновить запись экрана и нашу трансляцию.
+    private func noteWindows() {
+        let now = shareHiddenWindowNumbers
+        guard now != lastShareHidden else { return }
+        lastShareHidden = now
+        AppRouter.shared.refreshRecordingFilter()
+        onWindowsChange.forEach { $0() }
+    }
+
     package var isOn: Bool { state != .off }
 
     // MARK: Состояние
@@ -174,7 +188,8 @@ package final class WinterController: ObservableObject {
         let changed = newState != state
         if changed { state = newState }
         if newState == .off {
-            stopEverything()
+            // Выключенная зима: если ничего не запущено — ни файлов, ни фильтров (sync зовут при каждой смене настроек).
+            if hasAnythingRunning { stopEverything() }
         } else {
             startObservers()
             // Скрытую от захвата панель macOS не делает снова видимой — такие панели пересоздаются (сцена сохраняется).
@@ -183,6 +198,7 @@ package final class WinterController: ObservableObject {
             applyState()
         }
         updateSound()
+        noteWindows()
         if changed { onChange.forEach { $0() } }
     }
 
@@ -260,7 +276,6 @@ package final class WinterController: ObservableObject {
         for (o, n) in zip(overlays.values, budget) {
             o.flakeCount = n
         }
-        AppRouter.shared.refreshRecordingFilter()
         switch state {
         case let .running(perf, _):
             for o in overlays.values where !o.hiddenForFullscreen { o.startLink(fps: perf.frameRate) }
@@ -386,7 +401,7 @@ package final class WinterController: ObservableObject {
 
     /// Экраны, на которых должна быть зима: не выключенные в настройках и не виртуальный дисплей «Скрытого экрана».
     private func wantedScreens() -> [(String, NSScreen, CGDirectDisplayID)] {
-        NSScreen.screens.compactMap { s in
+        screenSource().compactMap { s in
             guard let id = s.displayID, !environment.isExcludedDisplay(id) else { return nil }
             let key = Self.key(for: id)
             return settings.disabledDisplays.contains(key) ? nil : (key, s, id)
@@ -439,9 +454,16 @@ package final class WinterController: ObservableObject {
         o.panel.close()
     }
 
+    /// Что-то от включённой зимы ещё живо: оверлеи, таймеры, наблюдатели, звук.
+    private var hasAnythingRunning: Bool {
+        !overlays.isEmpty || pollTimer != nil || slowTimer != nil || !observers.isEmpty || !distributedObservers.isEmpty
+            || appearanceObservation != nil || audioOutput.isRunning
+    }
+
     private func stopEverything() {
         stopSound(now: true)
-        saveScene()
+        // Сцену пишем, только если были оверлеи: иначе сохранять нечего.
+        if !overlays.isEmpty { saveScene() }
         for k in Array(overlays.keys) { teardown(k) }
         pollTimer?.invalidate(); pollTimer = nil
         slowTimer?.invalidate(); slowTimer = nil
@@ -450,7 +472,7 @@ package final class WinterController: ObservableObject {
         observers.removeAll()
         distributedObservers.removeAll()
         appearanceObservation = nil
-        AppRouter.shared.refreshRecordingFilter()
+        noteWindows()
     }
 
     /// Выход из приложения: сохранить сцену и убрать окна.
@@ -527,12 +549,15 @@ package final class WinterController: ObservableObject {
                 want[WinterHitPanel.altStripID] = local(p.frame, in: o)
             }
         }
+        var removedHit = false
         for (id, p) in o.hits where want[id] == nil || p.isCaptureVisible != settings.showInCapture {
             if o.dragID == id, want[id] != nil { continue }
             p.orderOut(nil)
             p.close()
             o.hits[id] = nil
+            removedHit = true
         }
+        if removedHit { noteWindows() }
         for (id, r) in want {
             let frame = NSRect(x: o.screenFrame.minX + r.minX, y: o.screenFrame.maxY - r.maxY, width: r.width, height: r.height)
             if let p = o.hits[id] {
@@ -545,15 +570,17 @@ package final class WinterController: ObservableObject {
                 p.hitDelegate = self
                 o.hits[id] = p
                 p.orderFrontRegardlessOnScreen("Зима: мышь")
-                AppRouter.shared.refreshRecordingFilter()
+                noteWindows()
             }
         }
     }
 
     private func closeHits(_ o: ScreenOverlay) {
+        let had = !o.hits.isEmpty
         for p in o.hits.values { p.orderOut(nil); p.close() }
         o.hits.removeAll()
         o.dragID = nil
+        if had { noteWindows() }
     }
 
     private func local(_ r: NSRect, in o: ScreenOverlay) -> CGRect {

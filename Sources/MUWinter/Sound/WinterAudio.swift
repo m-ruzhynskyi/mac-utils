@@ -21,7 +21,7 @@ package protocol WinterAudioOutput: AnyObject {
     func stop()
 }
 
-package enum WinterAudioGuard {
+package enum WinterTestGuard {
     /// Под тестами звук не воспроизводится никогда, даже если тест забыл подменить вывод.
     package static let underTests: Bool = {
         let env = ProcessInfo.processInfo.environment
@@ -38,7 +38,7 @@ package final class WinterEngineOutput: WinterAudioOutput {
     package var isRunning: Bool { engine?.isRunning ?? false }
 
     @discardableResult package func start(bridge: WinterSoundBridge) -> Bool {
-        guard !WinterAudioGuard.underTests else { return false }
+        guard !WinterTestGuard.underTests else { return false }
         if let engine, engine.isRunning { return true }
         let e = AVAudioEngine()
         let rate = e.outputNode.outputFormat(forBus: 0).sampleRate

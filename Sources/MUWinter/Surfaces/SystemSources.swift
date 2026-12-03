@@ -76,10 +76,12 @@ package final class AXDockSource: WinterDockSource {
             var pos: CFTypeRef?, size: CFTypeRef?
             guard AXUIElementCopyAttributeValue(item, kAXPositionAttribute as CFString, &pos) == .success,
                   AXUIElementCopyAttributeValue(item, kAXSizeAttribute as CFString, &size) == .success,
-                  let pv = pos, let sv = size else { continue }
+                  let pv = pos, let sv = size,
+                  // Тип CF проверяется по идентификатору: «as? AXValue» для CF-типов всегда «успешен».
+                  CFGetTypeID(pv) == AXValueGetTypeID(), CFGetTypeID(sv) == AXValueGetTypeID() else { continue }
             var p = CGPoint.zero, s = CGSize.zero
-            AXValueGetValue(pv as! AXValue, .cgPoint, &p)
-            AXValueGetValue(sv as! AXValue, .cgSize, &s)
+            guard AXValueGetValue(unsafeDowncast(pv, to: AXValue.self), .cgPoint, &p),
+                  AXValueGetValue(unsafeDowncast(sv, to: AXValue.self), .cgSize, &s) else { continue }
             return CGRect(origin: p, size: s)
         }
         return nil

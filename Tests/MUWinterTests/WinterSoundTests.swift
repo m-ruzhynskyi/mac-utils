@@ -107,7 +107,7 @@ final class WinterSoundTests: XCTestCase {
 
     func testControllerNeverPlaysUnderTestsAndFollowsRules() throws {
         _ = NSApplication.shared
-        XCTAssertTrue(WinterAudioGuard.underTests)
+        XCTAssertTrue(WinterTestGuard.underTests)
         XCTAssertFalse(WinterEngineOutput().start(bridge: WinterSoundBridge()), "настоящий вывод под тестами не стартует")
 
         let c = WinterController(store: WinterSettingsStore(defaults: UserDefaults(suiteName: "winter.sound.\(UUID())")!),
@@ -117,6 +117,7 @@ final class WinterSoundTests: XCTestCase {
         c.callDetector = { call }
         c.windowSource = NoWindows()
         c.dockSource = NoDock()
+        c.screenSource = { [] }  // без окон на настоящих экранах: правила звука от оверлеев не зависят
         c.update { $0.pauseApps = [] }
         c.setEnabled(true)
         defer { c.setEnabled(false) }
