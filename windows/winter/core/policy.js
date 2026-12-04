@@ -2,9 +2,8 @@
 // Идёт ли зима сейчас — как `WinterPolicy` на Mac. Состояние: { state: "off" } | { state: "paused", reason } |
 // { state: "running", performance, calm }. Причины паузы Windows: user, screenLocked, appInFront, sunshine, broadcast,
 // fullscreen (полноэкранная программа, игра или презентация на всех мониторах зимы — SHQueryUserNotificationState).
-// Сеанс Sunshine (стрим на Moonlight) — не пауза: зима остаётся на экране ПК и держится на исключении из захвата
-// (WDA_EXCLUDEFROMCAPTURE, подтверждает помощник); не подтвердилось — оверлей прячется на время стрима (winter/index.js).
-// Раньше сеанс ставил паузу и прятал зиму совсем — у того, кто смотрит ПК через Moonlight, зима не работала никогда.
+// Сеанс Sunshine (стрим на Moonlight) — не пауза: человек смотрит свой ПК, зима видна и в Moonlight (без трансляции
+// Share защита от захвата снимается — wantProtect в winter/index.js). Раньше сеанс прятал зиму совсем.
 (function (factory) {
   if (typeof module === "object" && module.exports) module.exports = factory(require);
   else { const W = (globalThis.WinterCore ||= {}); Object.assign(W, factory(() => W)); }

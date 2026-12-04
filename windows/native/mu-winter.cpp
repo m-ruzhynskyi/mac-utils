@@ -141,7 +141,7 @@ static const std::string& exeName(DWORD pid) {
 // Идёт ли сеанс Sunshine (стрим на Moonlight). Только чтение: список процессов, таблица UDP-сокетов (кто какой порт
 // держит) и счётчики ввода-вывода процесса. Сеанс = у sunshine.exe три подряд UDP-порта (видео, управление, звук:
 // база+9…+11, по умолчанию 47998–48000) И через процесс реально идёт поток (≥ 256 КБ за 2 с; сеть входит в счётчики
-// ввода-вывода). Счётчики не прочитать (нет прав на процесс службы) — по портам. Конец — 3 тихих замера подряд или
+// ввода-вывода; первый замер — по портам). Счётчики не прочитать (нет прав на процесс службы) — по портам. Конец — 3 тихих замера подряд или
 // порты закрылись. К Sunshine не подключаемся, его конфиг и ключи не читаем.
 static void udpPorts(ULONG family, const std::set<DWORD>& pids, std::set<int>& ports) {
   ULONG size = 0;
@@ -193,7 +193,7 @@ static bool sunshineSession() {
   g_sunIo = ioKnown ? io : 0;
   if (!streamPorts) { g_sunOn = false; g_sunQuiet = 0; return false; }
   if (!ioKnown) return g_sunOn = true;
-  if (first) return g_sunOn;  // первый замер — только точка отсчёта
+  if (first) return g_sunOn = true;  // первый замер: порты стрима есть — сеанс; без потока погаснет через 3 замера
   if (delta >= 256 * 1024) { g_sunOn = true; g_sunQuiet = 0; }
   else if (g_sunOn && ++g_sunQuiet >= 3) { g_sunOn = false; g_sunQuiet = 0; }
   return g_sunOn;

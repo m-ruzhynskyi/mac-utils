@@ -376,22 +376,10 @@ test("звук: выключен по умолчанию — оверлеям н
   t.mod.dispose();
 });
 
-test("fix1: стрим Sunshine — не пауза: зима остаётся, защита перепроверяется, в меню строка состояния; начало эфира — тоже перепроверка", async (t) => {
+test("начало эфира — protect каждому оверлею заново; раз в 15 с — перепроверка", async (t) => {
   t.mock.timers.enable({ apis: ["setTimeout"] });
   const w = make();
   await enable(w);
-  const child = w.children[0];
-  const sub = () => w.mod.trayItems()[0].submenu.map((i) => i.label).filter(Boolean);
-  const p0 = w.calls.filter((a) => a[0] === "protect").length;
-  child.stdout.emit("data", '{"sun":1}\n');
-  assert.equal(w.mod.state.state, "running", "стрим Sunshine зиму не останавливает");
-  assert.equal(live(w.wins).length, 2);
-  assert.ok(live(w.wins).every((x) => x.visible), "исключение из захвата подтверждено (0x11) — зима на экране ПК");
-  assert.equal(w.calls.filter((a) => a[0] === "protect").length, p0 + 2, "начало стрима — protect заново");
-  assert.ok(sub().some((l) => l.startsWith("Стрим Sunshine: зима на экране ПК")), sub().join(" | "));
-  child.stdout.emit("data", '{"sun":0}\n');
-  assert.ok(!sub().some((l) => l.startsWith("Стрим Sunshine")));
-
   const protects = () => w.calls.filter((a) => a[0] === "protect").length;
   const before = protects();
   w.mod.setBroadcasting(true);
@@ -466,19 +454,84 @@ test("ревью #251: игра на весь экран на одном мон�
   w.mod.dispose();
 });
 
-test("fix1: стрим Sunshine, а исключение не встало — зима спрятана, в меню причина; «Показывать в захвате» — видна", async () => {
+const labels = (w) => w.mod.trayItems()[0].submenu.map((i) => i.label).filter(Boolean);
+const setShow = async (w, v) => {
+  w.mod.openSettings();
+  const sw = w.wins.find((x) => x.opts.focusable !== false && !x.destroyed);
+  await w.ipc.handle.get("winter:set")({ sender: sw.webContents }, { showInCapture: v });
+};
+
+// Sunshine × трансляция Share × «Показывать на снимках…», в обоих порядках событий.
+for (const sun of [false, true]) for (const share of [false, true]) for (const show of [false, true]) for (const shareFirst of [false, true]) {
+  if (shareFirst && !(sun && share)) continue; // порядок важен, только когда идут оба
+  const want = !show && (share || !sun);
+  test(`fix2: Sunshine ${sun ? "да" : "нет"} × трансляция ${share ? "да" : "нет"} × «Показывать…» ${show ? "вкл" : "выкл"}${shareFirst ? " (трансляция раньше)" : ""} → защита ${want ? "вкл" : "снята"}`, async (t) => {
+    t.mock.timers.enable({ apis: ["setTimeout"] });
+    const w = make();
+    await enable(w);
+    if (show) await setShow(w, true);
+    const child = w.children[0];
+    const steps = [() => sun && child.stdout.emit("data", '{"sun":1}\n'), () => share && w.mod.setBroadcasting(true)];
+    if (shareFirst) steps.reverse();
+    for (const f of steps) f();
+    const ov = live(w.wins);
+    assert.equal(ov.length, 2);
+    assert.ok(ov.every((x) => x.protection === want), `setContentProtection(${want})`);
+    assert.ok(ov.every((x) => x.visible), "зима на экране (и в Moonlight, если защита снята)");
+    assert.equal(w.mod.state.state, share ? "paused" : "running", "трансляция по умолчанию ставит паузу, оверлеи остаются");
+    const l = labels(w);
+    const status = share && !show ? (sun ? "Скрыта от трансляции (и в Moonlight, пока идёт трансляция)" : "Скрыта от трансляции") : sun ? "Видна в Moonlight" : null;
+    for (const x of ["Видна в Moonlight", "Скрыта от трансляции", "Скрыта от трансляции (и в Moonlight, пока идёт трансляция)"]) {
+      assert.equal(l.includes(x), x === status, `${x}: ${l.join(" | ")}`);
+    }
+    // Без защиты перепроверять нечего; с защитой — раз в 15 с.
+    const n = w.calls.filter((a) => a[0] === "protect").length;
+    t.mock.timers.tick(15000);
+    assert.equal(w.calls.filter((a) => a[0] === "protect").length, n + (want ? 2 : 0));
+    w.mod.dispose();
+  });
+}
+
+test("fix2: смотрят через Moonlight, начали трансляцию Share — сначала спрятать, поставить защиту, проверить, потом показать; кончилась — снова видна в Moonlight", async () => {
+  const w = make();
+  w.mod.dispose(); // свой экземпляр: помощник отвечает на protect, когда тест скажет
+  const pending = [];
+  const execFile = (file, args, _o, cb) => { w.calls.push(args); if (args[0] === "protect") pending.push(cb); else cb(null, "0 0 3840 2160 144\n"); };
+  const flush = () => { while (pending.length) pending.shift()(null, "affinity=0x11\n"); };
+  const mod = require("../../winter").init(w.electron, { helper: "mu-audio.exe", winterHelper: "mu-winter.exe", spawn: w.spawn, execFile, exists: () => true, log() {} });
+  mod.trayItems()[0].submenu[0].click(); await tick(); await tick(); flush();
+  const child = w.children.at(-1);
+  const ov = live(w.wins);
+  child.stdout.emit("data", '{"sun":1}\n');
+  assert.ok(ov.every((x) => !x.protection && x.visible), "Moonlight: защита снята, зима видна");
+  mod.setBroadcasting(true);
+  assert.ok(ov.every((x) => !x.visible && x.protection), "трансляция: спрятана, защита поставлена — ждём помощника");
+  assert.equal(pending.length, 2);
+  flush();
+  assert.ok(ov.every((x) => x.visible && x.protection), "0x11 подтверждён — показана");
+  mod.setBroadcasting(false);
+  assert.ok(ov.every((x) => !x.protection && x.visible), "трансляция кончилась, Moonlight идёт — защита снова снята");
+  // Стрим Sunshine начался, пока помощник ещё не ответил на protect, — поздний ответ защиту не возвращает.
+  child.stdout.emit("data", '{"sun":0}\n');
+  assert.ok(ov.every((x) => x.protection));
+  child.stdout.emit("data", '{"sun":1}\n');
+  flush();
+  assert.ok(ov.every((x) => !x.protection && x.visible), "поздний ответ помощника не включает защиту обратно");
+  mod.dispose();
+});
+
+test("fix2: трансляция, а исключение не встаёт — зима спрятана и в Moonlight; кончилась — видна в Moonlight", async () => {
   const w = make({ affinity: "0x0" });
   await enable(w);
   const child = w.children[0];
-  assert.ok(live(w.wins).every((x) => x.visible), "без стрима — видно");
   child.stdout.emit("data", '{"sun":1}\n');
-  assert.ok(live(w.wins).every((x) => !x.visible), "в Moonlight попала бы — прячем");
-  const labels = () => w.mod.trayItems()[0].submenu.map((i) => i.label).filter(Boolean);
-  assert.ok(labels().includes("Стрим Sunshine: исключение из захвата не подтвердилось — зима спрятана"), labels().join(" | "));
-  const sw = (w.mod.openSettings(), w.wins.find((x) => x.opts.focusable !== false));
-  await w.ipc.handle.get("winter:set")({ sender: sw.webContents }, { showInCapture: true });
-  assert.ok(live(w.wins).every((x) => x.visible), "пользователь хочет зиму и в стриме");
-  assert.ok(labels().includes("Стрим Sunshine: зима видна и в Moonlight"));
+  assert.ok(live(w.wins).every((x) => x.visible && !x.protection));
+  w.mod.setBroadcasting(true);
+  assert.ok(live(w.wins).every((x) => !x.visible), "в трансляцию не попадает");
+  assert.ok(labels(w).includes("Трансляция: исключение из захвата не подтвердилось — зима спрятана"), labels(w).join(" | "));
+  w.mod.setBroadcasting(false);
+  assert.ok(live(w.wins).every((x) => x.visible && !x.protection));
+  assert.ok(labels(w).includes("Видна в Moonlight"));
   w.mod.dispose();
 });
 
