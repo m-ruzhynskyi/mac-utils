@@ -11,7 +11,10 @@
 номер прогона), остальные ждут его и берут результат: метку `tested-tree-<дерево>`, её кладёт задача test только
 после того, как все шарды выполнили все тесты и сборка прошла. Ведущий завершился без метки (упал, отменён) —
 выбирается следующий ведущий из ещё ждущих; истекло ожидание или любая ошибка API — тесты как обычно.
-Доверие — только прогонам build.yml из этого же репозитория (не форки) с итогом success.
+Доверие — только прогонам build.yml из этого же репозитория (не форки) с итогом success, у которых файлы CI
+(CI_FILES: build.yml, scripts/test-shard.*, scripts/ci-*) на их коммите те же, что в проверяемом дереве: метку ставил тот
+же код, что пойдёт в main. Ветка с изменённым CI своей меткой чужое дерево не «проверит» — её метке просто не поверят.
+Опрос раз в 60 с, завершённые прогоны и файлы CI коммитов не перечитываются (лимит GITHUB_TOKEN — 1000 запросов в час).
 """
 import json
 import os
@@ -20,6 +23,33 @@ import sys
 import time
 
 WORKFLOW = ".github/workflows/build.yml"
+POLL_SECONDS = 60
+
+
+def is_ci_file(path):
+    name = path.rsplit("/", 1)[-1]
+    return path == WORKFLOW or (path.startswith("scripts/") and "/" not in path[8:]
+                                and (name.startswith("ci-") or name.startswith("test-shard.")))
+
+
+def ci_files_at(repo, sha):
+    """{путь: blob} файлов CI на коммите sha (через API)."""
+    tree = api(f"repos/{repo}/git/trees/{sha}?recursive=1")
+    if tree.get("truncated"):
+        raise RuntimeError("дерево коммита усечено API")
+    return {e["path"]: e["sha"] for e in tree.get("tree", []) if e.get("type") == "blob" and is_ci_file(e["path"])}
+
+
+def local_ci_files():
+    """{путь: blob} файлов CI в проверяемом дереве (HEAD рабочей копии)."""
+    out = subprocess.run(["git", "ls-tree", "-r", "HEAD", "--", ".github/workflows", "scripts"],
+                         check=True, capture_output=True, text=True).stdout
+    files = {}
+    for line in out.splitlines():
+        meta, path = line.split("\t", 1)
+        if meta.split()[1] == "blob" and is_ci_file(path):
+            files[path] = meta.split()[2]
+    return files
 
 
 def api(path):
@@ -35,14 +65,16 @@ def ours(run, repo):
     return run.get("path") == WORKFLOW and (run.get("head_repository") or {}).get("full_name") == repo
 
 
-def tested_by(arts, get_run, repo):
-    """Номер успешного прогона, который выполнил все тесты дерева, или None."""
+def tested_by(arts, get_run, repo, same_ci):
+    """Номер успешного прогона, который выполнил все тесты дерева тем же кодом CI, или None."""
     for art in arts:
         if art.get("expired"):
             continue
         run = get_run(art["workflow_run"]["id"])
         if ours(run, repo) and run.get("status") == "completed" and run.get("conclusion") == "success":
-            return run["id"]
+            if same_ci(run):
+                return run["id"]
+            print(f"::notice::Метка дерева от прогона {run['id']}, но файлы CI на {run.get('head_sha', '?')[:7]} другие — не доверяю.")
     return None
 
 
@@ -67,12 +99,12 @@ def output(**values):
     sys.stdout.write(lines)
 
 
-def gate(tree, repo, me, get_run, list_artifacts, sleep, now, wait_seconds):
+def gate(tree, repo, me, get_run, list_artifacts, sleep, now, wait_seconds, same_ci):
     """'tested' — дерево уже проверено; 'run' — гонять тесты самим. Ждёт ведущего, пока он идёт."""
     deadline = now() + wait_seconds
     waited_for = set()
     while True:
-        run = tested_by(list_artifacts(f"tested-tree-{tree}"), get_run, repo)
+        run = tested_by(list_artifacts(f"tested-tree-{tree}"), get_run, repo, same_ci)
         if run:
             print(f"::notice::Дерево {tree} прошло все тесты в прогоне {run} — повторно не гоняю.")
             return "tested"
@@ -87,7 +119,7 @@ def gate(tree, repo, me, get_run, list_artifacts, sleep, now, wait_seconds):
         if lead not in waited_for:
             print(f"::notice::Дерево {tree} уже проверяет прогон {lead} — жду его результат.")
             waited_for.add(lead)
-        sleep(30)
+        sleep(POLL_SECONDS)
 
 
 def self_test():
@@ -104,8 +136,15 @@ def self_test():
     art = lambda run, at="2026-12-04T10:00:00Z", expired=False: {"workflow_run": {"id": run}, "created_at": at, "expired": expired}
     get = runs.__getitem__
     # Метка результата: только успешный прогон build.yml этого репозитория.
-    assert tested_by([art(101), art(102), art(103), art(100, expired=True)], get, repo) is None
-    assert tested_by([art(103), art(100)], get, repo) == 100
+    trust = lambda run: True
+    assert tested_by([art(101), art(102), art(103), art(100, expired=True)], get, repo, trust) is None
+    assert tested_by([art(103), art(100)], get, repo, trust) == 100
+    # Файлы CI на коммите прогона другие (ветка с изменённым CI) — метке не верим.
+    assert tested_by([art(100)], get, repo, lambda run: False) is None
+    for path, ci in ((WORKFLOW, True), ("scripts/ci-tree-gate.py", True), ("scripts/test-shard.sh", True),
+                     ("scripts/test-weights.txt", False), ("scripts/sub/ci-x.py", False), (".github/workflows/ci-retry.yml", False),
+                     ("Sources/ci-x.swift", False)):
+        assert is_ci_file(path) == ci, path
     # Ведущий: незавершённый, метка раньше; при равенстве времени — меньший номер; завершённые и форки не в счёт.
     assert leader([art(300, "2026-12-04T10:00:01Z"), art(200, "2026-12-04T10:00:02Z")], get, repo) == 300
     assert leader([art(300), art(200)], get, repo) == 200
@@ -127,7 +166,7 @@ def self_test():
             clock["sleeps"] += 1
             if clock["sleeps"] == 2 and "finish" in results_after:
                 state["runs"][200] = dict(runs[200], status="completed", conclusion=results_after["finish"])
-        result = gate("t", repo, me, lambda r: state["runs"][r], list_artifacts, sleep, lambda: clock["t"], wait_seconds)
+        result = gate("t", repo, me, lambda r: state["runs"][r], list_artifacts, sleep, lambda: clock["t"], wait_seconds, trust)
         return result, clock["sleeps"]
 
     assert scenario([], {"default": [art(100)]}) == ("tested", 0), "уже проверено — сразу"
@@ -137,7 +176,7 @@ def self_test():
     # Ведущий упал без метки — после него ведущий я: гоняю сам.
     assert scenario([art(200, "2026-12-04T09:00:00Z"), art(300)], {"finish": "failure", "default": []}) == ("run", 2)
     # Ждать не дольше отведённого.
-    assert scenario([art(200, "2026-12-04T09:00:00Z"), art(300)], {"default": []}, wait_seconds=90) == ("run", 3)
+    assert scenario([art(200, "2026-12-04T09:00:00Z"), art(300)], {"default": []}, wait_seconds=150) == ("run", 3)
     print("ci-tree-gate: self-test ok")
 
 
@@ -151,22 +190,33 @@ def main(argv):
     mode, tree = argv
     output(tested="false")
     repo, me = os.environ["REPO"], int(os.environ.get("RUN_ID", "0"))
-    cache = {}
+    runs, ci_at, local = {}, {}, {}
 
     def get_run(run_id):
-        if mode == "wait" or run_id not in cache:  # при ожидании статус меняется
-            cache[run_id] = api(f"repos/{repo}/actions/runs/{run_id}")
-        return cache[run_id]
+        # Завершённый прогон не перечитывается; незавершённый — при каждом опросе (статус меняется).
+        if run_id not in runs or runs[run_id].get("status") != "completed":
+            runs[run_id] = api(f"repos/{repo}/actions/runs/{run_id}")
+        return runs[run_id]
+
+    def same_ci(run):
+        sha = run.get("head_sha")
+        if not sha:
+            return False
+        if sha not in ci_at:
+            ci_at[sha] = ci_files_at(repo, sha)
+        if not local:
+            local.update(local_ci_files())
+        return bool(local) and ci_at[sha] == local
 
     try:
         if mode == "find":
-            run = tested_by(artifacts(repo, f"tested-tree-{tree}"), get_run, repo)
+            run = tested_by(artifacts(repo, f"tested-tree-{tree}"), get_run, repo, same_ci)
             if run:
                 print(f"::notice::Дерево {tree} прошло все тесты в прогоне {run} — повторно не гоняю.")
                 output(tested="true")
             return 0
         wait = float(os.environ.get("WAIT_MINUTES", "75")) * 60
-        result = gate(tree, repo, me, get_run, lambda name: artifacts(repo, name), time.sleep, time.monotonic, wait)
+        result = gate(tree, repo, me, get_run, lambda name: artifacts(repo, name), time.sleep, time.monotonic, wait, same_ci)
         if result == "tested":
             output(tested="true")
     except Exception as e:  # любая ошибка — тесты как обычно

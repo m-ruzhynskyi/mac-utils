@@ -2,6 +2,7 @@
 """Делит список тестов на шарды для CI (задача test-shard в .github/workflows/build.yml).
   swift test --skip-build --list-tests | scripts/test-shard.py INDEX COUNT [--weights FILE] [--preload SHARD=SEC]
   scripts/test-shard.py --passed LOG   # тесты, которые XCTest в логе закончил (passed/skipped): «Цель.Класс/тест»
+  scripts/test-shard.py --crash LOG    # «retry <тест>», если падение xctest — известное (см. crash_retry), иначе «no <почему>»
   scripts/test-shard.py --self-test
 
 Каждый тест попадает ровно в один шард, раскладка зависит только от списка и файла весов.
@@ -56,6 +57,41 @@ def plan(tests, count, weights=None, preload=None):
     return shards
 
 
+STARTED = re.compile(r"Test Case '-\[([A-Za-z0-9_]+)\.([A-Za-z0-9_]+) ([A-Za-z0-9_]+)\]' started")
+SIGNAL = re.compile(r"signal code (\d+)")
+FAILED = re.compile(r"Test Case '-\[[^\]]*\]' failed \(|: error: -\[")
+# Сторож зависаний (#250) убивает xctest сигналом SIGABRT и пишет «завис»: зависание — не падение, не повторяется.
+HUNG = re.compile(r"завис|тесты молчат")
+
+
+def crash_retry(lines):
+    """Повторять ли незаконченные тесты после падения процесса xctest: (True, последний начатый) или (False, почему).
+
+    Только известная подпись (.audit/task-doc-sigsegv.md): SIGSEGV (11) на тесте MacUtilsTests.Doc*, когда в этом же
+    процессе раньше шли тесты Copilot*, ни один тест не провалился и не всё закончено. Любое другое падение — провал шарда.
+    """
+    started, signals, failed, hung = [], [], False, False
+    for line in lines:
+        started += [f"{m.group(1)}.{m.group(2)}/{m.group(3)}" for m in STARTED.finditer(line)]
+        signals += [int(m.group(1)) for m in SIGNAL.finditer(line)]
+        failed = failed or bool(FAILED.search(line))
+        hung = hung or bool(HUNG.search(line))
+    last = started[-1] if started else None
+    if not signals:
+        return False, "не падение процесса"
+    if failed:
+        return False, "есть проваленные тесты"
+    if hung:
+        return False, "зависание (сторож)"
+    if set(signals) != {11}:
+        return False, f"сигнал {sorted(set(signals))}, повтор только для SIGSEGV (11)"
+    if not last or not last.startswith("MacUtilsTests.Doc"):
+        return False, f"последний начатый тест {last or '?'} — не MacUtilsTests.Doc*"
+    if not any(name.startswith("MacUtilsTests.Copilot") for name in started[:-1]):
+        return False, "до падения в процессе не было тестов Copilot*"
+    return True, last
+
+
 def self_test():
     tests = [f"MacUtilsTests.Case{c}/test{t}" for c in range(40) for t in range(25)]
     weights = {tests[i]: float(200 - i * 5) for i in range(30)}
@@ -80,12 +116,30 @@ def self_test():
         "Test Case '-[MacUtilsTests.DocE4Tests testA]' failed (0.1 seconds).",
     ]
     assert finished(log) == ["MUCoreTests.PrefTests/testSkip", "MacUtilsTests.DocBordersTests/testBorderWidthLikeWord"], finished(log)
+    copilot = "Test Case '-[MacUtilsTests.CopilotHoldTests testA]' started."
+    doc = "Test Case '-[MacUtilsTests.DocE4Tests testFormatStateShowsNewProps]' started."
+    crash = "error: Process '/x/xctest' exited with signal code 11"
+    assert crash_retry([copilot, "Test Case '-[MacUtilsTests.CopilotHoldTests testA]' passed (0.1 seconds).", doc, crash]) == \
+        (True, "MacUtilsTests.DocE4Tests/testFormatStateShowsNewProps")
+    # Ошибка swift test врезается в буферизованную строку теста — имя всё равно читается.
+    assert crash_retry([copilot, "Test Case '-[MacUtilsTests.CopilotHoldTests testWindowIsSpee" + crash, doc])[0]
+    assert not crash_retry([copilot, doc])[0], "без падения"
+    assert not crash_retry([copilot, doc, crash.replace("11", "6")])[0], "SIGABRT"
+    assert not crash_retry([copilot, doc, "::error::Шард 1: тесты молчат 600 с — завис x", crash])[0], "зависание"
+    assert not crash_retry([copilot, "Test Case '-[MacUtilsTests.StepsTests testA]' started.", crash])[0], "не Doc*"
+    assert not crash_retry([doc, crash])[0], "без Copilot* раньше"
+    assert not crash_retry([copilot, "x.swift:1: error: -[MacUtilsTests.CopilotHoldTests testA] : XCTAssertTrue failed", doc, crash])[0]
     print("test-shard: self-test ok")
 
 
 def main(argv):
     if argv == ["--self-test"]:
         self_test()
+        return 0
+    if len(argv) == 2 and argv[0] == "--crash":
+        with open(argv[1], encoding="utf-8", errors="replace") as f:
+            retry, detail = crash_retry(f)
+        print(("retry " if retry else "no ") + detail)
         return 0
     if len(argv) == 2 and argv[0] == "--passed":
         with open(argv[1], encoding="utf-8", errors="replace") as f:

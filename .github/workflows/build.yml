@@ -6,8 +6,9 @@ name: CI
 # 4 macOS-задачи, в пределах лимита параллельных macOS-задач бесплатного аккаунта (5).
 # Одно дерево — один прогон тестов (tested-tree, scripts/ci-tree-gate.py): уже проверенное дерево не гоняется, а если его
 # уже гоняет другой прогон (push в development и PR development→main стартуют на одном дереве), этот ждёт его результат.
-# Задачи, которым GitHub не выдал раннер, перезапускает .github/workflows/ci-retry.yml; падение процесса xctest — повтор
-# незаконченных тестов внутри шарда (scripts/test-shard.sh).
+# Задачи, которым GitHub не выдал раннер, перезапускает .github/workflows/ci-retry.yml. Повтор незаконченных тестов внутри
+# шарда — только для известного падения xctest (SIGSEGV на Doc* после Copilot*, scripts/test-shard.sh); у такого прогона
+# дерево не получает метку tested-tree.
 # Кэш сборки (.build): сохраняет только задача app при push (development, main) и ручном запуске, после универсальной
 # сборки приложения; PR и релиз его только восстанавливают. Время файлов выставляется по содержимому
 # (scripts/ci-restore-mtime.py), иначе после checkout SwiftPM пересобирает всё. Кэш лишь ускоряет: при расхождении
@@ -30,9 +31,6 @@ on:
 
 permissions:
   contents: read
-
-env:
-  SHARDS: 3
 
 # Новый push или новый коммит в PR отменяет устаревший прогон PR; push'и одной ветки идут по очереди
 # (выпуски не отменяются, а ожидающий push в main всё равно пропустил бы свой релиз — см. «Check tag»).
@@ -109,7 +107,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Число шардов — SHARDS в env прогона (сверяет задача test).
+        # Число шардов задаётся только здесь: шард получает его как strategy.job-total и пишет в отчёт (count=),
+        # задача test сверяет число отчётов с ним.
         shard: [0, 1, 2]
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -140,7 +139,7 @@ jobs:
           SHARD_REPORT: ${{ runner.temp }}/shard-${{ matrix.shard }}.txt
           # PR в development: только затронутые модули (если изменены только они); остальное — все тесты.
           TEST_SCOPE_BASE: ${{ github.event_name == 'pull_request' && github.base_ref == 'development' && github.event.pull_request.base.sha || '' }}
-        run: ./scripts/test-shard.sh "${{ matrix.shard }}" "$SHARDS"
+        run: ./scripts/test-shard.sh "${{ matrix.shard }}" "${{ strategy.job-total }}"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: shard-${{ matrix.shard }}
@@ -249,6 +248,8 @@ jobs:
           cat shards/shard-*.txt
           field() { sed -n "s/.*$1=\([^ ]*\).*/\1/p" shards/shard-*.txt; }
           REPORTS=(shards/shard-*.txt)
+          [[ $(field count | sort -u | wc -l) -eq 1 ]] || { echo "::error::Шарды по-разному видят число шардов"; exit 1; }
+          SHARDS=$(field count | head -1)
           [[ ${#REPORTS[@]} -eq $SHARDS ]] || { echo "::error::Отчётов шардов ${#REPORTS[@]}, а шардов $SHARDS"; exit 1; }
           [[ $(field listed | sort -u | wc -l) -eq 1 && $(field tree | sort -u | wc -l) -eq 1 ]] \
             || { echo "::error::Шарды видели разные списки тестов или разные деревья"; exit 1; }
@@ -259,9 +260,15 @@ jobs:
           [[ $(field scope | sort -u | wc -l) -eq 1 ]] || { echo "::error::Шарды выбрали разную область тестов"; exit 1; }
           SCOPE=$(field scope | head -1)
           echo "Область тестов: $SCOPE" >> "$GITHUB_STEP_SUMMARY"
-          # Метка «дерево прошло все тесты» — только если гонялись все тесты, не часть.
+          # Метка «дерево прошло все тесты» — только если гонялись все тесты, не часть, и без повтора после падения xctest
+          # (карантин .audit/task-doc-sigsegv.md): такой прогон зелёный, но его результат другим прогонам не передаётся.
           TREE=""
-          [[ "$SCOPE" == "all" ]] && TREE=$(field tree | head -1)
+          RETRIED=$(field retried | grep -c '^1$' || true)
+          if [[ "$RETRIED" -gt 0 ]]; then
+            echo "::warning::В $RETRIED шард(ах) xctest упал и тесты повторены — метку tested-tree дерево не получает."
+            echo "⚠️ Повтор после падения xctest в $RETRIED шард(ах): дерево не помечено как проверенное." >> "$GITHUB_STEP_SUMMARY"
+          fi
+          [[ "$SCOPE" == "all" && "$RETRIED" -eq 0 ]] && TREE=$(field tree | head -1)
           echo "tree=$TREE" >> "$GITHUB_OUTPUT"
           echo "$TREE" > tested-tree.txt
       # Метка «это дерево прошло все тесты» для других прогонов того же дерева (см. tested-tree).

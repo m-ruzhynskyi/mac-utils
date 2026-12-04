@@ -2,7 +2,7 @@
 # Запускает долю тестов — шард INDEX из COUNT (CI, задача test-shard в .github/workflows/build.yml).
 #   swift build --build-tests && ./scripts/test-shard.sh 0 3
 #   SHARD_PRELOAD=0=170 — секунды шарда не на тесты (см. scripts/test-shard.py)
-#   SHARD_REPORT=файл   — куда записать «listed= assigned= executed= tree= scope=» для сверки шардов
+#   SHARD_REPORT=файл   — куда записать «listed= assigned= executed= tree= scope= count= retried=» для сверки шардов
 #   TEST_SCOPE_BASE=SHA — PR: гонять только тесты модулей, затронутых против SHA (scripts/ci-test-scope.py); иначе все
 # Падает, если XCTest выполнил не столько тестов, сколько досталось шарду: тест не теряется молча.
 set -euo pipefail
@@ -59,32 +59,35 @@ run_tests() {
 }
 
 EXECUTED=0
+RETRIED=0
 if [[ "$ASSIGNED" -gt 0 ]]; then
     STATUS=0
     run_tests "$WORK/mine.txt" "$WORK/log.txt" || STATUS=$?
     if [[ "$STATUS" -eq 0 ]]; then
         EXECUTED=$(executed_in "$WORK/log.txt")
-    elif grep -q "signal code" "$WORK/log.txt" && ! grep -qE "Test Case '-\[[^]]*\]' failed \(|: error: -\[" "$WORK/log.txt"; then
-        # Процесс xctest упал по сигналу, ни один тест не провалился: один повтор незаконченных тестов отдельным
-        # процессом. Тест, из-за которого процесс падает, упадёт и при повторе — тогда шард падает как обычно.
-        LAST=$(grep -o "Test Case '-\[[^]]*\]' started" "$WORK/log.txt" | tail -1 | sed "s/Test Case '-\[\(.*\)\]' started/\1/")
+    else
+        # Карантин одной известной подписи (.audit/task-doc-sigsegv.md, решает test-shard.py --crash): SIGSEGV процесса
+        # xctest на MacUtilsTests.Doc* после Copilot*, ни одного проваленного теста. Тогда — один повтор незаконченных тестов
+        # отдельным процессом; шард помечается (retried=1), и дерево такого прогона не получает метку tested-tree.
+        # Любое другое падение, зависание (сторож #250, SIGABRT) и падение после всех тестов — провал шарда.
+        # При совмещении с #250 повтор должен идти тем же запуском со сторожем (run_part), а не голым run_tests.
+        VERDICT=$(python3 scripts/test-shard.py --crash "$WORK/log.txt")
         python3 scripts/test-shard.py --passed "$WORK/log.txt" | grep -Fxf "$WORK/mine.txt" > "$WORK/done.txt" || true
         grep -Fvxf "$WORK/done.txt" "$WORK/mine.txt" > "$WORK/rest.txt" || true
         DONE=$(wc -l < "$WORK/done.txt" | tr -d ' ')
         REST=$(wc -l < "$WORK/rest.txt" | tr -d ' ')
-        echo "::warning::Шард $INDEX: xctest упал ($(grep -o 'signal code [0-9]*' "$WORK/log.txt" | head -1)), последний начатый тест: ${LAST:-?}. Закончено $DONE, повтор $REST тестов отдельным процессом."
-        EXECUTED=$DONE
-        if [[ "$REST" -gt 0 ]]; then
-            run_tests "$WORK/rest.txt" "$WORK/retry.txt" || { echo "::error::Шард $INDEX: повтор после падения xctest не прошёл"; exit 1; }
-            EXECUTED=$((DONE + $(executed_in "$WORK/retry.txt")))
+        if [[ "$VERDICT" != retry\ * || "$REST" -eq 0 ]]; then
+            echo "::error::Шард $INDEX: тесты не прошли (swift test, код $STATUS; повтора нет: ${VERDICT#no }${REST:+, незакончено $REST})"
+            exit 1
         fi
-    else
-        echo "::error::Шард $INDEX: тесты не прошли (swift test, код $STATUS)"
-        exit 1
+        echo "::warning::Шард $INDEX: xctest упал (SIGSEGV) на ${VERDICT#retry } после Copilot* — известное падение (.audit/task-doc-sigsegv.md). Закончено $DONE, повтор $REST тестов отдельным процессом; дерево не получит метку tested-tree."
+        RETRIED=1
+        run_tests "$WORK/rest.txt" "$WORK/retry.txt" || { echo "::error::Шард $INDEX: повтор после падения xctest не прошёл"; exit 1; }
+        EXECUTED=$((DONE + $(executed_in "$WORK/retry.txt")))
     fi
 fi
 if [[ -n "${SHARD_REPORT:-}" ]]; then
-    echo "listed=$LISTED assigned=$ASSIGNED executed=$EXECUTED tree=$(git rev-parse 'HEAD^{tree}') scope=$SCOPE" > "$SHARD_REPORT"
+    echo "listed=$LISTED assigned=$ASSIGNED executed=$EXECUTED tree=$(git rev-parse 'HEAD^{tree}') scope=$SCOPE count=$COUNT retried=$RETRIED" > "$SHARD_REPORT"
 fi
 if [[ "$EXECUTED" != "$ASSIGNED" ]]; then
     echo "::error::Шард $INDEX: выполнено $EXECUTED тестов, а досталось $ASSIGNED"

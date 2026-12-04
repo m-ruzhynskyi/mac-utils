@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Перезапуск задач CI, упавших не из-за кода (.github/workflows/ci-retry.yml).
-  scripts/ci-retry.py RUN_ID ATTEMPT   # печатает retry=true|false и причину; GH_TOKEN, REPO; пишет в GITHUB_OUTPUT
+  scripts/ci-retry.py RUN_ID ATTEMPT   # перезапускает и ждёт попытку, пока сбой инфраструктурный; GH_TOKEN, REPO
   scripts/ci-retry.py --self-test
 
 Инфраструктурный сбой — задача macOS, которой GitHub так и не выдал раннер («The job was not acquired by Runner…»,
@@ -14,6 +14,7 @@ import os
 import re
 import subprocess
 import sys
+import time
 
 MAX_ATTEMPTS = 3
 INFRA = re.compile(r"not acquired by Runner|lost communication with the server|runner has received a shutdown signal"
@@ -66,7 +67,60 @@ def self_test():
     assert not classify([job("test-shard 0", "cancelled", steps=("success", "cancelled"))], ann)[0]
     assert not classify([job("test", "failure")], ann)[0], "только сводная — нечего повторять"
     assert not classify([job("app", "success")], ann)[0]
+    # Цикл: попытка 1 — сбой раннера → перезапуск; попытка 2 — снова сбой → перезапуск; попытка 3 — предел.
+    state = {"attempt": 1, "t": 0, "reruns": 0}
+    infra_jobs = [abandoned, job("test", "failure")]
+
+    def get_run(_):
+        return {"run_attempt": state["attempt"], "status": "completed", "conclusion": "failure"}
+
+    def rerun(_):
+        state["reruns"] += 1
+        state["attempt"] += 1
+
+    def sleep(seconds):
+        state["t"] += seconds
+    loop = lambda jobs, attempt=1: rerun_loop(1, attempt, get_run, lambda r, a: jobs, ann, rerun, sleep, lambda: state["t"], 3600)
+    assert len(loop(infra_jobs)) == 2 and state["reruns"] == 2 and state["attempt"] == 3
+    state.update(attempt=1, reruns=0)
+    assert loop([job("test-shard 0", "failure", steps=("success", "failure"))]) == [] and state["reruns"] == 0, "настоящий провал"
+    state.update(attempt=2, reruns=0)
+    assert loop(infra_jobs, attempt=1) == [] and state["reruns"] == 0, "уже перезапущен кем-то"
     print("ci-retry: self-test ok")
+
+
+def rerun_loop(run_id, attempt, get_run, get_jobs, annotations, rerun, sleep, now, wait_seconds):
+    """Перезапуски одного прогона: до MAX_ATTEMPTS попыток. Перезапуск через GITHUB_TOKEN новый workflow_run не порождает,
+    поэтому следующую попытку ждёт та же задача. Возвращает список причин перезапуска."""
+    done = []
+    while True:
+        run = get_run(run_id)
+        if run.get("run_attempt") != attempt:
+            print(f"Прогон {run_id}: уже попытка {run.get('run_attempt')} (перезапущен не мной) — не вмешиваюсь.")
+            return done
+        if run.get("status") != "completed" or run.get("conclusion") != "failure":
+            print(f"Прогон {run_id}, попытка {attempt}: {run.get('status')}/{run.get('conclusion')} — повтор не нужен.")
+            return done
+        if attempt >= MAX_ATTEMPTS:
+            print(f"Прогон {run_id}: попытка {attempt} из {MAX_ATTEMPTS} — больше не перезапускаю.")
+            return done
+        retry, reason = classify(get_jobs(run_id, attempt), annotations)
+        if not retry:
+            print(f"Прогон {run_id}, попытка {attempt}: {reason} — без повтора.")
+            return done
+        print(f"::notice::Прогон {run_id}, попытка {attempt}: {reason} — перезапускаю упавшие задачи.")
+        rerun(run_id)
+        done.append(reason)
+        attempt += 1
+        deadline = now() + wait_seconds
+        while True:
+            sleep(60)
+            run = get_run(run_id)
+            if run.get("run_attempt") == attempt and run.get("status") == "completed":
+                break
+            if now() >= deadline:
+                print(f"Прогон {run_id}, попытка {attempt} не закончилась за отведённое время — дальше не слежу.")
+                return done
 
 
 def main(argv):
@@ -78,15 +132,14 @@ def main(argv):
         return 2
     run_id, attempt = argv[0], int(argv[1])
     repo = os.environ["REPO"]
-    retry, reason = False, f"попытка {attempt} из {MAX_ATTEMPTS}"
-    if attempt < MAX_ATTEMPTS:
-        jobs = api(f"repos/{repo}/actions/runs/{run_id}/attempts/{attempt}/jobs?per_page=100")["jobs"]
-        annotations = lambda job: [a.get("message", "") for a in api(f"repos/{repo}/check-runs/{job['id']}/annotations")]
-        retry, reason = classify(jobs, annotations)
-    print(f"retry={'true' if retry else 'false'} — {reason}")
-    if os.environ.get("GITHUB_OUTPUT"):
-        with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as f:
-            f.write(f"retry={'true' if retry else 'false'}\nreason={' '.join(reason.split())}\n")
+    wait = float(os.environ.get("WAIT_MINUTES", "80")) * 60
+    rerun_loop(
+        run_id, attempt,
+        get_run=lambda r: api(f"repos/{repo}/actions/runs/{r}"),
+        get_jobs=lambda r, a: api(f"repos/{repo}/actions/runs/{r}/attempts/{a}/jobs?per_page=100")["jobs"],
+        annotations=lambda job: [a.get("message", "") for a in api(f"repos/{repo}/check-runs/{job['id']}/annotations")],
+        rerun=lambda r: subprocess.run(["gh", "run", "rerun", str(r), "--failed", "--repo", repo], check=True),
+        sleep=time.sleep, now=time.monotonic, wait_seconds=wait)
     return 0
 
 
