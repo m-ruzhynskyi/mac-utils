@@ -215,6 +215,7 @@
     const st = v.state;
     if (st.state === "off") return "Пока выключена, Share работает как раньше.";
     if (st.state === "paused") return (W.PAUSE_TITLES && W.PAUSE_TITLES[st.reason]) || "Пауза";
+    if (v.notes && v.notes.length) return v.notes.join(" · ");
     return "Идёт. Клики проходят сквозь снег.";
   }
 

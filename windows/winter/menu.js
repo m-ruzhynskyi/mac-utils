@@ -16,6 +16,8 @@ function winterMenu(state, s, act) {
   if (s.enabled) {
     items.push({ label: "Пауза", type: "checkbox", checked: s.paused, click: () => act.pause(!s.paused) });
     if (state.state === "paused" && state.reason !== "user") items.push({ label: PAUSE_TITLES[state.reason] || "Пауза", enabled: false });
+    // Почему зимы не видно (помощник, мониторы, полный экран, стрим Sunshine, трансляция) — строкой, сразу в меню.
+    for (const line of act.status || []) items.push({ label: line, enabled: false });
     items.push({ type: "separator" });
     const atm = matchingAtmosphere(s);
     items.push({ label: "Атмосфера", submenu: Object.entries(T.ATMOSPHERE).map(([k, label]) => ({ label, type: "radio", checked: atm === k, click: () => act.atmosphere(k) })) });

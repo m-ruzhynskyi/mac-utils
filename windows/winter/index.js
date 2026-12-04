@@ -25,9 +25,8 @@ const WALLPAPER_IDS = require("./wallpapers").list.map((w) => w.id);
 
 const EXCLUDE_FROM_CAPTURE = 0x11;
 const RESTART_MS = [1000, 5000, 30000]; // помощник упал — перезапуск с паузой; после трёх подряд — раз в 30 с
-/** Причины паузы, при которых оверлей прячется совсем (игра, блокировка, стрим Sunshine — его захват может видеть окна,
- *  исключённые из захвата): снег поверх игры не нужен даже неподвижным. */
-const HIDE_REASONS = new Set(["fullscreen", "screenLocked", "sunshine"]);
+/** Причины паузы, при которых оверлей прячется совсем (игра, блокировка): снег поверх игры не нужен даже неподвижным. */
+const HIDE_REASONS = new Set(["fullscreen", "screenLocked"]);
 const VERIFY_MS = 15000; // перепроверка исключения из захвата (как у окна меток): setIgnoreMouseEvents может сбросить стиль окна
 const CRASH_MS = [2000, 10000, 30000, 120000]; // рендерер оверлея упал — пересоздание с растущей паузой
 
@@ -285,7 +284,8 @@ function init(electron, options = {}) {
   /** Показан ли оверлей: трансляция идёт, а исключение из захвата не подтверждено — прячем. */
   function applyVisibility(o, force) {
     if (!o.ready || o.win.isDestroyed()) return;
-    const hide = cond.broadcasting && !settings.data.showInCapture && o.protected !== true;
+    // Трансляция Share или стрим Sunshine, а исключение из захвата не подтверждено — прячем, пока не подтвердится.
+    const hide = (cond.broadcasting || cond.sunshine) && !settings.data.showInCapture && o.protected !== true;
     if (hide) { if (o.win.isVisible()) o.win.hide(); return; }
     if (force || !o.win.isVisible()) { o.win.showInactive(); o.win.setAlwaysOnTop(true, "screen-saver"); }
   }
@@ -324,7 +324,7 @@ function init(electron, options = {}) {
         const alt = geometry.parseAltLine(line);
         if (alt !== null) { onAlt(alt); continue; }
         const sun = geometry.parseSunLine(line);
-        if (sun !== null) { if (cond.sunshine !== sun) { cond.sunshine = sun; log(`winter: Sunshine ${sun ? "стримит — зима спрятана" : "сеанс кончился"}`); refresh(); } continue; }
+        if (sun !== null) { if (cond.sunshine !== sun) onSunshine(sun); continue; }
         const mic = geometry.parseMicLine(line);
         if (mic !== null) { if (cond.micBusy !== mic) { cond.micBusy = mic; log(`winter: микрофон ${mic ? "занят — звук молчит" : "свободен"}`); syncSound(); } continue; }
         const payload = geometry.parseHelperLine(line);
@@ -341,6 +341,7 @@ function init(electron, options = {}) {
       const wait = RESTART_MS[Math.min(restarts, RESTART_MS.length - 1)];
       restarts += 1;
       log(`winter: помощник вышел (${code}) — перезапуск через ${wait / 1000} с`);
+      options.onTrayChange?.();
       restartTimer = setTimeout(() => { restartTimer = null; if (state.state !== "off") startHelper(); }, wait);
     }));
     sendIgnore();
@@ -385,7 +386,7 @@ function init(electron, options = {}) {
    *  (это тоже пауза), пока занят микрофон и пока идёт наша трансляция со звуком. */
   function soundView() {
     const s = settings.data;
-    const on = s.soundOn && state.state === "running" && !cond.micBusy && !(cond.broadcasting && cond.broadcastAudio);
+    const on = s.soundOn && state.state === "running" && !cond.micBusy && !(cond.broadcasting && cond.broadcastAudio) && !cond.sunshine;
     return { on, wind: s.soundWind, crunch: s.soundCrunch, fire: s.soundFire, windStrength: s.windStrength };
   }
   function soundOverlay() {
@@ -516,6 +517,7 @@ function init(electron, options = {}) {
       canCallGuest: Object.fromEntries(GUEST_KINDS.map((k) => [k, canCallGuest(k)])),
       canCallGlow: Object.fromEntries(GLOW_KINDS.map((k) => [k, canCallGlow(k)])),
       wallpaper: { ...wallpapers.view, available: has(winterHelper) },
+      notes: statusLines(),
     };
   }
   function sendSettingsView() {
@@ -632,12 +634,47 @@ function init(electron, options = {}) {
         set: (patch) => update(patch),
         clearSnow, openSettings,
         decor: decorMenu(),
+        status: statusLines(),
         extras: options.trayExtras,
       });
     } catch (e) { log(`winter: меню: ${e && e.message}`); return []; }
   }
 
   /** main.js: эфир начался или кончился. */
+  /** Помощник: начался или кончился стрим Sunshine. Зима остаётся, если исключение из захвата подтверждено заново. */
+  function onSunshine(on) {
+    const starting = on && !cond.sunshine;
+    cond.sunshine = on;
+    log(`winter: Sunshine ${on ? "стримит" : "сеанс кончился"}`);
+    if (starting && !settings.data.showInCapture && !cond.broadcasting) {
+      for (const o of overlays.values()) { if (!o.ready) continue; o.protected = null; applyVisibility(o); protect(o); }
+    }
+    refresh();
+    for (const o of overlays.values()) applyVisibility(o);
+    options.onTrayChange?.();
+  }
+
+  /** Строки состояния для меню «Зима ›» и окна настроек: почему зимы не видно или видно не везде. */
+  function statusLines() {
+    if (state.state === "off") return [];
+    const s = settings.data, out = [];
+    if (!has(winterHelper)) out.push("Помощник mu-winter.exe не найден — снег не видит окон и панели задач");
+    else if (!helper && restarts > 0) out.push("Помощник mu-winter.exe не запущен — перезапуск");
+    const all = screen.getAllDisplays(), on = all.filter((d) => !s.disabledDisplays.includes(geometry.displayKey(d)));
+    if (!on.length) out.push("Все мониторы выключены в настройках зимы");
+    if (state.state === "running" && cond.fullscreenList && on.some((d) => geometry.coveredBy(cond.fullscreenList, physOf(d))) && !s.overFullscreen) {
+      out.push("Полный экран на одном из мониторов — там зимы нет");
+    }
+    const hidden = [...overlays.values()].some((o) => o.ready && !o.win.isDestroyed() && !o.win.isVisible());
+    if (cond.sunshine) {
+      out.push(s.showInCapture ? "Стрим Sunshine: зима видна и в Moonlight"
+        : hidden ? "Стрим Sunshine: исключение из захвата не подтвердилось — зима спрятана"
+          : "Стрим Sunshine: зима на экране ПК, в Moonlight её нет (см. «Показывать в захвате»)");
+    }
+    if (cond.broadcasting && state.state === "running" && hidden && !s.showInCapture) out.push("Трансляция: исключение из захвата не подтвердилось — зима спрятана");
+    return out;
+  }
+
   function setBroadcasting(on, audio = false) {
     const a = !!on && !!audio, starting = !!on && !cond.broadcasting;
     if (cond.broadcasting === !!on && cond.broadcastAudio === a) return;

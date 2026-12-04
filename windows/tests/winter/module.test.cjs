@@ -376,20 +376,21 @@ test("звук: выключен по умолчанию — оверлеям н
   t.mod.dispose();
 });
 
-test("ревью #251: сеанс Sunshine — зима спрятана; начало эфира — защита перепроверяется заново; раз в 15 с — перепроверка", async (t) => {
+test("fix1: стрим Sunshine — не пауза: зима остаётся, защита перепроверяется, в меню строка состояния; начало эфира — тоже перепроверка", async (t) => {
   t.mock.timers.enable({ apis: ["setTimeout"] });
   const w = make();
   await enable(w);
   const child = w.children[0];
+  const sub = () => w.mod.trayItems()[0].submenu.map((i) => i.label).filter(Boolean);
+  const p0 = w.calls.filter((a) => a[0] === "protect").length;
   child.stdout.emit("data", '{"sun":1}\n');
-  assert.deepEqual(w.mod.state, { state: "paused", reason: "sunshine" });
-  assert.equal(live(w.wins).length, 0, "пока Sunshine стримит, оверлеев нет");
-  assert.equal(child.input.at(-1), "idle 1\n");
-  child.stdout.emit("data", '{"sun":0}\n');
-  t.mock.timers.tick(10); await tick(); await tick();
-  assert.equal(w.mod.state.state, "running");
+  assert.equal(w.mod.state.state, "running", "стрим Sunshine зиму не останавливает");
   assert.equal(live(w.wins).length, 2);
-  assert.ok(child.input.includes("idle 0\n"));
+  assert.ok(live(w.wins).every((x) => x.visible), "исключение из захвата подтверждено (0x11) — зима на экране ПК");
+  assert.equal(w.calls.filter((a) => a[0] === "protect").length, p0 + 2, "начало стрима — protect заново");
+  assert.ok(sub().some((l) => l.startsWith("Стрим Sunshine: зима на экране ПК")), sub().join(" | "));
+  child.stdout.emit("data", '{"sun":0}\n');
+  assert.ok(!sub().some((l) => l.startsWith("Стрим Sunshine")));
 
   const protects = () => w.calls.filter((a) => a[0] === "protect").length;
   const before = protects();
@@ -462,5 +463,29 @@ test("ревью #251: игра на весь экран на одном мон�
   child.stdout.emit("data", JSON.stringify({ ...game, qu: 1 }) + "\n");
   await tick(); await tick();
   assert.equal(live(w.wins).length, 2);
+  w.mod.dispose();
+});
+
+test("fix1: стрим Sunshine, а исключение не встало — зима спрятана, в меню причина; «Показывать в захвате» — видна", async () => {
+  const w = make({ affinity: "0x0" });
+  await enable(w);
+  const child = w.children[0];
+  assert.ok(live(w.wins).every((x) => x.visible), "без стрима — видно");
+  child.stdout.emit("data", '{"sun":1}\n');
+  assert.ok(live(w.wins).every((x) => !x.visible), "в Moonlight попала бы — прячем");
+  const labels = () => w.mod.trayItems()[0].submenu.map((i) => i.label).filter(Boolean);
+  assert.ok(labels().includes("Стрим Sunshine: исключение из захвата не подтвердилось — зима спрятана"), labels().join(" | "));
+  const sw = (w.mod.openSettings(), w.wins.find((x) => x.opts.focusable !== false));
+  await w.ipc.handle.get("winter:set")({ sender: sw.webContents }, { showInCapture: true });
+  assert.ok(live(w.wins).every((x) => x.visible), "пользователь хочет зиму и в стриме");
+  assert.ok(labels().includes("Стрим Sunshine: зима видна и в Moonlight"));
+  w.mod.dispose();
+});
+
+test("fix1: нет mu-winter.exe — строка в меню и в окне настроек", async () => {
+  const w = make({ helperExists: false });
+  await enable(w);
+  const labels = w.mod.trayItems()[0].submenu.map((i) => i.label).filter(Boolean);
+  assert.ok(labels.some((l) => l.startsWith("Помощник mu-winter.exe не найден")), labels.join(" | "));
   w.mod.dispose();
 });
