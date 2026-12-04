@@ -37,8 +37,9 @@ const fullscreenApp = (payload) => !!payload && FULLSCREEN_STATES.has(payload.qu
 
 /**
  * На каких мониторах полный экран (SHQueryUserNotificationState общий на всю систему — уточняем по окнам): монитор,
- * который целиком закрывает самое переднее его окно. null — полного экрана нет; "all" — есть, но монитор не определить
- * (нет списка мониторов или ни одно окно не закрывает монитор целиком, например эксклюзивный D3D) — как раньше, везде.
+ * который целиком закрывает самое переднее его окно. null — полного экрана нет. "all" — только для игры Direct3D (3),
+ * у которой окна в списке может не быть: тогда везде. «Занят» (2) и презентация (4) без окна на весь монитор — не полный
+ * экран: QUNS_BUSY бывает и без него, и тогда зима пропадала бы со всех мониторов насовсем.
  */
 function fullscreenMonitors(payload) {
   if (!fullscreenApp(payload)) return null;
@@ -47,7 +48,7 @@ function fullscreenMonitors(payload) {
     const front = payload.windows.find((w) => !(w.flags & FLAG.toolwindow) && intersects(w, m));
     if (front && front.x <= m.x + 1 && front.y <= m.y + 1 && front.x + front.w >= m.x + m.w - 1 && front.y + front.h >= m.y + m.h - 1) out.push(m);
   }
-  return out.length ? out : "all";
+  return out.length ? out : payload.qu === 3 ? "all" : null;
 }
 /** Физическая рамка монитора Electron {x, y, width, height} — среди мониторов с полным экраном? */
 const coveredBy = (list, phys) => list === "all" || (Array.isArray(list) && list.some((m) => Math.abs(m.x - phys.x) <= 2 && Math.abs(m.y - phys.y) <= 2 && Math.abs(m.w - phys.width) <= 2 && Math.abs(m.h - phys.height) <= 2));

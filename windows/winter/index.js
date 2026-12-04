@@ -25,9 +25,8 @@ const WALLPAPER_IDS = require("./wallpapers").list.map((w) => w.id);
 
 const EXCLUDE_FROM_CAPTURE = 0x11;
 const RESTART_MS = [1000, 5000, 30000]; // помощник упал — перезапуск с паузой; после трёх подряд — раз в 30 с
-/** Причины паузы, при которых оверлей прячется совсем (игра, блокировка, стрим Sunshine — его захват может видеть окна,
- *  исключённые из захвата): снег поверх игры не нужен даже неподвижным. */
-const HIDE_REASONS = new Set(["fullscreen", "screenLocked", "sunshine"]);
+/** Причины паузы, при которых оверлей прячется совсем (игра, блокировка): снег поверх игры не нужен даже неподвижным. */
+const HIDE_REASONS = new Set(["fullscreen", "screenLocked"]);
 const VERIFY_MS = 15000; // перепроверка исключения из захвата (как у окна меток): setIgnoreMouseEvents может сбросить стиль окна
 const CRASH_MS = [2000, 10000, 30000, 120000]; // рендерер оверлея упал — пересоздание с растущей паузой
 
@@ -81,6 +80,7 @@ function init(electron, options = {}) {
     () => settings.data.glowInterval, (rng) => { const k = settings.data.glowKinds; callGlow(k[Math.floor(rng.next() * k.length) % k.length]); }, [0.5, 0.8]);
   let state = { state: "off" };
   let helper = null, helperBuf = "", restarts = 0, restartTimer = null, lastPayload = null;
+  let protecting = null; // последнее применённое wantProtect() — syncProtection трогает окна только при смене
   let settingsWindow = null;
   let disposed = false;
   const listeners = [];
@@ -181,7 +181,7 @@ function init(electron, options = {}) {
     overlays.set(key, o);
     win.setAlwaysOnTop(true, "screen-saver");
     setMouse(o, false);
-    if (!settings.data.showInCapture) win.setContentProtection(true);
+    if (wantProtect()) win.setContentProtection(true);
     win.on("closed", () => { if (overlays.get(key) === o) overlays.delete(key); sendIgnore(); syncSound(); });
     // Рендерер упал — оверлей пересоздаётся с растущей паузой (2 с, 10 с, 30 с, потом раз в 2 мин); спокойная минута — счёт заново.
     win.webContents.on("render-process-gone", safe(() => {
@@ -229,13 +229,46 @@ function init(electron, options = {}) {
     execFn(audioHelper, ["place", o.hwnd, p.x, p.y, p.width, p.height].map(String), { windowsHide: true, timeout: 3000 }, () => {});
   }
 
+  /**
+   * Нужна ли защита от захвата (WDA_EXCLUDEFROMCAPTURE) прямо сейчас.
+   * - Трансляция Share — да (если не включено «Показывать на снимках…»): она важнее Moonlight, даже если идут обе.
+   * - Стрим Sunshine без трансляции — нет: человек смотрит свой ПК через Moonlight, для него это и есть экран ПК.
+   * - Иначе — по настройке «Показывать на снимках, записи и в трансляции».
+   */
+  function wantProtect() {
+    if (settings.data.showInCapture) return false;
+    return cond.broadcasting || !cond.sunshine;
+  }
+
+  /** Привести защиту всех оверлеев к wantProtect(). Включается — окно сначала прячется (если идёт трансляция),
+   *  потом ставится защита, помощник проверяет, и только после 0x11 окно показывается. recheck — перепроверить и
+   *  без смены (начало трансляции: старому «защищено» не верим). */
+  function syncProtection(recheck = false) {
+    const want = wantProtect(), changed = want !== protecting;
+    protecting = want;
+    for (const o of overlays.values()) {
+      if (o.win.isDestroyed()) continue;
+      if (!want) {
+        if (changed) { o.protected = null; o.win.setContentProtection(false); applyVisibility(o); }
+        continue;
+      }
+      if (!changed && !recheck) continue;
+      o.protected = null;
+      applyVisibility(o);
+      o.win.setContentProtection(true);
+      if (o.ready) protect(o);
+    }
+    if (changed) log(`winter: защита от захвата ${want ? "включена" : `снята${cond.sunshine ? " — стрим Sunshine, зима видна в Moonlight" : ""}`}`);
+    scheduleVerify();
+  }
+
   // Исключение из захвата: ставит само окно, проверяет помощник. Не 0x11 — ещё раз через скрытие (как третий порядок
   // у окна меток); снова нет — оверлей этого монитора прячется на время трансляции.
   function protect(o) {
-    if (settings.data.showInCapture) { o.protected = null; return; }
+    if (!wantProtect()) { o.protected = null; return; }
     if (!o.hwnd || !has(audioHelper)) { o.protected = false; applyVisibility(o); return; }
     const check = (attempt) => execFn(audioHelper, ["protect", o.hwnd], { windowsHide: true, timeout: 3000 }, safe((_e, stdout) => {
-      if (o.win.isDestroyed()) return;
+      if (o.win.isDestroyed() || !wantProtect()) return; // пока ждали ответа, защиту сняли (начался стрим Sunshine)
       const m = /affinity=0x([0-9a-f]+)/i.exec(String(stdout || ""));
       const affinity = m ? parseInt(m[1], 16) : null;
       if (affinity === EXCLUDE_FROM_CAPTURE) { o.protected = true; applyVisibility(o); return; }
@@ -256,7 +289,7 @@ function init(electron, options = {}) {
   /** Раз в 15 с помощник перечитывает исключение из захвата у всех оверлеев; слетело — снова protect (в эфире окно
    *  прячется до подтверждения). Пока зимы нет или «показывать в захвате» — таймера нет. */
   function scheduleVerify() {
-    const want = overlays.size > 0 && !settings.data.showInCapture && has(audioHelper) && !disposed;
+    const want = overlays.size > 0 && wantProtect() && has(audioHelper) && !disposed;
     if (!want) { clearTimeout(verifyTimer); verifyTimer = null; return; }
     if (verifyTimer) return;
     verifyTimer = setTimeout(safe(() => {
@@ -264,7 +297,7 @@ function init(electron, options = {}) {
       for (const o of overlays.values()) {
         if (!o.ready || !o.hwnd || o.win.isDestroyed() || o.protected !== true) continue;
         execFn(audioHelper, ["protect", o.hwnd], { windowsHide: true, timeout: 3000 }, safe((_e, stdout) => {
-          if (o.win.isDestroyed() || o.protected !== true) return;
+          if (o.win.isDestroyed() || o.protected !== true || !wantProtect()) return;
           const m = /affinity=0x([0-9a-f]+)/i.exec(String(stdout || ""));
           if (m && parseInt(m[1], 16) === EXCLUDE_FROM_CAPTURE) return;
           log(`winter: исключение из захвата слетело (${o.key}) — ставим заново`);
@@ -285,7 +318,8 @@ function init(electron, options = {}) {
   /** Показан ли оверлей: трансляция идёт, а исключение из захвата не подтверждено — прячем. */
   function applyVisibility(o, force) {
     if (!o.ready || o.win.isDestroyed()) return;
-    const hide = cond.broadcasting && !settings.data.showInCapture && o.protected !== true;
+    // Трансляция Share, а исключение из захвата не подтверждено — прячем, пока не подтвердится.
+    const hide = cond.broadcasting && wantProtect() && o.protected !== true;
     if (hide) { if (o.win.isVisible()) o.win.hide(); return; }
     if (force || !o.win.isVisible()) { o.win.showInactive(); o.win.setAlwaysOnTop(true, "screen-saver"); }
   }
@@ -324,7 +358,7 @@ function init(electron, options = {}) {
         const alt = geometry.parseAltLine(line);
         if (alt !== null) { onAlt(alt); continue; }
         const sun = geometry.parseSunLine(line);
-        if (sun !== null) { if (cond.sunshine !== sun) { cond.sunshine = sun; log(`winter: Sunshine ${sun ? "стримит — зима спрятана" : "сеанс кончился"}`); refresh(); } continue; }
+        if (sun !== null) { if (cond.sunshine !== sun) onSunshine(sun); continue; }
         const mic = geometry.parseMicLine(line);
         if (mic !== null) { if (cond.micBusy !== mic) { cond.micBusy = mic; log(`winter: микрофон ${mic ? "занят — звук молчит" : "свободен"}`); syncSound(); } continue; }
         const payload = geometry.parseHelperLine(line);
@@ -332,7 +366,7 @@ function init(electron, options = {}) {
       }
     }));
     child.stdin.on("error", () => {});
-    altWanted = null; altDown = false; micWanted = null; idleSent = null; cond.micBusy = false; cond.sunshine = false;
+    altWanted = null; altDown = false; micWanted = null; idleSent = null; cond.micBusy = false; // cond.sunshine не сбрасываем: новый помощник сразу пришлёт своё {"sun"}
     child.on("error", () => {});
     child.on("exit", safe((code) => {
       if (helper !== child) return;
@@ -341,6 +375,7 @@ function init(electron, options = {}) {
       const wait = RESTART_MS[Math.min(restarts, RESTART_MS.length - 1)];
       restarts += 1;
       log(`winter: помощник вышел (${code}) — перезапуск через ${wait / 1000} с`);
+      options.onTrayChange?.();
       restartTimer = setTimeout(() => { restartTimer = null; if (state.state !== "off") startHelper(); }, wait);
     }));
     sendIgnore();
@@ -516,6 +551,7 @@ function init(electron, options = {}) {
       canCallGuest: Object.fromEntries(GUEST_KINDS.map((k) => [k, canCallGuest(k)])),
       canCallGlow: Object.fromEntries(GLOW_KINDS.map((k) => [k, canCallGlow(k)])),
       wallpaper: { ...wallpapers.view, available: has(winterHelper) },
+      notes: statusLines(),
     };
   }
   function sendSettingsView() {
@@ -526,14 +562,7 @@ function init(electron, options = {}) {
   function update(patch) {
     const before = settings.data;
     const next = settings.set({ ...before, ...patch });
-    if (next.showInCapture !== before.showInCapture) {
-      for (const o of overlays.values()) {
-        if (o.win.isDestroyed()) continue;
-        o.win.setContentProtection(!next.showInCapture);
-        o.protected = null;
-        if (!next.showInCapture) protect(o);
-      }
-    }
+    if (next.showInCapture !== before.showInCapture) syncProtection();
     if (next.enabled !== before.enabled) log(`winter: ${next.enabled ? "включена" : "выключена"}`);
     refresh();
     options.onTrayChange?.();
@@ -632,18 +661,50 @@ function init(electron, options = {}) {
         set: (patch) => update(patch),
         clearSnow, openSettings,
         decor: decorMenu(),
+        status: statusLines(),
         extras: options.trayExtras,
       });
     } catch (e) { log(`winter: меню: ${e && e.message}`); return []; }
   }
 
   /** main.js: эфир начался или кончился. */
+  /** Помощник: начался или кончился стрим Sunshine. Без трансляции Share защита снимается — зима видна в Moonlight. */
+  function onSunshine(on) {
+    cond.sunshine = on;
+    log(`winter: Sunshine ${on ? "стримит" : "сеанс кончился"}`);
+    syncProtection();
+    refresh();
+    for (const o of overlays.values()) applyVisibility(o);
+    options.onTrayChange?.();
+  }
+
+  /** Строки состояния для меню «Зима ›» и окна настроек: почему зимы не видно или видно не везде. */
+  function statusLines() {
+    if (state.state === "off") return [];
+    const s = settings.data, out = [];
+    if (!has(winterHelper)) out.push("Помощник mu-winter.exe не найден — снег не видит окон и панели задач");
+    else if (!helper && restarts > 0) out.push("Помощник mu-winter.exe не запущен — перезапуск");
+    const all = screen.getAllDisplays(), on = all.filter((d) => !s.disabledDisplays.includes(geometry.displayKey(d)));
+    if (!on.length) out.push("Все мониторы выключены в настройках зимы");
+    if (state.state === "running" && cond.fullscreenList && on.some((d) => geometry.coveredBy(cond.fullscreenList, physOf(d))) && !s.overFullscreen) {
+      out.push("Полный экран на одном из мониторов — там зимы нет");
+    }
+    if (!overlays.size) return out; // зимы на экране нет (выключена, игра, блокировка) — про захват говорить нечего
+    const hidden = [...overlays.values()].some((o) => o.ready && !o.win.isDestroyed() && !o.win.isVisible());
+    if (cond.broadcasting && !s.showInCapture) {
+      out.push(hidden ? "Трансляция: исключение из захвата не подтвердилось — зима спрятана"
+        : cond.sunshine ? "Скрыта от трансляции (и в Moonlight, пока идёт трансляция)" : "Скрыта от трансляции");
+    } else if (cond.sunshine) out.push("Видна в Moonlight");
+    return out;
+  }
+
   function setBroadcasting(on, audio = false) {
     const a = !!on && !!audio, starting = !!on && !cond.broadcasting;
     if (cond.broadcasting === !!on && cond.broadcastAudio === a) return;
     cond.broadcasting = !!on; cond.broadcastAudio = a;
     // Эфир начался: старому «защищено» не верим — оверлей прячется, пока помощник заново не подтвердит 0x11.
-    if (starting && !settings.data.showInCapture) for (const o of overlays.values()) { if (!o.ready) continue; o.protected = null; applyVisibility(o); protect(o); }
+    // Шёл стрим Sunshine без защиты — она ставится здесь же (трансляция важнее Moonlight); эфир кончился — снова снимается.
+    syncProtection(starting);
     refresh();
     for (const o of overlays.values()) applyVisibility(o);
   }

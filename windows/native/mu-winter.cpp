@@ -138,10 +138,11 @@ static const std::string& exeName(DWORD pid) {
   return e.name;
 }
 
-// Идёт ли сеанс Sunshine (стрим на Moonlight). Только чтение: список процессов и таблица UDP-сокетов (кто какой порт
-// держит). Sunshine поднимает сокеты видео, управления и звука (база+9, +10, +11; по умолчанию 47998–48000) только на
-// время сеанса — три подряд идущих UDP-порта у sunshine.exe (или порт видео/звука по умолчанию) = сеанс идёт.
-// К Sunshine не подключаемся, его конфиг и ключи не читаем.
+// Идёт ли сеанс Sunshine (стрим на Moonlight). Только чтение: список процессов, таблица UDP-сокетов (кто какой порт
+// держит) и счётчики ввода-вывода процесса. Сеанс = у sunshine.exe три подряд UDP-порта (видео, управление, звук:
+// база+9…+11, по умолчанию 47998–48000) И через процесс реально идёт поток (≥ 256 КБ за 2 с; сеть входит в счётчики
+// ввода-вывода; первый замер — по портам). Счётчики не прочитать (нет прав на процесс службы) — по портам. Конец — 3 тихих замера подряд или
+// порты закрылись. К Sunshine не подключаемся, его конфиг и ключи не читаем.
 static void udpPorts(ULONG family, const std::set<DWORD>& pids, std::set<int>& ports) {
   ULONG size = 0;
   if (GetExtendedUdpTable(nullptr, &size, FALSE, family, UDP_TABLE_OWNER_PID, 0) != ERROR_INSUFFICIENT_BUFFER || !size) return;
@@ -158,6 +159,10 @@ static void udpPorts(ULONG family, const std::set<DWORD>& pids, std::set<int>& p
   }
 }
 
+static ULONGLONG g_sunIo = 0;
+static int g_sunQuiet = 0;
+static bool g_sunOn = false;
+
 static bool sunshineSession() {
   std::set<DWORD> pids;
   HANDLE snap = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
@@ -167,13 +172,31 @@ static bool sunshineSession() {
   for (BOOL ok = Process32FirstW(snap, &pe); ok; ok = Process32NextW(snap, &pe))
     if (!_wcsicmp(pe.szExeFile, L"sunshine.exe")) pids.insert(pe.th32ProcessID);
   CloseHandle(snap);
-  if (pids.empty()) return false;
+  if (pids.empty()) { g_sunIo = 0; g_sunOn = false; return false; }
   std::set<int> ports;
   udpPorts(AF_INET, pids, ports);
   udpPorts(AF_INET6, pids, ports);
-  if (ports.count(47998) || ports.count(48000)) return true;
-  for (int p : ports) if (ports.count(p + 1) && ports.count(p + 2)) return true;
-  return false;
+  bool streamPorts = false;
+  for (int p : ports) if (ports.count(p + 1) && ports.count(p + 2)) { streamPorts = true; break; }
+  // Сколько байт прошло через процессы sunshine.exe (чтение + запись + прочее, сюда входит и сеть).
+  ULONGLONG io = 0;
+  bool ioKnown = false;
+  for (DWORD pid : pids) {
+    HANDLE h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid);
+    if (!h) continue;
+    IO_COUNTERS c = {};
+    if (GetProcessIoCounters(h, &c)) { io += c.ReadTransferCount + c.WriteTransferCount + c.OtherTransferCount; ioKnown = true; }
+    CloseHandle(h);
+  }
+  ULONGLONG delta = ioKnown && g_sunIo && io >= g_sunIo ? io - g_sunIo : 0;
+  bool first = ioKnown && !g_sunIo;
+  g_sunIo = ioKnown ? io : 0;
+  if (!streamPorts) { g_sunOn = false; g_sunQuiet = 0; return false; }
+  if (!ioKnown) return g_sunOn = true;
+  if (first) return g_sunOn = true;  // первый замер: порты стрима есть — сеанс; без потока погаснет через 3 замера
+  if (delta >= 256 * 1024) { g_sunOn = true; g_sunQuiet = 0; }
+  else if (g_sunOn && ++g_sunQuiet >= 3) { g_sunOn = false; g_sunQuiet = 0; }
+  return g_sunOn;
 }
 
 static bool isCloaked(HWND w) {

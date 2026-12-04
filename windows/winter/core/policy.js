@@ -2,8 +2,8 @@
 // Идёт ли зима сейчас — как `WinterPolicy` на Mac. Состояние: { state: "off" } | { state: "paused", reason } |
 // { state: "running", performance, calm }. Причины паузы Windows: user, screenLocked, appInFront, sunshine, broadcast,
 // fullscreen (полноэкранная программа, игра или презентация на всех мониторах зимы — SHQueryUserNotificationState).
-// sunshine — идёт сеанс Sunshine (стрим на Moonlight): исключает ли его захват окна WDA_EXCLUDEFROMCAPTURE, Microsoft
-// не документирует (ни Desktop Duplication, ни Windows.Graphics.Capture не названы), поэтому на время сеанса зимы нет.
+// Сеанс Sunshine (стрим на Moonlight) — не пауза: человек смотрит свой ПК, зима видна и в Moonlight (без трансляции
+// Share защита от захвата снимается — wantProtect в winter/index.js). Раньше сеанс прятал зиму совсем.
 (function (factory) {
   if (typeof module === "object" && module.exports) module.exports = factory(require);
   else { const W = (globalThis.WinterCore ||= {}); Object.assign(W, factory(() => W)); }
@@ -12,19 +12,17 @@
     user: "Пауза",
     screenLocked: "Экран заблокирован",
     appInFront: "Пауза: программа из списка впереди",
-    sunshine: "Пауза: идёт стрим Sunshine (Moonlight)",
     broadcast: "Пауза на время трансляции",
     fullscreen: "Пауза: игра или полноэкранная программа",
   };
 
-  /** conditions: { onBattery, lowPowerMode, reduceMotion, screenLocked, frontmostExe, sunshine, broadcasting, fullscreenApp } */
+  /** conditions: { onBattery, lowPowerMode, reduceMotion, screenLocked, frontmostExe, broadcasting, fullscreenApp } */
   function winterState(settings, c) {
     if (!settings.enabled) return { state: "off" };
     if (settings.paused) return { state: "paused", reason: "user" };
     if (c.screenLocked) return { state: "paused", reason: "screenLocked" };
     const front = c.frontmostExe ? String(c.frontmostExe).toLowerCase() : null;
     if (front && settings.pauseApps.some((a) => a.toLowerCase() === front)) return { state: "paused", reason: "appInFront" };
-    if (c.sunshine) return { state: "paused", reason: "sunshine" };
     if (c.broadcasting && settings.pauseDuringBroadcast) return { state: "paused", reason: "broadcast" };
     if (c.fullscreenApp && !settings.overFullscreen) return { state: "paused", reason: "fullscreen" };
     return { state: "running", performance: effectivePerformance(settings, c), calm: !!c.reduceMotion };

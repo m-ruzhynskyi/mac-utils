@@ -136,11 +136,12 @@ test("ревью #251: строки помощника {sun}/{mic}; полный
   const p = (w, qu = 3) => G.parseHelperLine(line({ w, m: mons, qu }));
   assert.equal(G.fullscreenMonitors(p([[1, 1, 1920, 0, 1920, 1080, 0]], 1)), null, "не полный экран");
   assert.deepEqual(G.fullscreenMonitors(p([[1, 1, 1920, 0, 1920, 1080, 0], [2, 2, 100, 100, 800, 600, 0]])), [{ x: 1920, y: 0, w: 1920, h: 1080 }]);
-  assert.equal(G.fullscreenMonitors(p([[2, 2, 100, 100, 800, 600, 0]])), "all", "монитор не определить — везде, как раньше");
+  assert.equal(G.fullscreenMonitors(p([[2, 2, 100, 100, 800, 600, 0]])), "all", "игра D3D без окна на весь монитор — везде");
+  assert.equal(G.fullscreenMonitors(p([[2, 2, 100, 100, 800, 600, 0]], 2)), null, "fix1: «занят» без окна на весь экран — не полный экран");
+  assert.deepEqual(G.fullscreenMonitors(p([[1, 1, 1920, 0, 1920, 1080, 0]], 2)), [{ x: 1920, y: 0, w: 1920, h: 1080 }], "«занят» с окном на весь монитор — этот монитор");
   assert.equal(G.coveredBy([{ x: 1920, y: 0, w: 1920, h: 1080 }], { x: 1920, y: 0, width: 1920, height: 1080 }), true);
   assert.equal(G.coveredBy([{ x: 1920, y: 0, w: 1920, h: 1080 }], { x: 0, y: 0, width: 1920, height: 1080 }), false);
-  const { winterState, PAUSE_TITLES } = require("../../winter/core/policy");
+  const { winterState } = require("../../winter/core/policy");
   const s = { ...defaultWinterSettings(), enabled: true };
-  assert.deepEqual(winterState(s, { sunshine: true }), { state: "paused", reason: "sunshine" });
-  assert.ok(PAUSE_TITLES.sunshine);
+  assert.equal(winterState(s, { sunshine: true }).state, "running", "fix1: стрим Sunshine — не пауза");
 });
