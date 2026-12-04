@@ -1,0 +1,43 @@
+name: CI retry
+
+# Прогон CI упал только потому, что GitHub не выдал macOS-раннер («abandoned», «not acquired by Runner») или потерял его, —
+# перезапуск упавших задач того же прогона (следующая попытка), не больше двух раз. Настоящие провалы не перезапускаются:
+# решает scripts/ci-retry.py. workflow_run берёт этот файл из ветки по умолчанию (development).
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+
+permissions:
+  contents: read
+
+jobs:
+  retry:
+    if: github.event.workflow_run.conclusion == 'failure' && github.event.workflow_run.run_attempt < 3
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: write
+      checks: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+      RUN: ${{ github.event.workflow_run.id }}
+      ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          sparse-checkout: scripts/ci-retry.py
+          sparse-checkout-cone-mode: false
+      - name: Infrastructure failure only?
+        id: check
+        run: python3 scripts/ci-retry.py "$RUN" "$ATTEMPT"
+      - name: Rerun failed jobs
+        if: steps.check.outputs.retry == 'true'
+        # Причина — через env, не подстановкой в скрипт: имена задач приходят из чужого прогона (в том числе PR из форка).
+        env:
+          REASON: ${{ steps.check.outputs.reason }}
+        run: |
+          echo "::notice::Прогон $RUN, попытка $ATTEMPT: $REASON — перезапускаю упавшие задачи."
+          gh run rerun "$RUN" --failed --repo "$REPO"

@@ -4,10 +4,10 @@ import AppKit
 /// разрыв страницы; «Обновить поля». Всё — те же точечные правки с проверкой, что у остальных команд формата.
 extension DocFormatter {
     /// Надстрочный / подстрочный: повторное нажатие возвращает обычное положение.
-    package func toggleVertical(_ vertical: RTFVertical) { apply(.vertical(state.vertical == vertical ? .normal : vertical)) }
-    package func toggleSmallCaps() { apply(.smallCaps(!state.smallCaps)) }
-    package func toggleCaps() { apply(.caps(!state.caps)) }
-    package func toggleHidden() { apply(.hidden(!state.hidden)) }
+    package func toggleVertical(_ vertical: RTFVertical) { apply(.vertical(current.vertical == vertical ? .normal : vertical)) }
+    package func toggleSmallCaps() { apply(.smallCaps(!current.smallCaps)) }
+    package func toggleCaps() { apply(.caps(!current.caps)) }
+    package func toggleHidden() { apply(.hidden(!current.hidden)) }
 
     /// Флаг абзацев выделения: включается, если он есть не у всех, иначе снимается.
     package func toggle(_ flag: DocParaFlag) {

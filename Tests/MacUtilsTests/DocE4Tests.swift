@@ -92,7 +92,10 @@ final class DocE4Tests: XCTestCase {
         let (rendering, patch) = DocRenderer().render(RTFReader.read(source as NSString), previous: nil)
         _ = rendering
         let shown = patch.string.string as NSString
-        let two = shown.range(of: "м2").location + 1
+        // Не найдено — провал с текстом, а не переполнение NSNotFound + 1 (падение всего процесса xctest).
+        let m2 = shown.range(of: "м2")
+        guard m2.location != NSNotFound else { return XCTFail("на странице нет «м2»: \(shown.substring(to: min(shown.length, 200)))") }
+        let two = m2.location + 1
         XCTAssertEqual(DocFormatter.state(in: patch.string, selection: NSRange(location: two, length: 1)).vertical, .superscript)
         let caps = shown.range(of: "СВЕДЕНИЯ")
         XCTAssertTrue(DocFormatter.state(in: patch.string, selection: caps).smallCaps)

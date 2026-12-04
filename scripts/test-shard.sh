@@ -35,16 +35,53 @@ LISTED=$(wc -l < "$WORK/all.txt" | tr -d ' ')
 ASSIGNED=$(wc -l < "$WORK/mine.txt" | tr -d ' ')
 echo "Шард $INDEX/$COUNT: $ASSIGNED из $LISTED тестов"
 
+# Вывод XCTest построчно: при падении процесса в логе остаются все законченные тесты и последний начатый.
+export NSUnbufferedIO=YES
+
+# Каждая цель тестов (MacUtilsTests, MURemoteConnectionsTests…) — свой бандл и свой прогон XCTest:
+# складываем итоги всех бандлов («Executed N» сразу после «Test Suite '<цель>.xctest' passed/failed»).
+executed_in() {
+    awk '/^Test Suite .*\.xctest. (passed|failed) at/ { grab = 1; next }
+        grab && match($0, /Executed [0-9]+ tests?/) { s += substr($0, RSTART + 9, RLENGTH - 9) + 0; grab = 0 }
+        END { print s + 0 }' "$1"
+}
+
+# swift test по списку тестов (файл $1), лог — в $2; код возврата swift test.
+run_tests() {
+    # Имена — только [A-Za-z0-9_./]; точку экранируем, якоря не дают захватить чужой тест по префиксу.
+    local filter status
+    filter="^($(sed 's/\./\\./g' "$1" | paste -sd'|' -))\$"
+    set +e
+    swift test --skip-build --filter "$filter" 2>&1 | tee "$2"
+    status=${PIPESTATUS[0]}
+    set -e
+    return "$status"
+}
+
 EXECUTED=0
 if [[ "$ASSIGNED" -gt 0 ]]; then
-    # Имена — только [A-Za-z0-9_./]; точку экранируем, якоря не дают захватить чужой тест по префиксу.
-    FILTER="^($(sed 's/\./\\./g' "$WORK/mine.txt" | paste -sd'|' -))\$"
-    swift test --skip-build --filter "$FILTER" 2>&1 | tee "$WORK/log.txt"
-    # Каждая цель тестов (MacUtilsTests, MURemoteConnectionsTests…) — свой бандл и свой прогон XCTest:
-    # складываем итоги всех бандлов («Executed N» сразу после «Test Suite '<цель>.xctest' passed/failed»).
-    EXECUTED=$(awk '/^Test Suite .*\.xctest. (passed|failed) at/ { grab = 1; next }
-        grab && match($0, /Executed [0-9]+ tests?/) { s += substr($0, RSTART + 9, RLENGTH - 9) + 0; grab = 0 }
-        END { print s + 0 }' "$WORK/log.txt")
+    STATUS=0
+    run_tests "$WORK/mine.txt" "$WORK/log.txt" || STATUS=$?
+    if [[ "$STATUS" -eq 0 ]]; then
+        EXECUTED=$(executed_in "$WORK/log.txt")
+    elif grep -q "signal code" "$WORK/log.txt" && ! grep -qE "Test Case '-\[[^]]*\]' failed \(|: error: -\[" "$WORK/log.txt"; then
+        # Процесс xctest упал по сигналу, ни один тест не провалился: один повтор незаконченных тестов отдельным
+        # процессом. Тест, из-за которого процесс падает, упадёт и при повторе — тогда шард падает как обычно.
+        LAST=$(grep -o "Test Case '-\[[^]]*\]' started" "$WORK/log.txt" | tail -1 | sed "s/Test Case '-\[\(.*\)\]' started/\1/")
+        python3 scripts/test-shard.py --passed "$WORK/log.txt" | grep -Fxf "$WORK/mine.txt" > "$WORK/done.txt" || true
+        grep -Fvxf "$WORK/done.txt" "$WORK/mine.txt" > "$WORK/rest.txt" || true
+        DONE=$(wc -l < "$WORK/done.txt" | tr -d ' ')
+        REST=$(wc -l < "$WORK/rest.txt" | tr -d ' ')
+        echo "::warning::Шард $INDEX: xctest упал ($(grep -o 'signal code [0-9]*' "$WORK/log.txt" | head -1)), последний начатый тест: ${LAST:-?}. Закончено $DONE, повтор $REST тестов отдельным процессом."
+        EXECUTED=$DONE
+        if [[ "$REST" -gt 0 ]]; then
+            run_tests "$WORK/rest.txt" "$WORK/retry.txt" || { echo "::error::Шард $INDEX: повтор после падения xctest не прошёл"; exit 1; }
+            EXECUTED=$((DONE + $(executed_in "$WORK/retry.txt")))
+        fi
+    else
+        echo "::error::Шард $INDEX: тесты не прошли (swift test, код $STATUS)"
+        exit 1
+    fi
 fi
 if [[ -n "${SHARD_REPORT:-}" ]]; then
     echo "listed=$LISTED assigned=$ASSIGNED executed=$EXECUTED tree=$(git rev-parse 'HEAD^{tree}') scope=$SCOPE" > "$SHARD_REPORT"

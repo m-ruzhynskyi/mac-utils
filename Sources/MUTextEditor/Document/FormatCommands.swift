@@ -121,10 +121,10 @@ package final class DocFormatter: ObservableObject {
 
     // MARK: - Кнопки панели
 
-    package func toggleBold() { apply(.bold(!state.bold)) }
-    package func toggleItalic() { apply(.italic(!state.italic)) }
-    package func toggleUnderline() { apply(.underline(!state.underline)) }
-    package func toggleStrike() { apply(.strike(!state.strike)) }
+    package func toggleBold() { apply(.bold(!current.bold)) }
+    package func toggleItalic() { apply(.italic(!current.italic)) }
+    package func toggleUnderline() { apply(.underline(!current.underline)) }
+    package func toggleStrike() { apply(.strike(!current.strike)) }
     package func setFont(_ name: String) { apply(.font(name)) }
     package func setColor(_ color: RTFColor?) { apply(.color(color)) }
     package func setHighlight(_ color: RTFColor?) { apply(.highlight(color)) }
@@ -147,8 +147,8 @@ package final class DocFormatter: ObservableObject {
     }
 
     package func stepSize(_ direction: Int) {
-        let current = Double(state.halfPoints ?? 24) / 2
-        setSize(points: Self.steppedSize(from: current, direction: direction))
+        let points = Double(current.halfPoints ?? 24) / 2
+        setSize(points: Self.steppedSize(from: points, direction: direction))
     }
 
     package func setAlignment(_ alignment: RTFAlignment) {
@@ -194,13 +194,25 @@ package final class DocFormatter: ObservableObject {
     // MARK: - Состояние панели
 
     package func updateState() {
+        let fresh = computedState()
+        if fresh != state { state = fresh }
+    }
+
+    private func computedState() -> DocFormatState {
         if let session = headerSession {
-            state = Self.state(in: session.storage, selection: session.textView.selectedRange())
-            return
+            return Self.state(in: session.storage, selection: session.textView.selectedRange())
         }
-        guard let controller else { return }
-        state = Self.state(in: controller.storage, selection: controller.selectedUnits, model: controller.model)
-        state.characterStyle = controller.currentCharacterStyle?.number
+        guard let controller else { return state }
+        var fresh = Self.state(in: controller.storage, selection: controller.selectedUnits, model: controller.model)
+        fresh.characterStyle = controller.currentCharacterStyle?.number
+        return fresh
+    }
+
+    /// Состояние выделения прямо сейчас — для команд-переключателей. `state` догоняет выделение асинхронно (после смены
+    /// выделения — в следующем проходе цикла событий), и «Жирный» сразу после выделения снял бы жирный, который был у курсора.
+    package var current: DocFormatState {
+        updateState()
+        return state
     }
 
     /// Свойства выделения по атрибутам показанного текста (у курсора — символ перед ним).

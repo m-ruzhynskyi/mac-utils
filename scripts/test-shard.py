@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Делит список тестов на шарды для CI (задача test-shard в .github/workflows/build.yml).
   swift test --skip-build --list-tests | scripts/test-shard.py INDEX COUNT [--weights FILE] [--preload SHARD=SEC]
+  scripts/test-shard.py --passed LOG   # тесты, которые XCTest в логе закончил (passed/skipped): «Цель.Класс/тест»
   scripts/test-shard.py --self-test
 
 Каждый тест попадает ровно в один шард, раскладка зависит только от списка и файла весов.
@@ -9,7 +10,20 @@
 --preload — секунды, которые шард тратит не на тесты (шард 0 ещё собирает приложение).
 """
 import hashlib
+import re
 import sys
+
+FINISHED = re.compile(r"Test Case '-\[([A-Za-z0-9_]+)\.([A-Za-z0-9_]+) ([A-Za-z0-9_]+)\]' (passed|skipped) \(")
+
+
+def finished(lines):
+    """Тесты, которые XCTest закончил без провала (passed/skipped), в виде строк `--list-tests`."""
+    names = []
+    for line in lines:
+        m = FINISHED.search(line)
+        if m:
+            names.append(f"{m.group(1)}.{m.group(2)}/{m.group(3)}")
+    return sorted(set(names))
 
 
 def read_weights(path):
@@ -57,12 +71,26 @@ def self_test():
     before = plan(tests, 3, weights)
     after = plan(tests + ["MacUtilsTests.New/testAdded"], 3, weights)
     assert all(after[n] == before[n] for n in tests), "новый тест не сдвигает чужие"
+    log = [
+        "Test Case '-[MacUtilsTests.DocBordersTests testBorderWidthLikeWord]' started.",
+        "Test Case '-[MacUtilsTests.DocBordersTests testBorderWidthLikeWord]' passed (0.003 seconds).",
+        "2026-12-04T10:55:43Z Test Case '-[MUCoreTests.PrefTests testSkip]' skipped (0.001 seconds).",
+        "Test Case '-[MacUtilsTests.DocE4Tests testFormatStateShowsNewProps]' started.",
+        "Test Case '-[MacUtilsTests.CopilotHoldTests testWindowIsSpeeerror: Process '/x/xctest' exited with signal code 11",
+        "Test Case '-[MacUtilsTests.DocE4Tests testA]' failed (0.1 seconds).",
+    ]
+    assert finished(log) == ["MUCoreTests.PrefTests/testSkip", "MacUtilsTests.DocBordersTests/testBorderWidthLikeWord"], finished(log)
     print("test-shard: self-test ok")
 
 
 def main(argv):
     if argv == ["--self-test"]:
         self_test()
+        return 0
+    if len(argv) == 2 and argv[0] == "--passed":
+        with open(argv[1], encoding="utf-8", errors="replace") as f:
+            for name in finished(f):
+                print(name)
         return 0
     args, weights, preload = [], {}, {}
     it = iter(argv)
