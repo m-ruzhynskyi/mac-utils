@@ -48,7 +48,7 @@ function init(electron, options = {}) {
   const cond = { onBattery: false, lowPowerMode: false, reduceMotion: false, screenLocked: false, frontmostExe: null, broadcasting: false, broadcastAudio: false, micBusy: false, sunshine: false,
     fullscreenApp: false, fullscreenList: null };
   const overlays = new Map(); // ключ дисплея → { win, display, phys, ready, protected, hwnd, mouse, counts }
-  let altWanted = null, altDown = false, micWanted = null, idleSent = null;
+  let altWanted = null, altDown = false, micWanted = null, idleSent = null, curWanted = null;
   const crashes = new Map(); // монитор → { n, at }: сколько раз подряд падал рендерер оверлея
   let verifyTimer = null; // Alt и микрофон: что последним попросили у помощника
   // Гости (этап 4) и сияющие звери (этап 5) приходят сами: раз в интервал ±20 %, первый — через first[0]…first[1]
@@ -312,7 +312,9 @@ function init(electron, options = {}) {
   /** Мышь: насквозь (движения всё равно приходят странице — forward), над снеговиком или ёлкой — ловит окно. */
   function setMouse(o, catchMouse) {
     o.mouse = !!catchMouse;
-    try { if (!o.win.isDestroyed()) o.win.setIgnoreMouseEvents(!o.mouse, { forward: true }); } catch (_) {}
+    // Без forward: с ним Electron ставит глобальный хук мыши (WH_MOUSE_LL) в главном потоке Share, и каждое движение
+    // мыши в системе — в том числе ввод Sunshine/Moonlight — ждёт этот поток. Курсор оверлею шлёт помощник (onCursor).
+    try { if (!o.win.isDestroyed()) o.win.setIgnoreMouseEvents(!o.mouse); } catch (_) {}
   }
 
   /** Показан ли оверлей: трансляция идёт, а исключение из захвата не подтверждено — прячем. */
@@ -355,6 +357,8 @@ function init(electron, options = {}) {
       let i;
       while ((i = helperBuf.indexOf("\n")) >= 0) {
         const line = helperBuf.slice(0, i); helperBuf = helperBuf.slice(i + 1);
+        const cur = geometry.parseCurLine(line);
+        if (cur) { onCursor(cur); continue; }
         const alt = geometry.parseAltLine(line);
         if (alt !== null) { onAlt(alt); continue; }
         const sun = geometry.parseSunLine(line);
@@ -366,7 +370,7 @@ function init(electron, options = {}) {
       }
     }));
     child.stdin.on("error", () => {});
-    altWanted = null; altDown = false; micWanted = null; idleSent = null; cond.micBusy = false; // cond.sunshine не сбрасываем: новый помощник сразу пришлёт своё {"sun"}
+    altWanted = null; altDown = false; micWanted = null; idleSent = null; curWanted = null; cond.micBusy = false; // cond.sunshine не сбрасываем: новый помощник сразу пришлёт своё {"sun"}
     child.on("error", () => {});
     child.on("exit", safe((code) => {
       if (helper !== child) return;
@@ -397,13 +401,34 @@ function init(electron, options = {}) {
     try { helper.stdin.write(`ignore ${list.join(" ")}\n`); } catch (_) {}
   }
 
-  /** Alt-клик лепит ком: помощник сообщает, зажат ли Alt, — только пока зима идёт и есть оверлеи. */
+  /** Alt-клик лепит ком: помощник сообщает, зажат ли Alt, — только пока зима идёт и есть оверлеи. Так же и курсор. */
   function sendAltWanted() {
     const want = state.state === "running" && overlays.size > 0;
+    if (helper && want !== curWanted) {
+      curWanted = want;
+      try { helper.stdin.write(`cur ${want ? 1 : 0}\n`); } catch (_) {}
+      if (!want) onCursor(null);
+    }
     if (!helper || want === altWanted) return;
     altWanted = want;
     try { helper.stdin.write(`alt ${want ? 1 : 0}\n`); } catch (_) {}
     if (!want && altDown) onAlt(false);
+  }
+
+  /** Курсор от помощника (физические пиксели): оверлею его монитора — в его координатах (DIP окна), прочим — null. */
+  function onCursor(p) {
+    for (const o of overlays.values()) {
+      if (!o.ready || o.win.isDestroyed()) continue;
+      const r = o.phys, inside = !!p && p.x >= r.x && p.x < r.x + r.width && p.y >= r.y && p.y < r.y + r.height;
+      if (inside) {
+        const b = o.display.bounds;
+        o.win.webContents.send("winter:pointer", { x: (p.x - r.x) * b.width / r.width, y: (p.y - r.y) * b.height / r.height });
+        o.pointerIn = true;
+      } else if (o.pointerIn) {
+        o.win.webContents.send("winter:pointer", null);
+        o.pointerIn = false;
+      }
+    }
   }
 
   // ---------- звук (этап 6) ----------

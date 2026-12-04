@@ -40,8 +40,9 @@
   function kick() { if (!raf) raf = requestAnimationFrame(frame); }
 
   // ---------- мышь: снеговики и ёлки ----------
-  // Окно пропускает клики насквозь (setIgnoreMouseEvents с forward — движения всё равно приходят). Над фигурой,
-  // в полосе Alt-клика при зажатом Alt и пока фигуру несут — просим main ловить мышь; иначе снова насквозь.
+  // Окно пропускает клики насквозь, движения мыши ему не приходят: где курсор, сообщает main (опрос помощника, без
+  // глобального хука мыши — forward у setIgnoreMouseEvents его ставил). Над фигурой, в полосе Alt-клика при зажатом Alt
+  // и пока фигуру несут — просим main ловить мышь; тогда события настоящие. Иначе снова насквозь.
   let helperAlt = false, eventAlt = false, wantMouse = false, lastPoint = null, countsSent = "";
   const pointOf = (e) => ({ x: e.clientX, y: e.clientY });
   function updateMouse() {
@@ -58,6 +59,21 @@
     lastPoint = pointOf(e);
     stage.setCursor(lastPoint);
     eventAlt = e.altKey;
+    stage.pointerMove(lastPoint);
+    if (stage.scene && stage.scene.decor.draggingID != null) kick();
+    updateMouse();
+  });
+  // Курсор от main, пока окно мышь не ловит (ловит — приходят настоящие события). null — курсор ушёл с этого монитора.
+  window.winterHost.onPointer((p) => {
+    if (wantMouse) return;
+    if (!p) {
+      if (!lastPoint) return;
+      stage.pointerUp(); lastPoint = null; stage.setCursor(null); updateMouse();
+      return;
+    }
+    lastPoint = { x: Number(p.x) || 0, y: Number(p.y) || 0 };
+    stage.setCursor(lastPoint);
+    eventAlt = false;
     stage.pointerMove(lastPoint);
     if (stage.scene && stage.scene.decor.draggingID != null) kick();
     updateMouse();
