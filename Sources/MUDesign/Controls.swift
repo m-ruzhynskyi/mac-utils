@@ -283,6 +283,7 @@ package struct Segmented<Value: Hashable>: View {
 
     @Environment(\.colorScheme) private var scheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.isEnabled) private var enabled
     @FocusState private var focused
 
     package init(selection: Binding<Value>, options: [(value: Value, title: String)]) {
@@ -317,13 +318,14 @@ package struct Segmented<Value: Hashable>: View {
         .focused($focused)
         .focusEffectDisabled()
         .onMoveCommand { direction in
-            guard let index = options.firstIndex(where: { $0.value == selection }) else { return }
+            guard enabled, let index = options.firstIndex(where: { $0.value == selection }) else { return }
             switch direction {
             case .left where index > 0: select(options[index - 1].value)
             case .right where index < options.count - 1: select(options[index + 1].value)
             default: break
             }
         }
+        .opacity(enabled ? 1 : DS.State.disabledOpacity)
         .fixedSize()
     }
 

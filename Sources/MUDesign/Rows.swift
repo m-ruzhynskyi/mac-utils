@@ -209,7 +209,15 @@ package struct ToggleRow: View {
         _isOn = isOn
     }
 
+    #if DEBUG
+    /// Для тестов: какой переключатель нарисован и активен ли он (страница не должна блокировать свой главный переключатель).
+    @MainActor package static var probe: ((String, Bool) -> Void)?
+    #endif
+
     package var body: some View {
+        #if DEBUG
+        let _ = Self.probe?(title, enabled)
+        #endif
         Row(title, subtitle: subtitle, systemImage: systemImage) {
             Toggle(title, isOn: $isOn).toggleStyle(.graphite)
         }
@@ -254,6 +262,7 @@ package struct SliderRow: View {
     package let format: (Double) -> String
 
     @ScaledMetric(relativeTo: .body) private var valueWidth: CGFloat = 52
+    @Environment(\.isEnabled) private var enabled
 
     package init(_ title: String, subtitle: String? = nil, systemImage: String? = nil, value: Binding<Double>,
          in range: ClosedRange<Double>, format: @escaping (Double) -> String) {
@@ -280,6 +289,8 @@ package struct SliderRow: View {
                     .accessibilityHidden(true)
             }
         }
+        // Выключенный ползунок выглядит выключенным, как ToggleRow; иначе не видно, что он не двигается.
+        .opacity(enabled ? 1 : DS.State.disabledOpacity)
     }
 }
 
