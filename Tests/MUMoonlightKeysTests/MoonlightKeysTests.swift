@@ -828,12 +828,18 @@ final class MoonlightReview239Tests: XCTestCase {
         XCTAssertFalse(send(tap, flags(56, KeyMods.shift.flags)).pass)
         box.sequence = []
         let click = CGEvent(mouseEventSource: nil, mouseType: .leftMouseDown, mouseCursorPosition: CGPoint(x: 10, y: 20), mouseButton: .left)!
+        click.setIntegerValueField(.eventSourceUnixProcessID, value: 1)  // как с мыши: отправитель — не этот процесс
         XCTAssertFalse(tap.handle(type: .leftMouseDown, event: click))
         XCTAssertEqual(box.posted, [[flags(56, KeyMods.shift.flags)]])
         XCTAssertEqual(box.sequence, ["клавиши", "мышь"], "⇧ раньше щелчка")
         XCTAssertEqual(box.events.first?.type, .leftMouseDown)
         XCTAssertEqual(box.events.first?.location, CGPoint(x: 10, y: 20))
         XCTAssertEqual(box.events.first?.getIntegerValueField(.eventSourceUserData), MoonlightKeys.marker, "копия — своя")
+        XCTAssertEqual(tap.eventsInFlight, 2, "⇧ и копия щелчка в пути (через HID)")
+        // Вернулись через перехват (HID) — дальше настоящие события снова как есть.
+        XCTAssertTrue(tap.handle(type: .flagsChanged, event: MoonlightSystem.event(flags(56, KeyMods.shift.flags), source: nil)!))
+        XCTAssertTrue(tap.handle(type: .leftMouseDown, event: box.events[0]))
+        XCTAssertEqual(tap.eventsInFlight, 0)
         XCTAssertTrue(send(tap, flags(56, 0)).pass)
         // Без придержанного — щелчок как есть, ничего не отправляется.
         XCTAssertTrue(tap.handle(type: .leftMouseDown, event: click))

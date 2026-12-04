@@ -274,6 +274,27 @@ package final class MoonlightKeysTap {
     package var post: @MainActor ([KeyStroke], MoonlightPostRoute, pid_t?) -> Void = { MoonlightSystem.post($0, route: $1, pid: $2) }
     /// Отправка копии события мыши (после придержанных модификаторов) — на уровне HID; подменяется в тестах.
     package var postEvent: @MainActor (CGEvent) -> Void = { $0.post(tap: .cghidEventTap) }
+    /// Часы (системное время работы) — подменяются в тестах.
+    package var now: @MainActor () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }
+    /// Свои события, отправленные туда, откуда они снова пройдут через этот перехват (HID; сеанс — при перехвате сеанса),
+    /// и ещё не вернувшиеся: время отправки каждого. Пока список не пуст, настоящее событие, пришедшее к перехвату, стояло
+    /// в очереди раньше них — пропустить его сейчас значит обогнать их: отпускание ⇧ раньше нажатия, ⇧ и буква залипают
+    /// на ПК, Sunshine повторяет букву (04.12, «зажимает шифт… печатает очень много»). Такое событие поглощается и уходит
+    /// своей копией через HID — в конец той же очереди, после них.
+    private var inFlight: [TimeInterval] = []
+    /// Своё событие не вернулось за это время (отправка не удалась, перехват снимали) — больше его не ждём. Срок один —
+    /// от первой из ещё не вернувшихся своих отправок: копии и новые замены его не продлевают (ревью #259, п. 1).
+    package static let inFlightLimit: TimeInterval = 1
+    package var eventsInFlight: Int { inFlight.count }
+    /// Свои события не вернулись в срок — путь их не возвращает (или теряет). Тогда порядок не держим (как до правки):
+    /// иначе каждое настоящее событие ждало бы того, что не придёт, и ввод глотался бы. Снова держим, когда своё
+    /// помеченное событие вернётся.
+    package private(set) var ownEventsLost = false
+    /// Предохранитель копий сработал и это уже записано в журнал (одна запись на срабатывание, ревью #259, п. 3).
+    private var copyFuseLogged = false
+    /// Предохранитель копий: если своя копия вернулась непохожей на свою (пометка и pid не дошли), она снова ушла бы
+    /// копией — петля. Больше `LoopFuse.limit` копий в секунду — перестаём ждать свои события, пропускаем как есть.
+    private var copyFuse = LoopFuse()
     private var fuse = LoopFuse()
     private var tap: EventTap?
     private var holdTimer: DispatchWorkItem?
@@ -308,11 +329,16 @@ package final class MoonlightKeysTap {
     package func start() -> Bool {
         guard !loopTripped else { return false }
         // Кнопки мыши и прокрутка — только чтобы отпустить придержанные модификаторы раньше (⇧-щелчок, ⌃-прокрутка на ПК).
-        let mouse: [CGEventType] = machine.onlyHotKeys ? [] : [.leftMouseDown, .rightMouseDown, .otherMouseDown, .scrollWheel]
+        let mouse: [CGEventType] = machine.onlyHotKeys ? []
+            : [.leftMouseDown, .rightMouseDown, .otherMouseDown, .scrollWheel, .leftMouseUp, .rightMouseUp, .otherMouseUp]
         let tap = tap ?? EventTap(types: [.keyDown, .keyUp, .flagsChanged] + mouse, location: level == .hid ? .cghidEventTap : .cgSessionEventTap) {
             [weak self] type, event in self?.handle(type: type, event: event) ?? true
         }
-        tap.onDisabled = { [weak self] in self?.machine.reset() }
+        tap.onDisabled = { [weak self] in
+            self?.machine.reset()
+            self?.inFlight.removeAll()
+            self?.ownEventsLost = false
+        }
         self.tap = tap
         return tap.start()
     }
@@ -322,28 +348,96 @@ package final class MoonlightKeysTap {
         tap = nil
         holdTimer?.cancel()
         holdTimer = nil
+        inFlight.removeAll()
+        ownEventsLost = false
+    }
+
+    /// Вернётся ли событие, отправленное этим путём, через этот перехват (и, значит, встанет в ту же очередь).
+    private func returnsHere(_ route: MoonlightPostRoute) -> Bool {
+        switch route {
+        case .hid: return true
+        case .session: return level == .session
+        case .pid: return false
+        }
+    }
+
+    /// Отправить свои события и запомнить те, что пройдут через этот перехват.
+    private func send(_ strokes: [KeyStroke], route: MoonlightPostRoute, pid: pid_t?) {
+        guard !strokes.isEmpty else { return }
+        post(strokes, route, pid)
+        if returnsHere(route) { inFlight += Array(repeating: inFlight.first ?? now(), count: strokes.count) }
+    }
+
+    /// Копия события (мыши или клавиатуры, уже изменённого) — своим событием через HID, в конец очереди.
+    private func sendCopy(_ event: CGEvent) -> Bool {
+        guard let copy = event.copy() else { return true }
+        copy.setIntegerValueField(.eventSourceUserData, value: MoonlightKeys.marker)
+        // Второй признак своего (`MoonlightKeys.isOwn`): у копии настоящего события отправитель был бы чужой.
+        copy.setIntegerValueField(.eventSourceUnixProcessID, value: Int64(getpid()))
+        postEvent(copy)
+        inFlight.append(inFlight.first ?? now())
+        return false
+    }
+
+    /// Настоящее событие, которое надо пропустить: свои ещё в пути — его копия встаёт за ними; иначе — как есть.
+    private func deliver(_ event: CGEvent, behind: Bool) -> Bool {
+        guard behind else { return true }
+        if copyFuse.record(at: now()) {
+            inFlight.removeAll()
+            if !copyFuseLogged {
+                copyFuseLogged = true
+                Log.moonlight.error("клавиши Moonlight: копии событий по кругу — порядок больше не держим, события как есть")
+            }
+            return true
+        }
+        copyFuseLogged = false
+        return sendCopy(event)
     }
 
     /// Решение по одному событию: true — пропустить (возможно, изменённым), false — поглотить. Для тестов — с подменой
     /// `frontPID` и `post` (настоящий перехват не ставится).
     package func handle(type: CGEventType, event: CGEvent) -> Bool {
+        let synthetic = MoonlightKeys.isOwn(userData: event.getIntegerValueField(.eventSourceUserData),
+                                            sourcePID: event.getIntegerValueField(.eventSourceUnixProcessID))
+        // Своё вернулось — одним в пути меньше (очередь одна, порядок сохраняется — считать хватает). Настоящее: свои,
+        // что ещё в пути, стоят в очереди за ним — пропускать его нельзя, только копией следом (`deliver`).
+        // Считаются только помеченные свои: события других частей Mac Utils (HiddenScreen) свои лишь по pid — они
+        // идут как есть, но счёт не трогают (ревью #259, п. 4).
+        if synthetic {
+            if event.getIntegerValueField(.eventSourceUserData) == MoonlightKeys.marker {
+                if !inFlight.isEmpty { inFlight.removeFirst() }
+                if ownEventsLost {
+                    ownEventsLost = false
+                    Log.moonlight.info("клавиши Moonlight: свои события снова возвращаются — порядок держим")
+                }
+            }
+        } else {
+            let t = now(), before = inFlight.count
+            inFlight.removeAll { t - $0 > Self.inFlightLimit }
+            if inFlight.count < before, !ownEventsLost {
+                ownEventsLost = true
+                Log.moonlight.error("клавиши Moonlight: свои события не вернулись за \(Self.inFlightLimit, privacy: .public) с — порядок не держим, события как есть")
+            }
+        }
+        let behind = !synthetic && !inFlight.isEmpty && !ownEventsLost
         let kind: KeyStroke.Kind
         switch type {
         case .keyDown: kind = .down
         case .keyUp: kind = .up
         case .flagsChanged: kind = .flags
         case .leftMouseDown, .rightMouseDown, .otherMouseDown, .scrollWheel:
-            return mouse(event)
+            return synthetic ? true : mouse(event, behind: behind)
+        case .leftMouseUp, .rightMouseUp, .otherMouseUp:
+            // Отпускание кнопки не должно обогнать свою копию нажатия (⇧-щелчок) — иначе кнопка залипает на ПК.
+            return deliver(event, behind: behind)
         default: return true
         }
         let isRepeat = kind == .down && event.getIntegerValueField(.keyboardEventAutorepeat) == 1
         let stroke = KeyStroke(kind, event.getIntegerValueField(.keyboardEventKeycode), event.flags.rawValue, isRepeat: isRepeat)
-        let synthetic = MoonlightKeys.isOwn(userData: event.getIntegerValueField(.eventSourceUserData),
-                                            sourcePID: event.getIntegerValueField(.eventSourceUnixProcessID))
         let front = frontPID()
         if front != nil, !synthetic, bypass() {
             machine.reset()
-            return true
+            return deliver(event, behind: behind)
         }
         // Горячие клавиши — и на модификаторах: по ним решается, придержать ли модификатор.
         if front != nil, kind != .up { machine.reserved = reservedKeys() }
@@ -353,13 +447,13 @@ package final class MoonlightKeysTap {
         scheduleHoldRelease()
         switch action {
         case .pass:
-            return true
+            return deliver(event, behind: behind)
         case let .modify(out):
             if out.keyCode != stroke.keyCode { event.setIntegerValueField(.keyboardEventKeycode, value: out.keyCode) }
             event.flags = CGEventFlags(rawValue: out.flags)
             // Изменённое событие — своё (режим Ctrl `flags`): второй перехват не примет ⌃+клавишу замены за горячую клавишу.
             event.setIntegerValueField(.eventSourceUserData, value: MoonlightKeys.marker)
-            return true
+            return deliver(event, behind: behind)
         case let .replace(strokes):
             let autorepeat = event.getIntegerValueField(.keyboardEventAutorepeat) == 1
             if !strokes.isEmpty, fuse.record(at: ProcessInfo.processInfo.systemUptime, autorepeat: autorepeat) {
@@ -371,7 +465,7 @@ package final class MoonlightKeysTap {
                 onLoop?()
                 return true
             }
-            if !strokes.isEmpty { post(strokes, route, front) }
+            send(strokes, route: route, pid: front)
             return false
         case let .hotKey(id):
             onHotKey?(id)
@@ -383,24 +477,27 @@ package final class MoonlightKeysTap {
     }
 
     /// Кнопка мыши или прокрутка при придержанных модификаторах (⇧-щелчок, ⌃-прокрутка): модификаторы и копия события —
-    /// своими событиями на уровне HID, по порядку; исходное поглощается, иначе щелчок обогнал бы модификатор.
-    private func mouse(_ event: CGEvent) -> Bool {
-        guard machine.holdsModifiers else { return true }
+    /// своими событиями на уровне HID, по порядку; исходное поглощается, иначе щелчок обогнал бы модификатор. Отпускание
+    /// кнопки (`handle`) за копией не обгонит её: пока копия в пути, оно тоже уходит копией.
+    private func mouse(_ event: CGEvent, behind: Bool) -> Bool {
+        guard machine.holdsModifiers else { return deliver(event, behind: behind) }
         let strokes = machine.releaseHeldModifiers()
-        guard let pid = frontPID(), !strokes.isEmpty, let copy = event.copy() else { return true }
-        copy.setIntegerValueField(.eventSourceUserData, value: MoonlightKeys.marker)
-        post(strokes, .hid, pid)
-        postEvent(copy)
-        return false
+        guard let pid = frontPID(), !strokes.isEmpty else { return deliver(event, behind: behind) }
+        send(strokes, route: .hid, pid: pid)
+        return sendCopy(event)
     }
 
-    /// Придержанные модификаторы — на ПК сейчас (таймер `modifierHoldLimit`).
+    /// Придержанные модификаторы — на ПК сейчас (таймер `modifierHoldLimit`). Отпускание, что уже стоит в очереди, их не
+    /// обгонит: они в пути — оно уйдёт копией следом.
     private func releaseHeldModifiers() {
         guard machine.holdsModifiers else { return }
         let strokes = machine.releaseHeldModifiers()
         guard let pid = frontPID(), !strokes.isEmpty else { return }
-        post(strokes, route, pid)
+        send(strokes, route: route, pid: pid)
     }
+
+    /// Таймер придержки — для тестов (сработал раньше, чем перехват разобрал очередь).
+    package func releaseHeldModifiersNow() { releaseHeldModifiers() }
 
     /// Модификатор придержан: через `modifierHoldLimit` без следующей клавиши — на ПК, как есть.
     private func scheduleHoldRelease() {
