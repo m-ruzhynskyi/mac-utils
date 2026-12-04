@@ -249,6 +249,26 @@ final class DocRibbonTests: XCTestCase {
         }
     }
 
+    /// Переключатель сразу после выделения — без прохода цикла событий (так было на нагруженном CI: `state` панели
+    /// догоняет выделение асинхронно). Курсор стоял на жирном заголовке; «Жирный» у обычного слова должен сделать его жирным.
+    func testToggleRightAfterSelectionUsesThatSelection() throws {
+        let (_, document, formatter) = try open()
+        document.textViews.first?.setSelectedRange(NSRange(location: 0, length: 0))
+        document.updateStatus()
+        settle(0.1)
+        XCTAssertTrue(formatter.state.bold, "у курсора — жирный заголовок")
+        let range = (document.storage.string as NSString).range(of: "Демоград")
+        document.textViews.first?.setSelectedRange(range)
+        document.updateStatus()
+        formatter.toggleBold()
+        let at = (document.storage.string as NSString).range(of: "Демоград").location
+        let font = document.storage.attribute(.font, at: at, effectiveRange: nil) as? NSFont
+        XCTAssertTrue(font?.fontDescriptor.symbolicTraits.contains(.bold) ?? false, "«Демоград» стал жирным")
+        XCTAssertTrue(formatter.state.bold)
+        formatter.toggleItalic()
+        XCTAssertTrue(formatter.state.italic, "второй переключатель — по тому же выделению")
+    }
+
     /// Регистр у выделения через разное оформление: буквы меняются, оформление (жирный кусок) остаётся, один шаг отмены.
     func testChangeCaseKeepsFormattingAndUndoes() throws {
         let (tab, document, formatter) = try open()

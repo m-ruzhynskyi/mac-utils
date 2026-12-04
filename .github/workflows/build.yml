@@ -1,8 +1,14 @@
 name: CI
 
 # development и pull request'ы — сборка и тесты.
-# main (после слияния из development) — тесты (или результат тех же тестов из PR при том же дереве),
-# подписанная универсальная сборка и релиз. Тесты делятся на 4 шарда: scripts/test-shard.sh.
+# main (после слияния из development) — тесты (или результат тех же тестов при том же дереве),
+# подписанная универсальная сборка и релиз. Тесты делятся на 3 шарда (scripts/test-shard.sh): вместе со сборкой app —
+# 4 macOS-задачи, в пределах лимита параллельных macOS-задач бесплатного аккаунта (5).
+# Одно дерево — один прогон тестов (tested-tree, scripts/ci-tree-gate.py): уже проверенное дерево не гоняется, а если его
+# уже гоняет другой прогон (push в development и PR development→main стартуют на одном дереве), этот ждёт его результат.
+# Задачи, которым GitHub не выдал раннер, перезапускает .github/workflows/ci-retry.yml. Повтор незаконченных тестов внутри
+# шарда — только для известного падения xctest (SIGSEGV на Doc* после Copilot*, scripts/test-shard.sh); у такого прогона
+# дерево не получает метку tested-tree.
 # Кэш сборки (.build): сохраняет только задача app при push (development, main) и ручном запуске, после универсальной
 # сборки приложения; PR и релиз его только восстанавливают. Время файлов выставляется по содержимому
 # (scripts/ci-restore-mtime.py), иначе после checkout SwiftPM пересобирает всё. Кэш лишь ускоряет: при расхождении
@@ -33,49 +39,51 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  # push в main или development = merge PR. Если дерево этого коммита уже прошло все тесты
-  # в прогоне того же PR (в ту же ветку), тесты второй раз не гоняются. Любое сомнение — тесты как обычно.
+  # Тесты этого дерева уже прошли (метка tested-tree-<дерево> успешного прогона) — второй раз не гоняются. Полный прогон
+  # (push, PR в main) метит дерево и, если то же дерево уже гоняет другой прогон, ждёт его результат (scripts/ci-tree-gate.py).
+  # PR в development может гонять часть тестов (scripts/ci-test-scope.py) — он только ищет готовый результат.
+  # Ручной запуск гоняет всё всегда. Любое сомнение — тесты как обычно.
   tested-tree:
-    if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/development')
+    if: github.event_name != 'workflow_dispatch'
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    # Ожидание чужого прогона — до 75 мин (WAIT_MINUTES), дальше тесты как обычно.
+    timeout-minutes: 90
     permissions:
       contents: read
       actions: read
-      pull-requests: read
     outputs:
-      tested: ${{ steps.find.outputs.tested }}
+      tested: ${{ steps.wait.outputs.tested == 'true' || steps.find.outputs.tested == 'true' }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+      RUN_ID: ${{ github.run_id }}
+      FULL: ${{ github.event_name == 'push' || github.base_ref == 'main' }}
     steps:
-      - name: Find PR run that tested this tree
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          sparse-checkout: scripts/ci-tree-gate.py
+          sparse-checkout-cone-mode: false
+      - name: Tree already tested
         id: find
-        env:
-          GH_TOKEN: ${{ github.token }}
-          REPO: ${{ github.repository }}
-          SHA: ${{ github.sha }}
-          BRANCH: ${{ github.ref_name }}
         run: |
-          # Шаг не падает: ошибка API = «не доказано», и тесты идут как обычно.
-          set +e
-          echo "tested=false" >> "$GITHUB_OUTPUT"
-          TREE=$(gh api "repos/$REPO/git/commits/$SHA" --jq .tree.sha)
-          PR=$(gh api "repos/$REPO/commits/$SHA/pulls" \
-            --jq "[.[] | select(.merge_commit_sha == \"$SHA\" and .base.ref == \"$BRANCH\" and .head.repo.full_name == \"$REPO\")][0] | \"\(.number) \(.head.sha)\"")
-          read -r PR_NUMBER HEAD_SHA <<< "$PR"
-          if [[ -z "$TREE" || -z "$HEAD_SHA" || "$HEAD_SHA" == "null" ]]; then
-            echo "::notice::Коммит $SHA не merge PR в $BRANCH — тесты как обычно."; exit 0
-          fi
-          # Артефакт tested-tree-<дерево> кладёт задача test только после того, как прошли все шарды.
-          for RUN in $(gh api "repos/$REPO/actions/artifacts?name=tested-tree-$TREE&per_page=100" \
-              --jq ".artifacts[] | select(.expired == false and .workflow_run.head_sha == \"$HEAD_SHA\") | .workflow_run.id"); do
-            OK=$(gh api "repos/$REPO/actions/runs/$RUN" --jq "
-              .event == \"pull_request\" and .conclusion == \"success\" and .path == \".github/workflows/build.yml\"
-              and .head_sha == \"$HEAD_SHA\" and .head_repository.full_name == \"$REPO\"")
-            if [[ "$OK" == "true" ]]; then
-              echo "::notice::Дерево $TREE прошло тесты в прогоне $RUN (PR #$PR_NUMBER) — повторно не гоняю."
-              echo "tested=true" >> "$GITHUB_OUTPUT"; exit 0
-            fi
-          done
-          echo "::notice::Нет успешного прогона PR #$PR_NUMBER с деревом $TREE — тесты как обычно."
+          # У PR github.sha — коммит слияния: его дерево и проверяют шарды (git rev-parse HEAD^{tree}).
+          TREE=$(git rev-parse 'HEAD^{tree}')
+          echo "tree=$TREE" >> "$GITHUB_OUTPUT"
+          python3 scripts/ci-tree-gate.py find "$TREE"
+      - name: Claim tree
+        if: env.FULL == 'true' && steps.find.outputs.tested != 'true'
+        run: echo "$GITHUB_RUN_ID" > tree-claim.txt
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: env.FULL == 'true' && steps.find.outputs.tested != 'true'
+        with:
+          name: tree-claim-${{ steps.find.outputs.tree }}
+          path: tree-claim.txt
+          retention-days: 1
+          overwrite: true
+      - name: Wait for the run already testing this tree
+        id: wait
+        if: env.FULL == 'true' && steps.find.outputs.tested != 'true'
+        run: python3 scripts/ci-tree-gate.py wait "${{ steps.find.outputs.tree }}"
 
   # Секунды, до macOS-раннеров: импорты MU* против dependencies в Package.swift и слои модулей.
   # Локальная инкрементальная сборка пропускает отсутствующую зависимость, чистая — падает.
@@ -91,17 +99,17 @@ jobs:
 
   test-shard:
     needs: [tested-tree, module-deps]
-    # tested-tree пропущена (не push в main/development) или упала — outputs пустые, тесты идут.
+    # tested-tree пропущена (ручной запуск) или упала — outputs пустые, тесты идут.
     if: ${{ !cancelled() && needs.module-deps.result == 'success' && needs.tested-tree.outputs.tested != 'true' }}
     name: test-shard ${{ matrix.shard }}
     runs-on: macos-26
-    timeout-minutes: 35
+    timeout-minutes: 40
     strategy:
       fail-fast: false
       matrix:
-        shard: [0, 1, 2, 3]
-    env:
-      SHARDS: 4
+        # Число шардов задаётся только здесь: шард получает его как strategy.job-total и пишет в отчёт (count=),
+        # задача test сверяет число отчётов с ним.
+        shard: [0, 1, 2]
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -131,7 +139,7 @@ jobs:
           SHARD_REPORT: ${{ runner.temp }}/shard-${{ matrix.shard }}.txt
           # PR в development: только затронутые модули (если изменены только они); остальное — все тесты.
           TEST_SCOPE_BASE: ${{ github.event_name == 'pull_request' && github.base_ref == 'development' && github.event.pull_request.base.sha || '' }}
-        run: ./scripts/test-shard.sh "${{ matrix.shard }}" "$SHARDS"
+        run: ./scripts/test-shard.sh "${{ matrix.shard }}" "${{ strategy.job-total }}"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: shard-${{ matrix.shard }}
@@ -140,7 +148,7 @@ jobs:
           overwrite: true
 
   # Тесты скриптов и relay, сборка приложения и кэш .build — рядом с шардами, не в одном из них:
-  # так все четыре шарда делят только тесты.
+  # так все шарды делят только тесты.
   app:
     needs: [tested-tree, module-deps]
     # При push в development работает и когда тесты переиспользованы: сборка кладёт кэш для следующих прогонов.
@@ -155,7 +163,9 @@ jobs:
         with:
           node-version: 22
       - name: Script tests
-        run: ./scripts/test-version.sh && python3 scripts/test-shard.py --self-test && python3 scripts/ci-test-scope.py --self-test
+        run: |
+          ./scripts/test-version.sh && python3 scripts/test-shard.py --self-test && python3 scripts/ci-test-scope.py --self-test
+          python3 scripts/ci-tree-gate.py --self-test && python3 scripts/ci-retry.py --self-test
       - name: Relay regression tests
         run: npm test --prefix relay
       - name: Toolchain
@@ -206,7 +216,7 @@ jobs:
           key: build-v1-${{ steps.toolchain.outputs.id }}-${{ hashFiles('Package.swift', 'Package.resolved') }}-${{ github.sha }}
 
   # Обязательная проверка «test» в правилах main: зелёная, только если все шарды прошли и вместе
-  # выполнили все тесты одного дерева, либо это дерево уже прошло тесты в PR (tested-tree).
+  # выполнили все тесты одного дерева, либо это дерево уже прошло все тесты в другом успешном прогоне (tested-tree).
   test:
     needs: [tested-tree, module-deps, test-shard, app]
     if: always()
@@ -216,9 +226,9 @@ jobs:
       - name: Module dependencies
         if: needs.module-deps.result != 'success'
         run: echo "::error::Проверка зависимостей модулей (module-deps) не прошла"; exit 1
-      - name: Reused PR result
+      - name: Reused result
         if: needs.tested-tree.outputs.tested == 'true' && needs.test-shard.result == 'skipped' && (needs.app.result == 'skipped' || needs.app.result == 'success')
-        run: echo "Тесты этого дерева прошли в прогоне PR — см. задачу tested-tree."
+        run: echo "Все тесты этого дерева прошли в другом прогоне — см. задачу tested-tree."
       - name: Shards
         if: needs.tested-tree.outputs.tested != 'true' || needs.test-shard.result != 'skipped' || (needs.app.result != 'skipped' && needs.app.result != 'success')
         run: |
@@ -238,24 +248,32 @@ jobs:
           cat shards/shard-*.txt
           field() { sed -n "s/.*$1=\([^ ]*\).*/\1/p" shards/shard-*.txt; }
           REPORTS=(shards/shard-*.txt)
-          [[ ${#REPORTS[@]} -eq 4 ]] || { echo "::error::Нет отчёта одного из шардов"; exit 1; }
+          [[ $(field count | sort -u | wc -l) -eq 1 ]] || { echo "::error::Шарды по-разному видят число шардов"; exit 1; }
+          SHARDS=$(field count | head -1)
+          [[ ${#REPORTS[@]} -eq $SHARDS ]] || { echo "::error::Отчётов шардов ${#REPORTS[@]}, а шардов $SHARDS"; exit 1; }
           [[ $(field listed | sort -u | wc -l) -eq 1 && $(field tree | sort -u | wc -l) -eq 1 ]] \
             || { echo "::error::Шарды видели разные списки тестов или разные деревья"; exit 1; }
           LISTED=$(field listed | head -1)
           EXECUTED=$(field executed | awk '{s += $1} END {print s}')
           [[ "$EXECUTED" == "$LISTED" ]] || { echo "::error::Выполнено $EXECUTED тестов из $LISTED"; exit 1; }
-          echo "Выполнено $EXECUTED из $LISTED тестов в 4 шардах." >> "$GITHUB_STEP_SUMMARY"
+          echo "Выполнено $EXECUTED из $LISTED тестов в $SHARDS шардах." >> "$GITHUB_STEP_SUMMARY"
           [[ $(field scope | sort -u | wc -l) -eq 1 ]] || { echo "::error::Шарды выбрали разную область тестов"; exit 1; }
           SCOPE=$(field scope | head -1)
           echo "Область тестов: $SCOPE" >> "$GITHUB_STEP_SUMMARY"
-          # Метка «дерево прошло все тесты» — только если гонялись все тесты, не часть.
+          # Метка «дерево прошло все тесты» — только если гонялись все тесты, не часть, и без повтора после падения xctest
+          # (карантин .audit/task-doc-sigsegv.md): такой прогон зелёный, но его результат другим прогонам не передаётся.
           TREE=""
-          [[ "$SCOPE" == "all" ]] && TREE=$(field tree | head -1)
+          RETRIED=$(field retried | grep -c '^1$' || true)
+          if [[ "$RETRIED" -gt 0 ]]; then
+            echo "::warning::В $RETRIED шард(ах) xctest упал и тесты повторены — метку tested-tree дерево не получает."
+            echo "⚠️ Повтор после падения xctest в $RETRIED шард(ах): дерево не помечено как проверенное." >> "$GITHUB_STEP_SUMMARY"
+          fi
+          [[ "$SCOPE" == "all" && "$RETRIED" -eq 0 ]] && TREE=$(field tree | head -1)
           echo "tree=$TREE" >> "$GITHUB_OUTPUT"
           echo "$TREE" > tested-tree.txt
-      # Метка для push в main/development после merge: это дерево уже прошло все тесты (см. tested-tree).
+      # Метка «это дерево прошло все тесты» для других прогонов того же дерева (см. tested-tree).
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        if: github.event_name == 'pull_request' && (github.base_ref == 'main' || github.base_ref == 'development') && steps.sum.outputs.tree != ''
+        if: steps.sum.outputs.tree != ''
         with:
           name: tested-tree-${{ steps.sum.outputs.tree }}
           path: tested-tree.txt
