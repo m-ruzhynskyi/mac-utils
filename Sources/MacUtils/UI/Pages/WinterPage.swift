@@ -7,9 +7,14 @@ import MUWinter
 /// Настройки → «Ещё» → «Зима»: вкладки Снег, Огни, Гости, Сияющие, Звук, Мониторы, Общее (как в макете);
 /// обои — окно из «Общее» и из меню «Зима › Обои…».
 struct WinterPage: View {
-    @ObservedObject private var winter = WinterController.shared
+    @ObservedObject private var winter: WinterController
     @ObservedObject private var wallpapers = WinterWallpaperManager.shared
-    @State private var tab: Tab = .snow
+    @State private var tab: Tab
+
+    init(winter: WinterController = .shared, tab: Tab = .snow) {
+        self.winter = winter
+        _tab = State(initialValue: tab)
+    }
 
     enum Tab: String, CaseIterable { case snow, lights, guests, glow, sound, displays, general }
 
@@ -49,8 +54,11 @@ struct WinterPage: View {
     // MARK: Снег
 
     @ViewBuilder private var snow: some View {
+        // Главный переключатель — в своей карточке: внутри `.disabled(!snowOn)` выключенный снег было бы не включить.
         ListCard {
-            ToggleRow("Снегопад", subtitle: "Выключен — остаются только огни", systemImage: "snowflake", isOn: bind(\.snowOn))
+            ToggleRow("Снегопад", subtitle: Self.snowSubtitle(winter.settings), systemImage: "snowflake", isOn: bind(\.snowOn))
+        }
+        ListCard {
             SliderRow("Плотность", systemImage: "cloud.snow", value: level(\.density), in: 1...5) { Self.densityTitle(Int($0.rounded())) }
             SliderRow("Размер снежинок", systemImage: "circle.grid.2x1", value: level(\.flakeSize), in: 1...5) { "\(Int($0.rounded()))" }
             SliderRow("Скорость", systemImage: "arrow.down", value: level(\.speed), in: 1...5) { "\(Int($0.rounded()))" }
@@ -61,6 +69,7 @@ struct WinterPage: View {
             ToggleRow("Глубина", subtitle: "Три слоя снега с разным размытием", systemImage: "square.3.layers.3d", isOn: bind(\.depth))
         }
         .disabled(!winter.settings.snowOn)
+        if !winter.settings.snowOn { Footnote("Плотность, снежинки и ветер настраиваются, когда «Снегопад» включён.") }
         GroupLabel("Сугробы")
         ListCard {
             ToggleRow("На окнах", subtitle: "Только на видимой части верхней кромки", systemImage: "macwindow", isOn: bind(\.driftsOnWindows))
@@ -94,6 +103,11 @@ struct WinterPage: View {
         Footnote("Ком катают мышью — растёт и оставляет след. Ком на ком — снеговик до трёх ярусов. Перетаскивайте куда угодно: на землю, Док или окно. Двойной клик — разрушить. Мышь ловят только сами фигуры.")
     }
 
+    static func snowSubtitle(_ s: WinterSettings) -> String {
+        if s.snowOn { return "Снег идёт поверх окон и копится сугробами" }
+        return s.garlandOn ? "Выключен — остаются только огни" : "Выключен"
+    }
+
     static func densityTitle(_ v: Int) -> String {
         ["Редкий", "Лёгкий", "Обычный", "Густой", "Метель"][min(4, max(0, v - 1))]
     }
@@ -103,6 +117,8 @@ struct WinterPage: View {
     @ViewBuilder private var lights: some View {
         ListCard {
             ToggleRow("Гирлянда", subtitle: "Под строкой меню. Меню кликается как раньше", systemImage: "lightbulb.2", isOn: bind(\.garlandOn))
+        }
+        ListCard {
             Row("Режим", systemImage: "sparkles") {
                 Segmented(selection: bind(\.garlandMode), options: GarlandMode.allCases.map { ($0, $0 == .chase ? "Бегущий" : $0.title) })
             }
@@ -115,6 +131,7 @@ struct WinterPage: View {
             ToggleRow("Звёздочки и ёлочки", systemImage: "star", isOn: bind(\.starsAndTrees))
         }
         .disabled(!winter.settings.garlandOn)
+        if !winter.settings.garlandOn { Footnote("Режим, цвета и яркость настраиваются, когда «Гирлянда» включена.") }
         Footnote("При «Уменьшить движение» в системе огни горят ровно или медленно дышат.")
     }
 
