@@ -282,9 +282,16 @@ package final class MoonlightKeysTap {
     /// на ПК, Sunshine повторяет букву (04.12, «зажимает шифт… печатает очень много»). Такое событие поглощается и уходит
     /// своей копией через HID — в конец той же очереди, после них.
     private var inFlight: [TimeInterval] = []
-    /// Своё событие не вернулось за это время (отправка не удалась, перехват снимали) — больше его не ждём.
+    /// Своё событие не вернулось за это время (отправка не удалась, перехват снимали) — больше его не ждём. Срок один —
+    /// от первой из ещё не вернувшихся своих отправок: копии и новые замены его не продлевают (ревью #259, п. 1).
     package static let inFlightLimit: TimeInterval = 1
     package var eventsInFlight: Int { inFlight.count }
+    /// Свои события не вернулись в срок — путь их не возвращает (или теряет). Тогда порядок не держим (как до правки):
+    /// иначе каждое настоящее событие ждало бы того, что не придёт, и ввод глотался бы. Снова держим, когда своё
+    /// помеченное событие вернётся.
+    package private(set) var ownEventsLost = false
+    /// Предохранитель копий сработал и это уже записано в журнал (одна запись на срабатывание, ревью #259, п. 3).
+    private var copyFuseLogged = false
     /// Предохранитель копий: если своя копия вернулась непохожей на свою (пометка и pid не дошли), она снова ушла бы
     /// копией — петля. Больше `LoopFuse.limit` копий в секунду — перестаём ждать свои события, пропускаем как есть.
     private var copyFuse = LoopFuse()
@@ -330,6 +337,7 @@ package final class MoonlightKeysTap {
         tap.onDisabled = { [weak self] in
             self?.machine.reset()
             self?.inFlight.removeAll()
+            self?.ownEventsLost = false
         }
         self.tap = tap
         return tap.start()
@@ -341,6 +349,7 @@ package final class MoonlightKeysTap {
         holdTimer?.cancel()
         holdTimer = nil
         inFlight.removeAll()
+        ownEventsLost = false
     }
 
     /// Вернётся ли событие, отправленное этим путём, через этот перехват (и, значит, встанет в ту же очередь).
@@ -356,7 +365,7 @@ package final class MoonlightKeysTap {
     private func send(_ strokes: [KeyStroke], route: MoonlightPostRoute, pid: pid_t?) {
         guard !strokes.isEmpty else { return }
         post(strokes, route, pid)
-        if returnsHere(route) { inFlight += Array(repeating: now(), count: strokes.count) }
+        if returnsHere(route) { inFlight += Array(repeating: inFlight.first ?? now(), count: strokes.count) }
     }
 
     /// Копия события (мыши или клавиатуры, уже изменённого) — своим событием через HID, в конец очереди.
@@ -366,7 +375,7 @@ package final class MoonlightKeysTap {
         // Второй признак своего (`MoonlightKeys.isOwn`): у копии настоящего события отправитель был бы чужой.
         copy.setIntegerValueField(.eventSourceUnixProcessID, value: Int64(getpid()))
         postEvent(copy)
-        inFlight.append(now())
+        inFlight.append(inFlight.first ?? now())
         return false
     }
 
@@ -375,9 +384,13 @@ package final class MoonlightKeysTap {
         guard behind else { return true }
         if copyFuse.record(at: now()) {
             inFlight.removeAll()
-            Log.moonlight.error("клавиши Moonlight: копии событий по кругу — порядок больше не держим, события как есть")
+            if !copyFuseLogged {
+                copyFuseLogged = true
+                Log.moonlight.error("клавиши Moonlight: копии событий по кругу — порядок больше не держим, события как есть")
+            }
             return true
         }
+        copyFuseLogged = false
         return sendCopy(event)
     }
 
@@ -388,13 +401,25 @@ package final class MoonlightKeysTap {
                                             sourcePID: event.getIntegerValueField(.eventSourceUnixProcessID))
         // Своё вернулось — одним в пути меньше (очередь одна, порядок сохраняется — считать хватает). Настоящее: свои,
         // что ещё в пути, стоят в очереди за ним — пропускать его нельзя, только копией следом (`deliver`).
+        // Считаются только помеченные свои: события других частей Mac Utils (HiddenScreen) свои лишь по pid — они
+        // идут как есть, но счёт не трогают (ревью #259, п. 4).
         if synthetic {
-            if !inFlight.isEmpty { inFlight.removeFirst() }
+            if event.getIntegerValueField(.eventSourceUserData) == MoonlightKeys.marker {
+                if !inFlight.isEmpty { inFlight.removeFirst() }
+                if ownEventsLost {
+                    ownEventsLost = false
+                    Log.moonlight.info("клавиши Moonlight: свои события снова возвращаются — порядок держим")
+                }
+            }
         } else {
-            let t = now()
+            let t = now(), before = inFlight.count
             inFlight.removeAll { t - $0 > Self.inFlightLimit }
+            if inFlight.count < before, !ownEventsLost {
+                ownEventsLost = true
+                Log.moonlight.error("клавиши Moonlight: свои события не вернулись за \(Self.inFlightLimit, privacy: .public) с — порядок не держим, события как есть")
+            }
         }
-        let behind = !synthetic && !inFlight.isEmpty
+        let behind = !synthetic && !inFlight.isEmpty && !ownEventsLost
         let kind: KeyStroke.Kind
         switch type {
         case .keyDown: kind = .down

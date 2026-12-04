@@ -219,3 +219,97 @@ final class MoonlightKeysOrderFuseTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(passed, 3)
     }
 }
+
+/// Ревью #259, п. 1: свои события теряются всё время — ввод не глотается дольше `inFlightLimit`.
+@MainActor
+final class MoonlightKeysLostOwnTests: XCTestCase {
+    private let cmd = KeyMods.command.flags
+
+    private func real(_ type: CGEventType, _ code: Int64 = 0, _ flags: UInt64 = 0) -> CGEvent {
+        let event: CGEvent
+        switch type {
+        case .leftMouseDown, .leftMouseUp:
+            event = CGEvent(mouseEventSource: nil, mouseType: type, mouseCursorPosition: CGPoint(x: 5, y: 5), mouseButton: .left)!
+        default:
+            event = CGEvent(keyboardEventSource: nil, virtualKey: CGKeyCode(code), keyDown: type != .keyUp)!
+            if type == .flagsChanged { event.type = .flagsChanged }
+            event.flags = CGEventFlags(rawValue: flags)
+        }
+        event.setIntegerValueField(.eventSourceUnixProcessID, value: 1)
+        return event
+    }
+
+    /// Перехват, у которого свои события (замены и копии) не возвращаются никогда.
+    private func lossyTap(clock: @escaping @MainActor () -> TimeInterval) -> (MoonlightKeysTap, () -> Int) {
+        var sent = 0
+        let tap = MoonlightKeysTap(level: .hid, route: .hid)
+        tap.frontPID = { 42 }
+        tap.now = clock
+        tap.post = { strokes, _, _ in sent += strokes.count }
+        tap.postEvent = { _ in sent += 1 }
+        return (tap, { sent })
+    }
+
+    func testConstantLossSwallowsInputAtMostOneSecond() {
+        var now: TimeInterval = 100
+        let (tap, _) = lossyTap { now }
+        XCTAssertFalse(tap.handle(type: .flagsChanged, event: real(.flagsChanged, 55, cmd)), "⌘ придержана")
+        XCTAssertFalse(tap.handle(type: .keyDown, event: real(.keyDown, 14, cmd)), "⌘E → Win и E своими событиями (потеряются)")
+        _ = tap.handle(type: .flagsChanged, event: real(.flagsChanged, 55, 0))
+        // 20 событий раз в 0,5 с: буква и щелчок по очереди. Проба ревью: до правки не доходило ни одно.
+        var passedAt: [TimeInterval] = []
+        for i in 0..<20 {
+            now += 0.5
+            let types: [CGEventType] = [.keyDown, .keyUp, .leftMouseDown, .leftMouseUp]
+            let type = types[i % types.count]
+            if tap.handle(type: type, event: real(type, 0)) { passedAt.append(now - 100) }
+        }
+        let swallowed = 20 - passedAt.count
+        XCTAssertLessThanOrEqual(swallowed, 2, "глотается не дольше ~1 с (два события по 0,5 с)")
+        XCTAssertEqual(passedAt.first.map { $0 <= 1.5 }, true, "к 1,5 с ввод снова идёт")
+        XCTAssertTrue(tap.ownEventsLost)
+        // Дальше потеря продолжается — новые замены ввод не глотают.
+        XCTAssertFalse(tap.handle(type: .flagsChanged, event: real(.flagsChanged, 55, cmd)))
+        XCTAssertFalse(tap.handle(type: .keyDown, event: real(.keyDown, 14, cmd)))
+        now += 0.1
+        XCTAssertTrue(tap.handle(type: .keyUp, event: real(.keyUp, 14, cmd)), "свои не возвращаются — событие как есть, без ожидания")
+    }
+
+    func testOwnEventReturningRestoresOrdering() {
+        var now: TimeInterval = 100
+        var queue: [CGEvent] = []
+        var lost = true
+        let tap = MoonlightKeysTap(level: .hid, route: .hid)
+        tap.frontPID = { 42 }
+        tap.now = { now }
+        tap.post = { strokes, _, _ in if !lost { queue += strokes.map { MoonlightSystem.event($0, source: nil)! } } }
+        tap.postEvent = { if !lost { queue.append($0) } }
+        _ = tap.handle(type: .flagsChanged, event: real(.flagsChanged, 55, cmd))
+        _ = tap.handle(type: .keyDown, event: real(.keyDown, 14, cmd))
+        now += 1.1
+        XCTAssertTrue(tap.handle(type: .keyUp, event: real(.keyUp, 14, cmd)))
+        XCTAssertTrue(tap.ownEventsLost)
+        // Путь починился: своё помеченное событие вернулось — порядок снова держим.
+        lost = false
+        _ = tap.handle(type: .flagsChanged, event: real(.flagsChanged, 55, 0))
+        _ = tap.handle(type: .flagsChanged, event: real(.flagsChanged, 55, cmd))
+        _ = tap.handle(type: .keyDown, event: real(.keyDown, 14, cmd))
+        XCTAssertEqual(queue.count, 2, "Win и E в пути")
+        XCTAssertTrue(tap.handle(type: .flagsChanged, event: queue.removeFirst()), "своё вернулось")
+        XCTAssertFalse(tap.ownEventsLost)
+        XCTAssertFalse(tap.handle(type: .keyUp, event: real(.keyUp, 14, cmd)), "E ещё в пути — отпускание уходит копией следом")
+    }
+
+    func testOtherMacUtilsEventsDoNotCountAsReturned() {
+        // HiddenScreen (EventPoster) шлёт свои события через HID: свои по pid, без пометки — счёт не трогают.
+        var now: TimeInterval = 100
+        let (tap, _) = lossyTap { now }
+        _ = tap.handle(type: .flagsChanged, event: real(.flagsChanged, 55, cmd))
+        _ = tap.handle(type: .keyDown, event: real(.keyDown, 14, cmd))
+        XCTAssertEqual(tap.eventsInFlight, 2)
+        let hidden = real(.keyDown, 3)
+        hidden.setIntegerValueField(.eventSourceUnixProcessID, value: Int64(getpid()))
+        XCTAssertTrue(tap.handle(type: .keyDown, event: hidden), "своё по pid — как есть")
+        XCTAssertEqual(tap.eventsInFlight, 2, "счёт своих в пути не уменьшился")
+    }
+}
