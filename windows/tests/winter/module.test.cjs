@@ -228,13 +228,13 @@ test("снежинок не больше 1500 на все мониторы вм�
   t.mod.dispose();
 });
 
-test("снеговики: над фигурой окно ловит мышь, иначе насквозь (с forward); Alt — от помощника; пункты трея", async () => {
+test("снеговики: над фигурой окно ловит мышь, иначе насквозь (без forward); Alt — от помощника; пункты трея", async () => {
   const t = make();
   await enable(t);
   const child = t.children[0];
   assert.ok(child.input.includes("alt 1\n"), "пока зима идёт, помощник сообщает про Alt");
   const [first, second] = live(t.wins);
-  assert.equal(first.ignore, true); assert.equal(first.forward, true, "движения мыши странице приходят и сквозь окно");
+  assert.equal(first.ignore, true); assert.equal(first.forward, false, "win-shift: без forward — Electron не ставит глобальный хук мыши");
   const ev = { sender: first.webContents };
   t.ipc.on.get("winter:mouse")(ev, true);
   assert.equal(first.ignore, false);
@@ -540,5 +540,40 @@ test("fix1: нет mu-winter.exe — строка в меню и в окне н�
   await enable(w);
   const labels = w.mod.trayItems()[0].submenu.map((i) => i.label).filter(Boolean);
   assert.ok(labels.some((l) => l.startsWith("Помощник mu-winter.exe не найден")), labels.join(" | "));
+  w.mod.dispose();
+});
+
+// win-shift: у пользователя (ПК через Moonlight) залипал Shift. setIgnoreMouseEvents(…, {forward:true}) ставит в главном
+// потоке Share глобальный хук WH_MOUSE_LL — весь ввод системы, в том числе ввод Sunshine, ждал этот поток.
+test("win-shift: оверлеи никогда не ставят forward (нет глобального хука мыши); курсор — от помощника", async () => {
+  const w = make();
+  await enable(w);
+  const calls = [];
+  for (const x of live(w.wins)) {
+    const orig = x.setIgnoreMouseEvents.bind(x);
+    x.setIgnoreMouseEvents = (v, o) => { calls.push(o); orig(v, o); };
+  }
+  const child = w.children[0];
+  assert.ok(child.input.includes("cur 1\n"), "пока зима идёт, помощник шлёт курсор");
+  const [first, second] = live(w.wins);
+  w.ipc.on.get("winter:mouse")({ sender: first.webContents }, true);
+  w.ipc.on.get("winter:mouse")({ sender: first.webContents }, false);
+  first.emit("unresponsive");
+  assert.ok(calls.length >= 2);
+  assert.ok(calls.every((o) => !(o && o.forward)), "forward не ставится никогда");
+  assert.ok(live(w.wins).every((x) => !x.forward));
+
+  // Первый монитор: физически 0..3840 × 0..2160 при масштабе 1,5 → DIP 2560×1440; второй — с 3840, масштаб 1.
+  child.stdout.emit("data", '{"cur":[1500,750]}\n');
+  assert.deepEqual(first.sentOf("winter:pointer").at(-1), { x: 1000, y: 500 });
+  assert.equal(second.sentOf("winter:pointer").length, 0, "курсор не на втором мониторе — ему ничего");
+  child.stdout.emit("data", '{"cur":[4000,100]}\n');
+  assert.equal(first.sentOf("winter:pointer").at(-1), null, "курсор ушёл с первого монитора");
+  assert.deepEqual(second.sentOf("winter:pointer").at(-1), { x: 160, y: 100 });
+
+  // Пауза — курсор помощнику не нужен.
+  w.mod.trayItems()[0].submenu.find((i) => i.label === "Пауза").click();
+  assert.ok(child.input.includes("cur 0\n"));
+  assert.equal(second.sentOf("winter:pointer").at(-1), null);
   w.mod.dispose();
 });

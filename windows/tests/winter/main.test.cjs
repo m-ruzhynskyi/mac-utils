@@ -145,3 +145,29 @@ test("ревью #251: строки помощника {sun}/{mic}; полный
   const s = { ...defaultWinterSettings(), enabled: true };
   assert.equal(winterState(s, { sunshine: true }).state, "running", "fix1: стрим Sunshine — не пауза");
 });
+
+test("win-shift: строка помощника {cur:[x,y]}", () => {
+  assert.deepEqual(G.parseCurLine('{"cur":[-1920,40]}'), { x: -1920, y: 40 });
+  assert.equal(G.parseCurLine('{"alt":1}'), null);
+  assert.equal(G.parseCurLine('{"cur":[1]}'), null);
+  assert.equal(G.parseCurLine('{"cur":"x"}'), null);
+});
+
+test("win-shift: в Share нет глобального хука мыши и нет отправки клавиш", () => {
+  const fs = require("fs"), path = require("path");
+  const root = path.join(__dirname, "..", "..");
+  const files = [];
+  const walk = (d) => { for (const e of fs.readdirSync(d, { withFileTypes: true })) {
+    if (["node_modules", "dist", "tests", "bin", ".git"].includes(e.name)) continue;
+    const p = path.join(d, e.name);
+    if (e.isDirectory()) walk(p); else if (/\.(js|cjs|cpp|ps1)$/.test(e.name)) files.push(p);
+  } };
+  walk(root);
+  const bad = [];
+  for (const f of files) {
+    const s = fs.readFileSync(f, "utf8");
+    if (/forward\s*:\s*true/.test(s)) bad.push(`${path.relative(root, f)}: forward:true (глобальный хук WH_MOUSE_LL)`);
+    if (/\b(SendInput|keybd_event|SetWindowsHookEx\s*\(\s*WH_KEYBOARD)/.test(s)) bad.push(`${path.relative(root, f)}: клавиатура`);
+  }
+  assert.deepEqual(bad, []);
+});

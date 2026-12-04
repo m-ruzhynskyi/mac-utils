@@ -54,6 +54,7 @@
 
 static DWORD g_ownPid = 0;
 static volatile LONG g_altWanted = 0;
+static volatile LONG g_curWanted = 0;  // «cur 1»: присылать позицию курсора (вместо глобального хука мыши в Share)
 static volatile LONG g_micWanted = 0;
 static volatile LONG g_idle = 0;
 
@@ -356,6 +357,8 @@ static DWORD WINAPI readInput(LPVOID) {
       std::lock_guard<std::mutex> lock(g_ignoreLock);
       g_ignore.swap(next);
       InterlockedExchange(&g_dirty, 1);
+    } else if (line == "cur 1" || line == "cur 0") {
+      InterlockedExchange(&g_curWanted, line == "cur 1" ? 1 : 0);
     } else if (line == "alt 1" || line == "alt 0") {
       InterlockedExchange(&g_altWanted, line == "alt 1" ? 1 : 0);
     } else if (line == "idle 1" || line == "idle 0") {
@@ -386,6 +389,7 @@ static int watch() {
   DWORD lastSun = 0;
   std::string last;
   DWORD lastPoll = 0;
+  POINT curSent = { LONG_MIN, LONG_MIN };  // последняя отправленная позиция курсора (LONG_MIN — ничего)
   int altSent = -1;  // что последним ушло: -1 — ничего (или Alt не нужен)
   int micSent = -1;
   DWORD lastMic = 0;
@@ -408,6 +412,18 @@ static int watch() {
           if (printf("{\"sun\":%d}\n", sun) < 0 || fflush(stdout) != 0) break;
         }
       }
+    }
+    // Курсор — опросом GetCursorPos (только чтение, как Alt): оверлеям «Зимы» не нужен forward у setIgnoreMouseEvents,
+    // а с ним Electron ставит глобальный хук WH_MOUSE_LL в главном потоке Share — весь ввод системы (и ввод Sunshine)
+    // ждал бы этот поток.
+    if (InterlockedCompareExchange(&g_curWanted, 0, 0)) {
+      POINT p;
+      if (GetCursorPos(&p) && (p.x != curSent.x || p.y != curSent.y)) {
+        curSent = p;
+        if (printf("{\"cur\":[%ld,%ld]}\n", p.x, p.y) < 0 || fflush(stdout) != 0) break;
+      }
+    } else {
+      curSent = { LONG_MIN, LONG_MIN };
     }
     if (InterlockedCompareExchange(&g_altWanted, 0, 0)) {
       int alt = (GetAsyncKeyState(VK_MENU) & 0x8000) ? 1 : 0;

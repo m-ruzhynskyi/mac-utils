@@ -107,6 +107,16 @@ function displayTitle(display, index, primaryId) {
 }
 
 /** Строка помощника {"alt":0|1} — зажат ли Alt (для Alt-клика по сугробу); иначе null. */
+/** Строка помощника {"cur":[x,y]} — курсор в физических пикселях; не она — null. */
+function parseCurLine(line) {
+  const s = String(line);
+  if (!s.startsWith('{"cur":')) return null;
+  try {
+    const v = JSON.parse(s).cur;
+    return Array.isArray(v) && v.length === 2 && v.every(Number.isFinite) ? { x: v[0], y: v[1] } : null;
+  } catch (_) { return null; }
+}
+
 function parseAltLine(line) {
   const s = String(line);
   if (!s.startsWith('{"alt":')) return null;
@@ -124,4 +134,4 @@ const parseMicLine = (line) => parseFlagLine(line, "mic");
 /** {"sun":0|1} — идёт ли сеанс Sunshine. */
 const parseSunLine = (line) => parseFlagLine(line, "sun");
 
-module.exports = { FLAG, parseHelperLine, parseAltLine, parseMicLine, parseSunLine, fullscreenApp, fullscreenMonitors, coveredBy, frontmostExe, toLocal, barEdge, forDisplay, displayKey, displayTitle };
+module.exports = { FLAG, parseHelperLine, parseCurLine, parseAltLine, parseMicLine, parseSunLine, fullscreenApp, fullscreenMonitors, coveredBy, frontmostExe, toLocal, barEdge, forDisplay, displayKey, displayTitle };
