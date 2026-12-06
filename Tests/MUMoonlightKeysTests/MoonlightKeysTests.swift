@@ -611,19 +611,15 @@ final class MoonlightReview239Tests: XCTestCase {
         XCTAssertEqual(machine.process(flags(56, opt), front: true, synthetic: false), .replace([]), "отпускание ⇧ — тоже нет")
         XCTAssertEqual(machine.process(flags(58, 0), front: true, synthetic: false), .replace([]), "отпускание ⌥ — тоже нет")
 
-        // ⌃⌥⌘W, нажатые в порядке ⌃, ⌥, ⌘: одиночный ⌃ уходит на ПК сразу (сам по себе ничего не делает, 06.12), ⌥ и ⌘
-        // после него придержаны — ни Alt, ни Win; на ПК только нажатие и отпускание Ctrl.
+        // ⌃⌥⌘W, нажатые в порядке ⌃, ⌥, ⌘: ⌘ после ⌥ тоже придержана — ни Ctrl, ни Alt, ни Win.
         let ctrl = KeyMods.control.flags, ctrlOpt = KeyMods([.control, .option]).flags, all = KeyMods([.control, .option, .command]).flags
-        XCTAssertEqual(machine.process(flags(59, ctrl), front: true, synthetic: false), .pass, "одиночный ⌃ — как есть")
-        for stroke in [flags(58, ctrlOpt), flags(MoonlightKeys.keyLeftCommand, all)] {
-            XCTAssertEqual(machine.process(stroke, front: true, synthetic: false), .replace([]), "\(stroke)")
-        }
+        let presses = [flags(59, ctrl), flags(58, ctrlOpt), flags(MoonlightKeys.keyLeftCommand, all)]
+        for stroke in presses { XCTAssertEqual(machine.process(stroke, front: true, synthetic: false), .replace([]), "\(stroke)") }
         XCTAssertEqual(machine.process(down(KeyCode.w, all), front: true, synthetic: false), .hotKey(44))
         XCTAssertEqual(machine.process(up(KeyCode.w, all), front: true, synthetic: false), .replace([]))
-        for stroke in [flags(MoonlightKeys.keyLeftCommand, ctrlOpt), flags(58, ctrl)] {
+        for stroke in [flags(MoonlightKeys.keyLeftCommand, ctrlOpt), flags(58, ctrl), flags(59, 0)] {
             XCTAssertEqual(machine.process(stroke, front: true, synthetic: false), .replace([]), "отпускание \(stroke)")
         }
-        XCTAssertEqual(machine.process(flags(59, 0), front: true, synthetic: false), .pass, "отпускание ⌃ — как есть")
         XCTAssertFalse(machine.holdsModifiers)
         XCTAssertEqual(MoonlightKeysSelfTest.failures(reserved: [optShiftH, desktop, screenshot]), [])
     }
@@ -666,21 +662,25 @@ final class MoonlightReview239Tests: XCTestCase {
         XCTAssertFalse(machine.holdsModifiers)
     }
 
-    func testLoneShiftAndControlAreNotHeld() {
-        // 06.12 («зажимает и печатает буквы»): одиночные ⇧ и ⌃ на Windows сами ничего не делают — не придерживаются,
-        // заглавная буква и Ctrl+буква уходят настоящими событиями, без своих событий Mac Utils.
+    func testLoneShiftIsNotHeldControlIs() {
+        // 06.12 («зажимает и печатает буквы»): одиночный ⇧ на Windows сам ничего не делает — не придерживается, заглавная
+        // буква уходит настоящими событиями. ⌃ придерживается: горячие клавиши Mac Utils с ⌃ не дают на ПК ничего.
         var machine = MoonlightKeysMachine()
         machine.reserved = [screenshot, desktop]  // ⇧ ⊂ ⇧⌘X, ⌃ ⊂ ⌃⌥⌘W
         let shift = KeyMods.shift.flags, ctrl = KeyMods.control.flags
         XCTAssertFalse(MoonlightKeysMachine.holdsAlone(.shift))
-        XCTAssertFalse(MoonlightKeysMachine.holdsAlone(.control))
+        XCTAssertTrue(MoonlightKeysMachine.holdsAlone(.control))
         XCTAssertTrue(MoonlightKeysMachine.holdsAlone(.option))
         XCTAssertTrue(MoonlightKeysMachine.holdsAlone([.option, .shift]), "⌥⇧ — раскладка Windows")
-        for stroke in [flags(56, shift), down(KeyCode.a, shift), up(KeyCode.a, shift), flags(56, 0),
-                       flags(59, ctrl), down(KeyCode.c, ctrl), up(KeyCode.c, ctrl), flags(59, 0)] {
+        for stroke in [flags(56, shift), down(KeyCode.a, shift), up(KeyCode.a, shift), flags(56, 0)] {
             XCTAssertEqual(machine.process(stroke, front: true, synthetic: false), .pass, "\(stroke)")
             XCTAssertFalse(machine.holdsModifiers)
         }
+        XCTAssertEqual(machine.process(flags(59, ctrl), front: true, synthetic: false), .replace([]), "⌃ придержан")
+        XCTAssertEqual(machine.process(down(KeyCode.c, ctrl), front: true, synthetic: false),
+                       .replace([flags(59, ctrl), down(KeyCode.c, ctrl)]), "на ПК Ctrl+C, а не «c»")
+        XCTAssertEqual(machine.process(up(KeyCode.c, ctrl), front: true, synthetic: false), .pass)
+        XCTAssertEqual(machine.process(flags(59, 0), front: true, synthetic: false), .pass)
         // ⇧, затем ⌘ и X (⇧⌘X — снимок Mac Utils): ⇧ уже на ПК, ⌘ придержана, X — горячая клавиша; отпускание ⇧ — как есть.
         let cmdShift = KeyMods([.command, .shift]).flags
         XCTAssertEqual(machine.process(flags(56, shift), front: true, synthetic: false), .pass)

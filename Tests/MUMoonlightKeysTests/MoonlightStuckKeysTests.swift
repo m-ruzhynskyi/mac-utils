@@ -5,7 +5,7 @@ import XCTest
 
 /// 06.12, 1.13.2: «зажимает и печатает буквы» на ПК. Sunshine повторяет клавишу, пока не пришло её отпускание.
 /// Здесь — то, что зависит от Mac Utils: замена, нажатая на ПК, отпускается при любом сбросе перехвата; обычный набор
-/// (заглавные, Ctrl+буква) идёт настоящими событиями; опоздание событий к перехвату видно в журнале.
+/// (заглавные) идёт настоящими событиями; опоздание событий к перехвату видно в журнале.
 @MainActor
 final class MoonlightStuckKeysTests: XCTestCase {
     private let cmd = KeyMods.command.flags
@@ -100,14 +100,12 @@ final class MoonlightStuckKeysTests: XCTestCase {
         XCTAssertFalse(pc.pressed.contains("key8"), "C на ПК отпущена")
     }
 
-    func testCapitalAndControlLettersGoAsRealEvents() {
-        // ⇧A, ⇧B и Ctrl+C при горячей клавише ⇧⌘X: ни одного своего события — Mac Utils в набор не вмешивается.
+    func testCapitalLettersGoAsRealEvents() {
+        // ⇧A, ⇧B при горячей клавише ⇧⌘X: ни одного своего события — Mac Utils в набор заглавных не вмешивается.
         let pc = PC()
         let tap = makeTap(pc, reserved: [screenshot])
-        let ctrl = KeyMods.control.flags
         press(tap, pc, [KeyStroke(.flags, 56, shift), KeyStroke(.down, KeyCode.a, shift), KeyStroke(.up, KeyCode.a, shift),
-                        KeyStroke(.down, KeyCode.b, shift), KeyStroke(.flags, 56, 0), KeyStroke(.up, KeyCode.b, 0),
-                        KeyStroke(.flags, 59, ctrl), KeyStroke(.down, KeyCode.c, ctrl), KeyStroke(.up, KeyCode.c, ctrl), KeyStroke(.flags, 59, 0)])
+                        KeyStroke(.down, KeyCode.b, shift), KeyStroke(.flags, 56, 0), KeyStroke(.up, KeyCode.b, 0)])
         XCTAssertEqual(pc.posted, [], "свои события не нужны")
         XCTAssertEqual(tap.eventsInFlight, 0)
         XCTAssertEqual(pc.pressed, [])
