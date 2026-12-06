@@ -449,6 +449,22 @@ package struct MoonlightKeysMachine: Sendable {
         self.commandMode = commandMode
     }
 
+    /// Отпускания клавиш, которые на ПК нажаты заменой (⌘C → Ctrl+C, с нажатием Ctrl в режиме `press`), — перед сбросом
+    /// состояния: после `reset()` отпускание клавиши ушло бы как есть, а Ctrl (и заменённая клавиша) остались бы нажатыми
+    /// на ПК, и Sunshine повторял бы клавишу. Придержанные модификаторы на ПК не уходили — их не отпускаем.
+    package mutating func releaseAll() -> [KeyStroke] {
+        let strokes = held.sorted { $0.key < $1.key }.flatMap { code, shortcut -> [KeyStroke] in
+            guard !shortcut.tapsKey, let out = shortcut.translated(KeyStroke(.up, code, 0)) else { return [] }
+            switch deliver(out) {
+            case let .modify(stroke): return [stroke]
+            case let .replace(list): return list
+            default: return []
+            }
+        }
+        reset()
+        return strokes
+    }
+
     /// Забыть состояние нажатий (tap отключали — события могли пропасть); настройки остаются.
     package mutating func reset() {
         commandHeld = nil
@@ -507,10 +523,17 @@ package struct MoonlightKeysMachine: Sendable {
         }
     }
 
+    /// Одиночный ⇧ не придерживается (06.12): сам по себе на Windows ничего не делает, а придержка превращала каждую
+    /// заглавную букву в свои события вместо настоящих — Mac Utils вмешивался в обычный набор текста. Если следом всё же
+    /// пришла горячая клавиша (⇧⌘X), на ПК дойдёт только нажатие и отпускание ⇧ — без последствий. ⌃ придерживается, как
+    /// ⌥ (меню Windows), ⌘ (Win) и сочетания (⌥⇧ — раскладка): горячие клавиши Mac Utils с ⌃ не должны давать на ПК ничего
+    /// (самопроверка со всеми горячими клавишами приложения, `MoonlightKeysGlueTests`).
+    package static func holdsAlone(_ mods: KeyMods) -> Bool { mods != .shift }
+
     private func startsHotKey(_ flags: UInt64) -> Bool {
         guard reservedHandling == .capture, !onlyHotKeys else { return false }
         let mods = KeyMods(flags: flags)
-        return !mods.isEmpty && reserved.contains { mods.isSubset(of: $0.mods) }
+        return !mods.isEmpty && Self.holdsAlone(mods) && reserved.contains { mods.isSubset(of: $0.mods) }
     }
 
     /// `front` — впереди Moonlight; `synthetic` — своё событие (пометка `MoonlightKeys.marker`).
