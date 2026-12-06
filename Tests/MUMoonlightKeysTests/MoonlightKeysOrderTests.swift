@@ -138,16 +138,17 @@ final class MoonlightKeysOrderTests: XCTestCase {
     }
 
     func testHoldTimerFiringBeforeQueuedReleaseLeavesNothingPressed() {
-        // ⇧ придержан; отпускание ⇧ уже в очереди, а таймер придержки (0,3 с) сработал раньше, чем перехват его разобрал.
+        // ⌥ придержан; отпускание ⌥ уже в очереди, а таймер придержки (0,3 с) сработал раньше, чем перехват его разобрал.
         let stream = Stream()
         let tap = tap(stream, reserved: [optShiftH])
-        stream.queue = [real(flags(56, shift))]
+        let opt = KeyMods.option.flags
+        stream.queue = [real(flags(58, opt))]
         drain(stream, tap)
-        XCTAssertEqual(stream.delivered, [], "⇧ придержан")
-        stream.queue = [real(flags(56, 0))]
+        XCTAssertEqual(stream.delivered, [], "⌥ придержан")
+        stream.queue = [real(flags(58, 0))]
         tap.releaseHeldModifiersNow()
         drain(stream, tap)
-        XCTAssertEqual(stream.delivered, ["⇣56", "⇡56"])
+        XCTAssertEqual(stream.delivered, ["⇣58", "⇡58"])
         XCTAssertEqual(stream.pressed, [])
     }
 
