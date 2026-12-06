@@ -2,8 +2,9 @@ import SwiftUI
 import MUCore
 import MUDesign
 
-/// Окно «Пропал свет» (макет «Пропал свет», `Power.dc.html`): время без света и заряд — только показ, без кнопок
-/// выключения: ПК выключает приложение ДБЖ (ViewPower) по своим настройкам.
+/// Окно «Пропал свет» (макеты `Power.dc.html`, `.audit/viewpower-mockup.html`): с какого времени на батарее, время без
+/// света, заряд и сколько осталось — только показ, без кнопок выключения: ПК выключает приложение ДБЖ (ViewPower) по своим
+/// настройкам.
 package struct PowerOutageView: View {
     @ObservedObject var service: PCPowerService
 
@@ -45,7 +46,7 @@ package struct PowerOutageCard: View {
                 VStack(alignment: .leading, spacing: 3) {
                     Text(UPSPhase.of(snapshot.reading) == .ac ? "Свет вернулся" : "Пропал свет")
                         .font(.system(size: 19, weight: .heavy)).foregroundStyle(.dsText).accessibilityAddTraits(.isHeader)
-                    Text("\(snapshot.pcName) работает от ДБЖ — сохраните работу в стриме.")
+                    Text(UPSText.outageLine(snapshot))
                         .font(DS.Font.caption).foregroundStyle(.dsMute).fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer(minLength: 0)
@@ -58,9 +59,15 @@ package struct PowerOutageCard: View {
             HStack(spacing: 10) {
                 tile(UPSText.onBattery(snapshot, now: now).map(UPSText.clock) ?? "—", "без света", mono: true)
                 tile(charge.value, charge.caption, mono: true, accent: snapshot.reading.low)
+                if let left = UPSText.remainingTile(snapshot.reading) {
+                    tile(left.value, left.caption, mono: true, accent: snapshot.reading.low)
+                }
             }
-            Text("ПК при пропаже света выключает приложение ДБЖ (ViewPower) по своим настройкам.")
-                .font(DS.Font.caption).foregroundStyle(.dsMute).fixedSize(horizontal: false, vertical: true)
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Image(systemName: "minus.plus.batteryblock").font(.system(size: 11, weight: .semibold)).accessibilityHidden(true)
+                Text(UPSText.sourceLine(snapshot.reading)).fixedSize(horizontal: false, vertical: true)
+            }
+            .font(DS.Font.caption).foregroundStyle(.dsMute)
         }
         .padding(18)
         .background(RoundedRectangle(cornerRadius: 20, style: .continuous).fill(Color.dsPanel))

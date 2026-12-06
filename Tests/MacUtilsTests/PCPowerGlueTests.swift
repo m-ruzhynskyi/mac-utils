@@ -50,7 +50,7 @@ final class PCPowerGlueTests: XCTestCase {
         XCTAssertEqual(PCPowerCopy.stateTitle(nil, now: t0), "Нет связи с ПК")
         let vp = UPSSnapshot(reading: UPSReading(source: .ac, via: .viewpower), receivedAt: t0, online: true, pcName: "Рабочий ПК")
         XCTAssertEqual(PCPowerCopy.stateTitle(vp, now: t0), "Рабочий ПК: от сети")
-        XCTAssertTrue(PCPowerCopy.stateSubtitle(vp).contains("его настройки Mac Utils не читает"))
+        XCTAssertTrue(PCPowerCopy.stateSubtitle(vp).contains("настройки не читаются"))
         let none = UPSSnapshot(reading: UPSReading(), receivedAt: t0, online: true, pcName: "Рабочий ПК")
         XCTAssertEqual(PCPowerCopy.stateTitle(none, now: t0), "ДБЖ не найден")
     }

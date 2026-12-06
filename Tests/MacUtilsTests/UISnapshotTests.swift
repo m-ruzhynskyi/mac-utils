@@ -186,13 +186,13 @@ final class UISnapshotTests: XCTestCase {
     /// настроек. Только показ — кнопок выключения нет.
     func testPCPowerOutageAndSettings() {
         let t0 = Date(timeIntervalSince1970: 1_800_000_000)
-        let viewPower = UPSSnapshot(reading: UPSReading(source: .battery, percent: 80, via: .viewpower, onBatterySec: 75),
+        let viewPower = UPSSnapshot(reading: UPSReading(source: .battery, percent: 80, minutesLeft: 25, via: .viewpower, onBatterySec: 75),
                                     receivedAt: t0, online: true, pcName: "Рабочий ПК")
         let noCharge = UPSSnapshot(reading: UPSReading(source: .battery, via: .nut, onBatterySec: 133), receivedAt: t0, online: true,
                                    pcName: "Рабочий ПК")
-        let low = UPSSnapshot(reading: UPSReading(source: .battery, percent: 12, via: .viewpower, onBatterySec: 540, low: true),
+        let low = UPSSnapshot(reading: UPSReading(source: .battery, percent: 12, minutesLeft: 3, via: .viewpower, onBatterySec: 540, low: true),
                               receivedAt: t0, online: true, pcName: "Рабочий ПК")
-        let size = NSSize(width: 436, height: 260)
+        let size = NSSize(width: 436, height: 280)
         bothThemes("pc-power-outage-viewpower", size: size) { PowerOutageCard(snapshot: viewPower, now: t0) }
         bothThemes("pc-power-outage-no-charge", size: size) { PowerOutageCard(snapshot: noCharge, now: t0) }
         bothThemes("pc-power-outage-low", size: size) { PowerOutageCard(snapshot: low, now: t0) }
