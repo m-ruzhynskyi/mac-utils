@@ -7,8 +7,9 @@ export const emptyState = () => ({
   pending: null,                   // кандидат на подтверждение { value, count, firstAt } — переживает перезапуск
   lastCheckAt: null,               // пульс: последняя удавшаяся проверка
   sensors: null,                   // { lamp: bool, router: bool|null }
-  ups: null,
-  offByUps: false,                 // «света нет» решил ДБЖ: «есть» — только по лампе или ДБЖ, не по одному роутеру                       // ДБЖ ПК: { mode, count, firstAt, lastAt, percent, minutesLeft, low, …расхождение/нет данных }
+  ups: null,                       // ДБЖ ПК: { mode, count, trusted, firstAt, lastAt, percent, minutesLeft, low, …расхождение/нет данных }
+  offByUps: false,                 // «света нет» решил ДБЖ: «есть» — только по лампе или ДБЖ, не по одному роутеру
+  routerOnlySince: null, routerOnlyNoted: false, // при offByUps роутер в сети, лампы нет: когда началось, сказано ли админу
   outage: null,                    // { start, plannedEnd, scheduled }
   history: [],                     // [{ start, end, scheduled }]
   gaps: [],                        // [{ start, end }] — «нет данных»

@@ -8,7 +8,7 @@ import { step, upsFresh, upsStep, UPS_DISAGREE_MS, UPS_FRESH_MS, UPS_NODATA_MS }
 import { offMessage, onMessage, statusText } from '../lib/text.mjs';
 import { statusPayload } from '../lib/api.mjs';
 import { announceEvents } from '../lib/notify.mjs';
-import { HOME, MIN, at, config, day, fresh, recorder, sched } from './helpers.mjs';
+import { HOME, HOUR, MIN, at, config, day, fresh, recorder, sched } from './helpers.mjs';
 
 const fixture = (name) => JSON.parse(readFileSync(new URL(`./fixtures/viewpower-${name}.json`, import.meta.url), 'utf8'));
 const withInfo = (name, patch) => { const d = fixture(name); Object.assign(d.workInfo, patch); return d; };
@@ -312,4 +312,26 @@ test('ревью: sinceUncertaintySec по ДБЖ — два его опроса
   const withUps = { ...cfg, ups: { url: 'http://pc', pollSec: 10 } };
   assert.equal(statusPayload(state, withUps, t + 5 * S).sinceUncertaintySec, 20);
   assert.equal(statusPayload(fresh(T), cfg, T).sinceUncertaintySec, cfg.pollSec * 2);
+});
+
+test('ревью: лампа выключена, ПК не включали, роутер в сети 2 ч — одно сообщение админу, свет не меняется', async () => {
+  const { cfg, state, t } = started();
+  state.bulbTrusted = false;
+  upsStep(state, cfg, BAT, t + 10 * S);
+  upsStep(state, cfg, BAT, t + 20 * S);
+  const notes = [];
+  for (let k = 1; k <= 12 * 60; k++) notes.push(...step(state, cfg, LAMP_OFF, t + k * MIN));
+  assert.equal(state.power, false);
+  assert.deepEqual(notes.map((e) => e.type), ['ups_router_only']);
+  assert.equal(notes[0].since, t + MIN);
+  const users = [{ id: '1', tz: HOME, admin: true }, { id: '2', tz: HOME, admin: false }];
+  const { sent, send } = recorder(users);
+  await announceEvents(notes, { state, config: cfg, send, now: () => t + 121 * MIN });
+  assert.deepEqual(sent.map((m) => m.to), ['1']);
+  assert.match(sent[0].text, /Свет, похоже, есть[\s\S]*роутер работает уже 2 ч[\s\S]*Включите лампочку или ПК/);
+  // Лампу включили — свет появился, счётчик сброшен.
+  step(state, cfg, ON, t + 13 * HOUR);
+  const [on] = step(state, cfg, ON, t + 13 * HOUR + MIN);
+  assert.equal(on.type, 'on');
+  assert.equal(state.routerOnlySince, null);
 });

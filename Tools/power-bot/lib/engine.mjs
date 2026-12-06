@@ -14,6 +14,8 @@ export const UPS_FRESH_MS = 30_000;
 export const UPS_CONFIRM = 2;
 /** Лампа и ДБЖ не согласны дольше — одно сообщение админу. */
 export const UPS_DISAGREE_MS = 5 * MIN;
+/** Свет пропал по ДБЖ, ПК не включался, лампы нет, а роутер в сети дольше — одно сообщение админу: свет, похоже, есть. */
+export const UPS_ROUTER_ONLY_MS = 2 * HOUR;
 /** ViewPower отвечает, но без состояния ДБЖ дольше — одно сообщение админу. ПК не отвечает вовсе — норма (выключен). */
 export const UPS_NODATA_MS = 10 * MIN;
 
@@ -121,9 +123,20 @@ export function step(state, config, { bulbOnline, routerOnline }, now) {
     state.pending = null;
     return [...events, ...disagreement(state, power, now)];
   }
+  const routerOnly = power && state.offByUps && !bulbOnline;
+  if (!routerOnly) { state.routerOnlySince = null; state.routerOnlyNoted = false; }
   if (power === state.power) { state.pending = null; return events; }
   // Свет пропал по ДБЖ, ПК выключился: «свет есть» только по лампе (или снова по ДБЖ), один роутер на ИБП — нет.
-  if (power && state.offByUps && !bulbOnline) { state.pending = null; return events; }
+  // Держится долго (лампа выключена выключателем, ПК не включили) — один раз сказать админу.
+  if (routerOnly) {
+    state.pending = null;
+    state.routerOnlySince ??= iso(now);
+    if (!state.routerOnlyNoted && now - Date.parse(state.routerOnlySince) >= UPS_ROUTER_ONLY_MS) {
+      state.routerOnlyNoted = true;
+      events.push({ type: 'ups_router_only', since: Date.parse(state.routerOnlySince) });
+    }
+    return events;
+  }
   if (state.pending?.value === power) state.pending.count++;
   else state.pending = { value: power, count: 1, firstAt: iso(now) };
   if (state.pending.count < config.confirmChecks) return events;
