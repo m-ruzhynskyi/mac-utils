@@ -201,8 +201,8 @@ test('тексты: «по ДБЖ ПК» с зарядом и запасом; п
   const onText = onMessage(on, state, HOME, t + 40 * S);
   assert.match(onText, /^💡 <b>Свет появился<\/b>/);
   assert.match(onText, /\n🔋 по ДБЖ ПК(\n|$)/, 'без заряда — свет есть');
-  // ПК пропал — панель снова «по лампочке».
-  assert.match(statusText(state, cfg, HOME, t + 40 * S + UPS_FRESH_MS + S), /🔌 по лампочке/);
+  // ПК пропал — панель снова «по датчику» (лампочка).
+  assert.match(statusText(state, cfg, HOME, t + 40 * S + UPS_FRESH_MS + S), /🔌 по датчику/);
 });
 
 test('по лампе тексты прежние — строки ДБЖ нет', () => {
