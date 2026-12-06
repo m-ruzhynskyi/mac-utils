@@ -334,16 +334,20 @@ package final class MoonlightKeysTap {
         let tap = tap ?? EventTap(types: [.keyDown, .keyUp, .flagsChanged] + mouse, location: level == .hid ? .cghidEventTap : .cgSessionEventTap) {
             [weak self] type, event in self?.handle(type: type, event: event) ?? true
         }
-        tap.onDisabled = { [weak self] in
-            self?.machine.reset()
-            self?.inFlight.removeAll()
-            self?.ownEventsLost = false
+        tap.onDisabled = { [weak tap, weak self] in
+            guard let self else { return }
+            let reason = tap?.lastDisableType == .tapDisabledByUserInput ? "пользователем или системой" : "по тайм-ауту (главный поток занят)"
+            let released = self.releaseKeys()
+            Log.moonlight.notice("клавиши Moonlight: перехват \(self.level.rawValue, privacy: .public) отключён \(reason, privacy: .public) и включён снова; отпущено замен: \(released, privacy: .public)")
+            self.inFlight.removeAll()
+            self.ownEventsLost = false
         }
         self.tap = tap
         return tap.start()
     }
 
     package func stop() {
+        if tap != nil { releaseKeys() }
         tap?.stop()
         tap = nil
         holdTimer?.cancel()
@@ -435,8 +439,11 @@ package final class MoonlightKeysTap {
         let isRepeat = kind == .down && event.getIntegerValueField(.keyboardEventAutorepeat) == 1
         let stroke = KeyStroke(kind, event.getIntegerValueField(.keyboardEventKeycode), event.flags.rawValue, isRepeat: isRepeat)
         let front = frontPID()
+        if !synthetic, kind != .flags, let line = lag.record(Self.lag(of: event), at: now()) {
+            Log.moonlight.notice("клавиши Moonlight: \(line, privacy: .public)")
+        }
         if front != nil, !synthetic, bypass() {
-            machine.reset()
+            releaseKeys()
             return deliver(event, behind: behind)
         }
         // Горячие клавиши — и на модификаторах: по ним решается, придержать ли модификатор.
@@ -474,6 +481,30 @@ package final class MoonlightKeysTap {
             onMac?(action)
             return false
         }
+    }
+
+    /// Сбросить состояние нажатий, сначала отпустив на ПК то, что там нажато заменой (⌘C → Ctrl+C): перехват отключали,
+    /// открыт переключатель программ Mac, перехват снимают. Возвращает число отправленных событий.
+    @discardableResult
+    package func releaseKeys() -> Int {
+        let strokes = machine.releaseAll()
+        holdTimer?.cancel()
+        holdTimer = nil
+        guard !strokes.isEmpty, let pid = frontPID() else { return 0 }
+        send(strokes, route: route, pid: pid)
+        return strokes.count
+    }
+
+    /// Опоздание событий к перехвату (главный поток Mac Utils занят): опоздавшее отпускание буквы — повтор буквы на ПК.
+    private var lag = MoonlightKeysLag()
+
+    /// Сколько событие шло до перехвата, с; nil — метки времени нет (своё, созданное в тестах).
+    private static func lag(of event: CGEvent) -> TimeInterval? {
+        var base = mach_timebase_info_data_t()
+        mach_timebase_info(&base)
+        return MoonlightKeysLag.lag(timestamp: event.timestamp, machNow: mach_absolute_time(),
+                                    nanosNow: clock_gettime_nsec_np(CLOCK_UPTIME_RAW),
+                                    nanosPerTick: Double(base.numer) / Double(max(base.denom, 1)))
     }
 
     /// Кнопка мыши или прокрутка при придержанных модификаторах (⇧-щелчок, ⌃-прокрутка): модификаторы и копия события —
@@ -528,5 +559,49 @@ package struct LoopFuse: Equatable, Sendable {
         times.append(now)
         times.removeAll { now - $0 > Self.window }
         return times.count > Self.limit
+    }
+}
+
+/// Диагностика задержек (06.12, «зажимает и печатает буквы»): сколько настоящие нажатия и отпускания клавиш шли до
+/// перехвата. Перехват работает на главном потоке Mac Utils; отпускание, опоздавшее больше чем на ~0,5 с, Sunshine
+/// превращает в повтор буквы. В журнал — не чаще раза в `window` секунд и только если опоздание было заметным; без кодов
+/// клавиш, только число событий и наибольшее опоздание.
+package struct MoonlightKeysLag: Equatable, Sendable {
+    package static let threshold: TimeInterval = 0.2
+    package static let window: TimeInterval = 30
+    private var started: TimeInterval?
+    private var slow = 0
+    private var worst: TimeInterval = 0
+
+    package init() {}
+
+    /// Метка времени события — в единицах `mach_absolute_time` (Apple silicon) или в наносекундах с запуска: годится
+    /// та, что даёт правдоподобное опоздание (0…60 с).
+    package static func lag(timestamp: UInt64, machNow: UInt64, nanosNow: UInt64, nanosPerTick: Double) -> TimeInterval? {
+        guard timestamp > 0 else { return nil }
+        if timestamp <= machNow {
+            let seconds = Double(machNow - timestamp) * nanosPerTick / 1e9
+            if seconds < 60 { return seconds }
+        }
+        if timestamp <= nanosNow {
+            let seconds = Double(nanosNow - timestamp) / 1e9
+            if seconds < 60 { return seconds }
+        }
+        return nil
+    }
+
+    /// Учесть опоздание события; строка для журнала — когда окно закончилось и в нём были опоздавшие события.
+    package mutating func record(_ lag: TimeInterval?, at now: TimeInterval) -> String? {
+        if let lag, lag >= Self.threshold {
+            if started == nil { started = now }
+            slow += 1
+            worst = max(worst, lag)
+        }
+        guard let start = started, now - start >= Self.window else { return nil }
+        let line = "\(slow) нажатий/отпусканий дошли до перехвата с опозданием ≥ \(Int(Self.threshold * 1000)) мс, наибольшее \(Int(worst * 1000)) мс — главный поток Mac Utils был занят"
+        started = nil
+        slow = 0
+        worst = 0
+        return line
     }
 }
