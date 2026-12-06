@@ -1,0 +1,35 @@
+{
+ "_note": "СИНТЕТИКА: line.json с режимом «Battery mode», как его описывает ViewPower для протокола PMV (живого образца нет).",
+ "protocolType": "PMV",
+ "portName": "USB…",
+ "version": "ViewPowerHTML V1.04-25300",
+ "workInfo": {
+  "workMode": "Battery mode",
+  "batteryCapacity": 80,
+  "batteryRemainTime": 25,
+  "batteryVoltage": "25.9",
+  "inputVoltage": "0.0",
+  "inputFrequency": "----",
+  "outputVoltage": "230.1",
+  "outputFrequency": "50.1",
+  "outputLoadPercent": "026",
+  "warnings": [
+   "----"
+  ],
+  "faultType": "----:[fault.----]",
+  "morphological": "line-interactive",
+  "upsType": "PMV",
+  "ioPhase": "1/1",
+  "currentTime": {
+   "date": 6,
+   "day": 0,
+   "hours": 19,
+   "minutes": 33,
+   "month": 11,
+   "seconds": 22,
+   "time": 1796578402468,
+   "timezoneOffset": -120,
+   "year": 126
+  }
+ }
+}

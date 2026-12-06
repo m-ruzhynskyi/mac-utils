@@ -1,12 +1,12 @@
 // Склейка проверок, графика и уведомлений. Всё внешнее (облако, Yasno, Telegram, часы) передаётся снаружи.
 import { MIN, HOUR, DAY } from './time.mjs';
-import { step } from './engine.mjs';
+import { step, upsStep } from './engine.mjs';
 import { mergeDays } from './schedule.mjs';
 import { announceEvents, announceSchedule, scheduleWarnings } from './notify.mjs';
 import { statusPayload } from './api.mjs';
 
 export function createApp({
-  state, config, send, save, readSensors, resolveGroup, fetchSchedule, users, publish = () => {},
+  state, config, send, save, readSensors, readUps = async () => null, resolveGroup, fetchSchedule, users, publish = () => {},
   env = {}, now = Date.now, onPowerShown = async () => {},
 }) {
   const ctx = { state, config, send, now };
@@ -30,7 +30,17 @@ export function createApp({
     state.tapoAlerted = false;
     if (recovered) await send(() => '✅ <b>Связь с облаком Tapo восстановлена</b>', { adminOnly: true });
 
-    const events = step(state, config, reading, now());
+    await apply(step(state, config, reading, now()));
+  }
+
+  /** Опрос ДБЖ ПК (раз в UPS_POLL_SEC): ПК не ответил — показание стареет, решает лампа. */
+  async function checkUps() {
+    let reading = null;
+    try { reading = await readUps(); } catch { reading = null; }
+    await apply(upsStep(state, config, reading, now()));
+  }
+
+  async function apply(events) {
     const changed = events.some((e) => e.type === 'on' || e.type === 'off');
     if (changed) {
       save(); // сначала записать: после перезапуска то же самое не повторится
@@ -86,5 +96,5 @@ export function createApp({
     }
   }
 
-  return { run, checkPower, refreshSchedule, warnings: () => scheduleWarnings({ ...ctx, users }) };
+  return { run, checkPower, checkUps, refreshSchedule, warnings: () => scheduleWarnings({ ...ctx, users }) };
 }
