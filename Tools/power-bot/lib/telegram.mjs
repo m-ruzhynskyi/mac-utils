@@ -57,12 +57,12 @@ export function createPowerBot({ bot, config, env = {}, dir, deps, log = console
   // ---------------------------------------------------------------- дома
   const homes = new Map(); // id → runtime
 
-  function runtime({ id, state, stateFile, cfg, members, readSensors, yasno, appEnv, isMain }) {
+  function runtime({ id, state, stateFile, cfg, members, readSensors, readUps, yasno, appEnv, isMain }) {
     const home = { id, state, config: cfg, members, isMain };
     home.save = () => saveState(stateFile, state);
     home.send = (text, opts) => sendTo(home, text, opts);
     home.app = createApp({
-      state, config: cfg, env: appEnv, send: home.send, save: home.save, readSensors,
+      state, config: cfg, env: appEnv, send: home.send, save: home.save, readSensors, readUps,
       resolveGroup: yasno?.resolveGroup, fetchSchedule: yasno?.fetchSchedule, users: members, now,
       publish: isMain ? deps.publish : () => {}, onPowerShown: () => renderHome(home, true),
     });
@@ -78,7 +78,8 @@ export function createPowerBot({ bot, config, env = {}, dir, deps, log = console
   ];
   const main = runtime({
     id: 'main', state: mainState, stateFile: mainFile, cfg: config, members: mainMembers, isMain: true,
-    readSensors: deps.readMainSensors, yasno: deps.mainYasno, appEnv: env,
+    // ДБЖ рабочего ПК — только у основного дома (ПК и лампа на одной линии); у друзей его нет.
+    readSensors: deps.readMainSensors, readUps: deps.readMainUps, yasno: deps.mainYasno, appEnv: env,
   });
   homes.set('main', main);
 

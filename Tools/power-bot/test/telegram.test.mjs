@@ -12,7 +12,7 @@ import { MIN } from './helpers.mjs';
 
 const PASSWORD = 'p@ss-very-secret';
 
-function harness(t) {
+function harness(t, extraDeps = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'power-bot-tg-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const clock = { t: Date.parse('2026-12-02T10:00:00Z') };
@@ -57,6 +57,7 @@ function harness(t) {
       fetchSchedule: async () => ({ updatedOn: null, days: {} }),
     }),
     publish: () => {},
+    ...extraDeps,
   };
   const config = readConfig({ HOME_TZ: 'Europe/Kyiv', CHAT_IDS: '1', DEVICE_ID: 'lamp', TZ_CHOICES: 'Europe/Kyiv=Украина,Europe/Berlin=Германия' });
   const app = createPowerBot({ bot, config, env: {}, dir, deps, log: { error() {}, log() {} } });
@@ -189,4 +190,30 @@ test('прежний путь: админ добавляет человека в
   h.lamp.online = true;
   h.lamp.online = false;
   assert.equal(h.app.main.members().length, 2);
+});
+
+test('ДБЖ ПК — только у основного дома: две «Battery mode» подряд → «Свет пропал» с 🔋, у друзей датчика ДБЖ нет', async (t) => {
+  const ups = { mode: 'ac' };
+  const h = harness(t, { readMainUps: async () => ({ mode: ups.mode, percent: 80, minutesLeft: 25, low: false, reason: null }) });
+  await h.say(1, '/start');
+  await h.app.tick();
+  h.clock.t += 60000;
+  await h.app.tick();
+  assert.equal(h.app.main.state.power, true);
+  await h.app.main.app.checkUps();
+  h.clock.t += 10000;
+  await h.app.main.app.checkUps();
+  ups.mode = 'battery';
+  h.clock.t += 10000;
+  await h.app.main.app.checkUps();
+  h.clock.t += 10000;
+  await h.app.main.app.checkUps();
+  assert.equal(h.app.main.state.power, false);
+  assert.ok(h.to(1).some((m) => /Свет пропал[\s\S]*🔋 по ДБЖ ПК · заряд 80 %/.test(m.text)), 'админу — пропажа по ДБЖ');
+  // Дом друга: свой app без ДБЖ — опрос ничего не меняет.
+  await h.say(500, '/start', 'Оля');
+  await h.press(1, 'own:500');
+  const friend = [...h.app.homes.values()].find((x) => !x.isMain);
+  await friend.app.checkUps();
+  assert.equal(friend.state.ups ?? null, null);
 });

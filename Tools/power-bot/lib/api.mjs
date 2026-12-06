@@ -5,7 +5,7 @@ import { createHash, timingSafeEqual } from 'node:crypto';
 import { networkInterfaces } from 'node:os';
 import { DAY, dateIn, dayStart } from './time.mjs';
 import { intervals } from './schedule.mjs';
-import { HISTORY_DAYS, unseenGaps, view } from './engine.mjs';
+import { HISTORY_DAYS, unseenGaps, upsFresh, view } from './engine.mjs';
 
 const iso = (t) => new Date(t).toISOString();
 
@@ -24,16 +24,20 @@ export function statusPayload(state, config, now) {
     power: v.power,
     reason: v.reason,
     since: v.power === 'unknown' ? null : state.since,
-    sinceUncertaintySec: config.pollSec * 2,
-    source: state.bulbTrusted ? 'lamp' : 'router',
-    confidence: state.bulbTrusted ? 'high' : 'low',
+    // По ДБЖ время точное до двух его опросов, по лампе — до двух проверок.
+    sinceUncertaintySec: (upsFresh(state, now) || state.offByUps) && config.ups?.url ? config.ups.pollSec * 2 : config.pollSec * 2,
+    source: upsFresh(state, now) ? 'ups' : state.bulbTrusted ? 'lamp' : 'router',
+    confidence: upsFresh(state, now) || state.bulbTrusted ? 'high' : 'low',
     lastKnown: known,
     lastCheckAt: state.lastCheckAt,
     pollSec: config.pollSec,
-    sensors: state.sensors ? [
-      { kind: 'lamp', online: state.sensors.lamp },
-      ...(state.sensors.router === null ? [] : [{ kind: 'router', online: state.sensors.router }]),
-    ] : [],
+    sensors: [
+      ...(state.sensors ? [{ kind: 'lamp', online: state.sensors.lamp }] : []),
+      ...(state.sensors && state.sensors.router !== null ? [{ kind: 'router', online: state.sensors.router }] : []),
+      // Добавочно (v1): ДБЖ ПК — online: свежие данные; mode: ac / battery / unknown. Адреса ПК в ответе нет.
+      ...(state.ups?.lastAt ? [{ kind: 'ups', online: upsFresh(state, now), mode: state.ups.mode,
+        percent: state.ups.percent ?? null, minutesLeft: state.ups.minutesLeft ?? null }] : []),
+    ],
     cloud: state.tapoDownSince ? 'error' : 'ok',
     scheduledNow: current ? { start: iso(current.start), end: iso(current.end) } : null,
     next,

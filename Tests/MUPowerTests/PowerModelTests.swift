@@ -107,6 +107,19 @@ final class PowerModelTests: XCTestCase {
         XCTAssertNil(label(.unconfigured))
     }
 
+    /// Бот решает по ДБЖ ПК (`source: "ups"`, пока ПК включён) — так и подписано; иначе как раньше.
+    func testSourceSubtitle() {
+        let text = PowerText(calendar: mac)
+        func status(_ source: String?) -> PowerReading {
+            PowerReading(status: PowerStatus(now: now, power: .off, since: now.addingTimeInterval(-3600), source: source, lastCheckAt: now),
+                         receivedAt: now)
+        }
+        let since = now.addingTimeInterval(-3600)
+        XCTAssertEqual(text.subtitle(.off(since: since), reading: status("ups"), now: now), "с 12:00 · по ДБЖ ПК")
+        XCTAssertEqual(text.subtitle(.off(since: since), reading: status("lamp"), now: now), "с 12:00 · по лампочке")
+        XCTAssertEqual(text.subtitle(.off(since: since), reading: status("router"), now: now), "с 12:00 · по роутеру · точность ниже")
+    }
+
     func testUnknownNeverShownAsCurrent() {
         let text = PowerText(calendar: mac)
         let old = reading(.on, received: now)
