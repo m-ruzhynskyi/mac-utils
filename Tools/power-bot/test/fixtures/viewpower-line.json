@@ -1,0 +1,35 @@
+{
+ "_note": "Образец GET /ViewPower/workstatus/reqMonitorData (ViewPowerHTML V1.04-25300, протокол PMV, свет есть). Сокращён до полей разбора.",
+ "protocolType": "PMV",
+ "portName": "USB…",
+ "version": "ViewPowerHTML V1.04-25300",
+ "workInfo": {
+  "workMode": "Line mode",
+  "batteryCapacity": 100,
+  "batteryRemainTime": 0,
+  "batteryVoltage": "27.2",
+  "inputVoltage": "205.4",
+  "inputFrequency": "----",
+  "outputVoltage": "242.3",
+  "outputFrequency": "50.1",
+  "outputLoadPercent": "026",
+  "warnings": [
+   "----"
+  ],
+  "faultType": "----:[fault.----]",
+  "morphological": "line-interactive",
+  "upsType": "PMV",
+  "ioPhase": "1/1",
+  "currentTime": {
+   "date": 6,
+   "day": 0,
+   "hours": 19,
+   "minutes": 33,
+   "month": 11,
+   "seconds": 22,
+   "time": 1796578402468,
+   "timezoneOffset": -120,
+   "year": 126
+  }
+ }
+}

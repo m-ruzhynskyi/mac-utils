@@ -186,7 +186,11 @@ package struct PowerText: Sendable {
     }
 
     package func subtitle(_ phase: PowerPhase, reading: PowerReading?, now: Date) -> String {
-        let source = reading?.status.source == "router" ? "по роутеру · точность ниже" : "по лампочке"
+        let source = switch reading?.status.source {
+        case "router": "по роутеру · точность ниже"
+        case "ups": "по ДБЖ ПК"
+        default: "по лампочке"
+        }
         // «Было» — только как прошлое, со временем.
         let last: String? = reading.flatMap { r in
             guard r.status.power != .unknown else { return nil }

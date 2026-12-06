@@ -7,6 +7,7 @@ export const emptyState = () => ({
   pending: null,                   // кандидат на подтверждение { value, count, firstAt } — переживает перезапуск
   lastCheckAt: null,               // пульс: последняя удавшаяся проверка
   sensors: null,                   // { lamp: bool, router: bool|null }
+  ups: null,                       // ДБЖ ПК: { mode, count, firstAt, lastAt, percent, minutesLeft, low, …расхождение/нет данных }
   outage: null,                    // { start, plannedEnd, scheduled }
   history: [],                     // [{ start, end, scheduled }]
   gaps: [],                        // [{ start, end }] — «нет данных»
