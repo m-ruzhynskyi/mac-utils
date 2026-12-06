@@ -110,6 +110,55 @@ package enum UPSText {
         s.reading.onBatterySec.map { $0 + max(0, Int(now.timeIntervalSince(s.receivedAt))) }
     }
 
+    /// Когда ПК перешёл на батарею (по `onBatterySec` кадра). nil — Share время не сообщил.
+    package static func outageStart(_ s: UPSSnapshot) -> Date? {
+        s.reading.onBatterySec.map { s.receivedAt.addingTimeInterval(-TimeInterval(max(0, $0))) }
+    }
+
+    /// Длительность словами: «меньше минуты», «42 мин», «2 ч», «6 ч 10 мин».
+    package static func duration(_ seconds: TimeInterval) -> String {
+        let minutes = Int(max(0, seconds)) / 60
+        if minutes < 1 { return "меньше минуты" }
+        if minutes < 60 { return "\(minutes) мин" }
+        return minutes % 60 == 0 ? "\(minutes / 60) ч" : "\(minutes / 60) ч \(minutes % 60) мин"
+    }
+
+    /// «HH:mm» в поясе Mac.
+    package static func hm(_ date: Date, calendar: Calendar = .autoupdatingCurrent) -> String {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "ru_RU")
+        f.calendar = calendar
+        f.timeZone = calendar.timeZone
+        f.dateFormat = "HH:mm"
+        return f.string(from: date)
+    }
+
+    /// Подзаголовок окна «Пропал свет»: садится — главное «сохраните работу»; иначе с какого времени на батарее.
+    package static func outageLine(_ s: UPSSnapshot, calendar: Calendar = .autoupdatingCurrent) -> String {
+        if s.reading.low { return "Батарея ДБЖ садится — сохраните работу" }
+        guard let start = outageStart(s) else { return "\(s.pcName) работает от ДБЖ — сохраните работу в стриме." }
+        return "\(s.pcName) на ДБЖ с \(hm(start, calendar: calendar)) — сохраните работу в стриме."
+    }
+
+    /// Плитка «осталось»: «≈ 25 мин» по оценке ДБЖ. nil — ДБЖ не сообщает (плитки нет).
+    package static func remainingTile(_ r: UPSReading) -> (value: String, caption: String)? {
+        guard let m = r.minutesLeft, m > 0 else { return nil }
+        return ("≈ " + duration(TimeInterval(m * 60)), "осталось")
+    }
+
+    /// Строка источника внизу окна: «По ДБЖ ПК (ViewPower)»; садится — чем кончится.
+    package static func sourceLine(_ r: UPSReading) -> String {
+        let name: String? = switch r.via {
+        case .viewpower: "ViewPower"
+        case .nut: "NUT"
+        case .windows: "Windows"
+        case nil: nil
+        }
+        let base = "По ДБЖ ПК" + (name.map { " (\($0))" } ?? "")
+        guard r.low else { return base }
+        return base + (r.via == .viewpower ? " · ПК выключится по настройкам ViewPower" : " · ПК выключится по настройкам приложения ДБЖ")
+    }
+
     /// Плитка заряда: «80 %» или «—» с подписью.
     package static func chargeTile(_ r: UPSReading) -> (value: String, caption: String) {
         if let p = r.percent { return ("\(p) %", r.low ? "заряд · садится" : "заряд") }
@@ -149,7 +198,7 @@ package enum UPSText {
     /// Откуда Share берёт данные — для настроек.
     package static func via(_ v: UPSReading.Via?) -> String {
         switch v {
-        case .viewpower: return "Данные — по ViewPower на ПК (его настройки Mac Utils не читает)"
+        case .viewpower: return "Данные — монитор ViewPower на ПК (только чтение, настройки не читаются)"
         case .nut: return "Данные — из NUT на ПК"
         case .windows: return "Данные — из Windows (ДБЖ как батарея)"
         case nil: return "Источник данных ДБЖ неизвестен"
@@ -228,6 +277,8 @@ package struct UPSNotifier: Equatable, Sendable {
     package private(set) var lostAt: Date?
     /// «Вероятно, выключился» уже сказано в эту пропажу.
     package private(set) var saidOff = false
+    /// Когда начался перерыв (с первого кадра «на батарее»): для «Без света было …».
+    package private(set) var outageSince: Date?
 
     package init() {}
 
@@ -264,12 +315,16 @@ package struct UPSNotifier: Equatable, Sendable {
         case .ac:
             var out: [UPSNotice] = []
             // ПК выключился и включился снова: про «снова в сети» говорит «ПК в строке меню» (MUPCStatus).
-            if inOutage, !pcRestarted(s) { out.append(.restored(title: "Свет вернулся", detail: "\(s.pcName) снова от сети")) }
-            inOutage = false; lostDuringOutage = false; lostAt = nil; saidOff = false
+            if inOutage, !pcRestarted(s) {
+                let detail = outageSince.map { "Без света было \(UPSText.duration(s.receivedAt.timeIntervalSince($0)))" } ?? "\(s.pcName) снова от сети"
+                out.append(.restored(title: "Свет вернулся", detail: detail))
+            }
+            inOutage = false; lostDuringOutage = false; lostAt = nil; saidOff = false; outageSince = nil
             return out
         case .battery, .low:
             guard !inOutage else { return [] }
             inOutage = true
+            outageSince = UPSText.outageStart(s) ?? s.receivedAt
             let charge = s.reading.percent.map { ", заряд \($0) %" } ?? ""
             return [.onBattery(title: "\(s.pcName) на батарее\(charge)", detail: "")]
         }
