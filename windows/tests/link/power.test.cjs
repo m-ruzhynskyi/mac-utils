@@ -129,3 +129,115 @@ test("status Mac: сразу при смене источника и раз в 1
   const src = require("fs").readFileSync(require("path").join(__dirname, "../../link/power-monitor.js"), "utf8");
   assert.ok(!/app\.(quit|exit)|process\.exit/.test(src), "модуль питания Share не завершает");
 });
+
+// MARK: ViewPower — данные монитора (reqMonitorData). line.json — живой ответ (сокращён), battery.json — синтетика.
+
+const fs = require("node:fs");
+const path = require("node:path");
+const http = require("node:http");
+const vpFixture = (name) => JSON.parse(fs.readFileSync(path.join(__dirname, "..", "fixtures", "viewpower", `${name}.json`), "utf8"));
+const vpAt = (name, patch = {}) => {
+  const d = vpFixture(name);
+  Object.assign(d.workInfo, patch);
+  return d;
+};
+const VP_NOW = vpFixture("line").workInfo.currentTime.time;
+
+test("ViewPower: Line mode — от сети; Battery mode — батарея, заряд и минуты", () => {
+  assert.deepEqual(W.parseViewPower(JSON.stringify(vpFixture("line")), VP_NOW), { source: "ac", low: false, percent: 100, minutesLeft: null },
+    "на сети batteryRemainTime 0 — это не «осталось 0 мин»");
+  assert.deepEqual(W.parseViewPower(vpFixture("battery"), VP_NOW), { source: "battery", low: false, percent: 80, minutesLeft: 25 });
+  for (const mode of ["ECO mode", "Bypass mode", "LINE MODE"]) assert.equal(W.parseViewPower(vpAt("line", { workMode: mode }), VP_NOW).source, "ac", mode);
+});
+
+test("ViewPower: тест батареи, Standby, Fault, нет связи, незнакомое — неизвестно (ни пропажи, ни возвращения)", () => {
+  for (const mode of ["Battery test mode", "Battery Test", "Standby mode", "Fault mode", "Shutdown mode", "No connection", "----", "", "Режим X"]) {
+    assert.deepEqual(W.parseViewPower(vpAt("battery", { workMode: mode }), VP_NOW), { source: "unknown", low: false, percent: null, minutesLeft: null }, mode);
+  }
+});
+
+test("ViewPower: батарея садится — предупреждение ДБЖ или заряд ≤ 20 %; на сети — никогда", () => {
+  assert.equal(W.parseViewPower(vpAt("battery", { batteryCapacity: 20 }), VP_NOW).low, true);
+  assert.equal(W.parseViewPower(vpAt("battery", { batteryCapacity: 21 }), VP_NOW).low, false);
+  assert.equal(W.parseViewPower(vpAt("battery", { warnings: ["Battery low"] }), VP_NOW).low, true);
+  assert.equal(W.parseViewPower(vpAt("battery", { warnings: ["[warning.lowBattery]"] }), VP_NOW).low, true);
+  assert.equal(W.parseViewPower(vpAt("battery", { warnings: ["Overload"] }), VP_NOW).low, false);
+  assert.equal(W.parseViewPower(vpAt("line", { batteryCapacity: 10, warnings: ["Battery low"] }), VP_NOW).low, false);
+});
+
+test("ViewPower: заряда нет или чушь — null, а не 0 %; минуты вне разумного — null", () => {
+  for (const v of [null, "", "----", -1, 101]) assert.equal(W.parseViewPower(vpAt("battery", { batteryCapacity: v }), VP_NOW).percent, null, String(v));
+  assert.equal(W.parseViewPower(vpAt("battery", { batteryCapacity: "64" }), VP_NOW).percent, 64);
+  for (const v of [null, 0, -5, 99999, "----"]) assert.equal(W.parseViewPower(vpAt("battery", { batteryRemainTime: v }), VP_NOW).minutesLeft, null, String(v));
+});
+
+test("ViewPower: устаревшие данные (часы монитора отстали > 60 с) — неизвестно", () => {
+  assert.equal(W.parseViewPower(vpFixture("battery"), VP_NOW + W.VIEWPOWER_STALE_MS + 1).source, "unknown");
+  assert.equal(W.parseViewPower(vpFixture("battery"), VP_NOW + 30000).source, "battery");
+  const noClock = vpFixture("battery");
+  delete noClock.workInfo.currentTime;
+  assert.equal(W.parseViewPower(noClock, VP_NOW).source, "battery", "нет часов — верим режиму");
+});
+
+test("ViewPower: не JSON, «nologin» (пароль), без workInfo — null", () => {
+  for (const t of ["nologin", "<html>login</html>", "", "null", "{}", '{"workInfo":"x"}']) assert.equal(W.parseViewPower(t, VP_NOW), null, t);
+});
+
+test("один источник: ViewPower — состояние из монитора; монитор не ответил — из Windows; найден, но молчит — неизвестно", () => {
+  const vp = { source: "battery", low: false, percent: 80, minutesLeft: 25 };
+  const win = { source: "ac", low: false, percent: 100, minutesLeft: null };
+  const unknown = { source: "unknown", low: false, percent: null, minutesLeft: null };
+  assert.deepEqual(W.pickSource({ viewpower: true, vp, windows: win }), { via: "viewpower", ...vp });
+  assert.deepEqual(W.pickSource({ vp }), { via: "viewpower", ...vp }, "ответ монитора — уже признак ViewPower");
+  assert.deepEqual(W.pickSource({ viewpower: true, vp: null, windows: win }), { via: "viewpower", ...win });
+  assert.deepEqual(W.pickSource({ viewpower: true, vp: unknown, windows: win }), { via: "viewpower", ...win });
+  assert.deepEqual(W.pickSource({ viewpower: true, vp: unknown }), { via: "viewpower", ...unknown });
+});
+
+/** Локальный сервер на свободном порту: handler(req, res). */
+async function withServer(handler, fn) {
+  const server = http.createServer(handler);
+  await new Promise((r) => server.listen(0, "127.0.0.1", r));
+  try { return await fn(server.address().port); } finally { server.closeAllConnections?.(); await new Promise((r) => server.close(r)); }
+}
+
+test("ViewPower по HTTP: GET reqMonitorData на петле, 200 JSON → показание", async () => {
+  let seen;
+  const r = await withServer((req, res) => { seen = req; res.writeHead(200, { "Content-Type": "text/html;charset=UTF-8" }); res.end(JSON.stringify(vpFixture("battery"))); },
+    (port) => W.queryViewPower({ port, now: () => VP_NOW }));
+  assert.deepEqual(r, { source: "battery", low: false, percent: 80, minutesLeft: 25 });
+  assert.equal(seen.method, "GET", "только чтение");
+  assert.ok(seen.url.startsWith(W.VIEWPOWER_PATH + "?"), seen.url);
+});
+
+test("ViewPower по HTTP: вход (302/401), 500, «nologin», чужое, обрыв, таймаут, нет службы — null без исключений", async () => {
+  const cases = [
+    (req, res) => { res.writeHead(302, { Location: "/ViewPower/login" }); res.end(); },
+    (req, res) => { res.writeHead(401); res.end(); },
+    (req, res) => { res.writeHead(500); res.end("x"); },
+    (req, res) => { res.writeHead(200); res.end("nologin"); },
+    (req, res) => { res.writeHead(200); res.end("<html></html>"); },
+    (req, res) => { res.writeHead(200); res.write('{"workInfo":'); res.destroy(); },
+  ];
+  for (const h of cases) assert.equal(await withServer(h, (port) => W.queryViewPower({ port, now: () => VP_NOW })), null);
+  const started = Date.now();
+  assert.equal(await withServer(() => {}, (port) => W.queryViewPower({ port, timeout: 150 })), null, "молчит — таймаут");
+  assert.ok(Date.now() - started < 2000);
+  const closed = await withServer(() => {}, async (port) => port);
+  assert.equal(await W.queryViewPower({ port: closed, timeout: 500 }), null, "порт закрыт");
+});
+
+test("ViewPower по HTTP: ответ больше 1 МБ — не монитор, null", async () => {
+  const big = "x".repeat((1 << 20) + 10);
+  assert.equal(await withServer((req, res) => { res.writeHead(200); res.end(big); }, (port) => W.queryViewPower({ port })), null);
+});
+
+test("readSample: ViewPower ответил — via viewpower и его состояние (Windows ДБЖ не видит)", async () => {
+  const execFile = (file, args, opts, cb) => cb(null, file === "tasklist.exe" ? '"ViewPower.exe","5120","Services","0","88 000 K"' : '{"line":"Online","batteries":[],"portable":false}');
+  const s = await W.readSample({ execFile, platform: "win32", readViewPower: async () => ({ source: "battery", low: false, percent: 80, minutesLeft: 25 }) });
+  assert.deepEqual(s, { via: "viewpower", source: "battery", low: false, percent: 80, minutesLeft: 25 });
+  const silent = await W.readSample({ execFile, platform: "win32", readViewPower: async () => null });
+  assert.deepEqual(silent, { via: "viewpower", source: "unknown", low: false, percent: null, minutesLeft: null }, "как раньше: найден, состояние неизвестно");
+  assert.deepEqual(await W.readSample({ platform: "darwin", readViewPower: async () => { throw new Error("не зовётся"); } }),
+    { via: null, source: "unknown", low: false, percent: null, minutesLeft: null });
+});

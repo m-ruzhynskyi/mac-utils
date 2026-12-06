@@ -240,7 +240,7 @@ Mac → ПК  auth   {sig: sign_mac(client), name}       — обычное по
 | `source` | `"ac"` (от сети), `"battery"` (от батареи ДБЖ), `"unknown"` (ДБЖ не найден) |
 | `percent` | 0…100 или `null` — дешёвые ДБЖ его не сообщают или сообщают неточно |
 | `minutesLeft` | оценка ДБЖ, мин, или `null` |
-| `via` | откуда данные: `"viewpower"` (ViewPower запущен — по факту процесса, его настройки не читаются), `"nut"`, `"windows"` (HID-батарея Windows); нет — поле не шлётся |
+| `via` | откуда данные: `"viewpower"` (ViewPower запущен; состояние — из его монитора `GET 127.0.0.1:15178/ViewPower/workstatus/reqMonitorData`, только чтение, настройки не читаются), `"nut"`, `"windows"` (HID-батарея Windows); нет — поле не шлётся |
 | `onBatterySec` | сколько секунд ПК уже на батарее; только при `battery` |
 | `low` | `true` — ДБЖ сообщил «батарея садится»; иначе поле не шлётся или `false` |
 | ~~`shutdownBy`, `shutdownInSec`, `shuttingDown`~~ | **удалены** вместе с автовыключением Share; ранние беты могли их слать — Mac их не читает |
