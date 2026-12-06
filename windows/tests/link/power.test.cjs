@@ -241,3 +241,25 @@ test("readSample: ViewPower ответил — via viewpower и его сост�
   assert.deepEqual(await W.readSample({ platform: "darwin", readViewPower: async () => { throw new Error("не зовётся"); } }),
     { via: null, source: "unknown", low: false, percent: null, minutesLeft: null });
 });
+
+test("ревью #262: сбой монитора посреди пропажи (1–2 опроса «неизвестно») не обнуляет время на батарее", () => {
+  const g = new W.PowerState();
+  const vp = (source) => ({ via: "viewpower", source, low: false, percent: source === "battery" ? 80 : null, minutesLeft: null });
+  g.observe(vp("battery"), 0, { poll: true });
+  g.observe(vp("unknown"), 5000, { poll: true });
+  g.observe(vp("unknown"), 10000, { poll: true });
+  assert.equal(g.power(15000).source, "battery");
+  assert.equal(g.power(15000).onBatterySec, 15, "отсчёт с начала пропажи");
+  g.observe(vp("battery"), 20000, { poll: true });
+  assert.equal(g.power(20000).onBatterySec, 20);
+  // Третий подряд — уже правда «неизвестно».
+  g.observe(vp("unknown"), 25000, { poll: true });
+  g.observe(vp("unknown"), 30000, { poll: true });
+  g.observe(vp("unknown"), 35000, { poll: true });
+  assert.equal(g.power(35000).source, "unknown");
+  // От сети «неизвестно» не держится.
+  const h = new W.PowerState();
+  h.observe(vp("ac"), 0, { poll: true });
+  h.observe(vp("unknown"), 5000, { poll: true });
+  assert.equal(h.power(5000).source, "unknown");
+});

@@ -11,6 +11,8 @@ const net = require("net");
 const VIEWPOWER_PORT = 15178;
 const NUT_PORT = 3493;
 const VIEWPOWER_HOLD = 3;
+/** Опросов подряд, когда монитор ViewPower посреди пропажи вдруг «не знает» (сбой, тайм-аут): держим «на батарее». */
+const VIEWPOWER_UNKNOWN_HOLD = 2;
 const VIEWPOWER_PATH = "/ViewPower/workstatus/reqMonitorData";
 /** Данные ViewPower старше — ДБЖ, видимо, отключили от USB, а служба отдаёт последнее: состояние неизвестно. */
 const VIEWPOWER_STALE_MS = 60000;
@@ -124,10 +126,20 @@ class PowerState {
     this.batterySince = null;
     /** Опросов подряд без признаков ViewPower: признак держится 3 опроса, чтобы сбой tasklist не сбивал источник. */
     this.viewpowerMisses = 0;
+    /** Опросов подряд, когда ViewPower на батарее вдруг ответил «неизвестно» (ревью #262): время на батарее не обнуляем. */
+    this.unknownHolds = 0;
   }
 
   /** Новое показание (poll — из опроса, а не повтор). */
   observe(sample, now, { poll = false } = {}) {
+    // Один-два сбоя монитора посреди пропажи — держим последнее «на батарее»: иначе onBatterySec начался бы заново.
+    if (poll && sample.via === "viewpower" && sample.source === "unknown" && this.sample.via === "viewpower"
+        && this.sample.source === "battery" && this.unknownHolds < VIEWPOWER_UNKNOWN_HOLD) {
+      this.unknownHolds++;
+      this.viewpowerMisses = 0;
+      return;
+    }
+    this.unknownHolds = 0;
     if (sample.via === "viewpower") { this.viewpower = true; this.viewpowerMisses = 0; }
     else if (poll && this.viewpower && ++this.viewpowerMisses >= VIEWPOWER_HOLD) this.viewpower = false;
     this.sample = this.viewpower && sample.via !== "viewpower" ? { ...sample, via: "viewpower" } : sample;
@@ -136,7 +148,7 @@ class PowerState {
   }
 
   /** Источник больше не опрашивается — состояние неизвестно. */
-  reset() { this.sample = pickSource({}); this.viewpower = false; this.viewpowerMisses = 0; this.batterySince = null; }
+  reset() { this.sample = pickSource({}); this.viewpower = false; this.viewpowerMisses = 0; this.unknownHolds = 0; this.batterySince = null; }
 
   secondsOnBattery(now) { return this.batterySince == null ? null : Math.max(0, Math.round((now - this.batterySince) / 1000)); }
 
