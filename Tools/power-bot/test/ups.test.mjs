@@ -247,3 +247,69 @@ test('настройки: без UPS_URL датчика нет; опрос не 
   assert.equal(config({ UPS_URL: 'http://pc:15178' }).ups.pollSec, 10);
   assert.equal(config({ UPS_URL: 'http://pc:15178', UPS_POLL_SEC: '1' }).ups.pollSec, 5);
 });
+
+// MARK: ревью #265
+
+test('ревью: лампа не в доверии, свет пропал по ДБЖ, ПК выключился — роутер на ИБП не даёт ложного «Свет появился»', () => {
+  const { cfg, state, t } = started();
+  state.bulbTrusted = false; // выключатель лампы выключен дольше BULB_STALE_HOURS — проверка по роутеру
+  upsStep(state, cfg, BAT, t + 10 * S);
+  upsStep(state, cfg, BAT, t + 20 * S);
+  assert.equal(state.power, false);
+  assert.equal(state.offByUps, true);
+  // ПК выключился (ViewPower по своим настройкам), роутер на ИБП ещё в сети, лампа выключена выключателем.
+  for (let k = 1; k <= 5; k++) assert.deepEqual(step(state, cfg, LAMP_OFF, t + k * MIN), [], `проверка ${k}`);
+  assert.equal(state.power, false);
+  // Лампа в сети — свет появился (как раньше, двумя проверками).
+  step(state, cfg, ON, t + 6 * MIN);
+  const [e] = step(state, cfg, ON, t + 7 * MIN);
+  assert.equal(e.type, 'on');
+  assert.equal(state.offByUps, false);
+});
+
+test('ревью: «свет появился» по ДБЖ после выключения ПК — тоже годится', () => {
+  const { cfg, state, t } = started();
+  upsStep(state, cfg, BAT, t + 10 * S);
+  upsStep(state, cfg, BAT, t + 20 * S);
+  const back = t + 10 * MIN; // ПК включили — перерыв в ответах
+  assert.deepEqual(upsStep(state, cfg, AC, back), []);
+  const [e] = upsStep(state, cfg, AC, back + 10 * S);
+  assert.equal(e.type, 'on');
+  assert.equal(e.via, 'ups');
+});
+
+test('ревью: одно показание ДБЖ не даёт ему власти — лампа решает, пока ДБЖ не подтверждён', () => {
+  const cfg = config(), state = fresh(T);
+  step(state, cfg, ON, T); step(state, cfg, ON, T + MIN);
+  upsStep(state, cfg, AC, T + MIN + 5 * S);
+  assert.ok(!upsFresh(state, T + MIN + 6 * S), 'одно показание');
+  upsStep(state, cfg, AC, T + MIN + 15 * S);
+  assert.ok(upsFresh(state, T + MIN + 16 * S), 'два подряд');
+  upsStep(state, cfg, BAT, T + MIN + 25 * S);
+  assert.ok(upsFresh(state, T + MIN + 26 * S), 'смена режима без перерыва — ДБЖ по-прежнему главный');
+});
+
+test('ревью: свежесть — по часам ПК (заголовок Date), не Pi; большой ответ по Content-Length не читается', async () => {
+  const pcNow = VP_NOW + 10 * S;
+  const headers = (h) => ({ get: (k) => h[k.toLowerCase()] ?? null });
+  const piFarAhead = () => VP_NOW + 10 * MIN; // часы Pi ушли на 10 мин
+  const ok = await readUps('http://pc', {
+    now: piFarAhead,
+    fetchImpl: async () => ({ status: 200, headers: headers({ date: new Date(pcNow).toUTCString() }), text: async () => JSON.stringify(fixture('battery')) }),
+  });
+  assert.equal(ok.mode, 'battery');
+  let read = false;
+  const big = await readUps('http://pc', {
+    fetchImpl: async () => ({ status: 200, headers: headers({ 'content-length': String(2 << 20) }), body: { cancel: async () => {} },
+      text: async () => { read = true; return ''; } }),
+  });
+  assert.equal(big.reason, 'format');
+  assert.equal(read, false);
+});
+
+test('ревью: sinceUncertaintySec по ДБЖ — два его опроса', () => {
+  const { cfg, state, t } = started();
+  const withUps = { ...cfg, ups: { url: 'http://pc', pollSec: 10 } };
+  assert.equal(statusPayload(state, withUps, t + 5 * S).sinceUncertaintySec, 20);
+  assert.equal(statusPayload(fresh(T), cfg, T).sinceUncertaintySec, cfg.pollSec * 2);
+});

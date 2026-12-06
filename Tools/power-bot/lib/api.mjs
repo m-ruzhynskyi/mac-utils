@@ -24,7 +24,8 @@ export function statusPayload(state, config, now) {
     power: v.power,
     reason: v.reason,
     since: v.power === 'unknown' ? null : state.since,
-    sinceUncertaintySec: config.pollSec * 2,
+    // По ДБЖ время точное до двух его опросов, по лампе — до двух проверок.
+    sinceUncertaintySec: (upsFresh(state, now) || state.offByUps) && config.ups?.url ? config.ups.pollSec * 2 : config.pollSec * 2,
     source: upsFresh(state, now) ? 'ups' : state.bulbTrusted ? 'lamp' : 'router',
     confidence: upsFresh(state, now) || state.bulbTrusted ? 'high' : 'low',
     lastKnown: known,

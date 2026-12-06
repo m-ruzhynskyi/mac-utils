@@ -48,6 +48,7 @@ export function parseUps(text, now = Date.now()) {
  * Ответ не 200 (302/401 — вход) — unknown с reason 'login' / 'http'.
  */
 export async function readUps(baseUrl, { fetchImpl = globalThis.fetch, timeoutMs = 3000, now = Date.now } = {}) {
+  // Свежесть — по часам ПК (заголовок Date его ответа), не Pi: часы двух машин могут расходиться.
   let res;
   try {
     res = await fetchImpl(`${String(baseUrl).replace(/\/+$/, '')}${UPS_PATH}?${now()}`, {
@@ -61,9 +62,12 @@ export async function readUps(baseUrl, { fetchImpl = globalThis.fetch, timeoutMs
       await res.body?.cancel?.().catch(() => {});
       return { mode: 'unknown', percent: null, minutesLeft: null, low: false, reason: [301, 302, 303, 401, 403].includes(res.status) ? 'login' : 'http' };
     }
+    const tooBig = { mode: 'unknown', percent: null, minutesLeft: null, low: false, reason: 'format' };
+    if (Number(res.headers?.get?.('content-length')) > MAX_BYTES) { await res.body?.cancel?.().catch(() => {}); return tooBig; }
     const text = await res.text();
-    if (text.length > MAX_BYTES) return { mode: 'unknown', percent: null, minutesLeft: null, low: false, reason: 'format' };
-    return parseUps(text, now());
+    if (text.length > MAX_BYTES) return tooBig;
+    const pcNow = Date.parse(res.headers?.get?.('date') ?? '');
+    return parseUps(text, Number.isFinite(pcNow) ? pcNow : now());
   } catch {
     return null;
   }

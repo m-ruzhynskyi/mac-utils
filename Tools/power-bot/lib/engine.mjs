@@ -17,9 +17,9 @@ export const UPS_DISAGREE_MS = 5 * MIN;
 /** ViewPower отвечает, но без состояния ДБЖ дольше — одно сообщение админу. ПК не отвечает вовсе — норма (выключен). */
 export const UPS_NODATA_MS = 10 * MIN;
 
-/** ДБЖ сейчас главный датчик: свежее известное показание. */
+/** ДБЖ сейчас главный датчик: свежее известное показание, и ДБЖ уже подтверждён (UPS_CONFIRM подряд без перерыва). */
 export const upsFresh = (state, now) =>
-  !!state.ups?.lastAt && state.ups.mode !== 'unknown' && now - Date.parse(state.ups.lastAt) <= UPS_FRESH_MS;
+  !!state.ups?.trusted && !!state.ups.lastAt && state.ups.mode !== 'unknown' && now - Date.parse(state.ups.lastAt) <= UPS_FRESH_MS;
 
 /** → { power, note }: note — 'bulb_back' | 'bulb_stale' для админа. */
 export function decide(state, config, bulbOnline, routerOnline, now) {
@@ -87,6 +87,8 @@ export function powerChange(state, config, power, t, now, { precise = false } = 
   if (!power) {
     // По роутеру отключение видно с задержкой (он работает от ИБП).
     // Если сейчас отключение по графику, считаем, что свет пропал по графику.
+    // «Света нет» по ДБЖ: если ПК потом выключится, роутер на ИБП «в сети» — не довод, что свет появился.
+    state.offByUps = precise;
     const cur = !precise && !state.bulbTrusted && intervals(state.sched).find((i) => i.start <= t && t < i.end);
     const realStart = cur && prevSince && cur.start > prevSince ? cur.start : null;
     if (realStart) state.since = iso(realStart);
@@ -97,6 +99,7 @@ export function powerChange(state, config, power, t, now, { precise = false } = 
       wasOn: prevSince ? (realStart ?? t) - prevSince : null,
     };
   }
+  state.offByUps = false;
   const outage = state.outage;
   state.outage = null;
   if (outage) {
@@ -119,6 +122,8 @@ export function step(state, config, { bulbOnline, routerOnline }, now) {
     return [...events, ...disagreement(state, power, now)];
   }
   if (power === state.power) { state.pending = null; return events; }
+  // Свет пропал по ДБЖ, ПК выключился: «свет есть» только по лампе (или снова по ДБЖ), один роутер на ИБП — нет.
+  if (power && state.offByUps && !bulbOnline) { state.pending = null; return events; }
   if (state.pending?.value === power) state.pending.count++;
   else state.pending = { value: power, count: 1, firstAt: iso(now) };
   if (state.pending.count < config.confirmChecks) return events;
@@ -147,7 +152,7 @@ export function upsStep(state, config, reading, now) {
   if (!reading) return [];
   if (reading.mode === 'unknown') {
     // Отвечает, но без состояния (пароль, тест батареи, ДБЖ отключён от USB): главным датчиком снова становится лампа.
-    Object.assign(u, { mode: 'unknown', count: 0, reason: reading.reason });
+    Object.assign(u, { mode: 'unknown', count: 0, trusted: false, reason: reading.reason });
     u.nodataSince ??= iso(now);
     if (u.nodataNoted || now - Date.parse(u.nodataSince) < UPS_NODATA_MS) return [];
     u.nodataNoted = true;
@@ -156,8 +161,12 @@ export function upsStep(state, config, reading, now) {
   const back = u.nodataNoted;
   u.nodataSince = null; u.nodataNoted = false; u.reason = null;
   const continues = u.mode === reading.mode && u.lastAt && now - Date.parse(u.lastAt) <= UPS_FRESH_MS;
+  // Без перерыва в ответах ДБЖ остаётся подтверждённым и при смене режима; после перерыва — снова UPS_CONFIRM показаний.
+  const gap = !u.lastAt || now - Date.parse(u.lastAt) > UPS_FRESH_MS;
+  if (gap) u.trusted = false;
   if (continues) u.count++;
   else Object.assign(u, { mode: reading.mode, count: 1, firstAt: iso(now) });
+  if (u.count >= UPS_CONFIRM) u.trusted = true;
   Object.assign(u, { lastAt: iso(now), percent: reading.percent, minutesLeft: reading.minutesLeft, low: reading.low });
   heartbeat(state, config, now);
   const events = back ? [{ type: 'ups_back' }] : [];
