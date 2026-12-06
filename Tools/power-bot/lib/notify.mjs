@@ -61,11 +61,17 @@ export async function scheduleWarnings({ state, config, users, send, now }) {
   for (const i of intervals(state.sched)) {
     const k = new Date(i.start).toISOString();
     if (t >= i.start - 30 * MIN && t < i.start) {
-      await once(`pre:${k}`, state.power === true,
+      await once(`pre:${k}`, state.power === true || (config.sensorless && t >= i.start - 15 * MIN),
         (tz) => `🗓 <b>Через ${dur(i.start - t)} отключение по графику</b>\n🕐 ${hm(i.start, tz)}–${hm(i.end, tz)}`);
     }
     if (t >= i.start + 2 * MIN && t < i.end) {
       await once(`start:${k}`, state.power === true, (tz) => `🟢 <b>По графику отключение с ${hm(i.start, tz)}, но свет пока есть</b>`);
+    }
+    if (config.sensorless && t >= i.start && t < i.start + 15 * MIN) {
+      await once(`start:${k}`, true, (tz) => `⚡ <b>По графику отключение до ${hm(i.end, tz)}</b>`);
+    }
+    if (config.sensorless && t >= i.end && t < i.end + 15 * MIN) {
+      await once(`end:${k}`, true, () => '💡 <b>По графику свет должны были дать</b>');
     }
     if (t >= i.end - 15 * MIN && t < i.end) {
       await once(`soon:${k}`, state.power === false, () => `🔜 <b>Через ${dur(i.end - t)} по графику должны дать свет</b>`);

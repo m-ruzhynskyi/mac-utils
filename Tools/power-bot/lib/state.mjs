@@ -18,6 +18,7 @@ export const emptyState = () => ({
   trackingSince: null,
   panels: {},                      // chatId → { id, view, text, editedAt }
   users: [],                       // [{ id, tz, name }] добавленные через запрос
+  tzOverride: {},                  // chatId → пояс, выбранный в ⚙️ (для людей из CHAT_IDS)
   pendingNames: {},
   sent: [],                        // [{ chat, id, at }]
   events: [], eventSeq: 0,         // для /v1/events

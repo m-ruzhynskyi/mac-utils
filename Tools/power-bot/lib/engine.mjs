@@ -3,7 +3,7 @@
 import { DAY, HOUR, MIN, dateIn, dur } from './time.mjs';
 import { intervals } from './schedule.mjs';
 
-export const HISTORY_DAYS = 14;
+export const HISTORY_DAYS = 31; // месяц — для статистики за 30 дней
 const iso = (t) => new Date(t).toISOString();
 export const staleAfter = (config) => Math.max(3 * MIN, 3 * config.pollSec * 1000);
 

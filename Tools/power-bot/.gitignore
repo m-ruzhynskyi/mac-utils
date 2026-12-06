@@ -7,3 +7,6 @@ state.json*
 tapo-session.json
 *.pem
 *.log
+homes.json
+homes/
+secret.key
