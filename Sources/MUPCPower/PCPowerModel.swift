@@ -123,15 +123,22 @@ package enum UPSText {
         return minutes % 60 == 0 ? "\(minutes / 60) ч" : "\(minutes / 60) ч \(minutes % 60) мин"
     }
 
-    /// «HH:mm» в поясе Mac.
+    /// «HH:mm» в поясе Mac. Окно перерисовывается раз в секунду — форматтер один (ревью #263), под замком.
     package static func hm(_ date: Date, calendar: Calendar = .autoupdatingCurrent) -> String {
+        hmLock.lock()
+        defer { hmLock.unlock() }
+        hmFormatter.calendar = calendar
+        hmFormatter.timeZone = calendar.timeZone
+        return hmFormatter.string(from: date)
+    }
+
+    private static let hmLock = NSLock()
+    private static let hmFormatter: DateFormatter = {
         let f = DateFormatter()
         f.locale = Locale(identifier: "ru_RU")
-        f.calendar = calendar
-        f.timeZone = calendar.timeZone
         f.dateFormat = "HH:mm"
-        return f.string(from: date)
-    }
+        return f
+    }()
 
     /// Подзаголовок окна «Пропал свет»: садится — главное «сохраните работу»; иначе с какого времени на батарее.
     package static func outageLine(_ s: UPSSnapshot, calendar: Calendar = .autoupdatingCurrent) -> String {
