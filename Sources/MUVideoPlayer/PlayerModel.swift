@@ -322,6 +322,9 @@ package final class PlayerModel: ObservableObject {
         } else {
             reachedEnd = true
             wantsToPlay = false
+            // Плеер уже на паузе (`actionAtItemEnd = .pause`), а `timeControlStatus` приходит позже: без этого «конец
+            // списка» какое-то время показывался бы как «играет» (и пробел в этот момент поставил бы паузу).
+            playingChanged(false)
             onFinish?(false)
         }
     }

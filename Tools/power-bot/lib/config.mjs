@@ -28,6 +28,8 @@ export function readConfig(env = process.env) {
     confirmChecks: Number(env.CONFIRM_CHECKS || 2),
     morningHour: Number(env.MORNING_HOUR || 7),
     scheduleEveryMin: Number(env.SCHEDULE_EVERY_MIN || 10),
+    // ДБЖ рабочего ПК (ViewPower): адрес ПК в tailnet и порт, например http://<адрес>:15178. Нет — датчика нет.
+    ups: { url: env.UPS_URL || null, pollSec: Math.max(5, Number(env.UPS_POLL_SEC || 10)) },
     api: { host: env.API_HOST || 'tailscale', port: Number(env.API_PORT || 8787), token: env.API_TOKEN || '' },
   };
 }

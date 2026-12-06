@@ -1,7 +1,17 @@
 // Тексты Telegram. Каждая функция получает пояс получателя `tz`.
 import { DAY, HOUR, dateIn, dayStart, dur, fmtSpan, fmtWhen, hm, hoursShort, shortDate, times } from './time.mjs';
 import { intervals, validDay } from './schedule.mjs';
-import { offWithin, unseen, view } from './engine.mjs';
+import { offWithin, unseen, upsFresh, view } from './engine.mjs';
+
+export const durMs = (ms) => dur(ms);
+/** «🔋 по ДБЖ ПК · заряд 100 %, хватит на ≈ 25 мин» — для событий по ДБЖ. */
+const upsLine = (e, details) => {
+  if (e.via !== 'ups') return '';
+  const parts = [];
+  if (details && e.percent != null) parts.push(`заряд ${e.percent} %`);
+  if (details && e.minutesLeft) parts.push(`хватит на ≈ ${dur(e.minutesLeft * 60000)}`);
+  return `\n🔋 по ДБЖ ПК${parts.length ? ` · ${parts.join(', ')}` : ''}`;
+};
 
 export const listOutages = (day, tz) => day.outages.map(([a, b]) => `${hm(Date.parse(a), tz)}–${hm(Date.parse(b), tz)}`);
 export const plannedTotal = (day) => day.outages.reduce((s, [a, b]) => s + Date.parse(b) - Date.parse(a), 0);
@@ -11,6 +21,7 @@ export const offMessage = (e, tz, now) =>
   '⚡ <b>Свет пропал</b>\n' +
   (e.realStart ? `🕐 по графику с ${hm(e.realStart, tz)} · заметил в ${hm(e.at, tz)}`
     : `🕐 ${fmtWhen(e.at, tz, now)}${e.tag ? ` · ${e.tag}` : ''}`) +
+  upsLine(e, true) +
   (e.plannedEnd ? `\n🔜 По графику включат в ${hm(e.plannedEnd, tz)}` : '') +
   (e.wasOn ? `\n⏱ Был ${dur(e.wasOn)}` : '');
 
@@ -18,6 +29,7 @@ export function onMessage(e, state, tz, now) {
   const next = intervals(state.sched).find((i) => i.start > e.at);
   return `💡 <b>Свет появился</b>\n🕐 ${fmtWhen(e.at, tz, now)}${e.tag ? ` · ${e.tag}` : ''}` +
     (e.lasted ? `\n⏱ Не было ${dur(e.lasted)}` : '') +
+    upsLine(e, false) +
     (next ? `\n🗓 Следующее отключение: ${fmtSpan(next.start, next.end, tz, now)}` : '');
 }
 
@@ -36,7 +48,7 @@ export function statusText(state, config, tz, now) {
   } else if (state.outage?.plannedEnd) {
     lines.push(`🔜 По графику включат в ${hm(state.outage.plannedEnd, tz)}`);
   }
-  lines.push(state.bulbTrusted ? '🔌 по лампочке' : '📡 по роутеру · точность ниже');
+  lines.push(upsFresh(state, now) ? '🔋 по ДБЖ ПК · точно и сразу' : state.bulbTrusted ? '🔌 по лампочке' : '📡 по роутеру · точность ниже');
   if (view(state, config, now).reason === 'stale') {
     lines.push(`⚠️ Нет свежих данных: последняя проверка ${fmtWhen(Date.parse(state.lastCheckAt), tz, now)}`);
   }

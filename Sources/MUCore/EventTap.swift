@@ -19,6 +19,8 @@ package final class EventTap {
     /// За это время события могли пропасть (например, отпускание модификатора), поэтому владелец сбрасывает своё состояние
     /// («идёт перетаскивание», «панель открыта»), иначе оно остаётся навсегда.
     package var onDisabled: (@MainActor () -> Void)?
+    /// Почему macOS отключила tap в последний раз (`tapDisabledByTimeout` / `tapDisabledByUserInput`) — для журнала в `onDisabled`.
+    package private(set) var lastDisableType: CGEventType?
 
     /// `listenOnly` — события только наблюдаются: обработчик ничего не может поглотить, система не ждёт его ответа и
     /// не задерживает ввод. Для обработчиков, которые всегда возвращают `true` (мышь для раскладки окон, подсказки).
@@ -95,6 +97,7 @@ package final class EventTap {
         // macOS отключает «зависший» tap; включаем обратно.
         if Self.isDisableEvent(type) {
             if let port { CGEvent.tapEnable(tap: port, enable: true) }
+            lastDisableType = type
             onDisabled?()
             return true
         }

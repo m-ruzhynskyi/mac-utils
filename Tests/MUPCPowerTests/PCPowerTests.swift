@@ -76,6 +76,52 @@ final class PCPowerTests: XCTestCase {
         XCTAssertNil(UPSText.onBattery(snap(UPSReading(source: .battery)), now: t0), "старый Share без onBatterySec")
     }
 
+    /// Окно «Пропал свет» (макет viewpower): с какого времени, сколько осталось, откуда данные.
+    func testOutageWindowTexts() {
+        var utc = Calendar(identifier: .gregorian)
+        utc.timeZone = TimeZone(secondsFromGMT: 0)!
+        // t0 — 08:00 UTC; кадр через 75 с на батарее → перешёл в 07:58:45.
+        let s = snap(UPSReading(source: .battery, percent: 80, minutesLeft: 25, via: .viewpower, onBatterySec: 75))
+        XCTAssertEqual(UPSText.outageStart(s), t0.addingTimeInterval(-75))
+        XCTAssertEqual(UPSText.outageLine(s, calendar: utc), "Рабочий ПК на ДБЖ с 07:58 — сохраните работу в стриме.")
+        XCTAssertEqual(UPSText.outageLine(snap(UPSReading(source: .battery)), calendar: utc),
+                       "Рабочий ПК работает от ДБЖ — сохраните работу в стриме.", "старый Share без onBatterySec")
+        XCTAssertEqual(UPSText.outageLine(snap(UPSReading(source: .battery, onBatterySec: 600, low: true)), calendar: utc),
+                       "Батарея ДБЖ садится — сохраните работу")
+
+        XCTAssertEqual(UPSText.remainingTile(s.reading)?.value, "≈ 25 мин")
+        XCTAssertEqual(UPSText.remainingTile(s.reading)?.caption, "осталось")
+        XCTAssertEqual(UPSText.remainingTile(UPSReading(source: .battery, minutesLeft: 80))?.value, "≈ 1 ч 20 мин")
+        XCTAssertNil(UPSText.remainingTile(UPSReading(source: .battery)), "ДБЖ не сообщает — плитки нет")
+        XCTAssertNil(UPSText.remainingTile(UPSReading(source: .battery, minutesLeft: 0)))
+
+        XCTAssertEqual(UPSText.sourceLine(s.reading), "По ДБЖ ПК (ViewPower)")
+        XCTAssertEqual(UPSText.sourceLine(UPSReading(source: .battery, via: .viewpower, low: true)),
+                       "По ДБЖ ПК (ViewPower) · ПК выключится по настройкам ViewPower")
+        XCTAssertEqual(UPSText.sourceLine(UPSReading(source: .battery, via: .nut)), "По ДБЖ ПК (NUT)")
+        XCTAssertEqual(UPSText.sourceLine(UPSReading(source: .battery, low: true)), "По ДБЖ ПК · ПК выключится по настройкам приложения ДБЖ")
+    }
+
+    func testDurationWords() {
+        XCTAssertEqual(UPSText.duration(0), "меньше минуты")
+        XCTAssertEqual(UPSText.duration(59), "меньше минуты")
+        XCTAssertEqual(UPSText.duration(-5), "меньше минуты")
+        XCTAssertEqual(UPSText.duration(42 * 60 + 30), "42 мин")
+        XCTAssertEqual(UPSText.duration(2 * 3600), "2 ч")
+        XCTAssertEqual(UPSText.duration(6 * 3600 + 10 * 60), "6 ч 10 мин")
+    }
+
+    /// «Свет вернулся» — с длительностью от перехода на батарею (а не от первого кадра Mac).
+    func testRestoredSaysHowLong() {
+        var n = UPSNotifier()
+        _ = n.step(snap(UPSReading(source: .battery, via: .viewpower, onBatterySec: 120), at: 0), now: t0)
+        XCTAssertEqual(n.outageSince, t0.addingTimeInterval(-120))
+        _ = n.step(snap(UPSReading(source: .battery, via: .viewpower, onBatterySec: 1300), at: 1180), now: t0.addingTimeInterval(1180))
+        let back = n.step(snap(ac, at: 2400), now: t0.addingTimeInterval(2400))
+        XCTAssertEqual(back.first?.text, "Свет вернулся. Без света было 42 мин")
+        XCTAssertNil(n.outageSince, "следующая пропажа — с нуля")
+    }
+
     func testTexts() {
         XCTAssertEqual(UPSText.summary(snap(UPSReading(source: .battery, via: .viewpower, onBatterySec: 75)), now: t0), "на батарее 1:15")
         XCTAssertEqual(UPSText.summary(snap(UPSReading(source: .battery, low: true)), now: t0), "на батарее · садится")
@@ -97,8 +143,9 @@ final class PCPowerTests: XCTestCase {
         XCTAssertEqual(n.step(snap(UPSReading(source: .battery, percent: 70, low: true), at: 20), now: t0.addingTimeInterval(20)), [],
                        "«садится» — без отдельного уведомления")
         let restored = n.step(snap(ac, at: 30), now: t0.addingTimeInterval(30))
-        XCTAssertEqual(restored, [.restored(title: "Свет вернулся", detail: "Рабочий ПК снова от сети")])
-        XCTAssertEqual(restored.first?.text, "Свет вернулся. Рабочий ПК снова от сети")
+        // Перешёл на батарею за 2 с до первого кадра, вернулся через 30 с — 32 с без света.
+        XCTAssertEqual(restored, [.restored(title: "Свет вернулся", detail: "Без света было меньше минуты")])
+        XCTAssertEqual(restored.first?.text, "Свет вернулся. Без света было меньше минуты")
         XCTAssertEqual(n.step(snap(ac, at: 40), now: t0.addingTimeInterval(40)), [])
         XCTAssertEqual(n.step(snap(battery, at: 50), now: t0.addingTimeInterval(50)).count, 1, "новая пропажа — снова уведомление")
     }
@@ -220,7 +267,7 @@ final class PCPowerTests: XCTestCase {
         _ = n.step(snap(UPSReading(source: .battery, via: .viewpower)), now: t0)
         n.linkLost(at: t0.addingTimeInterval(5))
         XCTAssertEqual(n.step(restored(10 * 3600, after: 600), now: t0.addingTimeInterval(600)),
-                       [.restored(title: "Свет вернулся", detail: "Рабочий ПК снова от сети")])
+                       [.restored(title: "Свет вернулся", detail: "Без света было 10 мин")])
         // Старый Share без uptime — как раньше: «Свет вернулся».
         var m = UPSNotifier()
         _ = m.step(snap(UPSReading(source: .battery)), now: t0)

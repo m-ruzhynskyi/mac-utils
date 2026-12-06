@@ -12,6 +12,18 @@ export async function announceEvents(events, { state, config, send, now }) {
     if (e.type === 'bulb_stale') {
       await send(() => `ℹ️ <b>Лампочка не в сети ${config.bulbStaleHours} ч</b>, а роутер работает.\nПохоже, выключили выключатель. Пока проверяю по роутеру, точность ниже.`, { adminOnly: true });
     }
+    if (e.type === 'ups_disagree') {
+      const say = (on) => (on ? 'свет есть' : 'света нет');
+      await send(() => `ℹ️ <b>ДБЖ ПК и лампочка не согласны</b>\nДБЖ: ${say(e.ups)}, лампочка: ${say(e.lamp)} — уже ${text.durMs(now() - e.since)}.\nВерю ДБЖ: он на той же линии и отвечает сразу.`, { adminOnly: true });
+    }
+    if (e.type === 'ups_nodata') {
+      const why = { login: 'ViewPower просит вход', mode: 'ДБЖ не в рабочем режиме (тест батареи, ожидание или нет связи с ДБЖ)', stale: 'данные ViewPower устарели', http: 'ViewPower отвечает ошибкой', format: 'ответ ViewPower не разобрать' }[e.reason] ?? 'нет состояния ДБЖ';
+      await send(() => `ℹ️ <b>ДБЖ ПК не даёт данных</b>\n${why} — 10 мин. Проверяю свет по лампочке.`, { adminOnly: true });
+    }
+    if (e.type === 'ups_router_only') {
+      await send(() => `ℹ️ <b>Свет, похоже, есть, но проверить нечем</b>\nСвет пропал по ДБЖ ПК, ПК с тех пор не включался, лампочка не в сети, а роутер работает уже ${text.durMs(now() - e.since)}.\nВключите лампочку или ПК — тогда «свет появился» придёт сам.`, { adminOnly: true });
+    }
+    if (e.type === 'ups_back') await send(() => '✅ <b>ДБЖ ПК снова даёт данные</b>', { adminOnly: true });
     if (e.type === 'off' && !e.first) await send((tz) => text.offMessage(e, tz, now()));
     if (e.type === 'on' && !e.first) await send((tz) => text.onMessage(e, state, tz, now()));
   }

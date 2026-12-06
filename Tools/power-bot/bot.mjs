@@ -1,5 +1,5 @@
 // Бот «есть ли свет дома».
-// Факт: лампочка Tapo (прямое питание), запасной датчик роутер (на ИБП).
+// Факт: ДБЖ рабочего ПК (ViewPower, пока ПК включён), иначе лампочка Tapo (прямое питание), запасной датчик роутер (на ИБП).
 // План: график YASNO/ДТЕК по адресу дома. Read-only API для Mac Utils — lib/api.mjs.
 // Запуск: pm2 start "node --env-file=.env bot.mjs" --name power-bot
 import { fileURLToPath } from 'node:url';
@@ -7,6 +7,7 @@ import { Bot, InlineKeyboard } from 'grammy';
 import { listDevices } from './tapo-cloud.mjs';
 import { listThings } from './tapo-iot.mjs';
 import { resolveGroup, fetchSchedule } from './yasno.mjs';
+import { readUps } from './lib/ups.mjs';
 import { readConfig } from './lib/config.mjs';
 import { loadState, saveState } from './lib/state.mjs';
 import { DAY, HOUR, MIN, dateIn, hm } from './lib/time.mjs';
@@ -64,6 +65,7 @@ async function readSensors() {
 const api = createApi({ config, getState: () => state });
 const app = createApp({
   state, config, env, send, save, readSensors, resolveGroup, fetchSchedule,
+  readUps: config.ups.url ? () => readUps(config.ups.url) : undefined,
   users: allUsers, publish: api.publish, onPowerShown: () => renderAllPanels(true),
 });
 
@@ -196,3 +198,5 @@ startLoop(async () => {
   }
   save();
 }, config.pollSec * 1000);
+// ДБЖ ПК — свой цикл раз в UPS_POLL_SEC: пропажа света видна за ≈ 20 с, а не за минуты. Нет UPS_URL — цикла нет.
+if (config.ups.url) startLoop(() => app.checkUps(), config.ups.pollSec * 1000);

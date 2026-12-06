@@ -4,7 +4,16 @@ Telegram-бот на Raspberry Pi и read-only API для Mac Utils. Node 20+, �
 О самом доме в коде ничего нет: всё в `.env` (образец — `.env.example`).
 
 ## Как определяется свет
-- Основной датчик — лампочка Tapo с прямым питанием, резервный — роутер (Wi-Fi) на ИБП.
+- Пока рабочий ПК включён — ДБЖ ПК (ViewPower, `UPS_URL`): бот раз в `UPS_POLL_SEC` (10 с) читает
+  `GET <UPS_URL>/ViewPower/workstatus/reqMonitorData` (только чтение, без входа). «Battery mode» два раза подряд — свет пропал,
+  «Line mode» два раза — появился (≈ 20 с). ПК и лампа на одной линии в одном доме. Лампа и роутер — подтверждение:
+  не согласны дольше 5 мин — одно сообщение админу, решает ДБЖ.
+- ПК не отвечает (выключен) или ViewPower без данных — как раньше: лампа + роутер. ViewPower отвечает без состояния ДБЖ
+  дольше 10 мин (пароль, тест батареи, ДБЖ отключён от USB) — одно сообщение админу. Выключенный ПК — норма, без сообщений.
+- Свет пропал по ДБЖ, потом ПК выключился (ViewPower по своим настройкам) — «свет появился» только по лампе или снова по ДБЖ:
+  роутер на ИБП «в сети» этого не доказывает. ДБЖ становится главным после двух показаний подряд без перерыва.
+- Свежесть данных ViewPower — по часам ПК (заголовок `Date` его ответа), расхождение часов Pi и ПК не мешает.
+- Основной датчик без ПК — лампочка Tapo с прямым питанием, резервный — роутер (Wi-Fi) на ИБП.
 - Смена принимается после `CONFIRM_CHECKS` проверок подряд.
 - Лампа не в сети `BULB_STALE_HOURS` часов при роутере в сети — дальше проверка по роутеру (точность ниже).
 - Ошибка облака Tapo состояние не меняет; через 10 минут — сообщение админу.
@@ -22,7 +31,7 @@ Id чатов, имён, адреса и id устройств в ответах
 
 | Запрос | Что отдаёт |
 |---|---|
-| `/v1/status` | `power`: `on` / `off` / `unknown` (`reason`: `starting` / `stale`), `since`, `source` (`lamp` / `router`), `sensors`, `cloud`, `next`, `group`; до первой проверки — 503 |
+| `/v1/status` | `power`: `on` / `off` / `unknown` (`reason`: `starting` / `stale`), `since`, `source` (`ups` / `lamp` / `router`), `sensors` (`ups`: `online`, `mode`, `percent`, `minutesLeft`), `cloud`, `next`, `group`; до первой проверки — 503 |
 | `/v1/schedule` | все дни графика и отключения, склеенные через полночь |
 | `/v1/schedule?date=YYYY-MM-DD` | один день (дата дома); `status`: `applies` / `waiting` / `emergency` |
 | `/v1/history?days=1…14` | отключения (`end: null` — идёт) и промежутки «нет данных» |
@@ -43,6 +52,8 @@ cp -a "$APP" "$APP.bak-$(date +%F)"                       # вместе с .env
 # НЕ трогать: .env, state.json, tapo-session.json, tapo-ca.pem
 cd "$APP"
 node tools/migrate-env.mjs "$APP.bak-$(date +%F)" .env     # допишет настройки и токен API, значения не печатает
+# ДБЖ ПК (один раз, по желанию): адрес ПК в Tailscale — UPS_URL=http://<адрес ПК>:15178 и UPS_POLL_SEC=10 в .env (редактором,
+# не echo в историю). Проверка маршрута с Pi: curl -s -o /dev/null -w '%{http_code}\n' "<UPS_URL>/ViewPower/workstatus/reqMonitorData"
 node --test
 ss -ltn | grep ':8787 ' || echo "порт свободен"            # порт занят — не перезапускать, сменить API_PORT
 pm2 restart power-bot && pm2 describe power-bot && pm2 logs power-bot --lines 30 --nostream

@@ -37,7 +37,7 @@ package final class MoonlightKeysService: ObservableObject {
         quitSendsAltF4 = Self.savedQuitSendsAltF4(.standard)
         lastUserFrontBundleID = NSWorkspace.shared.frontmostApplication?.bundleIdentifier
         MoonlightFrontDetector.shared.onTargetRunningChanged = { [weak self] running in
-            Log.moonlight.info("клавиши Moonlight: Moonlight \(running ? "запущен — перехват ставлю" : "вышел — перехват снимаю", privacy: .public)")
+            Log.moonlight.notice("клавиши Moonlight: Moonlight \(running ? "запущен — перехват ставлю" : "вышел — перехват снимаю", privacy: .public)")
             self?.sync()
         }
         activation = NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didActivateApplicationNotification,
@@ -117,14 +117,14 @@ package final class MoonlightKeysService: ObservableObject {
             }
             self.tap = tap
             sessionTap = MoonlightKeysTap.sessionHotKeys(for: tap)
-            Log.moonlight.info("клавиши Moonlight: включено — \(Self.summary(options), privacy: .public)")
+            Log.moonlight.notice("клавиши Moonlight: включено — \(Self.summary(options), privacy: .public)")
         }
         applyConfig()
         let wasActive = isTapActive
         isTapActive = tap?.start() ?? false
         let sessionStarted = isTapActive ? sessionTap?.start() : nil
         if !wasActive || !isTapActive {
-            Log.moonlight.info("клавиши Moonlight: \(Self.startLine(main: self.isTapActive, session: sessionStarted), privacy: .public)")
+            Log.moonlight.notice("клавиши Moonlight: \(Self.startLine(main: self.isTapActive, session: sessionStarted), privacy: .public)")
         }
     }
 

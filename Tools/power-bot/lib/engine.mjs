@@ -1,11 +1,27 @@
 // Определение света и переходы. Без сети и Telegram: на входе показания, на выходе события.
-// Основной датчик — лампочка (прямое питание), резервный — роутер (Wi-Fi).
+// Главный датчик, пока ПК включён, — ДБЖ рабочего ПК (ViewPower, lib/ups.mjs): та же линия, ответ за секунды.
+// ПК выключен или ДБЖ молчит — лампочка (прямое питание), резервный — роутер (Wi-Fi).
 import { DAY, HOUR, MIN, dateIn, dur } from './time.mjs';
 import { intervals } from './schedule.mjs';
 
 export const HISTORY_DAYS = 14;
 const iso = (t) => new Date(t).toISOString();
 export const staleAfter = (config) => Math.max(3 * MIN, 3 * config.pollSec * 1000);
+
+/** ДБЖ — главный датчик, пока последнее известное показание не старше этого. */
+export const UPS_FRESH_MS = 30_000;
+/** Столько показаний ДБЖ подряд — смена (опрос раз в 10 с: ≈ 20 с; короткие провалы напряжения не считаются). */
+export const UPS_CONFIRM = 2;
+/** Лампа и ДБЖ не согласны дольше — одно сообщение админу. */
+export const UPS_DISAGREE_MS = 5 * MIN;
+/** Свет пропал по ДБЖ, ПК не включался, лампы нет, а роутер в сети дольше — одно сообщение админу: свет, похоже, есть. */
+export const UPS_ROUTER_ONLY_MS = 2 * HOUR;
+/** ViewPower отвечает, но без состояния ДБЖ дольше — одно сообщение админу. ПК не отвечает вовсе — норма (выключен). */
+export const UPS_NODATA_MS = 10 * MIN;
+
+/** ДБЖ сейчас главный датчик: свежее известное показание, и ДБЖ уже подтверждён (UPS_CONFIRM подряд без перерыва). */
+export const upsFresh = (state, now) =>
+  !!state.ups?.trusted && !!state.ups.lastAt && state.ups.mode !== 'unknown' && now - Date.parse(state.ups.lastAt) <= UPS_FRESH_MS;
 
 /** → { power, note }: note — 'bulb_back' | 'bulb_stale' для админа. */
 export function decide(state, config, bulbOnline, routerOnline, now) {
@@ -63,8 +79,8 @@ export function classifyOn(t, outage) {
   return diff < 0 ? `на ${dur(-diff)} раньше графика 🎉` : `на ${dur(diff)} позже графика`;
 }
 
-/** Подтверждённая смена в момент `t`. */
-export function powerChange(state, config, power, t, now) {
+/** Подтверждённая смена в момент `t`. precise — время точное (ДБЖ): не подгонять начало под график. */
+export function powerChange(state, config, power, t, now, { precise = false } = {}) {
   const prevSince = state.since ? Date.parse(state.since) : null;
   const first = state.power === null;
   state.power = power;
@@ -73,7 +89,9 @@ export function powerChange(state, config, power, t, now) {
   if (!power) {
     // По роутеру отключение видно с задержкой (он работает от ИБП).
     // Если сейчас отключение по графику, считаем, что свет пропал по графику.
-    const cur = !state.bulbTrusted && intervals(state.sched).find((i) => i.start <= t && t < i.end);
+    // «Света нет» по ДБЖ: если ПК потом выключится, роутер на ИБП «в сети» — не довод, что свет появился.
+    state.offByUps = precise;
+    const cur = !precise && !state.bulbTrusted && intervals(state.sched).find((i) => i.start <= t && t < i.end);
     const realStart = cur && prevSince && cur.start > prevSince ? cur.start : null;
     if (realStart) state.since = iso(realStart);
     const c = classifyOff(state, config, realStart ?? t, now);
@@ -83,6 +101,7 @@ export function powerChange(state, config, power, t, now) {
       wasOn: prevSince ? (realStart ?? t) - prevSince : null,
     };
   }
+  state.offByUps = false;
   const outage = state.outage;
   state.outage = null;
   if (outage) {
@@ -99,7 +118,25 @@ export function step(state, config, { bulbOnline, routerOnline }, now) {
   state.sensors = { lamp: bulbOnline, router: routerOnline };
   const { power, note } = decide(state, config, bulbOnline, routerOnline, now);
   const events = note ? [{ type: note }] : [];
+  // ДБЖ свежий — свет решает он; лампа и роутер — подтверждение.
+  if (upsFresh(state, now)) {
+    state.pending = null;
+    return [...events, ...disagreement(state, power, now)];
+  }
+  const routerOnly = power && state.offByUps && !bulbOnline;
+  if (!routerOnly) { state.routerOnlySince = null; state.routerOnlyNoted = false; }
   if (power === state.power) { state.pending = null; return events; }
+  // Свет пропал по ДБЖ, ПК выключился: «свет есть» только по лампе (или снова по ДБЖ), один роутер на ИБП — нет.
+  // Держится долго (лампа выключена выключателем, ПК не включили) — один раз сказать админу.
+  if (routerOnly) {
+    state.pending = null;
+    state.routerOnlySince ??= iso(now);
+    if (!state.routerOnlyNoted && now - Date.parse(state.routerOnlySince) >= UPS_ROUTER_ONLY_MS) {
+      state.routerOnlyNoted = true;
+      events.push({ type: 'ups_router_only', since: Date.parse(state.routerOnlySince) });
+    }
+    return events;
+  }
   if (state.pending?.value === power) state.pending.count++;
   else state.pending = { value: power, count: 1, firstAt: iso(now) };
   if (state.pending.count < config.confirmChecks) return events;
@@ -107,6 +144,52 @@ export function step(state, config, { bulbOnline, routerOnline }, now) {
   state.pending = null;
   events.push(powerChange(state, config, power, t, now));
   return events;
+}
+
+/** Лампа (с роутером) и ДБЖ расходятся дольше UPS_DISAGREE_MS — одно событие на расхождение; решение остаётся за ДБЖ. */
+function disagreement(state, lampPower, now) {
+  const u = state.ups;
+  if (lampPower === state.power) { u.disagreeSince = null; u.disagreeNoted = false; return []; }
+  u.disagreeSince ??= iso(now);
+  if (u.disagreeNoted || now - Date.parse(u.disagreeSince) < UPS_DISAGREE_MS) return [];
+  u.disagreeNoted = true;
+  return [{ type: 'ups_disagree', ups: state.power, lamp: lampPower, since: Date.parse(u.disagreeSince) }];
+}
+
+/**
+ * Один опрос ДБЖ → события. reading — `parseUps` или null (ПК не ответил: выключен, нет связи — норма, показание стареет само).
+ * UPS_CONFIRM известных показаний подряд меняют свет; время смены — первое из них.
+ */
+export function upsStep(state, config, reading, now) {
+  const u = (state.ups ??= {});
+  if (!reading) return [];
+  if (reading.mode === 'unknown') {
+    // Отвечает, но без состояния (пароль, тест батареи, ДБЖ отключён от USB): главным датчиком снова становится лампа.
+    Object.assign(u, { mode: 'unknown', count: 0, trusted: false, reason: reading.reason });
+    u.nodataSince ??= iso(now);
+    if (u.nodataNoted || now - Date.parse(u.nodataSince) < UPS_NODATA_MS) return [];
+    u.nodataNoted = true;
+    return [{ type: 'ups_nodata', reason: reading.reason }];
+  }
+  const back = u.nodataNoted;
+  u.nodataSince = null; u.nodataNoted = false; u.reason = null;
+  const continues = u.mode === reading.mode && u.lastAt && now - Date.parse(u.lastAt) <= UPS_FRESH_MS;
+  // Без перерыва в ответах ДБЖ остаётся подтверждённым и при смене режима; после перерыва — снова UPS_CONFIRM показаний.
+  const gap = !u.lastAt || now - Date.parse(u.lastAt) > UPS_FRESH_MS;
+  if (gap) u.trusted = false;
+  if (continues) u.count++;
+  else Object.assign(u, { mode: reading.mode, count: 1, firstAt: iso(now) });
+  if (u.count >= UPS_CONFIRM) u.trusted = true;
+  Object.assign(u, { lastAt: iso(now), percent: reading.percent, minutesLeft: reading.minutesLeft, low: reading.low });
+  heartbeat(state, config, now);
+  const events = back ? [{ type: 'ups_back' }] : [];
+  const power = reading.mode === 'ac';
+  if (power === state.power) { state.pending = null; return events; }
+  if (u.count < UPS_CONFIRM) return events;
+  state.pending = null;
+  u.disagreeSince = null; u.disagreeNoted = false;
+  const e = powerChange(state, config, power, Date.parse(u.firstAt), now, { precise: true });
+  return [...events, { ...e, via: 'ups', percent: reading.percent, minutesLeft: reading.minutesLeft }];
 }
 
 /** Что показывать: 'on' | 'off' | 'unknown'. Давно не проверяли — это уже не факт. */
