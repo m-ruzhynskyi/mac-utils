@@ -34,8 +34,11 @@ package struct FeatureDescriptor: Identifiable, Sendable {
     package let category: SettingsGroup
     package let keys: [String]
     package let ownsKey: Bool
-    /// Значение своего ключа на чистой установке (у функций с прежним ключом умолчание задаёт `Pref.register`).
+    /// Включена ли на чистой установке. Свой ключ — умолчание `register`; прежний ключ при `false` выключается явной
+    /// записью при первом запуске (умолчание `Pref.register` не меняется: его видят и обновившиеся).
     package let freshDefault: Bool
+    /// Без каких функций не работает (`id`): выключили ту — выключилась и эта, включили эту — включилась и та.
+    package let requires: [String]
     package let serviceKeys: [String]
     package let hotKeyIDs: [UInt32]
     package let permissions: [FeaturePermission]
@@ -48,13 +51,13 @@ package struct FeatureDescriptor: Identifiable, Sendable {
     package init(id: String, section: SettingsSection?, title: String, summary: String, symbol: String,
                  category: SettingsGroup, keys: [String], ownsKey: Bool = false, freshDefault: Bool = true,
                  serviceKeys: [String] = [], hotKeyIDs: [UInt32] = [], permissions: [FeaturePermission] = [],
-                 worksWith: [String] = [], personal: Bool = false, keywords: String = "") {
+                 worksWith: [String] = [], requires: [String] = [], personal: Bool = false, keywords: String = "") {
         precondition(!keys.isEmpty, "у функции \(id) нет выключателя")
         precondition(!ownsKey || keys.count == 1, "у функции \(id) свой ключ должен быть один")
         self.id = id; self.section = section; self.title = title; self.summary = summary; self.symbol = symbol
         self.category = category; self.keys = keys; self.ownsKey = ownsKey; self.freshDefault = freshDefault
         self.serviceKeys = serviceKeys; self.hotKeyIDs = hotKeyIDs; self.permissions = permissions
-        self.worksWith = worksWith; self.personal = personal; self.keywords = keywords
+        self.worksWith = worksWith; self.requires = requires; self.personal = personal; self.keywords = keywords
     }
 
     /// Свой ключ функции, у которой прежнего выключателя не было.

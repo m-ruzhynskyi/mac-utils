@@ -11,6 +11,8 @@ package struct FeatureCatalog: @unchecked Sendable {
     package static let savedKey = "featureCatalog.saved"
     /// Перенос настроек уже сделан (на этом Mac каталог уже был).
     package static let migratedKey = "featureCatalog.migrated"
+    /// Функции, выключенные вместе с той, без которой не работают (`requires`): вернутся, когда её включат.
+    package static let cascadedKey = "featureCatalog.cascaded"
 
     package init(features: [FeatureDescriptor], defaults: UserDefaults = .standard) {
         precondition(Set(features.map(\.id)).count == features.count, "повторяющиеся id функций")
@@ -28,9 +30,12 @@ package struct FeatureCatalog: @unchecked Sendable {
 
     // MARK: Состояние
 
+    /// Включена: включён хоть один её ключ и включены функции, без которых она не работает.
     package func isOn(_ feature: FeatureDescriptor) -> Bool {
-        feature.keys.contains { defaults.bool(forKey: $0) }
+        keysOn(feature) && feature.requires.allSatisfy { isOn($0) }
     }
+
+    private func keysOn(_ feature: FeatureDescriptor) -> Bool { feature.keys.contains { defaults.bool(forKey: $0) } }
 
     package func isOn(_ id: String) -> Bool { feature(id).map(isOn) ?? true }
 
@@ -49,8 +54,40 @@ package struct FeatureCatalog: @unchecked Sendable {
 
     /// Включить или выключить. Выключение запоминает `keys` и `serviceKeys` и ставит им `false`; включение возвращает
     /// запомненное, а если включённым ничего не оказалось — включает первый ключ.
+    /// Зависимые (`requires`): выключение выключает и их (вернутся при включении), включение включает то, без чего
+    /// функция не работает.
     package func setOn(_ feature: FeatureDescriptor, _ on: Bool) {
-        guard on != isOn(feature) else { return }
+        var cascaded = Set(defaults.stringArray(forKey: Self.cascadedKey) ?? [])
+        if cascaded.remove(feature.id) != nil { storeCascaded(cascaded) }
+        if on {
+            for id in feature.requires { if let required = self.feature(id), !isOn(required) { setOn(required, true) } }
+            guard !keysOn(feature) else { return }
+            switchKeys(feature, on: true)
+            // Вернуть зависимые, выключенные вместе с этой.
+            var left = Set(defaults.stringArray(forKey: Self.cascadedKey) ?? [])
+            for dependent in features where left.contains(dependent.id) && dependent.requires.contains(feature.id) {
+                left.remove(dependent.id); storeCascaded(left)
+                setOn(dependent, true)
+            }
+        } else {
+            guard keysOn(feature) else { return }
+            var left = Set(defaults.stringArray(forKey: Self.cascadedKey) ?? [])
+            for dependent in features where dependent.requires.contains(feature.id) && keysOn(dependent) {
+                setOn(dependent, false)
+                left.insert(dependent.id)
+            }
+            storeCascaded(left)
+            switchKeys(feature, on: false)
+        }
+    }
+
+    private func storeCascaded(_ ids: Set<String>) {
+        if ids.isEmpty { defaults.removeObject(forKey: Self.cascadedKey) } else { defaults.set(ids.sorted(), forKey: Self.cascadedKey) }
+    }
+
+    /// Выключение запоминает `keys` и `serviceKeys` и ставит им `false`; включение возвращает запомненное, а если
+    /// включённым ничего не оказалось — включает первый ключ.
+    private func switchKeys(_ feature: FeatureDescriptor, on: Bool) {
         var saved = defaults.dictionary(forKey: Self.savedKey) ?? [:]
         let all = feature.keys + feature.serviceKeys
         if on {
@@ -58,7 +95,7 @@ package struct FeatureCatalog: @unchecked Sendable {
                 for key in all { if let value = values[key] { defaults.set(value, forKey: key) } }
             }
             saved[feature.id] = nil
-            if !isOn(feature) { defaults.set(true, forKey: feature.keys[0]) }
+            if !keysOn(feature) { defaults.set(true, forKey: feature.keys[0]) }
         } else {
             var values: [String: Bool] = [:]
             for key in all { values[key] = defaults.bool(forKey: key) }
@@ -79,23 +116,31 @@ package struct FeatureCatalog: @unchecked Sendable {
 
     /// Один раз при первом запуске версии с каталогом. У того, кто обновился, ничего не пропадает:
     /// - функции со своим новым ключом раньше были всегда — они включены;
-    /// - прежние выключатели записываются явно с теми значениями, что действуют сейчас (иначе будущая смена умолчаний
-    ///   изменила бы набор включённого у тех, кто их не трогал).
-    /// На чистой установке ничего не пишет, только отмечает, что перенос сделан. Возвращает записанные ключи.
+    /// - прежние выключатели, которых человек не трогал, записываются явно с умолчаниями версий до каталога
+    ///   (`legacyDefaults`, замороженная копия), а не с нынешними `register`: смена умолчаний в этой или будущей версии
+    ///   не меняет набор включённого у обновившихся. Ключа нет в `legacyDefaults` — берётся действующее значение.
+    /// На чистой установке выключает прежние ключи функций с `freshDefault == false`, остальное не пишет.
+    /// Возвращает записанные ключи.
     @discardableResult
-    package func migrateIfNeeded(existingInstall: Bool, persistedKeys: Set<String>) -> [String] {
+    package func migrateIfNeeded(existingInstall: Bool, persistedKeys: Set<String>,
+                                 legacyDefaults: [String: Bool] = [:]) -> [String] {
         guard !defaults.bool(forKey: Self.migratedKey) else { return [] }
         defer { defaults.set(true, forKey: Self.migratedKey) }
-        guard existingInstall else { return [] }
         var written: [String] = []
         for feature in features {
-            if feature.ownsKey {
+            if !existingInstall {
+                guard !feature.ownsKey, !feature.freshDefault else { continue }
+                for key in feature.keys where !persistedKeys.contains(key) {
+                    defaults.set(false, forKey: key)
+                    written.append(key)
+                }
+            } else if feature.ownsKey {
                 guard !persistedKeys.contains(feature.keys[0]) else { continue }
                 defaults.set(true, forKey: feature.keys[0])
                 written.append(feature.keys[0])
             } else {
                 for key in feature.keys where !persistedKeys.contains(key) {
-                    defaults.set(defaults.bool(forKey: key), forKey: key)
+                    defaults.set(legacyDefaults[key] ?? defaults.bool(forKey: key), forKey: key)
                     written.append(key)
                 }
             }

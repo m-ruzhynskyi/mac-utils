@@ -33,13 +33,16 @@ final class FeatureCatalogTests: XCTestCase {
         FeatureDescriptor(id: "pc", section: .pc, title: "Windows-ПК", summary: "Связь с ПК через Tailscale, запись",
                           symbol: "pc", category: .remote, keys: ["feature.pc"], ownsKey: true, freshDefault: false,
                           hotKeyIDs: [11, 12], personal: true),
+        FeatureDescriptor(id: "keys", section: nil, title: "Клавиатура Mac в Moonlight", summary: "⌘C на ПК",
+                          symbol: "keyboard", category: .remote, keys: ["moonlightKeysEnabled"], freshDefault: false,
+                          requires: ["pc"], personal: true),
     ]
 
     /// Умолчания нынешней версии (`Pref.register`).
     private func registerAppDefaults(_ values: [String: Any] = ["smoothScrollEnabled": true, "winKeysEnabled": false,
                                                                  "windowSnapEnabled": true, "windowPinEnabled": true,
                                                                  "windowMemoryEnabled": true, "breakReminderEnabled": false,
-                                                                 "warmScreenEnabled": false]) {
+                                                                 "warmScreenEnabled": false, "moonlightKeysEnabled": true]) {
         defaults.register(defaults: values)
     }
 
@@ -147,13 +150,56 @@ final class FeatureCatalogTests: XCTestCase {
         XCTAssertEqual(catalog.enabledIDs, before)
     }
 
-    func testFreshInstallGetsDefaultsAndWritesNothing() {
+    func testFreshInstallGetsDefaultsAndTurnsOffOnlyFreshOffLegacyKeys() {
         registerAppDefaults()
         let catalog = makeCatalog()
         let written = catalog.migrateIfNeeded(existingInstall: false, persistedKeys: [])
-        XCTAssertEqual(written, [])
+        XCTAssertEqual(written, ["moonlightKeysEnabled"], "личное с прежним ключом выключается записью, умолчание не меняется")
         XCTAssertTrue(defaults.bool(forKey: FeatureCatalog.migratedKey))
         XCTAssertEqual(catalog.enabledIDs, ["scroll", "windows", "textEditor", "wellbeing"])
+    }
+
+    /// Умолчания поменялись в той же версии, где впервые идёт перенос (наборы этапа 2): у обновившегося — прежние.
+    func testUpdateUsesLegacyDefaultsNotCurrentOnes() {
+        registerAppDefaults()
+        let legacy = ["smoothScrollEnabled": true, "winKeysEnabled": false, "windowSnapEnabled": true,
+                      "windowPinEnabled": true, "windowMemoryEnabled": true, "moonlightKeysEnabled": true]
+        let catalog = makeCatalog()
+        let before = enabledBeforeCatalog(catalog)
+        registerAppDefaults(["smoothScrollEnabled": false, "windowSnapEnabled": false, "windowPinEnabled": false,
+                             "windowMemoryEnabled": false, "winKeysEnabled": true, "moonlightKeysEnabled": false])
+        catalog.migrateIfNeeded(existingInstall: true, persistedKeys: persisted(), legacyDefaults: legacy)
+        XCTAssertEqual(catalog.enabledIDs, before, "набор включённого — как до обновления")
+        XCTAssertFalse(catalog.isOn("winKeys"), "и не включилось то, что было выключено")
+    }
+
+    func testDependentTurnsOffWithRequiredAndComesBack() {
+        registerAppDefaults()
+        let catalog = makeCatalog()
+        catalog.migrateIfNeeded(existingInstall: true, persistedKeys: persisted())
+        XCTAssertTrue(catalog.isOn("keys"))
+        catalog.setOn(catalog.feature("pc")!, false)
+        XCTAssertFalse(defaults.bool(forKey: "moonlightKeysEnabled"), "без ПК клавиатура Moonlight выключена своим ключом")
+        XCTAssertFalse(catalog.isOn("keys"))
+        catalog.setOn(catalog.feature("pc")!, true)
+        XCTAssertTrue(catalog.isOn("keys"), "включили ПК — вернулась и она")
+        XCTAssertNil(defaults.object(forKey: FeatureCatalog.cascadedKey))
+
+        catalog.setOn(catalog.feature("keys")!, false)
+        catalog.setOn(catalog.feature("pc")!, false)
+        catalog.setOn(catalog.feature("pc")!, true)
+        XCTAssertFalse(catalog.isOn("keys"), "выключенная человеком не возвращается")
+        catalog.setOn(catalog.feature("pc")!, false)
+        catalog.setOn(catalog.feature("keys")!, true)
+        XCTAssertTrue(catalog.isOn("pc"), "включить зависимую — включить и то, без чего она не работает")
+        XCTAssertTrue(catalog.isOn("keys"))
+    }
+
+    func testDependentIsOffWhileRequiredIsOffEvenIfItsKeyIsOn() {
+        registerAppDefaults()
+        let catalog = makeCatalog()
+        XCTAssertTrue(defaults.bool(forKey: "moonlightKeysEnabled"))
+        XCTAssertFalse(catalog.isOn("keys"), "ПК выключен — клавиатура Moonlight не считается включённой")
     }
 
     func testMigrationRunsOnceAndDoesNotOverrideUserChoice() {
@@ -216,7 +262,7 @@ final class FeatureCatalogTests: XCTestCase {
         model.setOn("scroll", false)
         model.setOn("pc", true)
         XCTAssertEqual(events.map(\.0), [["scroll"], []])
-        XCTAssertEqual(events.map(\.1), [[], ["pc"]])
+        XCTAssertEqual(events.map(\.1), [[], ["pc", "keys"]], "с ПК включилась и зависящая от него клавиатура")
         XCTAssertFalse(model.isOn("scroll"))
         model.refresh()
         XCTAssertEqual(events.count, 2, "без изменений — без событий")

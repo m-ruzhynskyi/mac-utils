@@ -4,6 +4,8 @@ import MUDesign
 import MUFeatureCatalog
 import MUGaze
 import MUHiddenScreen
+import MUScreenShare
+import MUWellbeing
 import MUWinter
 
 /// Каталог «Функции» в приложении: умолчания, перенос настроек, сочетания и остановка выключенного.
@@ -21,7 +23,8 @@ enum FeatureGlue {
 
     /// В начале запуска, сразу после `Pref.register()` и до запуска функций.
     static func prepare(defaults: UserDefaults = .standard) {
-        catalog.migrateIfNeeded(existingInstall: existingInstall(defaults), persistedKeys: persistedKeys(defaults))
+        catalog.migrateIfNeeded(existingInstall: existingInstall(defaults), persistedKeys: persistedKeys(defaults),
+                                legacyDefaults: FeatureList.legacyDefaults)
         model.refresh()
         HotKeyCenter.shared.isAllowed = { catalog.allowsHotKey($0) }
         model.onChange.append { off, on in changed(off: off, on: on) }
@@ -63,11 +66,22 @@ enum FeatureGlue {
         LinkCenter.stop()
     }
 
-    private static func changed(off: Set<String>, on: Set<String>) {
+    /// Что было включено внутри функции, когда её выключили в каталоге: вернётся при включении (`id`).
+    static let resumeKey = "featureCatalog.resume"
+
+    private static func changed(off: Set<String>, on: Set<String>, defaults: UserDefaults = .standard) {
         HotKeyCenter.shared.refreshAllowed()
+        var resume = Set(defaults.stringArray(forKey: resumeKey) ?? [])
         if off.contains("hiddenScreen"), HiddenScreenUI.controller.state.isEnabled { HiddenScreenUI.controller.setEnabled(false) }
         if off.contains("copilot"), CopilotGlue.shared.session.isOn { CopilotGlue.shared.toggle() }
-        if off.contains("winter"), WinterController.shared.settings.enabled { WinterController.shared.setEnabled(false) }
+        if off.contains("winter"), WinterController.shared.settings.enabled {
+            resume.insert("winter")
+            WinterController.shared.setEnabled(false)
+        }
+        if on.contains("winter"), resume.remove("winter") != nil { WinterController.shared.setEnabled(true) }
+        defaults.set(resume.isEmpty ? nil : resume.sorted(), forKey: resumeKey)
+        if off.contains("wellbeing"), KeepAwake.shared.isActive { KeepAwake.shared.stop() }
+        if off.contains("share"), ScreenShare.shared.state != .idle { ScreenShare.shared.stop() }
         if off.contains("gaze"), GazeService.shared.isOn { GazeService.shared.setOn(false) }
         if off.contains("pc") { stopPC() }
         if on.contains("pc") { startPCIfEnabled() }

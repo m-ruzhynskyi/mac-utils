@@ -54,9 +54,20 @@ final class FeatureListTests: XCTestCase {
     func testPersonalFeaturesAreOffOnFreshInstallOnly() {
         let personal = FeatureList.all.filter(\.personal).map(\.id)
         XCTAssertEqual(Set(personal), ["pc", "moonlightKeys", "remote", "hiddenScreen", "copilot", "homeLight"])
-        for feature in FeatureList.all where feature.ownsKey && feature.personal {
+        for feature in FeatureList.all where feature.personal {
             XCTAssertFalse(feature.freshDefault, feature.id)
         }
+        XCTAssertEqual(FeatureGlue.catalog.feature("moonlightKeys")?.requires, ["pc"])
+    }
+
+    /// Замороженные умолчания переноса: есть у каждого прежнего ключа каталога. В этой версии они совпадают с
+    /// `Pref.register`; если `Pref.register` потом изменится — менять этот тест, а не `legacyDefaults`.
+    func testLegacyDefaultsCoverEveryLegacyKey() {
+        Pref.register()
+        let registered = UserDefaults.standard.volatileDomain(forName: UserDefaults.registrationDomain)
+        let keys = FeatureList.all.filter { !$0.ownsKey }.flatMap(\.keys)
+        XCTAssertEqual(Set(FeatureList.legacyDefaults.keys), Set(keys))
+        for key in keys { XCTAssertEqual(FeatureList.legacyDefaults[key], registered[key] as? Bool, key) }
     }
 
     // MARK: Перенос на настоящем списке
@@ -84,8 +95,13 @@ final class FeatureListTests: XCTestCase {
             let before = Set(FeatureList.all.filter { $0.ownsKey || $0.keys.contains { defaults.bool(forKey: $0) } }.map(\.id))
             let persisted = Set(defaults.persistentDomain(forName: name).map { Array($0.keys) } ?? [])
 
+            // Та же версия меняет умолчания (наборы): перенос всё равно берёт прежние.
+            var minimal: [String: Any] = [:]
+            for feature in FeatureList.all { for key in feature.keys { minimal[key] = false } }
+            defaults.register(defaults: minimal)
+
             XCTAssertTrue(FeatureGlue.existingInstall(defaults))
-            catalog.migrateIfNeeded(existingInstall: true, persistedKeys: persisted)
+            catalog.migrateIfNeeded(existingInstall: true, persistedKeys: persisted, legacyDefaults: FeatureList.legacyDefaults)
 
             XCTAssertEqual(catalog.enabledIDs, before)
             for id in ["pc", "moonlightKeys", "remote", "hiddenScreen", "copilot", "homeLight", "winter", "gaze", "textEditor"] {
@@ -95,10 +111,8 @@ final class FeatureListTests: XCTestCase {
             XCTAssertFalse(catalog.isOn("smoothScroll"), "выключенное пользователем остаётся выключенным")
             XCTAssertTrue(catalog.isOn("winKeys"))
 
-            var minimal: [String: Any] = [:]
-            for feature in FeatureList.all { for key in feature.keys { minimal[key] = false } }
-            defaults.register(defaults: minimal)
-            XCTAssertEqual(catalog.enabledIDs, before, "новые умолчания не задевают обновившихся")
+            defaults.register(defaults: minimal.mapValues { _ in true })
+            XCTAssertEqual(catalog.enabledIDs, before, "и следующие умолчания не задевают обновившихся")
         }
     }
 
@@ -107,7 +121,9 @@ final class FeatureListTests: XCTestCase {
             let catalog = FeatureCatalog(features: FeatureList.all, defaults: defaults)
             catalog.registerDefaults()
             XCTAssertFalse(FeatureGlue.existingInstall(defaults))
-            XCTAssertEqual(catalog.migrateIfNeeded(existingInstall: false, persistedKeys: []), [])
+            XCTAssertEqual(catalog.migrateIfNeeded(existingInstall: false, persistedKeys: []), [Pref.moonlightKeys])
+            XCTAssertFalse(defaults.bool(forKey: Pref.moonlightKeys), "перехват клавиш Moonlight на чистой установке выключен")
+            XCTAssertFalse(catalog.isOn("moonlightKeys"))
             for id in ["pc", "remote", "hiddenScreen", "copilot", "homeLight", "winter", "gaze"] {
                 XCTAssertFalse(catalog.isOn(id), id)
                 XCTAssertFalse(catalog.isVisible(catalog.feature(id)!.section!), id)

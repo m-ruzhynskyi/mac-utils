@@ -13,6 +13,16 @@ enum FeatureList {
     private static func ids(_ actions: HotKeyAction...) -> [UInt32] { actions.map(\.hotKeyID) }
     private static func own(_ id: String) -> [String] { [FeatureDescriptor.ownKey(id)] }
 
+    /// Умолчания прежних выключателей в версиях до каталога (`Pref.register` тех версий). ЗАМОРОЖЕНО: не менять вместе
+    /// с `Pref.register` — по ним перенос записывает значения тем, кто обновился и эти ключи не трогал.
+    static let legacyDefaults: [String: Bool] = [
+        Pref.screenshot: true, Pref.screenshotLibrary: true, Pref.qr: true,
+        Pref.switcher: true, Pref.windowSnap: true, Pref.windowPin: true, Pref.windowMemory: true, Pref.layoutFix: true,
+        Pref.smoothScroll: true, Pref.cutPaste: true, Pref.winKeys: false, Pref.cheatSheet: true,
+        Pref.dropShelf: true, Pref.downloadsSort: false, Pref.appVolume: true,
+        Pref.meetings: true, Pref.annotate: true, Pref.focus: true, Pref.ai: true, Pref.moonlightKeys: true,
+    ]
+
     static let all: [FeatureDescriptor] = [
         // Снимки и запись
         F(id: "screenshot", section: .screenshot, title: "Снимки экрана",
@@ -124,8 +134,8 @@ enum FeatureList {
           personal: true, keywords: "пк компьютер moonlight sunshine tailscale mu link"),
         F(id: "moonlightKeys", section: nil, title: "Клавиатура Mac в Moonlight",
           summary: "⌘C, ⌘V и ⌘Tab в Moonlight работают на ПК как Ctrl и Alt.", symbol: "keyboard.badge.ellipsis",
-          category: .remote, keys: [Pref.moonlightKeys], permissions: [.accessibility], worksWith: ["pc"],
-          personal: true, keywords: "moonlight"),
+          category: .remote, keys: [Pref.moonlightKeys], freshDefault: false, permissions: [.accessibility],
+          worksWith: ["pc"], requires: ["pc"], personal: true, keywords: "moonlight"),
         F(id: "remote", section: .remote, title: "Удалённые подключения",
           summary: "AnyDesk и TeamViewer из своей таблицы: набрали имя — Enter.", symbol: "display.2",
           category: .remote, keys: own("remote"), ownsKey: true, freshDefault: false, hotKeyIDs: ids(.remoteConnections),
