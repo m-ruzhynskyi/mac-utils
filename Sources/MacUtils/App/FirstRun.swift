@@ -26,6 +26,14 @@ enum FirstRun {
     /// Вводные шаги нужны только на чистой установке: ключ явно `false`. У обновившегося пользователя его нет.
     static func needsOnboarding(done: Bool?) -> Bool { done == false }
 
+    /// Обновление на версию с каталогом «Функции» (до переноса): вводные шаги теперь — наборы первого запуска, они
+    /// обновившемуся не нужны (у него всё, что было, остаётся). Кто когда-то закрыл старые вводные шаги, не дойдя до конца
+    /// (`onboardingDone == false`), их больше не видит.
+    static func skipOnboardingOnUpdate(defaults: UserDefaults, existingInstall: Bool, catalogMigrated: Bool) {
+        guard existingInstall, !catalogMigrated, defaults.object(forKey: Pref.onboardingDone) as? Bool == false else { return }
+        defaults.set(true, forKey: Pref.onboardingDone)
+    }
+
     /// На чистой установке отмечает, что вводные шаги ещё не пройдены (один раз; пройденные не сбрасываются).
     static func beginOnboardingIfFirstLaunch(defaults: UserDefaults, firstLaunch: Bool) {
         guard firstLaunch, defaults.object(forKey: Pref.onboardingDone) == nil else { return }

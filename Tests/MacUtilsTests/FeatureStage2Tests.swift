@@ -90,6 +90,20 @@ final class FeatureStage2Tests: XCTestCase {
 
     // MARK: Первый запуск без «трёх разрешений»
 
+    func testUpdateSkipsUnfinishedOldOnboarding() throws {
+        let name = "FeatureStage2Tests.onb.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: name))
+        defer { defaults.removePersistentDomain(forName: name) }
+        defaults.set(false, forKey: Pref.onboardingDone)
+        FirstRun.skipOnboardingOnUpdate(defaults: defaults, existingInstall: false, catalogMigrated: false)
+        XCTAssertEqual(defaults.object(forKey: Pref.onboardingDone) as? Bool, false, "чистая установка — наборы покажутся")
+        FirstRun.skipOnboardingOnUpdate(defaults: defaults, existingInstall: true, catalogMigrated: true)
+        XCTAssertEqual(defaults.object(forKey: Pref.onboardingDone) as? Bool, false, "каталог уже был — не трогаем")
+        FirstRun.skipOnboardingOnUpdate(defaults: defaults, existingInstall: true, catalogMigrated: false)
+        XCTAssertEqual(defaults.object(forKey: Pref.onboardingDone) as? Bool, true, "обновился до каталога — наборы не показываются")
+        XCTAssertFalse(FirstRun.needsOnboarding(done: defaults.object(forKey: Pref.onboardingDone) as? Bool))
+    }
+
     func testSettingsReopenForAccessibilityOnlyIfEnabledFeaturesNeedIt() {
         XCTAssertEqual(FirstRun.plan(firstLaunch: false, accessibility: false, needsAccessibility: false, wantsMoveOffer: true),
                        .init(showSettings: false, offerMove: true), "включённым не нужен доступ — окно настроек не навязываем")

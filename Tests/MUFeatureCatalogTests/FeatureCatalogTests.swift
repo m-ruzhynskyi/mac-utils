@@ -216,14 +216,33 @@ final class FeatureCatalogTests: XCTestCase {
 
     // MARK: Наборы и разрешения
 
-    func testPresetsTurnOnExactlyChosenAndLeavePersonalAlone() {
+    /// Блокер ревью этапа 2: обновившийся (старые вводные шаги не пройдены) нажал «Продолжить» — ничего не выключилось.
+    func testPresetsOnUpdateOnlyAddNeverTurnOff() {
         registerAppDefaults()
         let catalog = makeCatalog()
         catalog.migrateIfNeeded(existingInstall: true, persistedKeys: persisted())
-        catalog.applyPresets(["scroll", "textEditor"])
-        XCTAssertEqual(catalog.enabledIDs, ["scroll", "textEditor", "pc", "keys"], "личное (ПК) наборы не трогают")
+        let before = catalog.enabledIDs
+        XCTAssertFalse(catalog.applyPresets(["winKeys"]))
+        XCTAssertEqual(catalog.enabledIDs, before.union(["winKeys"]), "после «Продолжить» набор включённого тот же, плюс выбранное")
+    }
+
+    func testPresetsAreExactOnlyOnceOnFreshInstallBeforeManualChanges() {
+        registerAppDefaults()
+        let catalog = makeCatalog()
+        catalog.migrateIfNeeded(existingInstall: false, persistedKeys: [], freshPreset: ["scroll"])
+        XCTAssertTrue(catalog.applyPresets(["textEditor", "pc"]), "первый выбор на чистой установке — ровно он")
+        XCTAssertEqual(catalog.enabledIDs, ["textEditor"], "личное (ПК) наборы не включают")
+        XCTAssertFalse(catalog.applyPresets(["windows"]), "второй раз — только добавить")
+        XCTAssertEqual(catalog.enabledIDs, ["textEditor", "windows"])
+    }
+
+    func testManualChangeBeforePresetsKeepsIt() {
+        registerAppDefaults()
+        let catalog = makeCatalog()
+        catalog.migrateIfNeeded(existingInstall: false, persistedKeys: [], freshPreset: ["scroll"])
+        catalog.setOn(catalog.feature("wellbeing")!, true)
         catalog.applyPresets(["windows"])
-        XCTAssertEqual(catalog.enabledIDs, ["windows", "pc", "keys"])
+        XCTAssertEqual(catalog.enabledIDs, ["scroll", "wellbeing", "windows"], "включённое вручную вводные шаги не выключают")
     }
 
     func testFreshInstallGetsRecommendedPreset() {

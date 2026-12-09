@@ -13,6 +13,9 @@ package struct FeatureCatalog: @unchecked Sendable {
     package static let migratedKey = "featureCatalog.migrated"
     /// Функции, выключенные вместе с той, без которой не работают (`requires`): вернутся, когда её включат.
     package static let cascadedKey = "featureCatalog.cascaded"
+    /// Чистая установка, набор ещё не выбран и человек сам ничего не включал и не выключал: только тогда наборы первого
+    /// запуска ставят «ровно выбранное». Иначе они только добавляют — ничего не выключают.
+    package static let presetsPendingKey = "featureCatalog.presetsPending"
 
     package init(features: [FeatureDescriptor], defaults: UserDefaults = .standard) {
         precondition(Set(features.map(\.id)).count == features.count, "повторяющиеся id функций")
@@ -57,23 +60,29 @@ package struct FeatureCatalog: @unchecked Sendable {
     /// Зависимые (`requires`): выключение выключает и их (вернутся при включении), включение включает то, без чего
     /// функция не работает.
     package func setOn(_ feature: FeatureDescriptor, _ on: Bool) {
+        // Человек сам переключил — наборы первого запуска больше ничего не выключают.
+        defaults.removeObject(forKey: Self.presetsPendingKey)
+        apply(feature, on)
+    }
+
+    private func apply(_ feature: FeatureDescriptor, _ on: Bool) {
         var cascaded = Set(defaults.stringArray(forKey: Self.cascadedKey) ?? [])
         if cascaded.remove(feature.id) != nil { storeCascaded(cascaded) }
         if on {
-            for id in feature.requires { if let required = self.feature(id), !isOn(required) { setOn(required, true) } }
+            for id in feature.requires { if let required = self.feature(id), !isOn(required) { apply(required, true) } }
             guard !keysOn(feature) else { return }
             switchKeys(feature, on: true)
             // Вернуть зависимые, выключенные вместе с этой.
             var left = Set(defaults.stringArray(forKey: Self.cascadedKey) ?? [])
             for dependent in features where left.contains(dependent.id) && dependent.requires.contains(feature.id) {
                 left.remove(dependent.id); storeCascaded(left)
-                setOn(dependent, true)
+                apply(dependent, true)
             }
         } else {
             guard keysOn(feature) else { return }
             var left = Set(defaults.stringArray(forKey: Self.cascadedKey) ?? [])
             for dependent in features where dependent.requires.contains(feature.id) && keysOn(dependent) {
-                setOn(dependent, false)
+                apply(dependent, false)
                 left.insert(dependent.id)
             }
             storeCascaded(left)
@@ -123,10 +132,18 @@ package struct FeatureCatalog: @unchecked Sendable {
 
     // MARK: Наборы
 
-    /// Наборы первого запуска: включено ровно выбранное (`ids`), прочее выключено. Личное не трогается: в наборах его нет,
-    /// на чистой установке оно и так выключено.
-    package func applyPresets(_ ids: Set<String>) {
-        for feature in features where !feature.personal { setOn(feature, ids.contains(feature.id)) }
+    /// Наборы первого запуска. На чистой установке, пока человек ничего не менял (`presetsPendingKey`), — ровно выбранное
+    /// (`ids`), прочее выключено; иначе (обновившийся, или уже включал сам) — только включить выбранное, ничего не выключая.
+    /// Личное не трогается: в наборах его нет. Возвращает, было ли «ровно выбранное».
+    @discardableResult
+    package func applyPresets(_ ids: Set<String>) -> Bool {
+        let exact = defaults.bool(forKey: Self.presetsPendingKey)
+        for feature in features where !feature.personal {
+            let wanted = ids.contains(feature.id)
+            if wanted || exact { apply(feature, wanted) }
+        }
+        defaults.removeObject(forKey: Self.presetsPendingKey)
+        return exact
     }
 
     // MARK: Умолчания и перенос
@@ -152,7 +169,14 @@ package struct FeatureCatalog: @unchecked Sendable {
         guard !defaults.bool(forKey: Self.migratedKey) else { return [] }
         defer { defaults.set(true, forKey: Self.migratedKey) }
         var written: [String] = []
-        defer { if !existingInstall, let freshPreset { applyPresets(freshPreset) } }
+        defer {
+            if !existingInstall {
+                defaults.set(true, forKey: Self.presetsPendingKey)
+                if let freshPreset { applyPresets(freshPreset) }
+                // Рекомендуемый набор — ещё не выбор человека: окно первого запуска может поставить ровно своё.
+                defaults.set(true, forKey: Self.presetsPendingKey)
+            }
+        }
         for feature in features {
             if !existingInstall {
                 guard !feature.ownsKey, !feature.freshDefault else { continue }

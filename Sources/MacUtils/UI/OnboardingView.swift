@@ -209,7 +209,7 @@ struct OnboardingContent: View {
                     Image(systemName: "square.grid.2x2").foregroundStyle(.dsMute).accessibilityHidden(true)
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Выбрать самому").font(DS.Font.bodyStrong).foregroundStyle(.dsText)
-                        Text("Весь каталог: \(FeatureGlue.catalog.features.count) функций по категориям, с описанием и разрешениями каждой.")
+                        Text("Весь каталог: \(FeatureGlue.catalog.features.count) функций по категориям. Отмеченные наборы включатся, остальное — на ваш выбор.")
                             .font(DS.Font.rowSub).foregroundStyle(.dsMute)
                     }
                     Spacer()
@@ -264,7 +264,7 @@ struct OnboardingContent: View {
             }
             Spacer()
             Button(step == .permissions ? "Открыть настройки" : "Продолжить", action: next)
-                .buttonStyle(.graphite(step == .permissions ? .primary : .secondary, size: .large))
+                .buttonStyle(.graphite(.primary, size: .large))
                 .keyboardShortcut(.defaultAction)
         }
     }

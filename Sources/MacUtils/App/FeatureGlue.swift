@@ -23,6 +23,8 @@ enum FeatureGlue {
 
     /// В начале запуска, сразу после `Pref.register()` и до запуска функций.
     static func prepare(defaults: UserDefaults = .standard) {
+        FirstRun.skipOnboardingOnUpdate(defaults: defaults, existingInstall: existingInstall(defaults),
+                                        catalogMigrated: defaults.bool(forKey: FeatureCatalog.migratedKey))
         catalog.migrateIfNeeded(existingInstall: existingInstall(defaults), persistedKeys: persistedKeys(defaults),
                                 legacyDefaults: FeatureList.legacyDefaults, freshPreset: FeatureList.recommendedFeatures)
         model.refresh()
@@ -153,8 +155,11 @@ enum PermissionAccess {
             switch permission {
             case .accessibility: Permissions.requestAccessibility()
             case .screenRecording: Permissions.requestScreenRecording()
-            case .microphone: if Permissions.microphone == .notAsked { Permissions.requestMicrophone() }
-            case .camera: if Permissions.camera == .notAsked { Permissions.requestCamera { _ in } }
+            // Уже запрещено — macOS второй раз не спросит: открыть панель, как кнопка на странице «Общие».
+            case .microphone:
+                if Permissions.microphone == .notAsked { Permissions.requestMicrophone() } else { Permissions.open(.microphone) }
+            case .camera:
+                if Permissions.camera == .notAsked { Permissions.requestCamera { _ in } } else { Permissions.open(.camera) }
             case .fullDiskAccess, .automation: break
             }
         }

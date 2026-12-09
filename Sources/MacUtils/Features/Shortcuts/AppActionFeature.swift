@@ -90,14 +90,16 @@ final class FeatureGateWindow {
                                    dismiss: { [weak self] in self?.close() })
         let host = NSHostingController(rootView: view)
         let panel = NSPanel(contentViewController: host)
-        panel.styleMask = [.titled, .closable]
+        // Не забирает фокус: окно могла вызвать автоматизация «Команд», когда человек занят другим.
+        panel.styleMask = [.titled, .closable, .nonactivatingPanel]
+        panel.becomesKeyOnlyIfNeeded = false
         panel.title = "Mac Utils"
         panel.level = .floating
         panel.isReleasedWhenClosed = false
         panel.center()
         self.panel = panel
-        NSApp.activate(ignoringOtherApps: true)
-        panel.makeKeyAndOrderFront(nil)
+        panel.orderFrontRegardless()
+        panel.makeKey()
     }
 
     func close() {
