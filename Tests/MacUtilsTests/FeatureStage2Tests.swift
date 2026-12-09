@@ -142,7 +142,7 @@ final class FeatureStage2Tests: XCTestCase {
 
     func testEveryActionBelongsToExistingFeature() {
         let samples: [AppAction] = [
-            .settings, .tools, .editor(path: nil), .screenshot, .recognizeText, .screenshotsFolder, .qr, .qrScreen, .annotate,
+            .settings, .tools, .featureSearch, .editor(path: nil), .screenshot, .recognizeText, .screenshotsFolder, .qr, .qrScreen, .annotate,
             .snap(.left), .pinWindow, .focus, .shelf, .appVolume, .layoutFix, .fixText, .meeting(.toggle), .breakNow,
             .warmPreview, .warmToggle, .keepAwake(.on), .sortDownloads, .openDownloads, .shareStart(screen: true), .shareStop,
             .shareToggle(screen: false), .watch(code: "1"), .viewerMonitor(1), .player, .playerOpen(path: "/a"),
@@ -152,7 +152,7 @@ final class FeatureStage2Tests: XCTestCase {
         ]
         for action in samples {
             guard let id = action.featureID else {
-                XCTAssertTrue([.settings, .tools].contains(action), "\(action)")
+                XCTAssertTrue([.settings, .tools, .featureSearch].contains(action), "\(action)")
                 continue
             }
             XCTAssertNotNil(FeatureGlue.catalog.feature(id), "\(action) → \(id)")

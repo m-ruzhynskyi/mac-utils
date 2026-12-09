@@ -82,7 +82,7 @@ enum MeetingCommand: String, CaseIterable, Sendable {
 /// `run()`, а оно ту же функцию, что была у горячей клавиши. Ссылки, которые меняют файлы, сначала спрашивают:
 /// `macutils://` может открыть любая программа или страница.
 enum AppAction: Equatable {
-    case settings, tools
+    case settings, tools, featureSearch
     case editor(path: String?)
     case screenshot, recognizeText, screenshotsFolder, qr, qrScreen, annotate
     case snap(WindowPlacement)
@@ -113,6 +113,7 @@ enum AppAction: Equatable {
         switch hotKey {
         case .settings: self = .settings
         case .tools: self = .tools
+        case .featureSearch: self = .featureSearch
         case .screenshot: self = .screenshot
         case .screenshotOCR: self = .recognizeText
         case .dropShelf: self = .shelf
@@ -146,6 +147,7 @@ enum AppAction: Equatable {
         switch self {
         case .settings: SettingsWindowController.shared.show()
         case .tools: ToolsWindowController.shared.show()
+        case .featureSearch: FeaturePaletteWindow.shared.toggle()
         case .editor(let path):
             if let path, !path.isEmpty {
                 EditorWindowController.shared.openFromLink(URL(fileURLWithPath: (path as NSString).expandingTildeInPath))
@@ -345,6 +347,7 @@ extension AppAction {
         switch host {
         case "settings": self = .settings
         case "tools": self = .tools
+        case "find-feature": self = .featureSearch
         case "editor": self = .editor(path: value("path"))
         case "screenshot": self = .screenshot
         case "ocr": self = .recognizeText

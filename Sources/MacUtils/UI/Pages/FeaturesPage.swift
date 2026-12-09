@@ -8,6 +8,15 @@ import MUFeatureCatalog
 final class FeatureFocus: ObservableObject {
     static let shared = FeatureFocus()
     @Published var id: String?
+    /// «Больше функций…» из меню 🔧: открыть каталог с курсором в поле поиска.
+    @Published var wantsSearch = false
+    /// Избранное меню 🔧 (звёздочка на карточке).
+    @Published private(set) var favorites = StatusMenu.favorites
+
+    func setFavorite(_ id: String, _ on: Bool) {
+        StatusMenu.setFavorite(id, on)
+        favorites = StatusMenu.favorites
+    }
 }
 
 /// Куда ведёт «Настроить»: раздел функции; у клавиатуры Moonlight своей страницы нет — она на странице ПК.
@@ -27,6 +36,14 @@ func openSettingsSection(_ section: SettingsSection) {
 /// «Функции» (экран a макета): каталог по категориям, выключатели, разрешения, поиск.
 struct FeaturesPage: View {
     enum Filter: Hashable { case all, on, off }
+
+    /// «Больше функций…» (меню 🔧): каталог, курсор — в поле поиска.
+    static func openWithSearch() {
+        FeatureFocus.shared.wantsSearch = true
+        SettingsWindowController.shared.show(section: .features)
+    }
+
+    @FocusState private var searchFocused: Bool
 
     @ObservedObject private var model = FeatureGlue.model
     @ObservedObject private var focus = FeatureFocus.shared
@@ -54,6 +71,7 @@ struct FeaturesPage: View {
                 HStack(spacing: DS.Space.m) {
                     TextField("Найти функцию", text: $query)
                         .textFieldStyle(.graphite)
+                        .focused($searchFocused)
                         .frame(maxWidth: 280)
                     Segmented(selection: $filter, options: [(.all, "Все \(total)"), (.on, "Включённые \(on)"),
                                                             (.off, "Выключенные \(total - on)")])
@@ -79,7 +97,10 @@ struct FeaturesPage: View {
                                   alignment: .leading, spacing: DS.Space.m) {
                             ForEach(list) { feature in
                                 FeatureCard(feature: feature, on: model.isOn(feature.id), highlighted: focus.id == feature.id,
-                                            sectionVisible: feature.settingsSection.map(catalog.isVisible) ?? false) {
+                                            sectionVisible: feature.settingsSection.map(catalog.isVisible) ?? false,
+                                            favorite: StatusMenu.featuresInMenu.contains(feature.id)
+                                                ? focus.favorites.contains(feature.id) : nil,
+                                            setFavorite: { focus.setFavorite(feature.id, $0) }) {
                                     if $0 { FeatureGlue.enable(feature.id) } else { model.setOn(feature.id, false) }
                                 }
                                 .id(feature.id)
@@ -88,9 +109,18 @@ struct FeaturesPage: View {
                     }
                 }
             }
-            .onAppear { scroll(proxy) }
+            .onAppear { scroll(proxy); focusSearch() }
             .onChange(of: focus.id) { _, _ in scroll(proxy) }
+            .onChange(of: focus.wantsSearch) { _, _ in focusSearch() }
         }
+    }
+
+    private func focusSearch() {
+        guard focus.wantsSearch else { return }
+        focus.wantsSearch = false
+        filter = .all
+        query = ""
+        DispatchQueue.main.async { searchFocused = true }
     }
 
     private func scroll(_ proxy: ScrollViewProxy) {
@@ -108,6 +138,9 @@ struct FeatureCard: View {
     let on: Bool
     var highlighted = false
     var sectionVisible = false
+    /// Звёздочка «В избранное меню 🔧»: `nil` — у функции нет пункта в меню (или она выключена).
+    var favorite: Bool? = nil
+    var setFavorite: (Bool) -> Void = { _ in }
     let setOn: (Bool) -> Void
 
     private var worksWith: String {
@@ -148,6 +181,13 @@ struct FeatureCard: View {
                 if !worksWith.isEmpty { Pill(.info, "Работает с: \(worksWith)") }
             }
             HStack {
+                if on, let favorite {
+                    Button { setFavorite(!favorite) } label: {
+                        Label(favorite ? "В избранном меню" : "В избранное меню", systemImage: favorite ? "star.fill" : "star")
+                    }
+                    .buttonStyle(.graphite(.ghost, size: .compact))
+                    .help("«★ Избранное» — вверху меню значка 🔧 (правая кнопка)")
+                }
                 Spacer()
                 if on {
                     if sectionVisible, let section = feature.settingsSection {

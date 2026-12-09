@@ -138,6 +138,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             AppAction(hotKey: .tools).run()
         }
         HotKeyCenter.shared.register(
+            id: HotKeyID.featureSearch,
+            keyCode: kVK_ANSI_K,
+            modifiers: cmdKey | optionKey | controlKey
+        ) {
+            AppAction(hotKey: .featureSearch).run()
+        }
+        HotKeyCenter.shared.register(
             id: HotKeyID.textEditor,
             keyCode: kVK_ANSI_E,
             modifiers: cmdKey | optionKey | controlKey

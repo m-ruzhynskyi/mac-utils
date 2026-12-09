@@ -11,7 +11,7 @@ extension AppAction {
     /// Функция каталога, которой принадлежит действие; `nil` — общее (настройки, панель).
     var featureID: String? {
         switch self {
-        case .settings, .tools: return nil
+        case .settings, .tools, .featureSearch: return nil
         case .editor, .dollarsRemove, .dollarsFind, .convertEncoding, .convertLineEndings: return "textEditor"
         case .screenshot, .recognizeText, .screenshotsFolder: return "screenshot"
         case .qr, .qrScreen: return "qr"

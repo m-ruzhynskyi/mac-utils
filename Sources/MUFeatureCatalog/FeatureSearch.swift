@@ -10,6 +10,11 @@ package enum FeatureSearch {
         package var available: [String]
 
         package var isEmpty: Bool { sections.isEmpty && available.isEmpty }
+
+        package init(sections: [SettingsSection] = [], available: [String] = []) {
+            self.sections = sections
+            self.available = available
+        }
     }
 
     /// Каждое слово запроса должно встречаться в тексте (без учёта регистра, ё = е).
