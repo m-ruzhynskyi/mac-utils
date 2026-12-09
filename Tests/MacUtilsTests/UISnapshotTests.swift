@@ -69,6 +69,37 @@ final class UISnapshotTests: XCTestCase {
         UserDefaults.standard.removePersistentDomain(forName: suiteName)
         suite = try XCTUnwrap(UserDefaults(suiteName: suiteName))
         _ = NSApplication.shared
+        // Все функции каталога включены (только в памяти, `register`): снимаются настоящие страницы, а не «Функция выключена».
+        setAllFeatures(on: true)
+    }
+
+    private func setAllFeatures(on: Bool) {
+        var values: [String: Any] = [:]
+        for feature in FeatureGlue.catalog.features { for key in feature.keys { values[key] = on } }
+        UserDefaults.standard.register(defaults: values)
+        FeatureGlue.model.refresh()
+    }
+
+    /// Каталог «Функции», боковая панель и поиск — как на чистой установке: личное и часть прежних функций выключены.
+    func testFeaturesCatalog() {
+        setAllFeatures(on: true)
+        var fresh: [String: Any] = [:]
+        for feature in FeatureGlue.catalog.features where feature.ownsKey { fresh[feature.keys[0]] = feature.freshDefault }
+        for key in [Pref.winKeys, Pref.downloadsSort] { fresh[key] = false }
+        UserDefaults.standard.register(defaults: fresh)
+        FeatureGlue.model.refresh()
+        defer { setAllFeatures(on: true) }
+        bothThemes("features-catalog", size: NSSize(width: 760, height: 2300)) { SettingsSectionPage(section: .features) }
+        bothThemes("settings-window-features", size: DS.Size.settingsWindow, settle: 0.6) { SettingsView(selection: .features) }
+        bothThemes("settings-window-search", size: DS.Size.settingsWindow, settle: 0.6) { SettingsView(selection: .features, query: "клавиши") }
+        bothThemes("settings-feature-off", size: NSSize(width: 760, height: 520)) { SettingsSectionPage(section: .winKeys) }
+        // Панель 🔧: вкладки выключенных функций («QR-коды», «Полка») не показываются, но в настройке вкладок сохраняются.
+        UserDefaults.standard.register(defaults: [Pref.qr: false, Pref.dropShelf: false])
+        FeatureGlue.model.refresh()
+        let size = NSSize(width: DS.Size.popover.width, height: DS.Size.popover.height)
+        suite.set(SettingsSection.screenshot.rawValue, forKey: Pref.toolsTab)
+        suite.set(PanelTabs.value([.screenshot, .qr, .shelf, .annotate, .wellbeing, .monitor]), forKey: Pref.toolsPanelTabs)
+        bothThemes("panel-features-off", size: size, settle: 0.6) { ToolsView(inPopover: true).frame(width: size.width, height: size.height) }
     }
 
     override func tearDown() {
@@ -244,7 +275,7 @@ final class UISnapshotTests: XCTestCase {
     /// Окно с выбранным разделом в каждой группе боковой панели (кроме «Основного» — оно в `settings-window`).
     /// Разделы — без сети и личных данных.
     func testSettingsWindowPerGroup() {
-        let shown: [(SettingsGroup, SettingsSection)] = [(.capture, .qr), (.windowsInput, .switcher), (.filesSystem, .shelf), (.more, .wellbeing)]
+        let shown: [(SettingsGroup, SettingsSection)] = [(.capture, .qr), (.windowsInput, .switcher), (.files, .shelf), (.focus, .wellbeing)]
         for (group, section) in shown {
             XCTAssertNil(Self.skippedSections[section], "\(section) пропускается — снимать нельзя")
             XCTAssertEqual(section.group, group)

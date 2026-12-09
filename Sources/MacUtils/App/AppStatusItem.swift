@@ -80,18 +80,26 @@ final class AppStatusItem: NSObject {
             off.target = self
             off.indentationLevel = 1
         }
-        menu.addItem(.separator())
-        HiddenScreenGlue.shared.menuItems().forEach { menu.addItem($0) }
-        let copilot = menu.addItem(withTitle: "Подсказчик на встрече", action: #selector(toggleCopilot), keyEquivalent: "")
-        copilot.target = self
-        copilot.state = CopilotGlue.shared.session.isOn ? .on : .off
-        // Подпись сочетания, как у «Скрытого экрана»: само ⌥⇧M глобальное и зарегистрировано отдельно.
-        if let key = HiddenScreenMenuBuilder.keyEquivalent(HotKeyRegistry.combo(for: .copilot)) {
-            copilot.keyEquivalent = key.character
-            copilot.keyEquivalentModifierMask = key.mask
+        // Пункты функций — только включённых в каталоге «Функции».
+        if FeatureGlue.isOn("hiddenScreen") {
+            menu.addItem(.separator())
+            HiddenScreenGlue.shared.menuItems().forEach { menu.addItem($0) }
         }
-        menu.addItem(.separator())
-        menu.addItem(WinterGlue.shared.menuItem())
+        if FeatureGlue.isOn("copilot") {
+            if !FeatureGlue.isOn("hiddenScreen") { menu.addItem(.separator()) }
+            let copilot = menu.addItem(withTitle: "Подсказчик на встрече", action: #selector(toggleCopilot), keyEquivalent: "")
+            copilot.target = self
+            copilot.state = CopilotGlue.shared.session.isOn ? .on : .off
+            // Подпись сочетания, как у «Скрытого экрана»: само ⌥⇧M глобальное и зарегистрировано отдельно.
+            if let key = HiddenScreenMenuBuilder.keyEquivalent(HotKeyRegistry.combo(for: .copilot)) {
+                copilot.keyEquivalent = key.character
+                copilot.keyEquivalentModifierMask = key.mask
+            }
+        }
+        if FeatureGlue.isOn("winter") {
+            menu.addItem(.separator())
+            menu.addItem(WinterGlue.shared.menuItem())
+        }
         menu.addItem(.separator())
         let open = menu.addItem(withTitle: "Открыть панель", action: #selector(openPanel), keyEquivalent: "")
         open.target = self

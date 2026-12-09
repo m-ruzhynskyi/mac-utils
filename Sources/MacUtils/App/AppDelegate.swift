@@ -47,6 +47,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Шрифты интерфейса (Graphite) — до первого окна; не вышло — системный шрифт.
         DSFonts.registerAll()
         Pref.register()
+        // Каталог «Функции»: свои умолчания, перенос настроек при обновлении, сочетания выключенных функций не регистрируются.
+        FeatureGlue.prepare()
         SettingsSection.installAppSubtitles()
         AppRouter.shared.showWhatsNewIfUpdated = { WhatsNewWindowController.shared.showIfUpdated() }
         AppRouter.shared.prepareForRelaunch = { AppSwitcher.shared.shutdown() }
@@ -112,10 +114,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             DispatchQueue.main.async { Task { @MainActor in await CopilotSelfTest.run(selfTest) } }
         }
         // MU Link: связь с ПК держится, только если ПК уже связан. Самопроверка (`--mu-link-selftest`) — без настоящей сети.
-        if CommandLine.arguments.contains(LinkSelfTest.flag) { LinkCenter.runSelfTestIfRequested() } else { LinkCenter.start() }
+        // Связь с ПК и всё, что на ней, — только если функция «Windows-ПК» включена (каталог «Функции»).
+        if CommandLine.arguments.contains(LinkSelfTest.flag) { LinkCenter.runSelfTestIfRequested() } else { FeatureGlue.startPCIfEnabled() }
         // ПК в строке меню (MOON-3). Самопроверка `--pc-status-selftest` — в main.swift, до запуска приложения.
         // ДБЖ ПК (MOON-7): уведомления и окно «Пропал свет» — по `status` связанного ПК.
-        if !CommandLine.arguments.contains(LinkSelfTest.flag) { PCStatusCenter.start(); PCPowerGlue.start(); PCDesktopCenter.start(); PCClipboardGlue.start(); PCFilesCenter.start(); PCLinksGlue.start() }
 
         NotificationCenter.default.addObserver(
             self, selector: #selector(defaultsChanged),

@@ -1,0 +1,224 @@
+import XCTest
+import MUDesign
+@testable import MUFeatureCatalog
+
+final class FeatureCatalogTests: XCTestCase {
+    private var suite = ""
+    private var defaults: UserDefaults!
+
+    override func setUp() {
+        suite = "FeatureCatalogTests.\(UUID().uuidString)"
+        defaults = UserDefaults(suiteName: suite)
+    }
+
+    override func tearDown() {
+        defaults.removePersistentDomain(forName: suite)
+    }
+
+    // Как в приложении: функции с прежним ключом (`*Enabled`), составная («Окна»), свои ключи (общая и личная),
+    // фоновые ключи.
+    private let features: [FeatureDescriptor] = [
+        FeatureDescriptor(id: "scroll", section: .smoothScroll, title: "Плавная прокрутка", summary: "Колесо мыши плавно",
+                          symbol: "computermouse", category: .windowsInput, keys: ["smoothScrollEnabled"], hotKeyIDs: [7]),
+        FeatureDescriptor(id: "winKeys", section: .winKeys, title: "Клавиши Windows", summary: "Ctrl+C",
+                          symbol: "keyboard", category: .windowsInput, keys: ["winKeysEnabled"]),
+        FeatureDescriptor(id: "windows", section: .windows, title: "Окна", summary: "К краю — половина",
+                          symbol: "rectangle.split.2x2", category: .windowsInput,
+                          keys: ["windowSnapEnabled", "windowPinEnabled", "windowMemoryEnabled"], hotKeyIDs: [9]),
+        FeatureDescriptor(id: "textEditor", section: .textEditor, title: "Текстовый редактор", summary: "Вкладки и кодировки",
+                          symbol: "doc.plaintext", category: .files, keys: ["feature.textEditor"], ownsKey: true, hotKeyIDs: [5]),
+        FeatureDescriptor(id: "wellbeing", section: .wellbeing, title: "Перерывы", summary: "Тёплый экран вечером",
+                          symbol: "sun.horizon", category: .focus, keys: ["feature.wellbeing"], ownsKey: true,
+                          serviceKeys: ["breakReminderEnabled", "warmScreenEnabled"]),
+        FeatureDescriptor(id: "pc", section: .pc, title: "Windows-ПК", summary: "Связь с ПК через Tailscale, запись",
+                          symbol: "pc", category: .remote, keys: ["feature.pc"], ownsKey: true, freshDefault: false,
+                          hotKeyIDs: [11, 12], personal: true),
+    ]
+
+    /// Умолчания нынешней версии (`Pref.register`).
+    private func registerAppDefaults(_ values: [String: Any] = ["smoothScrollEnabled": true, "winKeysEnabled": false,
+                                                                 "windowSnapEnabled": true, "windowPinEnabled": true,
+                                                                 "windowMemoryEnabled": true, "breakReminderEnabled": false,
+                                                                 "warmScreenEnabled": false]) {
+        defaults.register(defaults: values)
+    }
+
+    private func makeCatalog() -> FeatureCatalog {
+        let catalog = FeatureCatalog(features: features, defaults: defaults)
+        catalog.registerDefaults()
+        return catalog
+    }
+
+    // MARK: Выключатели
+
+    func testFeatureWithExistingKeyIsSwitchedByThatKey() {
+        registerAppDefaults()
+        let catalog = makeCatalog()
+        let scroll = catalog.feature("scroll")!
+        XCTAssertTrue(catalog.isOn(scroll))
+        catalog.setOn(scroll, false)
+        XCTAssertEqual(defaults.object(forKey: "smoothScrollEnabled") as? Bool, false, "тот же ключ, что на странице")
+        XCTAssertFalse(catalog.isOn(scroll))
+        defaults.set(true, forKey: "smoothScrollEnabled")
+        XCTAssertTrue(catalog.isOn(scroll), "выключатель на странице включает и в каталоге")
+    }
+
+    func testCompositeFeatureIsOnWhileAnyPartIsOnAndRestoresParts() {
+        registerAppDefaults()
+        let catalog = makeCatalog()
+        let windows = catalog.feature("windows")!
+        defaults.set(false, forKey: "windowSnapEnabled")
+        XCTAssertTrue(catalog.isOn(windows), "раскладка выключена, но «поверх всех» работает — функция включена")
+        catalog.setOn(windows, false)
+        for key in windows.keys { XCTAssertFalse(defaults.bool(forKey: key), key) }
+        catalog.setOn(windows, true)
+        XCTAssertFalse(defaults.bool(forKey: "windowSnapEnabled"), "вернулось как было, а не «всё включить»")
+        XCTAssertTrue(defaults.bool(forKey: "windowPinEnabled"))
+        XCTAssertTrue(defaults.bool(forKey: "windowMemoryEnabled"))
+        XCTAssertNil(defaults.object(forKey: FeatureCatalog.savedKey), "запомненное убрано")
+    }
+
+    func testEnablingWithoutSavedStateTurnsOnFirstKey() {
+        registerAppDefaults(["windowSnapEnabled": false, "windowPinEnabled": false, "windowMemoryEnabled": false])
+        let catalog = makeCatalog()
+        let windows = catalog.feature("windows")!
+        XCTAssertFalse(catalog.isOn(windows))
+        catalog.setOn(windows, true)
+        XCTAssertTrue(defaults.bool(forKey: "windowSnapEnabled"))
+        XCTAssertFalse(defaults.bool(forKey: "windowPinEnabled"))
+    }
+
+    func testServiceKeysAreOffWhileFeatureIsOffAndComeBack() {
+        registerAppDefaults()
+        let catalog = makeCatalog()
+        let wellbeing = catalog.feature("wellbeing")!
+        defaults.set(true, forKey: "warmScreenEnabled")
+        catalog.setOn(wellbeing, false)
+        XCTAssertFalse(defaults.bool(forKey: "warmScreenEnabled"), "тёплый экран останавливается своим же ключом")
+        XCTAssertFalse(catalog.isOn(wellbeing))
+        catalog.setOn(wellbeing, true)
+        XCTAssertTrue(defaults.bool(forKey: "warmScreenEnabled"), "после включения — как было")
+        XCTAssertFalse(defaults.bool(forKey: "breakReminderEnabled"))
+    }
+
+    func testSectionsAndHotKeysOfDisabledFeatureAreHidden() {
+        registerAppDefaults()
+        let catalog = makeCatalog()
+        XCTAssertTrue(catalog.isVisible(.general), "общие разделы всегда видны")
+        XCTAssertTrue(catalog.isVisible(.hotKeys))
+        XCTAssertFalse(catalog.isVisible(.winKeys))
+        XCTAssertTrue(catalog.isVisible(.smoothScroll))
+        XCTAssertFalse(catalog.isVisible(.pc), "личное на чистой установке выключено")
+        XCTAssertTrue(catalog.allowsHotKey(5))
+        XCTAssertFalse(catalog.allowsHotKey(11))
+        XCTAssertTrue(catalog.allowsHotKey(1), "сочетание без функции (настройки, панель) — всегда")
+        catalog.setOn(catalog.feature("scroll")!, false)
+        XCTAssertFalse(catalog.allowsHotKey(7))
+        XCTAssertFalse(catalog.isVisible(.smoothScroll))
+    }
+
+    // MARK: Перенос
+
+    /// Что было включено до каталога: функции «всегда есть» (свои ключи) были всегда, прежние — по своим ключам.
+    private func enabledBeforeCatalog(_ catalog: FeatureCatalog) -> Set<String> {
+        Set(features.filter { $0.ownsKey || $0.keys.contains { defaults.bool(forKey: $0) } }.map(\.id))
+    }
+
+    private func persisted() -> Set<String> { Set(defaults.persistentDomain(forName: suite).map { Array($0.keys) } ?? []) }
+
+    func testUpdateKeepsEnabledSetEvenIfDefaultsChangeLater() {
+        registerAppDefaults()
+        // Пользователь до обновления: выключил прокрутку, включил клавиши Windows, перерывы; остальное не трогал.
+        defaults.set(false, forKey: "smoothScrollEnabled")
+        defaults.set(true, forKey: "winKeysEnabled")
+        defaults.set(true, forKey: "breakReminderEnabled")
+        let catalog = makeCatalog()
+        let before = enabledBeforeCatalog(catalog)
+        let breaks = defaults.bool(forKey: "breakReminderEnabled")
+
+        catalog.migrateIfNeeded(existingInstall: true, persistedKeys: persisted())
+        XCTAssertEqual(catalog.enabledIDs, before, "после обновления набор включённого не изменился")
+        XCTAssertTrue(catalog.isOn("pc"), "личное, что было на виду, не пропало")
+        XCTAssertEqual(defaults.bool(forKey: "breakReminderEnabled"), breaks, "настройки функций не тронуты")
+
+        // Следующая версия меняет умолчания (чистая установка — минимум): у обновившегося ничего не меняется.
+        registerAppDefaults(["smoothScrollEnabled": false, "windowSnapEnabled": false, "windowPinEnabled": false,
+                             "windowMemoryEnabled": false, "feature.textEditor": false, "feature.wellbeing": false])
+        XCTAssertEqual(catalog.enabledIDs, before)
+    }
+
+    func testFreshInstallGetsDefaultsAndWritesNothing() {
+        registerAppDefaults()
+        let catalog = makeCatalog()
+        let written = catalog.migrateIfNeeded(existingInstall: false, persistedKeys: [])
+        XCTAssertEqual(written, [])
+        XCTAssertTrue(defaults.bool(forKey: FeatureCatalog.migratedKey))
+        XCTAssertEqual(catalog.enabledIDs, ["scroll", "windows", "textEditor", "wellbeing"])
+    }
+
+    func testMigrationRunsOnceAndDoesNotOverrideUserChoice() {
+        registerAppDefaults()
+        let catalog = makeCatalog()
+        defaults.set(false, forKey: "feature.textEditor")
+        let written = catalog.migrateIfNeeded(existingInstall: true, persistedKeys: persisted())
+        XCTAssertFalse(written.contains("feature.textEditor"), "уже записанное не перезаписывается")
+        XCTAssertFalse(catalog.isOn("textEditor"))
+        catalog.setOn(catalog.feature("pc")!, false)
+        XCTAssertEqual(catalog.migrateIfNeeded(existingInstall: true, persistedKeys: persisted()), [], "второй раз — ничего")
+        XCTAssertFalse(catalog.isOn("pc"))
+    }
+
+    // MARK: Поиск
+
+    private func text(_ section: SettingsSection) -> String {
+        switch section {
+        case .smoothScroll: return "Плавная прокрутка колесо мыши"
+        case .winKeys: return "Клавиши Windows ctrl копировать"
+        case .general: return "Общие запуск"
+        case .pc: return "Windows-ПК moonlight запись"
+        default: return section.title
+        }
+    }
+
+    func testSearchShowsEnabledFirstAndOffersDisabled() {
+        registerAppDefaults()
+        let catalog = makeCatalog()
+        let found = FeatureSearch.search("клавиши", catalog: catalog, order: SettingsSection.allCases, sectionText: text)
+        XCTAssertEqual(found.sections, [.hotKeys], "общий раздел — да, выключенные «Клавиши Windows» — нет")
+        XCTAssertEqual(found.available, ["winKeys"], "а в группе «Можно включить»")
+        let wheel = FeatureSearch.search("колесо", catalog: catalog, order: SettingsSection.allCases, sectionText: text)
+        XCTAssertEqual(wheel.sections, [.smoothScroll])
+        XCTAssertEqual(wheel.available, [])
+    }
+
+    func testPersonalFeatureIsOfferedOnlyByName() {
+        registerAppDefaults()
+        let catalog = makeCatalog()
+        let byWord = FeatureSearch.search("запись", catalog: catalog, order: SettingsSection.allCases, sectionText: text)
+        XCTAssertFalse(byWord.available.contains("pc"), "личное не всплывает по общему слову")
+        let byName = FeatureSearch.search("пк", catalog: catalog, order: SettingsSection.allCases, sectionText: text)
+        XCTAssertEqual(byName.available, ["pc"])
+    }
+
+    func testSearchIgnoresCaseAndYo() {
+        XCTAssertTrue(FeatureSearch.matches("Тёплый экран", query: "теплый ЭКР"))
+        XCTAssertFalse(FeatureSearch.matches("Тёплый экран", query: "холодный"))
+    }
+
+    // MARK: Модель
+
+    @MainActor
+    func testModelReportsTurnedOffAndOn() {
+        registerAppDefaults()
+        let model = FeatureCatalogModel(catalog: makeCatalog())
+        var events: [(Set<String>, Set<String>)] = []
+        model.onChange.append { events.append(($0, $1)) }
+        model.setOn("scroll", false)
+        model.setOn("pc", true)
+        XCTAssertEqual(events.map(\.0), [["scroll"], []])
+        XCTAssertEqual(events.map(\.1), [[], ["pc"]])
+        XCTAssertFalse(model.isOn("scroll"))
+        model.refresh()
+        XCTAssertEqual(events.count, 2, "без изменений — без событий")
+    }
+}

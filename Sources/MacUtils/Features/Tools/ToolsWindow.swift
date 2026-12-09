@@ -4,6 +4,7 @@ import MUCore
 import MUDesign
 import MUWellbeing
 import MUUpdate
+import MUFeatureCatalog
 
 /// Окно «Инструменты»: удаление программ, монитор системы, диспетчер задач
 /// и очистка диска — вкладками в одном окне (⌃⌥⌘T).
@@ -114,6 +115,8 @@ struct ToolsView: View {
     @AppStorage(Pref.warmMode) private var warmMode = "schedule"
     @AppStorage(Pref.warmManualOn) private var warmManualOn = false
     @ObservedObject private var updater = Updater.shared
+    /// Включили или выключили функцию — ряд вкладок пересчитывается.
+    @ObservedObject private var features = FeatureGlue.model
     @Namespace private var tabNamespace
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     private var warmOn: Bool { warmEnabled && warmMode == "manual" && warmManualOn }

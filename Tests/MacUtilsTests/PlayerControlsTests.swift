@@ -259,8 +259,8 @@ final class PlayerEntryPointTests: XCTestCase {
 
     func testPanelTabIsOffByDefaultButSectionExists() {
         XCTAssertFalse(PanelTabs.defaultValue.split(separator: ",").contains("videoPlayer"), "вкладка «Плеер» в панели по умолчанию выключена")
-        XCTAssertTrue(PanelTabs.available.contains(.videoPlayer))
-        XCTAssertEqual(SettingsSection.videoPlayer.group, .filesSystem)
+        XCTAssertTrue(PanelTabs.candidates.contains(.videoPlayer))
+        XCTAssertEqual(SettingsSection.videoPlayer.group, .media)
         // Новые разделы — в конце, по порядку появления (плеер): прежние не сдвигаются.
         let all = SettingsSection.allCases.map(\.rawValue)
         let videoIndex = all.firstIndex(of: "videoPlayer")
