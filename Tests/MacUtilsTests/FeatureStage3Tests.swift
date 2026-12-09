@@ -167,6 +167,24 @@ final class FeatureStage3Tests: XCTestCase {
         XCTAssertEqual(opened, [.meetings], "страница выключенной — описание и «Включить»")
     }
 
+    /// Замечание человека (palette-search): на «запись» первыми — функции, где совпало, «Общие» — после них.
+    func testPaletteRanksFeaturesAboveServiceSections() {
+        set(["screenshot", "windows", "switcher"], on: true)
+        let model = FeaturePaletteModel(query: "запись")
+        guard case .section(let first) = model.rows.first else { return XCTFail("нет включённых строк") }
+        XCTAssertEqual(first, .screenshot, "«запись» — в описании «Снимков экрана»")
+        let sections = model.result.sections
+        if let general = sections.firstIndex(of: .general), let shot = sections.firstIndex(of: .screenshot) {
+            XCTAssertLessThan(shot, general, "служебные разделы — ниже функций")
+        }
+        let service: Set<SettingsSection> = [.general, .features, .hotKeys, .exclusions, .panel]
+        let firstService = sections.firstIndex { service.contains($0) } ?? sections.count
+        XCTAssertTrue(sections[firstService...].allSatisfy(service.contains), "после первого служебного — только служебные")
+        // Название важнее описания: «окна» — сначала «Окна», потом переключатель (окна у него в описании).
+        let windows = FeaturePaletteModel(query: "окна").result.sections
+        XCTAssertEqual(windows.first, .windows)
+    }
+
     func testPaletteEmptyQueryShowsNothing() {
         let model = FeaturePaletteModel()
         XCTAssertTrue(model.rows.isEmpty)

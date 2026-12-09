@@ -395,4 +395,30 @@ final class FeatureCatalogTests: XCTestCase {
                        .enable("meetings"))
         XCTAssertEqual(FeaturePalette.activation(.feature("meetings"), command: true, missing: [.microphone]), .describe("meetings"))
     }
+
+    /// Палитра: название → описание → остальное; служебные разделы — после функций; в каждой группе отдельно.
+    func testPaletteRankingTitleThenSummaryThenKeywordsThenService() {
+        registerAppDefaults()
+        // Все три включены, «Общие» — служебный; совпадение: прокрутка — в описании, окна — в названии, редактор — в словах.
+        let input = FeatureSearch.Result(sections: [.general, .smoothScroll, .textEditor, .windows], available: ["winKeys", "pc"])
+        let ranked = FeatureSearch.ranked(input, query: "окна", catalog: makeRankCatalog())
+        XCTAssertEqual(ranked.sections, [.windows, .smoothScroll, .textEditor, .general])
+        XCTAssertEqual(ranked.available, ["pc", "winKeys"], "выключенные — тоже по порядку совпадения, но в своей группе")
+    }
+
+    private func makeRankCatalog() -> FeatureCatalog {
+        let list = [
+            FeatureDescriptor(id: "scroll", section: .smoothScroll, title: "Плавная прокрутка", summary: "Колесо мыши плавно во все окна",
+                              symbol: "computermouse", category: .windowsInput, keys: ["smoothScrollEnabled"]),
+            FeatureDescriptor(id: "textEditor", section: .textEditor, title: "Текстовый редактор", summary: "Вкладки и кодировки",
+                              symbol: "doc.plaintext", category: .files, keys: ["feature.textEditor"], ownsKey: true, keywords: "окна вкладки"),
+            FeatureDescriptor(id: "windows", section: .windows, title: "Окна", summary: "К краю — половина",
+                              symbol: "rectangle.split.2x2", category: .windowsInput, keys: ["windowSnapEnabled"]),
+            FeatureDescriptor(id: "winKeys", section: .winKeys, title: "Клавиши Windows", summary: "Ctrl+C",
+                              symbol: "keyboard", category: .windowsInput, keys: ["winKeysEnabled"], keywords: "окна"),
+            FeatureDescriptor(id: "pc", section: .pc, title: "Окна ПК", summary: "Связь с ПК",
+                              symbol: "pc", category: .remote, keys: ["feature.pc"], ownsKey: true, personal: true),
+        ]
+        return FeatureCatalog(features: list, defaults: defaults)
+    }
 }

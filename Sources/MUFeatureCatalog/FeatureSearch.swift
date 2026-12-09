@@ -43,4 +43,24 @@ package enum FeatureSearch {
         }
         return Result(sections: sections, available: available.map(\.id))
     }
+
+    /// Порядок для палитры ⌃⌥⌘K: внутри «Включённых» и внутри «Можно включить» — сначала совпадение в названии, потом в
+    /// описании, потом в остальном (ключевые слова, слова раздела); служебные разделы (без своей функции: «Общие»,
+    /// «Горячие клавиши»…) — после функций. При равенстве — прежний порядок (боковой панели или каталога).
+    package static func ranked(_ result: Result, query: String, catalog: FeatureCatalog) -> Result {
+        func rank(_ feature: FeatureDescriptor, extraTitle: String = "") -> Int {
+            if matches(feature.title, query: query) || (!extraTitle.isEmpty && matches(extraTitle, query: query)) { return 0 }
+            if matches(feature.summary, query: query) { return 1 }
+            return 2
+        }
+        func sectionRank(_ section: SettingsSection) -> Int {
+            guard let feature = catalog.features.first(where: { $0.section == section }) else { return 3 }
+            return rank(feature, extraTitle: section.title)
+        }
+        func stable<T>(_ items: [T], _ key: (T) -> Int) -> [T] {
+            items.enumerated().sorted { (key($0.element), $0.offset) < (key($1.element), $1.offset) }.map(\.element)
+        }
+        return Result(sections: stable(result.sections, sectionRank),
+                      available: stable(result.available) { id in catalog.feature(id).map { rank($0) } ?? 2 })
+    }
 }

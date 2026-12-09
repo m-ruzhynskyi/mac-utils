@@ -30,7 +30,8 @@ final class FeaturePaletteModel: ObservableObject {
 
     func refresh() {
         let trimmed = query.trimmingCharacters(in: .whitespaces)
-        result = trimmed.isEmpty ? FeatureSearch.Result(sections: [], available: []) : SettingsSearch.results(trimmed)
+        result = trimmed.isEmpty ? FeatureSearch.Result(sections: [], available: [])
+            : FeatureSearch.ranked(SettingsSearch.results(trimmed), query: trimmed, catalog: FeatureGlue.catalog)
         rows = FeaturePalette.rows(result)
         selection = rows.isEmpty ? nil : 0
         expanded = nil
