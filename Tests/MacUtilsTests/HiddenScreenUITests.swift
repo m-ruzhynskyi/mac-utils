@@ -157,10 +157,10 @@ final class HiddenScreenShellTests: XCTestCase {
         XCTAssertEqual(HotKeyAction.hiddenScreen.section, .hiddenScreen)
     }
 
-    func testSectionIsInSidebarNextToShare() {
-        XCTAssertEqual(SettingsSection.hiddenScreen.group, SettingsSection.share.group)
-        let sections = SettingsSection.share.group.sections
-        XCTAssertEqual(sections.firstIndex(of: .hiddenScreen), sections.firstIndex(of: .share).map { $0 + 1 })
+    /// Категории каталога функций: «Скрытый экран» — личное, первым в «Особом».
+    func testSectionIsInSpecialGroup() {
+        XCTAssertEqual(SettingsSection.hiddenScreen.group, .special)
+        XCTAssertEqual(SettingsGroup.special.sections.first, .hiddenScreen)
     }
 
     func testStripFrameSitsAboveMirror() {

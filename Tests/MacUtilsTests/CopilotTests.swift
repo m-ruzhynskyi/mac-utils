@@ -298,9 +298,11 @@ final class CopilotShellTests: XCTestCase {
         }
     }
 
-    func testSectionNextToMeetings() {
-        let s = SettingsSection.meetings.group.sections
-        XCTAssertEqual(s.firstIndex(of: .copilot), s.firstIndex(of: .meetings).map { $0 + 1 })
+    /// Категории каталога функций: «Подсказчик» — личное, в «Особом» рядом со «Скрытым экраном».
+    func testSectionInSpecialNextToHiddenScreen() {
+        XCTAssertEqual(SettingsSection.copilot.group, .special)
+        let s = SettingsSection.copilot.group.sections
+        XCTAssertEqual(s.firstIndex(of: .copilot), s.firstIndex(of: .hiddenScreen).map { $0 + 1 })
     }
 }
 
