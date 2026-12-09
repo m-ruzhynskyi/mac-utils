@@ -48,7 +48,7 @@ final class RemoteConnectionsAppTests: XCTestCase {
         defaults.set("music,textEditor", forKey: Pref.toolsPanelTabs)
         RemoteConnectionsCenter.addPanelTabOnce(defaults: defaults)
         XCTAssertEqual(defaults.string(forKey: Pref.toolsPanelTabs), "music,textEditor")
-        XCTAssertTrue(PanelTabs.available.contains(.remote))
+        XCTAssertTrue(PanelTabs.candidates.contains(.remote), "может быть вкладкой (показывается, когда функция включена)")
     }
 
     func testCenterReadsChosenFileWithoutTouchingStandardDefaults() async throws {

@@ -47,6 +47,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Шрифты интерфейса (Graphite) — до первого окна; не вышло — системный шрифт.
         DSFonts.registerAll()
         Pref.register()
+        // Каталог «Функции»: свои умолчания, перенос настроек при обновлении, сочетания выключенных функций не регистрируются.
+        FeatureGlue.prepare()
         SettingsSection.installAppSubtitles()
         AppRouter.shared.showWhatsNewIfUpdated = { WhatsNewWindowController.shared.showIfUpdated() }
         AppRouter.shared.prepareForRelaunch = { AppSwitcher.shared.shutdown() }
@@ -112,10 +114,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             DispatchQueue.main.async { Task { @MainActor in await CopilotSelfTest.run(selfTest) } }
         }
         // MU Link: связь с ПК держится, только если ПК уже связан. Самопроверка (`--mu-link-selftest`) — без настоящей сети.
-        if CommandLine.arguments.contains(LinkSelfTest.flag) { LinkCenter.runSelfTestIfRequested() } else { LinkCenter.start() }
+        // Связь с ПК и всё, что на ней, — только если функция «Windows-ПК» включена (каталог «Функции»).
+        if CommandLine.arguments.contains(LinkSelfTest.flag) { LinkCenter.runSelfTestIfRequested() } else { FeatureGlue.startPCIfEnabled() }
         // ПК в строке меню (MOON-3). Самопроверка `--pc-status-selftest` — в main.swift, до запуска приложения.
         // ДБЖ ПК (MOON-7): уведомления и окно «Пропал свет» — по `status` связанного ПК.
-        if !CommandLine.arguments.contains(LinkSelfTest.flag) { PCStatusCenter.start(); PCPowerGlue.start(); PCDesktopCenter.start(); PCClipboardGlue.start(); PCFilesCenter.start(); PCLinksGlue.start() }
 
         NotificationCenter.default.addObserver(
             self, selector: #selector(defaultsChanged),
@@ -135,6 +137,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         ) {
             AppAction(hotKey: .tools).run()
         }
+        syncFeatureSearchHotKey()
         HotKeyCenter.shared.register(
             id: HotKeyID.textEditor,
             keyCode: kVK_ANSI_E,
@@ -156,6 +159,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         FirstRun.beginOnboardingIfFirstLaunch(defaults: launchDefaults, firstLaunch: firstLaunch)
         FirstRun.seedChangelog(defaults: launchDefaults, current: Changelog.family(Updater.shared.currentVersion), welcomeShown: !firstLaunch)
         let plan = FirstRun.plan(firstLaunch: firstLaunch, accessibility: Permissions.accessibility,
+                                 needsAccessibility: FeatureGlue.catalog.enabledPermissions.contains(.accessibility),
                                  wantsMoveOffer: MoveToApplications.wantsOffer)
         syncFeatures()
         if plan.offerMove { DispatchQueue.main.async { MoveToApplications.offerIfNeeded() } }
@@ -188,6 +192,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func application(_ application: NSApplication, open urls: [URL]) {
         let files = urls.filter(\.isFileURL)
         let route = FileRoute.split(files, playerOpen: PlayerWindowController.anyOpen)
+        // Открыть файл — явная просьба человека: выключенный плеер или редактор включается сам, с плашкой.
+        FeatureGlue.enableForOpenedFiles(player: !route.player.isEmpty, editor: !route.editor.isEmpty)
         if !route.player.isEmpty { PlayerWindowController.open(route.player) }
         if !route.editor.isEmpty { EditorWindowController.shared.open(route.editor) }
         for url in urls where url.scheme == "macutils" {
@@ -415,7 +421,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     static func trustCheckInterval(trusted: Bool) -> TimeInterval { trusted ? 5 : 2 }
 
+    /// ⌃⌥⌘K — «Поиск функций», если это сочетание не отдано другому действию Mac Utils (`featureSearchOwner`).
+    private func syncFeatureSearchHotKey() {
+        if HotKeyRegistry.featureSearchOwner() != nil {
+            HotKeyCenter.shared.unregister(id: HotKeyID.featureSearch)
+            return
+        }
+        HotKeyCenter.shared.register(id: HotKeyID.featureSearch, keyCode: kVK_ANSI_K, modifiers: cmdKey | optionKey | controlKey) {
+            AppAction(hotKey: .featureSearch).run()
+        }
+    }
+
     private func syncFeatures() {
+        syncFeatureSearchHotKey()
         FinderCutPaste.shared.sync()
         WinKeys.shared.sync()
         MoonlightKeysService.shared.sync()

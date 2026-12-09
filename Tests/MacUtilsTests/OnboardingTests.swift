@@ -35,7 +35,8 @@ final class OnboardingTests: XCTestCase {
         XCTAssertEqual(defaults.object(forKey: Pref.onboardingDone) as? Bool, true)
     }
 
-    func testOnboardingHasThreeSteps() {
-        XCTAssertEqual(OnboardingContent.Step.allCases.count, 3)
+    /// Каталог «Функции», этап 2: наборы → разрешения только для выбранного (без шага «три разрешения сразу»).
+    func testOnboardingHasPresetsThenPermissions() {
+        XCTAssertEqual(OnboardingContent.Step.allCases, [.presets, .permissions])
     }
 }

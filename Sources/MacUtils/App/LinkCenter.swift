@@ -33,7 +33,11 @@ enum LinkCenter {
         }
     }
 
-    static func stop() { client.stop() }
+    static func stop() {
+        client.stop()
+        if let wakeObserver { NSWorkspace.shared.notificationCenter.removeObserver(wakeObserver) }
+        wakeObserver = nil
+    }
 
     /// `--mu-link-selftest`: двойник ПК на 127.0.0.1, сопряжение, пульс, status, отказ чужому, обрыв и переподключение.
     /// Пара — в памяти, настоящая не трогается. Итог — в журнал, затем выход.

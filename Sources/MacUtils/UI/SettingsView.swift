@@ -10,6 +10,7 @@ import MUCopilot
 import MUHiddenScreen
 import MUScreenshot
 import MUTextEditor
+import MUFeatureCatalog
 
 // MARK: - Модель разрешений
 
@@ -34,6 +35,21 @@ enum SettingsSearch {
     private static func normalize(_ text: String) -> String {
         text.lowercased().replacingOccurrences(of: "ё", with: "е")
     }
+
+    /// Поиск с каталогом «Функции»: разделы включённых функций и общие разделы, ниже — выключенные функции.
+    @MainActor
+    static func results(_ query: String, catalog: FeatureCatalog = FeatureGlue.catalog) -> FeatureSearch.Result {
+        FeatureSearch.search(query, catalog: catalog, order: SettingsGroup.allCases.flatMap(\.sections), sectionText: \.searchText)
+    }
+
+    /// Разделы боковой панели без поиска: только видимые (общие и включённых функций); выбранный — всегда, даже если
+    /// его функцию только что выключили (страница не пропадает из-под курсора).
+    static func visibleGroups(visible: (SettingsSection) -> Bool, selection: SettingsSection) -> [(SettingsGroup, [SettingsSection])] {
+        SettingsGroup.allCases.compactMap { group in
+            let list = group.sections.filter { visible($0) || $0 == selection }
+            return list.isEmpty ? nil : (group, list)
+        }
+    }
 }
 
 /// Окно настроек Graphite (`.audit/design-spec-v2.md` §3): боковая панель 250 pt на `side` с группами и поиском,
@@ -42,8 +58,10 @@ struct SettingsView: View {
     @State private var selection: SettingsSection
     @State private var query = ""
 
-    init(selection: SettingsSection = .general) {
+    /// `query` — для снимков интерфейса (поиск в боковой панели).
+    init(selection: SettingsSection = .general, query: String = "") {
         _selection = State(initialValue: selection)
+        _query = State(initialValue: query)
     }
 
     var body: some View {
@@ -61,9 +79,9 @@ struct SettingsView: View {
         // Системные контролы прежних страниц — в акценте Graphite (`accText`: текст кнопок ≥ 4,5:1 в обеих темах).
         .tint(.dsAccText)
         .onChange(of: query) { _, newValue in
-            // Единственный найденный раздел сразу открывается.
-            let now = SettingsSearch.filter(SettingsSection.allCases, query: newValue)
-            if now.count == 1 { selection = now[0] }
+            // Единственный найденный раздел сразу открывается (если выключенных функций в выдаче нет).
+            let now = SettingsSearch.results(newValue)
+            if now.sections.count == 1, now.available.isEmpty { selection = now.sections[0] }
         }
         .onReceive(NotificationCenter.default.publisher(for: .openSettingsSection)) { note in
             if let section = note.object as? SettingsSection { selection = section }
@@ -78,10 +96,15 @@ struct SettingsSidebar: View {
     @Binding var query: String
 
     @FocusState private var listFocused: Bool
+    /// Включили или выключили функцию — разделы пересчитываются.
+    @ObservedObject private var features = FeatureGlue.model
 
     private var searching: Bool { !query.trimmingCharacters(in: .whitespaces).isEmpty }
-    private var found: [SettingsSection] { SettingsSearch.displayOrder(SettingsSearch.filter(SettingsSection.allCases, query: query)) }
-    private var order: [SettingsSection] { searching ? found : SettingsGroup.allCases.flatMap(\.sections) }
+    private var results: FeatureSearch.Result { SettingsSearch.results(query) }
+    private var groups: [(SettingsGroup, [SettingsSection])] {
+        SettingsSearch.visibleGroups(visible: FeatureGlue.isVisible, selection: selection)
+    }
+    private var order: [SettingsSection] { searching ? results.sections : groups.flatMap(\.1) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -93,22 +116,21 @@ struct SettingsSidebar: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: DS.Space.xxs) {
                     if searching {
-                        if found.isEmpty {
+                        let results = self.results
+                        if results.isEmpty {
                             EmptyState("Ничего не найдено", systemImage: "magnifyingglass", compact: true)
                         }
-                        ForEach(found) { row($0, showsGroup: true) }
+                        ForEach(results.sections) { row($0, showsGroup: true) }
+                        if !results.available.isEmpty {
+                            groupLabel("Можно включить", first: results.sections.isEmpty)
+                            ForEach(results.available, id: \.self) { id in
+                                if let feature = FeatureGlue.catalog.feature(id) { availableRow(feature) }
+                            }
+                        }
                     } else {
-                        ForEach(Array(SettingsGroup.allCases.enumerated()), id: \.element) { index, group in
-                            Text(group.title.uppercased())
-                                .font(DS.Font.groupLabel)
-                                .tracking(DS.Font.tracking(0.12, size: 11))
-                                .foregroundStyle(.dsMute)
-                                .padding(.top, index == 0 ? DS.Space.xs : 14)
-                                .padding(.bottom, DS.Space.xs)
-                                .padding(.horizontal, 10)
-                                .accessibilityLabel(group.title)
-                                .accessibilityAddTraits(.isHeader)
-                            ForEach(group.sections) { row($0) }
+                        ForEach(Array(groups.enumerated()), id: \.element.0) { index, item in
+                            groupLabel(item.0.title, first: index == 0)
+                            ForEach(item.1) { row($0) }
                         }
                     }
                 }
@@ -128,6 +150,36 @@ struct SettingsSidebar: View {
             }
         }
         .background(Color.dsSide)
+    }
+
+    private func groupLabel(_ title: String, first: Bool) -> some View {
+        Text(title.uppercased())
+            .font(DS.Font.groupLabel)
+            .tracking(DS.Font.tracking(0.12, size: 11))
+            .foregroundStyle(.dsMute)
+            .padding(.top, first ? DS.Space.xs : 14)
+            .padding(.bottom, DS.Space.xs)
+            .padding(.horizontal, 10)
+            .accessibilityLabel(title)
+            .accessibilityAddTraits(.isHeader)
+    }
+
+    /// Выключенная функция в поиске: клик — её карточка в «Функциях», «Включить» — включить и открыть раздел.
+    private func availableRow(_ feature: FeatureDescriptor) -> some View {
+        SidebarAvailableRow(feature: feature) {
+            FeatureFocus.shared.id = feature.id
+            selection = .features
+        } enable: {
+            // Включили из поиска — плашка с «Отменить».
+            FeatureGlue.enableFromSearch(feature.id)
+            query = ""
+            if let section = feature.settingsSection, FeatureGlue.isVisible(section) {
+                selection = section
+            } else {
+                FeatureFocus.shared.id = feature.id
+                selection = .features
+            }
+        }
     }
 
     private func row(_ section: SettingsSection, showsGroup: Bool = false) -> some View {
@@ -198,6 +250,49 @@ struct SettingsSidebarRow: View {
     }
 }
 
+/// Строка выключенной функции в поиске боковой панели: пунктирный значок, название, «Включить».
+struct SidebarAvailableRow: View {
+    let feature: FeatureDescriptor
+    let open: () -> Void
+    let enable: () -> Void
+
+    @State private var hovered = false
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: DS.Radius.control, style: .continuous)
+        HStack(spacing: DS.Space.s) {
+            Button(action: open) {
+                HStack(spacing: DS.Space.s) {
+                    Image(systemName: feature.symbol)
+                        .font(.system(size: 14, weight: .medium))
+                        .frame(width: DS.Size.rowIcon)
+                    Text(feature.title)
+                        .font(DS.Font.bodyStrong)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.85)
+                        .truncationMode(.tail)
+                    Spacer(minLength: 0)
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .help("Что делает «\(feature.title)»")
+            Button("Включить", action: enable)
+                .buttonStyle(.plain)
+                .font(DS.Font.caption)
+                .foregroundStyle(.dsAccText)
+                .accessibilityLabel("Включить «\(feature.title)»")
+        }
+        .foregroundStyle(.dsMute)
+        .padding(.vertical, 7)
+        .padding(.horizontal, 10)
+        .background(hovered ? Color.dsField.opacity(0.6) : .clear, in: shape)
+        .onHover { hovered = $0 }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("\(feature.title), выключена")
+    }
+}
+
 /// Поле поиска боковой панели: `field`, радиус 10, лупа; фокус — рамка `accLine`.
 struct SidebarSearchField: View {
     @Binding var text: String
@@ -232,12 +327,23 @@ struct SidebarSearchField: View {
 struct SettingsSectionPage: View {
     let section: SettingsSection
     var compact = false
+    @ObservedObject private var features = FeatureGlue.model
     /// Снимки интерфейса: страницы с сетью показывают демо-состояние (`ScreenSharePage(demo:)`).
     @Environment(\.uiDemo) private var demo
 
     var body: some View {
+        if !compact, let feature = FeatureGlue.catalog.feature(for: section), !FeatureGlue.isOn(feature.id) {
+            // Выключенная функция: вместо её страницы — что делает и «Включить» (каталог «Функции»).
+            FeatureOffPage(feature: feature, section: section)
+        } else {
+            page
+        }
+    }
+
+    @ViewBuilder private var page: some View {
         switch section {
             case .general: GeneralPage()
+            case .features: FeaturesPage()
             case .hotKeys: HotKeysPage()
             case .exclusions: ExclusionsPage()
             case .panel: PanelSettingsPage()

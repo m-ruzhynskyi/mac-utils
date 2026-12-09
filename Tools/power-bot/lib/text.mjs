@@ -33,7 +33,23 @@ export function onMessage(e, state, tz, now) {
     (next ? `\n🗓 Следующее отключение: ${fmtSpan(next.start, next.end, tz, now)}` : '');
 }
 
+/** Дом без датчика: только график. */
+function planStatus(state, tz, now) {
+  if (!state.sched) return '📍 <b>Адрес ещё не задан</b>\nОткрой ⚙️ Настройки → Адрес, и здесь появится график.';
+  const list = intervals(state.sched);
+  const cur = list.find((i) => i.start <= now && now < i.end);
+  const next = list.find((i) => i.start > now);
+  const lines = cur
+    ? ['⚡ <b>По графику сейчас света нет</b>', `🕐 ${hm(cur.start, tz)}–${hm(cur.end, tz)}, включат в ${hm(cur.end, tz)}`]
+    : ['💡 <b>По графику сейчас свет есть</b>'];
+  if (!cur && next) lines.push(`🔜 Отключение по графику: ${fmtSpan(next.start, next.end, tz, now)}`);
+  if (!cur && !next) lines.push('✅ Отключений по графику больше нет');
+  lines.push('<i>датчика нет — это только график</i>');
+  return lines.join('\n');
+}
+
 export function statusText(state, config, tz, now) {
+  if (config.sensorless) return planStatus(state, tz, now);
   if (state.power === null) return '⏳ Проверяю свет, панель обновится сама.';
   const since = Date.parse(state.since);
   const lines = [state.power ? '💡 <b>Свет есть</b>' : '⚡ <b>Света нет</b>',
@@ -48,7 +64,8 @@ export function statusText(state, config, tz, now) {
   } else if (state.outage?.plannedEnd) {
     lines.push(`🔜 По графику включат в ${hm(state.outage.plannedEnd, tz)}`);
   }
-  lines.push(upsFresh(state, now) ? '🔋 по ДБЖ ПК · точно и сразу' : state.bulbTrusted ? '🔌 по лампочке' : '📡 по роутеру · точность ниже');
+  lines.push(upsFresh(state, now) ? '🔋 по ДБЖ ПК · точно и сразу'
+    : state.bulbTrusted || !config.routerId ? '🔌 по датчику' : '📡 по роутеру · точность ниже');
   if (view(state, config, now).reason === 'stale') {
     lines.push(`⚠️ Нет свежих данных: последняя проверка ${fmtWhen(Date.parse(state.lastCheckAt), tz, now)}`);
   }

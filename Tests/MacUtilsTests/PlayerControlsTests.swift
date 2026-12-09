@@ -259,15 +259,15 @@ final class PlayerEntryPointTests: XCTestCase {
 
     func testPanelTabIsOffByDefaultButSectionExists() {
         XCTAssertFalse(PanelTabs.defaultValue.split(separator: ",").contains("videoPlayer"), "вкладка «Плеер» в панели по умолчанию выключена")
-        XCTAssertTrue(PanelTabs.available.contains(.videoPlayer))
-        XCTAssertEqual(SettingsSection.videoPlayer.group, .filesSystem)
+        XCTAssertTrue(PanelTabs.candidates.contains(.videoPlayer))
+        XCTAssertEqual(SettingsSection.videoPlayer.group, .media)
         // Новые разделы — в конце, по порядку появления (плеер): прежние не сдвигаются.
         let all = SettingsSection.allCases.map(\.rawValue)
         let videoIndex = all.firstIndex(of: "videoPlayer")
         XCTAssertNotNil(videoIndex)
         XCTAssertEqual(videoIndex.map { all[..<$0].suffix(1) }, ["textEditor"], "плеер — сразу после прежних разделов")
-        // После плеера — только разделы, появившиеся позже («Удалённые подключения», «Windows-ПК», «Свет дома»).
-        XCTAssertEqual(videoIndex.map { Array(all[($0 + 1)...]) }, ["remote", "pc", "homeLight", "winter"])
+        // После плеера — только разделы, появившиеся позже («Удалённые подключения», «Windows-ПК», «Свет дома», «Зима», «Функции»).
+        XCTAssertEqual(videoIndex.map { Array(all[($0 + 1)...]) }, ["remote", "pc", "homeLight", "winter", "features"])
         // Сохранённые вкладки панели — по именам разделов, а не по номерам: порядок allCases их не сдвигает.
         XCTAssertEqual(PanelTabs.sections("videoPlayer,textEditor"), [.videoPlayer, .textEditor])
     }

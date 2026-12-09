@@ -1,4 +1,5 @@
-# Тесты бота «свет дома» (Tools/power-bot): Node, без macOS и без пакетов.
+# Тесты бота «свет дома» (Tools/power-bot): Node, без macOS. Пакеты — только из package-lock (grammy нужен тестам
+# Telegram-части «Дома друзей»), без скриптов установки.
 name: power-bot
 on:
   pull_request:
@@ -20,5 +21,6 @@ jobs:
       - name: Тесты
         working-directory: Tools/power-bot
         run: |
+          npm ci --ignore-scripts --no-audit --no-fund
           for f in *.mjs lib/*.mjs tools/*.mjs; do node --check "$f"; done
           node --test

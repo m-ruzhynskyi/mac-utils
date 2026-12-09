@@ -88,7 +88,7 @@ export function createApp({
     try {
       const every = Math.max(1, Math.round((config.scheduleEveryMin * 60) / config.pollSec));
       if (tick % every === 0) await refreshSchedule();
-      await checkPower();
+      if (!config.sensorless) await checkPower();
       await scheduleWarnings({ ...ctx, users });
     } finally {
       tick++;

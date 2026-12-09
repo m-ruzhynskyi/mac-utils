@@ -2,6 +2,7 @@ import AppKit
 import SwiftUI
 import MUCore
 import MUDesign
+import MUFeatureCatalog
 
 // MARK: - Панель в строке меню
 
@@ -9,6 +10,7 @@ struct PanelSettingsPage: View {
     @ObservedObject private var hotKeys = HotKeyPrefs.shared
     @AppStorage(Pref.menuBarIcon) private var menuBarIcon = true
     @AppStorage(Pref.toolsPanelTabs) private var panelTabs = PanelTabs.defaultValue
+    @ObservedObject private var features = FeatureGlue.model
 
     private func tabBinding(_ section: SettingsSection) -> Binding<Bool> {
         Binding(get: { PanelTabs.sections(panelTabs).contains(section) }, set: { show in
@@ -16,7 +18,7 @@ struct PanelSettingsPage: View {
             if show { list.append(section) } else { list.removeAll { $0 == section } }
             // Хотя бы одна вкладка остаётся; новая — в конец ряда.
             guard !list.isEmpty else { return }
-            panelTabs = PanelTabs.value(list)
+            panelTabs = PanelTabs.value(list, keepingHiddenFrom: panelTabs, visible: FeatureGlue.isVisible)
         })
     }
 
@@ -24,7 +26,7 @@ struct PanelSettingsPage: View {
         var list = PanelTabs.sections(panelTabs)
         guard let index = list.firstIndex(of: section), list.indices.contains(index + offset) else { return }
         list.swapAt(index, index + offset)
-        panelTabs = PanelTabs.value(list)
+        panelTabs = PanelTabs.value(list, keepingHiddenFrom: panelTabs, visible: FeatureGlue.isVisible)
     }
 
     /// Перетащили вкладку `dragged` на место `target`: она встаёт перед ней (или после, если тащили сверху вниз).
@@ -33,7 +35,7 @@ struct PanelSettingsPage: View {
         var list = PanelTabs.sections(panelTabs)
         guard let from = list.firstIndex(of: section), let to = list.firstIndex(of: target) else { return false }
         list.move(fromOffsets: IndexSet(integer: from), toOffset: to > from ? to + 1 : to)
-        panelTabs = PanelTabs.value(list)
+        panelTabs = PanelTabs.value(list, keepingHiddenFrom: panelTabs, visible: FeatureGlue.isVisible)
         return true
     }
 

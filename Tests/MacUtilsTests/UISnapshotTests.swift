@@ -69,6 +69,89 @@ final class UISnapshotTests: XCTestCase {
         UserDefaults.standard.removePersistentDomain(forName: suiteName)
         suite = try XCTUnwrap(UserDefaults(suiteName: suiteName))
         _ = NSApplication.shared
+        // Все функции каталога включены (только в памяти, `register`): снимаются настоящие страницы, а не «Функция выключена».
+        setAllFeatures(on: true)
+    }
+
+    private func setAllFeatures(on: Bool) {
+        var values: [String: Any] = [:]
+        for feature in FeatureGlue.catalog.features { for key in feature.keys { values[key] = on } }
+        UserDefaults.standard.register(defaults: values)
+        FeatureGlue.model.refresh()
+    }
+
+    /// Каталог «Функции», боковая панель и поиск — как на чистой установке: личное и часть прежних функций выключены.
+    func testFeaturesCatalog() {
+        setAllFeatures(on: true)
+        var fresh: [String: Any] = [:]
+        for feature in FeatureGlue.catalog.features where feature.ownsKey { fresh[feature.keys[0]] = feature.freshDefault }
+        for key in [Pref.winKeys, Pref.downloadsSort] { fresh[key] = false }
+        UserDefaults.standard.register(defaults: fresh)
+        FeatureGlue.model.refresh()
+        defer { setAllFeatures(on: true) }
+        bothThemes("features-catalog", size: NSSize(width: 760, height: 2300)) { SettingsSectionPage(section: .features) }
+        bothThemes("settings-window-features", size: DS.Size.settingsWindow, settle: 0.6) { SettingsView(selection: .features) }
+        bothThemes("settings-window-search", size: DS.Size.settingsWindow, settle: 0.6) { SettingsView(selection: .features, query: "клавиши") }
+        bothThemes("settings-feature-off", size: NSSize(width: 760, height: 520)) { SettingsSectionPage(section: .winKeys) }
+        // Этап 2: окно «Включить и выполнить» (ссылка/«Команды» выключенной функции).
+        if let meetings = FeatureGlue.catalog.feature("meetings"), let shelf = FeatureGlue.catalog.feature("shelf") {
+            bothThemes("feature-gate", size: NSSize(width: 440, height: 210)) { FeatureGateView(feature: meetings, missing: [.microphone, .screenRecording]) }
+            bothThemes("feature-gate-no-permissions", size: NSSize(width: 440, height: 190)) { FeatureGateView(feature: shelf) }
+        }
+        // Панель 🔧: вкладки выключенных функций («QR-коды», «Полка») не показываются, но в настройке вкладок сохраняются.
+        UserDefaults.standard.register(defaults: [Pref.qr: false, Pref.dropShelf: false])
+        FeatureGlue.model.refresh()
+        let size = NSSize(width: DS.Size.popover.width, height: DS.Size.popover.height)
+        suite.set(SettingsSection.screenshot.rawValue, forKey: Pref.toolsTab)
+        suite.set(PanelTabs.value([.screenshot, .qr, .shelf, .annotate, .wellbeing, .monitor]), forKey: Pref.toolsPanelTabs)
+        bothThemes("panel-features-off", size: size, settle: 0.6) { ToolsView(inPopover: true).frame(width: size.width, height: size.height) }
+        // Этап 2: чистая установка — включено только «Основное»; «Общие» показывают разрешения только включённых.
+        setAllFeatures(on: false)
+        var basic: [String: Any] = [:]
+        for id in FeatureList.recommendedFeatures { for key in FeatureGlue.catalog.feature(id)?.keys ?? [] { basic[key] = true } }
+        UserDefaults.standard.register(defaults: basic)
+        FeatureGlue.model.refresh()
+        bothThemes("settings-general-fresh", size: NSSize(width: 760, height: 1000)) { SettingsSectionPage(section: .general) }
+        bothThemes("settings-window-fresh", size: DS.Size.settingsWindow, settle: 0.6) { SettingsView(selection: .general) }
+        // Этап 3: палитра «Поиск функций ⌃⌥⌘K» (разрешений «нет» — чтобы показать, что спросит macOS).
+        let savedGranted = FeatureGlue.isGranted
+        FeatureGlue.isGranted = { _ in false }
+        defer { FeatureGlue.isGranted = savedGranted }
+        let size3 = FeaturePaletteWindow.size
+        bothThemes("palette-search", size: size3) { FeaturePaletteView(model: FeaturePaletteModel(query: "запись")) }
+        let asking = FeaturePaletteModel(query: "встреч")
+        asking.activate(.feature("meetings"))
+        bothThemes("palette-permissions", size: size3) { FeaturePaletteView(model: asking) }
+        bothThemes("palette-empty", size: size3) { FeaturePaletteView(model: FeaturePaletteModel()) }
+        writeMenu("menu-fresh")
+        // Меню человека, у которого включено больше: звонки, файлы, ПК, зима.
+        var more: [String: Any] = [:]
+        for id in ["qr", "annotate", "meetings", "textEditor", "videoPlayer", "wellbeing", "focus", "remote", "pc", "winter"] {
+            for key in FeatureGlue.catalog.feature(id)?.keys ?? [] { more[key] = true }
+        }
+        UserDefaults.standard.register(defaults: more)
+        FeatureGlue.model.refresh()
+        writeMenu("menu-more")
+    }
+
+    /// Меню значка — системное `NSMenu`, офскрин его не нарисовать: снимок — текстом (заголовки, пункты, сочетания).
+    private func writeMenu(_ name: String) {
+        let lines = StatusMenu.build().items.map { item -> String in
+            if item.isSeparatorItem { return "  ────────" }
+            if item.isSectionHeader { return item.title }
+            var line = "  " + item.title
+            if !item.keyEquivalent.isEmpty {
+                let mask = item.keyEquivalentModifierMask
+                let mods = (mask.contains(.control) ? "⌃" : "") + (mask.contains(.option) ? "⌥" : "")
+                    + (mask.contains(.shift) ? "⇧" : "") + (mask.contains(.command) ? "⌘" : "")
+                line += "    " + mods + item.keyEquivalent.uppercased()
+            }
+            if item.submenu != nil { line += "  ›" }
+            return line
+        }
+        guard let directory else { return }
+        try? lines.joined(separator: "\n").write(to: directory.appendingPathComponent("\(name).txt"), atomically: true, encoding: .utf8)
+        taken.append("\(name).txt")
     }
 
     override func tearDown() {
@@ -244,7 +327,7 @@ final class UISnapshotTests: XCTestCase {
     /// Окно с выбранным разделом в каждой группе боковой панели (кроме «Основного» — оно в `settings-window`).
     /// Разделы — без сети и личных данных.
     func testSettingsWindowPerGroup() {
-        let shown: [(SettingsGroup, SettingsSection)] = [(.capture, .qr), (.windowsInput, .switcher), (.filesSystem, .shelf), (.more, .wellbeing)]
+        let shown: [(SettingsGroup, SettingsSection)] = [(.capture, .qr), (.windowsInput, .switcher), (.files, .shelf), (.focus, .wellbeing)]
         for (group, section) in shown {
             XCTAssertNil(Self.skippedSections[section], "\(section) пропускается — снимать нельзя")
             XCTAssertEqual(section.group, group)
@@ -396,15 +479,18 @@ final class UISnapshotTests: XCTestCase {
             SwitcherContent(items: items, selected: 1, previews: [:], showPreviews: false, maxWidth: 500)
         }
 
-        // Первый запуск: три шага.
-        bothThemes("onboarding-1-welcome", size: NSSize(width: 960, height: 600)) {
-            OnboardingContent(step: .welcome, accessibility: .needed, screenRecording: .needed, microphone: .needed)
+        // Первый запуск: наборы («Основное» отмечено заранее) и разрешения только для выбранного.
+        bothThemes("onboarding-1-presets", size: DS.Size.settingsWindow) {
+            OnboardingContent(step: .presets, missing: [.accessibility, .screenRecording],
+                              accessibility: .needed, screenRecording: .needed, microphone: .needed)
         }
-        bothThemes("onboarding-2-permissions", size: NSSize(width: 960, height: 600)) {
-            OnboardingContent(step: .permissions, accessibility: .granted, screenRecording: .needed, microphone: .needed)
+        bothThemes("onboarding-1-presets-two-min", size: DS.Size.settingsWindowMin) {
+            OnboardingContent(step: .presets, selected: ["basic", "calls"], missing: [.accessibility, .screenRecording, .microphone],
+                              accessibility: .needed, screenRecording: .needed, microphone: .needed)
         }
-        bothThemes("onboarding-3-done", size: NSSize(width: 960, height: 600)) {
-            OnboardingContent(step: .done, accessibility: .granted, screenRecording: .granted, microphone: .needed)
+        bothThemes("onboarding-2-permissions", size: DS.Size.settingsWindow) {
+            OnboardingContent(step: .permissions, missing: [.accessibility, .screenRecording],
+                              accessibility: .granted, screenRecording: .needed, microphone: .needed)
         }
 
         // Обновление и «Что нового».
