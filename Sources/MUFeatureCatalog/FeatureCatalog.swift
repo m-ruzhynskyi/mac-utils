@@ -105,6 +105,30 @@ package struct FeatureCatalog: @unchecked Sendable {
         if saved.isEmpty { defaults.removeObject(forKey: Self.savedKey) } else { defaults.set(saved, forKey: Self.savedKey) }
     }
 
+    // MARK: Разрешения
+
+    /// Разрешения, которые попросят функции `ids` (без повторов, в порядке `FeaturePermission.allCases`).
+    package func permissions(of ids: some Sequence<String>) -> [FeaturePermission] {
+        let wanted = Set(ids.compactMap { feature($0) }.flatMap(\.permissions))
+        return FeaturePermission.allCases.filter(wanted.contains)
+    }
+
+    /// Разрешения, нужные включённым функциям.
+    package var enabledPermissions: [FeaturePermission] { permissions(of: enabledIDs) }
+
+    /// Включённые функции, которым нужно разрешение `permission` (в порядке каталога).
+    package func enabledFeatures(needing permission: FeaturePermission) -> [FeatureDescriptor] {
+        features.filter { $0.permissions.contains(permission) && isOn($0) }
+    }
+
+    // MARK: Наборы
+
+    /// Наборы первого запуска: включено ровно выбранное (`ids`), прочее выключено. Личное не трогается: в наборах его нет,
+    /// на чистой установке оно и так выключено.
+    package func applyPresets(_ ids: Set<String>) {
+        for feature in features where !feature.personal { setOn(feature, ids.contains(feature.id)) }
+    }
+
     // MARK: Умолчания и перенос
 
     /// Умолчания своих ключей (чистая установка). Вызывать после `Pref.register`.
@@ -119,14 +143,16 @@ package struct FeatureCatalog: @unchecked Sendable {
     /// - прежние выключатели, которых человек не трогал, записываются явно с умолчаниями версий до каталога
     ///   (`legacyDefaults`, замороженная копия), а не с нынешними `register`: смена умолчаний в этой или будущей версии
     ///   не меняет набор включённого у обновившихся. Ключа нет в `legacyDefaults` — берётся действующее значение.
-    /// На чистой установке выключает прежние ключи функций с `freshDefault == false`, остальное не пишет.
-    /// Возвращает записанные ключи.
+    /// На чистой установке выключает прежние ключи функций с `freshDefault == false`, а если задан `freshPreset` — включает
+    /// ровно его (рекомендуемый набор: окно первого запуска могут и закрыть, не выбрав). Возвращает записанные ключи
+    /// (без записей набора).
     @discardableResult
     package func migrateIfNeeded(existingInstall: Bool, persistedKeys: Set<String>,
-                                 legacyDefaults: [String: Bool] = [:]) -> [String] {
+                                 legacyDefaults: [String: Bool] = [:], freshPreset: Set<String>? = nil) -> [String] {
         guard !defaults.bool(forKey: Self.migratedKey) else { return [] }
         defer { defaults.set(true, forKey: Self.migratedKey) }
         var written: [String] = []
+        defer { if !existingInstall, let freshPreset { applyPresets(freshPreset) } }
         for feature in features {
             if !existingInstall {
                 guard !feature.ownsKey, !feature.freshDefault else { continue }

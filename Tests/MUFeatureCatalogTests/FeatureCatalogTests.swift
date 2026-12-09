@@ -214,6 +214,49 @@ final class FeatureCatalogTests: XCTestCase {
         XCTAssertFalse(catalog.isOn("pc"))
     }
 
+    // MARK: Наборы и разрешения
+
+    func testPresetsTurnOnExactlyChosenAndLeavePersonalAlone() {
+        registerAppDefaults()
+        let catalog = makeCatalog()
+        catalog.migrateIfNeeded(existingInstall: true, persistedKeys: persisted())
+        catalog.applyPresets(["scroll", "textEditor"])
+        XCTAssertEqual(catalog.enabledIDs, ["scroll", "textEditor", "pc", "keys"], "личное (ПК) наборы не трогают")
+        catalog.applyPresets(["windows"])
+        XCTAssertEqual(catalog.enabledIDs, ["windows", "pc", "keys"])
+    }
+
+    func testFreshInstallGetsRecommendedPreset() {
+        registerAppDefaults()
+        let catalog = makeCatalog()
+        catalog.migrateIfNeeded(existingInstall: false, persistedKeys: [], freshPreset: ["scroll"])
+        XCTAssertEqual(catalog.enabledIDs, ["scroll"], "до выбора в окне первого запуска — только рекомендуемое")
+        XCTAssertEqual(catalog.migrateIfNeeded(existingInstall: false, persistedKeys: [], freshPreset: ["windows"]), [])
+        XCTAssertEqual(catalog.enabledIDs, ["scroll"], "второй запуск набор не переписывает")
+    }
+
+    func testUpdateIgnoresFreshPreset() {
+        registerAppDefaults()
+        let catalog = makeCatalog()
+        let before = enabledBeforeCatalog(catalog)
+        catalog.migrateIfNeeded(existingInstall: true, persistedKeys: persisted(), freshPreset: ["scroll"])
+        XCTAssertEqual(catalog.enabledIDs, before)
+    }
+
+    func testPermissionsAreUniqueAndOrdered() {
+        let catalog = FeatureCatalog(features: [
+            FeatureDescriptor(id: "a", section: nil, title: "А", summary: "", symbol: "a", category: .capture, keys: ["a"],
+                              permissions: [.screenRecording, .accessibility]),
+            FeatureDescriptor(id: "b", section: nil, title: "Б", summary: "", symbol: "b", category: .capture, keys: ["b"],
+                              permissions: [.accessibility, .microphone]),
+        ], defaults: defaults)
+        XCTAssertEqual(catalog.permissions(of: ["b", "a"]), [.accessibility, .screenRecording, .microphone])
+        XCTAssertEqual(catalog.permissions(of: ["missing"]), [])
+        defaults.set(true, forKey: "b")
+        XCTAssertEqual(catalog.enabledPermissions, [.accessibility, .microphone])
+        XCTAssertEqual(catalog.enabledFeatures(needing: .accessibility).map(\.id), ["b"])
+    }
+
     // MARK: Поиск
 
     private func text(_ section: SettingsSection) -> String {

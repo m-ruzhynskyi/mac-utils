@@ -1,23 +1,36 @@
 import SwiftUI
 import MUCore
 import MUDesign
+import MUFeatureCatalog
 import MUScreenshot
 
-/// Первый запуск (`.audit/concept/Onboarding*.dc.html`): слева — знак, приветствие и прогресс, справа — шаг.
-/// Три шага: приветствие → разрешения → готово. «Назад» и «Продолжить» ничего не меняют в настройках,
-/// кроме `Pref.onboardingDone` на последнем шаге. Показывается в окне настроек (`SettingsRootView`), своего окна нет.
+/// Первый запуск (экран b концепта каталога «Функции»): слева — знак, приветствие и прогресс, справа — шаг.
+/// Два шага: «Что вам нужно?» (наборы, сочетаются) → разрешения, только для выбранного. Больше никаких «трёх разрешений
+/// сразу»: остальное macOS спросит, когда человек включит функцию. Показывается в окне настроек (`SettingsRootView`).
+/// Выбор пишется в настройки на «Продолжить» и «Выбрать самому…» (`FeatureCatalog.applyPresets`); до этого на чистой
+/// установке включён рекомендуемый набор (`FeatureGlue.prepare`).
 struct OnboardingView: View {
-    var onFinish: () -> Void
+    /// Закончить и открыть раздел (`.general` после разрешений, `.features` после «Выбрать самому…»).
+    var onFinish: (SettingsSection) -> Void
 
-    @State private var step = OnboardingContent.Step.welcome
+    @State private var step = OnboardingContent.Step.presets
+    @State private var selected = Set(FeatureList.presets.filter(\.recommended).map(\.id))
+    /// Разрешения шага 2 — запомнены при переходе: выданное остаётся в списке с отметкой, а не пропадает.
+    @State private var asked: [FeaturePermission] = []
     @ObservedObject private var permissions = PermissionsModel.shared
+
+    private var chosen: Set<String> { OnboardingPlan.features(FeatureList.presets, selected: selected) }
 
     var body: some View {
         OnboardingContent(
             step: step,
+            presets: FeatureList.presets,
+            selected: selected,
+            missing: step == .presets ? OnboardingPlan.missing(chosen, isGranted: FeatureGlue.isGranted) : asked,
             accessibility: permissions.accessibility ? .granted : .needed,
             screenRecording: permissions.screenRecording ? .granted : .needed,
             microphone: permissions.microphone == .granted ? .granted : permissions.microphone == .denied ? .denied : .needed,
+            toggle: { id in if selected.contains(id) { selected.remove(id) } else { selected.insert(id) } },
             openAccessibility: {
                 Permissions.requestAccessibility()
                 Permissions.open(.accessibility)
@@ -26,48 +39,84 @@ struct OnboardingView: View {
                 Permissions.requestScreenRecording()
                 Permissions.open(.screenRecording)
             },
-            back: { move(-1) },
-            next: { if step == .done { onFinish() } else { move(1) } }
+            openMicrophone: { if permissions.microphone == .notAsked { Permissions.requestMicrophone() } else { Permissions.open(.microphone) } },
+            chooseYourself: {
+                FeatureGlue.catalog.applyPresets(chosen)
+                onFinish(.features)
+            },
+            back: { step = .presets },
+            next: {
+                switch step {
+                case .presets:
+                    FeatureGlue.catalog.applyPresets(chosen)
+                    asked = OnboardingPlan.missing(chosen, isGranted: FeatureGlue.isGranted)
+                    step = .permissions
+                case .permissions:
+                    onFinish(.general)
+                }
+            }
         )
         .onAppear { permissions.refresh() }
     }
+}
 
-    private func move(_ delta: Int) {
-        guard let next = OnboardingContent.Step(rawValue: step.rawValue + delta) else { return }
-        step = next
+/// Счёт первого запуска (без интерфейса — для тестов).
+enum OnboardingPlan {
+    /// Функции выбранных наборов.
+    static func features(_ presets: [FeaturePreset], selected: Set<String>) -> Set<String> {
+        Set(presets.filter { selected.contains($0.id) }.flatMap(\.featureIDs))
+    }
+
+    /// Разрешения, которые macOS спросит у выбранного (без уже выданных и без тех, что спрашиваются при первом использовании).
+    static func missing(_ features: Set<String>, catalog: FeatureCatalog = FeatureGlue.catalog,
+                        isGranted: (FeaturePermission) -> Bool) -> [FeaturePermission] {
+        catalog.permissions(of: features).filter { PermissionAccess.askable.contains($0) && !isGranted($0) }
+    }
+
+    /// «Будет включено 4 функции · macOS спросит 1 разрешение: Универсальный доступ».
+    static func summary(features: Int, missing: [FeaturePermission]) -> String {
+        let count = "Будет включено \(features) \(plural(features, "функция", "функции", "функций"))"
+        guard features > 0 else { return "Ничего не выбрано — функции можно включить в каталоге" }
+        guard !missing.isEmpty else { return count + " · разрешения не нужны" }
+        let asks = "\(missing.count) \(plural(missing.count, "разрешение", "разрешения", "разрешений"))"
+        return count + " · macOS спросит \(asks): " + missing.map(\.title).joined(separator: ", ")
     }
 }
 
 /// Вид первого запуска на готовых значениях (без моделей разрешений) — для снимков интерфейса.
 struct OnboardingContent: View {
     enum Step: Int, CaseIterable {
-        case welcome, permissions, done
+        case presets, permissions
 
         var label: String {
             switch self {
-            case .welcome: return "ВОЗМОЖНОСТИ"
+            case .presets: return "ВАШИ ФУНКЦИИ"
             case .permissions: return "РАЗРЕШЕНИЯ"
-            case .done: return "СОЧЕТАНИЯ"
             }
         }
     }
 
     var step: Step
+    var presets: [FeaturePreset] = FeatureList.presets
+    var selected: Set<String> = Set(FeatureList.presets.filter(\.recommended).map(\.id))
+    var missing: [FeaturePermission] = []
     var accessibility: PermissionState
     var screenRecording: PermissionState
     var microphone: PermissionState
+    var toggle: (String) -> Void = { _ in }
     var openAccessibility: () -> Void = {}
     var openScreenRecording: () -> Void = {}
+    var openMicrophone: () -> Void = {}
+    var chooseYourself: () -> Void = {}
     var back: () -> Void = {}
     var next: () -> Void = {}
 
-    private let features: [SettingsSection] = [.screenshot, .windows, .switcher, .shelf, .qr, .annotate, .meetings, .volume,
-                                               .layout, .cheatSheet, .downloads, .cleanup]
+    private var chosen: Set<String> { OnboardingPlan.features(presets, selected: selected) }
 
     var body: some View {
         HStack(spacing: 0) {
             welcomeColumn
-                .frame(width: 340)
+                .frame(width: 280)
                 .frame(maxHeight: .infinity)
                 .background(Color.dsSide)
                 .overlay(alignment: .trailing) { Rectangle().fill(Color.dsLine).frame(width: 1).accessibilityHidden(true) }
@@ -77,12 +126,21 @@ struct OnboardingContent: View {
                     .tracking(DS.Font.tracking(0.1, size: 12))
                     .foregroundStyle(.dsAccText)
                     .accessibilityAddTraits(.isHeader)
-                stepContent
-                Spacer(minLength: DS.Space.m)
+                    .padding(.horizontal, 36)
+                // Наборы не помещаются в наименьшее окно настроек — прокрутка; кнопки всегда видны.
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 14) { stepContent }
+                        .padding(.horizontal, 36)
+                        .padding(.bottom, DS.Space.s)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .scrollBounceBehavior(.basedOnSize)
                 navigation
+                    .padding(.horizontal, 36)
+                    .padding(.top, DS.Space.s)
+                    .overlay(alignment: .top) { Rectangle().fill(Color.dsLine).frame(height: 1).accessibilityHidden(true) }
             }
-            .padding(.horizontal, 40)
-            .padding(.vertical, 36)
+            .padding(.vertical, 28)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         }
         .background(Color.dsBg)
@@ -103,7 +161,7 @@ struct OnboardingContent: View {
                 .foregroundStyle(.dsText)
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityAddTraits(.isHeader)
-            Text("Три разрешения, и всё работает. Ничего не уходит в сеть: OCR и подсказки считаются на вашем Mac.")
+            Text("Включим только нужное. Остальное найдёте в любой момент: Параметры → «Функции» или поиск. Ничего не уходит в сеть: OCR и подсказки считаются на вашем Mac.")
                 .font(DS.Font.body)
                 .lineSpacing(4)
                 .foregroundStyle(.dsMute)
@@ -119,8 +177,8 @@ struct OnboardingContent: View {
                 .font(DS.Font.rowSub)
                 .foregroundStyle(.dsMute)
         }
-        .padding(.horizontal, 30)
-        .padding(.vertical, 36)
+        .padding(.horizontal, 28)
+        .padding(.vertical, 32)
         .frame(maxWidth: .infinity, alignment: .topLeading)
     }
 
@@ -129,40 +187,137 @@ struct OnboardingContent: View {
     @ViewBuilder
     private var stepContent: some View {
         switch step {
-        case .welcome:
-            LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
-                ForEach(features) { section in ToolTile(systemImage: section.symbol, title: section.title) }
+        case .presets:
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Что вам нужно?")
+                    .font(DS.Font.manrope(24, .heavy, relativeTo: .title))
+                    .tracking(DS.Font.tracking(-0.02, size: 24))
+                    .foregroundStyle(.dsText)
+                Text("Наборы сочетаются. Личное (ПК, Moonlight, свет, скрытый экран, подсказчик) — только в каталоге.")
+                    .font(DS.Font.rowSub)
+                    .foregroundStyle(.dsMute)
+                    .fixedSize(horizontal: false, vertical: true)
             }
+            LazyVGrid(columns: [GridItem(.flexible(), spacing: 12, alignment: .top), GridItem(.flexible(), spacing: 12, alignment: .top)],
+                      alignment: .leading, spacing: 12) {
+                ForEach(presets) { preset in
+                    PresetCard(preset: preset, selected: selected.contains(preset.id)) { toggle(preset.id) }
+                }
+            }
+            Button(action: chooseYourself) {
+                HStack(spacing: DS.Space.s) {
+                    Image(systemName: "square.grid.2x2").foregroundStyle(.dsMute).accessibilityHidden(true)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Выбрать самому").font(DS.Font.bodyStrong).foregroundStyle(.dsText)
+                        Text("Весь каталог: \(FeatureGlue.catalog.features.count) функций по категориям, с описанием и разрешениями каждой.")
+                            .font(DS.Font.rowSub).foregroundStyle(.dsMute)
+                    }
+                    Spacer()
+                    Text("Открыть каталог ›").font(DS.Font.rowSub.weight(.semibold)).foregroundStyle(.dsAccText)
+                }
+                .padding(12)
+                .contentShape(Rectangle())
+                .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .strokeBorder(Color.dsLine, style: StrokeStyle(lineWidth: 1, dash: [4, 3])))
+            }
+            .buttonStyle(.plain)
         case .permissions:
+            Text(missing.isEmpty ? "Выбранному разрешения не нужны." :
+                    "Только для выбранного. Остальные macOS спросит, когда вы включите функцию, которой они нужны.")
+                .font(DS.Font.body)
+                .foregroundStyle(.dsMute)
+                .fixedSize(horizontal: false, vertical: true)
             VStack(spacing: 14) {
-                PermissionCard(title: PermissionKind.accessibility.title,
-                               purpose: "Для ⌘X/⌘V в Finder, прокрутки и переключателя",
-                               state: accessibility, action: openAccessibility)
-                PermissionCard(title: PermissionKind.screenRecording.title,
-                               purpose: "Для скриншотов, записи и трансляции",
-                               state: screenRecording, action: openScreenRecording)
-                PermissionCard(title: PermissionKind.microphone.title,
-                               purpose: "Нужен записям встреч и записи экрана с микрофоном",
-                               state: microphone, optional: true)
-            }
-        case .done:
-            ListCard {
-                KeyRow(HotKeyAction.screenshot.title, action: .screenshot)
-                KeyRow(HotKeyAction.tools.title, action: .tools)
-                KeyRow(HotKeyAction.settings.title, action: .settings)
+                if missing.contains(.accessibility) {
+                    PermissionCard(title: PermissionKind.accessibility.title, purpose: purpose(.accessibility),
+                                   state: accessibility, action: openAccessibility)
+                }
+                if missing.contains(.screenRecording) {
+                    PermissionCard(title: PermissionKind.screenRecording.title, purpose: purpose(.screenRecording),
+                                   state: screenRecording, action: openScreenRecording)
+                }
+                if missing.contains(.microphone) {
+                    PermissionCard(title: PermissionKind.microphone.title, purpose: purpose(.microphone),
+                                   state: microphone, actionTitle: "Разрешить", action: openMicrophone)
+                }
             }
         }
     }
 
+    /// «Для: Окна, Раскладка».
+    private func purpose(_ permission: FeaturePermission) -> String {
+        let names = FeatureGlue.catalog.features
+            .filter { chosen.contains($0.id) && $0.permissions.contains(permission) }
+            .map(\.title)
+        return "Для: " + names.joined(separator: ", ")
+    }
+
     private var navigation: some View {
-        HStack {
-            if step != .welcome {
+        HStack(spacing: DS.Space.m) {
+            if step == .presets {
+                Text(OnboardingPlan.summary(features: chosen.count, missing: missing))
+                    .font(DS.Font.rowSub)
+                    .foregroundStyle(.dsMute)
+                    .fixedSize(horizontal: false, vertical: true)
+            } else {
                 Button("Назад", action: back).buttonStyle(.graphite(.ghost))
             }
             Spacer()
-            Button(step == .done ? "Открыть настройки" : "Продолжить", action: next)
-                .buttonStyle(.graphite(step == .done ? .primary : .secondary, size: .large))
+            Button(step == .permissions ? "Открыть настройки" : "Продолжить", action: next)
+                .buttonStyle(.graphite(step == .permissions ? .primary : .secondary, size: .large))
                 .keyboardShortcut(.defaultAction)
         }
+    }
+}
+
+/// Набор первого запуска: галочка, название, функции чипами, что спросит macOS.
+private struct PresetCard: View {
+    let preset: FeaturePreset
+    let selected: Bool
+    let toggle: () -> Void
+
+    private var features: [FeatureDescriptor] { preset.featureIDs.compactMap { FeatureGlue.catalog.feature($0) } }
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: 12, style: .continuous)
+        Button(action: toggle) {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(spacing: 10) {
+                    Image(systemName: selected ? "checkmark.square.fill" : "square")
+                        .font(.system(size: 17))
+                        .foregroundStyle(selected ? Color.dsAccLine : Color.dsOff)
+                        .accessibilityHidden(true)
+                    Text(preset.title).font(DS.Font.bodyStrong).foregroundStyle(.dsText).lineLimit(1).fixedSize().layoutPriority(1)
+                    Spacer(minLength: 4)
+                    if preset.recommended { Pill(.success, "Рекомендуем") }
+                }
+                FlowLayout(spacing: 5, lineSpacing: 5) {
+                    ForEach(features) { feature in
+                        Text(feature.title)
+                            .font(DS.Font.manrope(11.5, .bold, relativeTo: .caption))
+                            .foregroundStyle(.dsText)
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 3)
+                            .background(Color.dsField, in: Capsule())
+                            .overlay(Capsule().strokeBorder(Color.dsLine, lineWidth: 1))
+                    }
+                }
+                Text(asks).font(DS.Font.rowSub).foregroundStyle(.dsMute).fixedSize(horizontal: false, vertical: true)
+            }
+            .padding(selected ? 13 : 14)
+            .frame(maxWidth: .infinity, alignment: .topLeading)
+            .background(Color.dsPanel, in: shape)
+            .overlay(shape.strokeBorder(selected ? Color.dsAccLine : Color.dsLine, lineWidth: selected ? 2 : 1))
+            .contentShape(shape)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(preset.title)
+        .accessibilityValue(selected ? "Выбран" : "Не выбран")
+        .accessibilityAddTraits(.isButton)
+    }
+
+    private var asks: String {
+        let permissions = FeatureGlue.catalog.permissions(of: preset.featureIDs)
+        return permissions.isEmpty ? "Без разрешений" : "Спросит: " + permissions.map(\.title).joined(separator: ", ")
     }
 }

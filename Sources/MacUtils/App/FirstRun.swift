@@ -8,10 +8,11 @@ enum FirstRun {
         var offerMove: Bool
     }
 
-    /// Окно настроек: на первом запуске и пока нет «Универсального доступа». Вопрос «Перенести в Программы?» не показываем
+    /// Окно настроек: на первом запуске и пока нет «Универсального доступа», если он нужен включённым функциям
+    /// (`needsAccessibility`; разрешения — по запросу, каталог «Функции»). Вопрос «Перенести в Программы?» не показываем
     /// поверх окна настроек: он задаётся в запуске, где настройки не открываются (иначе на чистой установке сразу два окна).
-    static func plan(firstLaunch: Bool, accessibility: Bool, wantsMoveOffer: Bool) -> Plan {
-        let showSettings = firstLaunch || !accessibility
+    static func plan(firstLaunch: Bool, accessibility: Bool, needsAccessibility: Bool = true, wantsMoveOffer: Bool) -> Plan {
+        let showSettings = firstLaunch || (needsAccessibility && !accessibility)
         return Plan(showSettings: showSettings, offerMove: wantsMoveOffer && !showSettings)
     }
 

@@ -141,6 +141,8 @@ enum AppAction: Equatable {
     @MainActor
     func run() {
         if let interceptor = Self.interceptor { return interceptor(self) }
+        // Выключенная функция (каталог «Функции»): не молчать, а предложить включить.
+        if deferredToEnable(then: { self.run() }) { return }
         switch self {
         case .settings: SettingsWindowController.shared.show()
         case .tools: ToolsWindowController.shared.show()
@@ -287,6 +289,8 @@ enum AppAction: Equatable {
     @MainActor
     func runFromLink() {
         let action = forLink
+        // Сначала — включить функцию (если выключена), потом вопрос ссылки: два окна подряд не нужны.
+        if Self.interceptor == nil, action.deferredToEnable(then: { action.runFromLink() }) { return }
         if let question = action.linkQuestion {
             let allowed = Self.linkConfirmer?(question.title, question.detail) ?? Self.askLink(question.title, question.detail)
             guard allowed else { return }

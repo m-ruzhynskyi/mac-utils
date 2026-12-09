@@ -24,7 +24,7 @@ enum FeatureGlue {
     /// В начале запуска, сразу после `Pref.register()` и до запуска функций.
     static func prepare(defaults: UserDefaults = .standard) {
         catalog.migrateIfNeeded(existingInstall: existingInstall(defaults), persistedKeys: persistedKeys(defaults),
-                                legacyDefaults: FeatureList.legacyDefaults)
+                                legacyDefaults: FeatureList.legacyDefaults, freshPreset: FeatureList.recommendedFeatures)
         model.refresh()
         HotKeyCenter.shared.isAllowed = { catalog.allowsHotKey($0) }
         model.onChange.append { off, on in changed(off: off, on: on) }
@@ -42,6 +42,47 @@ enum FeatureGlue {
     }
 
     static func isOn(_ id: String) -> Bool { model.isOn(id) }
+
+    // MARK: Включение и разрешения по запросу
+
+    /// Выдано ли разрешение (тесты подменяют: настоящие проверки читают состояние TCC).
+    static var isGranted: (FeaturePermission) -> Bool = PermissionAccess.isGranted
+    /// Попросить разрешения у macOS (тесты подменяют: настоящий запрос показывает системное окно).
+    static var requestPermissions: ([FeaturePermission]) -> Void = PermissionAccess.request
+
+    /// Разрешения функции, которых ещё нет и которые можно попросить сразу. Полный доступ к диску и автоматизацию
+    /// macOS спрашивает сама при первом использовании — их в списке нет (в карточке они подписаны).
+    static func missingPermissions(_ id: String) -> [FeaturePermission] {
+        catalog.permissions(of: [id] + (catalog.feature(id)?.requires ?? []))
+            .filter { PermissionAccess.askable.contains($0) && !isGranted($0) }
+    }
+
+    /// Включить функцию по просьбе человека (каталог, поиск, «Включить и выполнить») и сразу попросить недостающие
+    /// разрешения — только её, а не «все три» на первом запуске.
+    static func enable(_ id: String) {
+        let missing = missingPermissions(id)
+        model.setOn(id, true)
+        if !missing.isEmpty { requestPermissions(missing) }
+    }
+
+    /// «Открыть с помощью» / файл на значок: нужный плеер или редактор включается без вопросов; плашка говорит, где выключить.
+    /// Возвращает включённые (`id`).
+    @discardableResult
+    static func enableForOpenedFiles(player: Bool, editor: Bool, notify: ((String) -> Void)? = nil) -> [String] {
+        let turnedOn = [(player, "videoPlayer"), (editor, "textEditor")].filter { $0.0 && enableQuietly($0.1) }.map(\.1)
+        let notify = notify ?? { Toast.show("Функция «\($0)» включена", detail: "Выключить можно в Параметрах → «Функции»", duration: 4) }
+        for id in turnedOn { if let title = catalog.feature(id)?.title { notify(title) } }
+        return turnedOn
+    }
+
+    /// Включить без вопросов (явная просьба человека, разрешения не нужны): «Открыть с помощью» → редактор, плеер.
+    /// Возвращает `true`, если функция была выключена.
+    @discardableResult
+    static func enableQuietly(_ id: String) -> Bool {
+        guard !isOn(id) else { return false }
+        model.setOn(id, true)
+        return true
+    }
     nonisolated static func isVisible(_ section: SettingsSection) -> Bool { catalog.isVisible(section) }
 
     /// Связь с ПК (MU Link и всё, что на ней) — только когда функция включена.
@@ -86,5 +127,38 @@ enum FeatureGlue {
         if off.contains("pc") { stopPC() }
         if on.contains("pc") { startPCIfEnabled() }
         AppStatusItem.shared.sync()
+    }
+}
+
+/// Разрешения macOS для каталога: проверка и запрос (системные окна — только по кнопке человека).
+@MainActor
+enum PermissionAccess {
+    /// Те, что можно попросить сразу при включении функции.
+    static let askable: Set<FeaturePermission> = [.accessibility, .screenRecording, .microphone, .camera]
+
+    static func isGranted(_ permission: FeaturePermission) -> Bool {
+        switch permission {
+        case .accessibility: return Permissions.accessibility
+        case .screenRecording: return Permissions.screenRecording
+        case .microphone: return Permissions.microphone == .granted
+        case .camera: return Permissions.camera == .granted
+        case .fullDiskAccess, .automation: return true
+        }
+    }
+
+    /// Как кнопки на странице «Общие»: запрос, а для универсального доступа и записи экрана — ещё и нужная панель
+    /// «Системных настроек» (одна, первая недостающая).
+    static func request(_ permissions: [FeaturePermission]) {
+        for permission in permissions {
+            switch permission {
+            case .accessibility: Permissions.requestAccessibility()
+            case .screenRecording: Permissions.requestScreenRecording()
+            case .microphone: if Permissions.microphone == .notAsked { Permissions.requestMicrophone() }
+            case .camera: if Permissions.camera == .notAsked { Permissions.requestCamera { _ in } }
+            case .fullDiskAccess, .automation: break
+            }
+        }
+        if permissions.contains(.accessibility) { Permissions.open(.accessibility) }
+        else if permissions.contains(.screenRecording) { Permissions.open(.screenRecording) }
     }
 }

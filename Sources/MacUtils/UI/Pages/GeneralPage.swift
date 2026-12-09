@@ -2,6 +2,7 @@ import AppKit
 import SwiftUI
 import MUCore
 import MUDesign
+import MUFeatureCatalog
 import MUUpdate
 import MUScreenshot
 import MUTextEditor
@@ -12,6 +13,8 @@ struct GeneralPage: View {
     @ObservedObject private var permissions = PermissionsModel.shared
     @ObservedObject private var hotKeys = HotKeyPrefs.shared
     @ObservedObject private var updater = Updater.shared
+    /// Разрешения — только те, что нужны включённым функциям (каталог «Функции»).
+    @ObservedObject private var features = FeatureGlue.model
     @AppStorage(Pref.menuBarIcon) private var menuBarIcon = true
     @AppStorage(Pref.showInDock) private var showInDock = false
     @AppStorage(Pref.autoUpdate) private var autoUpdate = true
@@ -41,40 +44,54 @@ struct GeneralPage: View {
             }
 
             GroupLabel("Разрешения")
-            ListCard {
-                PermissionRow(.accessibility, state: permissions.accessibility ? .granted : .needed,
-                              purpose: "Нужен для ⌘X/⌘V, прокрутки и переключателя",
-                              action: {
-                                  Permissions.requestAccessibility()
-                                  Permissions.open(.accessibility)
-                              },
-                              statusText: permissions.accessibility ? "Универсальный доступ выдан"
-                                  : "Универсальный доступ: нужен для ⌘X/⌘V, прокрутки и переключателя")
-                PermissionRow(.screenRecording, state: permissions.screenRecording ? .granted : .needed,
-                              purpose: "Нужна для снимков",
-                              action: {
-                                  Permissions.requestScreenRecording()
-                                  Permissions.open(.screenRecording)
-                              },
-                              relaunchHint: true,
-                              statusText: permissions.screenRecording ? "Запись экрана разрешена" : "Запись экрана: нужна для снимков")
-                PermissionRow(.microphone, state: microphoneState,
-                              purpose: "Нужен записям встреч и записи экрана с микрофоном",
-                              actionTitle: permissions.microphone == .notAsked ? "Разрешить" : "Открыть настройки",
-                              action: {
-                                  if permissions.microphone == .notAsked { Permissions.requestMicrophone() }
-                                  else { Permissions.open(.microphone) }
-                              },
-                              statusText: microphoneStatusText)
-                if let disk = permissions.fullDiskAccess {
-                    PermissionRow(.fullDiskAccess, state: disk ? .granted : .needed,
-                                  purpose: "Нужен удалению программ и очистке",
-                                  action: { Permissions.openFullDiskAccess() },
-                                  relaunchHint: true,
-                                  statusText: disk ? "Полный доступ к диску есть" : "Полный доступ к диску: нужен удалению программ и очистке")
-                }
-                Row("Управление Finder (Автоматизация)", subtitle: "macOS спросит при первом ⌘X.", systemImage: PermissionKind.automation.symbol) {
-                    Button("Открыть") { Permissions.open(.automation) }.buttonStyle(.graphite(.secondary, size: .compact))
+            if needed.isEmpty {
+                Footnote("Включённым функциям разрешения не нужны. Включите функцию, которой они нужны, — macOS спросит тогда.")
+            } else {
+                ListCard {
+                    if needs(.accessibility) {
+                        PermissionRow(.accessibility, state: permissions.accessibility ? .granted : .needed,
+                                      purpose: "Нужен: \(who(.accessibility))",
+                                      action: {
+                                          Permissions.requestAccessibility()
+                                          Permissions.open(.accessibility)
+                                      },
+                                      statusText: permissions.accessibility ? "Универсальный доступ выдан"
+                                          : "Универсальный доступ: нужен — \(who(.accessibility))")
+                    }
+                    if needs(.screenRecording) {
+                        PermissionRow(.screenRecording, state: permissions.screenRecording ? .granted : .needed,
+                                      purpose: "Нужна: \(who(.screenRecording))",
+                                      action: {
+                                          Permissions.requestScreenRecording()
+                                          Permissions.open(.screenRecording)
+                                      },
+                                      relaunchHint: true,
+                                      statusText: permissions.screenRecording ? "Запись экрана разрешена"
+                                          : "Запись экрана: нужна — \(who(.screenRecording))")
+                    }
+                    if needs(.microphone) {
+                        PermissionRow(.microphone, state: microphoneState,
+                                      purpose: "Нужен: \(who(.microphone))",
+                                      actionTitle: permissions.microphone == .notAsked ? "Разрешить" : "Открыть настройки",
+                                      action: {
+                                          if permissions.microphone == .notAsked { Permissions.requestMicrophone() }
+                                          else { Permissions.open(.microphone) }
+                                      },
+                                      statusText: microphoneStatusText)
+                    }
+                    if needs(.fullDiskAccess), let disk = permissions.fullDiskAccess {
+                        PermissionRow(.fullDiskAccess, state: disk ? .granted : .needed,
+                                      purpose: "Нужен: \(who(.fullDiskAccess))",
+                                      action: { Permissions.openFullDiskAccess() },
+                                      relaunchHint: true,
+                                      statusText: disk ? "Полный доступ к диску есть" : "Полный доступ к диску: нужен — \(who(.fullDiskAccess))")
+                    }
+                    if needs(.automation) {
+                        Row("Управление Finder (Автоматизация)", subtitle: "macOS спросит при первом использовании: \(who(.automation)).",
+                            systemImage: PermissionKind.automation.symbol) {
+                            Button("Открыть") { Permissions.open(.automation) }.buttonStyle(.graphite(.secondary, size: .compact))
+                        }
+                    }
                 }
             }
 
@@ -91,6 +108,13 @@ struct GeneralPage: View {
             }
             .padding(.top, DS.Space.s)
         }
+    }
+
+    private var needed: [FeaturePermission] { _ = features.enabled; return FeatureGlue.catalog.enabledPermissions }
+    private func needs(_ permission: FeaturePermission) -> Bool { needed.contains(permission) }
+    /// Кому нужно: названия включённых функций.
+    private func who(_ permission: FeaturePermission) -> String {
+        FeatureGlue.catalog.enabledFeatures(needing: permission).map(\.title).joined(separator: ", ")
     }
 
     private var microphoneState: PermissionState {

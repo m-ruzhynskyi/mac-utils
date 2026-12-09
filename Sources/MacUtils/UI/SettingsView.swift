@@ -170,7 +170,11 @@ struct SettingsSidebar: View {
             FeatureFocus.shared.id = feature.id
             selection = .features
         } enable: {
-            FeatureGlue.model.setOn(feature.id, true)
+            FeatureGlue.enable(feature.id)
+            // Включили из поиска — можно сразу передумать.
+            Toast.show("Функция «\(feature.title)» включена",
+                       action: Toast.Action(title: "Отменить") { FeatureGlue.model.setOn(feature.id, false) },
+                       detail: "Теперь она в боковой панели, поиске и сочетаниях")
             query = ""
             if let section = feature.settingsSection, FeatureGlue.isVisible(section) {
                 selection = section
