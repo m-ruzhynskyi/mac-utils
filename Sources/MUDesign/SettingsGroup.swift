@@ -4,10 +4,10 @@ import MUCore
 
 // MARK: - Группы боковой панели
 
-/// Группы разделов в боковой панели настроек — как в концепте Graphite (`.audit/design-spec-v2.md` §3).
+/// Группы разделов в боковой панели настроек — они же категории каталога «Функции» (`.audit/features-catalog-1209/concept.md`).
 /// Порядок `SettingsSection.allCases` не меняется: на нём держатся сохранённые вкладки панели; порядок показа задаёт `sections`.
 package enum SettingsGroup: String, CaseIterable, Identifiable {
-    case general, capture, windowsInput, filesSystem, more
+    case general, capture, windowsInput, files, system, media, calls, focus, ai, remote, special, decor
 
     package var id: String { rawValue }
 
@@ -15,20 +15,34 @@ package enum SettingsGroup: String, CaseIterable, Identifiable {
     package var title: String {
         switch self {
         case .general: return "Основное"
-        case .capture: return "Захват"
-        case .windowsInput: return "Окна и ввод"
-        case .filesSystem: return "Файлы и система"
-        case .more: return "Ещё"
+        case .capture: return "Снимки и запись"
+        case .windowsInput: return "Окна и клавиатура"
+        case .files: return "Файлы"
+        case .system: return "Система"
+        case .media: return "Звук и медиа"
+        case .calls: return "Звонки и показ"
+        case .focus: return "Сосредоточение"
+        case .ai: return "ИИ"
+        case .remote: return "Удалённый доступ"
+        case .special: return "Особое"
+        case .decor: return "Оформление"
         }
     }
 
     package var sections: [SettingsSection] {
         switch self {
-        case .general: return [.general, .hotKeys, .exclusions, .panel]
-        case .capture: return [.screenshot, .shots, .annotate, .qr, .meetings, .copilot, .gaze]
-        case .windowsInput: return [.switcher, .windows, .volume, .layout, .smoothScroll, .cutPaste, .winKeys, .textInput]
-        case .filesSystem: return [.shelf, .downloads, .textEditor, .videoPlayer, .cheatSheet, .uninstaller, .cleanup, .monitor, .tasks]
-        case .more: return [.wellbeing, .focus, .music, .share, .hiddenScreen, .remote, .pc, .homeLight, .winter, .ai]
+        case .general: return [.general, .features, .hotKeys, .exclusions, .panel]
+        case .capture: return [.screenshot, .shots, .qr]
+        case .windowsInput: return [.switcher, .windows, .layout, .textInput, .smoothScroll, .cutPaste, .winKeys, .cheatSheet]
+        case .files: return [.shelf, .downloads, .textEditor]
+        case .system: return [.uninstaller, .cleanup, .monitor, .tasks]
+        case .media: return [.volume, .videoPlayer, .music]
+        case .calls: return [.meetings, .annotate, .share, .gaze]
+        case .focus: return [.wellbeing, .focus]
+        case .ai: return [.ai]
+        case .remote: return [.pc, .remote]
+        case .special: return [.hiddenScreen, .copilot, .homeLight]
+        case .decor: return [.winter]
         }
     }
 }
@@ -46,6 +60,7 @@ extension SettingsSection {
     package var subtitle: String {
         switch self {
         case .general: return "Запуск, значки, обновления"
+        case .features: return "Включите только нужное. Выключенное пропадает из меню, поиска и сочетаний и не просит разрешений."
         case .screenshot: return "Куда сохранять и что делать после снимка"
         case .hotKeys: return "Все сочетания Mac Utils."
         case .exclusions: return "В этих программах Mac Utils не перехватывает клавиши и колесо мыши: не работают переключатель окон ⌥Tab, подсказки при удержании ⌘, плавная прокрутка и исправление раскладки."

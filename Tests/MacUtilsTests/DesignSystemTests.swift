@@ -27,20 +27,25 @@ final class DesignSystemTests: XCTestCase {
         XCTAssertTrue(hits.contains(.hotKeys))
     }
 
-    /// Группы и порядок — как в концепте (`Settings.dc.html`).
-    func testGroupsMatchConcept() {
-        XCTAssertEqual(SettingsGroup.allCases.map(\.title), ["Основное", "Захват", "Окна и ввод", "Файлы и система", "Ещё"])
+    /// Группы — категории каталога «Функции» (`.audit/features-catalog-1209/concept.md`), порядок — как в макете.
+    func testGroupsMatchCatalogCategories() {
+        XCTAssertEqual(SettingsGroup.allCases.map(\.title),
+                       ["Основное", "Снимки и запись", "Окна и клавиатура", "Файлы", "Система", "Звук и медиа",
+                        "Звонки и показ", "Сосредоточение", "ИИ", "Удалённый доступ", "Особое", "Оформление"])
         XCTAssertEqual(SettingsGroup.general.sections.map(\.title),
-                       ["Общие", "Горячие клавиши", "Исключённые программы", "Панель в строке меню"])
-        XCTAssertEqual(SettingsGroup.capture.sections.map(\.title),
-                       // «Подсказчик» и «Взгляд в камеру» — рядом со «Встречами»: в макете это группа «Звонки», её пока нет.
-                       ["Снимки экрана", "Мои снимки", "Рисование на экране", "QR-коды", "Записи встреч", "Подсказчик на встрече", "Взгляд в камеру"])
+                       ["Общие", "Функции", "Горячие клавиши", "Исключённые программы", "Панель в строке меню"])
+        XCTAssertEqual(SettingsGroup.capture.sections.map(\.title), ["Снимки экрана", "Мои снимки", "QR-коды"])
         XCTAssertEqual(SettingsGroup.windowsInput.sections.map(\.title),
-                       ["Переключатель приложений", "Окна", "Громкость", "Раскладка", "Плавная прокрутка", "Вырезать и вставить", "Клавиши Windows", "Ввод текста"])
-        XCTAssertEqual(SettingsGroup.filesSystem.sections.map(\.title),
-                       ["Полка", "Загрузки", "Текстовый редактор", "Видеоплеер", "Шпаргалка", "Удаление программ", "Очистка диска", "Монитор системы", "Диспетчер задач"])
-        XCTAssertEqual(SettingsGroup.more.sections.map(\.title),
-                       ["Перерывы и тёплый экран", "Фокус", "Музыка", "Трансляция экрана", "Скрытый экран", "Удалённые подключения", "Windows-ПК", "Свет дома", "Зима", "ИИ"])
+                       ["Переключатель приложений", "Окна", "Раскладка", "Ввод текста", "Плавная прокрутка", "Вырезать и вставить",
+                        "Клавиши Windows", "Шпаргалка"])
+        XCTAssertEqual(SettingsGroup.files.sections.map(\.title), ["Полка", "Загрузки", "Текстовый редактор"])
+        XCTAssertEqual(SettingsGroup.system.sections.map(\.title), ["Удаление программ", "Очистка диска", "Монитор системы", "Диспетчер задач"])
+        XCTAssertEqual(SettingsGroup.media.sections.map(\.title), ["Громкость", "Видеоплеер", "Музыка"])
+        XCTAssertEqual(SettingsGroup.calls.sections.map(\.title), ["Записи встреч", "Рисование на экране", "Трансляция экрана", "Взгляд в камеру"])
+        XCTAssertEqual(SettingsGroup.focus.sections.map(\.title), ["Перерывы и тёплый экран", "Фокус"])
+        XCTAssertEqual(SettingsGroup.remote.sections.map(\.title), ["Windows-ПК", "Удалённые подключения"])
+        XCTAssertEqual(SettingsGroup.special.sections.map(\.title), ["Скрытый экран", "Подсказчик на встрече", "Свет дома"])
+        XCTAssertEqual(SettingsGroup.decor.sections.map(\.title), ["Зима"])
     }
 
     func testSymbolsExist() {
@@ -63,8 +68,8 @@ final class DesignSystemTests: XCTestCase {
             XCTAssertTrue(section.searchText.contains(section.title))
             XCTAssertTrue(section.searchText.contains(section.panelTitle))
         }
-        XCTAssertEqual(SettingsSearch.filter(SettingsSection.allCases, query: "файлы и система").filter { $0.group == .filesSystem }.count,
-                       SettingsGroup.filesSystem.sections.count, "название группы тоже ищется")
+        XCTAssertEqual(SettingsSearch.filter(SettingsSection.allCases, query: "звук и медиа").filter { $0.group == .media }.count,
+                       SettingsGroup.media.sections.count, "название группы тоже ищется")
         XCTAssertEqual(SettingsSearch.filter(SettingsSection.allCases, query: "ghbdtn"), [.layout])
     }
 

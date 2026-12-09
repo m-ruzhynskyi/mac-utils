@@ -6,6 +6,7 @@ import MUAudio
 import MUWindowSnap
 import MUScreenShare
 import MUTextEditor
+import MUFeatureCatalog
 
 /// Что показать о сочетании: работает, выключено, занято, совпадает с другим.
 struct HotKeyStatus: Equatable {
@@ -55,9 +56,18 @@ struct HotKeysPage: View {
     @AppStorage(Pref.windowSnap) private var windowSnap = true
     @AppStorage(Pref.windowSnapModifier) private var snapModifier = WindowSnapModifier.controlOption.rawValue
 
+    /// Сочетания выключенных функций не показываются и не считаются занятыми (каталог «Функции»).
+    @ObservedObject private var features = FeatureGlue.model
+
+    private var shown: [HotKeyAction] { HotKeyAction.allCases.filter { FeatureGlue.catalog.allowsHotKey($0.hotKeyID) } }
+
     var body: some View {
-        let entries = prefs.entries()
-        let problems = HotKeyAction.allCases.filter {
+        let entries = prefs.entries().filter {
+            if case .action(let action) = $0.owner { return FeatureGlue.catalog.allowsHotKey(action.hotKeyID) }
+            return true
+        }
+        let shown = self.shown
+        let problems = shown.filter {
             HotKeyStatus.of($0, combo: HotKeyRegistry.combo(for: $0), entries: entries, center: center).level == .error
         }
         SettingsPage(.hotKeys) {
@@ -67,7 +77,7 @@ struct HotKeysPage: View {
             }
             GroupLabel("Сочетания")
             ListCard {
-                ForEach(HotKeyAction.allCases) { action in
+                ForEach(shown) { action in
                     HotKeyActionRow(action: action, entries: entries)
                 }
             }

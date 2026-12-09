@@ -66,35 +66,47 @@ final class AppStatusItem: NSObject {
         closeTools()
         let keepAwake = KeepAwake.shared
         let menu = NSMenu()
-        let title = menu.addItem(withTitle: keepAwake.isActive ? "Не засыпать: \(keepAwake.statusText())" : "Не засыпать", action: nil, keyEquivalent: "")
-        title.isEnabled = false
-        for duration in KeepAwakeDuration.allCases {
-            let entry = menu.addItem(withTitle: duration.title, action: #selector(keepAwakeFor(_:)), keyEquivalent: "")
-            entry.target = self
-            entry.representedObject = duration.rawValue
-            entry.indentationLevel = 1
-            if keepAwake.isActive, keepAwake.currentDuration == duration { entry.state = .on }
+        // «Не засыпать» — часть «Перерывов»: выключены они — пункта нет (сама «Не засыпать» остановлена в FeatureGlue).
+        if FeatureGlue.isOn("wellbeing") {
+            let title = menu.addItem(withTitle: keepAwake.isActive ? "Не засыпать: \(keepAwake.statusText())" : "Не засыпать", action: nil, keyEquivalent: "")
+            title.isEnabled = false
+            for duration in KeepAwakeDuration.allCases {
+                let entry = menu.addItem(withTitle: duration.title, action: #selector(keepAwakeFor(_:)), keyEquivalent: "")
+                entry.target = self
+                entry.representedObject = duration.rawValue
+                entry.indentationLevel = 1
+                if keepAwake.isActive, keepAwake.currentDuration == duration { entry.state = .on }
+            }
+            if keepAwake.isActive {
+                let off = menu.addItem(withTitle: "Выключить", action: #selector(keepAwakeOff), keyEquivalent: "")
+                off.target = self
+                off.indentationLevel = 1
+            }
         }
-        if keepAwake.isActive {
-            let off = menu.addItem(withTitle: "Выключить", action: #selector(keepAwakeOff), keyEquivalent: "")
-            off.target = self
-            off.indentationLevel = 1
+        // Пункты функций — только включённых в каталоге «Функции».
+        if FeatureGlue.isOn("hiddenScreen") {
+            menu.addItem(.separator())
+            HiddenScreenGlue.shared.menuItems().forEach { menu.addItem($0) }
         }
-        menu.addItem(.separator())
-        HiddenScreenGlue.shared.menuItems().forEach { menu.addItem($0) }
-        let copilot = menu.addItem(withTitle: "Подсказчик на встрече", action: #selector(toggleCopilot), keyEquivalent: "")
-        copilot.target = self
-        copilot.state = CopilotGlue.shared.session.isOn ? .on : .off
-        // Подпись сочетания, как у «Скрытого экрана»: само ⌥⇧M глобальное и зарегистрировано отдельно.
-        if let key = HiddenScreenMenuBuilder.keyEquivalent(HotKeyRegistry.combo(for: .copilot)) {
-            copilot.keyEquivalent = key.character
-            copilot.keyEquivalentModifierMask = key.mask
+        if FeatureGlue.isOn("copilot") {
+            if !FeatureGlue.isOn("hiddenScreen") { menu.addItem(.separator()) }
+            let copilot = menu.addItem(withTitle: "Подсказчик на встрече", action: #selector(toggleCopilot), keyEquivalent: "")
+            copilot.target = self
+            copilot.state = CopilotGlue.shared.session.isOn ? .on : .off
+            // Подпись сочетания, как у «Скрытого экрана»: само ⌥⇧M глобальное и зарегистрировано отдельно.
+            if let key = HiddenScreenMenuBuilder.keyEquivalent(HotKeyRegistry.combo(for: .copilot)) {
+                copilot.keyEquivalent = key.character
+                copilot.keyEquivalentModifierMask = key.mask
+            }
         }
-        menu.addItem(.separator())
-        menu.addItem(WinterGlue.shared.menuItem())
+        if FeatureGlue.isOn("winter") {
+            menu.addItem(.separator())
+            menu.addItem(WinterGlue.shared.menuItem())
+        }
         menu.addItem(.separator())
         let open = menu.addItem(withTitle: "Открыть панель", action: #selector(openPanel), keyEquivalent: "")
         open.target = self
+        while menu.items.first?.isSeparatorItem == true { menu.removeItem(at: 0) }
         item?.menu = menu
         item?.button?.performClick(nil)
         item?.menu = nil

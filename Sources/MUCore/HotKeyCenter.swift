@@ -23,6 +23,9 @@ package final class HotKeyCenter: ObservableObject {
     /// Зарегистрированные сейчас сочетания (фактические, после замены из настроек).
     /// Что на самом деле регистрировать под идентификатором (замены из настроек); подставляет приложение при запуске.
     package var resolver: (UInt32, LayoutHotKey) -> LayoutHotKey = { $1 }
+    /// Можно ли сейчас регистрировать сочетание (в приложении — включена ли его функция). Нельзя — функция просила, но
+    /// сочетание не занимается; после смены ответа — `refreshAllowed()`.
+    package var isAllowed: (UInt32) -> Bool = { _ in true }
 
     @Published package private(set) var active: [UInt32: LayoutHotKey] = [:]
     /// Не удалось зарегистрировать: сочетание занято системой или другой программой (код Carbon).
@@ -91,6 +94,13 @@ package final class HotKeyCenter: ObservableObject {
         apply(id)
     }
 
+    /// Сменился ответ `isAllowed`: снять запрещённые сочетания и поставить разрешённые (те, что просили).
+    package func refreshAllowed() {
+        for id in requests.keys.sorted() where isAllowed(id) != (refs[id] != nil) {
+            apply(id)
+        }
+    }
+
     /// Сочетание в настройках изменилось: перерегистрировать с новым значением, если функция включена.
     package func reapply(id: UInt32) {
         if requests[id] != nil { apply(id) }
@@ -101,6 +111,11 @@ package final class HotKeyCenter: ObservableObject {
         guard let request = requests[id] else { return false }
         removeCarbon(id)
         guard !suspended.contains(id) else { return false }
+        guard isAllowed(id) else {
+            setActive(id, nil)
+            setFailure(id, nil)
+            return false
+        }
         installIfNeeded()
         let combo = resolver(id, request.combo)
         var ref: EventHotKeyRef?

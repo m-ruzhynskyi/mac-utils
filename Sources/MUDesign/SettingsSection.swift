@@ -4,7 +4,8 @@ import MUCore
 package enum SettingsSection: String, CaseIterable, Identifiable {
     case general, hotKeys, exclusions, panel, music, share, hiddenScreen, copilot, focus, textInput, cutPaste, winKeys, smoothScroll, switcher, screenshot, windows, volume, layout, shelf, cheatSheet, downloads, qr,
          annotate, wellbeing, meetings, gaze, ai,
-         uninstaller, monitor, tasks, cleanup, shots, textEditor, videoPlayer, remote, pc, homeLight, winter
+         uninstaller, monitor, tasks, cleanup, shots, textEditor, videoPlayer, remote, pc, homeLight, winter,
+         features
 
     package var id: String { rawValue }
 
@@ -42,6 +43,7 @@ package enum SettingsSection: String, CaseIterable, Identifiable {
         case .gaze: return "Взгляд"
         case .ai: return "ИИ"
         case .general: return "Общие"
+        case .features: return "Функции"
         case .hotKeys: return "Клавиши"
         case .exclusions: return "Исключения"
         case .panel: return "Панель"
@@ -55,6 +57,7 @@ package enum SettingsSection: String, CaseIterable, Identifiable {
     package var title: String {
         switch self {
         case .general: return "Общие"
+        case .features: return "Функции"
         case .hotKeys: return "Горячие клавиши"
         case .exclusions: return "Исключённые программы"
         case .panel: return "Панель в строке меню"
@@ -98,6 +101,7 @@ package enum SettingsSection: String, CaseIterable, Identifiable {
     package var symbol: String {
         switch self {
         case .general: return "gearshape"
+        case .features: return "square.grid.2x2"
         case .hotKeys: return "keyboard.badge.ellipsis"
         case .exclusions: return "rectangle.on.rectangle.slash"
         case .panel: return "menubar.rectangle"
