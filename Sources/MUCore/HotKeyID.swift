@@ -29,4 +29,6 @@ package enum HotKeyID {
     package static let pcDesktop: UInt32 = 44
     /// ⌃⌥⌘O — открыть выделенную ссылку на ПК (MOON-5).
     package static let openOnPC: UInt32 = 45
+    /// ⌃⌥⌘K — «Поиск функций» (палитра каталога «Функции»).
+    package static let featureSearch: UInt32 = 46
 }

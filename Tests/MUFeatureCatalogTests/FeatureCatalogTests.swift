@@ -329,4 +329,96 @@ final class FeatureCatalogTests: XCTestCase {
         model.refresh()
         XCTAssertEqual(events.count, 2, "без изменений — без событий")
     }
+
+    // MARK: Меню 🔧 и избранное (этап 3)
+
+    private struct Item: Equatable { let feature: String; let title: String; var primary = true }
+
+    func testMenuHasOnlyEnabledGroupedByCategoryWithFavoritesOnTop() {
+        registerAppDefaults()
+        let catalog = makeCatalog()
+        let items = [Item(feature: "textEditor", title: "Редактор"), Item(feature: "scroll", title: "Прокрутка"),
+                     Item(feature: "windows", title: "Поверх всех"), Item(feature: "windows", title: "Окна: память", primary: false),
+                     Item(feature: "winKeys", title: "Клавиши"), Item(feature: "pc", title: "Рабочий стол ПК"),
+                     Item(feature: "wellbeing", title: "Не засыпать")]
+        let plan = FeatureMenu.plan(items, catalog: catalog, favorites: ["windows", "pc", "nope"], feature: \.feature, primary: \.primary)
+        XCTAssertEqual(plan.map(\.title), [FeatureMenu.favoritesTitle, "Окна и клавиатура", "Файлы", "Сосредоточение"])
+        XCTAssertEqual(plan.map { $0.entries.map(\.title) },
+                       [["Поверх всех"], ["Прокрутка", "Окна: память"], ["Редактор"], ["Не засыпать"]],
+                       "выключенного (клавиши, ПК) нет; главный пункт избранной — только в избранном")
+        XCTAssertTrue(plan[0].isFavorites)
+    }
+
+    func testMenuWithoutEnabledFavoritesHasNoFavoritesSection() {
+        registerAppDefaults()
+        let catalog = makeCatalog()
+        let plan = FeatureMenu.plan([Item(feature: "scroll", title: "Прокрутка")], catalog: catalog, favorites: ["pc"],
+                                    feature: \.feature, primary: \.primary)
+        XCTAssertEqual(plan.map(\.title), ["Окна и клавиатура"])
+    }
+
+    func testFavoritesDefaultThenStored() {
+        registerAppDefaults()
+        let catalog = makeCatalog()
+        XCTAssertEqual(catalog.favorites(default: ["scroll"]), ["scroll"])
+        catalog.setFavorite("windows", true, default: ["scroll"])
+        catalog.setFavorite("scroll", false, default: ["scroll"])
+        XCTAssertEqual(catalog.favorites(default: ["scroll"]), ["windows"])
+        XCTAssertFalse(catalog.isFavorite("scroll", default: ["scroll"]))
+        catalog.setFavorite("windows", false, default: ["scroll"])
+        XCTAssertEqual(catalog.favorites(default: ["scroll"]), [], "убрали всё — пусто, а не снова умолчание")
+    }
+
+    // MARK: Палитра ⌃⌥⌘K
+
+    func testPaletteRowsAndArrows() {
+        registerAppDefaults()
+        let catalog = makeCatalog()
+        let result = FeatureSearch.search("клавиш", catalog: catalog, order: [.smoothScroll, .winKeys, .pc],
+                                          sectionText: { $0 == .winKeys ? "Клавиши Windows" : $0.rawValue })
+        let rows = FeaturePalette.rows(result)
+        XCTAssertEqual(rows, [.feature("winKeys")], "выключенная — в «Можно включить»")
+        XCTAssertEqual(FeaturePalette.move(nil, by: 1, count: 3), 0)
+        XCTAssertEqual(FeaturePalette.move(nil, by: -1, count: 3), 2)
+        XCTAssertEqual(FeaturePalette.move(2, by: 1, count: 3), 2, "по кругу не ходит")
+        XCTAssertEqual(FeaturePalette.move(0, by: -1, count: 3), 0)
+        XCTAssertNil(FeaturePalette.move(nil, by: 1, count: 0))
+    }
+
+    func testPaletteActivation() {
+        XCTAssertEqual(FeaturePalette.activation(.section(.windows), command: false, missing: []), .open(.windows))
+        XCTAssertEqual(FeaturePalette.activation(.section(.windows), command: true, missing: []), .open(.windows))
+        XCTAssertEqual(FeaturePalette.activation(.feature("shelf"), command: false, missing: []), .enable("shelf"))
+        XCTAssertEqual(FeaturePalette.activation(.feature("meetings"), command: false, missing: [.microphone]),
+                       .confirmPermissions("meetings"), "нужны разрешения — сначала показать какие")
+        XCTAssertEqual(FeaturePalette.activation(.feature("meetings"), command: false, missing: [.microphone], confirmed: true),
+                       .enable("meetings"))
+        XCTAssertEqual(FeaturePalette.activation(.feature("meetings"), command: true, missing: [.microphone]), .describe("meetings"))
+    }
+
+    /// Палитра: название → описание → остальное; служебные разделы — после функций; в каждой группе отдельно.
+    func testPaletteRankingTitleThenSummaryThenKeywordsThenService() {
+        registerAppDefaults()
+        // Все три включены, «Общие» — служебный; совпадение: прокрутка — в описании, окна — в названии, редактор — в словах.
+        let input = FeatureSearch.Result(sections: [.general, .smoothScroll, .textEditor, .windows], available: ["winKeys", "pc"])
+        let ranked = FeatureSearch.ranked(input, query: "окна", catalog: makeRankCatalog())
+        XCTAssertEqual(ranked.sections, [.windows, .smoothScroll, .textEditor, .general])
+        XCTAssertEqual(ranked.available, ["pc", "winKeys"], "выключенные — тоже по порядку совпадения, но в своей группе")
+    }
+
+    private func makeRankCatalog() -> FeatureCatalog {
+        let list = [
+            FeatureDescriptor(id: "scroll", section: .smoothScroll, title: "Плавная прокрутка", summary: "Колесо мыши плавно во все окна",
+                              symbol: "computermouse", category: .windowsInput, keys: ["smoothScrollEnabled"]),
+            FeatureDescriptor(id: "textEditor", section: .textEditor, title: "Текстовый редактор", summary: "Вкладки и кодировки",
+                              symbol: "doc.plaintext", category: .files, keys: ["feature.textEditor"], ownsKey: true, keywords: "окна вкладки"),
+            FeatureDescriptor(id: "windows", section: .windows, title: "Окна", summary: "К краю — половина",
+                              symbol: "rectangle.split.2x2", category: .windowsInput, keys: ["windowSnapEnabled"]),
+            FeatureDescriptor(id: "winKeys", section: .winKeys, title: "Клавиши Windows", summary: "Ctrl+C",
+                              symbol: "keyboard", category: .windowsInput, keys: ["winKeysEnabled"], keywords: "окна"),
+            FeatureDescriptor(id: "pc", section: .pc, title: "Окна ПК", summary: "Связь с ПК",
+                              symbol: "pc", category: .remote, keys: ["feature.pc"], ownsKey: true, personal: true),
+        ]
+        return FeatureCatalog(features: list, defaults: defaults)
+    }
 }

@@ -113,6 +113,45 @@ final class UISnapshotTests: XCTestCase {
         FeatureGlue.model.refresh()
         bothThemes("settings-general-fresh", size: NSSize(width: 760, height: 1000)) { SettingsSectionPage(section: .general) }
         bothThemes("settings-window-fresh", size: DS.Size.settingsWindow, settle: 0.6) { SettingsView(selection: .general) }
+        // Этап 3: палитра «Поиск функций ⌃⌥⌘K» (разрешений «нет» — чтобы показать, что спросит macOS).
+        let savedGranted = FeatureGlue.isGranted
+        FeatureGlue.isGranted = { _ in false }
+        defer { FeatureGlue.isGranted = savedGranted }
+        let size3 = FeaturePaletteWindow.size
+        bothThemes("palette-search", size: size3) { FeaturePaletteView(model: FeaturePaletteModel(query: "запись")) }
+        let asking = FeaturePaletteModel(query: "встреч")
+        asking.activate(.feature("meetings"))
+        bothThemes("palette-permissions", size: size3) { FeaturePaletteView(model: asking) }
+        bothThemes("palette-empty", size: size3) { FeaturePaletteView(model: FeaturePaletteModel()) }
+        writeMenu("menu-fresh")
+        // Меню человека, у которого включено больше: звонки, файлы, ПК, зима.
+        var more: [String: Any] = [:]
+        for id in ["qr", "annotate", "meetings", "textEditor", "videoPlayer", "wellbeing", "focus", "remote", "pc", "winter"] {
+            for key in FeatureGlue.catalog.feature(id)?.keys ?? [] { more[key] = true }
+        }
+        UserDefaults.standard.register(defaults: more)
+        FeatureGlue.model.refresh()
+        writeMenu("menu-more")
+    }
+
+    /// Меню значка — системное `NSMenu`, офскрин его не нарисовать: снимок — текстом (заголовки, пункты, сочетания).
+    private func writeMenu(_ name: String) {
+        let lines = StatusMenu.build().items.map { item -> String in
+            if item.isSeparatorItem { return "  ────────" }
+            if item.isSectionHeader { return item.title }
+            var line = "  " + item.title
+            if !item.keyEquivalent.isEmpty {
+                let mask = item.keyEquivalentModifierMask
+                let mods = (mask.contains(.control) ? "⌃" : "") + (mask.contains(.option) ? "⌥" : "")
+                    + (mask.contains(.shift) ? "⇧" : "") + (mask.contains(.command) ? "⌘" : "")
+                line += "    " + mods + item.keyEquivalent.uppercased()
+            }
+            if item.submenu != nil { line += "  ›" }
+            return line
+        }
+        guard let directory else { return }
+        try? lines.joined(separator: "\n").write(to: directory.appendingPathComponent("\(name).txt"), atomically: true, encoding: .utf8)
+        taken.append("\(name).txt")
     }
 
     override func tearDown() {

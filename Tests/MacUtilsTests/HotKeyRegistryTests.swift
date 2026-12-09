@@ -26,7 +26,7 @@ final class HotKeyRegistryTests: XCTestCase {
 
     func testDefaultsAreThePreviousHardcodedShortcuts() {
         let expected: [HotKeyAction: String] = [
-            .settings: "⌃⌥⌘,", .tools: "⌃⌥⌘T", .screenshot: "⇧⌘X", .screenshotOCR: "⌥⇧⌘X",
+            .settings: "⌃⌥⌘,", .tools: "⌃⌥⌘T", .featureSearch: "⌃⌥⌘K", .screenshot: "⇧⌘X", .screenshotOCR: "⌥⇧⌘X",
             .dropShelf: "⌃⌥D", .annotate: "⌃⌥A", .windowPin: "⌃⌥P (З)", .fixText: "⌃⌥E", .meeting: "⌃⌥M",
             .focus: "⌃⌥F", .qr: "⌃⌥Q", .appVolume: "⌃⌥V", .layoutFix: "⌘] (Ъ)", .textEditor: "⌃⌥⌘E",
             .videoPlayer: "⌃⌥⌘P (З)", .remoteConnections: "⌃⌥⌘A",

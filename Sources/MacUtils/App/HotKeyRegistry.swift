@@ -9,7 +9,7 @@ import MUTextEditor
 /// Функции регистрируют свои сочетания как раньше (`HotKeyCenter.register` со значением по умолчанию),
 /// а `HotKeyCenter` подставляет то, что пользователь выбрал в настройках (`HotKeyRegistry.resolve`).
 enum HotKeyAction: String, CaseIterable, Identifiable {
-    case settings, tools, screenshot, screenshotOCR, dropShelf, annotate, windowPin, fixText, meeting, focus, qr,
+    case settings, tools, featureSearch, screenshot, screenshotOCR, dropShelf, annotate, windowPin, fixText, meeting, focus, qr,
          appVolume, layoutFix, textEditor, videoPlayer, remoteConnections, hiddenScreen, hiddenScreenWindow, copilot, copilotAnswer, copilotScreen, copilotPanel,
          pcDesktop, openOnPC
 
@@ -19,6 +19,7 @@ enum HotKeyAction: String, CaseIterable, Identifiable {
         switch self {
         case .settings: return HotKeyID.settings
         case .tools: return HotKeyID.tools
+        case .featureSearch: return HotKeyID.featureSearch
         case .screenshot: return HotKeyID.screenshot
         case .screenshotOCR: return HotKeyID.screenshotOCR
         case .dropShelf: return HotKeyID.dropShelf
@@ -48,6 +49,7 @@ enum HotKeyAction: String, CaseIterable, Identifiable {
         switch self {
         case .settings: return "Настройки"
         case .tools: return "Инструменты"
+        case .featureSearch: return "Поиск функций"
         case .screenshot: return "Снимок экрана"
         case .screenshotOCR: return "Распознать текст"
         case .dropShelf: return "Полка"
@@ -76,7 +78,7 @@ enum HotKeyAction: String, CaseIterable, Identifiable {
     /// Раздел настроек, где включается функция.
     var section: SettingsSection {
         switch self {
-        case .settings, .tools: return .general
+        case .settings, .tools, .featureSearch: return .general
         case .screenshot, .screenshotOCR: return .screenshot
         case .dropShelf: return .shelf
         case .annotate: return .annotate
@@ -102,6 +104,7 @@ enum HotKeyAction: String, CaseIterable, Identifiable {
         switch self {
         case .settings: return LayoutHotKey(keyCode: kVK_ANSI_Comma, modifiers: cmdKey | optionKey | controlKey)
         case .tools: return LayoutHotKey(keyCode: kVK_ANSI_T, modifiers: cmdKey | optionKey | controlKey)
+        case .featureSearch: return LayoutHotKey(keyCode: kVK_ANSI_K, modifiers: cmdKey | optionKey | controlKey)
         case .screenshot: return LayoutHotKey(keyCode: kVK_ANSI_X, modifiers: cmdKey | shiftKey)
         case .screenshotOCR: return LayoutHotKey(keyCode: kVK_ANSI_X, modifiers: cmdKey | shiftKey | optionKey)
         case .dropShelf: return LayoutHotKey(keyCode: kVK_ANSI_D, modifiers: controlKey | optionKey)
@@ -167,6 +170,14 @@ enum HotKeyRegistry {
             return isValid(saved) ? saved : action.defaultCombo
         }
         return override(for: action, defaults: defaults) ?? action.defaultCombo
+    }
+
+    /// «Поиск функций» появился позже остальных: если человек уже отдал ⌃⌥⌘K своему действию Mac Utils, палитра
+    /// уступает (не регистрируется), пока ей не выберут другое сочетание. Его клавиша после обновления работает как раньше.
+    static func featureSearchOwner(defaults: UserDefaults = .standard) -> HotKeyAction? {
+        guard override(for: .featureSearch, defaults: defaults) == nil else { return nil }
+        let wanted = HotKeyAction.featureSearch.defaultCombo
+        return HotKeyAction.allCases.first { $0 != .featureSearch && combo(for: $0, defaults: defaults) == wanted }
     }
 
     static func override(for action: HotKeyAction, defaults: UserDefaults = .standard) -> LayoutHotKey? {

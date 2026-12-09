@@ -137,6 +137,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         ) {
             AppAction(hotKey: .tools).run()
         }
+        syncFeatureSearchHotKey()
         HotKeyCenter.shared.register(
             id: HotKeyID.textEditor,
             keyCode: kVK_ANSI_E,
@@ -420,7 +421,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     static func trustCheckInterval(trusted: Bool) -> TimeInterval { trusted ? 5 : 2 }
 
+    /// ⌃⌥⌘K — «Поиск функций», если это сочетание не отдано другому действию Mac Utils (`featureSearchOwner`).
+    private func syncFeatureSearchHotKey() {
+        if HotKeyRegistry.featureSearchOwner() != nil {
+            HotKeyCenter.shared.unregister(id: HotKeyID.featureSearch)
+            return
+        }
+        HotKeyCenter.shared.register(id: HotKeyID.featureSearch, keyCode: kVK_ANSI_K, modifiers: cmdKey | optionKey | controlKey) {
+            AppAction(hotKey: .featureSearch).run()
+        }
+    }
+
     private func syncFeatures() {
+        syncFeatureSearchHotKey()
         FinderCutPaste.shared.sync()
         WinKeys.shared.sync()
         MoonlightKeysService.shared.sync()

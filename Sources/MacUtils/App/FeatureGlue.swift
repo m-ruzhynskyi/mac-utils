@@ -80,6 +80,17 @@ enum FeatureGlue {
     /// Включить без вопросов (явная просьба человека, разрешения не нужны): «Открыть с помощью» → редактор, плеер.
     /// Возвращает `true`, если функция была выключена.
     @discardableResult
+    /// Включили из поиска (боковая панель, палитра ⌃⌥⌘K): включить и плашка — где теперь функция, с «Отменить».
+    static func enableFromSearch(_ id: String) {
+        guard let feature = catalog.feature(id) else { return }
+        enable(id)
+        let where_ = StatusMenu.featuresInMenu.contains(id) ? "в меню 🔧 → «\(feature.category.title)», поиске и сочетаниях"
+                                                            : "в боковой панели, поиске и сочетаниях"
+        Toast.show("Функция «\(feature.title)» включена",
+                   action: Toast.Action(title: "Отменить") { model.setOn(id, false) },
+                   detail: "Теперь она \(where_)")
+    }
+
     static func enableQuietly(_ id: String) -> Bool {
         guard !isOn(id) else { return false }
         model.setOn(id, true)
