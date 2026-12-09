@@ -43,6 +43,7 @@ struct FeaturePaletteView: View {
         }
         .background(Color.dsBg)
         .onAppear { if focusOnAppear { DispatchQueue.main.async { fieldFocused = true } } }
+        .onChange(of: model.focusRequest) { _, _ in DispatchQueue.main.async { fieldFocused = true } }
     }
 
     @ViewBuilder private var list: some View {

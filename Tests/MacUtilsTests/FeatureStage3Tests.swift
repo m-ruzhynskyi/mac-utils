@@ -117,6 +117,33 @@ final class FeatureStage3Tests: XCTestCase {
         XCTAssertNil(HotKeyConflicts.system(HotKeyAction.featureSearch.defaultCombo))
     }
 
+    /// Важное ревью: кто до обновления отдал ⌃⌥⌘K своему действию — палитра уступает, его клавиша работает как раньше.
+    func testFeatureSearchYieldsToUsersOwnShortcut() throws {
+        let name = "FeatureStage3Tests.hk.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: name))
+        defer { defaults.removePersistentDomain(forName: name) }
+        XCTAssertNil(HotKeyRegistry.featureSearchOwner(defaults: defaults), "по умолчанию ⌃⌥⌘K свободно")
+        let k = HotKeyAction.featureSearch.defaultCombo
+        HotKeyRegistry.setCombo(k, for: .textEditor, defaults: defaults)
+        XCTAssertEqual(HotKeyRegistry.featureSearchOwner(defaults: defaults), .textEditor)
+        XCTAssertEqual(HotKeyRegistry.combo(for: .textEditor, defaults: defaults), k, "его сочетание не тронуто")
+        // Прежние ключи раскладки — тоже.
+        HotKeyRegistry.reset(.textEditor, defaults: defaults)
+        HotKeyRegistry.setCombo(k, for: .layoutFix, defaults: defaults)
+        XCTAssertEqual(HotKeyRegistry.featureSearchOwner(defaults: defaults), .layoutFix)
+        // Палитре выбрали другое — уступать больше некому.
+        HotKeyRegistry.setCombo(LayoutHotKey(keyCode: 11, modifiers: 0x0100 | 0x0800 | 0x1000), for: .featureSearch, defaults: defaults)
+        XCTAssertNil(HotKeyRegistry.featureSearchOwner(defaults: defaults))
+    }
+
+    func testPaletteFocusesFieldOnEveryShow() {
+        let model = FeaturePaletteModel()
+        let before = model.focusRequest
+        model.reset()
+        model.reset()
+        XCTAssertEqual(model.focusRequest, before + 2)
+    }
+
     func testPaletteOpensEnabledSection() {
         set(["windows"], on: true)
         let model = FeaturePaletteModel(query: "окна")

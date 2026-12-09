@@ -71,7 +71,8 @@ enum StatusMenu {
         }
         if !menu.items.isEmpty { menu.addItem(.separator()) }
         menu.addItem(action("Открыть панель", "wrench.and.screwdriver", .tools, key: .tools) { AppStatusItem.shared.openPanelOrWindow() })
-        menu.addItem(action("Поиск функций…", "magnifyingglass", .featureSearch, key: .featureSearch))
+        menu.addItem(action("Поиск функций…", "magnifyingglass", .featureSearch,
+                            key: HotKeyRegistry.featureSearchOwner() == nil ? .featureSearch : nil))
         menu.addItem(item("Больше функций…", "plus.circle") { FeaturesPage.openWithSearch() })
         menu.addItem(action("Параметры…", "gearshape", .settings, key: .settings))
         return menu

@@ -13,6 +13,8 @@ final class FeaturePaletteModel: ObservableObject {
     @Published var selection: Int?
     /// Выключенная функция, у которой раскрыто «macOS спросит: …» (↩ ещё раз — включить и разрешить).
     @Published var expanded: String?
+    /// Каждый показ палитры — курсор в поле (панель переиспользуется, `onAppear` — только в первый раз).
+    @Published private(set) var focusRequest = 0
     var close: () -> Void = {}
 
     /// Открыть раздел настроек (тесты подменяют).
@@ -26,6 +28,7 @@ final class FeaturePaletteModel: ObservableObject {
     func reset() {
         query = ""
         refresh()
+        focusRequest += 1
     }
 
     func refresh() {
@@ -58,9 +61,9 @@ final class FeaturePaletteModel: ObservableObject {
             Self.openSection(section)
         case .enable(let id):
             close()
-            // Сначала её страница, потом включение (разрешения macOS спросит поверх).
-            Self.openSection(Self.page(of: id))
+            // Сначала включить, потом её страница — без мелькания «Функция выключена».
             FeatureGlue.enableFromSearch(id)
+            Self.openSection(Self.page(of: id))
         case .confirmPermissions(let id):
             if let index = rows.firstIndex(of: row) { selection = index }
             expanded = id
@@ -137,6 +140,8 @@ final class FeaturePaletteWindow: NSObject, NSWindowDelegate {
         monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
             MainActor.assumeIsolated {
                 guard let self, let panel = self.panel, event.window === panel else { return event }
+                // Незавершённый ввод (японский, китайский…): ↩ и стрелки — ему, а не палитре.
+                if let editor = panel.firstResponder as? NSTextView, editor.hasMarkedText() { return event }
                 switch Int(event.keyCode) {
                 case 126: self.model.move(-1)
                 case 125: self.model.move(1)

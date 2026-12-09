@@ -172,6 +172,14 @@ enum HotKeyRegistry {
         return override(for: action, defaults: defaults) ?? action.defaultCombo
     }
 
+    /// «Поиск функций» появился позже остальных: если человек уже отдал ⌃⌥⌘K своему действию Mac Utils, палитра
+    /// уступает (не регистрируется), пока ей не выберут другое сочетание. Его клавиша после обновления работает как раньше.
+    static func featureSearchOwner(defaults: UserDefaults = .standard) -> HotKeyAction? {
+        guard override(for: .featureSearch, defaults: defaults) == nil else { return nil }
+        let wanted = HotKeyAction.featureSearch.defaultCombo
+        return HotKeyAction.allCases.first { $0 != .featureSearch && combo(for: $0, defaults: defaults) == wanted }
+    }
+
     static func override(for action: HotKeyAction, defaults: UserDefaults = .standard) -> LayoutHotKey? {
         guard let pair = (defaults.dictionary(forKey: overridesKey)?[action.rawValue] as? [Int]), pair.count == 2 else { return nil }
         let combo = LayoutHotKey(keyCode: pair[0], modifiers: pair[1])

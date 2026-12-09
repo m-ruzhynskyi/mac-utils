@@ -16,6 +16,9 @@ struct HotKeyStatus: Equatable {
 
     @MainActor
     static func of(_ action: HotKeyAction, combo: LayoutHotKey, entries: [HotKeyRegistry.Entry], center: HotKeyCenter) -> HotKeyStatus {
+        if action == .featureSearch, let owner = HotKeyRegistry.featureSearchOwner() {
+            return HotKeyStatus(level: .warning, text: "\(combo.title) уже у «\(owner.title)» — поиск функций не работает, выберите ему другое")
+        }
         let duplicates = HotKeyConflicts.duplicates(of: combo, excluding: .action(action), in: entries)
         if let other = duplicates.first {
             return HotKeyStatus(level: .error, text: "Совпадает с «\(other.title)» — одно из двух не сработает")
