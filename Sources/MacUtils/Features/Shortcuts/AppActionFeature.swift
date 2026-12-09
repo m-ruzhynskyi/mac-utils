@@ -55,6 +55,9 @@ extension AppAction {
         return onlyStops ? .ignore : .offerEnable(id)
     }
 
+    /// Включена ли функция (тесты чужих функций подменяют на «всё включено», чтобы проверять своё, а не каталог).
+    @MainActor static var featureIsOn: (String) -> Bool = { FeatureGlue.isOn($0) }
+
     /// Показ окна «Включить и выполнить» (тесты подменяют). `then` — что сделать после включения: то же, чем пришли
     /// (`run` или `runFromLink`, тогда вопрос ссылки задаётся уже после включения, а не вместо него).
     @MainActor static var offerEnable: (AppAction, String, @escaping @MainActor () -> Void) -> Void = { action, id, then in
@@ -63,7 +66,7 @@ extension AppAction {
 
     /// Выключенная функция: предложить включить (или ничего, если действие только останавливает). `true` — дальше не идти.
     @MainActor func deferredToEnable(then: @escaping @MainActor () -> Void) -> Bool {
-        switch gate(isOn: FeatureGlue.isOn) {
+        switch gate(isOn: Self.featureIsOn) {
         case .run: return false
         case .offerEnable(let id): Self.offerEnable(self, id, then); return true
         case .ignore: return true
@@ -98,7 +101,7 @@ final class FeatureGateWindow {
         panel.isReleasedWhenClosed = false
         panel.center()
         self.panel = panel
-        panel.orderFrontRegardless()
+        panel.orderFrontRegardlessOnScreen("Включить и выполнить")
         panel.makeKey()
     }
 

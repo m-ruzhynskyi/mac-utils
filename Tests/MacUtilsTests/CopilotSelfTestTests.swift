@@ -66,6 +66,10 @@ final class CopilotSelfTestTests: XCTestCase {
 
     func testDeclinedLinkDoesNotTurnCopilotOn() {
         AppAction.copilotOnNow = { false }
+        // Функция включена в каталоге (иначе сначала — окно «Включить и выполнить», FeatureStage2Tests).
+        let savedIsOn = AppAction.featureIsOn
+        AppAction.featureIsOn = { _ in true }
+        defer { AppAction.featureIsOn = savedIsOn }
         var asked: [String] = []
         AppAction.linkConfirmer = { title, _ in asked.append(title); return false }
         defer { AppAction.linkConfirmer = nil }
