@@ -80,7 +80,7 @@ struct FeaturesPage: View {
                             ForEach(list) { feature in
                                 FeatureCard(feature: feature, on: model.isOn(feature.id), highlighted: focus.id == feature.id,
                                             sectionVisible: feature.settingsSection.map(catalog.isVisible) ?? false) {
-                                    model.setOn(feature.id, $0)
+                                    if $0 { FeatureGlue.enable(feature.id) } else { model.setOn(feature.id, false) }
                                 }
                                 .id(feature.id)
                             }
@@ -155,7 +155,7 @@ struct FeatureCard: View {
                             .buttonStyle(.graphite(.ghost, size: .compact))
                     }
                 } else {
-                    Button("Включить") { setOn(true) }
+                    Button(FeatureGlue.missingPermissions(feature.id).isEmpty ? "Включить" : "Включить и разрешить") { setOn(true) }
                         .buttonStyle(.graphite(.secondary, size: .compact))
                 }
             }
@@ -186,9 +186,11 @@ struct FeatureOffPage: View {
     var body: some View {
         SettingsPage(section, subtitle: feature.summary) {
             Banner(.info, title: "Функция выключена",
-                   message: "Её нет в меню, поиске и сочетаниях, она не просит разрешений и ничего не делает в фоне.") {
-                Button("Включить") { FeatureGlue.model.setOn(feature.id, true) }
-                    .buttonStyle(.graphite(.primary, size: .compact))
+                   message: "Её нет в меню, поиске и сочетаниях, она не просит разрешений и ничего не делает в фоне. Разрешения macOS спросит, когда включите.") {
+                Button(FeatureGlue.missingPermissions(feature.id).isEmpty ? "Включить" : "Включить и разрешить") {
+                    FeatureGlue.enable(feature.id)
+                }
+                .buttonStyle(.graphite(.primary, size: .compact))
             }
             if !feature.permissions.isEmpty {
                 GroupLabel("При включении macOS попросит")

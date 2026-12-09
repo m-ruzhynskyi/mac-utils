@@ -158,6 +158,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         FirstRun.beginOnboardingIfFirstLaunch(defaults: launchDefaults, firstLaunch: firstLaunch)
         FirstRun.seedChangelog(defaults: launchDefaults, current: Changelog.family(Updater.shared.currentVersion), welcomeShown: !firstLaunch)
         let plan = FirstRun.plan(firstLaunch: firstLaunch, accessibility: Permissions.accessibility,
+                                 needsAccessibility: FeatureGlue.catalog.enabledPermissions.contains(.accessibility),
                                  wantsMoveOffer: MoveToApplications.wantsOffer)
         syncFeatures()
         if plan.offerMove { DispatchQueue.main.async { MoveToApplications.offerIfNeeded() } }
@@ -190,6 +191,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func application(_ application: NSApplication, open urls: [URL]) {
         let files = urls.filter(\.isFileURL)
         let route = FileRoute.split(files, playerOpen: PlayerWindowController.anyOpen)
+        // Открыть файл — явная просьба человека: выключенный плеер или редактор включается сам, с плашкой.
+        FeatureGlue.enableForOpenedFiles(player: !route.player.isEmpty, editor: !route.editor.isEmpty)
         if !route.player.isEmpty { PlayerWindowController.open(route.player) }
         if !route.editor.isEmpty { EditorWindowController.shared.open(route.editor) }
         for url in urls where url.scheme == "macutils" {

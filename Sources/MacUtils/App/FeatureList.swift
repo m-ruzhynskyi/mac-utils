@@ -23,6 +23,19 @@ enum FeatureList {
         Pref.meetings: true, Pref.annotate: true, Pref.focus: true, Pref.ai: true, Pref.moonlightKeys: true,
     ]
 
+    /// Наборы первого запуска (экран b концепта). Личного в них нет.
+    static let presets: [FeaturePreset] = [
+        FeaturePreset(id: "basic", title: "Основное", featureIDs: ["screenshot", "windows", "layout", "uninstaller"], recommended: true),
+        FeaturePreset(id: "fromWindows", title: "Перешёл с Windows",
+                      featureIDs: ["switcher", "winKeys", "cutPaste", "smoothScroll", "volume"]),
+        FeaturePreset(id: "calls", title: "Звонки и встречи", featureIDs: ["meetings", "annotate", "focus", "share"]),
+        FeaturePreset(id: "files", title: "Файлы и система",
+                      featureIDs: ["shelf", "downloads", "textEditor", "videoPlayer", "cleanup", "monitor", "tasks"]),
+    ]
+
+    /// Что включено на чистой установке до выбора в окне первого запуска: рекомендуемые наборы.
+    static var recommendedFeatures: Set<String> { Set(presets.filter(\.recommended).flatMap(\.featureIDs)) }
+
     static let all: [FeatureDescriptor] = [
         // Снимки и запись
         F(id: "screenshot", section: .screenshot, title: "Снимки экрана",

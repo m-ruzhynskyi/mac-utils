@@ -214,6 +214,68 @@ final class FeatureCatalogTests: XCTestCase {
         XCTAssertFalse(catalog.isOn("pc"))
     }
 
+    // MARK: Наборы и разрешения
+
+    /// Блокер ревью этапа 2: обновившийся (старые вводные шаги не пройдены) нажал «Продолжить» — ничего не выключилось.
+    func testPresetsOnUpdateOnlyAddNeverTurnOff() {
+        registerAppDefaults()
+        let catalog = makeCatalog()
+        catalog.migrateIfNeeded(existingInstall: true, persistedKeys: persisted())
+        let before = catalog.enabledIDs
+        XCTAssertFalse(catalog.applyPresets(["winKeys"]))
+        XCTAssertEqual(catalog.enabledIDs, before.union(["winKeys"]), "после «Продолжить» набор включённого тот же, плюс выбранное")
+    }
+
+    func testPresetsAreExactOnlyOnceOnFreshInstallBeforeManualChanges() {
+        registerAppDefaults()
+        let catalog = makeCatalog()
+        catalog.migrateIfNeeded(existingInstall: false, persistedKeys: [], freshPreset: ["scroll"])
+        XCTAssertTrue(catalog.applyPresets(["textEditor", "pc"]), "первый выбор на чистой установке — ровно он")
+        XCTAssertEqual(catalog.enabledIDs, ["textEditor"], "личное (ПК) наборы не включают")
+        XCTAssertFalse(catalog.applyPresets(["windows"]), "второй раз — только добавить")
+        XCTAssertEqual(catalog.enabledIDs, ["textEditor", "windows"])
+    }
+
+    func testManualChangeBeforePresetsKeepsIt() {
+        registerAppDefaults()
+        let catalog = makeCatalog()
+        catalog.migrateIfNeeded(existingInstall: false, persistedKeys: [], freshPreset: ["scroll"])
+        catalog.setOn(catalog.feature("wellbeing")!, true)
+        catalog.applyPresets(["windows"])
+        XCTAssertEqual(catalog.enabledIDs, ["scroll", "wellbeing", "windows"], "включённое вручную вводные шаги не выключают")
+    }
+
+    func testFreshInstallGetsRecommendedPreset() {
+        registerAppDefaults()
+        let catalog = makeCatalog()
+        catalog.migrateIfNeeded(existingInstall: false, persistedKeys: [], freshPreset: ["scroll"])
+        XCTAssertEqual(catalog.enabledIDs, ["scroll"], "до выбора в окне первого запуска — только рекомендуемое")
+        XCTAssertEqual(catalog.migrateIfNeeded(existingInstall: false, persistedKeys: [], freshPreset: ["windows"]), [])
+        XCTAssertEqual(catalog.enabledIDs, ["scroll"], "второй запуск набор не переписывает")
+    }
+
+    func testUpdateIgnoresFreshPreset() {
+        registerAppDefaults()
+        let catalog = makeCatalog()
+        let before = enabledBeforeCatalog(catalog)
+        catalog.migrateIfNeeded(existingInstall: true, persistedKeys: persisted(), freshPreset: ["scroll"])
+        XCTAssertEqual(catalog.enabledIDs, before)
+    }
+
+    func testPermissionsAreUniqueAndOrdered() {
+        let catalog = FeatureCatalog(features: [
+            FeatureDescriptor(id: "a", section: nil, title: "А", summary: "", symbol: "a", category: .capture, keys: ["a"],
+                              permissions: [.screenRecording, .accessibility]),
+            FeatureDescriptor(id: "b", section: nil, title: "Б", summary: "", symbol: "b", category: .capture, keys: ["b"],
+                              permissions: [.accessibility, .microphone]),
+        ], defaults: defaults)
+        XCTAssertEqual(catalog.permissions(of: ["b", "a"]), [.accessibility, .screenRecording, .microphone])
+        XCTAssertEqual(catalog.permissions(of: ["missing"]), [])
+        defaults.set(true, forKey: "b")
+        XCTAssertEqual(catalog.enabledPermissions, [.accessibility, .microphone])
+        XCTAssertEqual(catalog.enabledFeatures(needing: .accessibility).map(\.id), ["b"])
+    }
+
     // MARK: Поиск
 
     private func text(_ section: SettingsSection) -> String {

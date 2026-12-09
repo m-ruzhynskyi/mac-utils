@@ -58,6 +58,8 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
 /// Решение за `FirstRun.needsOnboarding`; нового окна нет.
 struct SettingsRootView: View {
     @State private var onboarding = FirstRun.needsOnboarding(done: UserDefaults.standard.object(forKey: Pref.onboardingDone) as? Bool)
+    /// Раздел после вводных шагов: «Общие» или каталог «Функции» («Выбрать самому…»).
+    @State private var start = SettingsSection.general
 
     var body: some View {
         // Разрешения на страницах настроек обновляются, только пока окно на экране.
@@ -66,12 +68,13 @@ struct SettingsRootView: View {
 
     @ViewBuilder private var main: some View {
         if onboarding {
-            OnboardingView {
+            OnboardingView { section in
                 UserDefaults.standard.set(true, forKey: Pref.onboardingDone)
+                start = section
                 onboarding = false
             }
         } else {
-            SettingsView()
+            SettingsView(selection: start)
         }
     }
 }

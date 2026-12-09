@@ -93,6 +93,11 @@ final class UISnapshotTests: XCTestCase {
         bothThemes("settings-window-features", size: DS.Size.settingsWindow, settle: 0.6) { SettingsView(selection: .features) }
         bothThemes("settings-window-search", size: DS.Size.settingsWindow, settle: 0.6) { SettingsView(selection: .features, query: "клавиши") }
         bothThemes("settings-feature-off", size: NSSize(width: 760, height: 520)) { SettingsSectionPage(section: .winKeys) }
+        // Этап 2: окно «Включить и выполнить» (ссылка/«Команды» выключенной функции).
+        if let meetings = FeatureGlue.catalog.feature("meetings"), let shelf = FeatureGlue.catalog.feature("shelf") {
+            bothThemes("feature-gate", size: NSSize(width: 440, height: 210)) { FeatureGateView(feature: meetings, missing: [.microphone, .screenRecording]) }
+            bothThemes("feature-gate-no-permissions", size: NSSize(width: 440, height: 190)) { FeatureGateView(feature: shelf) }
+        }
         // Панель 🔧: вкладки выключенных функций («QR-коды», «Полка») не показываются, но в настройке вкладок сохраняются.
         UserDefaults.standard.register(defaults: [Pref.qr: false, Pref.dropShelf: false])
         FeatureGlue.model.refresh()
@@ -100,6 +105,14 @@ final class UISnapshotTests: XCTestCase {
         suite.set(SettingsSection.screenshot.rawValue, forKey: Pref.toolsTab)
         suite.set(PanelTabs.value([.screenshot, .qr, .shelf, .annotate, .wellbeing, .monitor]), forKey: Pref.toolsPanelTabs)
         bothThemes("panel-features-off", size: size, settle: 0.6) { ToolsView(inPopover: true).frame(width: size.width, height: size.height) }
+        // Этап 2: чистая установка — включено только «Основное»; «Общие» показывают разрешения только включённых.
+        setAllFeatures(on: false)
+        var basic: [String: Any] = [:]
+        for id in FeatureList.recommendedFeatures { for key in FeatureGlue.catalog.feature(id)?.keys ?? [] { basic[key] = true } }
+        UserDefaults.standard.register(defaults: basic)
+        FeatureGlue.model.refresh()
+        bothThemes("settings-general-fresh", size: NSSize(width: 760, height: 1000)) { SettingsSectionPage(section: .general) }
+        bothThemes("settings-window-fresh", size: DS.Size.settingsWindow, settle: 0.6) { SettingsView(selection: .general) }
     }
 
     override func tearDown() {
@@ -427,15 +440,18 @@ final class UISnapshotTests: XCTestCase {
             SwitcherContent(items: items, selected: 1, previews: [:], showPreviews: false, maxWidth: 500)
         }
 
-        // Первый запуск: три шага.
-        bothThemes("onboarding-1-welcome", size: NSSize(width: 960, height: 600)) {
-            OnboardingContent(step: .welcome, accessibility: .needed, screenRecording: .needed, microphone: .needed)
+        // Первый запуск: наборы («Основное» отмечено заранее) и разрешения только для выбранного.
+        bothThemes("onboarding-1-presets", size: DS.Size.settingsWindow) {
+            OnboardingContent(step: .presets, missing: [.accessibility, .screenRecording],
+                              accessibility: .needed, screenRecording: .needed, microphone: .needed)
         }
-        bothThemes("onboarding-2-permissions", size: NSSize(width: 960, height: 600)) {
-            OnboardingContent(step: .permissions, accessibility: .granted, screenRecording: .needed, microphone: .needed)
+        bothThemes("onboarding-1-presets-two-min", size: DS.Size.settingsWindowMin) {
+            OnboardingContent(step: .presets, selected: ["basic", "calls"], missing: [.accessibility, .screenRecording, .microphone],
+                              accessibility: .needed, screenRecording: .needed, microphone: .needed)
         }
-        bothThemes("onboarding-3-done", size: NSSize(width: 960, height: 600)) {
-            OnboardingContent(step: .done, accessibility: .granted, screenRecording: .granted, microphone: .needed)
+        bothThemes("onboarding-2-permissions", size: DS.Size.settingsWindow) {
+            OnboardingContent(step: .permissions, missing: [.accessibility, .screenRecording],
+                              accessibility: .granted, screenRecording: .needed, microphone: .needed)
         }
 
         // Обновление и «Что нового».
