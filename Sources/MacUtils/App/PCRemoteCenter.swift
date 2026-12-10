@@ -7,6 +7,7 @@ import MUFeatureCatalog
 import MULink
 import MUPCRemote
 import MUPCStatus
+import SystemConfiguration
 
 /// Mac как пульт RDP (этап ③): несколько ПК, у каждого своя связь MU Link; «Подключиться» (.rdp в Windows App) по кнопке,
 /// ⌃⌥⌘R и строке палитры ⌃⌥⌘K; состояние ПК для меню значка ПК — из `status` (§6.6) и проверки порта 3389.
@@ -157,12 +158,12 @@ enum PCRemoteCenter {
         }
         return PCRemoteInfo(id: id, name: pair?.displayName ?? PCRemoteText.newPCName, host: pair?.host,
                             appName: status.flatMap { $0.app.isEmpty ? nil : $0.app }, link: link, rdpPort: portOpen[id],
-                            session: status?.session.map { session($0, macName: LinkCenter.macName) }, cpu: status?.load?.cpu, mem: status?.load?.mem,
+                            session: status?.session.map { session($0, macNames: macNames) }, cpu: status?.load?.cpu, mem: status?.load?.mem,
                             updatePending: status?.update?.pending, uptime: status?.load?.uptime ?? status?.uptime,
                             power: power, statusAt: statusAt[id])
     }
 
-    static func session(_ s: LinkSession, macName: String) -> PCRemoteInfo.Session {
+    static func session(_ s: LinkSession, macNames: [String]) -> PCRemoteInfo.Session {
         let kind: PCRemoteInfo.Session.Kind = s.kind == .rdp ? .rdp : s.kind == .console ? .console : .unknown
         let state: PCRemoteInfo.Session.State
         switch s.state {
@@ -173,18 +174,31 @@ enum PCRemoteCenter {
         }
         // `fromLinkedMac` и `clipboardViaRdp` у ПК одни на всех Mac на связи, а не на соединение: при двух Mac второй
         // получил бы те же значения. Поэтому «с этого Mac» — только по имени клиента RDP (Windows App передаёт до 15 символов).
-        let fromThisMac = s.fromLinkedMac && sameComputer(s.client, macName)
+        let fromThisMac = s.fromLinkedMac && macNames.contains { sameComputer(s.client, $0) }
         return .init(kind: kind, state: state, fromThisMac: fromThisMac, client: s.client, clipboardViaRDP: s.clipboardViaRdp)
     }
 
-    /// Имя клиента RDP и имя Mac: первые 15 символов совпали (без регистра, только буквы и цифры). Windows App
-    /// обрезает имя до 15 — до или после замены пробелов, поэтому сравниваем оба варианта, но только на равенство:
-    /// короткое «MAC» не совпадает с «MacBook Air».
+    /// Имена этого Mac, которые Windows App может передать как имя клиента RDP: «Имя компьютера» и LocalHostName.
+    static var macNames: [String] {
+        let local = (SCDynamicStoreCopyLocalHostName(nil) as String?) ?? ""
+        return [LinkCenter.macName, local].filter { !$0.isEmpty }
+    }
+
+    /// Имя клиента RDP и имя Mac — то же правило, что у ПК (`linkMatch` в windows/server/rules.js), чтобы ПК и Mac
+    /// одинаково решали «это тот Mac»: только A–Z, А–Я, Ё и цифры, без регистра; клиент — первые 15. Совпадение —
+    /// равенство с первыми 15 символами имени (до или после чистки) или префикс, если короче ≥ 6 («MAC» не пройдёт).
     static func sameComputer(_ client: String, _ mac: String) -> Bool {
-        func clean<S: StringProtocol>(_ s: S) -> String { String(s.uppercased().filter { $0.isLetter || $0.isNumber }) }
-        let a = clean(client.prefix(15))
-        guard !a.isEmpty else { return false }
-        return a == clean(mac.prefix(15)) || a == String(clean(mac).prefix(15))
+        func full<S: StringProtocol>(_ s: S) -> String {
+            // A–Z, 0–9, А–Я (U+0410…U+042F) и Ё (U+0401) — как `[0-9A-ZА-ЯЁ]` у ПК.
+            String(String.UnicodeScalarView(s.uppercased().unicodeScalars.filter {
+                (0x41...0x5A).contains($0.value) || (0x30...0x39).contains($0.value) || (0x410...0x42F).contains($0.value) || $0.value == 0x401
+            }))
+        }
+        let key = String(full(client).prefix(15))
+        guard key.count >= 3 else { return false }
+        let whole = full(mac)
+        if key == full(mac.prefix(15)) || key == String(whole.prefix(15)) { return true }
+        return min(key.count, whole.count) >= 6 && (whole.hasPrefix(key) || key.hasPrefix(whole))
     }
 
     // MARK: - Порт 3389

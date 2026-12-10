@@ -15,22 +15,26 @@ final class PCRemoteStage3Tests: XCTestCase {
         XCTAssertTrue(PCRemoteCenter.sameComputer("MACBOOK-PRO-STU", "MacBook Pro Studio M4"), "Windows App передаёт до 15 символов")
         XCTAssertFalse(PCRemoteCenter.sameComputer("OFFICE-LAPTOP", "MacBook Air"))
         XCTAssertFalse(PCRemoteCenter.sameComputer("", "MacBook Air"))
-        XCTAssertFalse(PCRemoteCenter.sameComputer("MAC", "MacBook Air"), "короткое имя — не префикс любого Mac")
-        XCTAssertFalse(PCRemoteCenter.sameComputer("MACBOOKAIRXL", "MacBook Air"))
+        XCTAssertFalse(PCRemoteCenter.sameComputer("MAC", "MacBook Air"), "префикс — только от 6 символов")
+        // Имя с апострофом: клиент от LocalHostName, обрезанного до 15, — как решает ПК (префикс ≥ 6).
+        XCTAssertTrue(PCRemoteCenter.sameComputer("OWNERS-MACBOOK-", "Owner’s MacBook Air"))
+        XCTAssertTrue(PCRemoteCenter.sameComputer("OWNERS-MACBOOK-", "Owners-MacBook-Air"))
+        XCTAssertTrue(PCRemoteCenter.sameComputer("OWNERSMACBOOKAI", "Owner’s MacBook Air"))
+        XCTAssertFalse(PCRemoteCenter.sameComputer("OWNERS-IMAC", "Owner’s MacBook Air"))
     }
 
     func testSessionFromThisMac() {
         let viaRDP = LinkSession(kind: .rdp, state: .active, client: "OTHER", fromLinkedMac: true, clipboardViaRdp: true)
-        XCTAssertFalse(PCRemoteCenter.session(viaRDP, macName: "MacBook Air").fromThisMac,
+        XCTAssertFalse(PCRemoteCenter.session(viaRDP, macNames: ["MacBook Air"]).fromThisMac,
                        "clipboardViaRdp у ПК один на всех Mac — RDP мог открыть другой связанный Mac")
-        XCTAssertTrue(PCRemoteCenter.session(viaRDP, macName: "MacBook Air").clipboardViaRDP, "но буфер ПК всё равно через RDP")
+        XCTAssertTrue(PCRemoteCenter.session(viaRDP, macNames: ["MacBook Air"]).clipboardViaRDP, "но буфер ПК всё равно через RDP")
         let byName = LinkSession(kind: .rdp, state: .active, client: "MACBOOKAIR", fromLinkedMac: true)
-        XCTAssertTrue(PCRemoteCenter.session(byName, macName: "MacBook Air").fromThisMac)
+        XCTAssertTrue(PCRemoteCenter.session(byName, macNames: ["MacBook Air"]).fromThisMac)
         let otherMac = LinkSession(kind: .rdp, state: .active, client: "STUDIO", fromLinkedMac: true)
-        XCTAssertFalse(PCRemoteCenter.session(otherMac, macName: "MacBook Air").fromThisMac, "другой связанный Mac")
+        XCTAssertFalse(PCRemoteCenter.session(otherMac, macNames: ["MacBook Air"]).fromThisMac, "другой связанный Mac")
         let stranger = LinkSession(kind: .rdp, state: .active, client: "MACBOOKAIR", fromLinkedMac: false)
-        XCTAssertFalse(PCRemoteCenter.session(stranger, macName: "MacBook Air").fromThisMac)
-        XCTAssertEqual(PCRemoteCenter.session(LinkSession(kind: .unknown, state: .disconnected), macName: "Mac").state, .disconnected)
+        XCTAssertFalse(PCRemoteCenter.session(stranger, macNames: ["MacBook Air"]).fromThisMac)
+        XCTAssertEqual(PCRemoteCenter.session(LinkSession(kind: .unknown, state: .disconnected), macNames: ["Mac"]).state, .disconnected)
     }
 
     func testInfoFromClientWithoutPairOrStatus() {
