@@ -6,16 +6,17 @@ const { ZipArchive } = require("./zip");
 const xml = require("./xmlparse");
 const { fieldFor } = require("./headers");
 const { ConnectionsError } = require("./models");
+const i18n = require("../i18n");   // подробность ошибки видит человек (экран «Файл повреждён»)
 const { newEntry, setField } = require("./rawentry");
 
 const MAX_ROWS = 100_000;
 const MAX_COLUMNS = 200;
 const HEADER_SEARCH_ROWS = 10;
-const corrupt = (text) => new ConnectionsError("corrupt", text);
+const corrupt = (key) => new ConnectionsError("corrupt", i18n.t(key));
 
 function workbook(zip) {
   const wb = zip.contents("xl/workbook.xml");
-  if (!wb) throw corrupt("Это не книга Excel");
+  if (!wb) throw corrupt("remote.err.notWorkbook");
   const refs = [];
   xml.parse(wb, { start(name, a) { if (name === "sheet" && a.name != null) refs.push({ name: a.name, rid: a["r:id"] ?? Object.entries(a).find(([k]) => k.endsWith(":id"))?.[1] ?? "" }); } });
   const targets = new Map();
@@ -25,7 +26,7 @@ function workbook(zip) {
     const t = targets.get(r.rid);
     return { name: r.name, path: t.startsWith("/") ? t.slice(1) : "xl/" + t };
   });
-  if (!sheets.length) throw corrupt("В книге нет листов");
+  if (!sheets.length) throw corrupt("remote.err.noSheets");
   return sheets;
 }
 
@@ -133,7 +134,7 @@ function parse(data, mode, sheet = null) {
     if (!target) throw new ConnectionsError("noSheet", sheet);
   }
   const sheetXML = zip.contents(target.path);
-  if (!sheetXML) throw corrupt("Нет данных листа");
+  if (!sheetXML) throw corrupt("remote.err.noSheetData");
   const sst = zip.contents("xl/sharedStrings.xml");
   return entriesFrom(sheetRows(sheetXML, sst ? sharedStrings(sst) : []), mode);
 }

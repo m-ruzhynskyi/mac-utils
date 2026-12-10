@@ -38,21 +38,25 @@ function linkMatch(session, peers = []) {
 const fromLinkedMac = (session, peers = []) => linkMatch(session, peers) !== null;
 
 /**
- * session — из session.js (или null — ещё неизвестно); peers — Mac на связи; prefs — { winterRdp }.
+ * session — из session.js (или null — ещё неизвестно); peers — Mac на связи; prefs — { winterRdp, rdpRules }.
+ * rdpRules: false — «Правила под RDP» выключены: всё как в консоли; трансляция в отключённом сеансе всё равно не начинается.
  * → { winter: "normal" | "eco" | "pause" | "hide", clipboardViaRdp, broadcastBlocked, fromLinkedMac, remote }
  */
 function decide(session, { peers = [], prefs = {} } = {}) {
   const base = { winter: "normal", clipboardViaRdp: false, broadcastBlocked: false, fromLinkedMac: false, remote: false };
   if (!session) return base;
   const linked = fromLinkedMac(session, peers);
-  if (session.state === "disconnected") return { ...base, winter: "hide", broadcastBlocked: true, fromLinkedMac: linked, remote: session.kind === "rdp" };
+  // «Правила под RDP» выключены в каталоге — «Зима» как настроена. Буфер через RDP остаётся: это защита от дублей и петли
+  // картинок, а не выбор оформления; трансляция в отключённом сеансе невозможна сама по себе.
+  const off = prefs.rdpRules === false;
+  if (session.state === "disconnected") return { ...base, winter: off ? "normal" : "hide", broadcastBlocked: true, fromLinkedMac: linked, remote: session.kind === "rdp" };
   if (session.kind !== "rdp") return base;
   const mode = WINTER_RDP.includes(prefs.winterRdp) ? prefs.winterRdp : "eco";
   return {
     ...base,
     remote: true,
     fromLinkedMac: linked,
-    winter: session.state === "locked" ? "pause" : mode,
+    winter: off ? "normal" : session.state === "locked" ? "pause" : mode,
     // Буфер переносит сам RDP (rdpclip) — второй путь через MU Link дал бы дубли на Mac и петлю картинок.
     clipboardViaRdp: linked && session.rdpClipboard,
   };

@@ -103,7 +103,8 @@ const displayKey = (display) => String(display.id);
 /** Подпись монитора в настройках: «Монитор 1 · основной · 2560×1440». Без имён устройств. */
 function displayTitle(display, index, primaryId) {
   const phys = display.size && display.scaleFactor ? `${Math.round(display.size.width * display.scaleFactor)}×${Math.round(display.size.height * display.scaleFactor)}` : "";
-  return [`Монитор ${index + 1}`, display.id === primaryId ? "основной" : null, phys || null].filter(Boolean).join(" · ");
+  const { t } = require("../i18n"); // подпись — на текущем языке (окно настроек перезагружается при смене)
+  return [t("winter.display.title", { n: index + 1 }), display.id === primaryId ? t("winter.display.primary") : null, phys || null].filter(Boolean).join(" · ");
 }
 
 /** Строка помощника {"alt":0|1} — зажат ли Alt (для Alt-клика по сугробу); иначе null. */

@@ -6,9 +6,18 @@
   const W = globalThis.WinterCore;
   const T = W.WinterTitles;
   const api = window.winterSettings;
+  // Строки — из словаря windows/i18n (winter.*), его отдаёт preload; без него (тесты страницы) видны ключи.
+  const I = window.i18n || { lang: "ru", t: (k) => k };
+  const t = I.t;
+  // Статичные строки разметки: data-i18n — текст, data-i18n-aria-label — подпись для экранного диктора.
+  document.documentElement.lang = I.lang;
+  for (const n of document.querySelectorAll("[data-i18n]")) n.textContent = t(n.dataset.i18n);
+  for (const n of document.querySelectorAll("[data-i18n-aria-label]")) n.setAttribute("aria-label", t(n.dataset.i18nAriaLabel));
+  const titles = (group, ids) => Object.fromEntries(Object.keys(ids).map((k) => [k, t(`winter.${group}.${k}`)]));
   const $ = (id) => document.getElementById(id);
   let view = null;
-  let tab = new URLSearchParams(location.search).get("tab") || "Снег";
+  // Вкладки — по id (wallpaper, snow…): так их открывает и меню трея, на любом языке.
+  let tab = new URLSearchParams(location.search).get("tab") || "snow";
   // Обои: превью рисуются один раз; выбранные и строка состояния живут, пока открыто окно.
   const WP = globalThis.WinterWallpapers;
   const thumbs = new Map();
@@ -23,22 +32,22 @@
   };
   /** Нарисовать выбранные обои под самый большой монитор и отдать в main — он ставит их на все экраны. */
   async function applyWallpaper(id) {
-    wallBusy = true; wallNote = "Рисуем обои…"; render(view);
+    wallBusy = true; wallNote = t("winter.page.wallpaperDrawing"); render(view);
     try {
       const size = await api.wallpaperSize();
       const canvas = new OffscreenCanvas(size.w, size.h);
       WP.render(canvas.getContext("2d"), id, size.w, size.h);
       const blob = await canvas.convertToBlob({ type: "image/png" });
       const r = await api.setWallpaper(id, new Uint8Array(await blob.arrayBuffer()), size);
-      wallNote = r && r.ok ? "Обои стоят на всех экранах. Прежние можно вернуть." : "Не получилось поставить обои.";
-    } catch (_) { wallNote = "Не получилось поставить обои."; }
+      wallNote = r && r.ok ? t("winter.page.wallpaperDone") : t("winter.page.wallpaperFailed");
+    } catch (_) { wallNote = t("winter.page.wallpaperFailed"); }
     wallBusy = false;
     const v = await api.get(); if (v) render(v);
   }
   async function restoreWallpaper() {
     wallBusy = true; render(view);
     const r = await api.restoreWallpaper().catch(() => null);
-    wallNote = r && r.ok ? "Прежние обои вернулись." : "Прежние обои не нашлись (файл удалён или мониторы сменились).";
+    wallNote = r && r.ok ? t("winter.page.wallpaperRestored") : t("winter.page.wallpaperRestoreFailed");
     wallBusy = false;
     const v = await api.get(); if (v) render(v);
   }
@@ -78,7 +87,7 @@
   /** Список exe (не копить снег над окнами, пауза, пока впереди): чипы с «×» и поле «Добавить». */
   const exeList = (title, sub, key, placeholder) => {
     const list = view.settings[key];
-    const input = el("input", { type: "text", placeholder, "aria-label": `${title}: имя программы`, spellcheck: "false", autocomplete: "off" });
+    const input = el("input", { type: "text", placeholder, "aria-label": t("winter.page.programName", { title }), spellcheck: "false", autocomplete: "off" });
     const add = () => {
       let name = input.value.trim().replace(/^.*[\\/]/, "");
       if (!name) return;
@@ -91,132 +100,137 @@
       el("div", { class: "grow" }, el("div", { class: "t" }, title), el("div", { class: "s" }, sub)),
       el("div", { class: "list" },
         list.length ? el("div", { class: "chips" }, list.map((name) => el("span", { class: "chip" }, name,
-          el("button", { "aria-label": `Убрать ${name}`, onclick: () => set({ [key]: list.filter((x) => x !== name) }) }, "×"))))
-          : el("div", { class: "empty" }, "Пусто"),
-        el("div", { class: "add" }, input, el("button", { class: "btn", onclick: add }, "Добавить"))));
+          el("button", { "aria-label": t("winter.page.remove", { name }), onclick: () => set({ [key]: list.filter((x) => x !== name) }) }, "×"))))
+          : el("div", { class: "empty" }, t("winter.page.empty")),
+        el("div", { class: "add" }, input, el("button", { class: "btn", onclick: add }, t("winter.page.add")))));
   };
 
   const TABS = {
-    "Снег": () => {
+    snow: () => {
       const s = view.settings, off = !s.snowOn;
       const atm = W.matchingAtmosphere(s);
+      const P = (k) => t(`winter.page.${k}`);
       return [
-        row("Атмосфера", atm ? null : "Свои настройки", el("div", { class: "seg", role: "group", "aria-labelledby": idOf("Атмосфера") },
-          Object.entries(T.ATMOSPHERE).map(([k, label]) => el("button", { "aria-pressed": atm === k, onclick: async () => { const v = await api.atmosphere(k); if (v) render(v); } }, label)))),
-        toggle("Снег идёт", null, "snowOn"),
-        range("Плотность", "5 уровней", "density", off),
-        range("Размер снежинок", null, "flakeSize", off),
-        range("Скорость", null, "speed", off),
-        pick("Ветер", null, "wind", T.WIND, off),
-        range("Сила ветра", null, "windStrength", off),
-        toggle("Глубина", "Три слоя снега с разным размытием", "depth", { disabled: off }),
-        toggle("Сугробы на окнах", "Встряхните окно — снег осыплется", "driftsOnWindows"),
-        toggle("Сугроб на панели задач", "Только когда панель внизу и не скрывается", "driftOnDock"),
-        toggle("Сугробы внизу экрана", "Если панели задач внизу нет", "driftsOnGround"),
-        row("Расчистить снег", "Сугробы осыплются, снег пойдёт заново", el("button", { class: "btn", onclick: () => api.command("clearSnow") }, "Расчистить")),
+        row(P("atmosphere"), atm ? null : P("custom"), el("div", { class: "seg", role: "group", "aria-labelledby": idOf(P("atmosphere")) },
+          Object.entries(titles("atmosphere", T.ATMOSPHERE)).map(([k, label]) => el("button", { "aria-pressed": atm === k, onclick: async () => { const v = await api.atmosphere(k); if (v) render(v); } }, label)))),
+        toggle(P("snowOn"), null, "snowOn"),
+        range(P("density"), P("densitySub"), "density", off),
+        range(P("flakeSize"), null, "flakeSize", off),
+        range(P("speed"), null, "speed", off),
+        pick(P("wind"), null, "wind", titles("wind", T.WIND), off),
+        range(P("windStrength"), null, "windStrength", off),
+        toggle(P("depth"), P("depthSub"), "depth", { disabled: off }),
+        toggle(P("driftsOnWindows"), P("driftsOnWindowsSub"), "driftsOnWindows"),
+        toggle(P("driftOnDock"), P("driftOnDockSub"), "driftOnDock"),
+        toggle(P("driftsOnGround"), P("driftsOnGroundSub"), "driftsOnGround"),
+        row(P("clearSnow"), P("clearSnowSub"), el("button", { class: "btn", onclick: () => api.command("clearSnow") }, P("clearSnowButton"))),
       ];
     },
-    "Огни": () => {
-      const off = !view.settings.garlandOn;
+    lights: () => {
+      const off = !view.settings.garlandOn, P = (k) => t(`winter.page.${k}`);
       return [
-        toggle("Гирлянда", "По верхнему краю экрана", "garlandOn"),
-        pick("Режим", null, "garlandMode", T.GARLAND_MODE, off),
-        pick("Цвета", null, "palette", T.PALETTE, off),
-        pick("Яркость", null, "garlandBrightness", T.BRIGHTNESS, off),
-        toggle("Звёздочки и ёлочки", null, "starsAndTrees", { disabled: off }),
-        toggle("Прятать над развёрнутыми окнами", "Чтобы не закрывать кнопки «свернуть» и «закрыть»", "hideGarlandOverMaximized", { disabled: off }),
+        toggle(P("garland"), P("garlandSub"), "garlandOn"),
+        pick(P("mode"), null, "garlandMode", titles("garlandMode", T.GARLAND_MODE), off),
+        pick(P("colors"), null, "palette", titles("palette", T.PALETTE), off),
+        pick(P("brightness"), null, "garlandBrightness", titles("brightness", T.BRIGHTNESS), off),
+        toggle(P("starsAndTrees"), null, "starsAndTrees", { disabled: off }),
+        toggle(P("hideOverMaximized"), P("hideOverMaximizedSub"), "hideGarlandOverMaximized", { disabled: off }),
       ];
     },
-    "Гости": () => {
-      const s = view.settings, kinds = s.guestKinds;
+    guests: () => {
+      const s = view.settings, kinds = s.guestKinds, P = (k) => t(`winter.page.${k}`);
       const kind = (k, title, sub) => toggle(title, sub, null, {
         value: kinds.includes(k), onToggle: (on) => set({ guestKinds: on ? [...kinds.filter((x) => x !== k), k] : kinds.filter((x) => x !== k) }) });
       const can = view.canCallGuest || {};
       return [
-        kind("penguin", "Пингвинёнок", "Ходит вперевалку, хлопает крылышками"),
-        kind("bullfinches", "Снегири", "Пара: садятся на окна и сугробы"),
-        kind("hare", "Заяц", "Беляк, прыгает по сугробу"),
-        kind("fox", "Лиса", "Мышкует — ныряет в снег"),
-        toggle("Заходят сами", "Уходят через 1–3 минуты. Одновременно не больше трёх", "guestsAuto"),
-        row("Как часто", null, el("div", { class: "seg", role: "group", "aria-labelledby": idOf("Как часто") },
-          W.GUEST_INTERVALS.map((m) => el("button", { "aria-pressed": s.guestInterval === m, disabled: !s.guestsAuto, onclick: () => set({ guestInterval: m }) }, m === 60 ? "час" : `${m} мин`))),
+        kind("penguin", t("winter.guest.penguin"), P("penguinSub")),
+        kind("bullfinches", t("winter.guest.bullfinches"), P("bullfinchesSub")),
+        kind("hare", t("winter.guest.hare"), P("hareSub")),
+        kind("fox", t("winter.guest.fox"), P("foxSub")),
+        toggle(P("guestsAuto"), P("guestsAutoSub"), "guestsAuto"),
+        row(P("howOften"), null, el("div", { class: "seg", role: "group", "aria-labelledby": idOf(P("howOften")) },
+          W.GUEST_INTERVALS.map((m) => el("button", { "aria-pressed": s.guestInterval === m, disabled: !s.guestsAuto, onclick: () => set({ guestInterval: m }) }, m === 60 ? P("hour") : t("winter.page.minutes", { n: m })))),
           !s.guestsAuto),
-        row("Позвать сейчас", "Гость придёт на монитор, где курсор. Под курсор не заходят, на кнопки заголовка не садятся; клик по гостю — он отзовётся",
-          el("div", { class: "seg", role: "group", "aria-labelledby": idOf("Позвать сейчас") },
-            Object.entries(W.GUEST_TITLES).map(([k, title]) => el("button", { disabled: !can[k], onclick: () => api.command(`callGuest:${k}`) }, title)))),
+        row(P("callNow"), P("callGuestSub"),
+          el("div", { class: "seg", role: "group", "aria-labelledby": idOf(P("callNow")) },
+            Object.entries(titles("guest", W.GUEST_TITLES)).map(([k, title]) => el("button", { disabled: !can[k], onclick: () => api.command(`callGuest:${k}`) }, title)))),
       ];
     },
-    "Сияющие": () => {
-      const s = view.settings, kinds = s.glowKinds, can = view.canCallGlow || {};
+    glow: () => {
+      const s = view.settings, kinds = s.glowKinds, can = view.canCallGlow || {}, P = (k) => t(`winter.page.${k}`);
       const kind = (k, title, sub) => toggle(title, sub, null, {
         value: kinds.includes(k), onToggle: (on) => set({ glowKinds: on ? [...kinds.filter((x) => x !== k), k] : kinds.filter((x) => x !== k) }) });
       return [
-        kind("deer", "Олень", "Выходит из света, нюхает снег, уходит"),
-        kind("fox", "Лиса", "Пробегает рысцой, оглядывается"),
-        kind("owl", "Сова", "Прилетает на край окна, вертит головой"),
-        toggle("Приходят сами", "Один зверь на монитор, на полминуты", "glowAuto"),
-        row("Как часто", null, el("div", { class: "seg", role: "group", "aria-labelledby": idOf("Как часто") },
-          W.GLOW_INTERVALS.map((m) => el("button", { "aria-pressed": s.glowInterval === m, disabled: !s.glowAuto, onclick: () => set({ glowInterval: m }) }, m === 60 ? "час" : `${m} мин`))),
+        kind("deer", t("winter.glow.deer"), P("deerSub")),
+        kind("fox", t("winter.glow.fox"), P("glowFoxSub")),
+        kind("owl", t("winter.glow.owl"), P("owlSub")),
+        toggle(P("glowAuto"), P("glowAutoSub"), "glowAuto"),
+        row(P("howOften"), null, el("div", { class: "seg", role: "group", "aria-labelledby": idOf(P("howOften")) },
+          W.GLOW_INTERVALS.map((m) => el("button", { "aria-pressed": s.glowInterval === m, disabled: !s.glowAuto, onclick: () => set({ glowInterval: m }) }, m === 60 ? P("hour") : t("winter.page.minutes", { n: m })))),
           !s.glowAuto),
-        range("Яркость", null, "glowBrightness"),
-        toggle("Отсвет", "Свет зверя на снегу и окнах рядом", "glowLight"),
-        row("Позвать сейчас", "Зверь придёт на монитор, где курсор",
-          el("div", { class: "seg", role: "group", "aria-labelledby": idOf("Позвать сейчас") },
-            Object.entries(W.GLOW_TITLES).map(([k, title]) => el("button", { disabled: !can[k], onclick: () => api.command(`callGlow:${k}`) }, title)))),
+        range(P("brightness"), null, "glowBrightness"),
+        toggle(P("glowLight"), P("glowLightSub"), "glowLight"),
+        row(P("callNow"), P("callGlowSub"),
+          el("div", { class: "seg", role: "group", "aria-labelledby": idOf(P("callNow")) },
+            Object.entries(titles("glow", W.GLOW_TITLES)).map(([k, title]) => el("button", { disabled: !can[k], onclick: () => api.command(`callGlow:${k}`) }, title)))),
       ];
     },
-    "Звук": () => {
-      const off = !view.settings.soundOn;
+    sound: () => {
+      const off = !view.settings.soundOn, P = (k) => t(`winter.page.${k}`);
       return [
-        toggle("Звук", "Выключен, пока его не включить здесь или в меню; пресеты «Атмосферы» его не включают", "soundOn"),
-        range("Ветер", null, "soundWind", off, 0),
-        range("Хруст снега", "Иногда кто-то проходит по снегу", "soundCrunch", off, 0),
-        range("Камин", "Тихий гул и потрескивание", "soundFire", off, 0),
-        row("Когда молчит", "На паузе и при заблокированном экране, пока занят микрофон (созвон) и пока идёт трансляция со звуком", null),
+        toggle(P("sound"), P("soundSub"), "soundOn"),
+        range(P("wind"), null, "soundWind", off, 0),
+        range(P("crunch"), P("crunchSub"), "soundCrunch", off, 0),
+        range(P("fire"), P("fireSub"), "soundFire", off, 0),
+        row(P("silent"), P("silentSub"), null),
       ];
     },
-    "Обои": () => {
-      const wv = view.wallpaper || {}, list = WP ? WP.list : [];
+    wallpaper: () => {
+      const wv = view.wallpaper || {}, list = WP ? WP.list : [], P = (k) => t(`winter.page.${k}`);
       const pick = wallPick || wv.current || (list[0] && list[0].id);
-      const grid = el("div", { class: "walls", role: "radiogroup", "aria-label": "Обои" }, list.map((w) =>
-        el("button", { class: "wall", role: "radio", "aria-checked": w.id === pick, title: w.title, onclick: () => { wallPick = w.id; render(view); } },
-          el("img", { src: thumb(w.id), alt: "" }), el("span", {}, w.title, w.id === wv.current ? " · сейчас" : ""))));
+      const name = (w) => { const k = `winter.wallpaper.${w.id}`, v = t(k); return v === k ? w.title : v; };
+      const grid = el("div", { class: "walls", role: "radiogroup", "aria-label": P("wallpapers") }, list.map((w) =>
+        el("button", { class: "wall", role: "radio", "aria-checked": w.id === pick, title: name(w), onclick: () => { wallPick = w.id; render(view); } },
+          el("img", { src: thumb(w.id), alt: "" }), el("span", {}, name(w), w.id === wv.current ? P("wallpaperCurrent") : ""))));
       return [
         el("div", { class: "row" }, grid),
-        row("Поставить на все экраны", wv.available === false ? "Помощник mu-winter.exe не найден" : "Сама зима обои не меняет — только эта кнопка",
-          el("button", { class: "btn", disabled: wallBusy || wv.available === false || !pick, onclick: () => applyWallpaper(pick) }, "Поставить")),
-        row("Вернуть прежние", wv.canRestore ? "Каждому монитору — его прежние обои" : "Нечего возвращать: наши обои не ставились",
-          el("button", { class: "btn", disabled: wallBusy || !wv.canRestore, onclick: restoreWallpaper }, "Вернуть"), !wv.canRestore),
+        row(P("wallpaperApply"), wv.available === false ? P("wallpaperHelperMissing") : P("wallpaperApplySub"),
+          el("button", { class: "btn", disabled: wallBusy || wv.available === false || !pick, onclick: () => applyWallpaper(pick) }, P("wallpaperApplyButton"))),
+        row(P("wallpaperRestore"), wv.canRestore ? P("wallpaperRestoreSub") : P("wallpaperRestoreNone"),
+          el("button", { class: "btn", disabled: wallBusy || !wv.canRestore, onclick: restoreWallpaper }, P("wallpaperRestoreButton")), !wv.canRestore),
         wallNote ? el("div", { class: "row note", role: "status" }, wallNote) : null,
       ];
     },
-    "Мониторы": () => {
-      const s = view.settings;
+    displays: () => {
+      const s = view.settings, P = (k) => t(`winter.page.${k}`);
       return [
         ...view.displays.map((d) => toggle(d.title, null, null, {
           value: !s.disabledDisplays.includes(d.key),
           onToggle: (on) => set({ disabledDisplays: on ? s.disabledDisplays.filter((k) => k !== d.key) : [...s.disabledDisplays, d.key] }),
         })),
-        toggle("Над полноэкранными программами", "Иначе там зимы нет: игры, видео на весь экран, презентации", "overFullscreen"),
+        toggle(P("overFullscreen"), P("overFullscreenSub"), "overFullscreen"),
       ];
     },
-    "Общее": () => [
-      toggle("Показывать на снимках, записи и в трансляции", "Зрители увидят снег и огни", "showInCapture"),
-      toggle("Пауза во время трансляции", "Снег замирает, пока идёт эфир Share", "pauseDuringBroadcast"),
-      pick("Производительность", "На батарее всегда Эко", "performance", T.PERFORMANCE),
-      exeList("Не копить снег над окнами", "Программы, на окнах которых сугробов не будет", "noDriftApps", "Например, Photoshop.exe"),
-      exeList("Пауза, пока впереди", "Зима замирает, когда эта программа на переднем плане", "pauseApps", "Например, Moonlight.exe"),
-      row("Сцена", "Убрать накопленный снег", el("button", { class: "btn", onclick: () => api.command("resetScene") }, "Сбросить")),
-      row("Настройки", "Вернуть значения по умолчанию", el("button", { class: "btn", onclick: () => api.command("defaults") }, "По умолчанию")),
-    ],
+    general: () => {
+      const P = (k) => t(`winter.page.${k}`);
+      return [
+        toggle(P("showInCapture"), P("showInCaptureSub"), "showInCapture"),
+        toggle(P("pauseDuringBroadcast"), P("pauseDuringBroadcastSub"), "pauseDuringBroadcast"),
+        pick(P("performance"), P("performanceSub"), "performance", titles("performance", T.PERFORMANCE)),
+        exeList(P("noDriftApps"), P("noDriftAppsSub"), "noDriftApps", P("noDriftAppsPlaceholder")),
+        exeList(P("pauseApps"), P("pauseAppsSub"), "pauseApps", P("pauseAppsPlaceholder")),
+        row(P("scene"), P("sceneSub"), el("button", { class: "btn", onclick: () => api.command("resetScene") }, P("sceneButton"))),
+        row(P("settings"), P("settingsSub"), el("button", { class: "btn", onclick: () => api.command("defaults") }, P("defaultsButton"))),
+      ];
+    },
   };
 
   function status(v) {
     const st = v.state;
-    if (st.state === "off") return "Пока выключена, Share работает как раньше.";
-    if (st.state === "paused") return (W.PAUSE_TITLES && W.PAUSE_TITLES[st.reason]) || "Пауза";
+    if (st.state === "off") return t("winter.page.statusOff");
+    if (st.state === "paused") return t(`winter.pause.${W.PAUSE_TITLES && W.PAUSE_TITLES[st.reason] ? st.reason : "user"}`);
     if (v.notes && v.notes.length) return v.notes.join(" · ");
-    return "Идёт. Клики проходят сквозь снег.";
+    return t("winter.page.statusRunning");
   }
 
   function render(v) {
@@ -225,7 +239,7 @@
     $("status").textContent = status(v);
     const tabs = $("tabs");
     tabs.replaceChildren(...Object.keys(TABS).map((name) => el("button", { role: "tab", "aria-selected": name === tab, "aria-pressed": name === tab, tabindex: name === tab ? 0 : -1,
-      onclick: () => { tab = name; render(view); } }, name)));
+      onclick: () => { tab = name; render(view); } }, t(`winter.tab.${name}`))));
     const focused = document.activeElement && document.activeElement.closest(".card") ? document.activeElement.getAttribute("aria-labelledby") || document.activeElement.textContent : null;
     $("card").replaceChildren(...TABS[tab]().filter(Boolean));
     if (focused) { // фокус остаётся на том же переключателе после перерисовки

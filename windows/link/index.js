@@ -1,5 +1,5 @@
 "use strict";
-// MU Link в Mac Utils Share: сервер канала (server.js), пункт «Связать с Mac…» в трее и окно с кодом.
+// MU Link в MU Station: сервер канала (server.js), пункт «Связать с Mac…» в трее и окно с кодом.
 // Без связанного Mac порт закрыт, ключ ПК не создаётся, Share работает как раньше. Удалённые функции (блокировка, файлы,
 // ссылки, общий буфер) — только связанному Mac (docs/mu-link-protocol.md §6.1). ДБЖ (§6.3) — power-monitor.js: только чтение
 // и только при связанном Mac; Share ПК не выключает.
@@ -11,6 +11,7 @@ const { LinkServer } = require("./server");
 const { PowerMonitor } = require("./power-monitor");
 const { ClipSync, startWatcher } = require("./clip");
 const links = require("./links");
+const i18n = require("../i18n");
 const clipIO = require("./clipboard-io");
 
 const PRELOAD = path.join(__dirname, "pair-preload.js");
@@ -62,11 +63,12 @@ function describe(state) {
   const lines = [];
   const online = state.macs.filter((m) => m.online);
   for (const m of state.macs) {
-    lines.push(m.online ? `Mac «${m.name}» на связи${m.rtt != null ? ` · ${m.rtt} мс` : ""}` : `Mac «${m.name}» — нет связи`);
+    lines.push(!m.online ? i18n.t("link.tray.macOffline", { name: m.name })
+      : m.rtt != null ? i18n.t("link.tray.macOnlineRtt", { name: m.name, rtt: m.rtt }) : i18n.t("link.tray.macOnline", { name: m.name }));
   }
   let problem = null;
-  if (state.problem === "tailscale") problem = "Tailscale ещё не подключён: жду адрес 100.x (после загрузки ПК это нормально)";
-  else if (state.problem) problem = `${state.problem}. Если стоит Norton — разрешите Mac Utils Share в его брандмауэре`;
+  if (state.problem === "tailscale") problem = i18n.t("link.problem.tailscale");
+  else if (state.problem) problem = i18n.t("link.problem.norton", { problem: state.problem });
   return { lines, problem, anyOnline: online.length > 0 };
 }
 
@@ -74,6 +76,8 @@ function init(electron, options = {}) {
   const { app, BrowserWindow, ipcMain } = electron;
   const userData = options.userData || app.getPath("userData");
   const log = options.log || (() => {});
+  // Выключатели каталога «Функции» MU Station (ui/catalog.js): "clip", "files", "ups". Нет — всё включено, как раньше.
+  const featureOn = (id) => { try { return typeof options.featureOn === "function" ? options.featureOn(id) !== false : true; } catch (_) { return true; } };
   const store = new LinkStore(path.join(userData, "mu-link.json"));
   const identity = lazyIdentity(path.join(userData, "mu-link-identity.json"));
   // ДБЖ (§6.3): только чтение состояния для связанного Mac; Share ПК не выключает (решение 29.11).
@@ -98,7 +102,7 @@ function init(electron, options = {}) {
   let viaRdp = false, macWants = { on: false, secrets: false };
   const syncClip = (state) => {
     macWants = { on: !!state.on, secrets: !!state.secrets };
-    const effective = viaRdp ? { ...macWants, on: false } : macWants;
+    const effective = viaRdp || !featureOn("clip") ? { ...macWants, on: false } : macWants;
     clip.setSync(effective);
     if (effective.on && !watcher && process.platform === "win32") {
       watcher = startWatcher(require("child_process").spawn, (c) => clip.noteChange(c), { helper: options.helper, log, onGiveUp: () => { watcher = null; } });
@@ -121,9 +125,14 @@ function init(electron, options = {}) {
       clip.noteOwnImageWrite(back);
       return error;
     },
-    power: () => power.power(),
+    // «ДБЖ для Mac» выключен — Mac видит «ДБЖ не найден» (§6.3: source unknown), ДБЖ не опрашивается.
+    power: () => (featureOn("ups") ? power.power() : null),
     clipText: (text) => clip.receiveText(text), onClipSync: syncClip,
     clipPaused: () => (viaRdp ? "off" : null),
+    clipDisabled: () => !featureOn("clip"),
+    filesEnabled: () => featureOn("files"),
+    app: options.appName,
+    onFileReceived: (file) => { try { options.onFileReceived?.(file); } catch (_) {} },
     extraStatus: () => (typeof options.extraStatus === "function" ? options.extraStatus() : null),
     openUrl: (url) => links.openUrl(url, (href, o) => electron.shell.openExternal(href, o), log, linkPrefs),
     // Файлы с Mac (§7.2): «Рабочий стол\С Mac» (рабочий стол может быть в OneDrive — путь берём у Windows).
@@ -141,17 +150,19 @@ function init(electron, options = {}) {
     options.onTrayChange?.();
   });
   // Связали Mac — опросить ДБЖ сразу (до связывания у друзей ДБЖ не опрашивается).
-  server.on("paired", ({ name }) => { log(`link: связан с «${name}»`); power.wake(); });
+  server.on("paired", ({ name }) => { log(`link: связан с «${name}»`); if (featureOn("ups")) power.wake(); });
 
   function openWindow() {
     if (!server.pairing.isOpen) server.openPairing();
     if (alive(win)) { if (win.isMinimized()) win.restore(); win.show(); win.focus(); return win; }
-    win = new BrowserWindow({ width: 460, height: 560, minWidth: 420, minHeight: 480, title: "Mac Utils Share · Связать с Mac",
+    win = new BrowserWindow({ width: 460, height: 560, minWidth: 420, minHeight: 480, title: i18n.t("link.pair.windowTitle"),
       autoHideMenuBar: true, backgroundColor: "#0E1013", icon: options.icon,
       webPreferences: { preload: PRELOAD, contextIsolation: true, sandbox: true, nodeIntegration: false } });
     win.webContents.on?.("will-navigate", (e) => e.preventDefault());
     win.webContents.setWindowOpenHandler?.(() => ({ action: "deny" }));
     win.loadFile(PAGE);
+    // Сменили язык — окно перезагружается, preload берёт новый словарь (заголовок окна — <title> страницы, pair.js).
+    i18n.reloadOnChange(win);
     // Закрыли окно — код больше не нужен: порт закрывается, если связанных Mac нет.
     win.on("closed", () => { win = null; if (server.pairing.isOpen) server.closePairing(); });
     return win;
@@ -165,23 +176,29 @@ function init(electron, options = {}) {
   function trayItems() {
     const d = describe(server.state);
     return [
-      { label: "Связать с Mac…", click: openWindow },
+      { label: i18n.t("link.tray.pair"), click: openWindow },
       ...d.lines.map((label) => ({ label, enabled: false })),
       // Друг без Mac: в трее только то, что имеет смысл (ревью #229) — ссылки и ДБЖ при связанном Mac.
-      ...(store.hasPairs ? [{ label: "Открывать ссылки с Mac", type: "checkbox", checked: linkPrefs.enabled,
+      ...(store.hasPairs ? [{ label: i18n.t("link.tray.openLinks"), type: "checkbox", checked: linkPrefs.enabled,
         click: () => { linkPrefs.set(!linkPrefs.enabled); log(`link: открытие ссылок с Mac ${linkPrefs.enabled ? "вкл" : "выкл"}`); options.onTrayChange?.(); } }] : []),
       ...powerTrayItems(power, { paired: store.hasPairs }),
     ];
   }
 
   server.start();
-  power.start();
+  if (featureOn("ups")) power.start();
+  /** Выключатели каталога поменялись: общий буфер и опрос ДБЖ — по ним, Mac узнаёт новое состояние ДБЖ сразу. */
+  function applyFeatures() {
+    syncClip(macWants);
+    if (featureOn("ups")) { power.start(); power.wake(); } else { power.stop(); power.forget(); }
+    try { server.pushStatus(); } catch (_) {}
+  }
   // Windows сменила питание (свет пропал / вернулся) — опросить ДБЖ сразу (если связан Mac).
   try {
-    electron.powerMonitor?.on?.("on-battery", () => power.wake());
-    electron.powerMonitor?.on?.("on-ac", () => power.wake());
+    electron.powerMonitor?.on?.("on-battery", () => { if (featureOn("ups")) power.wake(); });
+    electron.powerMonitor?.on?.("on-ac", () => { if (featureOn("ups")) power.wake(); });
   } catch (_) {}
-  return { server, store, power, clip, trayItems, openWindow, view, setClipboardViaRdp, get clipboardViaRdp() { return viaRdp; }, // why — почему Share выходит (в журнал и в причину закрытия связи с Mac).
+  return { server, store, power, clip, linkPrefs, trayItems, openWindow, view, setClipboardViaRdp, applyFeatures, get clipboardViaRdp() { return viaRdp; }, // why — почему Share выходит (в журнал и в причину закрытия связи с Mac).
     dispose(why) { if (why) server.stopWhy = `Share выходит: ${why}`; server.stop(); power.stop(); watcher?.stop(); } };
 }
 

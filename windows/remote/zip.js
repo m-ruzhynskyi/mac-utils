@@ -4,29 +4,30 @@
 
 const zlib = require("node:zlib");
 const { ConnectionsError } = require("./models");
+const i18n = require("../i18n");   // подробность ошибки видит человек (экран «Файл повреждён»)
 
 const MAX_ENTRY_SIZE = 128 << 20;
 const MAX_ENTRIES = 10_000;
-const corrupt = (text) => new ConnectionsError("corrupt", text);
+const corrupt = (key, params) => new ConnectionsError("corrupt", i18n.t(key, params));
 
 class ZipArchive {
   constructor(data) {
     this.data = data;
     this.entries = new Map();
     const eocd = findEndOfDirectory(data);
-    if (eocd < 0) throw corrupt("Не ZIP-архив");
+    if (eocd < 0) throw corrupt("remote.err.notZip");
     const count = u16(data, eocd + 10);
     const dirOffset = u32(data, eocd + 16);
-    if (count > MAX_ENTRIES && count !== 0xFFFF) throw corrupt("Слишком много файлов в архиве");
-    if (count === 0xFFFF || dirOffset === 0xFFFFFFFF) throw corrupt("Zip64 не поддерживается");
+    if (count > MAX_ENTRIES && count !== 0xFFFF) throw corrupt("remote.err.tooManyFiles");
+    if (count === 0xFFFF || dirOffset === 0xFFFFFFFF) throw corrupt("remote.err.zip64");
     let pos = dirOffset;
     for (let i = 0; i < count; i++) {
-      if (u32(data, pos) !== 0x02014b50) throw corrupt("Повреждён каталог архива");
+      if (u32(data, pos) !== 0x02014b50) throw corrupt("remote.err.badDir");
       const flags = u16(data, pos + 8), method = u16(data, pos + 10);
       const compressedSize = u32(data, pos + 20), uncompressedSize = u32(data, pos + 24);
       const nameLen = u16(data, pos + 28), extraLen = u16(data, pos + 30), commentLen = u16(data, pos + 32);
       const localOffset = u32(data, pos + 42);
-      if (pos + 46 + nameLen > data.length) throw corrupt("Повреждён каталог архива");
+      if (pos + 46 + nameLen > data.length) throw corrupt("remote.err.badDir");
       const name = data.toString("utf8", pos + 46, pos + 46 + nameLen);
       this.entries.set(name, { name, method, flags, compressedSize, uncompressedSize, localOffset });
       pos += 46 + nameLen + extraLen + commentLen;
@@ -37,22 +38,22 @@ class ZipArchive {
   contents(name) {
     const e = this.entries.get(name);
     if (!e) return null;
-    if (e.flags & 1) throw corrupt("Файл защищён паролем");
+    if (e.flags & 1) throw corrupt("remote.err.encrypted");
     if (e.uncompressedSize > MAX_ENTRY_SIZE) throw new ConnectionsError("tooLarge");
-    if (u32(this.data, e.localOffset) !== 0x04034b50) throw corrupt("Повреждён заголовок файла в архиве");
+    if (u32(this.data, e.localOffset) !== 0x04034b50) throw corrupt("remote.err.badHeader");
     const start = e.localOffset + 30 + u16(this.data, e.localOffset + 26) + u16(this.data, e.localOffset + 28);
-    if (start < 0 || start + e.compressedSize > this.data.length) throw corrupt("Архив обрезан");
+    if (start < 0 || start + e.compressedSize > this.data.length) throw corrupt("remote.err.truncated");
     const packed = this.data.subarray(start, start + e.compressedSize);
     if (e.method === 0) return Buffer.from(packed);
     if (e.method === 8) {
       if (e.uncompressedSize === 0) return Buffer.alloc(0);
       let out;
       try { out = zlib.inflateRawSync(packed, { maxOutputLength: e.uncompressedSize + 1 }); }
-      catch (_) { throw corrupt("Не удалось распаковать данные"); }
-      if (out.length !== e.uncompressedSize) throw corrupt("Не удалось распаковать данные");
+      catch (_) { throw corrupt("remote.err.inflateFailed"); }
+      if (out.length !== e.uncompressedSize) throw corrupt("remote.err.inflateFailed");
       return out;
     }
-    throw corrupt(`Метод сжатия ${e.method} не поддерживается`);
+    throw corrupt("remote.err.method", { method: e.method });
   }
 }
 
@@ -62,8 +63,8 @@ function findEndOfDirectory(data) {
   for (let i = data.length - 22; i >= lowest; i--) if (data.readUInt32LE(i) === 0x06054b50) return i;
   return -1;
 }
-function u16(d, at) { if (at < 0 || at + 2 > d.length) throw corrupt("Архив обрезан"); return d.readUInt16LE(at); }
-function u32(d, at) { if (at < 0 || at + 4 > d.length) throw corrupt("Архив обрезан"); return d.readUInt32LE(at); }
+function u16(d, at) { if (at < 0 || at + 2 > d.length) throw corrupt("remote.err.truncated"); return d.readUInt16LE(at); }
+function u32(d, at) { if (at < 0 || at + 4 > d.length) throw corrupt("remote.err.truncated"); return d.readUInt32LE(at); }
 
 // ---- запись (шаблон «Создать шаблон» и фикстуры тестов) ----
 

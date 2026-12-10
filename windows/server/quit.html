@@ -1,9 +1,9 @@
 <!doctype html>
-<html lang="ru">
+<html>
 <head>
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'">
-<title>Mac Utils Share · Выход</title>
+<title>MU Station</title>
 <link rel="stylesheet" href="../link/pair.css">
 <link rel="stylesheet" href="quit.css">
 </head>
@@ -12,13 +12,13 @@
   <header>
     <div class="tile">⏻</div>
     <div>
-      <h1>Выйти из Mac Utils Share?</h1>
-      <p class="mute">Mac потеряет связь с этим ПК: общий буфер, файлы, ссылки и состояние ПК не будут работать, пока Share не запустится снова.</p>
+      <h1 data-i18n="station.quit.heading"></h1>
+      <p class="mute" data-i18n="station.quit.body"></p>
     </div>
   </header>
   <div class="row end">
-    <button class="btn c" id="stay" autofocus>Остаться</button>
-    <button class="btn" id="quit">Выйти</button>
+    <button class="btn c" id="stay" autofocus data-i18n="station.quit.stay"></button>
+    <button class="btn" id="quit" data-i18n="station.quit.quit"></button>
   </div>
 </main>
 <script src="quit-page.js"></script>

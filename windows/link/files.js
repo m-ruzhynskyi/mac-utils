@@ -100,6 +100,8 @@ class FileReceiver {
     this.enabled = o.enabled || (() => true);
     this.now = o.now || (() => Date.now());
     this.log = o.log || (() => {});
+    // Файл принят целиком ({ name, path, size }): MU Station показывает тост и пишет в «Пока вас не было».
+    this.onReceived = o.onReceived || (() => {});
     this.index = this.loadIndex();
   }
 
@@ -208,6 +210,7 @@ class FileReceiver {
       await this.saveIndex();
       const name = path.relative(path.resolve(st.base), final).split(path.sep).join("/");
       this.log(`files: «${name}» (${st.size} байт) — в «С Mac»`);
+      try { this.onReceived({ name, path: final, size: st.size }); } catch (_) {}
       return [{ type: "file-done", fields: { file: st.file, name } }];
     } catch (e) {
       return this.fail(st, "io");

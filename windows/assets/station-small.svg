@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+  <!-- MU Station для 16–32 px (панель задач, «Пуск»): тот же рисунок без свечения и внутренней плитки, линии толще. -->
+  <rect x="2" y="2" width="96" height="96" rx="20" fill="#16191F"/>
+  <g stroke="#C8F05A" fill="none" stroke-linecap="round">
+    <rect x="22" y="48" width="56" height="34" stroke-width="8"/>
+    <path d="M36 28 Q50 16 64 28" stroke-width="8"/>
+  </g>
+  <g fill="#C8F05A"><circle cx="50" cy="36" r="6"/><circle cx="22" cy="48" r="8"/><circle cx="78" cy="48" r="8"/><circle cx="22" cy="82" r="8"/><circle cx="78" cy="82" r="8"/></g>
+</svg>

@@ -1,12 +1,13 @@
 "use strict";
-// Этап «Сервер»: ПК работает 24/7, человек заходит на него по RDP с Mac. Здесь всё, что для этого нужно Share:
-//   • автозапуск при входе в Windows (по умолчанию вкл, галочка в трее);
+// Этап «Сервер»: ПК работает 24/7, человек заходит на него по RDP с Mac. Здесь всё, что для этого нужно MU Station:
+//   • автозапуск при входе в Windows (по умолчанию вкл, выключатель в «Параметрах»; autostart.js);
 //   • сеанс Windows (session.js) и правила под RDP (rules.js) — «Зима», общий буфер, трансляция;
 //   • тихие обновления без окон (updates.js);
 //   • нагрузка ПК для Mac (load.js) и поля `status` MU Link §6.6;
 //   • подтверждение «Выйти» своим окном (quit.js), без системных диалогов.
-// По образцу link/ и winter/: init(electron, options) → { trayItems, extraStatus, … }. Свой сбой Share не ломает.
-// Выбор — %APPDATA%\Mac Utils Share\server.json.
+// По образцу link/ и winter/: init(electron, options) → { extraStatus, set…, … }. Свой сбой приложение не ломает.
+// Настройки показывает окно MU Station (ui/: «Сервер и RDP», «Параметры», «Функции»).
+// Выбор — %APPDATA%\Mac Utils Share\server.json (папка настроек осталась прежней после переименования, main.js).
 
 const fs = require("fs");
 const path = require("path");
@@ -15,14 +16,16 @@ const rules = require("./rules");
 const { UpdatePlanner, MODES } = require("./updates");
 const { LoadSampler } = require("./load");
 const quit = require("./quit-window");
+const autostart = require("./autostart");
+const { applyAutostart, launchedAtLogin, AUTOSTART_ARG, LOGIN_NAME } = autostart;
 
-const DEFAULTS = { autostart: true, updates: "night", winterRdp: "eco" };
-const AUTOSTART_ARG = "--autostart";
+// rdpRules — «Правила под RDP» в каталоге «Функции»: выключены — под RDP всё как в консоли (зима как обычно, общий буфер
+// MU Link не встаёт на паузу). Трансляция в отключённом сеансе не начинается и тогда: экрана просто нет.
+const DEFAULTS = { autostart: true, updates: "night", winterRdp: "eco", rdpRules: true };
 const TICK_MS = 60_000; // проверка «пора ставить обновление»
 const LOAD_MS = 30_000; // нагрузка — раз в 30 с (как `status`)
 const RETRY_INSTALL_MS = 30 * 60_000; // тихая установка не завершила Share (файл не прошёл проверку) — снова не раньше
 const QUIET_START_MS = 30 * 60_000; // перезапуск после тихой установки — без главного окна, если пришёл за это время
-const LOGIN_NAME = "Mac Utils Share"; // имя записи Run (её же убирает удаление — installer/autostart.nsh)
 
 class ServerPrefs {
   constructor(file) {
@@ -35,6 +38,7 @@ class ServerPrefs {
         if (typeof d.autostart === "boolean") this.data.autostart = d.autostart;
         if (MODES.includes(d.updates)) this.data.updates = d.updates;
         if (rules.WINTER_RDP.includes(d.winterRdp)) this.data.winterRdp = d.winterRdp;
+        if (typeof d.rdpRules === "boolean") this.data.rdpRules = d.rdpRules;
         if (Number.isFinite(d.quietStartUntil)) this.data.quietStartUntil = d.quietStartUntil;
       } catch (_) {}
     }
@@ -45,9 +49,6 @@ class ServerPrefs {
     if (this.file) { try { fs.writeFileSync(this.file, JSON.stringify(this.data)); } catch (_) {} }
   }
 }
-
-/** Share запущен автозапуском Windows (не человеком): главное окно не открываем. */
-const launchedAtLogin = (argv = process.argv) => argv.includes(AUTOSTART_ARG);
 
 /**
  * Перезапуск после тихой установки (её ставит сам Share, ночью или в простое): главное окно тоже не открываем — утром
@@ -62,20 +63,8 @@ function consumeQuietStart(userData, now = Date.now()) {
   return now <= until;
 }
 
-/**
- * Автозапуск при входе в Windows: только у установленного Share (не у electron.exe в разработке). Ставится при первом
- * запуске и при смене галочки — не при каждом запуске: иначе выключенный в «Диспетчере задач» Share включался бы снова.
- */
-function applyAutostart(app, on, { log = () => {}, platform = process.platform } = {}) {
-  if (platform !== "win32" || !app.isPackaged || typeof app.setLoginItemSettings !== "function") return false;
-  try {
-    app.setLoginItemSettings({ openAtLogin: !!on, enabled: !!on, name: LOGIN_NAME, path: process.execPath, args: [AUTOSTART_ARG] });
-    return true;
-  } catch (e) { log(`server: автозапуск не применён: ${e && e.message}`); return false; }
-}
-
-const UPDATE_LABELS = { night: "Ночью (03:00–06:00)", idle: "Когда никто не работает", manual: "Только вручную" };
-const WINTER_LABELS = { eco: "Эко: 30 к/с, без звука", normal: "Как обычно", pause: "Пауза" };
+const UPDATE_LABELS = { night: "Ночью, 03:00–06:00", idle: "Сразу, когда никто не подключён", manual: "Только вручную" };
+const WINTER_LABELS = { eco: "Эко: 30 к/с, без звука и сияния", normal: "Как обычно", pause: "Пауза" };
 
 /**
  * options: { userData, log, helper, spawn, exists, peers(), broadcasting(), onRules(rules, session), onStatusChange(),
@@ -101,11 +90,12 @@ function init(electron, options = {}) {
   let disposed = false;
   let attempted = null; // { version, at } — последняя тихая установка
 
+  // Первый запуск — поставить автозапуск. Обновление с 1.3.x: server.json уже есть, запись Run та же — не трогаем.
   if (!prefs.existed) {
     applyAutostart(app, prefs.data.autostart, { log });
-    prefs.set({});
     log(`server: первый запуск — автозапуск ${prefs.data.autostart ? "вкл" : "выкл"}`);
   }
+  if (!prefs.existed) prefs.set({});
 
   // Ключ «важной» смены для Mac (§6.6): сеанс, буфер через RDP, скачанное обновление — status сразу.
   const statusKey = () => JSON.stringify([session?.kind, session?.state, current.clipboardViaRdp, current.fromLinkedMac, planner.pending?.version]);
@@ -131,8 +121,10 @@ function init(electron, options = {}) {
   }
 
   const watcher = sessionMod.watchSession(options.spawn || require("child_process").spawn, (s) => {
+    const before = session;
     session = s;
     log(`server: ${sessionMod.describe(s)}`);
+    try { options.onSession?.(s, before); } catch (_) {}
     evaluate("сеанс");
     try { options.onTrayChange?.(); } catch (_) {}
   }, { helper: options.helper, exists: options.exists, log });
@@ -171,34 +163,32 @@ function init(electron, options = {}) {
     };
   }
 
-  // ---------- трей ----------
-  const radio = (labels, value, onPick) => Object.entries(labels).map(([key, label]) => ({ label, type: "radio", checked: value === key, click: () => onPick(key) }));
-  function trayItems() {
-    const items = [{ label: sessionMod.describe(session), enabled: false }];
-    if (current.clipboardViaRdp) items.push({ label: "Буфер переносит RDP — общий буфер MU Link на паузе", enabled: false });
-    if (current.broadcastBlocked) items.push({ label: "Трансляция: подключите RDP", enabled: false });
-    const line = planner.line();
-    if (line) items.push({ label: line, enabled: false }, { label: "Обновить сейчас", click: () => installNow("«Обновить сейчас» в трее") });
-    items.push(
-      { label: "Запускать при входе в Windows", type: "checkbox", checked: prefs.data.autostart, click: () => {
-        prefs.set({ autostart: !prefs.data.autostart });
-        applyAutostart(app, prefs.data.autostart, { log });
-        log(`server: автозапуск ${prefs.data.autostart ? "вкл" : "выкл"}`);
-        options.onTrayChange?.();
-      } },
-      { label: "Обновления", submenu: radio(UPDATE_LABELS, prefs.data.updates, (mode) => {
-        prefs.set({ updates: mode }); planner.setMode(mode);
-        log(`server: обновления — ${mode}`);
-        options.onTrayChange?.(); options.onStatusChange?.(); // status.update.when — Mac видит новый режим сразу
-      }) },
-      { label: "Зима в RDP", submenu: radio(WINTER_LABELS, prefs.data.winterRdp, (mode) => {
-        prefs.set({ winterRdp: mode });
-        log(`server: зима в RDP — ${mode}`);
-        evaluate("настройка");
-        options.onTrayChange?.();
-      }) },
-    );
-    return items;
+  // ---------- настройки (окно MU Station: «Параметры», «Сервер и RDP», «Функции») ----------
+  const changed = () => { try { options.onTrayChange?.(); } catch (_) {} };
+  function setAutostart(on) {
+    prefs.set({ autostart: !!on });
+    applyAutostart(app, prefs.data.autostart, { log });
+    log(`server: автозапуск ${prefs.data.autostart ? "вкл" : "выкл"}`);
+    changed();
+  }
+  function setUpdateMode(mode) {
+    if (!MODES.includes(mode)) return;
+    prefs.set({ updates: mode }); planner.setMode(mode);
+    log(`server: обновления — ${mode}`);
+    changed(); options.onStatusChange?.(); // status.update.when — Mac видит новый режим сразу
+  }
+  function setWinterRdp(mode) {
+    if (!rules.WINTER_RDP.includes(mode)) return;
+    prefs.set({ winterRdp: mode });
+    log(`server: зима в RDP — ${mode}`);
+    evaluate("настройка");
+    changed();
+  }
+  function setRdpRules(on) {
+    prefs.set({ rdpRules: !!on });
+    log(`server: правила под RDP ${on ? "вкл" : "выкл"}`);
+    evaluate("настройка");
+    changed();
   }
 
   // ---------- выход ----------
@@ -215,9 +205,12 @@ function init(electron, options = {}) {
     get session() { return session; },
     get rules() { return current; },
     refresh: () => evaluate("MU Link"),
-    setUpdate, installNow, extraStatus, trayItems, requestQuit, tick,
+    get load() { return load; },
+    setUpdate, installNow, extraStatus, requestQuit, tick, setAutostart, setUpdateMode, setWinterRdp, setRdpRules,
+    autostartActive: () => autostart.autostartActive(app),
     dispose() { disposed = true; timers.forEach(clearInterval); watcher.stop(); quit.close(); },
   };
 }
 
-module.exports = { init, ServerPrefs, applyAutostart, launchedAtLogin, consumeQuietStart, AUTOSTART_ARG, LOGIN_NAME, RETRY_INSTALL_MS, QUIET_START_MS, DEFAULTS, UPDATE_LABELS, WINTER_LABELS };
+module.exports = { init, ServerPrefs, applyAutostart, launchedAtLogin, consumeQuietStart, AUTOSTART_ARG, LOGIN_NAME,
+  RETRY_INSTALL_MS, QUIET_START_MS, DEFAULTS, UPDATE_LABELS, WINTER_LABELS };

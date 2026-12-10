@@ -26,7 +26,6 @@ function world(extra = {}) {
     loadDeps: { cpus: () => [], totalmem: () => 8e9, freemem: () => 2e9, uptime: () => 10, statfs: () => ({ bavail: 1e6, bsize: 1000 }) } });
   return w;
 }
-const find = (items, label) => items.flatMap((i) => [i, ...(i.submenu || [])]).find((i) => i.label === label);
 
 test("настройки по умолчанию: автозапуск вкл, обновления ночью, зима в RDP — эко; битый файл — по умолчанию", (t) => {
   const w = world();
@@ -35,17 +34,18 @@ test("настройки по умолчанию: автозапуск вкл, �
   fs.writeFileSync(path.join(w.dir, "server.json"), "не json");
   assert.deepEqual(new Server.ServerPrefs(path.join(w.dir, "server.json")).data, Server.DEFAULTS);
   fs.writeFileSync(path.join(w.dir, "server.json"), JSON.stringify({ autostart: false, updates: "idle", winterRdp: "что-то" }));
-  assert.deepEqual(new Server.ServerPrefs(path.join(w.dir, "server.json")).data, { autostart: false, updates: "idle", winterRdp: "eco" });
+  assert.deepEqual(new Server.ServerPrefs(path.join(w.dir, "server.json")).data, { autostart: false, updates: "idle", winterRdp: "eco", rdpRules: true });
   assert.deepEqual(w.logins, [], "electron.exe в разработке в автозапуск не ставится");
 });
 
-test("автозапуск: только у установленного Share на Windows, с --autostart; запуск с ним — без главного окна", () => {
+test("автозапуск: только у установленного MU Station на Windows, с --autostart; запуск с ним — без окна", () => {
   const calls = [];
   const app = { isPackaged: true, setLoginItemSettings: (o) => calls.push(o) };
   assert.equal(Server.applyAutostart(app, true, { platform: "win32" }), true);
   assert.deepEqual(calls, [{ openAtLogin: true, enabled: true, name: "Mac Utils Share", path: process.execPath, args: ["--autostart"] }],
-    "enabled — галочка в трее включает и в «Диспетчере задач»; name — тот, что убирает installer/autostart.nsh");
-  assert.match(fs.readFileSync(path.join(__dirname, "../../installer/autostart.nsh"), "utf8"), new RegExp(`\\$\\{ifNot\\} \\$\\{isUpdated\\}[\\s\\S]*"${Server.LOGIN_NAME}"`));
+    "enabled — выключатель в окне включает и в «Диспетчере задач»; name — тот, что убирает installer/autostart.nsh");
+  const nsh = fs.readFileSync(path.join(__dirname, "../../installer/autostart.nsh"), "utf8");
+  for (const name of [Server.LOGIN_NAME, "MU Station"]) assert.match(nsh, new RegExp(`\\$\\{ifNot\\} \\$\\{isUpdated\\}[\\s\\S]*"${name}"`), `удаление убирает и «${name}»`);
   assert.equal(Server.applyAutostart(app, true, { platform: "darwin" }), false);
   assert.equal(Server.applyAutostart({ ...app, isPackaged: false }, true, { platform: "win32" }), false);
   assert.equal(Server.launchedAtLogin(["Share.exe", "--autostart"]), true);
@@ -66,7 +66,7 @@ test("сеанс → правила: RDP с этого Mac — эко и буф�
   assert.deepEqual(Object.keys(st.load), ["cpu", "mem", "diskFreeGB", "uptime"]);
   w.session({ state: 4 });
   assert.deepEqual([w.rules.at(-1).winter, w.rules.at(-1).broadcastBlocked], ["hide", true]);
-  assert.ok(find(w.mod.trayItems(), "Трансляция: подключите RDP"));
+  assert.equal(w.mod.rules.broadcastBlocked, true, "строку «Трансляция: подключите RDP» в трее рисует ui/ по rules");
   // Mac ушёл со связи — «с этого Mac» больше не знаем.
   w.session({ state: 0 });
   w.peers = [];
@@ -74,29 +74,34 @@ test("сеанс → правила: RDP с этого Mac — эко и буф�
   assert.equal(w.rules.at(-1).clipboardViaRdp, false);
 });
 
-test("трей: строка сеанса, автозапуск, обновления и зима в RDP — выбор сохраняется и применяется", (t) => {
+test("настройки из окна MU Station: автозапуск, обновления, зима в RDP, правила под RDP — сохраняются и применяются", (t) => {
   const w = world();
   t.after(() => w.mod.dispose());
   w.session({});
-  const items = w.mod.trayItems();
-  assert.equal(items[0].label, "Сеанс RDP · 1920×1080");
-  find(items, "Запускать при входе в Windows").click();
+  const trays = w.trays;
+  w.mod.setAutostart(false);
   assert.equal(w.mod.prefs.data.autostart, false);
-  find(w.mod.trayItems(), "Только вручную").click();
+  w.mod.setUpdateMode("manual");
   assert.equal(w.mod.planner.mode, "manual");
-  find(w.mod.trayItems(), "Пауза").click();
+  w.mod.setUpdateMode("никогда");
+  assert.equal(w.mod.planner.mode, "manual", "неизвестный режим не принимается");
+  w.mod.setWinterRdp("pause");
   assert.equal(w.rules.at(-1).winter, "pause", "правило пересчитано сразу");
-  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(w.dir, "server.json"), "utf8")), { autostart: false, updates: "manual", winterRdp: "pause" });
+  w.mod.setRdpRules(false);
+  assert.equal(w.rules.at(-1).winter, "normal", "правила выключены — «Зима» как настроена");
+  assert.ok(w.trays > trays, "окно и трей пересобираются");
+  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(w.dir, "server.json"), "utf8")), { autostart: false, updates: "manual", winterRdp: "pause", rdpRules: false });
 });
 
-test("скачанное обновление: строка и «Обновить сейчас» в трее, status.update — сразу; ставит install", (t) => {
+test("скачанное обновление: строка для трея, status.update — сразу; «Обновить сейчас» ставит install", (t) => {
   const w = world();
   t.after(() => w.mod.dispose());
   const before = w.pushes;
   w.mod.setUpdate({ version: "1.3.40" });
   assert.ok(w.pushes > before);
   assert.deepEqual(w.mod.extraStatus().update, { pending: "1.3.40", when: "night" });
-  find(w.mod.trayItems(), "Обновить сейчас").click();
+  assert.equal(w.mod.planner.line(), "Обновление 1.3.40 скачано — поставлю ночью (03:00–06:00)");
+  w.mod.installNow("«Обновить сейчас» в трее");
   assert.deepEqual(w.installs, ["1.3.40"]);
 });
 

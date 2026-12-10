@@ -1,4 +1,4 @@
-// mu-audio.exe — помощник Mac Utils Share (Windows 10 2004+).
+// mu-audio.exe — помощник MU Station (до 1.4 — Mac Utils Share) (Windows 10 2004+).
 //   list                 → JSON-список программ, у которых есть звук: [{"name":"Discord.exe"}, …]
 //   capture [имя.exe …]  → в stdout PCM 16 бит, моно, 24 кГц: звук всех программ, кроме перечисленных
 //                          (как «Не передавать звук программ» на Mac; глушатся и их дочерние процессы).
@@ -206,7 +206,12 @@ static int capture(const std::vector<std::wstring>& muted) {
     for (auto& m : muted) if (_wcsicmp(m.c_str(), name.c_str()) == 0) return true;
     return false;
   };
-  const std::wstring self = L"Mac Utils Share.exe";
+  // Само приложение (MU Station; до 1.4 exe звался «Mac Utils Share.exe») зрителям не звучит.
+  const std::wstring selfNames[] = { L"MU Station.exe", L"Mac Utils Share.exe" };
+  auto isSelf = [&](const std::wstring& name) {
+    for (auto& n : selfNames) if (_wcsicmp(n.c_str(), name.c_str()) == 0) return true;
+    return false;
+  };
   std::map<DWORD, Source> sources;
   LARGE_INTEGER frequency, start, now;
   QueryPerformanceFrequency(&frequency);
@@ -223,7 +228,7 @@ static int capture(const std::vector<std::wstring>& muted) {
       std::set<DWORD> candidates;
       for (DWORD pid : audioPids()) {
         auto it = procs.find(pid);
-        if (it != procs.end() && !isMuted(it->second.name) && _wcsicmp(it->second.name.c_str(), self.c_str()) != 0)
+        if (it != procs.end() && !isMuted(it->second.name) && !isSelf(it->second.name))
           candidates.insert(pid);
       }
       // Дочерние процессы уже входят в «дерево» родителя — второй раз не берём, иначе звук удвоится.

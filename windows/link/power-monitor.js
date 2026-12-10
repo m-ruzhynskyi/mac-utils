@@ -50,6 +50,7 @@ class PowerMonitor {
   line() { return describePower(this.power()); }
 
   start() {
+    if (this.running) return; // выключатель «ДБЖ для Mac» в MU Station: повторное включение — без второго таймера
     this.running = true;
     this.gen++;
     this.schedule(0);

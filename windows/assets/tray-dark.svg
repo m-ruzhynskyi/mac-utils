@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+  <!-- Значок трея MU Station для тёмной панели задач: экран с угловыми точками и волна над ним, без плитки. -->
+  <g stroke="#C8F05A" fill="none" stroke-linecap="round">
+    <rect x="4.5" y="15" width="23" height="13" stroke-width="2.8"/>
+    <path d="M10.5 8 Q16 3.2 21.5 8" stroke-width="2.8"/>
+  </g>
+  <g fill="#C8F05A"><circle cx="16" cy="11" r="2.2"/><circle cx="4.5" cy="15" r="2.8"/><circle cx="27.5" cy="15" r="2.8"/><circle cx="4.5" cy="28" r="2.8"/><circle cx="27.5" cy="28" r="2.8"/></g>
+</svg>

@@ -7,6 +7,16 @@ const $ = (id) => document.getElementById(id);
 const palette = location.hash === "#palette";
 document.body.classList.toggle("palette", palette);
 
+// Переводы (windows/i18n, область remote): словарь даёт preload; без него — ключи вместо текста, но окно работает. Язык сменился —
+// окно перезагружается целиком (i18n.reloadOnChange), поэтому подписи ниже можно собирать один раз при загрузке.
+const I18N = window.i18n || { lang: "ru", t: (key) => key };
+const tr = (key, params) => I18N.t(key, params);
+document.documentElement.lang = I18N.lang;
+for (const e of document.querySelectorAll("[data-i18n]")) e.textContent = tr(e.dataset.i18n);
+for (const e of document.querySelectorAll("[data-i18n-attr]")) {
+  for (const pair of e.dataset.i18nAttr.split(";")) { const [attr, key] = pair.split(":").map((x) => x.trim()); if (attr && key) e.setAttribute(attr, tr(key)); }
+}
+
 const SVG = {
   monitor: '<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/>',
   key: '<circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M17 6l3 3"/>',
@@ -62,29 +72,25 @@ async function refresh() {
   if (mode === "list") render();
 }
 
-const SKIP_REASONS = { missingName: "нет названия", missingID: "нет ID", invalidID: "ID не похож на ID", unknownProgram: "неизвестная программа", aliasNotSupported: "алиас не поддерживается этой программой" };
-const FIELD_TITLES = { name: "Название", id: "ID", password: "Пароль", group: "Группа", tags: "Теги", note: "Заметка", program: "Программа",
-  account: "Учётная запись", accountPassword: "Пароль учётной записи", access: "Доступ", contacts: "Контакты" };
-const PROGRAM_FILTERS = [["all", "Все"], ["anyDesk", "AnyDesk"], ["teamViewer", "TeamViewer"], ["other", "Другое"]];
+// Причины пропуска строк и названия полей — remote.skip.<код>, remote.field.<поле>.
+const skipReason = (code) => tr(`remote.skip.${code}`);
+const fieldTitle = (field) => tr(`remote.field.${field}`);
+const PROGRAM_FILTERS = [["all", tr("remote.filter.all")], ["anyDesk", "AnyDesk"], ["teamViewer", "TeamViewer"], ["other", tr("remote.filter.other")]];
 
 function emptyState(v) {
   const box = el("div", "empty");
-  const [title, body] = {
-    noFile: ["Выберите файл подключений", "Выберите .xlsx или .xml со списком компьютеров или создайте шаблон."],
-    unavailable: ["Файл подключений недоступен", "Проверьте путь, диск или сетевую папку. Список появится, как только файл станет доступен."],
-    locked: ["Файл занят другой программой", "Закройте файл или нажмите «Перечитать» чуть позже."],
-    type: ["Не тот формат файла", "Поддерживаются .xlsx и .xml."],
-    tooLarge: ["Файл слишком большой", "Список не должен быть больше 64 МБ."],
-    noSheet: ["Нет такого листа", "Выберите лист в настройках."],
-    missingColumns: ["Не найдены колонки «Название» и «ID»", "Нашлись заголовки: " + ((v.error && v.error.found.length) ? v.error.found.join(", ") : "—")],
-    corrupt: ["Файл повреждён", (v.error && v.error.detail) || "Не удалось прочитать файл. Прежний список не сохранён."],
-  }[v.error ? v.error.code : "noFile"] || ["Нет данных", ""];
+  const code = v.error ? v.error.code : "noFile";
+  const known = ["noFile", "unavailable", "locked", "type", "tooLarge", "noSheet", "missingColumns", "corrupt"].includes(code);
+  const found = (v.error && v.error.found && v.error.found.length) ? v.error.found.join(", ") : "—";
+  const title = known ? tr(`remote.empty.${code}.title`) : tr("remote.empty.none");
+  const body = !known ? "" : code === "corrupt" ? (v.error && v.error.detail) || tr("remote.empty.corrupt.body")
+    : tr(`remote.empty.${code}.body`, { list: found });
   box.append(el("h2", null, title), el("div", null, body));
   const actions = el("div"); actions.style.cssText = "margin-top:14px;display:flex;gap:8px;justify-content:center";
-  const choose = el("button", "btn pri", "Выбрать файл…"); choose.onclick = async () => { await window.rc.chooseFile(); refresh(); };
+  const choose = el("button", "btn pri", tr("remote.tray.chooseFile")); choose.onclick = async () => { await window.rc.chooseFile(); refresh(); };
   actions.append(choose);
   if (!v.error || v.error.code === "noFile") {
-    for (const kind of ["xlsx", "xml"]) { const t = el("button", "btn", `Создать шаблон .${kind}…`); t.onclick = async () => { await window.rc.createTemplate(kind); refresh(); }; actions.append(t); }
+    for (const kind of ["xlsx", "xml"]) { const t = el("button", "btn", tr("remote.tray.template", { ext: kind })); t.onclick = async () => { await window.rc.createTemplate(kind); refresh(); }; actions.append(t); }
   }
   box.append(actions);
   return box;
@@ -103,7 +109,7 @@ function renderChips(v) {
   if (v.status !== "ready") return;
   for (const [id, title] of visibleFilters(v)) {
     const b = el("button", "chip" + (filter === id ? " sel" : "")); b.type = "button";
-    if (id === "other") b.title = "RDP, VPN и записи без программы подключения";
+    if (id === "other") b.title = tr("remote.filter.otherHint");
     b.append(`${title} ${v.counts[id] ?? 0}`);
     b.setAttribute("aria-pressed", String(filter === id));
     b.onclick = () => setFilter(id);
@@ -123,7 +129,7 @@ function labelChip(title, kind, { large = false, count = null, selectedChip = fa
 function badge(kind, large = false) {
   const b = el(large ? "span" : "button", `bdg ${kind}` + (large ? " lg" : ""));
   b.append(icon(kind === "vpn" ? "shield" : "monitor"), kind === "vpn" ? "VPN" : "RDP");
-  b.title = kind === "vpn" ? "Сначала подключите VPN" : "Подключение через удалённый рабочий стол";
+  b.title = tr(kind === "vpn" ? "remote.badge.vpn" : "remote.badge.rdp");
   if (!large) b.type = "button";
   return b;
 }
@@ -134,7 +140,7 @@ function renderTagRow(v) {
   const tags = v.status === "ready" ? v.tags || [] : [];
   box.hidden = !tags.length;
   if (!tags.length) return;
-  box.append(el("span", "cap", "МЕТКИ"));
+  box.append(el("span", "cap", tr("remote.tags.caption")));
   const shown = tagsExpanded ? tags : [...tags.slice(0, 4), ...tags.slice(4).filter((t) => selectedTags.has(t.key))];
   for (const t of shown) {
     const chip = labelChip(t.title, t.kind, { large: true, count: t.count, selectedChip: selectedTags.has(t.key), filterChip: true });
@@ -142,7 +148,7 @@ function renderTagRow(v) {
     box.append(chip);
   }
   const hidden = tags.length - shown.length;
-  if (hidden > 0) { const more = button("lab more lg", `ещё ${hidden}`, () => { tagsExpanded = true; renderTagRow(view); }); box.append(more); }
+  if (hidden > 0) { const more = button("lab more lg", tr("remote.tags.more", { n: hidden }), () => { tagsExpanded = true; renderTagRow(view); }); box.append(more); }
 }
 
 function render() {
@@ -159,9 +165,9 @@ function render() {
   for (const p of ["anyDesk", "teamViewer"]) {
     if (!v.installed[p] && (v.counts[p] || 0) > 0) {
       const b = el("div", "banner warning slim");
-      const text = el("div", "tx", `${v.titles[p]} не найден — записи приглушены`); text.title = `${v.titles[p]} не найден ни в Program Files, ни в «Загрузках» и на Рабочем столе. Записи этой программы приглушены.`;
-      const pick = el("button", "btn c", `Указать ${v.titles[p]}.exe…`); pick.onclick = async () => { if ((await window.rc.pickProgram(p))?.ok) refresh(); };
-      const get = el("button", "btn c", "Скачать"); get.onclick = () => window.rc.edit("download", p);
+      const text = el("div", "tx", tr("remote.banner.missing", { program: v.titles[p] })); text.title = tr("remote.banner.missingHint", { program: v.titles[p] });
+      const pick = el("button", "btn c", tr("remote.banner.pick", { program: v.titles[p] })); pick.onclick = async () => { if ((await window.rc.pickProgram(p))?.ok) refresh(); };
+      const get = el("button", "btn c", tr("remote.common.download")); get.onclick = () => window.rc.edit("download", p);
       b.append(text, pick, get); banner.append(b);
     }
   }
@@ -169,15 +175,15 @@ function render() {
   rows = [];
   if (v.status !== "ready") { list.append(emptyState(v)); }
   else if (!v.sections.some((s) => s.records.length)) {
-    const box = el("div", "empty"); box.append(el("h2", null, v.query || selectedTags.size ? "Ничего не найдено" : "Список пуст"),
-      el("div", null, v.query || selectedTags.size ? "Поиск идёт по названию, ID, группе, меткам, заметке и логину. Попробуйте другое слово или снимите метку." : "В файле нет ни одной корректной записи."));
+    const box = el("div", "empty"); box.append(el("h2", null, tr(v.query || selectedTags.size ? "remote.list.notFound" : "remote.list.empty")),
+      el("div", null, tr(v.query || selectedTags.size ? "remote.list.notFoundHint" : "remote.list.emptyHint")));
     list.append(box);
   } else {
     for (const s of v.sections) {
       if (!s.records.length) continue;
       const head = el("div", "sec");
       head.append(icon(s.kind === "favorites" ? "star" : s.kind === "recents" ? "clock" : s.kind === "results" ? "search" : "folder"));
-      head.append(document.createTextNode({ favorites: "Избранное", recents: "Недавние", results: "Найдено", ungrouped: "Без группы" }[s.kind] || s.title), el("span", null, String(s.records.length)));
+      head.append(document.createTextNode(["favorites", "recents", "results", "ungrouped"].includes(s.kind) ? tr(`remote.section.${s.kind}`) : s.title), el("span", null, String(s.records.length)));
       const card = el("div", "card");
       list.append(head, card);
       for (const r of s.records) {
@@ -193,7 +199,7 @@ function render() {
   $("addBtn").hidden = palette || !(v.status === "ready" && v.canEdit);
 }
 
-const KIND = { anyDesk: ["ad", "AD"], teamViewer: ["tv", "TV"], rdp: ["rdp", "RDP"], vpn: ["vpn", "VPN"], other: ["oth", "Другое"] };
+const KIND = { anyDesk: ["ad", "AD"], teamViewer: ["tv", "TV"], rdp: ["rdp", "RDP"], vpn: ["vpn", "VPN"], other: ["oth", tr("remote.filter.other")] };
 
 // Строка (макет Main): название и значки VPN/RDP; ID (никогда не переносится) и логин учётки; метки одной строкой; заметка;
 // справа — программа, «i» (подробности) и ключ.
@@ -207,10 +213,10 @@ function rowElement(r, index, kind) {
   }
   const l2 = el("div", "l2");
   const id = el("span", "rid" + (r.id ? "" : " none"));
-  if (r.id) marked(id, r.id, r.idMarks); else id.textContent = "без ID";
+  if (r.id) marked(id, r.id, r.idMarks); else id.textContent = tr("remote.row.noId");
   l2.append(id);
   if (r.account) {
-    const login = el("span", "login"); login.title = "Учётка Windows"; login.append(icon("person"));
+    const login = el("span", "login"); login.title = tr("remote.row.account"); login.append(icon("person"));
     const t = el("span", "tx"); marked(t, r.account, r.accountMarks); login.append(t); l2.append(login);
   } else if (r.group && ["favorites", "recents", "results"].includes(kind)) {
     // Группа видна в заголовке секции; в «Избранном», «Недавних» и результатах — рядом с ID (ужимается она, а не ID).
@@ -224,11 +230,11 @@ function rowElement(r, index, kind) {
   }
   const side = el("div", "side");
   const [cls, short] = KIND[r.method || r.program] || KIND.anyDesk;
-  const prov = el("span", `prov ${cls}` + (r.dim ? " dim" : "")); prov.append(el("i"), document.createTextNode(short)); prov.title = r.dim ? `${r.programTitle} не установлен` : r.programTitle;
+  const prov = el("span", `prov ${cls}` + (r.dim ? " dim" : "")); prov.append(el("i"), document.createTextNode(short)); prov.title = r.dim ? tr("remote.row.notInstalled", { program: r.programTitle }) : r.programTitle;
   const btns = el("div", "btns");
-  const info = button("ib", null, (e) => { e.stopPropagation(); openDetails(r.key); }, "Подробности"); info.append(icon("info"));
+  const info = button("ib", null, (e) => { e.stopPropagation(); openDetails(r.key); }, tr("remote.common.details")); info.append(icon("info"));
   const pw = el("span", "ib pw" + (r.hasPassword ? " on" : "")); pw.append(icon(r.hasPassword ? "key" : "nokey"));
-  pw.title = r.hasPassword ? "Пароль есть в файле" : "В файле нет пароля — введите вручную"; pw.setAttribute("aria-label", r.hasPassword ? "Пароль есть" : "Пароля нет");
+  pw.title = tr(r.hasPassword ? "remote.row.hasPassword" : "remote.row.noPassword"); pw.setAttribute("aria-label", tr(r.hasPassword ? "remote.row.hasPasswordShort" : "remote.row.noPasswordShort"));
   btns.append(info, pw);
   side.append(prov, btns);
   row.append(tile, text, side);
@@ -277,17 +283,18 @@ function renderSummary() {
   if (v.status !== "ready" || !v.diagnostics) { s.textContent = ""; return; }
   const d = v.diagnostics;
   const extra = (d.vpn ? ` · VPN ${d.vpn}` : "") + (d.rdp ? ` · RDP ${d.rdp}` : "");
-  s.textContent = d.clean ? `Загружено ${d.loaded}${extra}` : `Загружено ${d.loaded} · пропущено ${d.skippedCount} · дубликатов ${d.duplicateCount} ${diagOpen ? "⌄" : "›"}`;
+  s.textContent = d.clean ? tr("remote.summary.loaded", { n: d.loaded }) + extra
+    : `${tr("remote.summary.problems", { n: d.loaded, skipped: d.skippedCount, duplicates: d.duplicateCount })} ${diagOpen ? "⌄" : "›"}`;
   s.onclick = s.onkeydown = (e) => { if (e.type === "keydown" && e.key !== "Enter") return; if (d.clean) return; diagOpen = !diagOpen; renderSummary(); };
   if (!diagOpen || d.clean) return;
   const panel = el("div", "diag");
   const section = (title, items) => { if (!items.length) return; panel.append(el("h4", null, title)); const ul = el("ul"); for (const t of items) ul.append(el("li", null, t)); panel.append(ul); };
-  section("Колонки", d.columns.map((c) => `${c.letter ? c.letter + " · " : ""}${c.title} → ${FIELD_TITLES[c.field]}`));
-  section("Пропущенные строки", d.skipped.map((x) => `строка ${x.row}: ${SKIP_REASONS[x.reason]}${x.value ? ` («${x.value}»)` : ""}`));
-  section("Дубликаты по ID", d.duplicates.map((g) => `строки ${g.rows.join(", ")}: ${g.names.join(" / ")}`));
-  section("Не распознаны колонки", d.unrecognizedColumns);
-  section("ID записан как 1.23E+08 — цифры могли потеряться", d.lossyIDRows.map((n) => `строка ${n}`));
-  section("Программа не указана, а в файле есть обе — взята программа по умолчанию", d.ambiguousProgramRows.map((n) => `строка ${n}`));
+  section(tr("remote.diag.columns"), d.columns.map((c) => `${c.letter ? c.letter + " · " : ""}${c.title} → ${fieldTitle(c.field)}`));
+  section(tr("remote.diag.skipped"), d.skipped.map((x) => `${tr("remote.diag.row", { n: x.row })}: ${skipReason(x.reason)}${x.value ? ` («${x.value}»)` : ""}`));
+  section(tr("remote.diag.duplicates"), d.duplicates.map((g) => `${tr("remote.diag.rows", { list: g.rows.join(", ") })}: ${g.names.join(" / ")}`));
+  section(tr("remote.diag.unrecognized"), d.unrecognizedColumns);
+  section(tr("remote.diag.lossy"), d.lossyIDRows.map((n) => tr("remote.diag.row", { n })));
+  section(tr("remote.diag.ambiguous"), d.ambiguousProgramRows.map((n) => tr("remote.diag.row", { n })));
   box.append(panel);
 }
 
@@ -374,15 +381,15 @@ async function renderDetails() {
   const card = currentCard ? currentCard.card : { vpn: null, rdp: null, accounts: [] };
   const contacts = currentCard ? currentCard.contacts : [];
   $("detailsBox")?.remove();
-  const box = el("div", "details"); box.id = "detailsBox"; box.setAttribute("role", "region"); box.setAttribute("aria-label", `Подробности: ${r.name}`);
+  const box = el("div", "details"); box.id = "detailsBox"; box.setAttribute("role", "region"); box.setAttribute("aria-label", tr("remote.details.label", { name: r.name }));
   document.body.append(box);
 
   const head = el("div", "dhead");
-  const back = button("btn round", null, closeDetails, "Назад к списку"); back.append(icon("back"));
+  const back = button("btn round", null, closeDetails, tr("remote.details.back")); back.append(icon("back"));
   const titles = el("div", "dtitles");
   const parts = [];
-  if (r.group) parts.push(`Группа «${r.group}»`);
-  parts.push(card.vpn && card.rdp ? "VPN, затем RDP" : r.methodTitle || r.programTitle);
+  if (r.group) parts.push(tr("remote.details.group", { group: r.group }));
+  parts.push(card.vpn && card.rdp ? tr("remote.details.vpnThenRdp") : r.methodTitle || r.programTitle);
   if (!r.method && r.id) parts.push(r.id);
   titles.append(el("h2", null, r.name), el("span", null, parts.join(" · ")));
   head.append(back, titles);
@@ -400,7 +407,7 @@ async function renderDetails() {
   if (card.accounts.length) scroll.append(accountsCard(r, card.accounts));
   if (!r.method && r.hasPassword) scroll.append(connectionPasswordCard(r));
   if (r.note) {
-    const c = el("div", "dcard"); c.append(el("div", "dlbl", "ЗАМЕТКА"), el("div", "dnote", r.note)); scroll.append(c);
+    const c = el("div", "dcard"); c.append(el("div", "dlbl", tr("remote.details.note")), el("div", "dnote", r.note)); scroll.append(c);
   }
   if (r.accessLines > 0) scroll.append(accessCard(r));
   if (contacts.length) scroll.append(contactsCard(contacts));
@@ -429,15 +436,15 @@ function secretParts(r, id, what) {
   const value = el("span", "dots", "••••••••");
   const caption = el("small", "scap");
   let until = 0, copiedUntil = 0;
-  const eye = button("ib", null, null, `Показать ${what}`); eye.append(icon("eye"));
-  const copy = button("ib", null, null, `Скопировать ${what}`); copy.append(icon("copy"));
+  const eye = button("ib", null, null, tr("remote.secret.show", { what })); eye.append(icon("eye"));
+  const copy = button("ib", null, null, tr("remote.secret.copy", { what })); copy.append(icon("copy"));
   const row = {
-    hide() { until = 0; value.className = "dots"; value.textContent = "••••••••"; eye.classList.remove("on"); eye.textContent = ""; eye.append(icon("eye")); eye.title = `Показать ${what}`; eye.setAttribute("aria-label", eye.title); },
+    hide() { until = 0; value.className = "dots"; value.textContent = "••••••••"; eye.classList.remove("on"); eye.textContent = ""; eye.append(icon("eye")); eye.title = tr("remote.secret.show", { what }); eye.setAttribute("aria-label", eye.title); },
     tick(now) {
       if (until && now >= until) row.hide();
       if (copiedUntil && now >= copiedUntil) { copiedUntil = 0; copy.textContent = ""; copy.append(icon("copy")); copy.classList.remove("ok"); }
       caption.className = "scap" + (until ? " shown" : copiedUntil ? " copied" : "");
-      caption.textContent = until ? `Показан · скроется через ${Math.max(1, Math.ceil((until - now) / 1000))} с` : copiedUntil ? "Скопирован · буфер очистится через 30 с" : "";
+      caption.textContent = until ? tr("remote.secret.shown", { n: Math.max(1, Math.ceil((until - now) / 1000)) }) : copiedUntil ? tr("remote.secret.copied") : "";
     },
     busy() { return !!until || !!copiedUntil; },
   };
@@ -447,7 +454,7 @@ function secretParts(r, id, what) {
     if (!res || !res.ok || currentDetails !== r || !value.isConnected) return;
     until = Date.now() + REVEAL_MS;
     value.className = "sval"; value.textContent = res.value;
-    eye.classList.add("on"); eye.textContent = ""; eye.append(icon("eyeOff")); eye.title = `Скрыть ${what}`; eye.setAttribute("aria-label", eye.title);
+    eye.classList.add("on"); eye.textContent = ""; eye.append(icon("eyeOff")); eye.title = tr("remote.secret.hide", { what }); eye.setAttribute("aria-label", eye.title);
     row.tick(Date.now()); startTick();
   };
   copy.onclick = async () => {
@@ -484,38 +491,38 @@ function secretRow(r, title, id, what) {
 function stepsCard(r, card) {
   const c = el("div", "dcard howto");
   const n = (card.vpn ? 1 : 0) + (card.rdp ? 1 : 0);
-  c.append(el("div", "dlbl", n === 1 ? "КАК ПОДКЛЮЧИТЬСЯ · 1 ШАГ" : `КАК ПОДКЛЮЧИТЬСЯ · ${n} ШАГА`));
+  c.append(el("div", "dlbl", tr("remote.steps.title", { n })));
   const step = (num, kind, title) => {
-    const s = el("div", "step"); const badgeEl = el("span", `num ${kind}`, String(num)); badgeEl.setAttribute("aria-label", `Шаг ${num}`);
+    const s = el("div", "step"); const badgeEl = el("span", `num ${kind}`, String(num)); badgeEl.setAttribute("aria-label", tr("remote.steps.step", { n: num }));
     const body = el("div", "sbody"); body.append(el("b", "stitle", title));
     s.append(badgeEl, body); c.append(s); return body;
   };
   if (card.vpn) {
     const v = card.vpn;
-    const body = step(1, "vpn", v.kind ? `Включите VPN · ${v.kind}` : "Включите VPN");
+    const body = step(1, "vpn", v.kind ? tr("remote.steps.vpnKind", { kind: v.kind }) : tr("remote.steps.vpn"));
     const empty = !v.kind && !v.server && !v.backupServer && !v.hasKey && !v.login && !v.hasPassword && !v.note;
-    if (empty) body.append(el("small", "muted", "Подробностей о VPN в файле нет."));
-    if (v.server) body.append(plainRow("Сервер", v.server, { mono: true, copyLabel: "Скопировать сервер" }));
-    if (v.backupServer) body.append(plainRow("Запасной", v.backupServer, { mono: true, secondary: true, copyLabel: "Скопировать запасной сервер" }));
-    if (v.hasKey) body.append(secretRow(r, "Общий ключ", "vpn.key", "общий ключ"));
-    if (v.login) body.append(plainRow("Логин", v.login, { copyLabel: "Скопировать логин VPN" }));
-    if (v.hasPassword) body.append(secretRow(r, "Пароль", "vpn.password", "пароль VPN"));
-    if (v.note) body.append(el("div", "from", `Из файла: «${v.note}»`));
+    if (empty) body.append(el("small", "muted", tr("remote.steps.vpnEmpty")));
+    if (v.server) body.append(plainRow(tr("remote.steps.server"), v.server, { mono: true, copyLabel: tr("remote.steps.copyServer") }));
+    if (v.backupServer) body.append(plainRow(tr("remote.steps.backup"), v.backupServer, { mono: true, secondary: true, copyLabel: tr("remote.steps.copyBackup") }));
+    if (v.hasKey) body.append(secretRow(r, tr("remote.steps.key"), "vpn.key", tr("remote.what.key")));
+    if (v.login) body.append(plainRow(tr("remote.common.login"), v.login, { copyLabel: tr("remote.steps.copyVpnLogin") }));
+    if (v.hasPassword) body.append(secretRow(r, tr("remote.common.password"), "vpn.password", tr("remote.what.vpnPassword")));
+    if (v.note) body.append(el("div", "from", tr("remote.steps.fromFile", { note: v.note })));
   }
   if (card.vpn && card.rdp) c.append(el("div", "ssep"));
   if (card.rdp) {
     const d = card.rdp;
-    const body = step(card.vpn ? 2 : 1, "rdp", "Подключитесь по RDP");
-    if (d.address) body.append(plainRow("Адрес", d.address, { mono: true, copyLabel: "Скопировать адрес RDP" }));
-    else body.append(el("small", "muted", "Адрес в файле не указан."));
-    if (d.login) body.append(plainRow("Логин", d.login, { copyLabel: "Скопировать логин RDP" }));
-    if (d.hasPassword) body.append(secretRow(r, "Пароль", "rdp.password", "пароль RDP"));
-    if (d.useAccountsBelow) body.append(el("small", "muted", "Войдите одной из учёток ниже."));
+    const body = step(card.vpn ? 2 : 1, "rdp", tr("remote.steps.rdp"));
+    if (d.address) body.append(plainRow(tr("remote.steps.address"), d.address, { mono: true, copyLabel: tr("remote.steps.copyRdpAddress") }));
+    else body.append(el("small", "muted", tr("remote.steps.noAddress")));
+    if (d.login) body.append(plainRow(tr("remote.common.login"), d.login, { copyLabel: tr("remote.steps.copyRdpLogin") }));
+    if (d.hasPassword) body.append(secretRow(r, tr("remote.common.password"), "rdp.password", tr("remote.what.rdpPassword")));
+    if (d.useAccountsBelow) body.append(el("small", "muted", tr("remote.steps.useAccounts")));
     if (d.canOpen) {
       const acts = el("div", "dacts");
-      const open = button("btn c pri", "Открыть в mstsc", () => openRDPFromDetails(r, d.fromAccess)); open.title = "Подключение к удалённому рабочему столу (mstsc)";
+      const open = button("btn c pri", tr("remote.steps.openMstsc"), () => openRDPFromDetails(r, d.fromAccess)); open.title = tr("remote.steps.openMstscHint");
       acts.append(open);
-      if (card.vpn) acts.append(el("small", "muted", "сначала шаг 1"));
+      if (card.vpn) acts.append(el("small", "muted", tr("remote.steps.afterStep1")));
       body.append(acts);
     }
   }
@@ -523,43 +530,43 @@ function stepsCard(r, card) {
 }
 
 // ---- «Учётные записи · N» (макеты Details и Accounts) ----
-const KIND_TITLES = { windows: "Windows", server: "Server", router: "Роутер", vpn: "VPN" };
-const KIND_HINTS = { windows: "для входа на компьютер", server: "для входа на сервер", router: "из блока «Router»", vpn: "ещё одна пара из блока VPN" };
+const KIND_TITLES = { windows: "Windows", server: "Server", router: tr("remote.accounts.router"), vpn: "VPN" };
+const kindHint = (kind) => tr(`remote.accounts.hint.${kind}`);
 function accountsCard(r, accounts) {
   const c = el("div", "dcard");
-  c.append(el("div", "dlbl", `УЧЁТНЫЕ ЗАПИСИ · ${accounts.length}`));
+  c.append(el("div", "dlbl", tr("remote.accounts.title", { n: accounts.length })));
   // Несколько пар одного вида (RDP-сервер с тремя входами) — нумерованным списком.
   const numbered = accounts.length > 1 && new Set(accounts.map((a) => a.kind)).size === 1 && accounts.every((a) => a.source === "access");
-  if (numbered) c.append(el("small", "muted", "В файле несколько пар «Логин · Пароль» — показаны все, по порядку."));
+  if (numbered) c.append(el("small", "muted", tr("remote.accounts.numbered")));
   accounts.forEach((a, i) => {
     if (i) c.append(el("div", "hsep"));
     if (numbered) {
       const wrap = el("div", "kvs"), line = el("div", "acc");
       line.append(el("span", "n", String(i + 1)));
-      if (a.login) { const l = button("login", a.login, () => window.rc.copyText(a.login), `Скопировать логин ${a.login}`); line.append(l); }
-      else line.append(el("span", "login none", "не указан"));
-      if (a.hasPassword) { const p = secretParts(r, a.id, `пароль ${i + 1}`); line.append(p.value, p.buttons); p.caption.classList.add("indent-n"); wrap.append(line, p.caption); }
+      if (a.login) { const l = button("login", a.login, () => window.rc.copyText(a.login), tr("remote.accounts.copyLogin", { login: a.login })); line.append(l); }
+      else line.append(el("span", "login none", tr("remote.accounts.none")));
+      if (a.hasPassword) { const p = secretParts(r, a.id, tr("remote.what.passwordN", { n: i + 1 })); line.append(p.value, p.buttons); p.caption.classList.add("indent-n"); wrap.append(line, p.caption); }
       else wrap.append(line);
       c.append(wrap);
       return;
     }
-    const tagLine = el("div", "akind"); tagLine.append(el("span", "atag", KIND_TITLES[a.kind]), el("small", "muted", KIND_HINTS[a.kind]));
+    const tagLine = el("div", "akind"); tagLine.append(el("span", "atag", KIND_TITLES[a.kind]), el("small", "muted", kindHint(a.kind)));
     c.append(tagLine);
-    if (a.login) c.append(plainRow("Логин", a.login, { copyLabel: `Скопировать логин ${KIND_TITLES[a.kind]}` }));
-    else { const line = el("div", "kv"); line.append(el("span", "k", "Логин"), el("span", "v none", "не указан")); c.append(line); }
-    if (a.hasPassword) c.append(secretRow(r, "Пароль", a.id, `пароль ${KIND_TITLES[a.kind]}`));
+    if (a.login) c.append(plainRow(tr("remote.common.login"), a.login, { copyLabel: tr("remote.accounts.copyLogin", { login: KIND_TITLES[a.kind] }) }));
+    else { const line = el("div", "kv"); line.append(el("span", "k", tr("remote.common.login")), el("span", "v none", tr("remote.accounts.none"))); c.append(line); }
+    if (a.hasPassword) c.append(secretRow(r, tr("remote.common.password"), a.id, tr("remote.what.passwordOf", { kind: KIND_TITLES[a.kind] })));
   });
-  if (numbered) c.append(el("small", "muted", "Нажатие на логин копирует его. Пароль — 👁 показать на 10 с, ⧉ скопировать."));
+  if (numbered) c.append(el("small", "muted", tr("remote.accounts.help")));
   return c;
 }
 
 // ---- «Пароль подключения · AnyDesk/TeamViewer»: ID и пароль программы ----
 function connectionPasswordCard(r) {
   const c = el("div", "dcard");
-  c.append(el("div", "dlbl", `ПАРОЛЬ ПОДКЛЮЧЕНИЯ · ${String(r.programTitle).toUpperCase()}`));
+  c.append(el("div", "dlbl", tr("remote.connPassword.title", { program: String(r.programTitle).toUpperCase() })));
   const line = el("div", "kv");
   line.append(el("span", "v mono id", r.id));
-  const p = secretParts(r, "password", `пароль ${r.programTitle}`);
+  const p = secretParts(r, "password", tr("remote.what.passwordOf", { kind: r.programTitle }));
   line.append(p.value, p.buttons);
   c.append(line, p.caption);
   return c;
@@ -571,28 +578,28 @@ function accessCard(r) {
   const c = el("div", "dcard access");
   const h = el("div", "arow");
   const caption = el("div", "atitles");
-  const note = el("small", "muted", `строк: ${r.accessLines}. Всё выше собрано из них; пароли скрыты`);
-  caption.append(el("div", "dlbl", "ДОСТУП · КАК В ФАЙЛЕ"), note);
-  const toggle = button("btn c", "Показать");
+  const note = el("small", "muted", tr("remote.access.note", { n: r.accessLines }));
+  caption.append(el("div", "dlbl", tr("remote.access.title")), note);
+  const toggle = button("btn c", tr("remote.access.show"));
   const left = el("small", "scap shown");
   h.append(caption, toggle);
   c.append(h, left);
   let pane = null, until = 0;
-  const hide = () => { pane?.remove(); pane = null; until = 0; toggle.textContent = "Показать"; left.textContent = ""; };
+  const hide = () => { pane?.remove(); pane = null; until = 0; toggle.textContent = tr("remote.access.show"); left.textContent = ""; };
   // Свой «ряд» среди секретов карточки: тот же таймер, то же забывание при уходе с подробностей.
   secretRows.set("access", {
     hide,
-    tick(now) { if (until && now >= until) hide(); left.textContent = until ? `Показан · скроется через ${Math.max(1, Math.ceil((until - now) / 1000))} с` : ""; },
+    tick(now) { if (until && now >= until) hide(); left.textContent = until ? tr("remote.secret.shown", { n: Math.max(1, Math.ceil((until - now) / 1000)) }) : ""; },
     busy() { return !!until; },
   });
   toggle.onclick = async () => {
     if (pane) { hide(); return; }
     const res = await window.rc.revealAccess(r.key);
-    if (!res || !res.ok || currentDetails !== r || !c.isConnected) { if (c.isConnected) note.textContent = "Не удалось прочитать файл"; return; }
+    if (!res || !res.ok || currentDetails !== r || !c.isConnected) { if (c.isConnected) note.textContent = tr("remote.common.readFailed"); return; }
     // Переносы и пустые строки между блоками — как в файле (моноширинный, white-space: pre-wrap).
     pane = el("pre", "atext", res.text);
     c.append(pane);
-    toggle.textContent = "Скрыть";
+    toggle.textContent = tr("remote.access.hide");
     until = Date.now() + REVEAL_MS;
     secretRows.get("access").tick(Date.now()); startTick();
   };
@@ -602,33 +609,33 @@ function accessCard(r) {
 // ---- «Контакты» — в самом низу: имя или должность, телефон-кнопка (звонок через UniTalk) и ⧉ ----
 function contactsCard(contacts) {
   const c = el("div", "dcard");
-  c.append(el("div", "dlbl", "КОНТАКТЫ"));
+  c.append(el("div", "dlbl", tr("remote.contacts.title")));
   contacts.forEach((contact, i) => {
     if (i) c.append(el("div", "hsep"));
     const line = el("div", "contact"), who = el("div", "who");
     if (contact.title) who.append(el("b", null, contact.title));
     if (contact.detail) who.append(el("small", "muted", contact.detail));
-    if (!contact.phones.length) who.append(el("small", "muted", "Телефона в файле нет"));
+    if (!contact.phones.length) who.append(el("small", "muted", tr("remote.contacts.noPhone")));
     line.append(who);
     if (contact.phones.length) {
       const phones = el("div", "phones");
       for (const phone of contact.phones) {
         const row = el("div", "phone");
-        const callBtn = button("callbtn", null, () => window.rc.call(phone), `Позвонить ${phone}`); callBtn.append(icon("phone"), phone);
-        const copy = button("ib", null, () => window.rc.copyPhone(phone), `Скопировать телефон ${phone}`); copy.append(icon("copy"));
+        const callBtn = button("callbtn", null, () => window.rc.call(phone), tr("remote.contacts.call", { phone })); callBtn.append(icon("phone"), phone);
+        const copy = button("ib", null, () => window.rc.copyPhone(phone), tr("remote.contacts.copy", { phone })); copy.append(icon("copy"));
         row.append(callBtn, copy); phones.append(row);
       }
       line.append(phones);
     }
     c.append(line);
   });
-  if (contacts.some((x) => x.phones.length)) c.append(el("small", "muted", "Нажатие на номер — звонок через UniTalk; ⧉ — скопировать номер."));
+  if (contacts.some((x) => x.phones.length)) c.append(el("small", "muted", tr("remote.contacts.help")));
   return c;
 }
 
 // ---- карточка записи: правка (.xml) или просмотр (.xlsx/.xlsm — правка в Excel, в книгу ничего не пишется) ----
-const EDIT_ERRORS = { missingName: "Укажите название.", missingID: "Укажите ID.", invalidID: "ID должен быть из 9–10 цифр или вида имя@ad.", unknownProgram: "Неизвестная программа.",
-  aliasNotSupported: "Алиас вида имя@ad работает только с AnyDesk.", gone: "Записи больше нет в файле — список обновлён.", writeFailed: "Не удалось сохранить файл. Копия .bak рядом.", corrupt: "Файл не читается как XML.", xlsxReadOnly: "Файлы .xlsx не правятся — только .xml." };
+const EDIT_ERRORS = new Set(["missingName", "missingID", "invalidID", "unknownProgram", "aliasNotSupported", "gone", "writeFailed", "corrupt", "xlsxReadOnly"]);
+const editError = (code, fallback) => tr(EDIT_ERRORS.has(code) ? `remote.editError.${code}` : fallback);
 async function openEditorByKey(key) {
   const record = await window.rc.details(key);
   if (record) openEditor(record);
@@ -648,16 +655,16 @@ function openEditor(record) {
     i.value = value || ""; i.placeholder = placeholder; i.disabled = readOnly; i.autocomplete = "off"; inputs[key] = i; l.append(i); return l;
   };
   const program = el("select"); program.disabled = readOnly;
-  for (const [title, value] of [["По умолчанию", ""], ["AnyDesk", "AnyDesk"], ["TeamViewer", "TeamViewer"], ["RDP", "RDP"], ["VPN", "VPN"], ["Другое", "Другое"]]) program.append(new Option(title, value));
+  for (const [title, value] of [[tr("remote.edit.programDefault"), ""], ["AnyDesk", "AnyDesk"], ["TeamViewer", "TeamViewer"], ["RDP", "RDP"], ["VPN", "VPN"], [tr("remote.filter.other"), "Другое"]]) program.append(new Option(title, value));
   program.value = record ? record.programChoice : "";
   const error = el("div", "banner danger"); error.hidden = true;
   const close = () => { inputs.accountPassword.value = ""; box.remove(); $("page").hidden = false; mode = "list"; refresh(); };
   const actions = el("div"); actions.style.cssText = "display:flex;gap:8px";
   let removeAccount = null;
   if (readOnly) {
-    actions.append(button("btn pri", "Открыть в Excel", () => { window.rc.openFile(); close(); }), button("btn", "Закрыть", close));
+    actions.append(button("btn pri", tr("remote.edit.openExcel"), () => { window.rc.openFile(); close(); }), button("btn", tr("remote.common.close"), close));
   } else {
-    const save = el("button", "btn pri", record ? "Сохранить" : "Добавить");
+    const save = el("button", "btn pri", tr(record ? "remote.edit.save" : "remote.edit.add"));
     save.onclick = async () => {
       const fields = { name: inputs.name.value, id: inputs.id.value, group: inputs.group.value, tags: inputs.tags.value, note: inputs.note.value, program: program.value, account: inputs.account.value };
       // Пароль учётки: пустое поле — в файле не меняется; «убрать» — пустая строка.
@@ -666,28 +673,27 @@ function openEditor(record) {
       const r = await window.rc.edit(record ? "update" : "add", { key: record && record.key, fields });
       inputs.accountPassword.value = "";
       if (r.ok) return close();
-      error.textContent = EDIT_ERRORS[r.error] || "Не удалось сохранить."; error.hidden = false;
+      error.textContent = editError(r.error, "remote.editError.saveFailed"); error.hidden = false;
     };
-    actions.append(save, button("btn", "Отмена", close));
+    actions.append(save, button("btn", tr("remote.common.cancel"), close));
     if (record) {
-      const del = el("button", "btn dng", "Удалить"); let armed = false;
-      del.onclick = async () => { if (!armed) { armed = true; del.textContent = "Точно удалить?"; return; } const r = await window.rc.edit("remove", { key: record.key }); if (r.ok) close(); else { error.textContent = EDIT_ERRORS[r.error] || "Не удалось удалить."; error.hidden = false; } };
+      const del = el("button", "btn dng", tr("remote.edit.remove")); let armed = false;
+      del.onclick = async () => { if (!armed) { armed = true; del.textContent = tr("remote.edit.confirmRemove"); return; } const r = await window.rc.edit("remove", { key: record.key }); if (r.ok) close(); else { error.textContent = editError(r.error, "remote.editError.removeFailed"); error.hidden = false; } };
       actions.append(del);
     }
   }
-  const accountPw = field("accountPassword", "Пароль учётной записи", "", { type: "password",
-    placeholder: readOnly ? (record.hasAccountPassword ? "Есть в файле" : "В файле нет") : record && record.hasAccountPassword ? "Не меняется" : "—" });
+  const accountPw = field("accountPassword", fieldTitle("accountPassword"), "", { type: "password",
+    placeholder: readOnly ? tr(record.hasAccountPassword ? "remote.edit.inFile" : "remote.edit.notInFile") : record && record.hasAccountPassword ? tr("remote.edit.unchanged") : "—" });
   if (!readOnly && record && record.hasAccountPassword) {
-    const l = el("label", "inline"); removeAccount = el("input"); removeAccount.type = "checkbox"; l.append(removeAccount, document.createTextNode("Убрать пароль учётки из файла")); accountPw.append(l);
+    const l = el("label", "inline"); removeAccount = el("input"); removeAccount.type = "checkbox"; l.append(removeAccount, document.createTextNode(tr("remote.edit.removeAccountPassword"))); accountPw.append(l);
   }
-  box.append(el("h2", null, readOnly ? "Запись" : record ? "Изменить запись" : "Добавить запись"),
-    el("div", "muted", readOnly ? `${fileName} · правка — в Excel` : `${fileName} · правки записываются сразу в файл`), error,
-    field("name", "Название", record && record.name), field("id", "ID, алиас (имя@ad) или адрес — для RDP, VPN и «Другое» необязателен", record && record.rawID),
-    field("group", "Группа", record && record.group), field("tags", "Теги (через запятую)", record && record.tags), field("note", "Заметка", record && record.note, { area: true }),
-    (() => { const l = el("label", null, "Программа"); l.append(program); return l; })(),
-    field("account", "Учётная запись Windows (логин)", record && record.account), accountPw,
-    el("div", "muted", readOnly ? "Правка — в Excel: изменения в таблице появятся здесь сами."
-      : "Пароль программы здесь не показывается и не меняется; «Доступ» и «Контакты» в файле остаются как есть. Перед сохранением рядом создаётся копия .bak."),
+  box.append(el("h2", null, tr(readOnly ? "remote.edit.titleView" : record ? "remote.edit.titleEdit" : "remote.edit.titleAdd")),
+    el("div", "muted", tr(readOnly ? "remote.edit.subView" : "remote.edit.subEdit", { file: fileName })), error,
+    field("name", fieldTitle("name"), record && record.name), field("id", tr("remote.edit.idLabel"), record && record.rawID),
+    field("group", fieldTitle("group"), record && record.group), field("tags", tr("remote.edit.tagsLabel"), record && record.tags), field("note", fieldTitle("note"), record && record.note, { area: true }),
+    (() => { const l = el("label", null, fieldTitle("program")); l.append(program); return l; })(),
+    field("account", tr("remote.edit.accountLabel"), record && record.account), accountPw,
+    el("div", "muted", tr(readOnly ? "remote.edit.footView" : "remote.edit.footEdit")),
     actions);
 }
 
@@ -701,32 +707,32 @@ async function openSettings() {
   const s = await window.rc.getSettings();
   const field = (label, input) => { const l = el("label", null, label); l.append(input); return l; };
   const text = (value, onChange, type = "text") => { const i = el("input"); i.type = type; i.value = value; i.onchange = () => onChange(i.value); return i; };
-  const warn = el("div", "banner warning"); warn.append(el("div", null, "Пароли лежат в файле открытым текстом. Включите шифрование диска, ограничьте доступ к файлу и папке, не пересылайте его. Mac Utils пароли нигде не хранит. При правке XML рядом остаётся копия .bak с теми же паролями (права Windows на неё не переносятся, облако её синхронизирует) — удаляйте её, когда она не нужна."));
+  const warn = el("div", "banner warning"); warn.append(el("div", null, tr("remote.settings.warning")));
   const row = el("div"); row.style.cssText = "display:flex;gap:8px";
   const path = text(s.file, async (v) => { await window.rc.setSettings({ file: v }); });
   path.style.flex = "1";
-  const pick = el("button", "btn c", "Выбрать…"); pick.onclick = async () => { const f = await window.rc.chooseFile(); if (f) path.value = f; };
+  const pick = el("button", "btn c", tr("remote.settings.pick")); pick.onclick = async () => { const f = await window.rc.chooseFile(); if (f) path.value = f; };
   row.append(path, pick);
   const sheetSel = el("select"); sheetSel.onchange = () => window.rc.setSettings({ sheet: sheetSel.value });
-  const loadSheets = async () => { const names = await window.rc.sheets(); sheetSel.textContent = ""; sheetSel.append(new Option("Первый лист", "")); for (const n of names) sheetSel.append(new Option(n, n, false, n === s.sheet)); sheetSel.disabled = !names.length; };
+  const loadSheets = async () => { const names = await window.rc.sheets(); sheetSel.textContent = ""; sheetSel.append(new Option(tr("remote.settings.firstSheet"), "")); for (const n of names) sheetSel.append(new Option(n, n, false, n === s.sheet)); sheetSel.disabled = !names.length; };
   const program = el("select"); program.append(new Option("AnyDesk", "anyDesk"), new Option("TeamViewer", "teamViewer")); program.value = s.defaultProgram; program.onchange = () => window.rc.setSettings({ defaultProgram: program.value });
   const hot = text(s.hotkey, async (v) => {
     const r = await window.rc.setSettings({ hotkey: v });
-    note.textContent = r.hotkeyOk === false ? "Сочетание занято или не подходит: нужен Ctrl, Alt или Win и клавиша (например, Win+Shift+A)."
-      : r.hotkeyProblem === "altgr" ? "Осторожно: Ctrl+Alt — это AltGr на польской, венгерской и других раскладках, сочетание перехватит ввод букв. Лучше Win+Shift+буква."
+    note.textContent = r.hotkeyOk === false ? tr("remote.settings.hotkeyBad")
+      : r.hotkeyProblem === "altgr" ? tr("remote.settings.hotkeyAltGr")
       : HOTKEY_NOTE;
   });
-  const HOTKEY_NOTE = "По умолчанию Win+Shift+A. Клавиша и значок в трее работают всегда; без файла открывают выбор файла. Не используйте Ctrl+Alt+буква: на раскладках с AltGr оно перехватит ввод.";
+  const HOTKEY_NOTE = tr("remote.settings.hotkeyNote");
   const note = el("div", "muted"); note.textContent = HOTKEY_NOTE;
   const timeout = text(String(s.timeoutSeconds), (v) => window.rc.setSettings({ timeoutSeconds: Number(v) }), "number");
   const check = (label, key, value) => { const l = el("label", "inline"); const c = el("input"); c.type = "checkbox"; c.checked = value; c.onchange = () => window.rc.setSettings({ [key]: c.checked }); l.append(c, document.createTextNode(label)); return l; };
-  const paths = ["anyDesk", "teamViewer"].map((p) => field(`Путь к ${p === "anyDesk" ? "AnyDesk" : "TeamViewer"} (если не найден сам)`, text(s.programPaths[p], (v) => window.rc.setSettings({ programPaths: { [p]: v } }))));
+  const paths = ["anyDesk", "teamViewer"].map((p) => field(tr("remote.settings.path", { program: p === "anyDesk" ? "AnyDesk" : "TeamViewer" }), text(s.programPaths[p], (v) => window.rc.setSettings({ programPaths: { [p]: v } }))));
   const tpl = el("div"); tpl.style.cssText = "display:flex;gap:8px";
-  for (const kind of ["xlsx", "xml"]) { const b = el("button", "btn c", `Создать шаблон .${kind}`); b.onclick = async () => { const f = await window.rc.createTemplate(kind); if (f) path.value = f; }; tpl.append(b); }
-  const back = el("button", "btn pri", "Готово"); back.onclick = () => { box.remove(); page.hidden = false; mode = "list"; refresh(); $("query").focus(); };
-  box.append(el("h2", null, "Удалённые подключения · настройки"), warn, field("Файл подключений (.xlsx или .xml)", row), tpl, field("Лист", sheetSel), field("Программа по умолчанию", program),
-    field("Горячая клавиша", hot), note, field("Ожидание окна пароля TeamViewer, с (не меньше 60; пока он соединяется — до 180)", timeout), check("Входить автоматически (AnyDesk)", "autoLogin", s.autoLogin),
-    check("Уведомление после подключения", "notify", s.notify), ...paths, back);
+  for (const kind of ["xlsx", "xml"]) { const b = el("button", "btn c", tr("remote.settings.template", { ext: kind })); b.onclick = async () => { const f = await window.rc.createTemplate(kind); if (f) path.value = f; }; tpl.append(b); }
+  const back = el("button", "btn pri", tr("remote.settings.done")); back.onclick = () => { box.remove(); page.hidden = false; mode = "list"; refresh(); $("query").focus(); };
+  box.append(el("h2", null, tr("remote.settings.title")), warn, field(tr("remote.settings.file"), row), tpl, field(tr("remote.settings.sheet"), sheetSel), field(tr("remote.settings.defaultProgram"), program),
+    field(tr("remote.settings.hotkey"), hot), note, field(tr("remote.settings.timeout"), timeout), check(tr("remote.settings.autoLogin"), "autoLogin", s.autoLogin),
+    check(tr("remote.settings.notify"), "notify", s.notify), ...paths, back);
   loadSheets();
 }
 
@@ -753,7 +759,7 @@ window.rc.onDetails(takePending);
 if (palette) {
   $("hints").hidden = false;
   $("bar").hidden = true;
-  const again = el("button", "btn c ic", "↻"); again.title = "Обновить — перечитать файл"; again.setAttribute("aria-label", "Обновить");
+  const again = el("button", "btn c ic", "↻"); again.title = tr("remote.bar.reloadTitle"); again.setAttribute("aria-label", tr("remote.bar.reload"));
   again.onclick = () => window.rc.reload();
   $("hints").append(again);
 }

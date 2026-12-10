@@ -4,6 +4,7 @@
 
 const fs = require("node:fs");
 const { writeXlsx } = require("./xlsxwriter");
+const i18n = require("../i18n");
 
 // Программа: AnyDesk | TeamViewer | RDP | VPN | Другое. Учётка Windows, «Доступ» (многострочный) и «Контакты» — необязательны.
 const HEADER = ["Название", "ID", "Пароль", "Группа", "Теги", "Заметка", "Программа", "Учётная запись", "Пароль учётной записи", "Доступ", "Контакты"];
@@ -24,7 +25,7 @@ function templateBuffer(kind) {
 async function create({ kind, dialog, parent, setSettings }) {
   kind = kind === "xml" ? "xml" : "xlsx";
   const picked = await dialog.showSaveDialog(parent && !parent.isDestroyed?.() ? parent : undefined, {
-    title: "Шаблон списка подключений", defaultPath: `Подключения.${kind}`, filters: [{ name: kind === "xlsx" ? "Excel" : "XML", extensions: [kind] }] });
+    title: i18n.t("remote.dialog.template"), defaultPath: `${i18n.t("remote.dialog.templateName")}.${kind}`, filters: [{ name: kind === "xlsx" ? "Excel" : "XML", extensions: [kind] }] });
   if (picked.canceled || !picked.filePath) return "";
   fs.writeFileSync(picked.filePath, templateBuffer(kind), { mode: 0o600 });
   setSettings({ file: picked.filePath, sheet: "" });
