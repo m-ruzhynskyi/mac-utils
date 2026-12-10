@@ -171,3 +171,15 @@ test("win-shift: в Share нет глобального хука мыши и н�
   }
   assert.deepEqual(bad, []);
 });
+
+test("политика: сеанс RDP (server/rules.js) — hide/pause после блокировки экрана, eco — только производительность; без поля — как раньше", () => {
+  const { winterState, effectivePerformance, PAUSE_TITLES } = require("../../winter/core/policy");
+  const s = { enabled: true, paused: false, pauseApps: [], pauseDuringBroadcast: true, overFullscreen: false, performance: "max" };
+  assert.deepEqual(winterState(s, { session: "hide" }), { state: "paused", reason: "rdpDisconnected" });
+  assert.deepEqual(winterState(s, { session: "pause" }), { state: "paused", reason: "rdp" });
+  assert.deepEqual(winterState(s, { session: "hide", screenLocked: true }), { state: "paused", reason: "screenLocked" });
+  assert.equal(winterState(s, { session: "eco" }).performance, "eco");
+  assert.equal(winterState(s, {}).performance, "max");
+  assert.equal(effectivePerformance(s, { session: "normal" }), "max");
+  assert.ok(PAUSE_TITLES.rdp && PAUSE_TITLES.rdpDisconnected);
+});

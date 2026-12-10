@@ -96,3 +96,27 @@ test("NOTES выпуска: строка про связь с Mac (включа�
   const ci = require("fs").readFileSync(require("path").join(__dirname, "../../../.github/workflows/windows.yml"), "utf8");
   assert.match(ci, /NOTES="[^"]*Связь с Mac \(MU Link\): общий буфер, файлы, ссылки, блокировка — включается только после связывания с Mac/);
 });
+
+test("буфер через RDP (§6.6): пауза в обе стороны; решение Mac помнится и возвращается, когда RDP закрыли", (t) => {
+  const fs = require("fs"), os = require("os"), path = require("path");
+  const { init } = require("../../link/index");
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "link-rdp-"));
+  const lines = [];
+  const electron = { app: { getPath: () => dir, getVersion: () => "1.0.0" }, BrowserWindow: class {}, ipcMain: { handle() {} },
+    powerMonitor: { on() {} }, nativeImage: { createFromBuffer: () => ({ getSize: () => ({ width: 1, height: 1 }) }) }, shell: { openExternal: async () => {} } };
+  const mod = init(electron, { userData: dir, log: (l) => lines.push(l), extraStatus: () => ({ load: { cpu: 1, mem: 2, diskFreeGB: 3, uptime: 4 } }) });
+  t.after(() => mod.dispose("тест"));
+  mod.server.onClipSync({ on: true, secrets: false });
+  assert.equal(mod.clip.on, true);
+  mod.setClipboardViaRdp(true);
+  assert.equal(mod.clip.on, false, "RDP с этого Mac переносит буфер — MU Link молчит");
+  assert.equal(mod.server.pausedClip(), "off");
+  mod.server.onClipSync({ on: true, secrets: true }); // Mac переподключился и снова прислал clip-sync
+  assert.equal(mod.clip.on, false, "пока RDP — всё равно пауза");
+  mod.setClipboardViaRdp(false);
+  assert.equal(mod.clip.on, true, "RDP закрыли — снова по решению Mac");
+  assert.equal(mod.clip.secrets, true);
+  assert.equal(mod.server.pausedClip(), null);
+  assert.deepEqual(mod.server.status().load, { cpu: 1, mem: 2, diskFreeGB: 3, uptime: 4 });
+  assert.ok(lines.some((l) => /общий буфер на паузе — буфер переносит RDP/.test(l)));
+});

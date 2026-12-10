@@ -577,3 +577,30 @@ test("win-shift: оверлеи никогда не ставят forward (нет
   assert.equal(second.sentOf("winter:pointer").at(-1), null);
   w.mod.dispose();
 });
+
+// Этап «Сервер» (server/rules.js → setSession): RDP — эко (30 к/с, без звука и зверей), пауза по выбору; отключённый сеанс — спрятана.
+test("сеанс RDP: эко — performance eco в конфиге, звук молчит; пауза — пауза; отключён — оверлеи спрятаны; обратно — как было", async () => {
+  const t = make();
+  await enable(t);
+  t.mod.trayItems()[0].submenu.find((i) => i.label === "Саундскейп").submenu.find((i) => i.label === "Звук").click();
+  await tick();
+  const [first] = live(t.wins);
+  assert.equal(first.sentOf("winter:sound").at(-1).on, true);
+  t.mod.setSession("eco");
+  assert.equal(t.mod.state.state, "running");
+  assert.equal(t.mod.state.performance, "eco");
+  assert.equal(first.sentOf("winter:config").at(-1).state.performance, "eco", "оверлей получил эко — 30 к/с");
+  assert.equal(first.sentOf("winter:sound").at(-1).on, false, "в RDP звук молчит");
+  t.mod.setSession("pause");
+  assert.deepEqual(t.mod.state, { state: "paused", reason: "rdp" });
+  assert.ok(t.mod.trayItems()[0].submenu.some((i) => i.label === "Пауза в сеансе RDP"));
+  t.mod.setSession("hide");
+  assert.deepEqual(t.mod.state, { state: "paused", reason: "rdpDisconnected" });
+  assert.equal(live(t.wins).length, 0, "смотреть некому — оверлеев нет");
+  t.mod.setSession("normal");
+  await tick(); await tick();
+  assert.equal(t.mod.state.state, "running");
+  assert.notEqual(t.mod.state.performance, "eco");
+  assert.equal(live(t.wins).length, 2);
+  t.mod.dispose();
+});

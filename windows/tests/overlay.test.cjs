@@ -164,6 +164,12 @@ function electron(world) {
       session: { defaultSession: { webRequest: { onBeforeSendHeaders() {} }, setDisplayMediaRequestHandler: (fn) => { displayMedia = fn; },
         setPermissionRequestHandler: (fn) => { permissions.request = fn; }, setPermissionCheckHandler: (fn) => { permissions.check = fn; } } },
       dialog: { showMessageBox: async (...args) => { world.dialogs = (world.dialogs || 0) + 1; return { response: 1 }; } },
+      // Трей — ядро Share (tray.js): меню — сам шаблон, подсказки копятся в balloons.
+      Tray: class { constructor() { (world.trays ||= []).push(this); this.balloons = []; } setToolTip() {} on() {} setContextMenu(m) { this.menu = m; }
+        displayBalloon(b) { this.balloons.push(b); } destroy() { this.destroyed = true; } },
+      Menu: { buildFromTemplate: (t) => t },
+      nativeImage: { createFromPath: () => ({ resize: () => ({}) }), createEmpty: () => ({}) },
+      powerMonitor: { getSystemIdleTime: () => world.idleSec ?? 0, on() {} },
       shell: { openExternal: (url) => { (world.opened ||= []).push(url); return Promise.resolve(); } },
     },
   };
@@ -183,7 +189,8 @@ async function start(world) {
   const load = Module._load, intervals = [], realInterval = global.setInterval;
   Module._load = function (request, ...rest) {
     if (request === "electron") return fake.module;
-    if (request === "electron-updater") return { autoUpdater: { on: (name, fn) => updater.set(name, fn), checkForUpdates: async () => {} } };
+    if (request === "electron-updater") return { autoUpdater: { on: (name, fn) => updater.set(name, fn), checkForUpdates: async () => {},
+      quitAndInstall: (...args) => { (world.installs ||= []).push(args); } } };
     if (request === "child_process") return childProcess;
     if (request === "fs") return fakeFs;
     if (request === "./remote" && world.remote) return world.remote;
@@ -915,7 +922,18 @@ test("отмеченная программа исключается целик�
   } finally { host.stop(); }
 });
 
-test("окно обновления не всплывает во время эфира: ждёт его конца", async () => {
+// Этап «Сервер»: окна «Перезапустить?» нет совсем — скачанное ставится тихо (server/updates.js), «Обновить сейчас» — в трее.
+const trayMenu = (w) => w.trays?.at(-1)?.menu || [];
+const trayFind = (w, label) => trayMenu(w).flatMap((i) => [i, ...(i.submenu || [])]).find((i) => i.label === label);
+const balloons = (w) => (w.trays?.at(-1)?.balloons || []).map((b) => b.title);
+// Помощник сеанса (mu-audio.exe session): строка JSON — как её печатает native/mu-audio.cpp.
+const sessionLine = (host, d) => {
+  const i = host.spawned.findIndex((a) => a[0] === "session");
+  assert.ok(i >= 0, "наблюдатель сеанса запущен");
+  host.trackers[i].stdout.emit("data", Buffer.from(JSON.stringify({ sid: 2, proto: 2, state: 0, locked: 0, w: 2560, h: 1600, rdpclip: 1, client: "MACBOOKAIR", addr: "100.64.0.7", ...d }) + "\n"));
+};
+
+test("обновление без окон: скачанное не спрашивает ни в эфире, ни без него; «Обновить сейчас» — тихая установка с перезапуском", async () => {
   const d = monitor(7, { x: 0, y: 0, width: 1920, height: 1080 }, 1, [0, 0], true);
   const w = world([d], [screenSource(d, 1)]);
   const host = await start(w);
@@ -924,43 +942,34 @@ test("окно обновления не всплывает во время эф
     await host.share("screen:1:0");
     downloaded({ version: "9.9.9" });
     await tick(30);
-    assert.equal(w.dialogs || 0, 0, "во время эфира окна нет");
     host.fake.ipc.get("stopped")(page());
     await tick(1700);
-    assert.equal(w.dialogs, 1, "после конца эфира — одно окно");
     downloaded({ version: "9.9.10" });
     await tick(30);
-    assert.equal(w.dialogs, 2, "без эфира — сразу");
+    assert.equal(w.dialogs || 0, 0, "ни одного системного окна");
+    assert.ok(trayFind(w, "Обновление 9.9.10 скачано — поставлю ночью (03:00–06:00)"), "строка в трее");
+    assert.deepEqual(w.installs || [], [], "само не ставится, пока не пора");
+    trayFind(w, "Обновить сейчас").click();
+    assert.deepEqual(w.installs, [[true, true]], "тихо (NSIS без окон) и с перезапуском Share");
+    assert.match(fs.readFileSync(path.join(w.logs, "mu-link.log"), "utf8"), /server: ставлю обновление 9\.9\.10/);
   } finally { host.stop(); }
 });
 
-test("страница с эфиром ушла (перезагрузка, падение) без stopped: эфир считается оконченным, окно обновления не теряется", async () => {
+test("сеанс RDP отключён: трансляция не начинается (список пуст, подсказка «подключите RDP»); подключили — снова можно", async () => {
   const d = monitor(7, { x: 0, y: 0, width: 1920, height: 1080 }, 1, [0, 0], true);
   const w = world([d], [screenSource(d, 1)]);
   const host = await start(w);
   try {
-    const downloaded = host.updater.get("update-downloaded");
+    sessionLine(host, { state: 4 });
+    assert.ok(trayFind(w, "Сеанс RDP отключён"), "строка сеанса в трее");
+    assert.ok(trayFind(w, "Трансляция: подключите RDP"));
+    host.click();
+    assert.deepEqual(await host.fake.handles.get("sources")(page()), [], "выбирать нечего");
+    assert.deepEqual(balloons(w), ["Трансляция недоступна"]);
+    assert.match(host.log(), /sources denied reason=rdp-disconnected/);
+    sessionLine(host, { state: 0 });
+    assert.ok(trayFind(w, "Сеанс RDP · 2560×1600"));
     await host.share("screen:1:0");
-    downloaded({ version: "9.9.9" });
-    host.main.webContents.emit("did-start-navigation", {}, "https://x/", true, true); // внутри страницы — не конец
-    await tick(30);
-    assert.equal(w.dialogs || 0, 0);
-    host.main.webContents.emit("render-process-gone", {});
-    await tick(1700);
-    assert.equal(w.dialogs, 1, "после падения страницы окно приходит");
-    // Новый эфир в окне ожидания 1,5 с: окно ждёт его конца.
-    downloaded({ version: "9.9.10" });
-    await tick(30);
-    assert.equal(w.dialogs, 2);
-    await host.share("screen:1:0");
-    downloaded({ version: "9.9.11" });
-    host.main.webContents.emit("did-fail-load", {});
-    await host.share("screen:1:0");
-    await tick(1700);
-    assert.equal(w.dialogs, 2, "эфир начат раньше срока — окно не поверх него");
-    host.fake.ipc.get("stopped")(page());
-    await tick(1700);
-    assert.equal(w.dialogs, 3);
   } finally { host.stop(); }
 });
 
@@ -1244,7 +1253,7 @@ function screenWorld({ enabled = true, paired = false } = {}) {
   w.remote = { init: (_e, opts) => { w.remoteOpts = opts; return { dispose: () => Promise.resolve(), refreshTray: () => { w.calls.refresh++; }, notify: (t) => w.calls.notify.push(t) }; } };
   return w;
 }
-const screenItem = (w) => w.remoteOpts.trayExtras().find((i) => i.label === "Экран трансляции");
+const screenItem = (w) => trayFind(w, "Экран трансляции");
 const linkLogText = (w) => { const f = path.join(w.logs, "mu-link.log"); return fs.existsSync(f) ? fs.readFileSync(f, "utf8") : ""; };
 
 test("экран трансляции выключен: при запуске главного окна нет, MU Link и трей поднимаются, повторный запуск — подсказка", async () => {
@@ -1257,7 +1266,8 @@ test("экран трансляции выключен: при запуске г
     assert.match(linkLogText(w), /экран трансляции выкл — окно не открыто, Share в трее/);
     w.appEvents["second-instance"]();
     assert.equal(host.main, undefined, "повторный запуск окно не открывает");
-    assert.deepEqual(w.calls.notify, ["Экран трансляции выключен"]);
+    assert.deepEqual(balloons(w), ["Экран трансляции выключен"]);
+    assert.ok(w.remoteOpts.externalTray, "«Удалённые подключения» без своего значка — группа в общем трее");
     w.appEvents["window-all-closed"]();
     assert.equal(w.quits || 0, 0, "без окон Share не выходит");
   } finally { host.stop(); }
@@ -1270,17 +1280,16 @@ test("экран трансляции: галочка в трее — включ
     screenItem(w).click();
     assert.ok(host.main && !host.main.destroyed, "окно открылось сразу");
     assert.deepEqual(JSON.parse(fs.readFileSync(path.join(w.logs, "share-screen.json"), "utf8")), { enabled: true });
-    assert.equal(screenItem(w).checked, true);
-    assert.ok(w.calls.refresh > 0, "меню трея пересобрано");
+    assert.equal(screenItem(w).checked, true, "меню трея пересобрано");
     screenItem(w).click();
     assert.ok(host.main.destroyed, "окно закрыто");
     assert.equal(w.quits || 0, 0, "Share не вышел");
     assert.deepEqual(JSON.parse(fs.readFileSync(path.join(w.logs, "share-screen.json"), "utf8")), { enabled: false });
-    assert.ok(w.remoteOpts.trayExtras().some((i) => i.label === "Связать с Mac…"), "пункты MU Link на месте");
+    assert.ok(trayFind(w, "Связать с Mac…"), "пункты MU Link на месте");
   } finally { host.stop(); }
 });
 
-test("экран включён, Mac связан: закрыли главное окно — Share в трее (связь с Mac не рвётся), «Выйти» — выход с причиной", async () => {
+test("экран включён, Mac связан: закрыли главное окно — Share в трее (связь с Mac не рвётся), «Выйти» — своё окно «Mac потеряет связь», затем выход с причиной", async () => {
   const w = screenWorld({ paired: true });
   const host = await start(w);
   try {
@@ -1288,14 +1297,27 @@ test("экран включён, Mac связан: закрыли главное
     host.main.close();
     assert.equal(w.quits || 0, 0, "не вышли");
     assert.deepEqual(w.calls.disposeWhy, [], "MU Link не остановлен");
-    assert.deepEqual(w.calls.notify, ["Mac Utils Share в трее"]);
+    assert.deepEqual(balloons(w), ["Mac Utils Share в трее"]);
     w.appEvents["second-instance"](); // повторный запуск — окно снова открыто
-    assert.equal(host.fake.windows.filter((x) => !x.opts.transparent && !x.destroyed).length, 1);
-    w.remoteOpts.trayExtras().find((i) => i.label === "Выйти из Mac Utils Share").click();
+    const mains = () => host.fake.windows.filter((x) => !x.opts.transparent && !x.destroyed && x.opts.title === "Mac Utils Share");
+    assert.equal(mains().length, 1);
+    trayFind(w, "Выйти из Mac Utils Share").click();
+    const ask = host.fake.windows.find((x) => x.opts.title === "Mac Utils Share · Выход" && !x.destroyed);
+    assert.ok(ask, "своё окно подтверждения, не системный диалог");
+    assert.equal(w.dialogs || 0, 0);
+    assert.equal(w.quits || 0, 0, "без ответа не выходим");
+    host.fake.ipc.get("server:quit")({ sender: {} }, true);
+    assert.equal(w.quits || 0, 0, "ответ не из этого окна — не считается");
+    host.fake.ipc.get("server:quit")({ sender: ask.webContents }, false);
+    assert.ok(ask.destroyed, "«Остаться» закрывает окно");
+    assert.equal(w.quits || 0, 0);
+    trayFind(w, "Выйти из Mac Utils Share").click();
+    const ask2 = host.fake.windows.find((x) => x.opts.title === "Mac Utils Share · Выход" && !x.destroyed);
+    host.fake.ipc.get("server:quit")({ sender: ask2.webContents }, true);
     assert.equal(w.quits, 1);
     w.appEvents["before-quit"]();
     host.fake.windows.filter((x) => !x.destroyed).forEach((x) => x.close());
-    assert.equal(w.calls.notify.length, 1, "при выходе подсказка «в трее» не показывается");
+    assert.equal(balloons(w).length, 1, "при выходе подсказка «в трее» не показывается");
     w.appEvents["will-quit"]({ preventDefault() {} });
     assert.deepEqual(w.calls.disposeWhy, ["«Выйти» в трее"], "причина уходит в MU Link (журнал и закрытие связи)");
     assert.match(linkLogText(w), /share: выход \(«Выйти» в трее\)/);
@@ -1303,14 +1325,18 @@ test("экран включён, Mac связан: закрыли главное
   } finally { host.stop(); }
 });
 
-test("экран включён, Mac не связан: закрыли главное окно — выход как раньше, в журнале причина", async () => {
+test("экран включён, Mac не связан: закрыли главное окно — Share тоже в трее (сервер 24/7); «Выйти» — сразу, без окна", async () => {
   const w = screenWorld();
   const host = await start(w);
   try {
     host.main.close();
+    assert.equal(w.quits || 0, 0, "не вышли");
+    assert.deepEqual(balloons(w), ["Mac Utils Share в трее"]);
+    trayFind(w, "Выйти из Mac Utils Share").click();
     assert.equal(w.quits, 1);
+    assert.ok(!host.fake.windows.some((x) => x.opts.title === "Mac Utils Share · Выход"), "окно подтверждения — только при связанном Mac");
     w.appEvents["will-quit"]({ preventDefault() {} });
-    assert.deepEqual(w.calls.disposeWhy, ["закрыто главное окно"]);
+    assert.deepEqual(w.calls.disposeWhy, ["«Выйти» в трее"]);
   } finally { host.stop(); }
 });
 
@@ -1323,10 +1349,8 @@ test("share-screen: настройка по умолчанию вкл, сохр�
   assert.equal(new S.ScreenPrefs(file).enabled, false);
   fs.writeFileSync(file, "не json");
   assert.equal(new S.ScreenPrefs(file).enabled, true, "битый файл — вкл");
-  assert.equal(S.stayInTray({ hasTray: true, screenEnabled: true, linkPaired: false }), false);
-  assert.equal(S.stayInTray({ hasTray: true, screenEnabled: false, linkPaired: false }), true);
-  assert.equal(S.stayInTray({ hasTray: true, screenEnabled: true, linkPaired: true }), true);
-  assert.equal(S.stayInTray({ hasTray: false, screenEnabled: false, linkPaired: true }), false, "без трея Share было бы не достать");
+  assert.equal(S.stayInTray({ hasTray: true }), true, "этап «Сервер»: с треем Share не выходит от закрытия окна");
+  assert.equal(S.stayInTray({ hasTray: false }), false, "без трея Share было бы не достать");
   const proc = new EventEmitter(); proc.versions = {};
   assert.equal(S.logErrors(() => {}, proc), false, "не Electron (тесты) — не ставится");
   assert.equal(proc.listenerCount("uncaughtException"), 0);

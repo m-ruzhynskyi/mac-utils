@@ -37,7 +37,8 @@ test("все кадры векторов разбираются; незнако�
   const future = P.decode(JSON.stringify(v.frames.future));
   assert.equal(future.type, "clipboard");
   assert.equal(future.v, 2);
-  assert.deepEqual(v.frames.helloPc.caps, P.CAPS);
+  assert.deepEqual(v.frames.helloPcServer.caps, P.CAPS, "Share со «Сервером» (§6.6)");
+  assert.deepEqual(v.frames.helloPc.caps, P.CAPS.filter((c) => c !== "session" && c !== "load"), "helloPc — прежний (двойник ПК на Mac)");
   assert.equal(v.frames.ack.id, v.frames.lock.id, "ack повторяет id команды");
 });
 
@@ -78,5 +79,21 @@ test("двоичный кадр §7 (кусок картинки буфера) �
   assert.equal(P.decodeChunk(Buffer.concat([Buffer.from([0]), frame.subarray(1)])), null, "чужая подпись");
   const cf = P.decode(JSON.stringify(v.frames.clipImage));
   assert.deepEqual([cf.type, cf.size, cf.width, cf.height], ["clip-image", 1234, 1920, 1080]);
-  assert.deepEqual(P.CAPS, ["lock", "clip-image", "files", "clip-text", "open-url"]);
+  assert.deepEqual(P.CAPS, ["lock", "clip-image", "files", "clip-text", "open-url", "session", "load"]);
+});
+
+test("§6.6: status с полями сервера и без них — оба разбираются; поля — те, что шлёт Share; старые кадры их не имеют", () => {
+  for (const name of ["statusServer", "statusServerAway"]) {
+    const f = P.decode(JSON.stringify(v.frames[name]));
+    assert.equal(f.type, "status");
+    for (const key of P.SERVER_STATUS_FIELDS) assert.ok(f[key] && typeof f[key] === "object", `${name}.${key}`);
+    assert.deepEqual(Object.keys(f.session), ["kind", "state", "client", "fromLinkedMac", "clipboardViaRdp", "idleSec"]);
+    assert.deepEqual(Object.keys(f.load), ["cpu", "mem", "diskFreeGB", "uptime"]);
+    assert.deepEqual(Object.keys(f.update), ["pending", "when"]);
+  }
+  for (const name of ["status", "statusPower"]) for (const key of P.SERVER_STATUS_FIELDS) assert.ok(!(key in v.frames[name]), `${name} без ${key}`);
+  const R = require("../../server/rules");
+  const s = { kind: "rdp", state: "active", client: "MACBOOKAIR", address: "100.64.0.7", rdpClipboard: true };
+  assert.deepEqual(R.statusSession(s, R.decide(s, { peers: [{ name: "MacBook Air", address: "100.64.0.7" }] }), 4), v.frames.statusServer.session,
+    "Share шлёт ровно то, что в векторе");
 });

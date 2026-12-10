@@ -56,7 +56,7 @@ test("5 неверных кодов — код сгорает; верный по
   assert.equal(st.name, "TEST-PC");
   assert.equal(st.uptime, 42);
   assert.deepEqual(st.power, { source: "unknown", percent: null, minutesLeft: null });
-  assert.deepEqual(m.pc.caps, ["lock", "clip-image", "files", "clip-text", "open-url"]);
+  assert.deepEqual(m.pc.caps, ["lock", "clip-image", "files", "clip-text", "open-url", "session", "load"]);
   assert.ok(store.isKnown(m.key.publicKey));
   assert.equal(store.nameOf(m.key.publicKey), "Mac для теста");
   assert.equal(server.pairing.isOpen, false, "код использован");
@@ -413,4 +413,40 @@ test("журнал ПК 29.11: запись картинки бросила ис
   m.send("ping", {}, "p1");
   await m.waitFor((f) => f.type === "pong", 3000, "связь жива");
   assert.equal(m.closed, null);
+});
+
+// Этап «Сервер» (§6.6): добавочные поля status, пауза общего буфера, пока буфер переносит RDP с этого Mac.
+test("status §6.6: session, load, update — добавочно; поставщик не подменяет имя, версию и питание; сбой поставщика status не ломает", async (t) => {
+  let extra = { session: { kind: "rdp", state: "active", client: "MACBOOKAIR", fromLinkedMac: true, clipboardViaRdp: true, idleSec: 3 },
+    load: { cpu: 7, mem: 41, diskFreeGB: 212, uptime: 100 }, update: { pending: null, when: "night" }, name: "чужое", version: "0", power: { source: "battery" } };
+  const { server } = setup(t, { extraStatus: () => { if (extra === "boom") throw new Error("boom"); return extra; } });
+  const { m } = await pairMac(server);
+  const st = await m.waitFor((f) => f.type === "status");
+  assert.deepEqual(st.session, extra.session);
+  assert.deepEqual(st.load, extra.load);
+  assert.deepEqual(st.update, extra.update);
+  assert.notEqual(st.name, "чужое");
+  assert.notEqual(st.version, "0");
+  assert.equal(st.power.source, "unknown");
+  extra = "boom";
+  const plain = server.status();
+  assert.ok(!("session" in plain) && !("load" in plain) && !("update" in plain), "без поставщика — кадр как раньше");
+  assert.deepEqual(server.peers().map((p) => p.address), ["127.0.0.1"], "Mac на связи — с адресом соединения");
+});
+
+test("буфер через RDP (§6.6): clip-text и clip-image с Mac — ack off, в буфер Windows ничего; пауза снята — снова принимает", async (t) => {
+  const got = [];
+  let paused = "off";
+  const { server } = setup(t, { clipText: async (text) => { got.push(text); return null; }, clipPaused: () => paused });
+  const { m } = await pairMac(server);
+  m.send("clip-sync", { on: true, secrets: false }, "y1");
+  m.send("clip-text", { text: "через RDP" }, "t1");
+  assert.deepEqual(await m.waitFor((f) => f.type === "ack" && f.id === "t1").then((a) => [a.ok, a.error]), [false, "off"]);
+  m.send("clip-image", { transfer: "3f2504e0-4f89-11d3-9a0c-0305e82c3301", size: 9, sha256: "ab".repeat(32), width: 1, height: 1 }, "i1");
+  assert.deepEqual(await m.waitFor((f) => f.type === "ack" && f.id === "i1").then((a) => [a.ok, a.error]), [false, "off"]);
+  assert.deepEqual(got, []);
+  paused = null;
+  m.send("clip-text", { text: "после RDP" }, "t2");
+  assert.equal((await m.waitFor((f) => f.type === "ack" && f.id === "t2")).ok, true);
+  assert.deepEqual(got, ["после RDP"]);
 });

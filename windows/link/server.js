@@ -49,6 +49,10 @@ class LinkServer extends EventEmitter {
     // Ссылка с Mac (§6.5): null — передано браузеру по умолчанию, строка — код для ack.
     this.openUrl = o.openUrl || (async () => "unsupported");
     this.onClipSync = o.onClipSync || (() => {});
+    // Этап «Сервер» (§6.6): добавочные поля status (session, load, update) — объект или null; сбой поставщика status не ломает.
+    this.extraStatus = o.extraStatus || (() => null);
+    // Буфер Mac → ПК сейчас не принимается (буфер переносит RDP с этого же Mac): код для ack (`off`, §6.4) или null.
+    this.clipPaused = o.clipPaused || (() => null);
     this.ackTimeout = { text: 3000, image: 10000, ...(o.ackTimeout || {}) };
     // Картинка в буфер Windows (PNG): null — положено, строка — причина (`clipboard-busy`).
     this.writeClipboardImage = o.writeImage || (async () => "unsupported");
@@ -131,7 +135,7 @@ class LinkServer extends EventEmitter {
     const ws = acceptUpgrade(req, socket, head, { path: P.PATH, maxMessage: P.MAX_FRAME });
     if (!ws) return;
     const s = { ws, serverNonce: P.newNonce(), hello: null, ready: false, lastSeen: this.now(), rtt: null, pings: new Map(),
-      clipSync: null, acks: new Map() };
+      clipSync: null, acks: new Map(), address: String(socket.remoteAddress || "") };
     this.sessions.add(s);
     s.handshakeTimer = setTimeout(() => { if (!s.ready) this.fail(s, "timeout", "Рукопожатие не закончилось", P.CLOSE.timeout); }, this.timing.handshake);
     s.handshakeTimer.unref?.();
@@ -252,6 +256,7 @@ class LinkServer extends EventEmitter {
         if (!this.remoteAllowed(s)) return this.send(s, "error", { code: "not-paired", message: "Команда только от связанного Mac" });
         let error = null;
         if (typeof f.text !== "string" || Buffer.byteLength(f.text, "utf8") > P.CLIP.maxTextBytes) error = "too-large";
+        else if ((error = this.pausedClip())) this.log(`link: текст от «${s.hello.name}» не положен — буфер сейчас переносит RDP`);
         else { try { error = await this.receiveClipText(f.text); } catch (e) { error = String(e && e.message || e); } }
         return this.send(s, "ack", error ? { ok: false, error } : { ok: true }, f.id);
       }
@@ -270,6 +275,8 @@ class LinkServer extends EventEmitter {
         if (!okNumbers || size > P.CLIP.maxBytes || w > P.CLIP.maxSide || h > P.CLIP.maxSide || typeof f.transfer !== "string") {
           return this.send(s, "ack", { ok: false, error: "too-large" }, f.id);
         }
+        const paused = this.pausedClip();
+        if (paused) { this.log(`link: картинка от «${s.hello.name}» не принята — буфер сейчас переносит RDP`); return this.send(s, "ack", { ok: false, error: paused }, f.id); }
         s.clip = { id: f.id, transfer: f.transfer.toLowerCase(), size, sha256: String(f.sha256 || "").toLowerCase(), parts: [], got: 0 };
         return;
       }
@@ -378,10 +385,21 @@ class LinkServer extends EventEmitter {
   }
 
   status() {
-    let power;
+    let power, extra = null;
     try { power = this.powerNow(); } catch (_) { power = null; }
-    return { name: this.store.name, os: this.osName, uptime: this.uptime(), app: this.app, version: this.version,
+    try { extra = this.extraStatus(); } catch (_) { extra = null; }
+    const out = { name: this.store.name, os: this.osName, uptime: this.uptime(), app: this.app, version: this.version,
       power: power || { source: "unknown", percent: null, minutesLeft: null } };
+    // Только новые поля (§6.6): поставщик не может подменить имя, версию или питание.
+    for (const key of P.SERVER_STATUS_FIELDS) if (extra && extra[key] && typeof extra[key] === "object") out[key] = extra[key];
+    return out;
+  }
+
+  pausedClip() { try { return this.clipPaused() || null; } catch (_) { return null; } }
+
+  /** Mac на связи (для правил RDP, server/rules.js): имя и адрес Tailscale. */
+  peers() {
+    return [...this.sessions].filter((s) => s.ready && s.hello).map((s) => ({ name: String(s.hello.name || ""), address: s.address }));
   }
 
   // MARK: общий буфер ПК → Mac (§6.4)
