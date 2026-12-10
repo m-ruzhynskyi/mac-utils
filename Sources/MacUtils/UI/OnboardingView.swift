@@ -94,11 +94,10 @@ enum OnboardingPlan {
 
     /// «Будет включено 4 функции · macOS спросит 1 разрешение: Универсальный доступ».
     static func summary(features: Int, missing: [FeaturePermission]) -> String {
-        let count = "Будет включено \(features) \(plural(features, "функция", "функции", "функций"))"
-        guard features > 0 else { return "Ничего не выбрано — функции можно включить в каталоге" }
-        guard !missing.isEmpty else { return count + " · разрешения не нужны" }
-        let asks = "\(missing.count) \(plural(missing.count, "разрешение", "разрешения", "разрешений"))"
-        return count + " · macOS спросит \(asks): " + missing.map(\.title).joined(separator: ", ")
+        let count = L("Будет включено %lld функций", features)
+        guard features > 0 else { return L("Ничего не выбрано — функции можно включить в каталоге") }
+        guard !missing.isEmpty else { return count + " · " + L("разрешения не нужны") }
+        return count + " · " + L("macOS спросит %lld разрешений: %@", missing.count, missing.map(\.title).joined(separator: ", "))
     }
 }
 
@@ -113,8 +112,8 @@ struct OnboardingContent: View {
         var label: String {
             switch self {
             case .language: return L("Язык").uppercased()
-            case .presets: return "ВАШИ ФУНКЦИИ"
-            case .permissions: return "РАЗРЕШЕНИЯ"
+            case .presets: return L("Ваши функции").uppercased()
+            case .permissions: return L("Разрешения").uppercased()
             }
         }
     }
@@ -191,7 +190,7 @@ struct OnboardingContent: View {
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityAddTraits(.isHeader)
             Text(step == .language ? L("Сначала — язык. Потом выберем функции и разрешения: только то, что вам нужно.") :
-                    "Включим только нужное. Остальное найдёте в любой момент: Параметры → «Функции» или поиск. Ничего не уходит в сеть: OCR и подсказки считаются на вашем Mac.")
+                    L("Включим только нужное. Остальное найдёте в любой момент: Параметры → «Функции» или поиск. Ничего не уходит в сеть: OCR и подсказки считаются на вашем Mac."))
                 .font(DS.Font.body)
                 .lineSpacing(4)
                 .foregroundStyle(.dsMute)
@@ -241,11 +240,11 @@ struct OnboardingContent: View {
             .background(Color.dsField, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
         case .presets:
             VStack(alignment: .leading, spacing: 4) {
-                Text("Что вам нужно?")
+                Text(L("Что вам нужно?"))
                     .font(DS.Font.manrope(24, .heavy, relativeTo: .title))
                     .tracking(DS.Font.tracking(-0.02, size: 24))
                     .foregroundStyle(.dsText)
-                Text("Наборы сочетаются. Личное (ПК, Moonlight, свет, скрытый экран, подсказчик) — только в каталоге.")
+                Text(L("Наборы сочетаются. Личное (ПК, Moonlight, свет, скрытый экран, подсказчик) — только в каталоге."))
                     .font(DS.Font.rowSub)
                     .foregroundStyle(.dsMute)
                     .fixedSize(horizontal: false, vertical: true)
@@ -260,12 +259,13 @@ struct OnboardingContent: View {
                 HStack(spacing: DS.Space.s) {
                     Image(systemName: "square.grid.2x2").foregroundStyle(.dsMute).accessibilityHidden(true)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("Выбрать самому").font(DS.Font.bodyStrong).foregroundStyle(.dsText)
-                        Text("Весь каталог: \(FeatureGlue.catalog.features.count) функций по категориям. Отмеченные наборы включатся, остальное — на ваш выбор.")
+                        Text(L("Выбрать самому")).font(DS.Font.bodyStrong).foregroundStyle(.dsText)
+                        Text(L("Весь каталог: %lld функций по категориям. Отмеченные наборы включатся, остальное — на ваш выбор.",
+                               FeatureGlue.catalog.features.count))
                             .font(DS.Font.rowSub).foregroundStyle(.dsMute)
                     }
                     Spacer()
-                    Text("Открыть каталог ›").font(DS.Font.rowSub.weight(.semibold)).foregroundStyle(.dsAccText)
+                    Text(L("Открыть каталог ›")).font(DS.Font.rowSub.weight(.semibold)).foregroundStyle(.dsAccText)
                 }
                 .padding(12)
                 .contentShape(Rectangle())
@@ -274,8 +274,8 @@ struct OnboardingContent: View {
             }
             .buttonStyle(.plain)
         case .permissions:
-            Text(missing.isEmpty ? "Выбранному разрешения не нужны." :
-                    "Только для выбранного. Остальные macOS спросит, когда вы включите функцию, которой они нужны.")
+            Text(missing.isEmpty ? L("Выбранному разрешения не нужны.") :
+                    L("Только для выбранного. Остальные macOS спросит, когда вы включите функцию, которой они нужны."))
                 .font(DS.Font.body)
                 .foregroundStyle(.dsMute)
                 .fixedSize(horizontal: false, vertical: true)
@@ -290,7 +290,7 @@ struct OnboardingContent: View {
                 }
                 if missing.contains(.microphone) {
                     PermissionCard(title: PermissionKind.microphone.title, purpose: purpose(.microphone),
-                                   state: microphone, actionTitle: "Разрешить", action: openMicrophone)
+                                   state: microphone, actionTitle: L("Разрешить"), action: openMicrophone)
                 }
             }
         }
@@ -301,7 +301,7 @@ struct OnboardingContent: View {
         let names = FeatureGlue.catalog.features
             .filter { chosen.contains($0.id) && $0.permissions.contains(permission) }
             .map(\.title)
-        return "Для: " + names.joined(separator: ", ")
+        return L("Для: %@", names.joined(separator: ", "))
     }
 
     private var navigation: some View {
@@ -316,10 +316,10 @@ struct OnboardingContent: View {
                     .font(DS.Font.rowSub)
                     .foregroundStyle(.dsMute)
             } else {
-                Button("Назад", action: back).buttonStyle(.graphite(.ghost))
+                Button(L("Назад"), action: back).buttonStyle(.graphite(.ghost))
             }
             Spacer()
-            Button(step == .permissions ? "Открыть настройки" : L("Продолжить"), action: next)
+            Button(step == .permissions ? L("Открыть настройки") : L("Продолжить"), action: next)
                 .buttonStyle(.graphite(.primary, size: .large))
                 .keyboardShortcut(.defaultAction)
         }
@@ -345,7 +345,7 @@ private struct PresetCard: View {
                         .accessibilityHidden(true)
                     Text(preset.title).font(DS.Font.bodyStrong).foregroundStyle(.dsText).lineLimit(1).fixedSize().layoutPriority(1)
                     Spacer(minLength: 4)
-                    if preset.recommended { Pill(.success, "Рекомендуем") }
+                    if preset.recommended { Pill(.success, L("Рекомендуем")) }
                 }
                 FlowLayout(spacing: 5, lineSpacing: 5) {
                     ForEach(features) { feature in
@@ -368,12 +368,12 @@ private struct PresetCard: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel(preset.title)
-        .accessibilityValue(selected ? "Выбран" : "Не выбран")
+        .accessibilityValue(selected ? L("Выбран") : L("Не выбран"))
         .accessibilityAddTraits(.isButton)
     }
 
     private var asks: String {
         let permissions = FeatureGlue.catalog.permissions(of: preset.featureIDs)
-        return permissions.isEmpty ? "Без разрешений" : "Спросит: " + permissions.map(\.title).joined(separator: ", ")
+        return permissions.isEmpty ? L("Без разрешений") : L("Спросит: %@", permissions.map(\.title).joined(separator: ", "))
     }
 }

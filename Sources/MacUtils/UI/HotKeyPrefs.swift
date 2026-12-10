@@ -27,6 +27,6 @@ final class HotKeyPrefs: ObservableObject {
     func problem(_ combo: LayoutHotKey, for action: HotKeyAction) -> String? {
         let others = HotKeyConflicts.duplicates(of: combo, excluding: .action(action), in: entries())
         guard let first = others.first else { return nil }
-        return "Уже занято: «\(first.title)»"
+        return L("Уже занято: «%@»", first.title)
     }
 }

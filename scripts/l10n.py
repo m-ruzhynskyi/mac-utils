@@ -25,7 +25,7 @@ LANGS = ("uk", "en")
 FORMS = {"ru": ("one", "few", "many", "other"), "uk": ("one", "few", "many", "other"), "en": ("one", "other")}
 CYR = re.compile(r"[А-Яа-яЁёІіЇїЄєҐґ]")
 # Начало вызова L("…"): не часть другого имени (RL, URL, LL) и не объявление `func L(`.
-L_CALL = re.compile(r'(?<![A-Za-z0-9_.])L\(\s*"')
+L_CALL = re.compile(r'(?<![A-Za-z0-9_.])LK?\(\s*"')
 LOG = re.compile(r'\b(?:Log\.|log\(|Logger\(|logger\.|log\.|print\(|debugPrint\(|NSLog\(|os_log\(|fatalError\(|'
                  r'precondition\(|preconditionFailure\(|assert\(|assertionFailure\()')
 # Места, где русская строка — почти наверняка текст интерфейса (для `wrap`).
@@ -101,6 +101,8 @@ def keys_in(text, where="?"):
     keys, errors = [], []
     for m in L_CALL.finditer(text):
         line = text.count("\n", 0, m.start()) + 1
+        if "//" in re.sub(r'"(?:\\.|[^"\\])*"', '""', text[text.rfind("\n", 0, m.start()) + 1:m.start()]):
+            continue  # в комментарии (`LK("…")` в документации), не вызов
         quote = m.end() - 1
         if text[quote:quote + 3] == '"""':
             errors.append((f"{where}:{line}: многострочный ключ в L() — не поддерживается", line))
@@ -180,6 +182,15 @@ import MUL10n
 /// (`scripts/l10n.py sync {module}`, docs/l10n-glossary.md); `args` — значения для `%@` / `%lld`.
 func L(_ key: String, _ args: CVarArg...) -> String {{
     MUL10n.text(key, bundle: "MacUtils_{module}", args: args)
+}}
+
+/// Ключ, который переводится позже, при показе (`LT`): для строк в данных, созданных один раз (`static let`,
+/// описания функций, наборы), — так они меняют язык на лету. Возвращает сам ключ.
+func LK(_ key: String) -> String {{ key }}
+
+/// Перевод ключа, сохранённого через `LK("…")`.
+func LT(_ key: String) -> String {{
+    MUL10n.text(key, bundle: "MacUtils_{module}")
 }}
 '''
 
@@ -414,9 +425,9 @@ def self_test():
     except ValueError:
         pass
     src = 'let a = L("Готово")\nfunc L(_ key: String) {}\nlet b = RL("не наш")\nlet c = L("Шаг %lld из %lld", 1, 2)\n' \
-          'let d = L("Функция «\\(name)»")\nlet e = URL("x")\n'
+          'let d = L("Функция «\\(name)»")\nlet e = URL("x")\nlet f = LK("Позже")\nlet g = LT(f)\n/// Ключ через `LK("…")`\nlet h = Info(link: "macutils://x", title: L("Ссылка"))\n'
     keys, errors = keys_in(src)
-    assert [k for k, _ in keys] == ["Готово", "Шаг %lld из %lld"], keys
+    assert [k for k, _ in keys] == ["Готово", "Шаг %lld из %lld", "Позже", "Ссылка"], keys
     assert len(errors) == 1 and "интерполяция" in errors[0][0], errors
 
     line, n = wrap_line('        Text("Функция «\\(feature.title)» включена — 100%")')

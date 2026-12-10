@@ -6,11 +6,11 @@ package enum PermissionKind: CaseIterable {
 
     package var title: String {
         switch self {
-        case .accessibility: return "Универсальный доступ"
-        case .screenRecording: return "Запись экрана"
-        case .microphone: return "Микрофон"
-        case .fullDiskAccess: return "Полный доступ к диску"
-        case .automation: return "Автоматизация"
+        case .accessibility: return L("Универсальный доступ")
+        case .screenRecording: return L("Запись экрана")
+        case .microphone: return L("Микрофон")
+        case .fullDiskAccess: return L("Полный доступ к диску")
+        case .automation: return L("Автоматизация")
         }
     }
 
@@ -38,9 +38,9 @@ package enum PermissionState: Equatable {
 
     package var label: String {
         switch self {
-        case .granted: return "Выдано"
-        case .needed: return "Нужно"
-        case .denied: return "Запрещено"
+        case .granted: return L("Выдано")
+        case .needed: return L("Нужно")
+        case .denied: return L("Запрещено")
         }
     }
 }
@@ -50,19 +50,19 @@ package struct PermissionRow: View {
     package let kind: PermissionKind
     package let state: PermissionState
     package let purpose: String
-    package var actionTitle = "Открыть настройки"
+    package var actionTitle = L("Открыть настройки")
     package var action: (() -> Void)?
     /// «Запись экрана» и «Полный доступ к диску» действуют только после перезапуска — рядом «Перезапустить».
     package var relaunchHint = false
     /// Прежняя фраза статуса («Универсальный доступ выдан») — для VoiceOver.
     package var statusText: String?
 
-    package init(_ kind: PermissionKind, state: PermissionState, purpose: String, actionTitle: String = "Открыть настройки",
+    package init(_ kind: PermissionKind, state: PermissionState, purpose: String, actionTitle: String? = nil,
          action: (() -> Void)? = nil, relaunchHint: Bool = false, statusText: String? = nil) {
         self.kind = kind
         self.state = state
         self.purpose = purpose
-        self.actionTitle = actionTitle
+        self.actionTitle = actionTitle ?? L("Открыть настройки")
         self.action = action
         self.relaunchHint = relaunchHint
         self.statusText = statusText
@@ -77,9 +77,9 @@ package struct PermissionRow: View {
                     if state == .denied { Pill(.danger, state.label) }
                     if let action { Button(actionTitle, action: action).buttonStyle(.graphite(.primary, size: .compact)) }
                     if relaunchHint {
-                        Button("Перезапустить") { Permissions.relaunch() }
+                        Button(L("Перезапустить")) { Permissions.relaunch() }
                             .buttonStyle(.graphite(.secondary, size: .compact))
-                            .help("Уже выдали разрешение? Оно начнёт действовать после перезапуска Mac Utils")
+                            .help(L("Уже выдали разрешение? Оно начнёт действовать после перезапуска Mac Utils"))
                     }
                 }
             }
@@ -91,12 +91,12 @@ package struct PermissionRow: View {
 /// Разрешение отдельной карточкой (первый запуск): нужное — рамка 2 pt `accLine`, выданное — «Выдано», необязательное — «Позже».
 package struct PermissionCard: View {
     package init(title: String, purpose: String, state: PermissionState, optional: Bool = false,
-                 actionTitle: String = "Открыть настройки", action: (() -> Void)? = nil) {
+                 actionTitle: String? = nil, action: (() -> Void)? = nil) {
         self.title = title
         self.purpose = purpose
         self.state = state
         self.optional = optional
-        self.actionTitle = actionTitle
+        self.actionTitle = actionTitle ?? L("Открыть настройки")
         self.action = action
     }
 
@@ -104,7 +104,7 @@ package struct PermissionCard: View {
     package let purpose: String
     package let state: PermissionState
     package var optional = false
-    package var actionTitle = "Открыть настройки"
+    package var actionTitle = L("Открыть настройки")
     package var action: (() -> Void)?
 
     package var body: some View {
@@ -120,7 +120,7 @@ package struct PermissionCard: View {
             if state == .granted {
                 Pill(.success, state.label)
             } else if optional {
-                Pill(.neutral, "Позже")
+                Pill(.neutral, L("Позже"))
             } else if let action {
                 Button(actionTitle, action: action).buttonStyle(.graphite(.primary))
             }
@@ -266,7 +266,7 @@ package struct EmptyState: View {
 
     /// Функция выключена — вместо живого списка.
     package static func featureOff(_ section: SettingsSection, compact: Bool = true, turnOn: @escaping () -> Void) -> EmptyState {
-        EmptyState("Функция выключена", systemImage: section.symbol, actionTitle: "Включить", action: turnOn, compact: compact)
+        EmptyState(L("Функция выключена"), systemImage: section.symbol, actionTitle: L("Включить"), action: turnOn, compact: compact)
     }
 
     /// Идёт загрузка.
@@ -320,12 +320,12 @@ package struct AccessibilityStatusRow: View {
 
     package var body: some View {
         if model.accessibility && running {
-            FeatureStatusRow(tone: .success, label: "Работает", detail: readyText)
+            FeatureStatusRow(tone: .success, label: L("Работает"), detail: readyText)
         } else if model.accessibility {
-            FeatureStatusRow(tone: .warning, label: "Выключено", detail: "Утилита выключена")
+            FeatureStatusRow(tone: .warning, label: L("Выключено"), detail: L("Утилита выключена"))
         } else {
-            FeatureStatusRow(tone: .warning, label: "Нужен доступ", detail: "Нужен доступ «Универсальный доступ»",
-                             actions: [StatusAction(title: "Открыть настройки") {
+            FeatureStatusRow(tone: .warning, label: L("Нужен доступ"), detail: L("Нужен доступ «Универсальный доступ»"),
+                             actions: [StatusAction(title: L("Открыть настройки")) {
                                  Permissions.requestAccessibility()
                                  Permissions.open(.accessibility)
                              }])

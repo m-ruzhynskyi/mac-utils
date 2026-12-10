@@ -15,6 +15,8 @@ struct SwiftLiteral {
     /// Имя функции, сразу аргументом которой стоит литерал (`L`, `RL`, `Text`), иначе пусто.
     var callee: String
     var lineText: String
+    /// Выражения интерполяций по порядку, как в исходнике (`\.$placement`, `.applicationName`).
+    var interpolations: [String] = []
 }
 
 /// Литералы и комментарии Swift: однострочные, многострочные, сырые (`#"…"#`), интерполяция со вложенными строками.
@@ -102,6 +104,7 @@ enum SwiftSource {
             i += multiline ? 3 : 1
             var text = String.UnicodeScalarView()
             var interpolation = false
+            var expressions: [String] = []
             func closesHere(_ k: Int) -> Bool {
                 let quotes = multiline ? 3 : 1
                 for q in 0..<quotes where at(k + q) != "\"" { return false }
@@ -122,6 +125,7 @@ enum SwiftSource {
                             interpolation = true
                             text.append("\u{FFFC}")
                             code(stopAtParen: true)
+                            expressions.append(String(String.UnicodeScalarView(s[(k + 1)..<max(k + 1, i - 1)])))
                             continue
                         }
                         if e == "u", at(k + 1) == "{", let close = s[(k + 2)...].firstIndex(of: "}") {
@@ -143,7 +147,8 @@ enum SwiftSource {
             }
             let lineText = startLine - 1 < lines.count ? String(lines[startLine - 1]) : ""
             found.append(SwiftLiteral(text: String(text), line: startLine, multiline: multiline,
-                                      hasInterpolation: interpolation, callee: callee, lineText: lineText))
+                                      hasInterpolation: interpolation, callee: callee, lineText: lineText,
+                                      interpolations: expressions))
         }
 
         /// `L(` / `RL(` / `Text(` прямо перед литералом (пробелы и переводы строк между ними — можно).
@@ -265,7 +270,7 @@ final class L10nCatalogTests: XCTestCase {
         var keys = Set<String>(), out: [String] = []
         let nonLiteral = try! NSRegularExpression(pattern: #"(?<![A-Za-z0-9_.])L\(\s*[^"\s)]"#)
         for file in L10nFiles.swiftFiles(module) {
-            for literal in SwiftSource.literals(file.text) where literal.callee == "L" {
+            for literal in SwiftSource.literals(file.text) where literal.callee == "L" || literal.callee == "LK" {
                 if literal.hasInterpolation {
                     out.append("\(file.path):\(literal.line): интерполяция в ключе L() — \\(…) замените на %@ и аргумент")
                 } else if literal.multiline {
@@ -413,6 +418,70 @@ final class L10nInfoPlistTests: XCTestCase {
     }
 }
 
+/// Действия в «Командах» (App Intents): названия, описания, параметры и фразы Siri — константы, их читает приложение
+/// «Команды» по языку системы из .strings в бандле Mac Utils. Поэтому они не в `L`, а в
+/// Resources/Localization/Intents/<язык>.lproj: фразы (с `${applicationName}`) — AppShortcuts.strings, остальное —
+/// Localizable.strings. build.sh кладёт их в приложение вместе с выбором языка; ru — сам ключ.
+final class L10nIntentsTests: XCTestCase {
+    static let source = "Sources/MacUtils/Features/Shortcuts/MacUtilsIntents.swift"
+
+    /// Ключи .strings из русских литералов-констант файла: интерполяция `\(\.$placement)` → `${placement}`.
+    static func keys() -> [String: Int] {
+        let file = L10nFiles.root.appendingPathComponent(source)
+        let text = (try? String(contentsOf: file, encoding: .utf8)) ?? ""
+        var keys: [String: Int] = [:]
+        for literal in SwiftSource.literals(text) where literal.callee != "L"
+            && L10nFiles.has(L10nFiles.cyrillic, literal.text) && !L10nFiles.has(L10nFiles.log, literal.lineText) {
+            var key = "", names = literal.interpolations.makeIterator()
+            for ch in literal.text {
+                if ch == "\u{FFFC}" {
+                    var name = names.next() ?? ""
+                    for prefix in ["\\.$", "."] where name.hasPrefix(prefix) { name.removeFirst(prefix.count) }
+                    key += "${\(name)}"
+                } else {
+                    key.append(ch)
+                }
+            }
+            keys[key] = literal.line
+        }
+        return keys
+    }
+
+    private func table(_ lang: String, _ name: String) -> [String: String] {
+        let url = L10nFiles.root.appendingPathComponent("Resources/Localization/Intents/\(lang).lproj/\(name).strings")
+        return NSDictionary(contentsOf: url) as? [String: String] ?? [:]
+    }
+
+    private static let variables = try! NSRegularExpression(pattern: #"\$\{[A-Za-z]+\}|%(?:\d+\$)?(?:lld|@)"#)
+
+    private static func placeholders(_ s: String) -> [String] {
+        variables.matches(in: s, range: NSRange(s.startIndex..., in: s)).map { String(s[Range($0.range, in: s)!]) }.sorted()
+    }
+
+    func testEveryIntentTextIsTranslated() {
+        let keys = Self.keys()
+        XCTAssertGreaterThan(keys.count, 50, "не нашлись тексты \(Self.source)")
+        let phrases = Set(keys.keys.filter { $0.contains("${applicationName}") })
+        for lang in ["uk", "en"] {
+            let tables = ["AppShortcuts": table(lang, "AppShortcuts"), "Localizable": table(lang, "Localizable")]
+            for (key, line) in keys.sorted(by: { $0.value < $1.value }) {
+                let name = phrases.contains(key) ? "AppShortcuts" : "Localizable"
+                guard let value = tables[name]?[key], !value.isEmpty else {
+                    XCTFail("\(lang).lproj/\(name).strings: нет «\(key)» (\(Self.source):\(line))")
+                    continue
+                }
+                XCTAssertEqual(Self.placeholders(value), Self.placeholders(key), "\(lang) «\(key)» → «\(value)»")
+                if lang == "en" { XCTAssertFalse(L10nFiles.has(L10nFiles.cyrillic, value), "en «\(key)»: \(value)") }
+                if lang == "uk" { XCTAssertFalse(L10nFiles.has(L10nCatalogTests.ukrainianOnlyNot, value), "uk «\(key)»: \(value)") }
+            }
+            for (name, entries) in tables {
+                let stale = Set(entries.keys).subtracting(keys.keys)
+                XCTAssert(stale.isEmpty, "\(lang).lproj/\(name).strings: лишние ключи \(stale.sorted())")
+            }
+        }
+    }
+}
+
 /// «Храповик»: русских литералов вне `L(…)` в каждом модуле не больше, чем в Tests/l10n-baseline.json. Новая строка
 /// интерфейса — только через `L` и сразу в трёх языках; база только снижается. Логи, данные и файлы из `skip` не в счёт.
 ///   Обновить базу (после перевода модуля): MU_L10N_BASELINE=update swift test --filter L10nRatchetTests
@@ -431,7 +500,7 @@ final class L10nRatchetTests: XCTestCase {
             var n = 0
             for file in L10nFiles.swiftFiles(module) where skip[file.path] == nil && !file.path.hasSuffix("/L10n.swift") {
                 n += SwiftSource.literals(file.text).filter { literal in
-                    literal.callee != "L" && literal.callee != "RL"
+                    literal.callee != "L" && literal.callee != "LK" && literal.callee != "RL"
                         && L10nFiles.has(L10nFiles.cyrillic, literal.text.replacingOccurrences(of: "\u{FFFC}", with: ""))
                         && !L10nFiles.has(L10nFiles.log, literal.lineText)
                 }.count

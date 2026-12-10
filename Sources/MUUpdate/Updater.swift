@@ -65,8 +65,8 @@ package final class Updater: NSObject, ObservableObject {
     package nonisolated static func displayVersion(short: String, channel: Channel, commit: String?, since: String?,
                                                    testBuild: Bool = false) -> String {
         if testBuild {
-            guard let commit, !commit.isEmpty, commit != "unknown" else { return "\(short) · тест" }
-            return "\(short) · тест \(commit)"
+            guard let commit, !commit.isEmpty, commit != "unknown" else { return L("%@ · тест", short) }
+            return L("%@ · тест %@", short, commit)
         }
         guard channel == .dev else { return short }
         var text = "\(short) · dev"
@@ -92,10 +92,10 @@ package final class Updater: NSObject, ObservableObject {
         if let updated = defaults.string(forKey: Pref.justUpdatedTo) {
             defaults.removeObject(forKey: Pref.justUpdatedTo)
             if updated == currentVersion {
-                Toast.show("Mac Utils обновлён до \(updated)", symbol: "arrow.down.circle.fill", tint: .green)
+                Toast.show(L("Mac Utils обновлён до %@", updated), symbol: "arrow.down.circle.fill", tint: .green)
             } else {
                 // Скрипт замены не отработал (процесс не вышел вовремя, нет прав): остались на старой версии.
-                Toast.show("Обновление до \(updated) не установилось", symbol: "exclamationmark.triangle.fill", tint: .orange)
+                Toast.show(L("Обновление до %@ не установилось", updated), symbol: "exclamationmark.triangle.fill", tint: .orange)
             }
         }
         // Новая линейка версий — один раз показываем «Что нового».
@@ -143,7 +143,7 @@ package final class Updater: NSObject, ObservableObject {
         }
         let repo = repository
         guard repo.split(separator: "/").count == 2 else {
-            if userInitiated { state = .failed("Укажите репозиторий в формате владелец/имя") }
+            if userInitiated { state = .failed(L("Укажите репозиторий в формате владелец/имя")) }
             return
         }
         state = .checking
@@ -210,7 +210,7 @@ package final class Updater: NSObject, ObservableObject {
     private static func fetchLatest(repo: String) async throws -> ReleaseInfo {
         // Список, а не /latest: в том же репозитории есть релизы Windows-версии — берём только Mac-релиз.
         guard let url = URL(string: "https://api.github.com/repos/\(repo)/releases?per_page=20") else {
-            throw UpdateError("Неверное имя репозитория")
+            throw UpdateError(L("Неверное имя репозитория"))
         }
         var request = URLRequest(url: url)
         request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
@@ -219,9 +219,9 @@ package final class Updater: NSObject, ObservableObject {
         let (data, response) = try await URLSession.shared.data(for: request)
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         if status == 404 {
-            throw UpdateError("Релизы не найдены (репозиторий приватный или релизов ещё нет)")
+            throw UpdateError(L("Релизы не найдены (репозиторий приватный или релизов ещё нет)"))
         }
-        guard status == 200 else { throw UpdateError("GitHub ответил \(status)") }
+        guard status == 200 else { throw UpdateError(L("GitHub ответил %lld", status)) }
         return try parseRelease(data)
     }
 
@@ -249,7 +249,7 @@ package final class Updater: NSObject, ObservableObject {
             if let current = best, numbers.lexicographicallyPrecedes(current.numbers) { continue }
             best = (numbers, release.tagName, asset.browserDownloadURL)
         }
-        guard let best else { throw UpdateError("Релиз Mac Utils не найден") }
+        guard let best else { throw UpdateError(L("Релиз Mac Utils не найден")) }
         return ReleaseInfo(version: String(best.tag.dropFirst()), zipURL: best.url)
     }
 
@@ -272,10 +272,10 @@ package final class Updater: NSObject, ObservableObject {
         if !automatic, let prompt = BusyRegistry.quitPrompt(for: BusyRegistry.shared.active) {
             let alert = NSAlert()
             alert.alertStyle = .warning
-            alert.messageText = "Обновление перезапустит Mac Utils"
+            alert.messageText = L("Обновление перезапустит Mac Utils")
             alert.informativeText = prompt.title + ". " + prompt.message
-            alert.addButton(withTitle: "Обновить и перезапустить")
-            alert.addButton(withTitle: "Не сейчас")
+            alert.addButton(withTitle: L("Обновить и перезапустить"))
+            alert.addButton(withTitle: L("Не сейчас"))
             ScreenOutput.activateApp(ignoringOtherApps: true)
             guard alert.runModal() == .alertFirstButtonReturn else {
                 state = .available(release.version)
@@ -288,13 +288,13 @@ package final class Updater: NSObject, ObservableObject {
         let parent = target.deletingLastPathComponent()
         guard FileManager.default.isWritableFile(atPath: parent.path) else {
             throw UpdateError(AppRouter.shared.isInApplications()
-                ? "Нет прав на запись в \(parent.path)"
-                : "Перенесите Mac Utils в «Программы» и запустите оттуда — тогда он сможет обновляться")
+                ? L("Нет прав на запись в %@", parent.path)
+                : L("Перенесите Mac Utils в «Программы» и запустите оттуда — тогда он сможет обновляться"))
         }
 
         let (downloaded, response) = try await URLSession.shared.download(from: release.zipURL)
         guard (response as? HTTPURLResponse)?.statusCode == 200 else {
-            throw UpdateError("Не удалось скачать обновление")
+            throw UpdateError(L("Не удалось скачать обновление"))
         }
         let bundleID = Bundle.main.bundleIdentifier
         let staged = target.appendingPathExtension("new")
@@ -316,13 +316,13 @@ package final class Updater: NSObject, ObservableObject {
                 try Self.run("/usr/bin/ditto", ["-x", "-k", zip.path, unpacked.path])
                 guard let app = try fm.contentsOfDirectory(at: unpacked, includingPropertiesForKeys: [.isSymbolicLinkKey])
                     .first(where: { $0.pathExtension == "app" }) else {
-                    throw UpdateError("В архиве нет приложения")
+                    throw UpdateError(L("В архиве нет приложения"))
                 }
                 if (try? app.resourceValues(forKeys: [.isSymbolicLinkKey]))?.isSymbolicLink == true {
-                    throw UpdateError("В архиве символическая ссылка вместо приложения")
+                    throw UpdateError(L("В архиве символическая ссылка вместо приложения"))
                 }
                 guard let bundle = Bundle(url: app), bundle.bundleIdentifier == bundleID else {
-                    throw UpdateError("Архив содержит другое приложение")
+                    throw UpdateError(L("Архив содержит другое приложение"))
                 }
                 // Версия внутри бандла должна совпасть с релизом и быть новее: иначе подсунут старую подписанную сборку.
                 try Self.checkVersions(bundleShort: bundle.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String,
@@ -369,13 +369,13 @@ package final class Updater: NSObject, ObservableObject {
     package nonisolated static func checkVersions(bundleShort: String?, bundleBuild: String?, release: String,
                                           currentShort: String, currentBuild: String?) throws {
         guard bundleShort == release else {
-            throw UpdateError("Версия в архиве (\(bundleShort ?? "нет")) не совпадает с релизом \(release)")
+            throw UpdateError(L("Версия в архиве (%@) не совпадает с релизом %@", bundleShort ?? L("нет"), release))
         }
         guard isVersion(release, newerThan: currentShort) else {
-            throw UpdateError("Версия \(release) не новее установленной \(currentShort)")
+            throw UpdateError(L("Версия %@ не новее установленной %@", release, currentShort))
         }
         guard let bundleBuild, isVersion(bundleBuild, newerThan: currentBuild ?? "0") else {
-            throw UpdateError("Номер сборки в архиве (\(bundleBuild ?? "нет")) не больше текущего (\(currentBuild ?? "0"))")
+            throw UpdateError(L("Номер сборки в архиве (%@) не больше текущего (%@)", bundleBuild ?? L("нет"), currentBuild ?? "0"))
         }
     }
 
@@ -422,12 +422,12 @@ package final class Updater: NSObject, ObservableObject {
               SecCodeCopyStaticCode(selfCode, [], &staticCode) == errSecSuccess, let staticCode,
               SecCodeCopyDesignatedRequirement(staticCode, [], &requirement) == errSecSuccess,
               let requirement else {
-            throw UpdateError("Не удалось прочитать подпись текущей версии")
+            throw UpdateError(L("Не удалось прочитать подпись текущей версии"))
         }
         var text: CFString?
         if SecRequirementCopyString(requirement, [], &text) == errSecSuccess, let text,
            (text as String).hasPrefix("cdhash") {
-            throw UpdateError("Текущая сборка подписана ad-hoc: проверить издателя обновления нельзя")
+            throw UpdateError(L("Текущая сборка подписана ad-hoc: проверить издателя обновления нельзя"))
         }
         return requirement
     }
@@ -438,12 +438,12 @@ package final class Updater: NSObject, ObservableObject {
         var requirement: SecRequirement?
         guard SecStaticCodeCreateWithPath(current as CFURL, [], &code) == errSecSuccess, let code,
               SecCodeCopyDesignatedRequirement(code, [], &requirement) == errSecSuccess, let requirement else {
-            throw UpdateError("Не удалось прочитать подпись текущей версии")
+            throw UpdateError(L("Не удалось прочитать подпись текущей версии"))
         }
         var text: CFString?
         if SecRequirementCopyString(requirement, [], &text) == errSecSuccess, let text,
            (text as String).hasPrefix("cdhash") {
-            throw UpdateError("Текущая сборка подписана ad-hoc: проверить издателя обновления нельзя")
+            throw UpdateError(L("Текущая сборка подписана ad-hoc: проверить издателя обновления нельзя"))
         }
         try verifySignature(of: app, requirement: requirement)
     }
@@ -460,11 +460,11 @@ package final class Updater: NSObject, ObservableObject {
     }
 
     package nonisolated static func checkArchive(zipBytes: Int, listing: String?) throws {
-        guard zipBytes <= maxZipBytes else { throw UpdateError("Архив обновления слишком большой") }
+        guard zipBytes <= maxZipBytes else { throw UpdateError(L("Архив обновления слишком большой")) }
         guard let listing, let total = unpackedTotal(fromListing: listing) else {
-            throw UpdateError("Не удалось прочитать оглавление архива обновления")
+            throw UpdateError(L("Не удалось прочитать оглавление архива обновления"))
         }
-        guard total <= maxUnpackedBytes else { throw UpdateError("Архив обновления слишком велик после распаковки") }
+        guard total <= maxUnpackedBytes else { throw UpdateError(L("Архив обновления слишком велик после распаковки")) }
     }
 
     /// Итоговая строка `unzip -l`: « 123456  42 files».
@@ -486,7 +486,7 @@ package final class Updater: NSObject, ObservableObject {
         try process.run()
         let data = pipe.fileHandleForReading.readDataToEndOfFile()
         process.waitUntilExit()
-        guard process.terminationStatus == 0 else { throw UpdateError("Не удалось прочитать оглавление архива обновления") }
+        guard process.terminationStatus == 0 else { throw UpdateError(L("Не удалось прочитать оглавление архива обновления")) }
         return String(decoding: data, as: UTF8.self)
     }
 
@@ -494,14 +494,14 @@ package final class Updater: NSObject, ObservableObject {
     package nonisolated static func verifySignature(of app: URL, requirement: SecRequirement) throws {
         var newCode: SecStaticCode?
         guard SecStaticCodeCreateWithPath(app as CFURL, [], &newCode) == errSecSuccess, let newCode else {
-            throw UpdateError("Не удалось прочитать подпись обновления")
+            throw UpdateError(L("Не удалось прочитать подпись обновления"))
         }
         let flags = SecCSFlags(rawValue: kSecCSCheckAllArchitectures | kSecCSStrictValidate
                                | kSecCSCheckNestedCode | kSecCSRestrictSymlinks | kSecCSRestrictToAppLike)
         var failure: Unmanaged<CFError>?
         guard SecStaticCodeCheckValidityWithErrors(newCode, flags, requirement, &failure) == errSecSuccess else {
-            let reason = failure?.takeRetainedValue().localizedDescription ?? "подпись не совпадает"
-            throw UpdateError("Обновление подписано другим издателем или повреждено (\(reason))")
+            let reason = failure?.takeRetainedValue().localizedDescription ?? L("подпись не совпадает")
+            throw UpdateError(L("Обновление подписано другим издателем или повреждено (%@)", reason))
         }
     }
 
@@ -516,10 +516,10 @@ package final class Updater: NSObject, ObservableObject {
         try process.run()
         if finished.wait(timeout: .now() + timeout) == .timedOut {
             process.terminate()
-            throw UpdateError("\((tool as NSString).lastPathComponent) не ответил за \(Int(timeout)) с")
+            throw UpdateError(L("%@ не ответил за %lld с", (tool as NSString).lastPathComponent, Int(timeout)))
         }
         guard process.terminationStatus == 0 else {
-            throw UpdateError("\((tool as NSString).lastPathComponent) завершился с ошибкой \(process.terminationStatus)")
+            throw UpdateError(L("%@ завершился с ошибкой %lld", (tool as NSString).lastPathComponent, Int(process.terminationStatus)))
         }
     }
 

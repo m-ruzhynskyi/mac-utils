@@ -16,12 +16,12 @@ struct FeaturePaletteView: View {
                     .font(.system(size: 17, weight: .semibold))
                     .foregroundStyle(.dsMute)
                     .accessibilityHidden(true)
-                TextField("Функция или что нужно сделать", text: $model.query)
+                TextField(L("Функция или что нужно сделать"), text: $model.query)
                     .textFieldStyle(.plain)
                     .font(DS.Font.manrope(18, .semibold, relativeTo: .title3))
                     .foregroundStyle(.dsText)
                     .focused($fieldFocused)
-                    .accessibilityLabel("Поиск функций")
+                    .accessibilityLabel(L("Поиск функций"))
                 Text("esc").font(DS.Font.rowSub).foregroundStyle(.dsMute)
                     .padding(.horizontal, 6).padding(.vertical, 2)
                     .overlay(RoundedRectangle(cornerRadius: 5).strokeBorder(Color.dsLine))
@@ -49,20 +49,20 @@ struct FeaturePaletteView: View {
     @ViewBuilder private var list: some View {
         let trimmed = model.query.trimmingCharacters(in: .whitespaces)
         if trimmed.isEmpty {
-            hint("Наберите название или что нужно сделать: «запись», «окна», «pdf».",
-                 "Ищутся и выключенные функции — их можно включить отсюда же.")
+            hint(L("Наберите название или что нужно сделать: «запись», «окна», «pdf»."),
+                 L("Ищутся и выключенные функции — их можно включить отсюда же."))
         } else if model.rows.isEmpty {
-            hint("Ничего не нашлось", "Все функции — в Параметрах → «Функции».")
+            hint(L("Ничего не нашлось"), L("Все функции — в Параметрах → «Функции»."))
         } else {
             VStack(alignment: .leading, spacing: 2) {
-                groupLabel("Включённые")
+                groupLabel(L("Включённые"))
                 if model.result.sections.isEmpty {
-                    Text("Ничего среди включённого").font(DS.Font.rowSub).foregroundStyle(.dsMute)
+                    Text(L("Ничего среди включённого")).font(DS.Font.rowSub).foregroundStyle(.dsMute)
                         .padding(.horizontal, DS.Space.s).padding(.bottom, DS.Space.xs)
                 }
                 ForEach(Array(model.rows.enumerated()), id: \.offset) { index, row in
                     if index == model.result.sections.count, !model.result.available.isEmpty {
-                        groupLabel("Можно включить", note: "— выключенные функции")
+                        groupLabel(L("Можно включить"), note: L("— выключенные функции"))
                     }
                     PaletteRow(row: row, selected: model.selection == index, expanded: isExpanded(row)) {
                         model.selection = index
@@ -105,11 +105,11 @@ struct FeaturePaletteView: View {
 
     private var footer: some View {
         HStack(spacing: DS.Space.m) {
-            keyHint("↑↓", "выбрать")
-            keyHint("↩", "открыть / включить")
-            keyHint("⌘↩", "только описание")
+            keyHint("↑↓", L("выбрать"))
+            keyHint("↩", L("открыть / включить"))
+            keyHint("⌘↩", L("только описание"))
             Spacer()
-            Text("Все функции — Параметры → «Функции»").font(DS.Font.rowSub).foregroundStyle(.dsMute)
+            Text(L("Все функции — Параметры → «Функции»")).font(DS.Font.rowSub).foregroundStyle(.dsMute)
         }
         .padding(.horizontal, DS.Space.l)
         .padding(.vertical, DS.Space.s)
@@ -193,7 +193,7 @@ private struct PaletteRow: View {
         if isOff {
             let missing = FeatureGlue.missingPermissions(feature.id)
             let summary = feature.summary.hasSuffix(".") ? String(feature.summary.dropLast()) : feature.summary
-            return missing.isEmpty ? summary : "\(summary) · спросит \(missing.map(\.title).joined(separator: ", "))"
+            return missing.isEmpty ? summary : L("%@ · спросит %@", summary, missing.map(\.title).joined(separator: ", "))
         }
         return "\(feature.category.title) · \(feature.summary)"
     }
@@ -208,7 +208,7 @@ private struct PaletteRow: View {
             }
         case .feature:
             if !expanded {
-                Button("Включить", action: activate)
+                Button(L("Включить"), action: activate)
                     .buttonStyle(.graphite(selected ? .primary : .secondary, size: .compact))
             }
         }
@@ -217,14 +217,14 @@ private struct PaletteRow: View {
     private func permissions(_ id: String) -> some View {
         let missing = FeatureGlue.missingPermissions(id)
         return VStack(alignment: .leading, spacing: 6) {
-            Text("macOS спросит один раз:").font(DS.Font.bodyStrong).foregroundStyle(.dsText)
+            Text(L("macOS спросит один раз:")).font(DS.Font.bodyStrong).foregroundStyle(.dsText)
             ForEach(missing, id: \.self) { permission in
                 Label(permission.title, systemImage: permission.symbol)
                     .font(DS.Font.rowSub).foregroundStyle(.dsText)
             }
             HStack {
-                Button("Включить и разрешить", action: activate).buttonStyle(.graphite(.primary, size: .compact))
-                Button("Отмена", action: cancel).buttonStyle(.graphite(.ghost, size: .compact))
+                Button(L("Включить и разрешить"), action: activate).buttonStyle(.graphite(.primary, size: .compact))
+                Button(L("Отмена"), action: cancel).buttonStyle(.graphite(.ghost, size: .compact))
             }
         }
         .padding(DS.Space.s)

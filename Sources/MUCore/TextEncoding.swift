@@ -16,10 +16,10 @@ package enum TextEncoding: String, CaseIterable, Codable, Sendable {
 
         package var title: String {
             switch self {
-            case .unicode: return "Юникод"
-            case .cyrillic: return "Кириллица"
-            case .western: return "Западная Европа"
-            case .central: return "Центральная Европа"
+            case .unicode: return L("Юникод")
+            case .cyrillic: return L("Кириллица")
+            case .western: return L("Западная Европа")
+            case .central: return L("Центральная Европа")
             }
         }
     }
@@ -27,7 +27,7 @@ package enum TextEncoding: String, CaseIterable, Codable, Sendable {
     package var title: String {
         switch self {
         case .utf8: return "UTF-8"
-        case .utf8BOM: return "UTF-8 с BOM"
+        case .utf8BOM: return L("UTF-8 с BOM")
         case .utf16LE: return "UTF-16 LE"
         case .utf16BE: return "UTF-16 BE"
         case .windows1251: return "Windows-1251"
@@ -219,12 +219,12 @@ package enum TextEncoding: String, CaseIterable, Codable, Sendable {
 
         package var title: String {
             switch self {
-            case .bom: return "по BOM"
-            case .validUTF8: return "текст — правильный UTF-8"
-            case .rtfCodePage(let page): return "по \\ansicpg\(page)"
-            case .fallback: return "по умолчанию"
-            case .manual: return "выбрана вручную"
-            case .dslLanguage(let language): return "по языку словаря (\(language))"
+            case .bom: return L("по BOM")
+            case .validUTF8: return L("текст — правильный UTF-8")
+            case .rtfCodePage(let page): return L("по \\ansicpg%lld", page)
+            case .fallback: return L("по умолчанию")
+            case .manual: return L("выбрана вручную")
+            case .dslLanguage(let language): return L("по языку словаря (%@)", language)
             }
         }
     }
@@ -408,8 +408,8 @@ package enum LineEnding: String, CaseIterable, Codable, Sendable {
     package var detail: String {
         switch self {
         case .crlf: return "Windows"
-        case .lf: return "macOS и Linux"
-        case .cr: return "Старый Mac OS"
+        case .lf: return L("macOS и Linux")
+        case .cr: return L("Старый Mac OS")
         }
     }
 

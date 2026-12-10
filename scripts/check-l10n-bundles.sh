@@ -18,7 +18,7 @@ for catalog in Sources/*/Localizable.xcstrings; do
     [[ -e "$catalog" ]] || continue
     module="$(basename "$(dirname "$catalog")")"
     bundle="$RES/MacUtils_$module.bundle"
-    [[ -d "$bundle" ]] || fail "нет $bundle (build.sh копирует MacUtils_*.bundle из папки сборки)"
+    [[ -d "$bundle" ]] || fail "нет $bundle (его собирает build.sh из Sources/$module/Localizable.xcstrings)"
     cmp -s "$catalog" "$bundle/Contents/Resources/Localizable.xcstrings" \
         || fail "$module: в бандле нет Localizable.xcstrings или он не тот, что в Sources"
     codesign --verify --strict "$bundle" 2>/dev/null || fail "$module: бандл переводов не подписан или изменён после подписи"
@@ -35,11 +35,17 @@ if [[ "$(/usr/libexec/PlistBuddy -c "Print :MULanguages" "$APP/Contents/Info.pli
         [[ -f "$RES/$lang.lproj/InfoPlist.strings" ]] || fail "нет $lang.lproj/InfoPlist.strings у приложения"
         [[ -f "$TOOLS/Contents/Resources/$lang.lproj/InfoPlist.strings" ]] || fail "нет $lang.lproj/InfoPlist.strings у «Инструментов»"
     done
+    for lang in uk en; do
+        for table in Localizable AppShortcuts; do
+            cmp -s "Resources/Localization/Intents/$lang.lproj/$table.strings" "$RES/$lang.lproj/$table.strings" \
+                || fail "нет $lang.lproj/$table.strings («Команды») или он не тот, что в Resources/Localization/Intents"
+        done
+    done
     for plist in "$APP/Contents/Info.plist" "$TOOLS/Contents/Info.plist"; do
         [[ "$(plutil -extract CFBundleLocalizations json -o - "$plist" 2>/dev/null || true)" == '["uk","en","ru"]' ]] \
             || fail "CFBundleLocalizations в $plist — не [uk, en, ru]"
     done
-    echo "переводы: бандлов модулей $count; выбор языка виден, тексты macOS — uk, en, ru"
+    echo "переводы: бандлов модулей $count; выбор языка виден, тексты macOS и «Команд» — uk, en, ru"
 else
     compgen -G "$RES/*.lproj" >/dev/null && fail "в главном бандле есть .lproj, а выбор языка скрыт"
     echo "переводы: бандлов модулей $count; выбор языка скрыт (тексты macOS — как в Info.plist)"

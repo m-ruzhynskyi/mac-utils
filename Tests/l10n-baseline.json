@@ -9,12 +9,11 @@
     "MUAudio" : 6,
     "MUCheatSheet" : 2,
     "MUCopilot" : 84,
-    "MUCore" : 67,
+    "MUCore" : 15,
     "MUCutPaste" : 28,
-    "MUDesign" : 155,
     "MUDownloadsSorter" : 56,
     "MUDropShelf" : 16,
-    "MUFeatureCatalog" : 9,
+    "MUFeatureCatalog" : 2,
     "MUFocus" : 12,
     "MUGaze" : 67,
     "MUHiddenScreen" : 192,
@@ -36,12 +35,11 @@
     "MUScreenshot" : 224,
     "MUTextEditor" : 915,
     "MUUninstaller" : 53,
-    "MUUpdate" : 36,
     "MUVideoPlayer" : 204,
     "MUWellbeing" : 25,
     "MUWindowSnap" : 38,
     "MUWinter" : 50,
-    "MacUtils" : 2055
+    "MacUtils" : 1404
   },
   "skip" : {
     "Sources/MUCopilot/QuestionDetector.swift" : "слова-детекторы вопроса на созвоне (данные)",
@@ -49,6 +47,8 @@
     "Sources/MUL10n/AppLanguage.swift" : "названия языков и примеры на самих языках",
     "Sources/MURemoteConnections/ConnectionHeaders.swift" : "синонимы заголовков таблицы подключений (данные)",
     "Sources/MURemoteConnections/KeyboardLayouts.swift" : "раскладки клавиатуры (данные)",
-    "Sources/MURemoteConnections/RemoteStrings.swift" : "готовые переводы «Удалённых» (uk, en), перенос в каталог — этап 6"
+    "Sources/MURemoteConnections/RemoteStrings.swift" : "готовые переводы «Удалённых» (uk, en), перенос в каталог — этап 6",
+    "Sources/MacUtils/Features/Shortcuts/MacUtilsIntents.swift" : "тексты «Команд» (App Intents) — константы; переводы в Resources/Localization/Intents, проверка — L10nIntentsTests",
+    "Sources/MacUtils/UI/SettingsSections.swift" : "слова для поиска разделов (данные; на трёх языках — этап 7)"
   }
 }

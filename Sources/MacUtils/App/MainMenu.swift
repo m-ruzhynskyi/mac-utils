@@ -19,30 +19,30 @@ enum MainMenu {
 
         let appItem = NSMenuItem()
         let appMenu = NSMenu()
-        let about = appMenu.addItem(withTitle: "О программе Mac Utils", action: #selector(MainMenuActions.about), keyEquivalent: "")
+        let about = appMenu.addItem(withTitle: L("О программе Mac Utils"), action: #selector(MainMenuActions.about), keyEquivalent: "")
         about.target = actions
-        let updates = appMenu.addItem(withTitle: "Проверить обновления…", action: #selector(MainMenuActions.checkUpdates), keyEquivalent: "")
+        let updates = appMenu.addItem(withTitle: L("Проверить обновления…"), action: #selector(MainMenuActions.checkUpdates), keyEquivalent: "")
         updates.target = actions
         appMenu.addItem(.separator())
-        let settings = appMenu.addItem(withTitle: "Настройки…", action: #selector(MainMenuActions.settings), keyEquivalent: ",")
+        let settings = appMenu.addItem(withTitle: L("Настройки…"), action: #selector(MainMenuActions.settings), keyEquivalent: ",")
         settings.target = actions
         appMenu.addItem(.separator())
-        appMenu.addItem(withTitle: "Закрыть окно", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
+        appMenu.addItem(withTitle: L("Закрыть окно"), action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
         appMenu.addItem(.separator())
-        appMenu.addItem(withTitle: "Выйти из Mac Utils", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        appMenu.addItem(withTitle: L("Выйти из Mac Utils"), action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         appItem.submenu = appMenu
         main.addItem(appItem)
 
         let editItem = NSMenuItem()
-        let editMenu = NSMenu(title: "Правка")
-        editMenu.addItem(withTitle: "Отменить", action: Selector(("undo:")), keyEquivalent: "z")
-        let redo = editMenu.addItem(withTitle: "Повторить", action: Selector(("redo:")), keyEquivalent: "z")
+        let editMenu = NSMenu(title: L("Правка"))
+        editMenu.addItem(withTitle: L("Отменить"), action: Selector(("undo:")), keyEquivalent: "z")
+        let redo = editMenu.addItem(withTitle: L("Повторить"), action: Selector(("redo:")), keyEquivalent: "z")
         redo.keyEquivalentModifierMask = [.command, .shift]
         editMenu.addItem(.separator())
-        editMenu.addItem(withTitle: "Вырезать", action: #selector(NSText.cut(_:)), keyEquivalent: "x")
-        editMenu.addItem(withTitle: "Копировать", action: #selector(NSText.copy(_:)), keyEquivalent: "c")
-        editMenu.addItem(withTitle: "Вставить", action: #selector(NSText.paste(_:)), keyEquivalent: "v")
-        editMenu.addItem(withTitle: "Выбрать все", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
+        editMenu.addItem(withTitle: L("Вырезать"), action: #selector(NSText.cut(_:)), keyEquivalent: "x")
+        editMenu.addItem(withTitle: L("Копировать"), action: #selector(NSText.copy(_:)), keyEquivalent: "c")
+        editMenu.addItem(withTitle: L("Вставить"), action: #selector(NSText.paste(_:)), keyEquivalent: "v")
+        editMenu.addItem(withTitle: L("Выбрать все"), action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
         EditorMenus.addEditItems(to: editMenu)
         editItem.submenu = editMenu
         // «Файл» — перед «Правкой», остальные меню редактора — после неё (видны, пока открыт редактор).

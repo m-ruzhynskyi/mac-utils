@@ -19,15 +19,15 @@ package final class BusyRegistry {
         /// Родительный падеж после «идёт»: «идёт запись экрана».
         package var title: String {
             switch self {
-            case .screenRecording: return "запись экрана"
-            case .meetingRecording: return "запись встречи"
-            case .meetingProcessing: return "обработка записи встречи"
-            case .broadcast: return "трансляция экрана"
-            case .viewing: return "просмотр чужой трансляции"
-            case .scrollCapture: return "длинный снимок"
-            case .steps: return "сбор шагов для коллажа"
-            case .uninstalling: return "удаление программ"
-            case .screenshotSaving: return "сохранение снимка"
+            case .screenRecording: return L("запись экрана")
+            case .meetingRecording: return L("запись встречи")
+            case .meetingProcessing: return L("обработка записи встречи")
+            case .broadcast: return L("трансляция экрана")
+            case .viewing: return L("просмотр чужой трансляции")
+            case .scrollCapture: return L("длинный снимок")
+            case .steps: return L("сбор шагов для коллажа")
+            case .uninstalling: return L("удаление программ")
+            case .screenshotSaving: return L("сохранение снимка")
             }
         }
 
@@ -65,7 +65,7 @@ package final class BusyRegistry {
         switch names.count {
         case 0: return ""
         case 1: return names[0]
-        default: return names.dropLast().joined(separator: ", ") + " и " + names[names.count - 1]
+        default: return L("%@ и %@", names.dropLast().joined(separator: ", "), names[names.count - 1])
         }
     }
 
@@ -73,7 +73,7 @@ package final class BusyRegistry {
         package let title: String
         package let message: String
         package let confirm: String
-        package let cancel = "Не выходить"
+        package let cancel = L("Не выходить")
     }
 
     /// nil — спрашивать нечего, можно выходить.
@@ -83,13 +83,13 @@ package final class BusyRegistry {
         let lost = reasons.filter { !$0.canWindDown }
         var lines: [String] = []
         if !windDown.isEmpty {
-            lines.append("Если выйти сейчас, всё идущее будет остановлено: запись сохранится, трансляция завершится у зрителей.")
+            lines.append(L("Если выйти сейчас, всё идущее будет остановлено: запись сохранится, трансляция завершится у зрителей."))
         }
-        if lost.contains(.uninstalling) { lines.append("Удаление программ прервётся на середине.") }
-        if lost.contains(.meetingProcessing) { lines.append("Расшифровка и отчёт по встрече не будут готовы.") }
-        return QuitPrompt(title: "Сейчас идёт: \(list(reasons))",
+        if lost.contains(.uninstalling) { lines.append(L("Удаление программ прервётся на середине.")) }
+        if lost.contains(.meetingProcessing) { lines.append(L("Расшифровка и отчёт по встрече не будут готовы.")) }
+        return QuitPrompt(title: L("Сейчас идёт: %@", list(reasons)),
                           message: lines.joined(separator: "\n"),
-                          confirm: windDown.isEmpty ? "Выйти" : "Остановить и выйти")
+                          confirm: windDown.isEmpty ? L("Выйти") : L("Остановить и выйти"))
     }
 
     /// Какие причины нужно завершить штатно перед выходом, в порядке выполнения.

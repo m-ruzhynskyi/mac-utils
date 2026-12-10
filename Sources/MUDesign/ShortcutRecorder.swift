@@ -41,7 +41,7 @@ package struct ShortcutRecorder: View {
                     // Как кейкап: запись — рамка `accLine` и подсказка вместо сочетания.
                     Group {
                         if recording {
-                            Text("Нажмите сочетание…").font(DS.Font.caption).foregroundStyle(.dsAccText)
+                            Text(L("Нажмите сочетание…")).font(DS.Font.caption).foregroundStyle(.dsAccText)
                         } else {
                             Keycap.label(hotKey.title, compact: false).foregroundStyle(.dsText)
                         }
@@ -59,9 +59,9 @@ package struct ShortcutRecorder: View {
                 .buttonStyle(PressScaleStyle())
                 .onHover { hovered = $0 }
                 .opacity(enabled ? 1 : DS.State.disabledOpacity)
-                .help(recording ? "Esc — отмена" : "Нажмите и введите новое сочетание")
-                .accessibilityLabel(recording ? "Нажмите сочетание" : Keycap.spoken(hotKey.keys))
-                .accessibilityHint("Нажмите и введите новое сочетание")
+                .help(recording ? L("Esc — отмена") : L("Нажмите и введите новое сочетание"))
+                .accessibilityLabel(recording ? L("Нажмите сочетание") : Keycap.spoken(hotKey.keys))
+                .accessibilityHint(L("Нажмите и введите новое сочетание"))
             }
             if let warning {
                 Text(warning).font(DS.Font.rowSub).foregroundStyle(DS.Tone.warning.text)
@@ -81,7 +81,7 @@ package struct ShortcutRecorder: View {
                 return nil
             }
             guard let key = LayoutHotKey(event: event) else {
-                hint = "Нужен ⌘, ⌥ или ⌃"
+                hint = L("Нужен ⌘, ⌥ или ⌃")
                 return nil
             }
             if let problem = validate(key) {
