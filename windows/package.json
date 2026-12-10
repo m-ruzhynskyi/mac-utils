@@ -59,7 +59,8 @@
     "nsis": {
       "oneClick": true,
       "perMachine": false,
-      "shortcutName": "Mac Utils Share"
+      "shortcutName": "Mac Utils Share",
+      "include": "installer/autostart.nsh"
     },
     "publish": [
       {

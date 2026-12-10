@@ -71,3 +71,17 @@ test("наблюдатель без помощника — один раз се�
   assert.equal(w.current.kind, "rdp");
   w.stop();
 });
+
+test("счёт падений сбрасывает только помощник, проживший минуту: строка и сразу падение — паузы растут", () => {
+  const { spawn, kids } = fakeSpawn();
+  const waits = [];
+  let now = 0, run = null;
+  const w = S.watchSession(spawn, () => {}, { helper: "mu-audio.exe", exists: () => true, now: () => now,
+    timers: { set: (fn, ms) => { waits.push(ms); run = fn; return waits.length; }, clear: () => {} } });
+  for (let i = 0; i < 3; i++) { kids.at(-1).stdout.emit("data", Buffer.from(line({ state: i % 2 ? 4 : 0 }) + "\n")); kids.at(-1).emit("exit", 1); run(); }
+  assert.deepEqual(waits, S.RESTART_MS, "2 → 10 → 60 с, хотя каждый успел напечатать строку");
+  now += S.STABLE_MS;
+  kids.at(-1).emit("exit", 1);
+  assert.equal(waits.at(-1), S.RESTART_MS[0], "проработал минуту — снова короткая пауза");
+  w.stop();
+});

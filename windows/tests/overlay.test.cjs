@@ -965,7 +965,8 @@ test("сеанс RDP отключён: трансляция не начинае�
     assert.ok(trayFind(w, "Трансляция: подключите RDP"));
     host.click();
     assert.deepEqual(await host.fake.handles.get("sources")(page()), [], "выбирать нечего");
-    assert.deepEqual(balloons(w), ["Трансляция недоступна"]);
+    assert.deepEqual(balloons(w), ["Удалённые подключения", "Трансляция недоступна"],
+      "первая — подсказка «Удалённых подключений» при первом запуске: трей создан до модулей (ревью #273)");
     assert.match(host.log(), /sources denied reason=rdp-disconnected/);
     sessionLine(host, { state: 0 });
     assert.ok(trayFind(w, "Сеанс RDP · 2560×1600"));

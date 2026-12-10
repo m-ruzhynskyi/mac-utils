@@ -790,7 +790,8 @@ app.whenReady().then(() => {
   // Экран трансляции выключен — главное окно при запуске не открывается (Share — в трее, MU Link работает).
   // Запуск автозапуском Windows (--autostart) — тоже без окна: на сервере его некому закрыть, Share живёт в трее.
   screenPrefs = new shareScreen.ScreenPrefs(path.join(app.getPath("userData"), "share-screen.json"));
-  const atLogin = serverMod.launchedAtLogin();
+  // После тихой установки (server/: ночью или в простое) — тоже без окна: утром человек не найдёт окно, которое не открывал.
+  const atLogin = serverMod.launchedAtLogin() || serverMod.consumeQuietStart(app.getPath("userData"));
   if (screenPrefs.enabled && !atLogin) createWindow();
   // «Удалённые подключения» — отдельный модуль (remote/): окно, палитра Ctrl+Alt+A, меню в трее. Его сбой не мешает трансляции.
   // copyText — только для ID TeamViewer, когда подключение не подтвердилось; пароли через буфер не идут. Запись в буфер в Electron 44
@@ -817,6 +818,14 @@ app.whenReady().then(() => {
   } catch (e) { linkLog(`winter: не запустилась: ${e && e.message}`); winter = null; }
   shareScreen.logErrors(linkLog);
   shareScreen.watchProcesses(app, linkLog);
+  // Трей — ядро: группы сверху вниз, сбой группы меню не ломает, «Выйти» есть всегда (tray.js). Создаётся до «Сервера» и
+  // «Удалённых подключений»: их подсказки при запуске уже идут в значок (ревью #273); группы читаются лениво.
+  try {
+    tray = trayCore.createTray(require("electron"), { icon: path.join(__dirname, "assets", "icon.png"), tooltip: "Mac Utils Share", log: linkLog,
+      onClick: () => (remoteConnections ? remoteConnections.openWindow() : openMainWindow()),
+      sections: [() => remoteConnections?.trayItems?.() || [], () => muLink?.trayItems() || [], () => station?.trayItems() || [], () => winter?.trayItems() || []],
+      core: screenTrayItems, fallbackQuit: () => quitWith("«Выйти» в трее") });
+  } catch (e) { linkLog(`tray: не создан: ${e && e.message}`); tray = null; }
   // «Сервер»: сеанс Windows (mu-audio.exe session), правила RDP, тихие обновления, автозапуск. Журнал — mu-link.log.
   try {
     station = serverMod.init(require("electron"), { icon: path.join(__dirname, "assets", "icon.png"), log: linkLog, helper: HELPER,
@@ -830,13 +839,6 @@ app.whenReady().then(() => {
     remoteConnections = require("./remote").init(require("electron"), { icon: path.join(__dirname, "assets", "icon.png"), copyText,
       externalTray: true, onTrayChange: refreshTray, notify: (title, content) => tray?.notify(title, content) });
   } catch (e) { linkLog(`remote: не запустился: ${e && e.message}`); }
-  // Трей — ядро: группы сверху вниз, сбой группы меню не ломает, «Выйти» есть всегда (tray.js).
-  try {
-    tray = trayCore.createTray(require("electron"), { icon: path.join(__dirname, "assets", "icon.png"), tooltip: "Mac Utils Share", log: linkLog,
-      onClick: () => (remoteConnections ? remoteConnections.openWindow() : openMainWindow()),
-      sections: [() => remoteConnections?.trayItems?.() || [], () => muLink?.trayItems() || [], () => station?.trayItems() || [], () => winter?.trayItems() || []],
-      core: screenTrayItems, fallbackQuit: () => quitWith("«Выйти» в трее") });
-  } catch (e) { linkLog(`tray: не создан: ${e && e.message}`); tray = null; }
   // Трея нет — без окна Share было бы не достать: окно открывается и при выключенном экране.
   if (!window && !tray) createWindow();
   linkLog(`share: запуск ${app.getVersion()}${atLogin ? " (автозапуск)" : ""}, экран трансляции ${screenPrefs.enabled ? "вкл" : "выкл"}${window ? "" : " — окно не открыто, Share в трее"}`);

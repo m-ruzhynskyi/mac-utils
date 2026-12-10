@@ -46,3 +46,12 @@ test("status.session для Mac: без адреса клиента, idleSec —
   assert.equal(R.statusSession(null, null), null);
   assert.ok(!JSON.stringify(R.statusSession(s, R.decide(s, { peers }), 1)).includes("100.64"));
 });
+
+test("свой Mac по имени: Windows App режет до 15 символов до удаления знаков; префикс — от 6 символов; чем совпал", () => {
+  const mac = [{ name: "Maksyms-MacBook-Pro", address: "100.64.0.7" }];
+  assert.equal(R.linkMatch(rdp({ address: "192.168.1.20", client: "MAKSYMS-MACBOOK" }), mac), "name");
+  assert.equal(R.linkMatch(rdp({ address: "100.64.0.7", client: "X" }), mac), "address");
+  assert.equal(R.linkMatch(rdp({ address: "", client: "MACBOOKAIR" }), [{ name: "MacBook Air (офис)", address: "" }]), "name", "префикс");
+  assert.equal(R.linkMatch(rdp({ address: "", client: "MAKS" }), mac), null, "короткий префикс — не совпадение");
+  assert.equal(R.linkMatch(rdp({ address: "", client: "WORKLAPTOP" }), mac), null);
+});

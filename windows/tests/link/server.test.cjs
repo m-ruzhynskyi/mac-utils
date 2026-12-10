@@ -434,19 +434,24 @@ test("status §6.6: session, load, update — добавочно; поставщ
   assert.deepEqual(server.peers().map((p) => p.address), ["127.0.0.1"], "Mac на связи — с адресом соединения");
 });
 
-test("буфер через RDP (§6.6): clip-text и clip-image с Mac — ack off, в буфер Windows ничего; пауза снята — снова принимает", async (t) => {
-  const got = [];
+test("буфер через RDP (§6.6): clip-text — ack off; clip-image (и снимок §6.2) — ack ok без записи, картинку несёт RDP; пауза снята — снова кладёт", async (t) => {
+  const got = [], written = [];
   let paused = "off";
-  const { server } = setup(t, { clipText: async (text) => { got.push(text); return null; }, clipPaused: () => paused });
+  const { server } = setup(t, { clipText: async (text) => { got.push(text); return null; }, clipPaused: () => paused,
+    writeImage: async (png) => { written.push(png); return null; } });
   const { m } = await pairMac(server);
   m.send("clip-sync", { on: true, secrets: false }, "y1");
   m.send("clip-text", { text: "через RDP" }, "t1");
   assert.deepEqual(await m.waitFor((f) => f.type === "ack" && f.id === "t1").then((a) => [a.ok, a.error]), [false, "off"]);
-  m.send("clip-image", { transfer: "3f2504e0-4f89-11d3-9a0c-0305e82c3301", size: 9, sha256: "ab".repeat(32), width: 1, height: 1 }, "i1");
-  assert.deepEqual(await m.waitFor((f) => f.type === "ack" && f.id === "i1").then((a) => [a.ok, a.error]), [false, "off"]);
-  assert.deepEqual(got, []);
+  sendClip(m, fakePNG(2000), { id: "i1" });
+  const ack = await m.waitFor((f) => f.type === "ack" && f.id === "i1");
+  assert.deepEqual([ack.ok, ack.error], [true, undefined], "Mac не покажет «Снимок не попал в буфер ПК»");
+  assert.deepEqual([got.length, written.length], [0, 0], "в буфер Windows ничего — его наполняет RDP");
   paused = null;
   m.send("clip-text", { text: "после RDP" }, "t2");
   assert.equal((await m.waitFor((f) => f.type === "ack" && f.id === "t2")).ok, true);
   assert.deepEqual(got, ["после RDP"]);
+  sendClip(m, fakePNG(2000), { id: "i2" });
+  assert.equal((await m.waitFor((f) => f.type === "ack" && f.id === "i2")).ok, true);
+  assert.equal(written.length, 1);
 });

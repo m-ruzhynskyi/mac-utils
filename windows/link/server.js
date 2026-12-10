@@ -275,8 +275,6 @@ class LinkServer extends EventEmitter {
         if (!okNumbers || size > P.CLIP.maxBytes || w > P.CLIP.maxSide || h > P.CLIP.maxSide || typeof f.transfer !== "string") {
           return this.send(s, "ack", { ok: false, error: "too-large" }, f.id);
         }
-        const paused = this.pausedClip();
-        if (paused) { this.log(`link: картинка от «${s.hello.name}» не принята — буфер сейчас переносит RDP`); return this.send(s, "ack", { ok: false, error: paused }, f.id); }
         s.clip = { id: f.id, transfer: f.transfer.toLowerCase(), size, sha256: String(f.sha256 || "").toLowerCase(), parts: [], got: 0 };
         return;
       }
@@ -353,6 +351,12 @@ class LinkServer extends EventEmitter {
     const png = Buffer.concat(c.parts);
     const sha = require("crypto").createHash("sha256").update(png).digest("hex");
     if (sha !== c.sha256 || !png.subarray(0, 8).equals(P.CLIP.png)) return this.send(s, "ack", { ok: false, error: "bad-image" }, c.id);
+    // Буфер переносит RDP с этого Mac (§6.6): картинку принесёт RDP. Отвечаем ok, а не `off`: clip-image — это и
+    // «снимок → в буфер ПК» (§6.2), и на `off` Mac показал бы «Снимок не попал в буфер ПК» на каждый снимок (ревью #273).
+    if (this.pausedClip()) {
+      this.log(`link: картинка от «${s.hello.name}» (${png.length} байт) — буфер переносит RDP, в буфер Windows не кладу`);
+      return this.send(s, "ack", { ok: true }, c.id);
+    }
     let error = null;
     try { error = await this.writeClipboardImage(png); } catch (e) { error = String(e && e.message || e); }
     this.log(`link: картинка от «${s.hello.name}» (${png.length} байт): ${error ? "не положена (" + error + ")" : "в буфере Windows"}`);

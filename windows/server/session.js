@@ -6,6 +6,7 @@
 
 const HELPER_ARGS = ["session"];
 const RESTART_MS = [2000, 10000, 60000]; // помощник упал — перезапуск с паузой; дальше — раз в минуту
+const STABLE_MS = 60_000; // прожил столько — следующее падение снова с короткой паузы
 const WTS = { active: 0, connected: 1, disconnected: 4 };
 
 /**
@@ -60,8 +61,8 @@ function describe(s) {
  * не остановят. Нет помощника — один раз fromEnvironment().
  */
 function watchSession(spawn, onChange, { helper, exists = require("fs").existsSync, log = () => {}, env = process.env,
-  timers = { set: setTimeout, clear: clearTimeout }, restartMs = RESTART_MS } = {}) {
-  let current = null, child = null, stopped = false, fails = 0, retry = null;
+  timers = { set: setTimeout, clear: clearTimeout }, restartMs = RESTART_MS, now = Date.now } = {}) {
+  let current = null, child = null, stopped = false, fails = 0, retry = null, startedAt = 0;
   const emit = (s) => { if (!s || same(s, current)) return; current = s; try { onChange(s); } catch (e) { log(`server: сеанс: ${e && e.message}`); } };
   if (!helper || !exists(helper)) {
     log(`server: помощник mu-audio.exe не найден — сеанс по SESSIONNAME, без отключений`);
@@ -69,6 +70,7 @@ function watchSession(spawn, onChange, { helper, exists = require("fs").existsSy
     return { get current() { return current; }, stop() {} };
   }
   const launch = () => {
+    startedAt = now();
     try { child = spawn(helper, HELPER_ARGS, { stdio: ["pipe", "pipe", "ignore"], windowsHide: true }); } catch (e) {
       log(`server: наблюдатель сеанса не запустился: ${e.message || e}`); emit(fromEnvironment(env)); return;
     }
@@ -79,12 +81,14 @@ function watchSession(spawn, onChange, { helper, exists = require("fs").existsSy
       let i;
       while ((i = buf.indexOf("\n")) >= 0) {
         const s = parseLine(buf.slice(0, i)); buf = buf.slice(i + 1);
-        if (s) { fails = 0; emit(s); }
+        if (s) emit(s);
       }
     });
     child.on("error", (e) => log(`server: наблюдатель сеанса: ${e.message || e}`));
     child.on("exit", (code) => {
       if (stopped) return;
+      // Счёт падений сбрасывает только помощник, проживший минуту: печатает строку и сразу падает — паузы растут (ревью #273).
+      if (now() - startedAt >= STABLE_MS) fails = 0;
       const wait = restartMs[Math.min(fails, restartMs.length - 1)];
       fails++;
       log(`server: наблюдатель сеанса вышел (код ${code ?? "—"}), перезапуск через ${Math.round(wait / 1000)} с`);
@@ -105,4 +109,4 @@ function watchSession(spawn, onChange, { helper, exists = require("fs").existsSy
   };
 }
 
-module.exports = { parseLine, fromEnvironment, describe, watchSession, same, HELPER_ARGS, RESTART_MS };
+module.exports = { parseLine, fromEnvironment, describe, watchSession, same, HELPER_ARGS, RESTART_MS, STABLE_MS };

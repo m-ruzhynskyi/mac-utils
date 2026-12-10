@@ -20,17 +20,22 @@ const DEFAULTS = { autostart: true, updates: "night", winterRdp: "eco" };
 const AUTOSTART_ARG = "--autostart";
 const TICK_MS = 60_000; // проверка «пора ставить обновление»
 const LOAD_MS = 30_000; // нагрузка — раз в 30 с (как `status`)
+const RETRY_INSTALL_MS = 30 * 60_000; // тихая установка не завершила Share (файл не прошёл проверку) — снова не раньше
+const QUIET_START_MS = 30 * 60_000; // перезапуск после тихой установки — без главного окна, если пришёл за это время
+const LOGIN_NAME = "Mac Utils Share"; // имя записи Run (её же убирает удаление — build/installer.nsh)
 
 class ServerPrefs {
   constructor(file) {
     this.file = file || null;
     this.data = { ...DEFAULTS };
+    this.existed = !!this.file && fs.existsSync(this.file);
     if (this.file) {
       try {
         const d = JSON.parse(fs.readFileSync(this.file, "utf8"));
         if (typeof d.autostart === "boolean") this.data.autostart = d.autostart;
         if (MODES.includes(d.updates)) this.data.updates = d.updates;
         if (rules.WINTER_RDP.includes(d.winterRdp)) this.data.winterRdp = d.winterRdp;
+        if (Number.isFinite(d.quietStartUntil)) this.data.quietStartUntil = d.quietStartUntil;
       } catch (_) {}
     }
   }
@@ -44,11 +49,27 @@ class ServerPrefs {
 /** Share запущен автозапуском Windows (не человеком): главное окно не открываем. */
 const launchedAtLogin = (argv = process.argv) => argv.includes(AUTOSTART_ARG);
 
-/** Автозапуск при входе в Windows: только у установленного Share (не у electron.exe в разработке). */
+/**
+ * Перезапуск после тихой установки (её ставит сам Share, ночью или в простое): главное окно тоже не открываем — утром
+ * человек по RDP не должен найти окно, которое не открывал. Флаг одноразовый и живёт QUIET_START_MS.
+ */
+function consumeQuietStart(userData, now = Date.now()) {
+  const prefs = new ServerPrefs(path.join(userData, "server.json"));
+  const until = prefs.data.quietStartUntil;
+  if (!Number.isFinite(until)) return false;
+  delete prefs.data.quietStartUntil;
+  prefs.set({});
+  return now <= until;
+}
+
+/**
+ * Автозапуск при входе в Windows: только у установленного Share (не у electron.exe в разработке). Ставится при первом
+ * запуске и при смене галочки — не при каждом запуске: иначе выключенный в «Диспетчере задач» Share включался бы снова.
+ */
 function applyAutostart(app, on, { log = () => {}, platform = process.platform } = {}) {
   if (platform !== "win32" || !app.isPackaged || typeof app.setLoginItemSettings !== "function") return false;
   try {
-    app.setLoginItemSettings({ openAtLogin: !!on, path: process.execPath, args: [AUTOSTART_ARG] });
+    app.setLoginItemSettings({ openAtLogin: !!on, enabled: !!on, name: LOGIN_NAME, path: process.execPath, args: [AUTOSTART_ARG] });
     return true;
   } catch (e) { log(`server: автозапуск не применён: ${e && e.message}`); return false; }
 }
@@ -65,7 +86,8 @@ function init(electron, options = {}) {
   const log = options.log || (() => {});
   const userData = options.userData || app.getPath("userData");
   const prefs = new ServerPrefs(path.join(userData, "server.json"));
-  const planner = new UpdatePlanner({ mode: prefs.data.updates });
+  const now = options.now || Date.now;
+  const planner = new UpdatePlanner({ mode: prefs.data.updates, now });
   const sampler = new LoadSampler(options.loadDeps);
   const timers = [];
   const every = (fn, ms) => { const t = setInterval(() => { try { fn(); } catch (e) { log(`server: ${e && e.message}`); } }, ms); t.unref?.(); timers.push(t); };
@@ -77,8 +99,13 @@ function init(electron, options = {}) {
   let load = sampler.sample();
   let lastStatusKey = null;
   let disposed = false;
+  let attempted = null; // { version, at } — последняя тихая установка
 
-  applyAutostart(app, prefs.data.autostart, { log });
+  if (!prefs.existed) {
+    applyAutostart(app, prefs.data.autostart, { log });
+    prefs.set({});
+    log(`server: первый запуск — автозапуск ${prefs.data.autostart ? "вкл" : "выкл"}`);
+  }
 
   // Ключ «важной» смены для Mac (§6.6): сеанс, буфер через RDP, скачанное обновление — status сразу.
   const statusKey = () => JSON.stringify([session?.kind, session?.state, current.clipboardViaRdp, current.fromLinkedMac, planner.pending?.version]);
@@ -95,7 +122,8 @@ function init(electron, options = {}) {
     const changed = JSON.stringify(next) !== JSON.stringify(current);
     current = next;
     if (changed) {
-      log(`server: правила (${why}): зима ${next.winter}, буфер через RDP ${next.clipboardViaRdp ? "да" : "нет"}, трансляция ${next.broadcastBlocked ? "не начинается" : "можно"}${next.fromLinkedMac ? ", RDP с этого Mac" : ""}`);
+      const by = rules.linkMatch(session, peers());
+      log(`server: правила (${why}): зима ${next.winter}, буфер через RDP ${next.clipboardViaRdp ? "да" : "нет"}, трансляция ${next.broadcastBlocked ? "не начинается" : "можно"}${by ? `, RDP с этого Mac (совпал ${by === "address" ? "адрес" : "имя"})` : next.remote ? ", RDP не с Mac на связи" : ""}`);
       try { options.onRules?.(next, session); } catch (e) { log(`server: правила не применены: ${e && e.message}`); }
       try { options.onTrayChange?.(); } catch (_) {}
     }
@@ -110,9 +138,16 @@ function init(electron, options = {}) {
   }, { helper: options.helper, exists: options.exists, log });
 
   every(() => { load = sampler.sample(); }, LOAD_MS);
-  every(() => {
-    if (planner.tick({ session, broadcasting: !!options.broadcasting?.(), idleSec: idleSec() })) installNow("тихо, никто не работает");
-  }, options.tickMs || TICK_MS);
+  function tick() {
+    if (!planner.tick({ session, broadcasting: !!options.broadcasting?.(), idleSec: idleSec() })) return;
+    const version = planner.pending?.version, t = now();
+    // Установка не завершила Share (файл не прошёл проверку и т. п.) — не долбить каждую минуту (ревью #273).
+    if (attempted && attempted.version === version && t - attempted.at < RETRY_INSTALL_MS) return;
+    attempted = { version, at: t };
+    prefs.set({ quietStartUntil: t + QUIET_START_MS });
+    installNow("тихо, никто не работает");
+  }
+  every(tick, options.tickMs || TICK_MS);
 
   function installNow(how) {
     const version = planner.pending?.version;
@@ -180,9 +215,9 @@ function init(electron, options = {}) {
     get session() { return session; },
     get rules() { return current; },
     refresh: () => evaluate("MU Link"),
-    setUpdate, installNow, extraStatus, trayItems, requestQuit,
+    setUpdate, installNow, extraStatus, trayItems, requestQuit, tick,
     dispose() { disposed = true; timers.forEach(clearInterval); watcher.stop(); quit.close(); },
   };
 }
 
-module.exports = { init, ServerPrefs, applyAutostart, launchedAtLogin, AUTOSTART_ARG, DEFAULTS, UPDATE_LABELS, WINTER_LABELS };
+module.exports = { init, ServerPrefs, applyAutostart, launchedAtLogin, consumeQuietStart, AUTOSTART_ARG, LOGIN_NAME, RETRY_INSTALL_MS, QUIET_START_MS, DEFAULTS, UPDATE_LABELS, WINTER_LABELS };

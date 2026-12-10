@@ -17,13 +17,25 @@ const plainAddress = (a) => String(a || "").replace(/^::ffff:/i, "");
 /** Имя для сравнения: Windows App передаёт имя Mac до 15 символов, без пробелов и знаков. */
 const nameKey = (n) => String(n || "").toUpperCase().replace(/[^0-9A-ZА-ЯЁ]/g, "").slice(0, 15);
 
-/** RDP с одного из Mac на связи MU Link: совпал адрес клиента или имя. peers: [{ name, address }]. */
-function fromLinkedMac(session, peers = []) {
-  if (!session || session.kind !== "rdp") return false;
+/**
+ * Чем RDP-клиент совпал с Mac на связи MU Link: "address" | "name" | null. peers: [{ name, address }].
+ * Адрес клиента RDP сообщает сам клиент (часто LAN-адрес, а не 100.x Tailscale) — поэтому ещё и имя. Windows App режет
+ * имя до 15 символов ДО удаления знаков: «Mac-Book-Pro-Office» → «MAC-BOOK-PRO-OF» — сравниваем и так, и префиксом.
+ */
+function linkMatch(session, peers = []) {
+  if (!session || session.kind !== "rdp") return null;
   const addr = plainAddress(session.address);
+  if (addr && peers.some((p) => plainAddress(p.address) === addr)) return "address";
   const key = nameKey(session.client);
-  return peers.some((p) => (addr && plainAddress(p.address) === addr) || (key.length >= 3 && nameKey(p.name) === key));
+  if (key.length < 3) return null;
+  const full = (n) => String(n || "").toUpperCase().replace(/[^0-9A-ZА-ЯЁ]/g, "");
+  const hit = peers.some((p) => {
+    const cut = nameKey(String(p.name || "").slice(0, 15)), whole = full(p.name);
+    return key === cut || key === nameKey(p.name) || (Math.min(key.length, whole.length) >= 6 && (whole.startsWith(key) || key.startsWith(whole)));
+  });
+  return hit ? "name" : null;
 }
+const fromLinkedMac = (session, peers = []) => linkMatch(session, peers) !== null;
 
 /**
  * session — из session.js (или null — ещё неизвестно); peers — Mac на связи; prefs — { winterRdp }.
@@ -59,4 +71,4 @@ function statusSession(session, rules, idleSec = null) {
   };
 }
 
-module.exports = { decide, fromLinkedMac, statusSession, plainAddress, nameKey, WINTER_RDP };
+module.exports = { decide, fromLinkedMac, linkMatch, statusSession, plainAddress, nameKey, WINTER_RDP };
