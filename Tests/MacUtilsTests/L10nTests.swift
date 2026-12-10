@@ -227,6 +227,11 @@ final class L10nCatalogTests: XCTestCase {
             let plural = locs.values.contains { $0["variations"] != nil }
             for lang in plural ? ["ru", "uk", "en"] : ["uk", "en"] {
                 guard let loc = locs[lang] else { out.append("\(at): нет перевода \(lang)"); continue }
+                // MUL10n читает только stringUnit и plural (docs/l10n-glossary.md).
+                let kinds = Set((loc["variations"] as? [String: Any] ?? [:]).keys)
+                if loc["substitutions"] != nil || !kinds.isSubset(of: ["plural"]) {
+                    out.append("\(at): \(lang) — substitutions и варианты кроме plural не поддерживаются")
+                }
                 var values: [String] = []
                 if plural {
                     let variants = (loc["variations"] as? [String: Any])?["plural"] as? [String: [String: Any]] ?? [:]

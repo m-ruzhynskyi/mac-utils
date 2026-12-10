@@ -197,3 +197,18 @@ final class LanguageModelTests: XCTestCase {
         XCTAssertEqual(MUL10n.language, .uk)
     }
 }
+
+/// Формы числа по CLDR: MUL10n выбирает их сам (каталог читается как JSON, без .stringsdict).
+final class PluralCategoryTests: XCTestCase {
+    func testRussianAndUkrainian() {
+        for language in [AppLanguage.ru, .uk] {
+            XCTAssertEqual([0, 1, 2, 4, 5, 11, 12, 14, 21, 22, 25, 101, 111, 112, 1001].map { MUL10n.pluralCategory($0, language: language) },
+                           ["many", "one", "few", "few", "many", "many", "many", "many", "one", "few", "many", "one", "many", "many", "one"])
+        }
+        XCTAssertEqual(MUL10n.pluralCategory(-1, language: .uk), "one")
+    }
+
+    func testEnglish() {
+        XCTAssertEqual([0, 1, 2, 11, 21].map { MUL10n.pluralCategory($0, language: .en) }, ["other", "one", "other", "other", "other"])
+    }
+}

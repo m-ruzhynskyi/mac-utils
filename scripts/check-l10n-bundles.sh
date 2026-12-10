@@ -1,7 +1,7 @@
 #!/bin/bash
 # Переводы в собранном приложении (без запуска):
 #   1. у каждого модуля с каталогом Sources/<Модуль>/Localizable.xcstrings — бандл MacUtils_<Модуль>.bundle в
-#      Contents/Resources, с uk.lproj и en.lproj (у русского — только формы числа, его .lproj может не быть) и подписью;
+#      Contents/Resources с тем же каталогом (MUL10n читает его как есть) и подписью; лишних бандлов нет;
 #   2. с выбором языка (ключ MULanguages) — InfoPlist.strings uk/en/ru у приложения и «Инструментов», CFBundleLocalizations;
 #      без него — никаких .lproj в главном бандле (иначе стандартные пункты AppKit сменили бы язык посреди русского).
 #   scripts/check-l10n-bundles.sh ["build/Mac Utils.app"]
@@ -19,12 +19,8 @@ for catalog in Sources/*/Localizable.xcstrings; do
     module="$(basename "$(dirname "$catalog")")"
     bundle="$RES/MacUtils_$module.bundle"
     [[ -d "$bundle" ]] || fail "нет $bundle (build.sh копирует MacUtils_*.bundle из папки сборки)"
-    if grep -q '"localizations"' "$catalog"; then
-        for lang in uk en; do
-            compgen -G "$bundle/Contents/Resources/$lang.lproj/Localizable.strings*" >/dev/null \
-                || fail "$module: в бандле нет $lang.lproj/Localizable.strings"
-        done
-    fi
+    cmp -s "$catalog" "$bundle/Contents/Resources/Localizable.xcstrings" \
+        || fail "$module: в бандле нет Localizable.xcstrings или он не тот, что в Sources"
     codesign --verify --strict "$bundle" 2>/dev/null || fail "$module: бандл переводов не подписан или изменён после подписи"
     count=$((count + 1))
 done

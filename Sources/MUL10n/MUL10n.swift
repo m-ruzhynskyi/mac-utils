@@ -1,18 +1,20 @@
 import Foundation
 
-/// Перевод строк интерфейса без перезапуска: строка берётся из `.lproj` выбранного языка в бандле модуля.
+/// Перевод строк интерфейса без перезапуска.
 ///
-/// Каждый модуль с переводами держит `Localizable.xcstrings` (ресурс в Package.swift) и свою функцию
-/// `L("Русский текст", args…)` (файл `L10n.swift`), которая зовёт `MUL10n.text`. SwiftPM собирает каталог в бандл
-/// `MacUtils_<Модуль>.bundle`; build.sh кладёт его в `Contents/Resources`. Своя загрузка бандла, а не `Bundle.module`:
-/// тот падает (`fatalError`), если бандла нет, и выбирает язык системы, а не выбранный в Mac Utils.
+/// Каждый модуль с переводами держит String Catalog `Localizable.xcstrings` (ресурс `.copy` в Package.swift) и свою
+/// функцию `L("Русский текст", args…)` (файл `L10n.swift`), которая зовёт `MUL10n.text`. Каталог лежит в бандле
+/// `MacUtils_<Модуль>.bundle` как есть, а читаем его сами (JSON):
+/// - компиляция каталога в `.lproj` зависит от версии SwiftPM: Swift 6.3 его просто копирует, 6.4 — компилирует;
+/// - так язык выбирает Mac Utils, а не система;
+/// - нет бандла — не `fatalError`, как у `Bundle.module`.
 ///
-/// Нет перевода → русский (у русского в каталоге — только формы множественного числа) → сам ключ. Нет бандла — ключ.
+/// Поддерживается `stringUnit` и `variations.plural` (форма — по первому целому аргументу). Нет перевода → русский
+/// (у русского в каталоге — только формы числа) → сам ключ. build.sh кладёт бандлы в `Contents/Resources`.
 package enum MUL10n {
     private static let lock = NSLock()
     nonisolated(unsafe) private static var current: AppLanguage = .ru
-    nonisolated(unsafe) private static var lprojs: [String: Bundle?] = [:]
-    private static let missing = "\u{1}MUL10n.missing"
+    nonisolated(unsafe) private static var catalogs: [String: Catalog?] = [:]
 
     /// Язык строк. По умолчанию русский: так работают тесты и приложение, пока выбор языка скрыт (до этапа 7).
     package static var language: AppLanguage {
@@ -24,33 +26,99 @@ package enum MUL10n {
     package static var locale: Locale { language.locale }
 
     /// Строка `key` модуля, чей бандл ресурсов называется `bundle` (`MacUtils_MacUtils`), на выбранном языке;
-    /// `args` подставляются в `%@` / `%lld` по правилам языка (формы множественного числа — из `.stringsdict`).
+    /// `args` подставляются в `%@` / `%lld` по правилам языка, форма числа — из каталога.
     package static func text(_ key: String, bundle: String, table: String = "Localizable", args: [CVarArg] = []) -> String {
         let language = self.language
-        var format = key
-        if let found = lookup(key, bundle: bundle, table: table, language: language.code) {
-            format = found
-        } else if language != .ru, let found = lookup(key, bundle: bundle, table: table, language: AppLanguage.ru.code) {
-            format = found
-        }
+        let entry = catalog(bundle, table)?[key]
+        let number = args.lazy.compactMap(integer).first
+        let format = entry?[language.code].flatMap { $0.value(count: number, language: language) }
+            ?? entry?[AppLanguage.ru.code].flatMap { $0.value(count: number, language: .ru) }
+            ?? key
         guard !args.isEmpty else { return format }
         return String(format: format, locale: language.locale, arguments: args)
     }
 
-    private static func lookup(_ key: String, bundle: String, table: String, language: String) -> String? {
-        guard let lproj = lproj(bundle, language) else { return nil }
-        let value = lproj.localizedString(forKey: key, value: missing, table: table)
-        return value == missing ? nil : value
+    /// Категория формы числа (CLDR) для целых: en — one / other; ru и uk — one / few / many.
+    package static func pluralCategory(_ n: Int, language: AppLanguage) -> String {
+        let n = n.magnitude
+        switch language {
+        case .en:
+            return n == 1 ? "one" : "other"
+        case .ru, .uk:
+            let mod10 = n % 10, mod100 = n % 100
+            if mod10 == 1 && mod100 != 11 { return "one" }
+            if (2...4).contains(mod10) && !(12...14).contains(mod100) { return "few" }
+            return "many"
+        }
     }
 
-    private static func lproj(_ bundle: String, _ language: String) -> Bundle? {
-        let cacheKey = bundle + "/" + language
-        if let cached = lock.withLock({ lprojs[cacheKey] }) { return cached }
-        let found = resourceBundle(named: bundle)
-            .flatMap { $0.path(forResource: language, ofType: "lproj") }
-            .flatMap(Bundle.init(path:))
-        lock.withLock { lprojs[cacheKey] = .some(found) }
-        return found
+    private static func integer(_ arg: CVarArg) -> Int? {
+        switch arg {
+        case let v as Int: return v
+        case let v as Int64: return Int(truncatingIfNeeded: v)
+        case let v as Int32: return Int(v)
+        case let v as UInt: return Int(truncatingIfNeeded: v)
+        case let v as UInt64: return Int(truncatingIfNeeded: v)
+        case let v as UInt32: return Int(v)
+        default: return nil
+        }
+    }
+
+    // MARK: Каталог
+
+    /// Перевод одного ключа на одном языке.
+    enum Value {
+        case unit(String)
+        case plural([String: String])
+
+        func value(count: Int?, language: AppLanguage) -> String? {
+            switch self {
+            case .unit(let text):
+                return text
+            case .plural(let forms):
+                let category = count.map { MUL10n.pluralCategory($0, language: language) } ?? "other"
+                return forms[category] ?? forms["other"] ?? forms.values.first
+            }
+        }
+    }
+
+    /// ключ → язык → перевод.
+    typealias Catalog = [String: [String: Value]]
+
+    private static func catalog(_ bundle: String, _ table: String) -> Catalog? {
+        let cacheKey = bundle + "/" + table
+        if let cached = lock.withLock({ catalogs[cacheKey] }) { return cached }
+        let loaded = resourceBundle(named: bundle)?.url(forResource: table, withExtension: "xcstrings").flatMap(parse)
+        lock.withLock { catalogs[cacheKey] = .some(loaded) }
+        return loaded
+    }
+
+    /// Разбор String Catalog: только переведённое (`state == translated`).
+    static func parse(_ url: URL) -> Catalog? {
+        guard let data = try? Data(contentsOf: url),
+              let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let strings = root["strings"] as? [String: [String: Any]] else { return nil }
+        var catalog: Catalog = [:]
+        for (key, entry) in strings {
+            guard let localizations = entry["localizations"] as? [String: [String: Any]] else { continue }
+            var values: [String: Value] = [:]
+            for (language, localization) in localizations {
+                if let text = translated(localization["stringUnit"]) {
+                    values[language] = .unit(text)
+                } else if let plural = (localization["variations"] as? [String: Any])?["plural"] as? [String: [String: Any]] {
+                    let forms = plural.compactMapValues { translated($0["stringUnit"]) }
+                    if !forms.isEmpty { values[language] = .plural(forms) }
+                }
+            }
+            if !values.isEmpty { catalog[key] = values }
+        }
+        return catalog
+    }
+
+    private static func translated(_ unit: Any?) -> String? {
+        guard let unit = unit as? [String: Any], unit["state"] as? String == "translated",
+              let value = unit["value"] as? String, !value.isEmpty else { return nil }
+        return value
     }
 
     /// Где искать `<name>.bundle`: `Contents/Resources` приложения, рядом с исполняемым файлом (`swift run`)

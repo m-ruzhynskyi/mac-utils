@@ -197,7 +197,7 @@ def add_to_package(package, module):
         else:
             block = block.replace(f'name: "{module}",', f'name: "{module}",\n            dependencies: ["MUL10n"],', 1)
     if "Localizable.xcstrings" not in block:
-        block = re.sub(r'(path:\s*"[^"]+")(,?)', r'\1,\n            resources: [.process("Localizable.xcstrings")]', block, 1)
+        block = re.sub(r'(path:\s*"[^"]+")(,?)', r'\1,\n            resources: [.copy("Localizable.xcstrings")]', block, 1)
     return package[:m.start()] + block + package[end:]
 
 
@@ -465,7 +465,7 @@ def self_test():
 '''
     out = add_to_package(add_to_package(pkg, "MUQR"), "MUPCClipboard")
     assert 'dependencies: ["MUL10n", "MUCore", "MUDesign"],\n            path: "Sources/MUQR",\n' \
-           '            resources: [.process("Localizable.xcstrings")]\n        ),' in out, out
+           '            resources: [.copy("Localizable.xcstrings")]\n        ),' in out, out
     assert 'name: "MUPCClipboard",\n            dependencies: ["MUL10n"],\n            path: "Sources/MUPCClipboard",' in out, out
     assert add_to_package(out, "MUQR") == out
     print("self-test ok")

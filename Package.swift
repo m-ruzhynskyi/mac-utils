@@ -3,8 +3,6 @@ import PackageDescription
 
 let package = Package(
     name: "MacUtils",
-    // Исходный язык строк — русский: ключ перевода — русский текст (`L("…")`, каталоги `Localizable.xcstrings`).
-    defaultLocalization: "ru",
     platforms: [.macOS(.v14)],
     targets: [
         // Языки интерфейса (uk, en, ru): выбранный язык, строки из каталогов модулей без перезапуска. Ни от чего не зависит.
@@ -250,7 +248,8 @@ let package = Package(
             name: "MacUtils",
             dependencies: ["MUL10n", "MUCore", "MUDesign", "MUFeatureCatalog", "MUCutPaste", "MUWinKeys", "MUCopilot", "MUFocus", "MUSmoothScroll", "MUAppSwitcher", "MUUninstaller", "MUMusic", "MUWellbeing", "MUAppInputSource", "MUMeetings", "MUQR", "MUUpdate", "MUAudio", "MULayoutFix", "MUAppVolume", "MUWindowSnap", "MUAI", "MUDownloadsSorter", "MUDropShelf", "MURemoteConnections", "MUCheatSheet", "MUAnnotate", "MUScreenShare", "MUScreenshot", "MUVideoPlayer", "MUTextEditor", "MUGaze", "MULink", "MUAIBackend", "MUHiddenScreen", "MUMoonlightKeys", "MUPCStatus", "MUPCPower", "MUPCDesktop", "MUPCClipboard", "MUPCFiles", "MUPCLinks", "MUPower", "MUWinter"],
             path: "Sources/MacUtils",
-            resources: [.process("Localizable.xcstrings")]
+            // Каталог строк — как есть: MUL10n читает его сам (компиляция в .lproj зависит от версии SwiftPM).
+            resources: [.copy("Localizable.xcstrings")]
         ),
         // Процесс-помощник «Скрытого экрана»: держит виртуальный дисплей и прячет программы ИИ, если Mac Utils упала.
         .executableTarget(
@@ -266,7 +265,7 @@ let package = Package(
             name: "MUL10nTests",
             dependencies: ["MUL10n"],
             path: "Tests/MUL10nTests",
-            resources: [.process("Fixtures/Localizable.xcstrings")]
+            resources: [.copy("Fixtures/Localizable.xcstrings")]
         ),
         .testTarget(
             name: "MUFeatureCatalogTests",
