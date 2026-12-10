@@ -69,13 +69,22 @@ swift scripts/make-doc-icons.swift "$APP/Contents/Resources"
 cp -R Resources/Fonts "$APP/Contents/Resources/Fonts"
 # Модель точек глаза для «Взгляда в камеру» (MediaPipe Iris, Apache-2.0); компилируется при первом включении.
 cp -R Resources/Models "$APP/Contents/Resources/Models"
-# Переводы интерфейса: каталоги строк модулей (SwiftPM собирает их в MacUtils_<Модуль>.bundle), MUL10n ищет их здесь.
-# Только модули приложения (Sources/*), не тестовые. Проверка — scripts/check-l10n-bundles.sh.
+# Переводы интерфейса: каталог строк модуля — в MacUtils_<Модуль>.bundle (так же его называет SwiftPM), MUL10n ищет
+# его здесь и читает JSON сам. Бандл собираем сами, а не копируем из .build: что SwiftPM кладёт для ресурса .copy,
+# зависит от версии (6.3 — без Info.plist, такой бандл codesign не подписывает). Только модули приложения (Sources/*),
+# не тестовые. Проверка — scripts/check-l10n-bundles.sh.
+APP_ID="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' Resources/Info.plist)"
 for catalog in Sources/*/Localizable.xcstrings; do
     [[ -e "$catalog" ]] || continue
     module="$(basename "$(dirname "$catalog")")"
-    [[ -d "$BIN_DIR/MacUtils_$module.bundle" ]] || { echo "Нет бандла переводов MacUtils_$module.bundle в $BIN_DIR" >&2; exit 1; }
-    cp -R "$BIN_DIR/MacUtils_$module.bundle" "$APP/Contents/Resources/"
+    l10n="$APP/Contents/Resources/MacUtils_$module.bundle/Contents"
+    mkdir -p "$l10n/Resources"
+    cp "$catalog" "$l10n/Resources/Localizable.xcstrings"
+    plutil -create xml1 "$l10n/Info.plist"
+    plutil -insert CFBundleIdentifier -string "$APP_ID.l10n.$module" "$l10n/Info.plist"
+    plutil -insert CFBundleName -string "MacUtils_$module" "$l10n/Info.plist"
+    plutil -insert CFBundlePackageType -string BNDL "$l10n/Info.plist"
+    plutil -insert CFBundleInfoDictionaryVersion -string "6.0" "$l10n/Info.plist"
 done
 
 # Действия Mac Utils в «Командах» и фразы Siri: Contents/Resources/Metadata.appintents (до подписи).
