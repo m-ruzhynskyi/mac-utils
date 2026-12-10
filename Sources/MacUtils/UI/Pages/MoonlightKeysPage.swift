@@ -80,12 +80,12 @@ struct MoonlightKeysPage: View {
                             Row("Остаются на Mac", subtitle: "⌘Space, ⌘H, ⌘M и горячие клавиши Mac Utils — на ПК не уходят, их ⌃⌥⇧ тоже. \(PCDesktopCenter.hotKeyTitle) в стриме — спрятать его и вернуться на Mac",
                                 systemImage: "laptopcomputer") { EmptyView() }
                             Row("Снимок экрана Mac Utils · \(HotKeyRegistry.combo(for: .screenshot).title)",
-                                subtitle: "Та же клавиша работает и в Moonlight. Картинка — в буфере Mac; на ПК — после связи с Mac Utils Share",
+                                subtitle: "Та же клавиша работает и в Moonlight. Картинка — в буфере Mac; на ПК — после связи с \(PCAppName.current)",
                                 systemImage: "camera.viewfinder") { EmptyView() }
                         }
                     }
                 }
-                Footnote("Работает по коду клавиши — и в русской, и в украинской раскладке. Язык ввода на ПК как на Mac — после связи с Mac Utils Share.")
+                Footnote("Работает по коду клавиши — и в русской, и в украинской раскладке. Язык ввода на ПК как на Mac — после связи с \(PCAppName.current).")
             }
             .padding(.vertical, DS.Space.pageVertical)
             .padding(.horizontal, DS.Space.pageHorizontal)

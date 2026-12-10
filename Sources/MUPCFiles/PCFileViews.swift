@@ -96,7 +96,7 @@ package struct PCFileDropZone: View {
             Text(available ? "Перетащите файлы сюда" : "Файлы на ПК — когда он на связи")
                 .font(DS.Font.manrope(14, .heavy, relativeTo: .callout))
                 .foregroundStyle(available ? Color.dsAccText : Color.dsMute)
-            Text(available ? "уйдут на ПК в «\(folder)»" : "Нужна связь с Mac Utils Share на ПК")
+            Text(available ? "уйдут на ПК в «\(folder)»" : "Нужна связь с \(PCAppName.current) на ПК")
                 .font(DS.Font.caption).foregroundStyle(.dsMute)
         }
         .frame(maxWidth: .infinity)

@@ -1,4 +1,5 @@
 import XCTest
+import MUCore
 @testable import MUPCFiles
 
 /// MOON-4: сбор пакета (папки со структурой, без скрытых и ссылок), тексты прогресса, скорость, ход передачи
@@ -131,6 +132,8 @@ final class PCFilesTests: XCTestCase {
         XCTAssertEqual(transfer.title, "На ПК мало места — ничего не отправлено")
         transfer.dismiss()
         transfer.start([a])
+        PCAppName.update("Mac Utils Share") // старый ПК назвал себя так в hello.app
+        defer { PCAppName.reset() }
         transport.onEvent?(.unsupported)
         XCTAssertEqual(transfer.title, "Mac Utils Share на ПК не принимает файлы — обновите его")
         transfer.dismiss()

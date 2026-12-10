@@ -73,11 +73,11 @@ package final class PCLinkService: ObservableObject {
         case .notConnected:
             toast("ПК не на связи", false, Toast.Action(title: "Открыть, когда вернётся") { [weak self] in self?.enqueue(url) })
         case .unsupported:
-            toast("Mac Utils Share на ПК не умеет открывать ссылки — обновите его", false, nil)
+            toast("\(PCAppName.current) на ПК не умеет открывать ссылки — обновите его", false, nil)
         case .noAnswer:
             toast("ПК не подтвердил — ссылка могла не открыться", false, nil)
         case .failed(let why):
-            toast(why == "bad-url" ? "ПК не принял ссылку: только http и https" : (why == "disabled" ? "Открытие ссылок выключено в Mac Utils Share на ПК" : "ПК не открыл ссылку (\(why))"), false, nil)
+            toast(why == "bad-url" ? "ПК не принял ссылку: только http и https" : (why == "disabled" ? "Открытие ссылок выключено в \(PCAppName.current) на ПК" : "ПК не открыл ссылку (\(why))"), false, nil)
         }
         return result
     }

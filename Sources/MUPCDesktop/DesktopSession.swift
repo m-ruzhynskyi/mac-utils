@@ -1,4 +1,5 @@
 import CoreGraphics
+import MUCore
 import Foundation
 import MUPCStatus
 
@@ -342,7 +343,7 @@ package final class DesktopSession: ObservableObject {
                 notify?("ПК может быть не заблокирован", why)
             case .unavailable?, nil:
                 log("блокировать нечем")
-                notify?("ПК может быть не заблокирован", "Нет связи с Mac Utils Share, а Win+L в стрим недоступен")
+                notify?("ПК может быть не заблокирован", "Нет связи с \(PCAppName.current), а Win+L в стрим недоступен")
             }
         }
         closeStream()
@@ -351,7 +352,8 @@ package final class DesktopSession: ObservableObject {
 
     /// MU Link: `lock` и `ack` за 3 с. Нет связи или не подтвердил — Win+L в стрим (без подтверждения).
     package func lockWindows() async -> PCLockResult {
-        var why = "Нет связи с Mac Utils Share"
+        let noLink = "Нет связи с \(PCAppName.current)"
+        var why = noLink
         if let locker, let result = await locker.lockWithAck() {
             if result == .confirmed { return .confirmed }
             if case .unconfirmed(let text) = result { why = text }
@@ -366,7 +368,7 @@ package final class DesktopSession: ObservableObject {
             await sleep(0.6)
             return .unconfirmed("\(why) — отправлено Win+L в стрим, подтверждения нет")
         }
-        return why == "Нет связи с Mac Utils Share" ? .unavailable : .unconfirmed(why)
+        return why == noLink ? .unavailable : .unconfirmed(why)
     }
 
     /// `Moonlight quit "<хост>"`, затем — если Moonlight не закрылся сам — закрыть.

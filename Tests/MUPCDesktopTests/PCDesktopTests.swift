@@ -1,5 +1,6 @@
 import CoreGraphics
 import XCTest
+import MUCore
 @testable import MUPCDesktop
 @testable import MUPCStatus
 
@@ -205,8 +206,9 @@ final class PCDesktopTests: XCTestCase {
         // MU Link не на связи — Win+L в стрим, подтверждения нет.
         moonlight.isRunning = true
         locker.result = nil
+        PCAppName.reset() // имя ПК-приложения неизвестно — запасное «MU Station»
         let r2 = await session.disconnect()
-        XCTAssertEqual(r2, .unconfirmed("Нет связи с Mac Utils Share — отправлено Win+L в стрим, подтверждения нет"))
+        XCTAssertEqual(r2, .unconfirmed("Нет связи с MU Station — отправлено Win+L в стрим, подтверждения нет"))
         XCTAssertEqual(keys.sent, 1)
         XCTAssertEqual(said, ["ПК может быть не заблокирован"])
 
