@@ -6,6 +6,7 @@ import MUPCDesktop
 import MUPCClipboard
 import MUPCFiles
 import MUPCLinks
+import MUPCRemote
 import MUPCStatus
 
 // MARK: - Windows-ПК
@@ -35,7 +36,11 @@ struct PCPage: View {
                 if !keyPersistent {
                     Banner(.warning, title: "Ключ этого Mac не сохраняется.", message: "Связать с ПК можно будет после перезапуска Mac Utils.") { EmptyView() }
                 }
-                LinkSettingsView(client: LinkCenter.client, defaultHost: moonlightHost)
+                // Этап ③: несколько ПК — карточки, экран RDP; ниже — связь MU Link выбранного (у первого — адрес из Moonlight).
+                PCRemoteSettingsView(model: PCRemoteCenter.model, fallbackID: LinkRoster.mainID) { id in
+                    LinkSettingsView(client: PCRemoteCenter.client(for: id), defaultHost: id == LinkRoster.mainID ? moonlightHost : nil)
+                        .id(id)
+                }
                 PCStatusSettingsView(monitor: PCStatusCenter.monitor, actions: PCStatusCenter.actions)
                 PCDesktopSettingsRow(session: PCDesktopCenter.session, hotKey: PCDesktopCenter.hotKeyTitle)
                 GroupLabel("Между Mac и ПК")

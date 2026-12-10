@@ -107,13 +107,14 @@ enum FeatureGlue {
         guard isOn("pc"), !pcStarted else { return }
         pcStarted = true
         LinkCenter.start()
-        PCStatusCenter.start(); PCDesktopCenter.start(); PCFilesCenter.start()
+        PCStatusCenter.start(); PCDesktopCenter.start(); PCFilesCenter.start(); PCRemoteCenter.start()
         if !pcGluesStarted { pcGluesStarted = true; PCPowerGlue.start(); PCClipboardGlue.start(); PCLinksGlue.start() }
     }
 
     private static func stopPC() {
         guard pcStarted else { return }
         pcStarted = false
+        PCRemoteCenter.stop()
         PCDesktopCenter.stop()
         PCFilesCenter.stop()
         PCStatusCenter.stop()

@@ -99,6 +99,8 @@ enum AppAction: Equatable {
     case hiddenScreenToggle, hiddenScreenWindow
     /// Открыть выделенную ссылку на ПК (MOON-5).
     case openOnPC
+    /// «Подключиться» к первому ПК по RDP (этап ③, ⌃⌥⌘R).
+    case connectPC
     case copilotToggle, copilotAnswer, copilotScreen, copilotPanel
     case dollarsRemove(path: String, skipFirst: Int?)
     case dollarsFind(path: String)
@@ -136,6 +138,7 @@ enum AppAction: Equatable {
         case .hiddenScreenWindow: self = .hiddenScreenWindow
         case .pcDesktop: self = .pcDesktop
         case .openOnPC: self = .openOnPC
+        case .connectPC: self = .connectPC
         }
     }
 
@@ -203,6 +206,7 @@ enum AppAction: Equatable {
         case .copilotScreen: CopilotGlue.shared.lookAtScreen()
         case .copilotPanel: CopilotGlue.shared.togglePanel()
         case .openOnPC: PCLinksGlue.openSelection()
+        case .connectPC: PCRemoteCenter.connectPrimary()
         case .hiddenScreenToggle:
             let c = HiddenScreenUI.controller
             c.setEnabled(!c.state.isEnabled)

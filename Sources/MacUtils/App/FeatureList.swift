@@ -143,8 +143,8 @@ enum FeatureList {
         // Удалённый доступ
         F(id: "pc", section: .pc, title: "Windows-ПК",
           summary: "Связь с \(PCAppName.fallback) на ПК через Tailscale: статус, Moonlight, буфер, файлы, ссылки.", symbol: "pc",
-          category: .remote, keys: own("pc"), ownsKey: true, freshDefault: false, hotKeyIDs: ids(.pcDesktop, .openOnPC),
-          personal: true, keywords: "пк компьютер moonlight sunshine tailscale mu link"),
+          category: .remote, keys: own("pc"), ownsKey: true, freshDefault: false, hotKeyIDs: ids(.pcDesktop, .openOnPC, .connectPC),
+          personal: true, keywords: "пк компьютер moonlight sunshine tailscale mu link rdp windows app"),
         F(id: "moonlightKeys", section: nil, title: "Клавиатура Mac в Moonlight",
           summary: "⌘C, ⌘V и ⌘Tab в Moonlight работают на ПК как Ctrl и Alt.", symbol: "keyboard.badge.ellipsis",
           category: .remote, keys: [Pref.moonlightKeys], freshDefault: false, permissions: [.accessibility],
