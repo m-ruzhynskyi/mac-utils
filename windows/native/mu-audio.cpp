@@ -10,6 +10,10 @@
 //                          GetClipboardSequenceNumber каждые 250 мс, форматы — IsClipboardFormatAvailable, буфер не открывается
 //                          (кроме короткого чтения DWORD-маркеров «не в журнал/облако», если они есть). Пустая строка или
 //                          закрытый stdin — выход.
+//   session              → сеанс Windows, где работает Share (RDP или консоль): строка JSON при запуске и при каждой смене
+//                          {"sid","proto" (0 консоль, 2 RDP),"state" (WTS_CONNECTSTATE_CLASS: 0 активен, 4 отключён…),
+//                          "locked" (-1 неизвестно, 0, 1),"client","addr" (IPv4 клиента RDP или ""),"w","h","rdpclip" (0|1)}.
+//                          Опрос WTSQuerySessionInformation раз в 2 с, только чтение. Пустая строка или закрытый stdin — выход.
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
 #include <windows.h>
@@ -19,6 +23,7 @@
 #include <audioclientactivationparams.h>
 #include <dwmapi.h>
 #include <tlhelp32.h>
+#include <wtsapi32.h>
 #include <wrl/implements.h>
 #include <io.h>
 #include <fcntl.h>
@@ -34,6 +39,7 @@
 #pragma comment(lib, "mmdevapi.lib")
 #pragma comment(lib, "dwmapi.lib")
 #pragma comment(lib, "user32.lib")
+#pragma comment(lib, "wtsapi32.lib")
 
 using Microsoft::WRL::ComPtr;
 
@@ -381,6 +387,97 @@ static int clipwatch() {
   return 0;
 }
 
+// ---------- session: сеанс Windows (этап «Сервер»: RDP-сеанс, отключение, блокировка) ----------
+
+static std::string jsonString(const std::wstring& text) {
+  std::string out = "\"";
+  for (unsigned char ch : utf8(text)) {
+    if (ch == '"' || ch == '\\') { out += '\\'; out += (char)ch; }
+    else if (ch < 0x20) { char buf[8]; snprintf(buf, sizeof(buf), "\\u%04x", ch); out += buf; }
+    else out += (char)ch;
+  }
+  return out + "\"";
+}
+
+// Одно поле сеанса: WTSFreeMemory — сразу после копирования.
+template <typename T> static bool wtsQuery(DWORD sid, WTS_INFO_CLASS what, T* out) {
+  LPWSTR buf = nullptr; DWORD bytes = 0;
+  if (!WTSQuerySessionInformationW(WTS_CURRENT_SERVER_HANDLE, sid, what, &buf, &bytes) || !buf) return false;
+  const bool ok = bytes >= sizeof(T);
+  if (ok) memcpy(out, buf, sizeof(T));
+  WTSFreeMemory(buf);
+  return ok;
+}
+
+static std::wstring wtsText(DWORD sid, WTS_INFO_CLASS what) {
+  LPWSTR buf = nullptr; DWORD bytes = 0;
+  if (!WTSQuerySessionInformationW(WTS_CURRENT_SERVER_HANDLE, sid, what, &buf, &bytes) || !buf) return L"";
+  std::wstring text(buf);
+  WTSFreeMemory(buf);
+  return text.size() > 64 ? text.substr(0, 64) : text;
+}
+
+// Буфер RDP переносит rdpclip.exe этого сеанса: нет процесса — перенаправление буфера в клиенте выключено.
+static bool rdpclipRunning(DWORD sid) {
+  bool found = false;
+  HANDLE snap = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+  if (snap == INVALID_HANDLE_VALUE) return false;
+  PROCESSENTRY32W entry = { sizeof(entry) };
+  for (BOOL ok = Process32FirstW(snap, &entry); ok && !found; ok = Process32NextW(snap, &entry)) {
+    DWORD psid = 0;
+    if (_wcsicmp(entry.szExeFile, L"rdpclip.exe") == 0 && ProcessIdToSessionId(entry.th32ProcessID, &psid) && psid == sid) found = true;
+  }
+  CloseHandle(snap);
+  return found;
+}
+
+static std::string sessionLine(DWORD sid) {
+  USHORT proto = 0; INT state = -1; LONG locked = -1;
+  wtsQuery(sid, WTSClientProtocolType, &proto);
+  wtsQuery(sid, WTSConnectState, &state);
+  // WTSSessionInfoEx: SessionFlags — WTS_SESSIONSTATE_LOCK (0) / UNLOCK (1) / UNKNOWN (Windows 10+; на Windows 7 перевёрнуто).
+  PWTSINFOEXW ex = nullptr; DWORD bytes = 0;
+  if (WTSQuerySessionInformationW(WTS_CURRENT_SERVER_HANDLE, sid, WTSSessionInfoEx, (LPWSTR*)&ex, &bytes) && ex) {
+    if (ex->Level == 1) {
+      const LONG flags = ex->Data.WTSInfoExLevel1.SessionFlags;
+      locked = flags == WTS_SESSIONSTATE_LOCK ? 1 : flags == WTS_SESSIONSTATE_UNLOCK ? 0 : -1;
+    }
+    WTSFreeMemory(ex);
+  }
+  std::wstring client, addr;
+  int w = 0, h = 0;
+  if (proto == 2) {
+    client = wtsText(sid, WTSClientName);
+    WTS_CLIENT_ADDRESS a = {};
+    if (wtsQuery(sid, WTSClientAddress, &a) && a.AddressFamily == 2 /* AF_INET: winsock не подключаем */) {
+      wchar_t buf[32];
+      swprintf(buf, 32, L"%u.%u.%u.%u", a.Address[2], a.Address[3], a.Address[4], a.Address[5]);
+      addr = buf;
+    }
+    WTS_CLIENT_DISPLAY d = {};
+    if (wtsQuery(sid, WTSClientDisplay, &d)) { w = (int)d.HorizontalResolution; h = (int)d.VerticalResolution; }
+  }
+  char head[160];
+  snprintf(head, sizeof(head), "{\"sid\":%lu,\"proto\":%u,\"state\":%d,\"locked\":%ld,\"w\":%d,\"h\":%d,\"rdpclip\":%d,",
+    sid, (unsigned)proto, state, locked, w, h, proto == 2 && rdpclipRunning(sid) ? 1 : 0);
+  return std::string(head) + "\"client\":" + jsonString(client) + ",\"addr\":" + jsonString(addr) + "}";
+}
+
+static int session() {
+  HANDLE in = GetStdHandle(STD_INPUT_HANDLE);
+  DWORD sid = 0;
+  if (!ProcessIdToSessionId(GetCurrentProcessId(), &sid)) return 1;
+  std::string last;
+  while (true) {
+    const std::string line = sessionLine(sid);
+    if (line != last) {
+      last = line;
+      if (printf("%s\n", line.c_str()) < 0 || fflush(stdout) != 0) return 0;
+    }
+    for (int i = 0; i < 8; i++) { if (stopRequested(in)) return 0; Sleep(250); }
+  }
+}
+
 int wmain(int argc, wchar_t** argv) {
   SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
   if (argc < 2) return 2;
@@ -390,6 +487,7 @@ int wmain(int argc, wchar_t** argv) {
     return place((HWND)(INT_PTR)_wcstoi64(argv[2], nullptr, 10), _wtoi(argv[3]), _wtoi(argv[4]), _wtoi(argv[5]), _wtoi(argv[6]));
   if (command == L"protect" && argc > 2) return protect((HWND)(INT_PTR)_wcstoi64(argv[2], nullptr, 10));
   if (command == L"clipwatch") return clipwatch();
+  if (command == L"session") return session();
   if (FAILED(CoInitializeEx(nullptr, COINIT_MULTITHREADED))) return 1;
   if (command == L"list") return list();
   if (command == L"capture") return capture(std::vector<std::wstring>(argv + 2, argv + argc));

@@ -10,7 +10,9 @@ const MAX_FRAME = 1 << 20;
 const CLOSE = { normal: 1000, protocol: 4400, auth: 4401, pairing: 4403, timeout: 4408, replaced: 4409 };
 // Что умеет ПК версии 1 (§6): блокировка и картинка в буфер (§6.2).
 // `shutdown` удалён (решение 29.11: Share ПК не выключает) — в caps его нет, Mac команду не шлёт.
-const CAPS = ["lock", "clip-image", "files", "clip-text", "open-url"];
+const CAPS = ["lock", "clip-image", "files", "clip-text", "open-url", "session", "load"];
+// Этап «Сервер» (§6.6): добавочные поля status — session (сеанс Windows), load (нагрузка), update (скачанное обновление).
+const SERVER_STATUS_FIELDS = ["session", "load", "update"];
 // Картинка в буфер ПК (§6.2).
 const CLIP = { maxBytes: 32 * 1024 * 1024, maxSide: 16384, maxTextBytes: 512 * 1024, png: Buffer.from("89504e470d0a1a0a", "hex") };
 // Двоичный кадр (§7): «ML», версия 1, вид (1 — файл, 2 — кусок картинки буфера), UUID (16 байт), смещение uint64 BE, данные.
@@ -143,5 +145,5 @@ function tailscaleAddresses(interfaces) {
 module.exports = {
   VERSION, PORT, PATH, MAX_FRAME, CLOSE, CAPS, CLIP, CHUNK, decodeChunk, encodeChunk, SILENCE_MS, HANDSHAKE_MS,
   b64u, fromB64u, privateKeyFromSeed, publicKeyOf, sign, verify, message, proof, proofMatches,
-  newNonce, newCode, newId, fingerprint, decode, encode, isTailscale, tailscaleAddresses,
+  newNonce, newCode, newId, fingerprint, decode, encode, isTailscale, tailscaleAddresses, SERVER_STATUS_FIELDS,
 };

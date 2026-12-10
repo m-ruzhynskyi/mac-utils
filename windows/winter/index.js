@@ -26,7 +26,7 @@ const WALLPAPER_IDS = require("./wallpapers").list.map((w) => w.id);
 const EXCLUDE_FROM_CAPTURE = 0x11;
 const RESTART_MS = [1000, 5000, 30000]; // помощник упал — перезапуск с паузой; после трёх подряд — раз в 30 с
 /** Причины паузы, при которых оверлей прячется совсем (игра, блокировка): снег поверх игры не нужен даже неподвижным. */
-const HIDE_REASONS = new Set(["fullscreen", "screenLocked"]);
+const HIDE_REASONS = new Set(["fullscreen", "screenLocked", "rdpDisconnected"]);
 const VERIFY_MS = 15000; // перепроверка исключения из захвата (как у окна меток): setIgnoreMouseEvents может сбросить стиль окна
 const CRASH_MS = [2000, 10000, 30000, 120000]; // рендерер оверлея упал — пересоздание с растущей паузой
 
@@ -76,7 +76,7 @@ function init(electron, options = {}) {
   const running = () => state.state === "running";
   const guestVisits = visits(4711, () => running() && settings.data.guestsAuto && settings.data.guestKinds.length > 0,
     () => settings.data.guestInterval, (rng) => { const k = settings.data.guestKinds; callGuest(k[Math.floor(rng.next() * k.length) % k.length]); });
-  const glowVisits = visits(7919, () => running() && settings.data.glowAuto && settings.data.glowKinds.length > 0,
+  const glowVisits = visits(7919, () => running() && cond.session !== "eco" && settings.data.glowAuto && settings.data.glowKinds.length > 0,
     () => settings.data.glowInterval, (rng) => { const k = settings.data.glowKinds; callGlow(k[Math.floor(rng.next() * k.length) % k.length]); }, [0.5, 0.8]);
   let state = { state: "off" };
   let helper = null, helperBuf = "", restarts = 0, restartTimer = null, lastPayload = null;
@@ -445,7 +445,7 @@ function init(electron, options = {}) {
    *  (это тоже пауза), пока занят микрофон и пока идёт наша трансляция со звуком. */
   function soundView() {
     const s = settings.data;
-    const on = s.soundOn && state.state === "running" && !cond.micBusy && !(cond.broadcasting && cond.broadcastAudio);
+    const on = s.soundOn && state.state === "running" && cond.session !== "eco" && !cond.micBusy && !(cond.broadcasting && cond.broadcastAudio);
     return { on, wind: s.soundWind, crunch: s.soundCrunch, fire: s.soundFire, windStrength: s.windStrength };
   }
   function soundOverlay() {
@@ -714,6 +714,7 @@ function init(electron, options = {}) {
     if (state.state === "running" && cond.fullscreenList && on.some((d) => geometry.coveredBy(cond.fullscreenList, physOf(d))) && !s.overFullscreen) {
       out.push("Полный экран на одном из мониторов — там зимы нет");
     }
+    if (state.state === "running" && cond.session === "eco") out.push("Сеанс RDP: эко — 30 к/с, без звука и сияющих зверей");
     if (!overlays.size) return out; // зимы на экране нет (выключена, игра, блокировка) — про захват говорить нечего
     const hidden = [...overlays.values()].some((o) => o.ready && !o.win.isDestroyed() && !o.win.isVisible());
     if (cond.broadcasting && !s.showInCapture) {
@@ -721,6 +722,16 @@ function init(electron, options = {}) {
         : cond.sunshine ? "Скрыта от трансляции (и в Moonlight, пока идёт трансляция)" : "Скрыта от трансляции");
     } else if (cond.sunshine) out.push("Видна в Moonlight");
     return out;
+  }
+
+  /** Режим сеанса Windows (server/rules.js): "normal" | "eco" | "pause" | "hide". Эко — 30 к/с, без звука и сияющих зверей. */
+  function setSession(mode) {
+    const m = ["eco", "pause", "hide"].includes(mode) ? mode : "normal";
+    if ((cond.session || "normal") === m) return;
+    cond.session = m === "normal" ? undefined : m;
+    log(`winter: сеанс — ${m}`);
+    refresh(); // конфиг оверлеев (эко — 30 к/с), звук и сияющие звери пересчитываются там же
+    options.onTrayChange?.();
   }
 
   function setBroadcasting(on, audio = false) {
@@ -748,7 +759,7 @@ function init(electron, options = {}) {
   }
 
   refresh();
-  return { trayItems, setBroadcasting, openSettings, dispose, get state() { return state; }, get settings() { return settings.data; } };
+  return { trayItems, setBroadcasting, setSession, openSettings, dispose, get state() { return state; }, get settings() { return settings.data; } };
 }
 
 module.exports = { init, HIDE_REASONS };

@@ -8,7 +8,7 @@
   "main": "main.js",
   "scripts": {
     "start": "electron .",
-    "test": "node --test \"tests/*.test.cjs\" \"tests/remote/*.test.cjs\" \"tests/link/*.test.cjs\" \"tests/winter/*.test.cjs\"",
+    "test": "node --test \"tests/*.test.cjs\" \"tests/remote/*.test.cjs\" \"tests/link/*.test.cjs\" \"tests/winter/*.test.cjs\" \"tests/server/*.test.cjs\"",
     "dist": "electron-builder --win nsis --publish never"
   },
   "dependencies": {
@@ -32,6 +32,8 @@
       "marks.js",
       "picker.js",
       "share-screen.js",
+      "tray.js",
+      "server/**",
       "remote/**",
       "link/**",
       "winter/**",
@@ -57,7 +59,8 @@
     "nsis": {
       "oneClick": true,
       "perMachine": false,
-      "shortcutName": "Mac Utils Share"
+      "shortcutName": "Mac Utils Share",
+      "include": "installer/autostart.nsh"
     },
     "publish": [
       {

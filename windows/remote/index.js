@@ -56,6 +56,8 @@ function sanitizePatch(patch) {
 }
 
 // electron: { app, BrowserWindow, Tray, Menu, globalShortcut, ipcMain, shell, dialog, nativeImage, screen };
+// options.externalTray: значок в трее — у main.js (tray.js, этап «Сервер»): свой Tray не создаётся, пункты — trayItems(),
+// смена меню — options.onTrayChange(), подсказки — options.notify(title, content). Без него — свой Tray, как раньше.
 // options: { icon, userData, trayExtras?, connector?, editor?, templates?, hud?, log?, copyText?, clipboard?, writeConcealed?, dialer? } — copyText(text) кладёт в
 // буфер обмена ID TeamViewer или адрес RDP (передаётся из main.js; пароль через него не идёт); clipboard — буфер для секретов
 // («Скопировать пароль учётки», «Доступ»: очищается через 30 с), по умолчанию — electron.clipboard; writeConcealed(secret) →
@@ -155,6 +157,7 @@ function init(electron, options = {}) {
   const registerHotkey = applyEnabled;
 
   function buildTray() {
+    if (options.externalTray) { rebuildTray(); return; }
     if (!tray) {
       const image = options.icon ? nativeImage.createFromPath(options.icon).resize({ width: 16, height: 16 }) : nativeImage.createEmpty();
       tray = new Tray(image);
@@ -225,9 +228,17 @@ function init(electron, options = {}) {
     refreshPrograms();
   }
 
+  function rebuildTray() {
+    if (options.externalTray) { try { options.onTrayChange?.(); } catch (_) {} return; }
+    if (tray) { try { tray.setContextMenu(Menu.buildFromTemplate(trayTemplate())); } catch (_) {} }
+  }
   const notifyViews = () => {
     for (const w of [windowRef, paletteRef]) if (alive(w)) w.webContents.send("rc:changed");
-    if (tray) { try { tray.setContextMenu(Menu.buildFromTemplate(trayTemplate())); } catch (_) {} }
+    rebuildTray();
+  };
+  const balloon = (title, content) => {
+    if (options.externalTray) { try { options.notify?.(String(title), String(content)); } catch (_) {} return; }
+    try { tray?.displayBalloon?.({ title: String(title), content: String(content), iconType: "info", noSound: true }); } catch (_) {}
   };
 
   // fromTray — из меню в трее: запись VPN/«Другое» (или RDP без адреса) открывается подробностями в окне списка.
@@ -579,18 +590,20 @@ function init(electron, options = {}) {
   refreshPrograms();
   ensureWindowMenu();
   // Первый запуск без файла — один раз подсказка в трее (без модальных окон): где вход в подключения.
-  if (!settings.data.file && !settings.data.entryHintShown && typeof tray?.displayBalloon === "function") {
+  if (!settings.data.file && !settings.data.entryHintShown && (options.externalTray ? typeof options.notify === "function" : typeof tray?.displayBalloon === "function")) {
     try {
-      tray.displayBalloon?.({ title: "Удалённые подключения", content: `Подключения: ${settings.data.hotkey} или значок в трее`, iconType: "info", noSound: true });
+      balloon("Удалённые подключения", `Подключения: ${settings.data.hotkey} или значок в трее`);
       settings.update({ entryHintShown: true });
     } catch (_) {}
   }
 
   return {
     // Пересобрать меню в трее (MU Link сообщает о смене состояния связи).
-    refreshTray() { if (tray) { try { tray.setContextMenu(Menu.buildFromTemplate(trayTemplate())); } catch (_) {} } },
+    refreshTray: rebuildTray,
     // Подсказка в трее без звука и без модальных окон (главное окно Share закрыто или выключено, share-screen.js).
-    notify(title, content) { try { tray?.displayBalloon?.({ title: String(title), content: String(content), iconType: "info", noSound: true }); } catch (_) {} },
+    notify: balloon,
+    // Пункты «Удалённых подключений» для трея main.js (externalTray).
+    trayItems: () => baseTrayTemplate(),
     service, settings, store, entryMenu, entryItems, openWindow, openPalette, pickProgram, locator, registerHotkey, trayTemplate, rowMenuTemplate, connect, openRDP, copySecret, revealSecret, copyAddress, copyText, copyPhone, call, cardInfo, revealAccess, hudAction, writeConcealed, titles: TITLES,
     get hotkeyOk() { return hotkeyOk; },
     // Promise: секреты в буфере стёрты (выход его дожидается, main.js).

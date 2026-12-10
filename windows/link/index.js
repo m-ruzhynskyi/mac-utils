@@ -93,13 +93,24 @@ function init(electron, options = {}) {
     sendImage: (png) => { const img = electron.nativeImage.createFromBuffer(png); const sz = img.getSize(); return server.sendClipImage(png, sz.width, sz.height); },
   });
   let watcher = null;
+  // Буфер переносит RDP с этого же Mac (§6.6, server/rules.js): общий буфер MU Link стоит в обе стороны, решение Mac
+  // (clip-sync) помнится и возвращается, когда RDP закроют.
+  let viaRdp = false, macWants = { on: false, secrets: false };
   const syncClip = (state) => {
-    clip.setSync(state);
-    if (state.on && !watcher && process.platform === "win32") {
+    macWants = { on: !!state.on, secrets: !!state.secrets };
+    const effective = viaRdp ? { ...macWants, on: false } : macWants;
+    clip.setSync(effective);
+    if (effective.on && !watcher && process.platform === "win32") {
       watcher = startWatcher(require("child_process").spawn, (c) => clip.noteChange(c), { helper: options.helper, log, onGiveUp: () => { watcher = null; } });
     }
-    if (!state.on && watcher) { watcher.stop(); watcher = null; }
+    if (!effective.on && watcher) { watcher.stop(); watcher = null; }
   };
+  function setClipboardViaRdp(on) {
+    if (viaRdp === !!on) return;
+    viaRdp = !!on;
+    log(`link: общий буфер ${viaRdp ? "на паузе — буфер переносит RDP с этого Mac" : "снова по решению Mac — RDP больше не переносит буфер"}`);
+    syncClip(macWants);
+  }
   const server = new LinkServer({ identity, store, version: options.version || app.getVersion(), lock: () => lockWindows(), log,
     writeImage: async (png) => {
       clip.noteOwnImageWrite();
@@ -112,6 +123,8 @@ function init(electron, options = {}) {
     },
     power: () => power.power(),
     clipText: (text) => clip.receiveText(text), onClipSync: syncClip,
+    clipPaused: () => (viaRdp ? "off" : null),
+    extraStatus: () => (typeof options.extraStatus === "function" ? options.extraStatus() : null),
     openUrl: (url) => links.openUrl(url, (href, o) => electron.shell.openExternal(href, o), log, linkPrefs),
     // Файлы с Mac (§7.2): «Рабочий стол\С Mac» (рабочий стол может быть в OneDrive — путь берём у Windows).
     filesFolder: () => path.join(app.getPath("desktop"), "С Mac"), filesIndex: path.join(userData, "mu-link-files.json") });
@@ -168,7 +181,7 @@ function init(electron, options = {}) {
     electron.powerMonitor?.on?.("on-battery", () => power.wake());
     electron.powerMonitor?.on?.("on-ac", () => power.wake());
   } catch (_) {}
-  return { server, store, power, clip, trayItems, openWindow, view, // why — почему Share выходит (в журнал и в причину закрытия связи с Mac).
+  return { server, store, power, clip, trayItems, openWindow, view, setClipboardViaRdp, get clipboardViaRdp() { return viaRdp; }, // why — почему Share выходит (в журнал и в причину закрытия связи с Mac).
     dispose(why) { if (why) server.stopWhy = `Share выходит: ${why}`; server.stop(); power.stop(); watcher?.stop(); } };
 }
 

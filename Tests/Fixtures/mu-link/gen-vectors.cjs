@@ -61,6 +61,7 @@ const out = {
 addFiles(out);
 addClip(out);
 addLinks(out);
+addServer(out);
 process.stdout.write(JSON.stringify(out, null, 2) + "\n");
 
 // MOON-4: файлы Mac → ПК (§7). Своя функция — см. .audit/mu-link-protocol-plan.md.
@@ -103,5 +104,24 @@ function addLinks(o) {
   Object.assign(o.frames, {
     openUrl: { v: 1, type: "open-url", id: "l1", url: "https://example.com/orders/224?tab=files#diff" },
     openUrlBad: { v: 1, type: "ack", id: "l2", ok: false, error: "bad-url" },
+  });
+}
+
+// Этап «Сервер» (§6.6): ПК как сервер 24/7 — сеанс Windows, нагрузка, скачанное обновление в `status`. Поля добавочные:
+// status и statusPower (без них) остаются — старый Share их не шлёт, Mac без поддержки их пропускает.
+// helloPc не меняется (его caps сверяет двойник ПК на Mac): ПК со «Сервером» — отдельный кадр helloPcServer.
+function addServer(o) {
+  Object.assign(o.frames, {
+    helloPcServer: { ...o.frames.helloPc, caps: [...o.frames.helloPc.caps, "session", "load"] },
+    statusServer: { v: 1, type: "status", id: "s3", name: "Рабочий ПК", os: "Windows 10.0.26100", uptime: 93784, app: "Mac Utils Share", version: "1.3.0",
+      power: { source: "ac", percent: null, minutesLeft: null },
+      session: { kind: "rdp", state: "active", client: "MACBOOKAIR", fromLinkedMac: true, clipboardViaRdp: true, idleSec: 4 },
+      load: { cpu: 7, mem: 41, diskFreeGB: 212, uptime: 93784 },
+      update: { pending: "1.3.40", when: "night" } },
+    statusServerAway: { v: 1, type: "status", id: "s4", name: "Рабочий ПК", os: "Windows 10.0.26100", uptime: 93800, app: "Mac Utils Share", version: "1.3.0",
+      power: { source: "ac", percent: null, minutesLeft: null },
+      session: { kind: "rdp", state: "disconnected", client: "MACBOOKAIR", fromLinkedMac: true, clipboardViaRdp: false, idleSec: null },
+      load: { cpu: null, mem: 38, diskFreeGB: 212, uptime: 93800 },
+      update: { pending: null, when: "night" } },
   });
 }
