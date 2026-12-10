@@ -22,6 +22,7 @@ import MUPCLinks
 @testable import MUPCStatus
 @testable import MUPCDesktop
 @testable import MUPCFiles
+import MUL10n
 
 /// Снимки интерфейса в PNG, чтобы дизайн можно было посмотреть без запуска приложения.
 /// Работает только с `MU_SNAPSHOTS=<папка>`; без неё тест пропускается.
@@ -256,6 +257,31 @@ final class UISnapshotTests: XCTestCase {
             bothThemes("settings-\(section.rawValue)", size: NSSize(width: 760, height: 620)) {
                 SettingsSectionPage(section: section)
             }
+        }
+    }
+
+    /// Языки (этап 0, выбор скрыт до выпуска): шаг «Язык» по-украински (язык системы — uk), окно для обновившихся
+    /// (до выбора — по-русски), «Общие» → «Язык интерфейса» после переключения на English, с плашкой перезапуска.
+    /// Остальные строки ещё не переведены — так и выглядит этап 0.
+    func testLanguageChoice() throws {
+        let saved = MUL10n.language
+        defer { MUL10n.language = saved }
+        MUL10n.language = .uk
+        bothThemes("onboarding-0-language", size: DS.Size.settingsWindow) {
+            OnboardingContent(step: .language, steps: OnboardingContent.Step.steps(languages: true), language: .uk,
+                              systemLanguage: .uk, accessibility: .needed, screenRecording: .needed, microphone: .needed)
+        }
+        MUL10n.language = .ru
+        bothThemes("language-choice-update", size: NSSize(width: 620, height: 470)) {
+            LanguageChoiceView(system: .uk, selection: .uk, keep: {}, proceed: { _ in })
+        }
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName + ".language"))
+        defer { UserDefaults.standard.removePersistentDomain(forName: suiteName + ".language") }
+        let model = LanguageModel(defaults: defaults)
+        model.start(visible: true, freshInstall: false, perApp: ["ru"], system: ["uk"])
+        model.choose(.en, fromSettings: true)
+        bothThemes("settings-general-language", size: NSSize(width: 760, height: 420)) {
+            SettingsPage(.general) { LanguageSettingsSection(model: model) }
         }
     }
 

@@ -1,0 +1,44 @@
+{
+  "sourceLanguage" : "ru",
+  "strings" : {
+    "%lld функций" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "variations" : { "plural" : {
+          "one" : { "stringUnit" : { "state" : "translated", "value" : "%lld feature" } },
+          "other" : { "stringUnit" : { "state" : "translated", "value" : "%lld features" } } } } },
+        "ru" : { "variations" : { "plural" : {
+          "few" : { "stringUnit" : { "state" : "translated", "value" : "%lld функции" } },
+          "many" : { "stringUnit" : { "state" : "translated", "value" : "%lld функций" } },
+          "one" : { "stringUnit" : { "state" : "translated", "value" : "%lld функция" } },
+          "other" : { "stringUnit" : { "state" : "translated", "value" : "%lld функции" } } } } },
+        "uk" : { "variations" : { "plural" : {
+          "few" : { "stringUnit" : { "state" : "translated", "value" : "%lld функції" } },
+          "many" : { "stringUnit" : { "state" : "translated", "value" : "%lld функцій" } },
+          "one" : { "stringUnit" : { "state" : "translated", "value" : "%lld функція" } },
+          "other" : { "stringUnit" : { "state" : "translated", "value" : "%lld функції" } } } } }
+      }
+    },
+    "Включить" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Turn On" } },
+        "uk" : { "stringUnit" : { "state" : "translated", "value" : "Увімкнути" } }
+      }
+    },
+    "Функция «%@» включена" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "“%@” is on" } },
+        "uk" : { "stringUnit" : { "state" : "translated", "value" : "Функцію «%@» увімкнено" } }
+      }
+    },
+    "Только по-украински" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "uk" : { "stringUnit" : { "state" : "translated", "value" : "Лише українською" } }
+      }
+    }
+  },
+  "version" : "1.0"
+}

@@ -66,10 +66,13 @@ struct SettingsView: View {
 
     var body: some View {
         HStack(spacing: 0) {
+            // Смена языка пересоздаёт боковую панель и страницу (строки заново); раздел и поиск остаются.
             SettingsSidebar(selection: $selection, query: $query)
+                .followsAppLanguage()
                 .frame(width: DS.Size.sidebar)
             Rectangle().fill(Color.dsLine).frame(width: 1).accessibilityHidden(true)
             SettingsSectionPage(section: selection)
+                .followsAppLanguage()
                 // Страницы, ещё не переведённые на Graphite (Form), — на общем фоне `bg`.
                 .scrollContentBackground(.hidden)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
