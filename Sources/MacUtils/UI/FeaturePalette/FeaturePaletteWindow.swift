@@ -19,6 +19,9 @@ final class FeaturePaletteModel: ObservableObject {
 
     /// Открыть раздел настроек (тесты подменяют).
     static var openSection: (SettingsSection) -> Void = { SettingsWindowController.shared.show(section: $0) }
+    /// Строки-действия функций (этап ③: «Подключиться к …») и их выполнение. Тесты подменяют.
+    static var actions: () -> [FeaturePalette.Action] = { PCRemoteCenter.paletteActions() }
+    static var runAction: (String) -> Void = { PCRemoteCenter.runPaletteAction($0) }
 
     init(query: String = "") {
         self.query = query
@@ -35,7 +38,7 @@ final class FeaturePaletteModel: ObservableObject {
         let trimmed = query.trimmingCharacters(in: .whitespaces)
         result = trimmed.isEmpty ? FeatureSearch.Result(sections: [], available: [])
             : FeatureSearch.ranked(SettingsSearch.results(trimmed), query: trimmed, catalog: FeatureGlue.catalog)
-        rows = FeaturePalette.rows(result)
+        rows = FeaturePalette.rows(result, actions: trimmed.isEmpty ? [] : FeaturePalette.actions(Self.actions(), query: trimmed))
         selection = rows.isEmpty ? nil : 0
         expanded = nil
     }
@@ -59,6 +62,9 @@ final class FeaturePaletteModel: ObservableObject {
         case .open(let section):
             close()
             Self.openSection(section)
+        case .run(let id):
+            close()
+            Self.runAction(id)
         case .enable(let id):
             close()
             // Сначала включить, потом её страница — без мелькания «Функция выключена».

@@ -24,6 +24,8 @@ package final class PCClipboardService: ObservableObject {
 
     /// Синхронизация сейчас идёт (для страницы и строки меню).
     @Published package private(set) var active = false
+    /// Буфер переносит RDP с этого Mac (§6.6 `clipboardViaRdp`): общий буфер MU Link на паузе, в меню — «Буфер — через RDP».
+    @Published package private(set) var viaRDP = false
     /// «Буфер с ПК»: последние 3 пришедших с ПК.
     @Published package private(set) var recent: [PCClipEntry] = []
 
@@ -57,11 +59,18 @@ package final class PCClipboardService: ObservableObject {
     /// «Не передавать пароли» включено (по умолчанию).
     package var keepPasswords: Bool { defaults.object(forKey: Pref.pcClipboardKeepPasswords) as? Bool ?? true }
 
-    /// Связь с ПК и стрим: от приложения.
-    package func update(pcReady: Bool, streamOpen: Bool) {
+    /// Связь с ПК, стрим и RDP: от приложения.
+    /// `viaRDP` — буфер переносит RDP: Mac свой буфер не шлёт (ПК тоже — сам, §6.6), `clip-sync` не меняется: RDP закрыли —
+    /// общий буфер снова работает по последнему `clip-sync`. Копия, ждавшая отправки, не нужна — её принёс RDP.
+    package func update(pcReady: Bool, streamOpen: Bool, viaRDP: Bool = false) {
         let cameOnline = pcReady && !self.pcReady
         self.pcReady = pcReady
         self.streamOpen = streamOpen
+        if viaRDP != self.viaRDP {
+            self.viaRDP = viaRDP
+            if viaRDP { pending = nil }
+            Log.moonlight.info("буфер с ПК: \(viaRDP ? "через RDP — пауза" : "RDP закрыт — снова свой", privacy: .public)")
+        }
         if cameOnline { syncSent = nil }
         apply()
         if cameOnline, active, pending != nil { Task { await flush() } }
@@ -71,7 +80,7 @@ package final class PCClipboardService: ObservableObject {
     package func settingsChanged() { apply() }
 
     private func apply() {
-        let now = PCClipRules.isActive(enabled: enabled, always: always, streamOpen: streamOpen, pcReady: pcReady)
+        let now = PCClipRules.isActive(enabled: enabled, always: always, streamOpen: streamOpen, pcReady: pcReady) && !viaRDP
         let wanted = (on: PCClipRules.isActive(enabled: enabled, always: always, streamOpen: streamOpen, pcReady: true), secrets: !keepPasswords)
         if pcReady, syncSent.map({ $0 != wanted }) ?? true {
             syncSent = wanted

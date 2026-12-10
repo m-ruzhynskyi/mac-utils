@@ -2,6 +2,7 @@ import Carbon.HIToolbox
 import Foundation
 import MUCore
 import MUDesign
+import MUPCRemote
 import MUWindowSnap
 import MUTextEditor
 
@@ -11,7 +12,7 @@ import MUTextEditor
 enum HotKeyAction: String, CaseIterable, Identifiable {
     case settings, tools, featureSearch, screenshot, screenshotOCR, dropShelf, annotate, windowPin, fixText, meeting, focus, qr,
          appVolume, layoutFix, textEditor, videoPlayer, remoteConnections, hiddenScreen, hiddenScreenWindow, copilot, copilotAnswer, copilotScreen, copilotPanel,
-         pcDesktop, openOnPC
+         pcDesktop, openOnPC, connectPC
 
     var id: String { rawValue }
 
@@ -42,6 +43,7 @@ enum HotKeyAction: String, CaseIterable, Identifiable {
         case .hiddenScreenWindow: return HotKeyID.hiddenScreenWindow
         case .pcDesktop: return HotKeyID.pcDesktop
         case .openOnPC: return HotKeyID.openOnPC
+        case .connectPC: return HotKeyID.connectPC
         }
     }
 
@@ -72,6 +74,7 @@ enum HotKeyAction: String, CaseIterable, Identifiable {
         case .hiddenScreenWindow: return "Скрытый экран: показать окно ИИ"
         case .pcDesktop: return "Рабочий стол ПК"
         case .openOnPC: return "Открыть выделенную ссылку на ПК"
+        case .connectPC: return PCRemoteText.hotKeyTitle
         }
     }
 
@@ -96,6 +99,7 @@ enum HotKeyAction: String, CaseIterable, Identifiable {
         case .hiddenScreen, .hiddenScreenWindow: return .hiddenScreen
         case .pcDesktop: return .pc
         case .openOnPC: return .pc
+        case .connectPC: return .pc
         }
     }
 
@@ -132,6 +136,8 @@ enum HotKeyAction: String, CaseIterable, Identifiable {
         case .pcDesktop: return LayoutHotKey(keyCode: kVK_ANSI_W, modifiers: cmdKey | optionKey | controlKey)
         // В ТЗ ⌥⌘O, но это «Открыть в новом окне…» плеера Mac Utils (PlayerShortcuts); ⌃⌥⌘O свободна.
         case .openOnPC: return LayoutHotKey(keyCode: kVK_ANSI_O, modifiers: cmdKey | optionKey | controlKey)
+        // ⌃⌥⌘R свободна (⌃⌥⌘K — «Поиск функций»). Регистрируется, только когда у ПК есть адрес (`PCRemoteCenter`).
+        case .connectPC: return LayoutHotKey(keyCode: kVK_ANSI_R, modifiers: cmdKey | optionKey | controlKey)
         }
     }
 

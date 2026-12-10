@@ -31,4 +31,6 @@ package enum HotKeyID {
     package static let openOnPC: UInt32 = 45
     /// ⌃⌥⌘K — «Поиск функций» (палитра каталога «Функции»).
     package static let featureSearch: UInt32 = 46
+    /// ⌃⌥⌘R — «Подключиться» к первому ПК по RDP (этап ③).
+    package static let connectPC: UInt32 = 47
 }

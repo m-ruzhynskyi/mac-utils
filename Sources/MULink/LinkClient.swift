@@ -310,6 +310,13 @@ package final class LinkClient: ObservableObject, @unchecked Sendable {
         return false
     }
 
+    /// Буфер сейчас переносит RDP с этого Mac (§6.6 `clipboardViaRdp`): общий буфер MU Link на паузе в обе стороны.
+    /// Только на связи: после обрыва `status` устаревший.
+    package var clipboardViaRDP: Bool {
+        if case .online = state { return status?.session?.clipboardViaRdp == true }
+        return false
+    }
+
     private func reply(_ id: String, _ error: String?) {
         queue.async { [weak self] in
             guard let self, self.isReady, let c = self.connection else { return }
