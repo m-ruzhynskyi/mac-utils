@@ -29,10 +29,10 @@ struct AIPage: View {
     var demo = false
 
     var body: some View {
-        SettingsPage(.ai, isOn: $enabled, toggleLabel: "ИИ-функции") {
-            GroupLabel("Сервис")
+        SettingsPage(.ai, isOn: $enabled, toggleLabel: L("ИИ-функции")) {
+            GroupLabel(L("Сервис"))
             ListCard {
-                Row("ИИ для всех функций", subtitle: "Через программу на этом Mac, под вашим аккаунтом. Подсказчик на встрече отвечает тем же сервисом.", systemImage: "sparkles") {
+                Row(L("ИИ для всех функций"), subtitle: L("Через программу на этом Mac, под вашим аккаунтом. Подсказчик на встрече отвечает тем же сервисом."), systemImage: "sparkles") {
                     Segmented(selection: providerBinding,
                               options: AIProvider.allCases.map { (value: $0, title: $0.title) })
                 }
@@ -40,43 +40,43 @@ struct AIPage: View {
                     AIConnectionRow(provider: item, connection: connection(item),
                                     check: demo ? nil : { status.refresh() })
                 }
-                ToggleRow("Запасной сервис",
-                          subtitle: "Если \(selected.title) не ответил за \(Int(AI.fallbackSeconds)) с или ошибся — спросить \(selected.other.title).",
+                ToggleRow(L("Запасной сервис"),
+                          subtitle: L("Если %@ не ответил за %lld с или ошибся — спросить %@.", selected.title, Int(AI.fallbackSeconds), selected.other.title),
                           systemImage: "arrow.triangle.branch", isOn: $fallback)
             }
             .disabled(!enabled)
-            GroupLabel("Функции")
+            GroupLabel(L("Функции"))
             ListCard {
-                ToggleRow("Исправить ошибки в выделенном тексте — \(HotKeyRegistry.combo(for: .fixText).title)",
-                          subtitle: "Опечатки, орфография, пунктуация; выделение заменяется исправленным текстом.",
+                ToggleRow(L("Исправить ошибки в выделенном тексте — %@", HotKeyRegistry.combo(for: .fixText).title),
+                          subtitle: L("Опечатки, орфография, пунктуация; выделение заменяется исправленным текстом."),
                           systemImage: "text.badge.checkmark", isOn: $fixText)
-                ToggleRow("Умные имена снимков",
-                          subtitle: "По распознанному тексту: «Счёт за интернет 20.15.03.png». Текст каждого нового снимка уходит в \(selected.title).",
+                ToggleRow(L("Умные имена снимков"),
+                          subtitle: L("По распознанному тексту: «Счёт за интернет 20.15.03.png». Текст каждого нового снимка уходит в %@.", selected.title),
                           systemImage: "camera.viewfinder", isOn: $shotNames)
-                ToggleRow("Поиск снимков по смыслу", subtitle: "«оплата» найдёт и «счёт», и «invoice».",
+                ToggleRow(L("Поиск снимков по смыслу"), subtitle: L("«оплата» найдёт и «счёт», и «invoice»."),
                           systemImage: "magnifyingglass", isOn: $shotSearch)
-                ToggleRow("Папка для неизвестных типов в «Загрузках»", subtitle: "Кнопка «Предложить папку» в своих правилах.",
+                ToggleRow(L("Папка для неизвестных типов в «Загрузках»"), subtitle: L("Кнопка «Предложить папку» в своих правилах."),
                           systemImage: "folder.badge.questionmark", isOn: $downloads)
-                ToggleRow("Подписи файлов в «Загрузках»",
-                          subtitle: "Каждому новому файлу при сортировке — короткая подпись по-английски в комментарии Spotlight: «📋 Spec — notch app for AI agents», «💿 Installer — Docker Desktop». Видно в ⌘I и в колонке «Комментарии», ищется через ⌘Пробел. Имя и начало каждого нового файла уходят в \(selected.title).",
+                ToggleRow(L("Подписи файлов в «Загрузках»"),
+                          subtitle: L("Каждому новому файлу при сортировке — короткая подпись по-английски в комментарии Spotlight: «📋 Spec — notch app for AI agents», «💿 Installer — Docker Desktop». Видно в ⌘I и в колонке «Комментарии», ищется через ⌘Пробел. Имя и начало каждого нового файла уходят в %@.", selected.title),
                           systemImage: "tag", isOn: $downloadsTags)
                 if downloadsTags {
                     Row(taggerTitle, systemImage: "tag.circle") {
                         HStack(spacing: DS.Space.s) {
                             if tagger.pending > 0 { ProgressView().controlSize(.small) }
-                            Button("Подписать уже лежащие") { tagger.tagExisting(in: DownloadsSorter.shared.folder) }
+                            Button(L("Подписать уже лежащие")) { tagger.tagExisting(in: DownloadsSorter.shared.folder) }
                                 .buttonStyle(.graphite(.secondary, size: .compact))
                                 .disabled(tagger.pending > 0)
                         }
                     }
                 }
-                ToggleRow("Объяснения в диспетчере задач", subtitle: "Что за процесс и можно ли его закрыть; категории списка.",
+                ToggleRow(L("Объяснения в диспетчере задач"), subtitle: L("Что за процесс и можно ли его закрыть; категории списка."),
                           systemImage: "list.bullet.rectangle", isOn: $tasks)
-                ToggleRow("Разбор очистки диска", subtitle: "Что безопасно удалять и почему.",
+                ToggleRow(L("Разбор очистки диска"), subtitle: L("Что безопасно удалять и почему."),
                           systemImage: "externaldrive.badge.minus", isOn: $cleanup)
-                ToggleRow("Группы на полке", subtitle: "Файлы на полке группируются по смыслу. Имена файлов уходят в \(selected.title).",
+                ToggleRow(L("Группы на полке"), subtitle: L("Файлы на полке группируются по смыслу. Имена файлов уходят в %@.", selected.title),
                           systemImage: "tray.full", isOn: $shelf)
-                ToggleRow("Отчёты о встречах", subtitle: "Итог, решения и задачи по расшифровке созвона. После каждой записи вся расшифровка уходит в \(selected.title).",
+                ToggleRow(L("Отчёты о встречах"), subtitle: L("Итог, решения и задачи по расшифровке созвона. После каждой записи вся расшифровка уходит в %@.", selected.title),
                           systemImage: "waveform.badge.mic", isOn: $meetings)
             }
             .disabled(!enabled)
@@ -95,9 +95,9 @@ struct AIPage: View {
     }
 
     private var taggerTitle: String {
-        if tagger.pending > 0 { return "Осталось \(tagger.pending), помечено \(tagger.tagged)" }
-        if tagger.tagged > 0 { return "Помечено документов: \(tagger.tagged)" }
-        return "Подписи документов"
+        if tagger.pending > 0 { return L("Осталось %lld, помечено %lld", tagger.pending, tagger.tagged) }
+        if tagger.tagged > 0 { return L("Помечено документов: %lld", tagger.tagged) }
+        return L("Подписи документов")
     }
 }
 
@@ -108,18 +108,18 @@ struct AIConnectionRow: View {
     var check: (() -> Void)?
 
     var body: some View {
-        let actions = check.map { [StatusAction(title: "Проверить", action: $0)] } ?? []
+        let actions = check.map { [StatusAction(title: L("Проверить"), action: $0)] } ?? []
         switch connection {
         case .unknown, .checking:
-            FeatureStatusRow(tone: .neutral, label: "\(provider.title): проверяю…")
+            FeatureStatusRow(tone: .neutral, label: L("%@: проверяю…", provider.title))
         case .connected:
-            FeatureStatusRow(tone: .success, label: "\(provider.title): подключено", actions: actions)
+            FeatureStatusRow(tone: .success, label: L("%@: подключено", provider.title), actions: actions)
         case .notFound:
-            FeatureStatusRow(tone: .warning, label: "\(provider.title): не найден", detail: provider.installHint, actions: actions)
+            FeatureStatusRow(tone: .warning, label: L("%@: не найден", provider.title), detail: provider.installHint, actions: actions)
         case .notLoggedIn:
-            FeatureStatusRow(tone: .warning, label: "\(provider.title): не выполнен вход",
-                             detail: "Войдите в Терминале: \(provider.loginCommand)",
-                             actions: [StatusAction(title: "Скопировать команду") { Self.copy(provider.loginCommand) }] + actions)
+            FeatureStatusRow(tone: .warning, label: L("%@: не выполнен вход", provider.title),
+                             detail: L("Войдите в Терминале: %@", provider.loginCommand),
+                             actions: [StatusAction(title: L("Скопировать команду")) { Self.copy(provider.loginCommand) }] + actions)
         case .problem(let message):
             FeatureStatusRow(tone: .warning, label: "\(provider.title): \(message)", actions: actions)
         }

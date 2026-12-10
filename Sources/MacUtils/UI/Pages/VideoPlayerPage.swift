@@ -26,14 +26,14 @@ struct VideoPlayerPage: View {
 
     var body: some View {
         SettingsPage(.videoPlayer) {
-            Button("Открыть плеер") { PlayerWindowController.show() }
+            Button(L("Открыть плеер")) { PlayerWindowController.show() }
                 .buttonStyle(.graphite(.primary))
         } content: {
             ListCard {
-                Row("Открыть плеер", subtitle: "Из любой программы. Изменить — в «Горячих клавишах»", systemImage: "keyboard") {
+                Row(L("Открыть плеер"), subtitle: L("Из любой программы. Изменить — в «Горячих клавишах»"), systemImage: "keyboard") {
                     Keycap(action: .videoPlayer)
                 }
-                Row("«Открыть с помощью» в Finder", subtitle: "Запасной вариант, QuickTime остаётся по умолчанию", systemImage: "folder") {
+                Row(L("«Открыть с помощью» в Finder"), subtitle: L("Запасной вариант, QuickTime остаётся по умолчанию"), systemImage: "folder") {
                     HStack(spacing: 6) {
                         ForEach(PlayerMedia.openWithExtensions, id: \.self) { ext in
                             Text(".\(ext)").font(DS.Font.mono(11.5, relativeTo: .caption)).foregroundStyle(.dsText)
@@ -43,28 +43,28 @@ struct VideoPlayerPage: View {
                     }
                     .accessibilityElement(children: .combine)
                 }
-                Row("Видео в «Моих снимках»", subtitle: "Записи экрана открываются двойным кликом", systemImage: "photo.on.rectangle.angled") {
-                    Picker("Видео в «Моих снимках»", selection: $opensShots) {
-                        Text("Плеер Mac Utils").tag(true)
-                        Text("Программа по умолчанию").tag(false)
+                Row(L("Видео в «Моих снимках»"), subtitle: L("Записи экрана открываются двойным кликом"), systemImage: "photo.on.rectangle.angled") {
+                    Picker(L("Видео в «Моих снимках»"), selection: $opensShots) {
+                        Text(L("Плеер Mac Utils")).tag(true)
+                        Text(L("Программа по умолчанию")).tag(false)
                     }
                     .labelsHidden()
                     .graphitePicker()
                     .fixedSize()
                 }
             }
-            GroupLabel("Просмотр")
+            GroupLabel(L("Просмотр"))
             ListCard {
-                ToggleRow("Запоминать место", subtitle: "Если посмотрено больше 30 с и меньше 95 %", systemImage: "clock.arrow.circlepath",
+                ToggleRow(L("Запоминать место"), subtitle: L("Если посмотрено больше 30 с и меньше 95 %"), systemImage: "clock.arrow.circlepath",
                           isOn: $remember)
-                Row("Шаг перемотки ← →", systemImage: "goforward.5") {
-                    Segmented(selection: $seekStep, options: PlayerPrefs.seekSteps.map { ($0, "\(Int($0)) с") })
+                Row(L("Шаг перемотки ← →"), systemImage: "goforward.5") {
+                    Segmented(selection: $seekStep, options: PlayerPrefs.seekSteps.map { ($0, L("%lld с", Int($0))) })
                 }
-                ToggleRow("Экран не гаснет во время просмотра", subtitle: "Только пока видео играет", systemImage: "display",
+                ToggleRow(L("Экран не гаснет во время просмотра"), subtitle: L("Только пока видео играет"), systemImage: "display",
                           isOn: Binding(get: { keepAwake }, set: { keepAwake = $0; PlayerSystem.shared.update() }))
-                Row("Запомненные места", subtitle: forgotten ? "Очищено" : "Где остановились и «Продолжить просмотр»",
+                Row(L("Запомненные места"), subtitle: forgotten ? L("Очищено") : L("Где остановились и «Продолжить просмотр»"),
                     systemImage: "list.bullet.rectangle") {
-                    Button("Очистить") {
+                    Button(L("Очистить")) {
                         PositionStore.shared.removeAll()
                         PlayerRecent.clear()
                         forgotten = true
@@ -72,25 +72,25 @@ struct VideoPlayerPage: View {
                     .buttonStyle(.graphite(.ghost, size: .compact))
                 }
             }
-            GroupLabel("Субтитры")
+            GroupLabel(L("Субтитры"))
             ListCard {
-                ToggleRow("Загружать .srt и .ass рядом с видео", subtitle: "Файл «имя видео.ru.srt» подхватится сам",
+                ToggleRow(L("Загружать .srt и .ass рядом с видео"), subtitle: L("Файл «имя видео.ru.srt» подхватится сам"),
                           systemImage: "captions.bubble", isOn: $nearby)
-                Row("Размер", systemImage: "textformat.size") {
+                Row(L("Размер"), systemImage: "textformat.size") {
                     Segmented(selection: $subtitleSize, options: [(0, "S"), (1, "M"), (2, "L")])
                 }
-                ToggleRow("Подложка под текстом", systemImage: "rectangle.fill", isOn: $subtitleBackground)
+                ToggleRow(L("Подложка под текстом"), systemImage: "rectangle.fill", isOn: $subtitleBackground)
             }
-            GroupLabel("Пропуск")
+            GroupLabel(L("Пропуск"))
             ListCard {
-                ToggleRow("Пропускать интро и пересказ автоматически",
-                          subtitle: "Иначе — кнопка «Пропустить» на 10 с, клавиша S или ↩", systemImage: "forward.end", isOn: $skipAuto)
-                ToggleRow("Автоматически следующая серия — отсчёт 5 с",
-                          subtitle: "На титрах в конце серии, если в плейлисте есть следующий файл", systemImage: "play.square.stack",
+                ToggleRow(L("Пропускать интро и пересказ автоматически"),
+                          subtitle: L("Иначе — кнопка «Пропустить» на 10 с, клавиша S или ↩"), systemImage: "forward.end", isOn: $skipAuto)
+                ToggleRow(L("Автоматически следующая серия — отсчёт 5 с"),
+                          subtitle: L("На титрах в конце серии, если в плейлисте есть следующий файл"), systemImage: "play.square.stack",
                           isOn: $nextEpisode)
                 if hiddenFolders > 0 {
-                    Row("Кнопка пропуска скрыта", subtitle: "В папках: \(hiddenFolders)", systemImage: "eye.slash") {
-                        Button("Показывать снова") {
+                    Row(L("Кнопка пропуска скрыта"), subtitle: L("В папках: %lld", hiddenFolders), systemImage: "eye.slash") {
+                        Button(L("Показывать снова")) {
                             UserDefaults.standard.removeObject(forKey: Pref.playerSkipHiddenFolders)
                             hiddenFolders = 0
                         }
@@ -98,7 +98,7 @@ struct VideoPlayerPage: View {
                     }
                 }
             }
-            Footnote("Интро, пересказ и титры находятся по главам файла (MP4, MOV, M4V). MKV, WebM и AVI macOS не открывает — для них нужна другая программа.")
+            Footnote(L("Интро, пересказ и титры находятся по главам файла (MP4, MOV, M4V). MKV, WebM и AVI macOS не открывает — для них нужна другая программа."))
         }
         .onAppear { hiddenFolders = PlayerPrefs.skipHiddenFolders.count }
     }

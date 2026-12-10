@@ -12,30 +12,30 @@ struct WinKeysPage: View {
     @ObservedObject private var shortcuts = WinKeysShortcuts.shared
 
     var body: some View {
-        SettingsPage(.winKeys, isOn: $enabled, toggleLabel: "Копировать, вставлять, отменять и другие сочетания через Ctrl, как в Windows") {
+        SettingsPage(.winKeys, isOn: $enabled, toggleLabel: L("Копировать, вставлять, отменять и другие сочетания через Ctrl, как в Windows")) {
             ListCard {
                 ForEach(WinKeysShortcut.all) { shortcut in
                     ToggleRow(shortcut.windows, subtitle: shortcut.summary, isOn: Binding(
                         get: { shortcuts.isEnabled(shortcut) }, set: { shortcuts.setEnabled(shortcut, $0) }))
                 }
                 if enabled {
-                    AccessibilityStatusRow(running: service.isRunning, readyText: "Работает во всех программах")
+                    AccessibilityStatusRow(running: service.isRunning, readyText: L("Работает во всех программах"))
                 }
             }
-            GroupLabel("Где Ctrl остаётся как есть")
+            GroupLabel(L("Где Ctrl остаётся как есть"))
             ListCard {
-                Row("Терминалы", subtitle: "Там Ctrl+C останавливает команду: Терминал, iTerm2, Ghostty, Warp, WezTerm, kitty и другие.",
+                Row(L("Терминалы"), subtitle: L("Там Ctrl+C останавливает команду: Терминал, iTerm2, Ghostty, Warp, WezTerm, kitty и другие."),
                     systemImage: "terminal") { EmptyView() }
-                Row("Исключённые программы", subtitle: "Виртуальные машины и удалённые рабочие столы: Ctrl уходит в Windows как есть.",
+                Row(L("Исключённые программы"), subtitle: L("Виртуальные машины и удалённые рабочие столы: Ctrl уходит в Windows как есть."),
                     systemImage: "rectangle.on.rectangle.slash") {
-                    Button("Открыть список") {
+                    Button(L("Открыть список")) {
                         NotificationCenter.default.post(name: .openSettingsSection, object: SettingsSection.exclusions)
                     }
                     .buttonStyle(.graphite(.secondary, size: .compact))
                 }
             }
             WinKeysExclusionsSection()
-            Footnote("Сочетания с ⌘ работают как раньше. Сочетания с Ctrl и ещё одной клавишей (⇧, ⌥, ⌘) не меняются.")
+            Footnote(L("Сочетания с ⌘ работают как раньше. Сочетания с Ctrl и ещё одной клавишей (⇧, ⌥, ⌘) не меняются."))
         }
     }
 }
@@ -44,7 +44,7 @@ struct WinKeysPage: View {
 private struct WinKeysExclusionsSection: View {
     var body: some View {
         AppListEditor(WinKeysExclusions.shared, fallbackSymbol: "chevron.left.forwardslash.chevron.right") {
-            Row("Свои исключения", subtitle: "Редакторы и среды разработки, где сочетания с Ctrl нужны как есть. Запись с точкой на конце — все программы с таким началом.",
+            Row(L("Свои исключения"), subtitle: L("Редакторы и среды разработки, где сочетания с Ctrl нужны как есть. Запись с точкой на конце — все программы с таким началом."),
                 systemImage: "chevron.left.forwardslash.chevron.right") { EmptyView() }
         }
     }

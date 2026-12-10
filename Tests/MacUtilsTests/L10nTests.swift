@@ -1,6 +1,7 @@
 import XCTest
 @testable import MacUtils
 import MUL10n
+import MUCore
 
 // Языки интерфейса (uk, en, ru): каталоги строк модулей, тексты macOS и «храповик» русских строк без перевода.
 // Правила — docs/l10n-glossary.md, план — .audit/lang-1210/plan.md §5. Исходники читаются с диска, приложение не запускается.
@@ -415,6 +416,15 @@ final class L10nInfoPlistTests: XCTestCase {
             XCTAssertEqual(table["CFBundleDisplayName"], name, lang)
             XCTAssertEqual(table["CFBundleName"], name, lang)
         }
+    }
+}
+
+/// Описание функции «Windows-ПК» хранит ключ перевода с именем приложения на ПК (`LK` аргументов не берёт): имя в ключе
+/// должно совпадать с `PCAppName.fallback`, иначе после переименования описание разойдётся с остальными текстами.
+final class L10nPCAppNameTests: XCTestCase {
+    func testFeatureSummaryNamesFallbackApp() throws {
+        let pc = try XCTUnwrap(FeatureList.all.first { $0.id == "pc" })
+        XCTAssertTrue(pc.summaryKey.contains(PCAppName.fallback), pc.summaryKey)
     }
 }
 
