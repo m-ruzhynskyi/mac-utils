@@ -135,6 +135,7 @@ private struct PaletteRow: View {
 
     private var feature: FeatureDescriptor? {
         switch row {
+        case .action: return nil
         case .section(let section): return FeatureGlue.catalog.features.first { $0.section == section }
         case .feature(let id): return FeatureGlue.catalog.feature(id)
         }
@@ -169,6 +170,7 @@ private struct PaletteRow: View {
 
     private var title: String {
         switch row {
+        case .action(let action): return action.title
         case .section(let section): return section.title
         case .feature: return feature?.title ?? ""
         }
@@ -176,12 +178,14 @@ private struct PaletteRow: View {
 
     private var symbol: String {
         switch row {
+        case .action(let action): return action.symbol
         case .section(let section): return feature?.symbol ?? section.symbol
         case .feature: return feature?.symbol ?? "square.dashed"
         }
     }
 
     private var subtitle: String {
+        if case .action(let action) = row { return action.subtitle }
         guard let feature else {
             if case .section(let section) = row { return SettingsGroup.allCases.first { $0.sections.contains(section) }?.title ?? "" }
             return ""
@@ -196,6 +200,8 @@ private struct PaletteRow: View {
 
     @ViewBuilder private var trailing: some View {
         switch row {
+        case .action(let action):
+            if !action.keys.isEmpty { Keycap(action.keys, compact: true) }
         case .section:
             if let action = feature?.hotKeyActions.first {
                 Keycap(resolving: { HotKeyRegistry.combo(for: action).keys }, compact: true)

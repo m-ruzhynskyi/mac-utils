@@ -4245,19 +4245,19 @@
         }
       }
     },
-    "Связь с Mac Utils Share на ПК через Tailscale: статус, Moonlight, буфер, файлы, ссылки." : {
+    "Связь с MU Station на ПК через Tailscale: статус, Moonlight, буфер, файлы, ссылки." : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Connects to Mac Utils Share on your PC via Tailscale: status, Moonlight, clipboard, files, links."
+            "value" : "Connects to MU Station on your PC via Tailscale: status, Moonlight, clipboard, files, links."
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Зв’язок із Mac Utils Share на ПК через Tailscale: стан, Moonlight, буфер, файли, посилання."
+            "value" : "Зв’язок із MU Station на ПК через Tailscale: стан, Moonlight, буфер, файли, посилання."
           }
         }
       }

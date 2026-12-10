@@ -2799,7 +2799,7 @@ package struct ScreenSharePage: View {
 
         GroupLabel("Для собеседника на Windows")
         ListCard {
-            Row("На Windows смотрят и транслируют в приложении Mac Utils Share. Отправьте ссылку на него собеседнику.",
+            Row("На Windows смотрят и транслируют в приложении \(PCAppName.fallback). Отправьте ссылку на него собеседнику.",
                 systemImage: "link") {
                 Button {
                     NSPasteboard.general.clearContents()

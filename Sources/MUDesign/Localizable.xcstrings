@@ -1820,19 +1820,19 @@
         }
       }
     },
-    "Связь с Mac Utils Share на Windows-ПК напрямую через Tailscale" : {
+    "Связь с %@ на Windows-ПК напрямую через Tailscale" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Direct link to Mac Utils Share on a Windows PC over Tailscale"
+            "value" : "Direct link to %@ on a Windows PC over Tailscale"
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Зв’язок із Mac Utils Share на Windows-ПК напряму через Tailscale"
+            "value" : "Зв’язок із %@ на Windows-ПК напряму через Tailscale"
           }
         }
       }

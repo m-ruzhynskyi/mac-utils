@@ -1,4 +1,5 @@
 import AppKit
+import MUCore
 import MUDesign
 import SwiftUI
 
@@ -43,7 +44,7 @@ package struct LinkSettingsView: View {
         if client.pair == nil || showForm || client.state == .offline(.forgotten, retryIn: nil) {
             GroupLabel(client.pair == nil ? "Связать с ПК" : "Связать заново")
             Card {
-                Text("На ПК: значок Mac Utils Share в трее → «Связать с Mac…». Появится код из 6 цифр, он действует 2 минуты.")
+                Text("На ПК: значок \(PCAppName.current) в трее → «Связать с Mac…». Появится код из 6 цифр, он действует 2 минуты.")
                     .font(DS.Font.caption).foregroundStyle(.dsMute).fixedSize(horizontal: false, vertical: true)
                 Text("Адрес ПК").font(DS.Font.rowTitle).foregroundStyle(.dsText)
                 TextField("", text: $host, prompt: Text("100.x.y.z или имя в Tailscale"))
@@ -77,7 +78,7 @@ package struct LinkSettingsView: View {
                 Button("Как на ПК") { client.rename("") }
                 Button("Отмена", role: .cancel) {}
             } message: {
-                Text("Видно только на этом Mac. Пусто — имя из настроек Mac Utils Share на ПК.")
+                Text("Видно только на этом Mac. Пусто — имя из настроек \(PCAppName.current) на ПК.")
             }
     }
 
@@ -109,7 +110,7 @@ package struct LinkSettingsView: View {
         case .notPaired: return "Свяжите Mac с ПК один раз — дальше связь поднимается сама"
         case .online:
             guard let s = client.status else { return nil }
-            return "\(s.os) · работает \(Self.uptime(s.uptime)) · Mac Utils Share \(s.version)"
+            return "\(s.os) · работает \(Self.uptime(s.uptime)) · \(s.app.isEmpty ? PCAppName.current : s.app) \(s.version)"
         case .offline(_, let retry?) where retry > 0: return "Повтор через \(Int(retry.rounded())) с"
         case .connecting(let attempt) where attempt > 1: return "Попытка \(attempt)"
         default: return nil
