@@ -199,7 +199,7 @@ test("модель окна и трей на en и uk: всё по словар�
 test("en: кириллица только в исключениях — папка «С Mac» и цитаты меню Mac Utils", () => {
   const ALLOWED = new Set(["station.ev.file.body", "station.feature.files.desc", "station.linkPage.noteFiles",
     "link.pair.howBefore", "link.pair.howPc", "link.pair.howAfter", "link.pair.helpTitle"]);
-  for (const area of ["station", "remote", "winter", "link"]) {
+  for (const area of i18n.AREAS) { // relay — тоже: ключи там русские (исходный текст страницы), значения — нет
     const en = areaDict(area, "en");
     if (!en) continue;
     for (const [k, v] of Object.entries(en)) {
