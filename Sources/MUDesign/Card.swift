@@ -95,7 +95,7 @@ package struct CollapsibleCard<Content: View>: View {
             }
             .buttonStyle(.plain)
             .accessibilityLabel(title)
-            .accessibilityValue(expanded ? "Развёрнуто" : "Свёрнуто")
+            .accessibilityValue(expanded ? L("Развёрнуто") : L("Свёрнуто"))
             if expanded {
                 ListCard { content }
             }

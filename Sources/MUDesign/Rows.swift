@@ -348,8 +348,8 @@ package struct PathRow: View {
         Row(title, subtitle: subtitle, systemImage: systemImage) {
             HStack(spacing: DS.Space.s) {
                 PathChip(url: url, display: display).frame(maxWidth: 220)
-                Button("Выбрать…", action: choose).buttonStyle(.graphite(.secondary, size: .compact))
-                IconButton("Показать в Finder", systemImage: "folder", compact: true) { NSWorkspace.shared.open(url) }
+                Button(L("Выбрать…"), action: choose).buttonStyle(.graphite(.secondary, size: .compact))
+                IconButton(L("Показать в Finder"), systemImage: "folder", compact: true) { NSWorkspace.shared.open(url) }
                 if isCustom { IconButton(resetHelp, systemImage: "arrow.uturn.backward", compact: true, action: reset) }
             }
         }

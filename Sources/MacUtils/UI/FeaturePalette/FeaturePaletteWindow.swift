@@ -99,6 +99,7 @@ final class FeaturePaletteWindow: NSObject, NSWindowDelegate {
         model.reset()
         model.close = { [weak self] in self?.close() }
         let panel = self.panel ?? makePanel()
+        panel.title = L("Поиск функций")  // при каждом показе: язык мог смениться
         if let screen = NSScreen.main ?? NSScreen.screens.first {
             let frame = screen.visibleFrame
             panel.setFrameOrigin(NSPoint(x: frame.midX - Self.size.width / 2, y: frame.maxY - frame.height * 0.22 - Self.size.height))
@@ -121,7 +122,6 @@ final class FeaturePaletteWindow: NSObject, NSWindowDelegate {
                             styleMask: [.titled, .fullSizeContentView], backing: .buffered, defer: false)
         panel.titlebarAppearsTransparent = true
         panel.titleVisibility = .hidden
-        panel.title = "Поиск функций"
         [.closeButton, .miniaturizeButton, .zoomButton].forEach { panel.standardWindowButton($0)?.isHidden = true }
         panel.isMovableByWindowBackground = true
         panel.level = .floating

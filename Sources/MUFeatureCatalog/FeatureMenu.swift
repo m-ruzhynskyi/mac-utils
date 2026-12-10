@@ -4,7 +4,7 @@ import MUDesign
 /// Меню значка 🔧: только включённое, вверху «★ Избранное», ниже — по категориям каталога.
 /// Пункты знает приложение (`Entry` — что угодно); здесь только правила, какие пункты где.
 package enum FeatureMenu {
-    package static let favoritesTitle = "★ Избранное"
+    package static var favoritesTitle: String { L("★ Избранное") }
 
     package struct Section<Entry> {
         /// `nil` у категории не бывает; у избранного — `favoritesTitle`.

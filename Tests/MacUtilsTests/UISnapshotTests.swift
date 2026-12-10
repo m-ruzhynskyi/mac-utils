@@ -23,6 +23,7 @@ import MUPCLinks
 @testable import MUPCDesktop
 @testable import MUPCFiles
 import MUL10n
+import MUFeatureCatalog
 
 /// Снимки интерфейса в PNG, чтобы дизайн можно было посмотреть без запуска приложения.
 /// Работает только с `MU_SNAPSHOTS=<папка>`; без неё тест пропускается.
@@ -282,6 +283,42 @@ final class UISnapshotTests: XCTestCase {
         model.choose(.en, fromSettings: true)
         bothThemes("settings-general-language", size: NSSize(width: 760, height: 420)) {
             SettingsPage(.general) { LanguageSettingsSection(model: model) }
+        }
+    }
+
+    /// Языки, этап 1 «Оболочка»: меню 🔧 (текстом), окно Параметров («Общие»), палитра ⌃⌥⌘K, вводные шаги («Наборы»)
+    /// и «Что нового» — по-украински и по-английски. Страницы разделов переводятся на этапе 2 и пока частично русские.
+    func testShellLanguages() {
+        let saved = MUL10n.language, savedLocalize = FeatureText.localize
+        defer { MUL10n.language = saved; FeatureText.localize = savedLocalize }
+        FeatureText.localize = { MUL10n.text($0, bundle: "MacUtils_MacUtils") }
+        let savedGranted = FeatureGlue.isGranted
+        FeatureGlue.isGranted = { _ in false }
+        defer { FeatureGlue.isGranted = savedGranted }
+        let queries: [AppLanguage: String] = [.uk: "запис", .en: "record"]
+        for language in [AppLanguage.uk, .en] {
+            MUL10n.language = language
+            let tag = language.code
+            writeMenu("menu-\(tag)")
+            bothThemes("settings-window-general-\(tag)", size: DS.Size.settingsWindow, settle: 0.6) { SettingsView(selection: .general) }
+            bothThemes("settings-window-search-\(tag)", size: DS.Size.settingsWindow, settle: 0.6) {
+                SettingsView(selection: .general, query: queries[language] ?? "")
+            }
+            let size = FeaturePaletteWindow.size
+            bothThemes("palette-search-\(tag)", size: size) { FeaturePaletteView(model: FeaturePaletteModel(query: queries[language] ?? "")) }
+            let asking = FeaturePaletteModel(query: "")
+            asking.activate(.feature("meetings"))
+            bothThemes("palette-permissions-\(tag)", size: size) { FeaturePaletteView(model: asking) }
+            bothThemes("palette-empty-\(tag)", size: size) { FeaturePaletteView(model: FeaturePaletteModel()) }
+            bothThemes("onboarding-presets-\(tag)", size: DS.Size.settingsWindow) {
+                OnboardingContent(step: .presets, steps: OnboardingContent.Step.steps(languages: true), language: language,
+                                  systemLanguage: language, accessibility: .needed, screenRecording: .needed, microphone: .needed)
+            }
+            bothThemes("onboarding-permissions-\(tag)", size: DS.Size.settingsWindow) {
+                OnboardingContent(step: .permissions, steps: OnboardingContent.Step.steps(languages: true), language: language,
+                                  systemLanguage: language, accessibility: .needed, screenRecording: .granted, microphone: .needed)
+            }
+            bothThemes("whats-new-\(tag)", size: NSSize(width: 520, height: 560)) { WhatsNewView() }
         }
     }
 

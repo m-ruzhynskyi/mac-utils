@@ -16,7 +16,7 @@ package enum ShortcutFormat {
     package static func key(char: String?, glyph: Int?) -> String? {
         if let char, !char.isEmpty, char != "\u{0}" {
             switch char {
-            case " ": return "Пробел"
+            case " ": return L("Пробел")
             case "\u{1B}": return "Esc"
             case "\r": return "↩"
             case "\t": return "⇥"
@@ -26,7 +26,7 @@ package enum ShortcutFormat {
         }
         guard let glyph else { return nil }
         let glyphs: [Int: String] = [
-            0x02: "⇥", 0x04: "⌅", 0x0B: "↩", 0x17: "⌫", 0x1B: "Esc", 0x09: "Пробел",
+            0x02: "⇥", 0x04: "⌅", 0x0B: "↩", 0x17: "⌫", 0x1B: "Esc", 0x09: L("Пробел"),
             0x64: "←", 0x65: "→", 0x68: "↑", 0x6A: "↓", 0x0A: "⌦",
             0x6F: "F1", 0x70: "F2", 0x71: "F3", 0x72: "F4", 0x73: "F5", 0x74: "F6",
             0x75: "F7", 0x76: "F8", 0x77: "F9", 0x78: "F10", 0x79: "F11", 0x7A: "F12",

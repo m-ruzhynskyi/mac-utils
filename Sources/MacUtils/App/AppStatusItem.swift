@@ -5,6 +5,7 @@ import MUDesign
 import MUWellbeing
 import MUScreenshot
 import MUHiddenScreen
+import MUL10n
 
 /// Значок Mac Utils в строке меню: клик — панель «Инструменты» со вкладками
 /// прямо под значком (настройки и выход — в её шапке). Можно выключить в настройках.
@@ -15,6 +16,7 @@ final class AppStatusItem: NSObject {
     private var item: NSStatusItem?
     private var popover: NSPopover?
     private var keepAwakeObserver: NSObjectProtocol?
+    private var languageObserver: NSObjectProtocol?
 
     func sync() {
         if UserDefaults.standard.bool(forKey: Pref.menuBarIcon) {
@@ -25,8 +27,8 @@ final class AppStatusItem: NSObject {
                 let image = NSImage(systemSymbolName: "wrench.and.screwdriver", accessibilityDescription: "Mac Utils")
                 image?.isTemplate = true
                 button.image = image
-                button.toolTip = "Mac Utils — инструменты (⌥-клик — в окне)"
-                button.setAccessibilityLabel("Mac Utils — инструменты")
+                button.toolTip = L("Mac Utils — инструменты (⌥-клик — в окне)")
+                button.setAccessibilityLabel(L("Mac Utils — инструменты"))
                 button.target = self
                 button.action = #selector(clicked)
                 button.sendAction(on: [.leftMouseUp, .rightMouseUp])
@@ -34,6 +36,12 @@ final class AppStatusItem: NSObject {
             self.item = item
             if keepAwakeObserver == nil {
                 keepAwakeObserver = NotificationCenter.default.addObserver(forName: .keepAwakeChanged, object: nil, queue: .main) { _ in
+                    MainActor.assumeIsolated { AppStatusItem.shared.updateIcon() }
+                }
+            }
+            // Подсказка и подпись значка — на новом языке сразу после смены.
+            if languageObserver == nil {
+                languageObserver = NotificationCenter.default.addObserver(forName: .appLanguageChanged, object: nil, queue: .main) { _ in
                     MainActor.assumeIsolated { AppStatusItem.shared.updateIcon() }
                 }
             }
@@ -54,11 +62,11 @@ final class AppStatusItem: NSObject {
         guard let button = item?.button else { return }
         let active = KeepAwake.shared.isActive
         let image = NSImage(systemSymbolName: active ? "cup.and.saucer.fill" : "wrench.and.screwdriver",
-                            accessibilityDescription: active ? "Mac Utils: не засыпать включено" : "Mac Utils")
+                            accessibilityDescription: active ? L("Mac Utils: не засыпать включено") : "Mac Utils")
         image?.isTemplate = true
         button.image = image
-        button.toolTip = active ? "Mac Utils — не засыпать включено (правая кнопка — меню)" : "Mac Utils — инструменты (⌥-клик — в окне, правая кнопка — меню)"
-        button.setAccessibilityLabel(active ? "Mac Utils — не засыпать включено" : "Mac Utils — инструменты")
+        button.toolTip = active ? L("Mac Utils — не засыпать включено (правая кнопка — меню)") : L("Mac Utils — инструменты (⌥-клик — в окне, правая кнопка — меню)")
+        button.setAccessibilityLabel(active ? L("Mac Utils — не засыпать включено") : L("Mac Utils — инструменты"))
     }
 
     /// Меню значка (правая кнопка или ⌃-клик): включённые функции по категориям (`StatusMenu`).

@@ -26,17 +26,17 @@ enum WindowPlacement: String, CaseIterable, Sendable {
 
     var title: String {
         switch self {
-        case .left: return "Левая половина"
-        case .right: return "Правая половина"
-        case .top: return "Верхняя половина"
-        case .bottom: return "Нижняя половина"
-        case .topLeft: return "Левая верхняя четверть"
-        case .topRight: return "Правая верхняя четверть"
-        case .bottomLeft: return "Левая нижняя четверть"
-        case .bottomRight: return "Правая нижняя четверть"
-        case .maximize: return "Во весь экран"
-        case .center: return "По центру"
-        case .restore: return "Вернуть размер"
+        case .left: return L("Левая половина")
+        case .right: return L("Правая половина")
+        case .top: return L("Верхняя половина")
+        case .bottom: return L("Нижняя половина")
+        case .topLeft: return L("Левая верхняя четверть")
+        case .topRight: return L("Правая верхняя четверть")
+        case .bottomLeft: return L("Левая нижняя четверть")
+        case .bottomRight: return L("Правая нижняя четверть")
+        case .maximize: return L("Во весь экран")
+        case .center: return L("По центру")
+        case .restore: return L("Вернуть размер")
         }
     }
 
@@ -63,12 +63,12 @@ enum KeepAwakeChoice: String, CaseIterable, Sendable {
 
     var title: String {
         switch self {
-        case .on: return "Включить, пока не выключу"
-        case .hour1: return "Включить на 1 час"
-        case .hours3: return "Включить на 3 часа"
-        case .hours8: return "Включить на 8 часов"
-        case .off: return "Выключить"
-        case .toggle: return "Переключить"
+        case .on: return L("Включить, пока не выключу")
+        case .hour1: return L("Включить на 1 час")
+        case .hours3: return L("Включить на 3 часа")
+        case .hours8: return L("Включить на 8 часов")
+        case .off: return L("Выключить")
+        case .toggle: return L("Переключить")
         }
     }
 }
@@ -187,7 +187,7 @@ enum AppAction: Equatable {
             }
         case .sortDownloads:
             let result = DownloadsSorter.shared.run()
-            Toast.show(result.moved == 0 ? "В «Загрузках» нечего раскладывать" : "Разложено файлов: \(result.moved)",
+            Toast.show(result.moved == 0 ? L("В «Загрузках» нечего раскладывать") : L("Разложено файлов: %lld", result.moved),
                        symbol: "arrow.down.to.line.compact")
         case .openDownloads: NSWorkspace.shared.open(DownloadsSorter.shared.folder)
         case .shareStart(let screen): if !ScreenShare.shared.isLive { ScreenShare.shared.start(screen: screen) }
@@ -225,19 +225,19 @@ enum AppAction: Equatable {
             EditorWindowController.shared.openFromLink(Self.fileURL(path))
         case .dollarsRemove(let path, let skip):
             let url = Self.fileURL(path)
-            let what = skip.map { "Убрать значения $ (первые \($0) не трогать)" } ?? "Убрать все значения $"
+            let what = skip.map { L("Убрать значения $ (первые %lld не трогать)", $0) } ?? L("Убрать все значения $")
             guard Self.confirm(what, url) else { return }
-            Self.report { "Убрано значений: \(try FileTools.removeDollarValues(in: url, skipFirst: skip))" }
+            Self.report { L("Убрано значений: %lld", try FileTools.removeDollarValues(in: url, skipFirst: skip)) }
         case .convertEncoding(let path, let encoding, let source):
             let url = Self.fileURL(path)
-            guard Self.confirm("Перевести в \(encoding.title)", url) else { return }
+            guard Self.confirm(L("Перевести в %@", encoding.title), url) else { return }
             Self.report {
-                try FileTools.convertEncoding(of: url, to: encoding, from: source) ? "Кодировка: \(encoding.title)" : "Файл уже в \(encoding.title)"
+                try FileTools.convertEncoding(of: url, to: encoding, from: source) ? L("Кодировка: %@", encoding.title) : L("Файл уже в %@", encoding.title)
             }
         case .convertLineEndings(let path, let ending):
             let url = Self.fileURL(path)
-            guard Self.confirm("Перевести строки в \(ending.title)", url) else { return }
-            Self.report { try FileTools.convertLineEndings(of: url, to: ending) ? "Переводы строк: \(ending.title)" : "Переводы строк уже \(ending.title)" }
+            guard Self.confirm(L("Перевести строки в %@", ending.title), url) else { return }
+            Self.report { try FileTools.convertLineEndings(of: url, to: ending) ? L("Переводы строк: %@", ending.title) : L("Переводы строк уже %@", ending.title) }
         }
     }
 
@@ -258,22 +258,22 @@ enum AppAction: Equatable {
             // Переключатель на включённой трансляции её выключает — вопрос только когда действие начинает трансляцию.
             if case .shareToggle = self, Self.sharingNow() { return nil }
             if case .shareStart = self, Self.sharingNow() { return nil }
-            return ("Начать трансляцию экрана?", "Ссылка macutils:// просит начать трансляцию. Окно выбора, что показывать, откроется после ответа.")
+            return (L("Начать трансляцию экрана?"), L("Ссылка macutils:// просит начать трансляцию. Окно выбора, что показывать, откроется после ответа."))
         case .meeting(.start), .meeting(.toggle):
             if case .meeting(.toggle) = self, Self.recordingNow() { return nil }
-            return ("Начать запись встречи?", "Ссылка macutils:// просит включить запись звука встречи.")
+            return (L("Начать запись встречи?"), L("Ссылка macutils:// просит включить запись звука встречи."))
         case .watch:
-            return ("Смотреть чужую трансляцию?", "Ссылка macutils:// просит подключиться зрителем к трансляции.")
+            return (L("Смотреть чужую трансляцию?"), L("Ссылка macutils:// просит подключиться зрителем к трансляции."))
         // Подсказчик слушает микрофон и звук звонка — как запись встречи: включение по ссылке только после ответа, выключение — без вопроса.
         case .copilotToggle:
             if Self.copilotOnNow() { return nil }
-            return ("Включить подсказчика на встрече?", "Ссылка macutils:// просит включить подсказчика: он начнёт слушать звук звонка и микрофон.")
+            return (L("Включить подсказчика на встрече?"), L("Ссылка macutils:// просит включить подсказчика: он начнёт слушать звук звонка и микрофон."))
         // Снимок экрана уходит в ИИ (ChatGPT или Claude) — только после ответа.
         case .copilotScreen:
             guard Self.copilotOnNow() else { return nil }
-            return ("Отправить снимок экрана в ИИ?", "Ссылка macutils:// просит снять экран под курсором и отправить снимок подсказчику.")
+            return (L("Отправить снимок экрана в ИИ?"), L("Ссылка macutils:// просит снять экран под курсором и отправить снимок подсказчику."))
         case .playerOpen(let path):
-            return ("Открыть файл в плеере?", "Ссылка macutils:// просит открыть файл:\n\(Self.fileURL(path).path)")
+            return (L("Открыть файл в плеере?"), L("Ссылка macutils:// просит открыть файл:\n%@", Self.fileURL(path).path))
         default: return nil
         }
     }
@@ -306,8 +306,8 @@ enum AppAction: Equatable {
         let alert = NSAlert()
         alert.messageText = title
         alert.informativeText = detail
-        alert.addButton(withTitle: "Продолжить")
-        alert.addButton(withTitle: "Отмена")
+        alert.addButton(withTitle: L("Продолжить"))
+        alert.addButton(withTitle: L("Отмена"))
         ScreenOutput.activateApp()
         return alert.runModal() == .alertFirstButtonReturn
     }
@@ -320,9 +320,9 @@ enum AppAction: Equatable {
         guard ScreenOutput.mayShow("Вопрос ссылки") else { return false }
         let alert = NSAlert()
         alert.messageText = "\(what)?"
-        alert.informativeText = "Ссылка macutils:// просит изменить файл:\n\(url.path)"
-        alert.addButton(withTitle: "Изменить")
-        alert.addButton(withTitle: "Отмена")
+        alert.informativeText = L("Ссылка macutils:// просит изменить файл:\n%@", url.path)
+        alert.addButton(withTitle: L("Изменить"))
+        alert.addButton(withTitle: L("Отмена"))
         ScreenOutput.activateApp()
         return alert.runModal() == .alertFirstButtonReturn
     }
@@ -427,52 +427,53 @@ struct AppActionInfo: Identifiable {
 }
 
 extension AppAction {
-    static let catalog: [AppActionInfo] = [
-        AppActionInfo(group: "Общее", title: "Настройки", link: "macutils://settings", shortcut: "Открыть настройки"),
-        AppActionInfo(group: "Общее", title: "Инструменты", link: "macutils://tools", shortcut: "Открыть инструменты"),
-        AppActionInfo(group: "Окна", title: "Окно к краю или в четверть", link: "macutils://snap?left", shortcut: "Разместить окно"),
-        AppActionInfo(group: "Окна", title: "Вернуть размер окна", link: "macutils://snap?restore", shortcut: "Разместить окно"),
-        AppActionInfo(group: "Окна", title: "Окно поверх всех", link: "macutils://pin", shortcut: "Окно поверх всех"),
-        AppActionInfo(group: "Окна", title: "Фокус: размыть фон", link: "macutils://focus", shortcut: "Фокус"),
-        AppActionInfo(group: "Снимки", title: "Снимок области или окна", link: "macutils://screenshot", shortcut: "Снимок экрана"),
-        AppActionInfo(group: "Снимки", title: "Распознать текст", link: "macutils://ocr", shortcut: "Распознать текст на экране"),
-        AppActionInfo(group: "Снимки", title: "Папка снимков", link: "macutils://screenshots-folder", shortcut: "Открыть папку снимков"),
-        AppActionInfo(group: "Снимки", title: "QR: выделенный текст или экран", link: "macutils://qr", shortcut: "Мгновенный QR"),
-        AppActionInfo(group: "Снимки", title: "Прочитать QR с экрана", link: "macutils://qr-screen", shortcut: "Прочитать QR с экрана"),
-        AppActionInfo(group: "Снимки", title: "Рисовать на экране", link: "macutils://annotate", shortcut: "Рисовать на экране"),
-        AppActionInfo(group: "Трансляция", title: "Начать трансляцию (экран под курсором)", link: "macutils://share-start?screen", shortcut: "Начать трансляцию"),
-        AppActionInfo(group: "Трансляция", title: "Начать трансляцию с выбором", link: "macutils://share-start", shortcut: "Начать трансляцию"),
-        AppActionInfo(group: "Трансляция", title: "Остановить трансляцию", link: "macutils://share-stop", shortcut: "Остановить трансляцию"),
-        AppActionInfo(group: "Трансляция", title: "Смотреть по ID", link: "macutils://watch?1234567890", shortcut: "Смотреть трансляцию"),
-        AppActionInfo(group: "Трансляция", title: "Попросить ведущего показать монитор", link: "macutils://viewer-monitor?2", shortcut: "Показать монитор ведущего"),
-        AppActionInfo(group: "Текстовый редактор", title: "Открыть редактор", link: "macutils://editor", shortcut: "Открыть редактор"),
-        AppActionInfo(group: "Текстовый редактор", title: "Открыть файл", link: "macutils://editor?path=~/Documents/a.frm", shortcut: "Открыть редактор"),
-        AppActionInfo(group: "Текстовый редактор", title: "Убрать значения $ в файле", link: "macutils://dollars-remove?path=~/Documents/a.frm&skip=3", shortcut: "Убрать значения $ в файле"),
-        AppActionInfo(group: "Текстовый редактор", title: "Знаки $ файла (в редакторе)", link: "macutils://dollars-find?path=~/Documents/a.frm", shortcut: "Найти значения $ в файле"),
-        AppActionInfo(group: "Текстовый редактор", title: "Сменить кодировку файла", link: "macutils://encoding?path=~/Documents/a.txt&to=utf8", shortcut: "Сменить кодировку файла"),
-        AppActionInfo(group: "Текстовый редактор", title: "Переводы строк файла", link: "macutils://line-endings?path=~/Documents/a.txt&to=lf", shortcut: "Переводы строк файла"),
-        AppActionInfo(group: "Видеоплеер", title: "Открыть плеер", link: "macutils://player", shortcut: "Открыть видеоплеер"),
-        AppActionInfo(group: "Видеоплеер", title: "Открыть видео или папку", link: "macutils://player-open?path=~/Movies/film.mp4", shortcut: "Открыть видеоплеер"),
-        AppActionInfo(group: "Видеоплеер", title: "Пауза или продолжить", link: "macutils://player-pause", shortcut: "Пауза в плеере"),
-        AppActionInfo(group: "Видеоплеер", title: "Продолжить просмотр", link: "macutils://player-continue", shortcut: "Продолжить просмотр"),
-        AppActionInfo(group: "Встречи", title: "Запись встречи: начать или остановить", link: "macutils://meeting", shortcut: "Запись встречи"),
-        AppActionInfo(group: "Встречи", title: "Начать запись встречи", link: "macutils://meeting-start", shortcut: "Запись встречи"),
-        AppActionInfo(group: "Встречи", title: "Остановить запись встречи", link: "macutils://meeting-stop", shortcut: "Запись встречи"),
-        AppActionInfo(group: "Встречи", title: "Подсказчик на встрече: включить или выключить", link: "macutils://copilot", shortcut: ""),
-        AppActionInfo(group: "Встречи", title: "Подсказчик: ответить на последний вопрос", link: "macutils://copilot-answer", shortcut: ""),
-        AppActionInfo(group: "Встречи", title: "Подсказчик: посмотреть экран и подсказать", link: "macutils://copilot-screen", shortcut: ""),
-        AppActionInfo(group: "Встречи", title: "Подсказчик: показать или спрятать панель", link: "macutils://copilot-panel", shortcut: ""),
-        AppActionInfo(group: "Текст", title: "Исправить выделенный текст (ИИ)", link: "macutils://fix-text", shortcut: "Исправить текст"),
-        AppActionInfo(group: "Текст", title: "Исправить раскладку", link: "macutils://layout-fix", shortcut: "Исправить раскладку"),
-        AppActionInfo(group: "Здоровье", title: "Перерыв сейчас", link: "macutils://break", shortcut: "Перерыв"),
-        AppActionInfo(group: "Здоровье", title: "Тёплый экран: показать", link: "macutils://warm", shortcut: "Тёплый экран"),
-        AppActionInfo(group: "Здоровье", title: "Тёплый экран: включить или выключить", link: "macutils://warm-toggle", shortcut: "Тёплый экран"),
-        AppActionInfo(group: "Здоровье", title: "«Не засыпать»: переключить", link: "macutils://keep-awake", shortcut: "Не засыпать"),
-        AppActionInfo(group: "Здоровье", title: "«Не засыпать» на час", link: "macutils://keep-awake?1h", shortcut: "Не засыпать"),
-        AppActionInfo(group: "Здоровье", title: "«Не засыпать»: выключить", link: "macutils://keep-awake?off", shortcut: "Не засыпать"),
-        AppActionInfo(group: "Прочее", title: "Полка файлов", link: "macutils://shelf", shortcut: "Полка"),
-        AppActionInfo(group: "Прочее", title: "Громкость приложений", link: "macutils://app-volume", shortcut: "Громкость приложений"),
-        AppActionInfo(group: "Прочее", title: "Разложить «Загрузки»", link: "macutils://downloads-sort", shortcut: "Разложить «Загрузки»"),
-        AppActionInfo(group: "Прочее", title: "Открыть «Загрузки»", link: "macutils://downloads-open", shortcut: "Открыть «Загрузки»"),
-    ]
+    /// Вычисляется при каждом показе: названия на выбранном языке (`shortcut` — как действие «Команд» в Intents/*.lproj).
+    static var catalog: [AppActionInfo] { [
+        AppActionInfo(group: L("Общее"), title: L("Настройки"), link: "macutils://settings", shortcut: L("Открыть настройки")),
+        AppActionInfo(group: L("Общее"), title: L("Инструменты"), link: "macutils://tools", shortcut: L("Открыть инструменты")),
+        AppActionInfo(group: L("Окна"), title: L("Окно к краю или в четверть"), link: "macutils://snap?left", shortcut: L("Разместить окно")),
+        AppActionInfo(group: L("Окна"), title: L("Вернуть размер окна"), link: "macutils://snap?restore", shortcut: L("Разместить окно")),
+        AppActionInfo(group: L("Окна"), title: L("Окно поверх всех"), link: "macutils://pin", shortcut: L("Окно поверх всех")),
+        AppActionInfo(group: L("Окна"), title: L("Фокус: размыть фон"), link: "macutils://focus", shortcut: L("Фокус")),
+        AppActionInfo(group: L("Снимки"), title: L("Снимок области или окна"), link: "macutils://screenshot", shortcut: L("Снимок экрана")),
+        AppActionInfo(group: L("Снимки"), title: L("Распознать текст"), link: "macutils://ocr", shortcut: L("Распознать текст на экране")),
+        AppActionInfo(group: L("Снимки"), title: L("Папка снимков"), link: "macutils://screenshots-folder", shortcut: L("Открыть папку снимков")),
+        AppActionInfo(group: L("Снимки"), title: L("QR: выделенный текст или экран"), link: "macutils://qr", shortcut: L("Мгновенный QR")),
+        AppActionInfo(group: L("Снимки"), title: L("Прочитать QR с экрана"), link: "macutils://qr-screen", shortcut: L("Прочитать QR с экрана")),
+        AppActionInfo(group: L("Снимки"), title: L("Рисовать на экране"), link: "macutils://annotate", shortcut: L("Рисовать на экране")),
+        AppActionInfo(group: L("Трансляция"), title: L("Начать трансляцию (экран под курсором)"), link: "macutils://share-start?screen", shortcut: L("Начать трансляцию")),
+        AppActionInfo(group: L("Трансляция"), title: L("Начать трансляцию с выбором"), link: "macutils://share-start", shortcut: L("Начать трансляцию")),
+        AppActionInfo(group: L("Трансляция"), title: L("Остановить трансляцию"), link: "macutils://share-stop", shortcut: L("Остановить трансляцию")),
+        AppActionInfo(group: L("Трансляция"), title: L("Смотреть по ID"), link: "macutils://watch?1234567890", shortcut: L("Смотреть трансляцию")),
+        AppActionInfo(group: L("Трансляция"), title: L("Попросить ведущего показать монитор"), link: "macutils://viewer-monitor?2", shortcut: L("Показать монитор ведущего")),
+        AppActionInfo(group: L("Текстовый редактор"), title: L("Открыть редактор"), link: "macutils://editor", shortcut: L("Открыть редактор")),
+        AppActionInfo(group: L("Текстовый редактор"), title: L("Открыть файл"), link: "macutils://editor?path=~/Documents/a.frm", shortcut: L("Открыть редактор")),
+        AppActionInfo(group: L("Текстовый редактор"), title: L("Убрать значения $ в файле"), link: "macutils://dollars-remove?path=~/Documents/a.frm&skip=3", shortcut: L("Убрать значения $ в файле")),
+        AppActionInfo(group: L("Текстовый редактор"), title: L("Знаки $ файла (в редакторе)"), link: "macutils://dollars-find?path=~/Documents/a.frm", shortcut: L("Найти значения $ в файле")),
+        AppActionInfo(group: L("Текстовый редактор"), title: L("Сменить кодировку файла"), link: "macutils://encoding?path=~/Documents/a.txt&to=utf8", shortcut: L("Сменить кодировку файла")),
+        AppActionInfo(group: L("Текстовый редактор"), title: L("Переводы строк файла"), link: "macutils://line-endings?path=~/Documents/a.txt&to=lf", shortcut: L("Переводы строк файла")),
+        AppActionInfo(group: L("Видеоплеер"), title: L("Открыть плеер"), link: "macutils://player", shortcut: L("Открыть видеоплеер")),
+        AppActionInfo(group: L("Видеоплеер"), title: L("Открыть видео или папку"), link: "macutils://player-open?path=~/Movies/film.mp4", shortcut: L("Открыть видеоплеер")),
+        AppActionInfo(group: L("Видеоплеер"), title: L("Пауза или продолжить"), link: "macutils://player-pause", shortcut: L("Пауза в плеере")),
+        AppActionInfo(group: L("Видеоплеер"), title: L("Продолжить просмотр"), link: "macutils://player-continue", shortcut: L("Продолжить просмотр")),
+        AppActionInfo(group: L("Встречи"), title: L("Запись встречи: начать или остановить"), link: "macutils://meeting", shortcut: L("Запись встречи")),
+        AppActionInfo(group: L("Встречи"), title: L("Начать запись встречи"), link: "macutils://meeting-start", shortcut: L("Запись встречи")),
+        AppActionInfo(group: L("Встречи"), title: L("Остановить запись встречи"), link: "macutils://meeting-stop", shortcut: L("Запись встречи")),
+        AppActionInfo(group: L("Встречи"), title: L("Подсказчик на встрече: включить или выключить"), link: "macutils://copilot", shortcut: ""),
+        AppActionInfo(group: L("Встречи"), title: L("Подсказчик: ответить на последний вопрос"), link: "macutils://copilot-answer", shortcut: ""),
+        AppActionInfo(group: L("Встречи"), title: L("Подсказчик: посмотреть экран и подсказать"), link: "macutils://copilot-screen", shortcut: ""),
+        AppActionInfo(group: L("Встречи"), title: L("Подсказчик: показать или спрятать панель"), link: "macutils://copilot-panel", shortcut: ""),
+        AppActionInfo(group: L("Текст"), title: L("Исправить выделенный текст (ИИ)"), link: "macutils://fix-text", shortcut: L("Исправить текст")),
+        AppActionInfo(group: L("Текст"), title: L("Исправить раскладку"), link: "macutils://layout-fix", shortcut: L("Исправить раскладку")),
+        AppActionInfo(group: L("Здоровье"), title: L("Перерыв сейчас"), link: "macutils://break", shortcut: L("Перерыв")),
+        AppActionInfo(group: L("Здоровье"), title: L("Тёплый экран: показать"), link: "macutils://warm", shortcut: L("Тёплый экран")),
+        AppActionInfo(group: L("Здоровье"), title: L("Тёплый экран: включить или выключить"), link: "macutils://warm-toggle", shortcut: L("Тёплый экран")),
+        AppActionInfo(group: L("Здоровье"), title: L("«Не засыпать»: переключить"), link: "macutils://keep-awake", shortcut: L("Не засыпать")),
+        AppActionInfo(group: L("Здоровье"), title: L("«Не засыпать» на час"), link: "macutils://keep-awake?1h", shortcut: L("Не засыпать")),
+        AppActionInfo(group: L("Здоровье"), title: L("«Не засыпать»: выключить"), link: "macutils://keep-awake?off", shortcut: L("Не засыпать")),
+        AppActionInfo(group: L("Прочее"), title: L("Полка файлов"), link: "macutils://shelf", shortcut: L("Полка")),
+        AppActionInfo(group: L("Прочее"), title: L("Громкость приложений"), link: "macutils://app-volume", shortcut: L("Громкость приложений")),
+        AppActionInfo(group: L("Прочее"), title: L("Разложить «Загрузки»"), link: "macutils://downloads-sort", shortcut: L("Разложить «Загрузки»")),
+        AppActionInfo(group: L("Прочее"), title: L("Открыть «Загрузки»"), link: "macutils://downloads-open", shortcut: L("Открыть «Загрузки»")),
+    ] }
 }

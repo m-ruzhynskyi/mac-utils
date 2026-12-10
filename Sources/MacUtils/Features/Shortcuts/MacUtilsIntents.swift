@@ -11,6 +11,9 @@ import MUTextEditor
 // Действия Mac Utils в приложении «Команды» (App Intents). Каждое зовёт `AppAction.run()` — ту же функцию, что горячая
 // клавиша, панель и ссылка `macutils://…`; действия с файлами — `FileTools`, без окна редактора.
 // Метаданные (`Metadata.appintents`) собирает build.sh: scripts/appintents-metadata.sh.
+// Названия, описания, параметры и фразы здесь — константы «Команд», их не оборачивают в `L`: «Команды» берут перевод по
+// языку системы из Resources/Localization/Intents/<язык>.lproj (Localizable.strings, AppShortcuts.strings), проверка —
+// L10nTests. Тексты ошибок и результатов во время работы — через `L`.
 
 /// Ошибка действия с понятным текстом в «Командах».
 struct ShortcutError: Error, CustomLocalizedStringResourceConvertible {
@@ -26,7 +29,7 @@ private func run(_ action: AppAction) -> some IntentResult {
 
 /// Файл из «Команд» — путь на диске (Mac Utils не в песочнице и пишет файл на месте).
 private func path(of file: IntentFile) throws -> URL {
-    guard let url = file.fileURL else { throw ShortcutError(message: "Нужен файл на диске, а не содержимое") }
+    guard let url = file.fileURL else { throw ShortcutError(message: L("Нужен файл на диске, а не содержимое")) }
     return url
 }
 
@@ -202,7 +205,7 @@ struct WatchShareIntent: AppIntent {
     @Parameter(title: "ID") var code: String
     static var parameterSummary: some ParameterSummary { Summary("Смотреть трансляцию \(\.$code)") }
     @MainActor func perform() async throws -> some IntentResult {
-        guard ShareCode.normalized(code) != nil else { throw ShortcutError(message: "ID — 10 цифр") }
+        guard ShareCode.normalized(code) != nil else { throw ShortcutError(message: L("ID — 10 цифр")) }
         return run(.watch(code: code))
     }
 }
@@ -251,7 +254,7 @@ struct RemoveDollarValuesIntent: AppIntent {
         let url = try path(of: file)
         do {
             let removed = try FileTools.removeDollarValues(in: url, skipFirst: skip ? DollarSkip.clamp(skipCount) : nil)
-            return .result(value: removed, dialog: "Убрано значений: \(removed)")
+            return .result(value: removed, dialog: "\(L("Убрано значений: %lld", removed))")
         } catch {
             throw ShortcutError(message: error.localizedDescription)
         }
