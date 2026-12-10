@@ -22,7 +22,7 @@ const TICK_MS = 60_000; // проверка «пора ставить обнов
 const LOAD_MS = 30_000; // нагрузка — раз в 30 с (как `status`)
 const RETRY_INSTALL_MS = 30 * 60_000; // тихая установка не завершила Share (файл не прошёл проверку) — снова не раньше
 const QUIET_START_MS = 30 * 60_000; // перезапуск после тихой установки — без главного окна, если пришёл за это время
-const LOGIN_NAME = "Mac Utils Share"; // имя записи Run (её же убирает удаление — build/installer.nsh)
+const LOGIN_NAME = "Mac Utils Share"; // имя записи Run (её же убирает удаление — installer/autostart.nsh)
 
 class ServerPrefs {
   constructor(file) {
