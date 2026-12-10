@@ -275,16 +275,16 @@ package struct FocusPage: View {
     @State private var apps: [NSRunningApplication] = []
 
     package var body: some View {
-        SettingsPage(.focus, isOn: $enabled, toggleLabel: "Режим «Фокус»") {
-            GroupLabel("Сейчас")
+        SettingsPage(.focus, isOn: $enabled, toggleLabel: L("Режим «Фокус»")) {
+            GroupLabel(L("Сейчас"))
             ListCard {
                 if focus.isOn {
-                    Row("В фокусе: \(focus.targetName)", systemImage: "scope", tile: .accent) {
-                        Button("Выключить") { focus.stop() }.buttonStyle(.graphite(.secondary, size: .compact))
+                    Row(L("В фокусе: %@", "\(focus.targetName)"), systemImage: "scope", tile: .accent) {
+                        Button(L("Выключить")) { focus.stop() }.buttonStyle(.graphite(.secondary, size: .compact))
                     }
                 } else {
-                    Row("Выключен", systemImage: "scope") {
-                        Menu("Выбрать программу…") {
+                    Row(L("Выключен"), systemImage: "scope") {
+                        Menu(L("Выбрать программу…")) {
                             ForEach(apps, id: \.processIdentifier) { app in
                                 Button(app.localizedName ?? "") { focus.start(app); app.activate() }
                             }
@@ -293,17 +293,17 @@ package struct FocusPage: View {
                         .fixedSize()
                     }
                 }
-                HintRow(keys: ["⌃", "⌥", "F"], text: "Включить для активной программы или выключить.")
+                HintRow(keys: ["⌃", "⌥", "F"], text: L("Включить для активной программы или выключить."))
             }
             .disabled(!enabled)
-            GroupLabel("Настройка")
+            GroupLabel(L("Настройка"))
             ListCard {
-                Row("Сила размытия", systemImage: "aqi.medium") {
+                Row(L("Сила размытия"), systemImage: "aqi.medium") {
                     Slider(value: $strength, in: 0.2...1) { _ in focus.restyle() }.frame(width: 180)
                 }
-                ToggleRow("Следовать за активной программой",
-                          subtitle: follow ? "Переключились на другую программу — в фокусе становится она."
-                                           : "Фокус остаётся на выбранной программе; когда работаете в другой, размытие прячется.",
+                ToggleRow(L("Следовать за активной программой"),
+                          subtitle: follow ? L("Переключились на другую программу — в фокусе становится она.")
+                                           : L("Фокус остаётся на выбранной программе; когда работаете в другой, размытие прячется."),
                           systemImage: "arrow.triangle.swap", isOn: $follow)
             }
             .disabled(!enabled)

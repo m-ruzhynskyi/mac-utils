@@ -196,7 +196,7 @@ package final class AppVolume: ObservableObject {
             stopAll()
             updatePolling()
             Log.audio.error("Громкость: нет звука на входе перехвата, похоже нет разрешения; перехваты сняты")
-            Toast.show("Громкость приложений выключена: нет разрешения на запись звука",
+            Toast.show(L("Громкость приложений выключена: нет разрешения на запись звука"),
                        symbol: "exclamationmark.triangle.fill", tint: .orange)
         }
     }
@@ -248,7 +248,7 @@ package struct AppVolumeList: View {
 
     @ViewBuilder private var list: some View {
         if model.apps.isEmpty {
-            Text("Сейчас никакое приложение не воспроизводит звук.")
+            Text(L("Сейчас никакое приложение не воспроизводит звук."))
                 .foregroundStyle(.secondary)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.vertical, 6)
@@ -280,7 +280,7 @@ private struct AppVolumeRow: View {
                     .frame(width: 20)
             }
             .buttonStyle(.borderless)
-            .help(entry.muted ? "Включить звук" : "Выключить звук")
+            .help(entry.muted ? L("Включить звук") : L("Выключить звук"))
             Slider(value: Binding(
                 get: { Double(entry.percent) },
                 set: { model.set(percent: Int($0.rounded()), for: app.bundleID) }
@@ -292,7 +292,7 @@ private struct AppVolumeRow: View {
                 .frame(width: 44, alignment: .trailing)
                 .foregroundStyle(entry.muted ? .secondary : .primary)
                 .onTapGesture(count: 2) { model.reset(app.bundleID) }
-                .help("Двойной клик — 100 %")
+                .help(L("Двойной клик — 100 %"))
         }
     }
 }
@@ -369,13 +369,13 @@ package struct VolumeHUDView: View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
                 Image(systemName: "speaker.wave.3.fill").foregroundStyle(Color.accentColor)
-                Text("Громкость приложений").font(.system(size: 13, weight: .semibold))
+                Text(L("Громкость приложений")).font(.system(size: 13, weight: .semibold))
                 Spacer()
                 Text("Esc").font(.caption).foregroundStyle(.secondary)
             }
             AppVolumeList(model: model, compact: true)
             if model.permissionSuspect {
-                Text("Нет звука из перехвата — разрешите Mac Utils «Запись системного звука» в настройках конфиденциальности.")
+                Text(L("Нет звука из перехвата — разрешите Mac Utils «Запись системного звука» в настройках конфиденциальности."))
                     .font(.caption).foregroundStyle(.orange)
                     .fixedSize(horizontal: false, vertical: true)
             }

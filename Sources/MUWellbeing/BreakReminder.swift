@@ -33,8 +33,8 @@ package enum BreakGuard {
 
     /// Почему перерыв откладывается (nil — можно показывать).
     package static func deferReason(busy: [BusyRegistry.Reason], microphoneInUse: Bool) -> String? {
-        if let reason = busy.first(where: blockingReasons.contains) { return "идёт \(reason.title)" }
-        if microphoneInUse { return "микрофон занят (звонок)" }
+        if let reason = busy.first(where: blockingReasons.contains) { return L("идёт %@", "\(reason.title)") }
+        if microphoneInUse { return L("микрофон занят (звонок)") }
         return nil
     }
 
@@ -53,14 +53,14 @@ package enum BreakGuard {
     /// `microphoneSince` — с какого момента перерыв подряд откладывается из-за микрофона (хранит вызывающий).
     /// Запись и показ экрана Mac Utils откладывают без предела: они видны и заканчиваются.
     package static func action(busy: [BusyRegistry.Reason], microphoneInUse: Bool, microphoneSince: inout Date?, now: Date) -> Action {
-        if let reason = busy.first(where: blockingReasons.contains) { return .postpone("идёт \(reason.title)") }
+        if let reason = busy.first(where: blockingReasons.contains) { return .postpone(L("идёт %@", "\(reason.title)")) }
         guard microphoneInUse else {
             microphoneSince = nil
             return .show
         }
         let since = microphoneSince ?? now
         microphoneSince = since
-        guard now.timeIntervalSince(since) >= microphoneLimit else { return .postpone("микрофон занят (звонок)") }
+        guard now.timeIntervalSince(since) >= microphoneLimit else { return .postpone(L("микрофон занят (звонок)")) }
         microphoneSince = nil
         return .remind
     }
@@ -121,9 +121,9 @@ package final class BreakReminder: ObservableObject {
             schedule.reset()
             workedMinutes = 0
             Log.window.info("Перерыв: микрофон занят 30 минут подряд, вместо экрана — напоминание")
-            Toast.show("Пора сделать перерыв. Микрофон занят, поэтому экран перерыва не показываю",
+            Toast.show(L("Пора сделать перерыв. Микрофон занят, поэтому экран перерыва не показываю"),
                        symbol: "figure.walk", tint: .orange,
-                       action: Toast.Action(title: "Перерыв") { BreakReminder.shared.show() })
+                       action: Toast.Action(title: L("Перерыв")) { BreakReminder.shared.show() })
         case .show:
             lastDeferReason = nil
             show()
@@ -215,18 +215,18 @@ private struct BreakView: View {
             Color.black.opacity(0.25)
             VStack(spacing: 16) {
                 Image(systemName: "figure.walk").font(.system(size: 54, weight: .light))
-                Text("Пора сделать перерыв").font(.system(size: 30, weight: .semibold))
-                Text("Встаньте, разомнитесь и посмотрите вдаль — на что-нибудь в 6 метрах.")
+                Text(L("Пора сделать перерыв")).font(.system(size: 30, weight: .semibold))
+                Text(L("Встаньте, разомнитесь и посмотрите вдаль — на что-нибудь в 6 метрах."))
                     .font(.title3).foregroundStyle(.secondary).multilineTextAlignment(.center)
                 Text("\(reminder.remaining)").font(.system(size: 44, weight: .light).monospacedDigit())
                 HStack(spacing: 12) {
-                    Button("Через 5 минут") { reminder.postpone() }
-                    Button("Пропустить") { reminder.finish() }
+                    Button(L("Через 5 минут")) { reminder.postpone() }
+                    Button(L("Пропустить")) { reminder.finish() }
                         .keyboardShortcut(.cancelAction)
                         .help("Esc")
                 }
                 .controlSize(.large)
-                Text("Esc — пропустить").font(.caption).foregroundStyle(.secondary)
+                Text(L("Esc — пропустить")).font(.caption).foregroundStyle(.secondary)
             }
             .foregroundStyle(.white)
             .padding(40)

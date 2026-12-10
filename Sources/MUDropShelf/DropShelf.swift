@@ -301,7 +301,7 @@ package struct DropShelfView: View {
             HStack(spacing: 6) {
                 Image(systemName: "tray.full").font(.system(size: 14, weight: .medium)).foregroundStyle(.dsAccText)
                     .accessibilityHidden(true)
-                Text("Полка").font(DS.Font.rowTitle).foregroundStyle(.dsText)
+                Text(L("Полка")).font(DS.Font.rowTitle).foregroundStyle(.dsText)
                 if !shelf.items.isEmpty {
                     Text("\(shelf.items.count)").font(DS.Font.mono(12, relativeTo: .caption)).foregroundStyle(.dsMute)
                 }
@@ -311,17 +311,17 @@ package struct DropShelfView: View {
                         ProgressView().controlSize(.small)
                     } else {
                         ShelfIconButton(symbol: shelf.groups == nil ? "sparkles" : "list.bullet",
-                                        help: shelf.groups == nil ? "Сгруппировать по смыслу (ИИ)" : "Обычный список") {
+                                        help: shelf.groups == nil ? L("Сгруппировать по смыслу (ИИ)") : L("Обычный список")) {
                             shelf.groups == nil ? shelf.groupWithAI() : (shelf.groups = nil)
                         }
                     }
                 }
                 if !shelf.items.isEmpty {
-                    ShelfIconButton(symbol: "trash", help: "Очистить полку") { shelf.clear() }
+                    ShelfIconButton(symbol: "trash", help: L("Очистить полку")) { shelf.clear() }
                 }
-                ShelfIconButton(symbol: "xmark", help: "Скрыть полку (файлы останутся)") { shelf.hide() }
+                ShelfIconButton(symbol: "xmark", help: L("Скрыть полку (файлы останутся)")) { shelf.hide() }
             }
-            .help("Потяните за заголовок, чтобы передвинуть полку")
+            .help(L("Потяните за заголовок, чтобы передвинуть полку"))
 
             if let target = shelf.extraTarget, target.isAvailable() {
                 ShelfTargetZone(target: target, shelfItems: shelf.items)
@@ -333,13 +333,13 @@ package struct DropShelfView: View {
                         .frame(width: DS.Size.headerTile, height: DS.Size.headerTile)
                         .background(Color.dsField, in: RoundedRectangle(cornerRadius: DS.Radius.tile, style: .continuous))
                         .accessibilityHidden(true)
-                    Text("Перетащите сюда файлы").font(DS.Font.manrope(13, .semibold, relativeTo: .callout)).foregroundStyle(.dsMute)
+                    Text(L("Перетащите сюда файлы")).font(DS.Font.manrope(13, .semibold, relativeTo: .callout)).foregroundStyle(.dsMute)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 // «Все» — перетащить сразу все файлы.
                 DragOutHandle(urls: shelf.items) { shelf.draggedOut($0) } label: {
-                    Label("Перетащить все (\(shelf.items.count))", systemImage: "square.stack.3d.up")
+                    Label(L("Перетащить все (%lld)", shelf.items.count), systemImage: "square.stack.3d.up")
                         .font(DS.Font.manrope(13, .heavy, relativeTo: .callout))
                         .foregroundStyle(.dsAccInk)
                         .frame(maxWidth: .infinity)
@@ -360,7 +360,7 @@ package struct DropShelfView: View {
                                     .padding(.horizontal, 4)
                                 }
                                 .frame(height: 22)
-                                .help("Перетащите подпись — заберёте всю группу")
+                                .help(L("Перетащите подпись — заберёте всю группу"))
                                 ForEach(group.files, id: \.self) { url in
                                     DragOutHandle(urls: [url]) { shelf.draggedOut($0) } label: {
                                         ShelfRow(url: url) { shelf.remove(url) }
@@ -446,7 +446,7 @@ private struct ShelfTargetZone: View {
             group.notify(queue: .main) { let got = lock.withLock { urls }; if !got.isEmpty { target.drop(got) } }
             return true
         }
-        .help(shelfItems.isEmpty ? "Перетащите сюда файлы" : "Перетащите сюда файлы или щёлкните — уйдёт всё с полки")
+        .help(shelfItems.isEmpty ? L("Перетащите сюда файлы") : L("Перетащите сюда файлы или щёлкните — уйдёт всё с полки"))
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isButton)
     }
@@ -486,8 +486,8 @@ private struct ShelfRow: View {
             Spacer(minLength: 4)
             Button(action: remove) { Image(systemName: "xmark").font(.system(size: 10, weight: .semibold)).foregroundStyle(.dsMute) }
                 .buttonStyle(.plain)
-                .help("Убрать с полки")
-                .accessibilityLabel("Убрать с полки")
+                .help(L("Убрать с полки"))
+                .accessibilityLabel(L("Убрать с полки"))
         }
         .padding(.horizontal, 8)
         .frame(maxHeight: .infinity)

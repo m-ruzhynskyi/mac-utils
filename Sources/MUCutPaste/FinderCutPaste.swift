@@ -43,10 +43,10 @@ package enum CutRules {
     }
 
     package static func goneMessage(_ count: Int) -> String {
-        "Не найдено при вставке: \(count) \(plural(count, "объект", "объекта", "объектов")) (переименованы или удалены)"
+        L("Не найдено при вставке: %lld объектов (переименованы или удалены)", count)
     }
 
-    package static let clipboardCancelMessage = "Вырезание отменено: буфер обмена изменился. ⌘V вставит скопированное"
+    package static var clipboardCancelMessage: String { L("Вырезание отменено: буфер обмена изменился. ⌘V вставит скопированное") }
 }
 
 /// ⌘X / ⌘V для файлов в Finder: ⌘X запоминает выделенные объекты,
@@ -185,7 +185,7 @@ package final class FinderCutPaste: NSObject, ObservableObject {
             items = urls
             cutChangeCount = NSPasteboard.general.changeCount
             if !UserDefaults.standard.bool(forKey: Pref.cutPanel) {
-                Toast.show("Вырезано: \(urls.count) \(plural(urls.count, "объект", "объекта", "объектов"))",
+                Toast.show(L("Вырезано объектов: %lld", urls.count),
                            symbol: "scissors", tint: .accentColor)
             }
             refreshPanel()
@@ -218,10 +218,10 @@ package final class FinderCutPaste: NSObject, ObservableObject {
         items = outcome.failed
         refreshPanel()
         if outcome.failed.isEmpty {
-            Toast.show("Перемещено: \(outcome.moved) \(plural(outcome.moved, "объект", "объекта", "объектов"))",
+            Toast.show(L("Перемещено объектов: %lld", outcome.moved),
                        symbol: "checkmark.circle.fill", tint: .green)
         } else {
-            Toast.show("Не удалось переместить: \(outcome.failed.count). \(outcome.error ?? "")",
+            Toast.show(L("Не удалось переместить: %lld. %@", outcome.failed.count, "\(outcome.error ?? "")"),
                        symbol: "exclamationmark.triangle.fill", tint: .orange)
         }
     }
@@ -266,15 +266,15 @@ package enum FinderScript {
     }
 
     private static func runDescriptor(_ source: String) -> Result<NSAppleEventDescriptor> {
-        guard let script = NSAppleScript(source: source) else { return .failure("Ошибка AppleScript") }
+        guard let script = NSAppleScript(source: source) else { return .failure(L("Ошибка AppleScript")) }
         var error: NSDictionary?
         let output = script.executeAndReturnError(&error)
         if let error {
             let code = error[NSAppleScript.errorNumber] as? Int ?? 0
             if code == -1743 {
-                return .failure("Разрешите Mac Utils управлять Finder: Настройки → Конфиденциальность → Автоматизация")
+                return .failure(L("Разрешите Mac Utils управлять Finder: Настройки → Конфиденциальность → Автоматизация"))
             }
-            return .failure(error[NSAppleScript.errorMessage] as? String ?? "Finder не ответил")
+            return .failure(error[NSAppleScript.errorMessage] as? String ?? L("Finder не ответил"))
         }
         return .success(output)
     }
@@ -309,7 +309,7 @@ package enum FinderScript {
         switch run(source) {
         case .failure(let message): return .failure(message)
         case .success(let path):
-            guard !path.isEmpty else { return .failure("Не удалось определить папку") }
+            guard !path.isEmpty else { return .failure(L("Не удалось определить папку")) }
             return .success(URL(fileURLWithPath: path, isDirectory: true))
         }
     }
@@ -342,7 +342,7 @@ package enum FileMover {
             // Нельзя переместить папку внутрь самой себя.
             if (folderPath + "/").hasPrefix(realPath + "/") {
                 outcome.failed.append(source)
-                outcome.error = "Нельзя переместить папку в саму себя."
+                outcome.error = L("Нельзя переместить папку в саму себя.")
                 continue
             }
             let destination = uniqueDestination(for: src, in: folder, fm: fm)

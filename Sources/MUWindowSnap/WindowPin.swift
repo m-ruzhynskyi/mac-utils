@@ -27,7 +27,7 @@ package final class WindowPin: ObservableObject {
 
     package func toggleFocused() {
         guard let window = WindowTiler.focusedWindow(), let id = AXWindowID.of(window) else {
-            Toast.show("Нет активного окна", symbol: "pin.slash", tint: .orange)
+            Toast.show(L("Нет активного окна"), symbol: "pin.slash", tint: .orange)
             return
         }
         if let pin = pins.first(where: { $0.windowID == id }) {
@@ -35,7 +35,7 @@ package final class WindowPin: ObservableObject {
             return
         }
         guard Permissions.screenRecording else {
-            Toast.show("Нужно разрешение «Запись экрана»", symbol: "exclamationmark.triangle.fill", tint: .orange)
+            Toast.show(L("Нужно разрешение «Запись экрана»"), symbol: "exclamationmark.triangle.fill", tint: .orange)
             return
         }
         guard let app = NSWorkspace.shared.frontmostApplication else { return }
@@ -44,13 +44,13 @@ package final class WindowPin: ObservableObject {
         Task {
             do {
                 try await pin.start()
-                Toast.show("«\(app.localizedName ?? "Окно")» поверх всех. Снять — ⌃⌥P", symbol: "pin.fill", tint: .blue)
+                Toast.show(L("«%@» поверх всех. Снять — ⌃⌥P", "\(app.localizedName ?? "Окно")"), symbol: "pin.fill", tint: .blue)
             } catch is CancellationError {
                 // Закрепление сняли (повторное ⌃⌥P) ещё до конца запуска: копию не оставляем, ошибки нет.
                 unpin(pin)
             } catch {
                 unpin(pin)
-                Toast.show("Не удалось закрепить окно", symbol: "exclamationmark.triangle.fill", tint: .orange)
+                Toast.show(L("Не удалось закрепить окно"), symbol: "exclamationmark.triangle.fill", tint: .orange)
             }
         }
     }
@@ -230,7 +230,7 @@ package final class PinnedWindow: NSObject, ObservableObject, Identifiable, SCSt
 
     package func menu() -> NSMenu {
         let menu = NSMenu()
-        let header = NSMenuItem(title: "Прозрачность", action: nil, keyEquivalent: "")
+        let header = NSMenuItem(title: L("Прозрачность"), action: nil, keyEquivalent: "")
         header.isEnabled = false
         menu.addItem(header)
         for value in [1.0, 0.85, 0.7, 0.5, 0.3] {
@@ -239,7 +239,7 @@ package final class PinnedWindow: NSObject, ObservableObject, Identifiable, SCSt
             menu.addItem(item)
         }
         menu.addItem(.separator())
-        menu.addItem(ClosureMenuItem(title: "Открепить") { [weak self] in
+        menu.addItem(ClosureMenuItem(title: L("Открепить")) { [weak self] in
             guard let self else { return }
             WindowPin.shared.unpin(self)
         })

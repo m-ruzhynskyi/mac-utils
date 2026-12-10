@@ -54,7 +54,7 @@ package final class StepsSession: ObservableObject {
         let wasRetake = session.model.retakeNumber
         let memoryBefore = session.model.memoryBytes
         guard let number = session.model.add(image, unit: unit, rect: rect) else {
-            session.env.toast("В коллаже уже \(StepsModel.maxSteps) шагов — больше не поместится",
+            session.env.toast(L("В коллаже уже %lld шагов — больше не поместится", StepsModel.maxSteps),
                               "exclamationmark.triangle.fill", .orange)
             return
         }
@@ -64,7 +64,7 @@ package final class StepsSession: ObservableObject {
         let memory = session.model.memoryBytes
         if memoryBefore < StepsModel.memoryWarningBytes, memory >= StepsModel.memoryWarningBytes {
             let size = ByteCountFormatter.string(fromByteCount: Int64(memory), countStyle: .memory)
-            session.env.toast("Шаги коллажа занимают \(size) памяти — лучше сохранить коллаж и начать новый",
+            session.env.toast(L("Шаги коллажа занимают %@ памяти — лучше сохранить коллаж и начать новый", "\(size)"),
                               "memorychip", .orange)
         }
     }
@@ -72,8 +72,8 @@ package final class StepsSession: ObservableObject {
     /// Номер следующего шага и что сделает Enter — для подсказки в режиме снимка; nil — коллажа нет.
     package static var captureHint: String? {
         guard let session = current else { return nil }
-        if let number = session.model.retakeNumber { return "Пересъёмка шага \(number) · Enter — заменить" }
-        return "Шаг \(session.model.count + 1) коллажа · Enter — добавить"
+        if let number = session.model.retakeNumber { return L("Пересъёмка шага %lld · Enter — заменить", number) }
+        return L("Шаг %lld коллажа · Enter — добавить", session.model.count + 1)
     }
 
     /// Область для следующего снимка (глобальные точки): прошлого шага или переснимаемого.
@@ -246,15 +246,15 @@ package final class StepsSession: ObservableObject {
                 case .success(let url):
                     Log.capture.info("Коллаж сохранён: \(count) шагов, \(image.width)×\(image.height)")
                     self?.end()
-                    env.toast("Коллаж сохранён: \(url.lastPathComponent)", "square.and.arrow.down.fill", .green)
+                    env.toast(L("Коллаж сохранён: %@", "\(url.lastPathComponent)"), "square.and.arrow.down.fill", .green)
                     done(true)
                 case .failure(let error):
                     Log.capture.error("Коллаж не сохранён: \(error.localizedDescription, privacy: .public)")
                     // Запасной путь: картинка — в буфер обмена, чтобы её можно было вставить куда угодно.
                     env.copy(image) { copied in
                         env.toast(copied
-                            ? "Не удалось сохранить коллаж (\(error.localizedDescription)). Он скопирован в буфер обмена, шаги на месте"
-                            : "Не удалось сохранить коллаж: \(error.localizedDescription). Шаги на месте — попробуйте ещё раз",
+                            ? L("Не удалось сохранить коллаж (%@). Он скопирован в буфер обмена, шаги на месте", "\(error.localizedDescription)")
+                            : L("Не удалось сохранить коллаж: %@. Шаги на месте — попробуйте ещё раз", "\(error.localizedDescription)"),
                             "exclamationmark.triangle.fill", .orange)
                         done(false)
                     }
@@ -265,9 +265,9 @@ package final class StepsSession: ObservableObject {
                 if copied {
                     Log.capture.info("Коллаж скопирован: \(count) шагов, \(image.width)×\(image.height)")
                     self?.end()
-                    env.toast("Коллаж скопирован", "doc.on.clipboard.fill", .accentColor)
+                    env.toast(L("Коллаж скопирован"), "doc.on.clipboard.fill", .accentColor)
                 } else {
-                    env.toast("Не удалось скопировать коллаж. Шаги на месте — попробуйте ещё раз",
+                    env.toast(L("Не удалось скопировать коллаж. Шаги на месте — попробуйте ещё раз"),
                               "exclamationmark.triangle.fill", .orange)
                 }
                 done(copied)
@@ -291,7 +291,7 @@ package final class StepsSession: ObservableObject {
         }
         guard let collage else {
             Log.capture.error("Коллаж из \(steps.count) шагов не собрался при выходе")
-            env.toast("Не удалось собрать коллаж из \(steps.count) \(plural(steps.count, "шага", "шагов", "шагов")): не хватило памяти",
+            env.toast(L("Не удалось собрать коллаж из %lld шагов: не хватило памяти", steps.count),
                       "exclamationmark.triangle.fill", .orange)
             return
         }
@@ -314,7 +314,7 @@ package final class StepsSession: ObservableObject {
 
     package func discard() {
         end()
-        env.toast("Коллаж отменён", "xmark.circle.fill", .secondary)
+        env.toast(L("Коллаж отменён"), "xmark.circle.fill", .secondary)
     }
 
     private func end() {
@@ -398,7 +398,7 @@ package struct StepsPanelContent: View {
     }
 
     private var countText: String {
-        "\(items.count) \(plural(items.count, "шаг", "шага", "шагов"))"
+        L("Шагов: %lld", items.count)
     }
 
     @ViewBuilder private var header: some View {
@@ -410,18 +410,18 @@ package struct StepsPanelContent: View {
                 .background(Color.dsField, in: RoundedRectangle(cornerRadius: DS.Radius.control, style: .continuous))
                 .accessibilityHidden(true)
             if confirmingCancel {
-                Text("Удалить все шаги (\(items.count))?")
+                Text(L("Удалить все шаги (%lld)?", items.count))
                     .font(DS.Font.manrope(13, .heavy, relativeTo: .callout)).foregroundStyle(.dsText)
                 Spacer(minLength: DS.Space.l)
-                Button("Оставить", action: actions.keep).buttonStyle(.graphite(.secondary, size: .compact))
-                Button("Удалить", action: actions.discard).buttonStyle(.graphite(.danger, size: .compact))
+                Button(L("Оставить"), action: actions.keep).buttonStyle(.graphite(.secondary, size: .compact))
+                Button(L("Удалить"), action: actions.discard).buttonStyle(.graphite(.danger, size: .compact))
             } else {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Коллаж шагов").font(DS.Font.manrope(13, .heavy, relativeTo: .callout)).foregroundStyle(.dsText)
+                    Text(L("Коллаж шагов")).font(DS.Font.manrope(13, .heavy, relativeTo: .callout)).foregroundStyle(.dsText)
                     HStack(spacing: 6) {
                         Text(countText).font(DS.Font.mono(12, relativeTo: .caption)).foregroundStyle(.dsMute)
                         if canUndo {
-                            Button("Вернуть удалённый", action: actions.undo)
+                            Button(L("Вернуть удалённый"), action: actions.undo)
                                 .buttonStyle(.plain)
                                 .font(DS.Font.caption)
                                 .foregroundStyle(.dsAccText)
@@ -429,13 +429,13 @@ package struct StepsPanelContent: View {
                     }
                 }
                 Spacer(minLength: DS.Space.l)
-                Button("Отмена", action: actions.cancel).buttonStyle(.graphite(.ghost, size: .compact))
-                Button("Ещё шаг", action: actions.next).buttonStyle(.graphite(.secondary, size: .compact))
+                Button(L("Отмена"), action: actions.cancel).buttonStyle(.graphite(.ghost, size: .compact))
+                Button(L("Ещё шаг"), action: actions.next).buttonStyle(.graphite(.secondary, size: .compact))
                     .disabled(isFull)
-                    .help("⌘⇧X — та же область уже выделена, Enter снимает её. Потяните мышью, чтобы выбрать другую.")
-                Button("Готово", action: actions.finish).buttonStyle(.graphite(.primary, size: .compact))
+                    .help(L("⌘⇧X — та же область уже выделена, Enter снимает её. Потяните мышью, чтобы выбрать другую."))
+                Button(L("Готово"), action: actions.finish).buttonStyle(.graphite(.primary, size: .compact))
                     .disabled(items.isEmpty)
-                    .help("Предпросмотр коллажа: раскладка, подписи, сохранение")
+                    .help(L("Предпросмотр коллажа: раскладка, подписи, сохранение"))
             }
         }
     }
@@ -477,8 +477,8 @@ package struct StepsPanelContent: View {
                             .contentShape(Rectangle())
                     }
                     .buttonStyle(PressScaleStyle())
-                    .help("Ещё шаг")
-                    .accessibilityLabel("Ещё шаг")
+                    .help(L("Ещё шаг"))
+                    .accessibilityLabel(L("Ещё шаг"))
                 }
             }
             .padding(.vertical, 2)
@@ -517,8 +517,8 @@ private struct StepThumb: View {
                 .padding(5)
             if hovered {
                 HStack(spacing: 4) {
-                    thumbButton("arrow.counterclockwise", title: "Переснять", action: retake)
-                    thumbButton("xmark", title: "Удалить", action: remove)
+                    thumbButton("arrow.counterclockwise", title: L("Переснять"), action: retake)
+                    thumbButton("xmark", title: L("Удалить"), action: remove)
                 }
                 .padding(5)
                 .frame(maxWidth: .infinity, alignment: .topTrailing)
@@ -528,14 +528,14 @@ private struct StepThumb: View {
         .contentShape(shape)
         .onHover { hovered = $0 }
         .contextMenu {
-            Button("Переснять", action: retake)
-            if let moveLeft { Button("Переместить влево", action: moveLeft) }
-            if let moveRight { Button("Переместить вправо", action: moveRight) }
+            Button(L("Переснять"), action: retake)
+            if let moveLeft { Button(L("Переместить влево"), action: moveLeft) }
+            if let moveRight { Button(L("Переместить вправо"), action: moveRight) }
             Divider()
-            Button("Удалить", action: remove)
+            Button(L("Удалить"), action: remove)
         }
         .accessibilityElement(children: .contain)
-        .accessibilityLabel("Шаг \(number)")
+        .accessibilityLabel(L("Шаг %lld", number))
     }
 
     private func thumbButton(_ symbol: String, title: String, action: @escaping () -> Void) -> some View {
@@ -562,20 +562,20 @@ package enum StepsLayout: String, CaseIterable, Identifiable {
 
     package var title: String {
         switch self {
-        case .auto: return "Авто (ближе к квадрату)"
-        case .vertical: return "Столбиком"
-        case .horizontal: return "В ряд"
-        case .grid: return "Сеткой (квадратом)"
+        case .auto: return L("Авто (ближе к квадрату)")
+        case .vertical: return L("Столбиком")
+        case .horizontal: return L("В ряд")
+        case .grid: return L("Сеткой (квадратом)")
         }
     }
 
     /// Короткое название для переключателя в предпросмотре.
     package var shortTitle: String {
         switch self {
-        case .auto: return "Авто"
-        case .vertical: return "Столбик"
-        case .horizontal: return "Ряд"
-        case .grid: return "Сетка"
+        case .auto: return L("Авто")
+        case .vertical: return L("Столбик")
+        case .horizontal: return L("Ряд")
+        case .grid: return L("Сетка")
         }
     }
 }
