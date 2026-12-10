@@ -57,6 +57,8 @@ jobs:
           ./build.sh
           ./scripts/check-arm64-only.sh "build/Mac Utils.app"
           ./scripts/check-speech-analyzer.sh "build/Mac Utils.app"
+          # Тестовая сборка — с выбором языка: тексты macOS uk/en/ru и бандлы переводов модулей.
+          ./scripts/check-l10n-bundles.sh "build/Mac Utils.app"
       - name: Verify signature
         uses: ./.github/actions/verify-signing
       - name: Version

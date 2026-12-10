@@ -47,10 +47,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Шрифты интерфейса (Graphite) — до первого окна; не вышло — системный шрифт.
         DSFonts.registerAll()
         Pref.register()
+        // Язык интерфейса — до первого окна и до `seedChangelog` (чистая установка не должна выглядеть обновлением).
+        LanguageGlue.start()
         // Каталог «Функции»: свои умолчания, перенос настроек при обновлении, сочетания выключенных функций не регистрируются.
         FeatureGlue.prepare()
         SettingsSection.installAppSubtitles()
-        AppRouter.shared.showWhatsNewIfUpdated = { WhatsNewWindowController.shared.showIfUpdated() }
+        // Обновившийся, который ещё не выбирал язык, сначала видит окно выбора (один раз), «Что нового» — после него.
+        AppRouter.shared.showWhatsNewIfUpdated = { LanguageGlue.beforeWhatsNew { WhatsNewWindowController.shared.showIfUpdated() } }
         AppRouter.shared.prepareForRelaunch = { AppSwitcher.shared.shutdown() }
         AppRouter.shared.settingsVisible = { SettingsWindowController.shared.isVisible }
         AppRouter.shared.syncDock = { AppDelegate.syncDock(editorOpen: $0, playerOpen: $1) }

@@ -231,7 +231,7 @@ final class WhatsNewWindowController {
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 520, height: 560),
                               styleMask: [.titled, .closable, .resizable], backing: .buffered, defer: false)
         window.title = "Что нового в Mac Utils"
-        window.contentViewController = NSHostingController(rootView: WhatsNewView())
+        window.contentViewController = NSHostingController(rootView: WhatsNewView().followsAppLanguage())
         window.appearance = nil
         window.setContentSize(NSSize(width: 520, height: 560))
         window.isReleasedWhenClosed = false
