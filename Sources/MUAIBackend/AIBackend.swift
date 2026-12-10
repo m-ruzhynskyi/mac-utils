@@ -103,7 +103,7 @@ package struct CLIEngine: AIEngine {
                                  environment: await CLIEnvironment.shared.environment(for: executable),
                                  directory: AIWorkspace.directory)
         guard let output = try? await CLIProcess.run(command, timeout: 20) else {
-            return .problem("Не удалось проверить \(provider.title)")
+            return .problem(L("Не удалось проверить %@", "\(provider.title)"))
         }
         let text = output.stdout + "\n" + output.stderr
         let loggedIn = provider == .codex ? CodexCLI.isLoggedIn(status: output.status, output: text)
@@ -243,7 +243,7 @@ package enum AI {
         let system = [system, AIRequest.jsonOnly].compactMap { $0 }.joined(separator: "\n")
         let text = try await generate(prompt, system: system, quick: quick)
         guard let object = AIParsing.jsonObject(in: text) else {
-            throw AIFailure(.failed, provider: nil, message: "ИИ ответил не JSON")
+            throw AIFailure(.failed, provider: nil, message: L("ИИ ответил не JSON"))
         }
         return object
     }

@@ -32,7 +32,7 @@ package final class HiddenScreenMenuBuilder: NSObject {
                 item.isEnabled = enabled
                 return item
             case .alwaysOnTop(let on):
-                let item = make("Окно ИИ поверх всех окон", #selector(toggleOnTop), key: nil)
+                let item = make(L("Окно ИИ поверх всех окон"), #selector(toggleOnTop), key: nil)
                 item.state = on ? .on : .off
                 return item
             case .app(let id, let name, let on):
@@ -42,11 +42,11 @@ package final class HiddenScreenMenuBuilder: NSObject {
                 item.indentationLevel = 1
                 return item
             case .addApp:
-                let item = make("Добавить программу…", #selector(add), key: nil)
+                let item = make(L("Добавить программу…"), #selector(add), key: nil)
                 item.indentationLevel = 1
                 return item
             case .returnAll(let enabled):
-                let item = make("Вернуть все окна на экран", #selector(returnAll), key: nil)
+                let item = make(L("Вернуть все окна на экран"), #selector(returnAll), key: nil)
                 item.isEnabled = enabled
                 return item
             }

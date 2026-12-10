@@ -7,6 +7,7 @@ import SwiftUI
 import MUAIBackend
 import MUCore
 import MUDesign
+import MUL10n
 
 /// Реплика расшифровки: кто и когда.
 package struct TranscriptLine: Equatable {
@@ -147,7 +148,7 @@ package final class MeetingRecorder: NSObject, ObservableObject {
             state = .processing(label)
         } else if currentJob != nil {
             let waiting = queue.count
-            state = .processing(waiting > 0 ? "\(currentStep) (ещё в очереди: \(waiting))" : currentStep)
+            state = .processing(waiting > 0 ? L("%@ (ещё в очереди: %lld)", currentStep, waiting) : currentStep)
         } else {
             state = .idle
         }
@@ -226,15 +227,15 @@ package final class MeetingRecorder: NSObject, ObservableObject {
                 refreshState()
                 showHUD()
                 startWatchdog()
-                Toast.show("Записываю встречу. Остановить — ⌃⌥M", symbol: "record.circle", tint: .red)
+                Toast.show(L("Записываю встречу. Остановить — ⌃⌥M"), symbol: "record.circle", tint: .red)
             } catch {
                 MeetingFiles.removeMarker(in: folder)
                 if ((try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []).isEmpty {
                     try? FileManager.default.removeItem(at: folder)
                 }
                 Log.audio.error("Встреча: не началась: \(error.localizedDescription, privacy: .public)")
-                lastError = "Не удалось начать запись: \(error.localizedDescription)"
-                Toast.show("Нет разрешения «Запись экрана» или микрофона", symbol: "exclamationmark.triangle.fill", tint: .orange)
+                lastError = L("Не удалось начать запись: %@", error.localizedDescription)
+                Toast.show(L("Нет разрешения «Запись экрана» или микрофона"), symbol: "exclamationmark.triangle.fill", tint: .orange)
             }
         }
     }
@@ -322,7 +323,7 @@ package final class MeetingRecorder: NSObject, ObservableObject {
         // В очередь — сразу, на диске: если приложение закроется во время сохранения, при запуске встреча
         // восстановится и расшифруется (MAJOR-1).
         MeetingFiles.writeQueueMarker(in: folder, reportOnly: false)
-        let activity = beginActivity("Сохраняю запись…")
+        let activity = beginActivity(L("Сохраняю запись…"))
         let closing = closingOld
         Task {
             try? await stream?.stopCapture()
@@ -343,12 +344,12 @@ package final class MeetingRecorder: NSObject, ObservableObject {
     fileprivate func streamFailed(_ error: Error, from failed: MeetingWriter) {
         guard writer === failed, recordingSince != nil, let folder else { return }
         Log.audio.error("Встреча: поток остановлен: \(error.localizedDescription, privacy: .public)")
-        interruption = "Запись прервалась"
+        interruption = L("Запись прервалась")
         stream = nil
         writer = nil
         echoFree?.stop()
         echoFree = nil
-        Toast.show("Запись встречи прервалась — пробую продолжить", symbol: "exclamationmark.triangle.fill", tint: .orange)
+        Toast.show(L("Запись встречи прервалась — пробую продолжить"), symbol: "exclamationmark.triangle.fill", tint: .orange)
         let closing = Task { await failed.finish() }
         closingOld = closing
         Task {
@@ -357,7 +358,7 @@ package final class MeetingRecorder: NSObject, ObservableObject {
             // Долгая встреча: обрывы раз в час (отключали монитор) не должны копиться до остановки записи.
             if let last = lastRestartAt, Date().timeIntervalSince(last) > 600 { restartAttempts = 0 }
             guard restartAttempts < 2 else {
-                finishRecording(note: "Запись встречи прервалась. Записанное сохранено и расшифровывается.")
+                finishRecording(note: L("Запись встречи прервалась. Записанное сохранено и расшифровывается."))
                 return
             }
             restartAttempts += 1
@@ -366,11 +367,11 @@ package final class MeetingRecorder: NSObject, ObservableObject {
                 // Другой экран и устройство: берём первый доступный, как при обычном старте.
                 try await begin(into: folder)
                 interruption = nil
-                Toast.show("Запись встречи продолжена", symbol: "record.circle", tint: .red)
+                Toast.show(L("Запись встречи продолжена"), symbol: "record.circle", tint: .red)
             } catch {
                 Log.audio.error("Встреча: перезапуск не удался: \(error.localizedDescription, privacy: .public)")
                 guard recordingSince != nil, writer == nil else { return }
-                finishRecording(note: "Запись встречи прервалась. Записанное сохранено и расшифровывается.")
+                finishRecording(note: L("Запись встречи прервалась. Записанное сохранено и расшифровывается."))
             }
         }
     }
@@ -449,7 +450,7 @@ package final class MeetingRecorder: NSObject, ObservableObject {
             guard let message = plan.message else { return }
             let offer = plan.offer
             Toast.show(message, symbol: "arrow.counterclockwise.circle.fill", tint: .orange,
-                       action: offer.isEmpty ? nil : Toast.Action(title: "Расшифровать") {
+                       action: offer.isEmpty ? nil : Toast.Action(title: L("Расшифровать")) {
                            for folder in offer {
                                MeetingRecorder.shared.enqueue(Job(folder: folder, reportOnly: false), waiter: nil)
                            }
@@ -463,12 +464,12 @@ package final class MeetingRecorder: NSObject, ObservableObject {
     package func importFile() {
         let panel = NSOpenPanel()
         panel.allowedContentTypes = [.audio, .movie]
-        panel.prompt = "Расшифровать"
-        panel.message = "Выберите запись встречи — аудио или видео"
+        panel.prompt = L("Расшифровать")
+        panel.message = L("Выберите запись встречи — аудио или видео")
         ScreenOutput.activateApp(ignoringOtherApps: true)
         guard panel.runModal() == .OK, let source = panel.url else { return }
         lastError = nil
-        let activity = beginActivity("Готовлю звук…")
+        let activity = beginActivity(L("Готовлю звук…"))
         Task {
             defer { endActivity(activity) }
             do {
@@ -479,7 +480,7 @@ package final class MeetingRecorder: NSObject, ObservableObject {
                 reload()
                 enqueue(Job(folder: folder, reportOnly: false), waiter: nil)
             } catch {
-                lastError = "Не удалось прочитать звук: \(error.localizedDescription)"
+                lastError = L("Не удалось прочитать звук: %@", error.localizedDescription)
             }
         }
     }
@@ -531,7 +532,7 @@ package final class MeetingRecorder: NSObject, ObservableObject {
                 let item = queue.removeFirst()
                 currentJob = item.job
                 busyFolder = item.job.folder
-                currentStep = "Расшифровываю…"
+                currentStep = L("Расшифровываю…")
                 refreshState()
                 MeetingFiles.noteQueueAttempt(in: item.job.folder)
                 await run(item.job)
@@ -553,7 +554,7 @@ package final class MeetingRecorder: NSObject, ObservableObject {
     private func run(_ job: Job) async {
         let meeting = Meeting(folder: job.folder)
         if recordingSince != nil, folder == job.folder {
-            lastError = "Эта встреча ещё записывается"
+            lastError = L("Эта встреча ещё записывается")
             return
         }
         // Куски дорожек (после остановки или сбоя) — в обычные файлы.
@@ -565,7 +566,7 @@ package final class MeetingRecorder: NSObject, ObservableObject {
             for track in tracks where existing == nil {
                 let url = meeting.folder.appendingPathComponent(track.file)
                 guard FileManager.default.fileExists(atPath: url.path) else { continue }
-                let step = "Расшифровываю: \(track.speaker.lowercased())"
+                let step = track.speaker == MeetingFiles.micTrack ? L("Расшифровываю: я") : L("Расшифровываю: собеседники")
                 setStep(step + "…")
                 if Whisper.isReady, UserDefaults.standard.string(forKey: Pref.meetingsEngine) != "apple" {
                     let language = UserDefaults.standard.string(forKey: Pref.meetingsLanguage) ?? "auto"
@@ -580,8 +581,8 @@ package final class MeetingRecorder: NSObject, ObservableObject {
             let transcript = existing ?? MeetingText.format(MeetingText.merge(lines))
             guard !transcript.isEmpty else {
                 Log.audio.info("Встреча: речи не найдено")
-                lastError = "В записи не нашлось речи"
-                Toast.show("В записи не нашлось речи", symbol: "waveform.slash", tint: .orange)
+                lastError = L("В записи не нашлось речи")
+                Toast.show(L("В записи не нашлось речи"), symbol: "waveform.slash", tint: .orange)
                 return
             }
             if existing == nil { try transcript.write(to: meeting.transcript, atomically: true, encoding: .utf8) }
@@ -589,14 +590,14 @@ package final class MeetingRecorder: NSObject, ObservableObject {
             let words = transcript.split(whereSeparator: \.isWhitespace).count
             if words < 40 { try? FileManager.default.removeItem(at: meeting.report) }
             if Self.wantsReport(manual: job.manual), words >= 40 {
-                setStep("Готовлю отчёт…")
+                setStep(L("Готовлю отчёт…"))
                 let report = try await Self.report(for: transcript)
-                try ("# Встреча \(meeting.title)\n\n" + report).write(to: meeting.report, atomically: true, encoding: .utf8)
+                try ("# " + L("Встреча %@", meeting.title) + "\n\n" + report).write(to: meeting.report, atomically: true, encoding: .utf8)
             }
             reload()
             let target = meeting.hasReport ? meeting.report : meeting.transcript
-            Toast.show(meeting.hasReport ? "Отчёт о встрече готов" : "Расшифровка готова", symbol: "doc.text.fill",
-                       action: Toast.Action(title: "Открыть") { NSWorkspace.shared.open(target) })
+            Toast.show(meeting.hasReport ? L("Отчёт о встрече готов") : L("Расшифровка готова"), symbol: "doc.text.fill",
+                       action: Toast.Action(title: L("Открыть")) { NSWorkspace.shared.open(target) })
         } catch {
             // .private: в тексте ошибки ИИ бывает до 300 символов вывода codex/claude.
             Log.audio.error("Встреча: \(error.localizedDescription, privacy: .private)")
@@ -611,7 +612,20 @@ package final class MeetingRecorder: NSObject, ObservableObject {
         refreshState()
     }
 
-    package static let reportSystem = """
+    /// Язык отчёта — язык интерфейса (решение владельца); русский текст запроса не меняется, для uk и en он дополняется.
+    package static var reportSystem: String { reportSystemRU + reportLanguageNote(MUL10n.language) }
+
+    package nonisolated static func reportLanguageNote(_ language: AppLanguage) -> String {
+        switch language {
+        case .ru: return ""
+        case .uk:
+            return " ВАЖНО: вместо русского пиши отчёт строго НА УКРАИНСКОМ и названия разделов тоже по-украински: ## Підсумок, ## Теми, ## Рішення, ## Завдання, ## Відкриті питання; пустой раздел — «немає»."
+        case .en:
+            return " ВАЖНО: вместо русского пиши отчёт строго НА АНГЛИЙСКОМ и названия разделов тоже по-английски: ## Summary, ## Topics, ## Decisions, ## Tasks, ## Open questions; пустой раздел — «none»."
+        }
+    }
+
+    private static let reportSystemRU = """
     Ты опытный секретарь встреч. Тебе дают расшифровку созвона (речь может быть на украинском, русском \
     или английском; в расшифровке бывают ошибки распознавания — восстанавливай смысл по контексту).
     «Я» — владелец записи, «Собеседники» — остальные участники.
@@ -684,10 +698,10 @@ package struct MeetingHUDContent: View {
 
     package var body: some View {
         LiveIndicator(.meeting, since: interruption == nil ? since : nil,
-                      warning: interruption ?? (stalled ? "Нет звука" : nil)) {
-            HUDIconButton(symbol: "stop.fill", help: "Остановить и расшифровать (⌃⌥M)", kind: .stop, action: stop)
+                      warning: interruption ?? (stalled ? L("Нет звука") : nil)) {
+            HUDIconButton(symbol: "stop.fill", help: L("Остановить и расшифровать (⌃⌥M)"), kind: .stop, action: stop)
         }
-        .help(stalled && interruption == nil ? "Поток звука молчит больше 10 секунд — проверьте, что звук воспроизводится" : "")
+        .help(stalled && interruption == nil ? L("Поток звука молчит больше 10 секунд — проверьте, что звук воспроизводится") : "")
         .padding(2)
     }
 }
@@ -902,7 +916,7 @@ package enum Transcriber {
                                  url: url, speaker: speaker)
         }
         guard let locale = await DictationTranscriber.supportedLocale(equivalentTo: locale) else {
-            throw Failure(errorDescription: "Язык \(Self.locale.identifier) не поддерживается расшифровкой")
+            throw Failure(errorDescription: L("Язык %@ не поддерживается расшифровкой", Self.locale.identifier))
         }
         let module = DictationTranscriber(locale: locale, contentHints: [], transcriptionOptions: [.punctuation],
                                           reportingOptions: [], attributeOptions: [.audioTimeRange])
@@ -940,9 +954,9 @@ package enum Transcriber {
         let status = await withCheckedContinuation { continuation in
             SFSpeechRecognizer.requestAuthorization { continuation.resume(returning: $0) }
         }
-        guard status == .authorized else { throw Failure(errorDescription: "Нет разрешения на распознавание речи") }
+        guard status == .authorized else { throw Failure(errorDescription: L("Нет разрешения на распознавание речи")) }
         guard let recognizer = SFSpeechRecognizer(locale: locale), recognizer.supportsOnDeviceRecognition else {
-            throw Failure(errorDescription: "Локальная расшифровка для этого языка недоступна")
+            throw Failure(errorDescription: L("Локальная расшифровка для этого языка недоступна"))
         }
         let request = SFSpeechURLRecognitionRequest(url: url)
         request.requiresOnDeviceRecognition = true

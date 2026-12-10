@@ -27,7 +27,7 @@ struct CopilotPanelView: View {
             Text(CopilotPanelRules.stripText(isOn: session.isOn, isAnswering: session.isAnswering, error: session.error))
                 .font(DS.Font.caption).foregroundStyle(session.error == nil ? Color.dsMute : DS.Tone.danger.text)
             Spacer(minLength: 0)
-            Pill(.success, "не видно в звонке")
+            Pill(.success, L("не видно в звонке"))
         }
     }
 
@@ -41,7 +41,7 @@ struct CopilotPanelView: View {
                 Text(a.say).font(DS.Font.body.weight(.semibold)).foregroundStyle(Color.dsText)
                     .fixedSize(horizontal: false, vertical: true)
             } else if session.isAnswering {
-                Text("Думаю…").font(DS.Font.body).foregroundStyle(Color.dsMute)
+                Text(L("Думаю…")).font(DS.Font.body).foregroundStyle(Color.dsMute)
             }
             if placement != .underCamera || true {
                 ForEach(Array(a.points.enumerated()), id: \.offset) { _, p in
@@ -49,9 +49,9 @@ struct CopilotPanelView: View {
                 }
             }
             HStack {
-                Text(session.lastLatency.map { String(format: "%.1f с", $0) } ?? "").font(DS.Font.caption).foregroundStyle(Color.dsMute)
+                Text(session.lastLatency.map { L("%.1f с", $0) } ?? "").font(DS.Font.caption).foregroundStyle(Color.dsMute)
                 Spacer()
-                Text("⌥ — нажимать · Esc — свернуть · исчезнет через 20 с").font(DS.Font.caption).foregroundStyle(Color.dsMute)
+                Text(L("⌥ — нажимать · Esc — свернуть · исчезнет через 20 с")).font(DS.Font.caption).foregroundStyle(Color.dsMute)
             }
         }
     }
@@ -78,7 +78,7 @@ package final class CopilotPanel: NSPanel {
         backgroundColor = .clear
         hasShadow = false
         ignoresMouseEvents = true
-        setAccessibilityLabel("Подсказчик на встрече")
+        setAccessibilityLabel(L("Подсказчик на встрече"))
     }
 
     package override var canBecomeKey: Bool { false }

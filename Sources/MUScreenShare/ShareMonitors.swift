@@ -17,10 +17,10 @@ package struct ShareDisplay: Equatable {
 
     package var percent: String { "\(Int((scale * 100).rounded())) %" }
     /// «Монитор 3 · 1920×1080 · 100 %».
-    package var title: String { "Монитор \(n) · \(width)×\(height) · \(percent)" }
+    package var title: String { L("Монитор %lld · %lld×%lld · %@", n, width, height, percent) }
     /// Для VoiceOver: «Монитор 2, основной, 3840 на 2160, 175 %, показывается сейчас».
     package func accessibilityLabel(current: Int?) -> String {
-        ["Монитор \(n)", primary ? "основной" : nil, "\(width) на \(height)", percent, n == current ? "показывается сейчас" : nil]
+        [L("Монитор %lld", n), primary ? L("основной") : nil, L("%lld на %lld", width, height), percent, n == current ? L("показывается сейчас") : nil]
             .compactMap { $0 }.joined(separator: ", ")
     }
 }
@@ -310,12 +310,12 @@ package enum ShareVideoMode {
 
     /// pictures: true — приходят картинки, false — видео H.264, nil — кадров ещё нет.
     package static func label(pictures: Bool?, host: String?) -> String? {
-        if pictures == true || (pictures == nil && host == "jpeg") { return "Картинки" }
+        if pictures == true || (pictures == nil && host == "jpeg") { return L("Картинки") }
         if pictures == nil && host == nil { return nil }
         switch host {
-        case "hw": return "Видео · видеокарта"
-        case "sw": return "Видео · без видеокарты"
-        default: return "Видео"
+        case "hw": return L("Видео · видеокарта")
+        case "sw": return L("Видео · без видеокарты")
+        default: return L("Видео")
         }
     }
 }

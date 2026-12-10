@@ -36,49 +36,49 @@ package enum CopilotReadiness {
         var items: [Item] = []
         switch ai {
         case .off:
-            items.append(Item(id: "ai", tone: .warning, label: "ИИ выключен", detail: "Включите ИИ на странице «ИИ» — подсказчик отвечает через него", fix: .aiPage))
+            items.append(Item(id: "ai", tone: .warning, label: L("ИИ выключен"), detail: L("Включите ИИ на странице «ИИ» — подсказчик отвечает через него"), fix: .aiPage))
         case .checking:
-            items.append(Item(id: "ai", tone: .neutral, label: "\(service): проверяю…", detail: nil, fix: nil))
+            items.append(Item(id: "ai", tone: .neutral, label: L("%@: проверяю…", "\(service)"), detail: nil, fix: nil))
         case .connected:
-            items.append(Item(id: "ai", tone: .success, label: "\(service) подключён", detail: nil, fix: nil))
+            items.append(Item(id: "ai", tone: .success, label: L("%@ подключён", "\(service)"), detail: nil, fix: nil))
         case .notFound:
-            items.append(Item(id: "ai", tone: .warning, label: "\(service) не найден", detail: "Поставьте и подключите его на странице «ИИ»", fix: .aiPage))
+            items.append(Item(id: "ai", tone: .warning, label: L("%@ не найден", "\(service)"), detail: L("Поставьте и подключите его на странице «ИИ»"), fix: .aiPage))
         case .notLoggedIn:
-            items.append(Item(id: "ai", tone: .warning, label: "\(service): не выполнен вход", detail: "Как войти — на странице «ИИ»", fix: .aiPage))
+            items.append(Item(id: "ai", tone: .warning, label: L("%@: не выполнен вход", "\(service)"), detail: L("Как войти — на странице «ИИ»"), fix: .aiPage))
         case .problem(let message):
             items.append(Item(id: "ai", tone: .warning, label: "\(service): \(message)", detail: nil, fix: .aiPage))
         }
         switch microphone {
         case .granted:
-            items.append(Item(id: "mic", tone: .success, label: "Микрофон разрешён", detail: nil, fix: nil))
+            items.append(Item(id: "mic", tone: .success, label: L("Микрофон разрешён"), detail: nil, fix: nil))
         case .notAsked:
-            items.append(Item(id: "mic", tone: .neutral, label: "Микрофон", detail: "Mac спросит разрешение при первом включении — чтобы слышать ваши ответы", fix: nil))
+            items.append(Item(id: "mic", tone: .neutral, label: L("Микрофон"), detail: L("Mac спросит разрешение при первом включении — чтобы слышать ваши ответы"), fix: nil))
         case .denied:
-            items.append(Item(id: "mic", tone: .warning, label: "Микрофон запрещён", detail: "Разрешите Mac Utils в «Конфиденциальность и безопасность → Микрофон»", fix: .microphone))
+            items.append(Item(id: "mic", tone: .warning, label: L("Микрофон запрещён"), detail: L("Разрешите Mac Utils в «Конфиденциальность и безопасность → Микрофон»"), fix: .microphone))
         }
         if screenAudio {
-            items.append(Item(id: "audio", tone: .success, label: "Звук звонка разрешён", detail: nil, fix: nil))
+            items.append(Item(id: "audio", tone: .success, label: L("Звук звонка разрешён"), detail: nil, fix: nil))
         } else {
-            items.append(Item(id: "audio", tone: .neutral, label: "Звук звонка",
-                              detail: "Собеседников слышно через «Запись экрана и системного звука»: Mac спросит при первом включении. Сам экран не записывается",
+            items.append(Item(id: "audio", tone: .neutral, label: L("Звук звонка"),
+                              detail: L("Собеседников слышно через «Запись экрана и системного звука»: Mac спросит при первом включении. Сам экран не записывается"),
                               fix: .screenRecording))
         }
         let name = CopilotListenFailure.languageName
         switch transcription {
         case .modelInstalled(let l):
-            items.append(Item(id: "speech", tone: .success, label: "Расшифровка на Mac: \(name(l))", detail: nil, fix: nil))
+            items.append(Item(id: "speech", tone: .success, label: L("Расшифровка на Mac: %@", "\(name(l))"), detail: nil, fix: nil))
         case .modelMissing(let l, let fallback):
-            items.append(Item(id: "speech", tone: fallback ? .neutral : .warning, label: "Модель распознавания: \(name(l))",
-                              detail: fallback ? "Не скачана — пока работает распознавание речи macOS. С моделью точнее; скачается один раз"
-                                               : "Не скачана — без неё подсказчик не услышит звонок. Скачается один раз, дальше всё на Mac",
+            items.append(Item(id: "speech", tone: fallback ? .neutral : .warning, label: L("Модель распознавания: %@", "\(name(l))"),
+                              detail: fallback ? L("Не скачана — пока работает распознавание речи macOS. С моделью точнее; скачается один раз")
+                                               : L("Не скачана — без неё подсказчик не услышит звонок. Скачается один раз, дальше всё на Mac"),
                               fix: .downloadModel(language: l)))
         case .downloading(let l):
-            items.append(Item(id: "speech", tone: .neutral, label: "Модель распознавания: \(name(l))", detail: "Скачивается…", fix: nil))
+            items.append(Item(id: "speech", tone: .neutral, label: L("Модель распознавания: %@", "\(name(l))"), detail: L("Скачивается…"), fix: nil))
         case .fallbackOnly(let l):
-            items.append(Item(id: "speech", tone: .success, label: "Расшифровка на Mac: \(name(l))",
-                              detail: "Распознавание речи macOS на устройстве; Mac спросит разрешение при первом включении", fix: nil))
+            items.append(Item(id: "speech", tone: .success, label: L("Расшифровка на Mac: %@", "\(name(l))"),
+                              detail: L("Распознавание речи macOS на устройстве; Mac спросит разрешение при первом включении"), fix: nil))
         case .unsupported(let l):
-            items.append(Item(id: "speech", tone: .warning, label: "Язык не распознаётся: \(name(l))",
+            items.append(Item(id: "speech", tone: .warning, label: L("Язык не распознаётся: %@", "\(name(l))"),
                               detail: CopilotListenFailure.languageUnsupported(language: l).message, fix: nil))
         case nil:
             break

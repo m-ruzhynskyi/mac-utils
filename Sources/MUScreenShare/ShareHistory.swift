@@ -330,13 +330,13 @@ package struct ShareHistoryList: View {
     package var body: some View {
         Group {
             if history.visitedEntries.isEmpty {
-                Text("Здесь появятся те, к кому вы подключались.").font(.caption).foregroundStyle(.secondary)
+                Text(L("Здесь появятся те, к кому вы подключались.")).font(.caption).foregroundStyle(.secondary)
             }
             ForEach(history.visitedEntries) { entry in
                 HStack(spacing: 8) {
                     Circle().fill(history.live.contains(entry.id) ? Color.green : Color.secondary.opacity(0.35))
                         .frame(width: 8, height: 8)
-                        .help(history.live.contains(entry.id) ? "Сейчас в эфире" : "Сейчас не транслирует")
+                        .help(history.live.contains(entry.id) ? L("Сейчас в эфире") : L("Сейчас не транслирует"))
                     VStack(alignment: .leading, spacing: 1) {
                         Text(entry.title).lineLimit(1)
                         Text("\(ShareCode.display(entry.id)) · \(entry.lastSeen.formatted(date: .abbreviated, time: .shortened))")
@@ -344,25 +344,25 @@ package struct ShareHistoryList: View {
                     }
                     Spacer()
                     if history.live.contains(entry.id) {
-                        Text("в эфире").font(.caption2.weight(.semibold)).foregroundStyle(.green)
+                        Text(L("в эфире")).font(.caption2.weight(.semibold)).foregroundStyle(.green)
                     }
-                    Button("Смотреть") { viewer.watch(code: entry.id) }
+                    Button(L("Смотреть")) { viewer.watch(code: entry.id) }
                     Button { newLabel = entry.label ?? entry.name; renaming = entry } label: { Image(systemName: "pencil") }
-                        .buttonStyle(.borderless).help("Переименовать")
+                        .buttonStyle(.borderless).help(L("Переименовать"))
                     Button { history.remove(entry.id) } label: { Image(systemName: "trash") }
-                        .buttonStyle(.borderless).help("Удалить из истории")
+                        .buttonStyle(.borderless).help(L("Удалить из истории"))
                 }
             }
         }
         .onScreen { $0 ? history.startPolling() : history.stopPolling() }
-        .alert("Подпись для \(renaming.map { ShareCode.display($0.id) } ?? "")", isPresented: Binding(
+        .alert(L("Подпись для %@", "\(renaming.map { ShareCode.display($0.id) } ?? "")"), isPresented: Binding(
             get: { renaming != nil }, set: { if !$0 { renaming = nil } })) {
-            TextField("Например, Саша — работа", text: $newLabel)
-            Button("Сохранить") {
+            TextField(L("Например, Саша — работа"), text: $newLabel)
+            Button(L("Сохранить")) {
                 if let entry = renaming { history.rename(entry.id, to: newLabel) }
                 renaming = nil
             }
-            Button("Отмена", role: .cancel) { renaming = nil }
+            Button(L("Отмена"), role: .cancel) { renaming = nil }
         }
     }
 }
