@@ -101,6 +101,8 @@ function init(electron, options = {}) {
   // Подробности, которые надо открыть в окне (из трея или меню): окно забирает ключ, когда готово.
   let pendingDetails = null;
   let windowRef = null, paletteRef = null, tray = null, hotkeyOk = true, registered = "";
+  // Выключатель «Удалённые подключения» в каталоге «Функции» MU Station: выключено — ни клавиши, ни окон, ни пунктов в трее.
+  let active = options.active !== false;
 
   const alive = (w) => w && !w.isDestroyed();
   const secure = { preload: PRELOAD, contextIsolation: true, sandbox: true, nodeIntegration: false };
@@ -114,7 +116,7 @@ function init(electron, options = {}) {
 
   function openWindow() {
     if (alive(windowRef)) { if (windowRef.isMinimized()) windowRef.restore(); windowRef.show(); windowRef.focus(); return windowRef; }
-    windowRef = new BrowserWindow({ width: 760, height: 760, minWidth: 520, minHeight: 480, title: "Mac Utils · Удалённые подключения",
+    windowRef = new BrowserWindow({ width: 760, height: 760, minWidth: 520, minHeight: 480, title: "MU Station · Удалённые подключения",
       autoHideMenuBar: true, backgroundColor: "#111111", icon: options.icon, webPreferences: secure });
     lock(windowRef);
     windowRef.loadFile(path.join(UI, "remote.html"));
@@ -143,6 +145,7 @@ function init(electron, options = {}) {
   function applyEnabled() {
     if (registered) { try { globalShortcut.unregister(registered); } catch (_) {} registered = ""; }
     hotkeyOk = true;
+    if (!active) { buildTray(); return hotkeyOk; }
     const problem = hotkeyProblem(settings.data.hotkey);
     if (problem === "noModifier" || problem === "noKey") hotkeyOk = false;
     else {
@@ -161,7 +164,7 @@ function init(electron, options = {}) {
     if (!tray) {
       const image = options.icon ? nativeImage.createFromPath(options.icon).resize({ width: 16, height: 16 }) : nativeImage.createEmpty();
       tray = new Tray(image);
-      tray.setToolTip("Mac Utils · Удалённые подключения");
+      tray.setToolTip("MU Station · Удалённые подключения");
       tray.on("click", openWindow);
     }
     tray.setContextMenu(Menu.buildFromTemplate(trayTemplate()));
@@ -220,6 +223,24 @@ function init(electron, options = {}) {
     if (flat.length) items.push({ type: "separator" });
     items.push({ label: "↻ Обновить", click: reload });
     return items;
+  }
+
+  // Группа «Удалённые подключения» в трее MU Station (ui/tray-menu.js): поиск, избранное и недавние подменю, список.
+  // Без файла — вход (выбрать файл, шаблон, список). Названия подключений — только в меню, как в baseTrayTemplate.
+  function groupTrayItems() {
+    if (!settings.data.file) return [{ label: "Выбрать файл подключений…", click: async () => { if (await chooseFile()) openWindow(); } }, { label: "Открыть список…", click: openWindow }];
+    const view = service.view();
+    const sub = (kind) => {
+      const s = view.sections.find((x) => x.kind === kind);
+      return (s?.records || []).map((r) => ({ label: r.id ? `${r.name} · ${r.id}` : r.name, click: () => connect(r.key, false, true) }));
+    };
+    const fav = sub("favorites"), rec = sub("recents");
+    return [
+      { label: `Поиск… (${settings.data.hotkey})`, click: openPalette },
+      ...(fav.length ? [{ label: "Избранное", submenu: fav }] : []),
+      ...(rec.length ? [{ label: "Недавние", submenu: rec }] : []),
+      { label: "Открыть список…", click: openWindow },
+    ];
   }
 
   // Перечитать файл и заново поискать программы (портативный AnyDesk могли скачать только что).
@@ -597,13 +618,27 @@ function init(electron, options = {}) {
     } catch (_) {}
   }
 
+  function setActive(on) {
+    if (active === !!on) return;
+    active = !!on;
+    log(`модуль ${active ? "включён" : "выключен"} в каталоге`);
+    if (!active) {
+      try { if (alive(paletteRef)) paletteRef.destroy(); } catch (_) {}
+      try { if (alive(windowRef)) windowRef.close(); } catch (_) {}
+      try { secretClipboard.flush(); } catch (_) {}
+    }
+    applyEnabled();
+  }
+
   return {
+    setActive, get active() { return active; },
     // Пересобрать меню в трее (MU Link сообщает о смене состояния связи).
     refreshTray: rebuildTray,
     // Подсказка в трее без звука и без модальных окон (главное окно Share закрыто или выключено, share-screen.js).
     notify: balloon,
     // Пункты «Удалённых подключений» для трея main.js (externalTray).
     trayItems: () => baseTrayTemplate(),
+    groupTrayItems,
     service, settings, store, entryMenu, entryItems, openWindow, openPalette, pickProgram, locator, registerHotkey, trayTemplate, rowMenuTemplate, connect, openRDP, copySecret, revealSecret, copyAddress, copyText, copyPhone, call, cardInfo, revealAccess, hudAction, writeConcealed, titles: TITLES,
     get hotkeyOk() { return hotkeyOk; },
     // Promise: секреты в буфере стёрты (выход его дожидается, main.js).

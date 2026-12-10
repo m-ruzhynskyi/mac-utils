@@ -1,5 +1,5 @@
 "use strict";
-// «Зима» в Mac Utils Share для Windows: снег, сугробы на окнах и панели задач, гирлянда по верху экрана.
+// «Зима» в MU Station для Windows: снег, сугробы на окнах и панели задач, гирлянда по верху экрана.
 // По образцу link/ и remote/: init(electron, options) → { trayItems, setBroadcasting, dispose }. Свой сбой не ломает
 // трансляцию: main.js поднимает модуль в try/catch, а всё внутри ловит свои ошибки.
 // По умолчанию выключена: пока выключена, нет ни окон, ни помощника, ни таймеров.
@@ -173,7 +173,7 @@ function init(electron, options = {}) {
       ...display.bounds,
       show: false, transparent: true, frame: false, resizable: false, movable: false, focusable: false, minimizable: false, maximizable: false,
       skipTaskbar: true, hasShadow: false, alwaysOnTop: true, enableLargerThanScreen: true, backgroundColor: "#00000000",
-      title: "Mac Utils Share · Зима",
+      title: "MU Station · Зима",
       webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false, backgroundThrottling: false, spellcheck: false,
         preload: path.join(__dirname, "overlay-preload.js") },
     });
@@ -664,7 +664,7 @@ function init(electron, options = {}) {
       return;
     }
     settingsWindow = new BrowserWindow({
-      width: 620, height: 700, minWidth: 480, minHeight: 420, title: "Mac Utils Share · Зима", autoHideMenuBar: true,
+      width: 620, height: 700, minWidth: 480, minHeight: 420, title: "MU Station · Зима", autoHideMenuBar: true,
       icon: options.icon, backgroundColor: dark() ? "#0E1013" : "#F4F5F2", show: false,
       webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false, preload: path.join(__dirname, "settings-preload.js") },
     });
@@ -758,8 +758,14 @@ function init(electron, options = {}) {
     for (const [kind, channel] of handlers) { try { if (kind === "handle") ipcMain.removeHandler(channel); else ipcMain.removeAllListeners(channel); } catch (_) {} }
   }
 
+  /** Выключатель «Зима» в каталоге «Функции» MU Station: выключена — ни окон, ни помощника mu-winter.exe, ни таймеров. */
+  function setEnabled(on) {
+    update({ enabled: !!on, paused: false });
+    if (!on) { try { if (settingsWindow && !settingsWindow.isDestroyed()) settingsWindow.close(); } catch (_) {} }
+  }
+
   refresh();
-  return { trayItems, setBroadcasting, setSession, openSettings, dispose, get state() { return state; }, get settings() { return settings.data; } };
+  return { trayItems, setBroadcasting, setSession, setEnabled, openSettings, statusLines, dispose, get state() { return state; }, get settings() { return settings.data; } };
 }
 
 module.exports = { init, HIDE_REASONS };

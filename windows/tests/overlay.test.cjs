@@ -30,6 +30,8 @@ const contains = (r, x, y) => x >= r.x && x < r.x + r.width && y >= r.y && y < r
 const overlap = (a, b) => Math.max(0, Math.min(a.x + a.width, b.x + b.width) - Math.max(a.x, b.x)) *
   Math.max(0, Math.min(a.y + a.height, b.y + b.height) - Math.max(a.y, b.y));
 
+const isOverlay = (w) => w.opts.transparent && !/^MU Station/.test(w.opts.title || "");
+
 function electron(world) {
   const ipc = new Map(), handles = new Map(), screenEvents = new EventEmitter(), permissions = {};
   let displayMedia = null;
@@ -203,6 +205,10 @@ async function start(world) {
     for (const key of Object.keys(require.cache)) if (key.endsWith("overlay-place.js")) delete require.cache[key];
     require(MAIN);
     await tick();
+    // MU Station открывает при запуске своё окно; трансляция — своё окно, ведущий открывает его кнопкой в разделе
+    // «Трансляция» (station:act openBroadcast от окна MU Station).
+    const station = fake.windows.find((x) => x.opts.title === "MU Station" && !x.destroyed);
+    if (station && world.openBroadcast !== false) { await fake.handles.get("station:act")({ sender: station.webContents }, "openBroadcast"); await tick(); }
   } finally { Module._load = load; global.setInterval = realInterval; }
   const host = {
     fake, trackers, spawned, updater,
@@ -236,7 +242,8 @@ async function start(world) {
     },
     track(rect) { trackers.at(-1).stdout.emit("data", Buffer.from(`${rect.x} ${rect.y} ${rect.width} ${rect.height}\n`)); },
     mark(x, y) { fake.ipc.get("mark")(page(), { type: "ping", x, y, color: "red" }); },
-    get overlay() { return fake.windows.find((w) => w.opts.transparent && !w.destroyed); },
+    // Окно меток — прозрачное и без заголовка (тосты MU Station тоже прозрачные, но со своим заголовком).
+    get overlay() { return fake.windows.find((w) => isOverlay(w) && !w.destroyed); },
     markLog() {
       const file = path.join(world.logs, "overlay.log");
       return fs.existsSync(file) ? fs.readFileSync(file, "utf8").split("\n").filter((l) => / mark /.test(l)) : [];
@@ -256,8 +263,10 @@ async function start(world) {
     marksSent() { return this.overlay.sent.filter(([c]) => c === "mark").length; },
     // Что приложение сказало странице о метках (последнее marks-state главному окну).
     marksState() { const m = this.lastMarksState(); return m && { screen: m.screen, inVideo: m.inVideo, reason: m.reason }; },
-    lastMarksState() { return fake.windows.find((x) => !x.opts.transparent).sent.filter(([c]) => c === "marks-state").at(-1)?.[1]; },
-    get main() { return fake.windows.find((x) => !x.opts.transparent); },
+    lastMarksState() { return this.main.sent.filter(([c]) => c === "marks-state").at(-1)?.[1]; },
+    // Окно трансляции (страница ретранслятора); окно MU Station — station.
+    get main() { return fake.windows.find((x) => x.opts.title === "MU Station · Трансляция" && !x.destroyed) || fake.windows.find((x) => !x.opts.transparent && x.opts.title !== "MU Station"); },
+    get station() { return fake.windows.find((x) => x.opts.title === "MU Station" && !x.destroyed); },
     places() { return fake.helperCalls.filter(([c]) => c === "place").map((a) => a.slice(2).map(Number)); },
   };
   return host;
@@ -661,7 +670,7 @@ test("новая трансляция: окна меток прежних зак
     const first = host.overlay;
     await host.share("screen:1:0");
     assert.ok(first.destroyed, "прежнее окно меток закрыто");
-    assert.equal(host.fake.windows.filter((x) => x.opts.transparent && !x.destroyed).length, 1);
+    assert.equal(host.fake.windows.filter((x) => isOverlay(x) && !x.destroyed).length, 1);
     host.mark(0.5, 0.5);
     await tick(80);
     assert.match(host.log().split("\n").filter((l) => / protect /.test(l)).at(-1), / overlays=1 /);
@@ -749,7 +758,7 @@ test("мониторы изменились (подключили, масшта�
   const k = katya();
   const host = await start(world([k.a, k.b, k.c], k.sources));
   try {
-    const page = host.fake.windows[0];
+    const page = host.main;
     page.loaded = true;
     host.fake.module.screen.emit("display-added");
     host.fake.module.screen.emit("display-metrics-changed");
@@ -817,7 +826,7 @@ test("журнал кодера страницы — в overlay.log только
   };
   const host = await start(w);
   try {
-    const main = host.fake.windows.find((x) => !x.opts.transparent);
+    const main = host.main;
     const send = host.fake.ipc.get("page-log");
     send(page({ sender: main.webContents }), "encoder start reason=start mode=hw src=3840x2160 <img src=x> Катя");
     send({ sender: {} }, "encoder start чужое окно");
@@ -926,6 +935,9 @@ test("отмеченная программа исключается целик�
 const trayMenu = (w) => w.trays?.at(-1)?.menu || [];
 const trayFind = (w, label) => trayMenu(w).flatMap((i) => [i, ...(i.submenu || [])]).find((i) => i.label === label);
 const balloons = (w) => (w.trays?.at(-1)?.balloons || []).map((b) => b.title);
+// Свои тосты MU Station (ui/toast.js) вместо балунов: заголовки, ушедшие в окно тоста.
+const toasts = (host) => host.fake.windows.filter((x) => x.opts.title === "MU Station · Уведомление").flatMap((x) => x.sent.filter(([c]) => c === "toast:show").map(([, t]) => t.title));
+const stationAct = async (host, name, arg) => (await host.fake.handles.get("station:act")({ sender: host.station.webContents }, name, arg))?.ok;
 // Помощник сеанса (mu-audio.exe session): строка JSON — как её печатает native/mu-audio.cpp.
 const sessionLine = (host, d) => {
   const i = host.spawned.findIndex((a) => a[0] === "session");
@@ -961,15 +973,17 @@ test("сеанс RDP отключён: трансляция не начинае�
   const host = await start(w);
   try {
     sessionLine(host, { state: 4 });
-    assert.ok(trayFind(w, "Сеанс RDP отключён"), "строка сеанса в трее");
-    assert.ok(trayFind(w, "Трансляция: подключите RDP"));
+    assert.ok(trayFind(w, "Трансляция: подключите RDP"), "строка в группе «Трансляция» трея");
     host.click();
     assert.deepEqual(await host.fake.handles.get("sources")(page()), [], "выбирать нечего");
-    assert.deepEqual(balloons(w), ["Удалённые подключения", "Трансляция недоступна"],
-      "первая — подсказка «Удалённых подключений» при первом запуске: трей создан до модулей (ревью #273)");
+    await tick(20);
+    assert.deepEqual(balloons(w), [], "балунов трея нет — свои тосты");
+    assert.ok(!toasts(host).includes("Трансляция недоступна"), "в отключённом сеансе тост некому видеть — не показывается");
+    const away = JSON.parse(fs.readFileSync(path.join(w.logs, "station-events.json"), "utf8"));
+    assert.ok(away.some((e) => e.title === "Трансляция недоступна" && !e.seen), "подсказка — в «Пока вас не было»");
     assert.match(host.log(), /sources denied reason=rdp-disconnected/);
     sessionLine(host, { state: 0 });
-    assert.ok(trayFind(w, "Сеанс RDP · 2560×1600"));
+    assert.ok(!trayFind(w, "Трансляция: подключите RDP"), "подключили — строки нет");
     await host.share("screen:1:0");
   } finally { host.stop(); }
 });
@@ -1235,7 +1249,7 @@ test("окна самого приложения (Electron 35+ их не пря�
   const host = await start(w);
   try {
     const own = `window:${host.main.hwnd}:0`;
-    w.sources.push({ id: own, name: "Mac Utils Share" });
+    w.sources.push({ id: own, name: "MU Station · Трансляция" });
     host.click();
     const list = await host.fake.handles.get("sources")(page());
     assert.deepEqual(list.map((s) => s.id), ["screen:1:0", "window:4242:0"], "главного окна в списке нет");
@@ -1245,65 +1259,85 @@ test("окна самого приложения (Electron 35+ их не пря�
   } finally { host.stop(); }
 });
 
-// «Экран трансляции» вкл/выкл (share-screen.js) и жизнь Share без главного окна (бета 1690345: закрытие окна рвало связь с Mac).
+// «Трансляция экрана» в каталоге (share-screen.js) и жизнь MU Station без окон (бета 1690345: закрытие окна рвало связь с Mac).
+// Окно MU Station открывается при запуске; окно трансляции — кнопкой в разделе «Трансляция» или «Экран трансляции» в трее.
 function screenWorld({ enabled = true, paired = false } = {}) {
   const w = oneScreen();
+  w.openBroadcast = false;
   if (enabled === false) fs.writeFileSync(path.join(w.logs, "share-screen.json"), JSON.stringify({ enabled: false }));
-  w.calls = { link: 0, disposeWhy: [], notify: [], refresh: 0 };
-  w.link = { init: () => { w.calls.link++; return { store: { hasPairs: paired }, trayItems: () => [{ label: "Связать с Mac…" }], dispose: (why) => w.calls.disposeWhy.push(why) }; } };
-  w.remote = { init: (_e, opts) => { w.remoteOpts = opts; return { dispose: () => Promise.resolve(), refreshTray: () => { w.calls.refresh++; }, notify: (t) => w.calls.notify.push(t) }; } };
+  w.calls = { link: 0, disposeWhy: [], notify: [], refresh: 0, active: [] };
+  w.link = { init: (_e, opts) => { w.calls.link++; w.linkOpts = opts; return { store: { hasPairs: paired }, trayItems: () => [{ label: "Связать с Mac…" }], openWindow: () => {}, dispose: (why) => w.calls.disposeWhy.push(why) }; } };
+  w.remote = { init: (_e, opts) => { w.remoteOpts = opts; return { dispose: () => Promise.resolve(), refreshTray: () => { w.calls.refresh++; }, notify: (t) => w.calls.notify.push(t),
+    setActive: (on) => w.calls.active.push(on), groupTrayItems: () => [{ label: "Открыть список…" }] }; } };
   return w;
 }
 const screenItem = (w) => trayFind(w, "Экран трансляции");
 const linkLogText = (w) => { const f = path.join(w.logs, "mu-link.log"); return fs.existsSync(f) ? fs.readFileSync(f, "utf8") : ""; };
+const broadcastWindows = (host) => host.fake.windows.filter((x) => x.opts.title === "MU Station · Трансляция" && !x.destroyed);
 
-test("экран трансляции выключен: при запуске главного окна нет, MU Link и трей поднимаются, повторный запуск — подсказка", async () => {
+test("запуск: окно MU Station, окна трансляции нет; трансляция выключена — её нет ни в трее, ни по кнопке; повторный запуск — окно MU Station", async () => {
   const w = screenWorld({ enabled: false });
   const host = await start(w);
   try {
-    assert.equal(host.main, undefined, "главное окно не создано");
+    assert.ok(host.station, "окно MU Station при обычном запуске");
+    assert.equal(broadcastWindows(host).length, 0, "окно трансляции не создано");
     assert.equal(w.calls.link, 1, "MU Link запущен");
-    assert.equal(screenItem(w).checked, false);
-    assert.match(linkLogText(w), /экран трансляции выкл — окно не открыто, Share в трее/);
+    assert.equal(screenItem(w), undefined, "выключенной функции в трее нет");
+    assert.ok(trayFind(w, "Открыть MU Station") && trayFind(w, "Выйти из MU Station…"));
+    assert.equal(await stationAct(host, "openBroadcast"), false, "кнопка не открывает выключенное");
+    assert.equal(broadcastWindows(host).length, 0);
+    assert.match(linkLogText(w), /share: запуск MU Station .*трансляция выкл/);
+    host.station.close();
     w.appEvents["second-instance"]();
-    assert.equal(host.main, undefined, "повторный запуск окно не открывает");
-    assert.deepEqual(balloons(w), ["Экран трансляции выключен"]);
+    assert.ok(host.station, "повторный запуск — окно MU Station");
+    assert.equal(broadcastWindows(host).length, 0);
     assert.ok(w.remoteOpts.externalTray, "«Удалённые подключения» без своего значка — группа в общем трее");
     w.appEvents["window-all-closed"]();
-    assert.equal(w.quits || 0, 0, "без окон Share не выходит");
+    assert.equal(w.quits || 0, 0, "без окон MU Station не выходит");
   } finally { host.stop(); }
 });
 
-test("экран трансляции: галочка в трее — включить одним кликом (окно сразу), выбор сохраняется; выключить — окно закрыто, Share жив", async () => {
+test("каталог: «Трансляция экрана» вкл — окно по кнопке и галочкой в трее, выбор сохраняется; выкл — окно закрыто, MU Station жив", async () => {
   const w = screenWorld({ enabled: false });
   const host = await start(w);
   try {
-    screenItem(w).click();
-    assert.ok(host.main && !host.main.destroyed, "окно открылось сразу");
+    await stationAct(host, "feature", { id: "broadcast", on: true });
     assert.deepEqual(JSON.parse(fs.readFileSync(path.join(w.logs, "share-screen.json"), "utf8")), { enabled: true });
-    assert.equal(screenItem(w).checked, true, "меню трея пересобрано");
+    assert.equal(broadcastWindows(host).length, 0, "включение само окно не открывает");
+    assert.equal(screenItem(w).checked, false, "в трее появилась галочка");
     screenItem(w).click();
-    assert.ok(host.main.destroyed, "окно закрыто");
-    assert.equal(w.quits || 0, 0, "Share не вышел");
+    assert.equal(broadcastWindows(host).length, 1, "галочка в трее открыла окно трансляции");
+    assert.equal(screenItem(w).checked, true, "меню трея пересобрано");
+    await stationAct(host, "feature", { id: "broadcast", on: false });
+    assert.equal(broadcastWindows(host).length, 0, "выключили — окно закрыто");
+    assert.equal(w.quits || 0, 0, "MU Station не вышел");
     assert.deepEqual(JSON.parse(fs.readFileSync(path.join(w.logs, "share-screen.json"), "utf8")), { enabled: false });
     assert.ok(trayFind(w, "Связать с Mac…"), "пункты MU Link на месте");
+    await stationAct(host, "feature", { id: "remote", on: false });
+    assert.deepEqual(w.calls.active, [false], "«Удалённые подключения» выключены — модуль снимает горячую клавишу и окна");
+    assert.equal(trayFind(w, "Открыть список…"), undefined, "и группы в трее нет");
   } finally { host.stop(); }
 });
 
-test("экран включён, Mac связан: закрыли главное окно — Share в трее (связь с Mac не рвётся), «Выйти» — своё окно «Mac потеряет связь», затем выход с причиной", async () => {
+test("Mac связан: закрыли окна — MU Station в трее (связь не рвётся, тост один раз), «Выйти» — своё окно «Mac потеряет связь», затем выход с причиной", async () => {
   const w = screenWorld({ paired: true });
   const host = await start(w);
   try {
-    assert.ok(host.main, "по умолчанию экран включён — окно при запуске есть");
-    host.main.close();
+    await stationAct(host, "openBroadcast");
+    assert.equal(broadcastWindows(host).length, 1);
+    broadcastWindows(host)[0].close();
+    host.station.close();
+    await tick(20);
     assert.equal(w.quits || 0, 0, "не вышли");
     assert.deepEqual(w.calls.disposeWhy, [], "MU Link не остановлен");
-    assert.deepEqual(balloons(w), ["Mac Utils Share в трее"]);
-    w.appEvents["second-instance"](); // повторный запуск — окно снова открыто
-    const mains = () => host.fake.windows.filter((x) => !x.opts.transparent && !x.destroyed && x.opts.title === "Mac Utils Share");
-    assert.equal(mains().length, 1);
-    trayFind(w, "Выйти из Mac Utils Share").click();
-    const ask = host.fake.windows.find((x) => x.opts.title === "Mac Utils Share · Выход" && !x.destroyed);
+    assert.deepEqual(toasts(host).filter((t) => /в трее/.test(t)), ["MU Station работает в трее"]);
+    assert.deepEqual(balloons(w), [], "балунов трея нет");
+    w.appEvents["second-instance"]();
+    host.station.close();
+    await tick(300);
+    assert.equal(toasts(host).filter((t) => /в трее/.test(t)).length, 1, "подсказка «в трее» — один раз за запуск");
+    trayFind(w, "Выйти из MU Station…").click();
+    const ask = host.fake.windows.find((x) => x.opts.title === "MU Station · Выход" && !x.destroyed);
     assert.ok(ask, "своё окно подтверждения, не системный диалог");
     assert.equal(w.dialogs || 0, 0);
     assert.equal(w.quits || 0, 0, "без ответа не выходим");
@@ -1312,13 +1346,12 @@ test("экран включён, Mac связан: закрыли главное
     host.fake.ipc.get("server:quit")({ sender: ask.webContents }, false);
     assert.ok(ask.destroyed, "«Остаться» закрывает окно");
     assert.equal(w.quits || 0, 0);
-    trayFind(w, "Выйти из Mac Utils Share").click();
-    const ask2 = host.fake.windows.find((x) => x.opts.title === "Mac Utils Share · Выход" && !x.destroyed);
+    trayFind(w, "Выйти из MU Station…").click();
+    const ask2 = host.fake.windows.find((x) => x.opts.title === "MU Station · Выход" && !x.destroyed);
     host.fake.ipc.get("server:quit")({ sender: ask2.webContents }, true);
     assert.equal(w.quits, 1);
     w.appEvents["before-quit"]();
     host.fake.windows.filter((x) => !x.destroyed).forEach((x) => x.close());
-    assert.equal(balloons(w).length, 1, "при выходе подсказка «в трее» не показывается");
     w.appEvents["will-quit"]({ preventDefault() {} });
     assert.deepEqual(w.calls.disposeWhy, ["«Выйти» в трее"], "причина уходит в MU Link (журнал и закрытие связи)");
     assert.match(linkLogText(w), /share: выход \(«Выйти» в трее\)/);
@@ -1326,18 +1359,33 @@ test("экран включён, Mac связан: закрыли главное
   } finally { host.stop(); }
 });
 
-test("экран включён, Mac не связан: закрыли главное окно — Share тоже в трее (сервер 24/7); «Выйти» — сразу, без окна", async () => {
+test("Mac не связан: закрыли окно — MU Station тоже в трее (сервер 24/7); «Выйти» — сразу, без окна", async () => {
   const w = screenWorld();
   const host = await start(w);
   try {
-    host.main.close();
+    host.station.close();
+    await tick(20);
     assert.equal(w.quits || 0, 0, "не вышли");
-    assert.deepEqual(balloons(w), ["Mac Utils Share в трее"]);
-    trayFind(w, "Выйти из Mac Utils Share").click();
+    assert.ok(toasts(host).includes("MU Station работает в трее"));
+    trayFind(w, "Выйти из MU Station…").click();
     assert.equal(w.quits, 1);
-    assert.ok(!host.fake.windows.some((x) => x.opts.title === "Mac Utils Share · Выход"), "окно подтверждения — только при связанном Mac");
+    assert.ok(!host.fake.windows.some((x) => x.opts.title === "MU Station · Выход"), "окно подтверждения — только при связанном Mac");
     w.appEvents["will-quit"]({ preventDefault() {} });
     assert.deepEqual(w.calls.disposeWhy, ["«Выйти» в трее"]);
+  } finally { host.stop(); }
+});
+
+test("каталог доходит до MU Link: featureOn читает station.json, имя для Mac — MU Station, принятый файл — в журнал", async () => {
+  const w = screenWorld();
+  fs.writeFileSync(path.join(w.logs, "station.json"), JSON.stringify({ features: { clip: false } }));
+  const host = await start(w);
+  try {
+    assert.equal(w.linkOpts.appName, "MU Station");
+    assert.equal(w.linkOpts.featureOn("clip"), false, "выключенный общий буфер");
+    assert.equal(w.linkOpts.featureOn("files"), true);
+    w.linkOpts.onFileReceived({ name: "отчёт.pdf", path: path.join(w.logs, "отчёт.pdf"), size: 2048 });
+    const events = JSON.parse(fs.readFileSync(path.join(w.logs, "station-events.json"), "utf8"));
+    assert.ok(events.some((e) => e.kind === "file" && /отчёт\.pdf/.test(`${e.title} ${e.body}`)));
   } finally { host.stop(); }
 });
 
@@ -1350,8 +1398,8 @@ test("share-screen: настройка по умолчанию вкл, сохр�
   assert.equal(new S.ScreenPrefs(file).enabled, false);
   fs.writeFileSync(file, "не json");
   assert.equal(new S.ScreenPrefs(file).enabled, true, "битый файл — вкл");
-  assert.equal(S.stayInTray({ hasTray: true }), true, "этап «Сервер»: с треем Share не выходит от закрытия окна");
-  assert.equal(S.stayInTray({ hasTray: false }), false, "без трея Share было бы не достать");
+  assert.equal(S.stayInTray({ hasTray: true }), true, "этап «Сервер»: с треем MU Station не выходит от закрытия окна");
+  assert.equal(S.stayInTray({ hasTray: false }), false, "без трея MU Station было бы не достать");
   const proc = new EventEmitter(); proc.versions = {};
   assert.equal(S.logErrors(() => {}, proc), false, "не Electron (тесты) — не ставится");
   assert.equal(proc.listenerCount("uncaughtException"), 0);
@@ -1361,11 +1409,11 @@ test("журнал ПК 29.11: падения страницы и служебн
   const w = screenWorld();
   const host = await start(w);
   try {
-    w.appEvents["render-process-gone"]({}, { getTitle: () => "Mac Utils Share" }, { reason: "crashed", exitCode: -1073741819 });
+    w.appEvents["render-process-gone"]({}, { getTitle: () => "MU Station · Трансляция" }, { reason: "crashed", exitCode: -1073741819 });
     w.appEvents["child-process-gone"]({}, { type: "GPU", reason: "oom", exitCode: 3 });
-    host.main.emit("session-end", { reasons: ["shutdown"] });
+    host.station.emit("session-end", { reasons: ["shutdown"] });
     const text = linkLogText(w);
-    assert.match(text, /share: страница «Mac Utils Share» упала \(crashed, код -1073741819\)/);
+    assert.match(text, /share: страница «MU Station · Трансляция» упала \(crashed, код -1073741819\)/);
     assert.match(text, /share: процесс GPU завершился \(oom, код 3\)/);
     assert.match(text, /share: Windows завершает сеанс \(shutdown\)/);
     const S = require("../share-screen");

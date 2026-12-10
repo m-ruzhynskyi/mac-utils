@@ -202,7 +202,7 @@
     },
     "Общее": () => [
       toggle("Показывать на снимках, записи и в трансляции", "Зрители увидят снег и огни", "showInCapture"),
-      toggle("Пауза во время трансляции", "Снег замирает, пока идёт эфир Share", "pauseDuringBroadcast"),
+      toggle("Пауза во время трансляции", "Снег замирает, пока идёт эфир MU Station", "pauseDuringBroadcast"),
       pick("Производительность", "На батарее всегда Эко", "performance", T.PERFORMANCE),
       exeList("Не копить снег над окнами", "Программы, на окнах которых сугробов не будет", "noDriftApps", "Например, Photoshop.exe"),
       exeList("Пауза, пока впереди", "Зима замирает, когда эта программа на переднем плане", "pauseApps", "Например, Moonlight.exe"),
@@ -213,7 +213,7 @@
 
   function status(v) {
     const st = v.state;
-    if (st.state === "off") return "Пока выключена, Share работает как раньше.";
+    if (st.state === "off") return "Пока выключена, MU Station работает как раньше.";
     if (st.state === "paused") return (W.PAUSE_TITLES && W.PAUSE_TITLES[st.reason]) || "Пауза";
     if (v.notes && v.notes.length) return v.notes.join(" · ");
     return "Идёт. Клики проходят сквозь снег.";

@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+  <!-- MU Station, значок «A. Станция» (макет .audit/rdp-server-1210/mockup.html): плитка Mac Utils, рамка — экран, над ним «антенна». -->
+  <defs>
+    <linearGradient id="t" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2A2E38"/><stop offset="1" stop-color="#121419"/></linearGradient>
+    <linearGradient id="i" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#454A5C"/><stop offset="1" stop-color="#2C303B"/></linearGradient>
+    <filter id="g" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="2.2" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+  </defs>
+  <rect x="6" y="6" width="88" height="88" rx="18" fill="url(#t)"/>
+  <rect x="19" y="30" width="62" height="50" rx="10" fill="url(#i)"/>
+  <g filter="url(#g)" stroke="#C8F05A" stroke-width="5" fill="none" stroke-linecap="round">
+    <rect x="35" y="45" width="30" height="22"/>
+    <path d="M38 22 Q50 13 62 22"/><path d="M43 27 Q50 22 57 27"/>
+  </g>
+  <g fill="#C8F05A"><circle cx="35" cy="45" r="5"/><circle cx="65" cy="45" r="5"/><circle cx="35" cy="67" r="5"/><circle cx="65" cy="67" r="5"/><circle cx="50" cy="31" r="3.4"/></g>
+</svg>

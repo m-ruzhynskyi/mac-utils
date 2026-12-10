@@ -24,7 +24,7 @@ function confirm(electron, { icon, log = () => {}, onQuit: quitFn } = {}) {
   }
   if (alive(win)) { if (win.isMinimized?.()) win.restore(); win.show(); win.focus(); return win; }
   win = new BrowserWindow({ width: 460, height: 210, resizable: false, minimizable: false, maximizable: false, fullscreenable: false,
-    title: "Mac Utils Share · Выход", autoHideMenuBar: true, backgroundColor: "#0E1013", icon,
+    title: "MU Station · Выход", autoHideMenuBar: true, backgroundColor: "#0E1013", icon,
     webPreferences: { preload: PRELOAD, contextIsolation: true, sandbox: true, nodeIntegration: false } });
   try { win.setContentProtection?.(true); } catch (_) {} // нажали «Выйти» в эфире — окно не попадает в трансляцию
   win.webContents.on?.("will-navigate", (e) => e.preventDefault());

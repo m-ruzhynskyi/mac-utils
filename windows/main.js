@@ -1,5 +1,6 @@
-// Mac Utils Share для Windows: трансляция экрана по коду и просмотр чужих трансляций.
-// Интерфейс — страница ретранслятора (та же, что в браузере), приложение добавляет:
+// MU Station (до 1.4 — «Mac Utils Share») — компаньон Mac Utils для Windows.
+// Окно MU Station (ui/): «Обзор · Функции · Сервер и RDP · Параметры», трей по группам, свои тосты.
+// Трансляция экрана по коду и просмотр — своё окно со страницей ретранслятора (та же, что в браузере), приложение добавляет:
 // выбор экрана или окна с превью, системный звук (loopback) и автообновление.
 // Этап «Сервер» (ПК 24/7 с входом по RDP): трей — ядро (tray.js), автозапуск, сеанс и правила RDP, тихие обновления (server/).
 const { app, BrowserWindow, desktopCapturer, ipcMain, session, shell, screen, clipboard } = require("electron");
@@ -15,19 +16,25 @@ const picker = require("./picker");
 const shareScreen = require("./share-screen");
 const trayCore = require("./tray");
 const serverMod = require("./server");
+const { keepUserData } = require("./user-data");
+const { StationPrefs } = require("./ui/catalog");
+
+// Папка настроек — прежняя %APPDATA%\Mac Utils Share (user-data.js): до блокировки одного экземпляра и до app ready.
+keepUserData(app);
 
 const RELAY = guard.RELAY;
-let window = null;
+let window = null; // окно трансляции (страница ретранслятора); окно MU Station — ui/window.js
 let chosen = null; // { source, audio }
 let remoteConnections = null; // модуль «Удалённые подключения» (remote/index.js)
 let muLink = null; // MU Link — прямой канал с Mac через Tailscale (link/index.js)
 let winter = null; // «Зима» — снег и гирлянда поверх рабочего стола (winter/index.js), по умолчанию выключена
 let station = null; // «Сервер»: сеанс Windows, правила RDP, тихие обновления, автозапуск (server/index.js)
-let tray = null; // значок в трее (tray.js) — у Share один, группы добавляют модули
+let tray = null; // значок в трее (tray.js) — один, группы собирает ui/tray-menu.js
+let ui = null; // окно MU Station, трей по группам, тосты, каталог «Функции» (ui/index.js)
+let stationPrefs = null; // выключатели каталога и тема окна (ui/catalog.js) — до модулей: MU Link читает их при запуске
 let screenPrefs = null; // «Экран трансляции» вкл/выкл (share-screen.js); null — до app ready
 let quitReason = null; // почему Share выходит — в mu-link.log и в причину закрытия связи с Mac
-let linkLog = () => {}; // журнал MU Link и жизни Share (после app ready — %APPDATA%\Mac Utils Share\logs\mu-link.log)
-let trayHintShown = false;
+let linkLog = () => {}; // журнал MU Link и жизни MU Station (после app ready — %APPDATA%\Mac Utils Share\logs\mu-link.log)
 let quitting = false; // before-quit: Share выходит, закрытие окон — не повод «остаться в трее»
 let broadcasting = false; // идёт эфир: захват начат и страница не сообщила `stopped`
 let nextSource = null; // монитор, выбранный зрителем (switchTo): его отдаст следующий getDisplayMedia страницы
@@ -488,7 +495,7 @@ function hideOverlay() {
   pendingMarks.length = 0; pendingNotice = null;
 }
 
-// Что не идёт зрителям: только программы, отмеченные ведущим («🔇 Звук»), как `shareMutedApps` на Mac; сам Mac Utils Share
+// Что не идёт зрителям: только программы, отмеченные ведущим («🔇 Звук»), как `shareMutedApps` на Mac; сама MU Station
 // исключает помощник. Звонки (UniTalk, Discord, Telegram…) сами не исключаются — зрители слышат весь звук системы.
 // Имена — процессы Windows без учёта регистра; дочерние процессы отмеченной программы (Discord.exe) совпадают по имени.
 function mutedProcesses(state) {
@@ -517,27 +524,24 @@ function createWindow() {
     width: 1200,
     height: 760,
     backgroundColor: "#111111",
-    title: "Mac Utils Share",
+    title: "MU Station · Трансляция",
     icon: path.join(__dirname, "assets", "icon.png"),
     autoHideMenuBar: true,
     // backgroundThrottling: false — свёрнутое окно не замедляет захват и кодирование кадров трансляции (до 60/с) до ~1 раза в секунду.
     webPreferences: { preload: path.join(__dirname, "preload.js"), contextIsolation: true, sandbox: true, nodeIntegration: false, backgroundThrottling: false },
   });
-  // Закрыли главное окно — Share остаётся в трее (этап «Сервер»: ПК 24/7, MU Link и правила RDP живут без окна; раньше
-  // закрытие рвало связь с Mac кодом 1000, бета 1690345). Выйти — «Выйти из Mac Utils Share» в трее. Трея нет — выход.
+  // Закрыли окно трансляции — MU Station остаётся в трее (этап «Сервер»: ПК 24/7, MU Link и правила RDP живут без окна;
+  // раньше закрытие рвало связь с Mac кодом 1000, бета 1690345). Выйти — «Выйти из MU Station…» в трее. Трея нет — выход.
   // Windows завершает сеанс (выключение, перезагрузка, выход) — причина выхода в журнал.
-  window.on("session-end", (e) => { quitReason ||= `Windows завершает сеанс${e?.reasons?.length ? " (" + e.reasons.join(", ") + ")" : ""}`; linkLog(`share: ${quitReason}`); });
+  window.on("session-end", sessionEnd);
   window.on("closed", () => {
     window = null;
     if (quitting) return; // Share уже выходит (трей, обновление, Windows) — окно закрывается вместе со всем
-    if (!stayInTray()) return quitWith("закрыто главное окно");
     // Страницы с эфиром больше нет: метки, звук и выбор источника — как при уходе страницы.
     hideOverlay(); stopAudio(); forgetChoice(); endBroadcast();
-    linkLog("share: главное окно закрыто — Share остаётся в трее");
-    if (!trayHintShown && screenPrefs?.enabled) {
-      trayHintShown = true;
-      tray?.notify("Mac Utils Share в трее", `${muLink?.store?.hasPairs ? "Связь с Mac работает. " : ""}Выйти — значок в трее → «Выйти из Mac Utils Share»`);
-    }
+    refreshTray();
+    if (!stayInTray() && !ui?.isOpen()) return quitWith("закрыто окно трансляции");
+    linkLog("share: окно трансляции закрыто — MU Station остаётся в трее");
   });
   // Страница с эфиром ушла (перезагрузка, offline.html, падение): эфира больше нет.
   // Выбор источника новой странице не достаётся.
@@ -787,12 +791,15 @@ app.whenReady().then(() => {
     flushMarks();
   }));
 
-  // Экран трансляции выключен — главное окно при запуске не открывается (Share — в трее, MU Link работает).
-  // Запуск автозапуском Windows (--autostart) — тоже без окна: на сервере его некому закрыть, Share живёт в трее.
-  screenPrefs = new shareScreen.ScreenPrefs(path.join(app.getPath("userData"), "share-screen.json"));
+  // При запуске открывается окно MU Station («Обзор»); окно трансляции — из раздела «Трансляция» или трея.
+  // Запуск автозапуском Windows (--autostart) — без окна: на сервере его некому закрыть, MU Station живёт в трее.
+  const userData = app.getPath("userData");
+  screenPrefs = new shareScreen.ScreenPrefs(path.join(userData, "share-screen.json"));
+  // Обновились с «Mac Utils Share» (настройки уже были) — «Пока вас не было» скажет про новое имя.
+  const upgraded = ["mu-link.json", "share-screen.json", "server.json", "remote-connections.json"].some((f) => fs.existsSync(path.join(userData, f)));
+  stationPrefs = new StationPrefs(path.join(userData, "station.json"));
   // После тихой установки (server/: ночью или в простое) — тоже без окна: утром человек не найдёт окно, которое не открывал.
-  const atLogin = serverMod.launchedAtLogin() || serverMod.consumeQuietStart(app.getPath("userData"));
-  if (screenPrefs.enabled && !atLogin) createWindow();
+  const atLogin = serverMod.launchedAtLogin() || serverMod.consumeQuietStart(userData);
   // «Удалённые подключения» — отдельный модуль (remote/): окно, палитра Ctrl+Alt+A, меню в трее. Его сбой не мешает трансляции.
   // copyText — только для ID TeamViewer, когда подключение не подтвердилось; пароли через буфер не идут. Запись в буфер в Electron 44
   // асинхронная: Promise<boolean>, ошибка — false.
@@ -805,7 +812,10 @@ app.whenReady().then(() => {
   try {
     // helper — mu-audio.exe: он же следит за буфером Windows для общего буфера (clipwatch).
     muLink = require("./link").init(require("electron"), { icon: path.join(__dirname, "assets", "icon.png"), version: app.getVersion(), log: linkLog, helper: HELPER,
-      onTrayChange: refreshTray, extraStatus: () => station?.extraStatus() ?? null });
+      appName: "MU Station", onTrayChange: refreshTray, extraStatus: () => station?.extraStatus() ?? null,
+      // Каталог «Функции»: общий буфер, файлы, ДБЖ (выключены — Mac получает `off` / `disabled` / «ДБЖ не найден»).
+      featureOn: (id) => (ui ? ui.featureOn(id) : stationPrefs.data.features[id] !== false),
+      onFileReceived: (file) => ui?.fileReceived(file) });
     // Mac пришёл или ушёл — правила RDP пересчитываются («RDP с этого Mac»).
     muLink.server?.on?.("state", () => station?.refresh());
   } catch (e) { linkLog(`link: не запустился: ${e && e.message}`); }
@@ -818,57 +828,83 @@ app.whenReady().then(() => {
   } catch (e) { linkLog(`winter: не запустилась: ${e && e.message}`); winter = null; }
   shareScreen.logErrors(linkLog);
   shareScreen.watchProcesses(app, linkLog);
+  // Окно MU Station, каталог, журнал и тосты (ui/). Модули — по ссылкам: «Сервер» и «Удалённые подключения» ещё впереди.
+  try {
+    ui = require("./ui").init(require("electron"), { log: linkLog, userData, prefs: stationPrefs, upgraded, appName: "MU Station", version: app.getVersion(),
+      icon: path.join(__dirname, "assets", "icon.png"),
+      trayIcons: { light: path.join(__dirname, "assets", "tray-light.png"), dark: path.join(__dirname, "assets", "tray-dark.png") },
+      execFile, link: () => muLink, server: () => station, winter: () => winter, remote: () => remoteConnections,
+      screen: { enabled: () => !!screenPrefs?.enabled, set: setScreen, open: openMainWindow, close: closeBroadcast,
+        isOpen: () => !!window && !window.isDestroyed(), live: () => broadcasting },
+      filesFolder: () => path.join(app.getPath("desktop"), "С Mac"), logsFolder: () => app.getPath("logs"),
+      quit: (reason) => (station ? station.requestQuit(reason) : quitWith(reason)), onSessionEnd: sessionEnd });
+  } catch (e) { linkLog(`ui: не запустился: ${e && e.message}`); ui = null; }
   // Трей — ядро: группы сверху вниз, сбой группы меню не ломает, «Выйти» есть всегда (tray.js). Создаётся до «Сервера» и
   // «Удалённых подключений»: их подсказки при запуске уже идут в значок (ревью #273); группы читаются лениво.
   try {
-    tray = trayCore.createTray(require("electron"), { icon: path.join(__dirname, "assets", "icon.png"), tooltip: "Mac Utils Share", log: linkLog,
-      onClick: () => (remoteConnections ? remoteConnections.openWindow() : openMainWindow()),
-      sections: [() => remoteConnections?.trayItems?.() || [], () => muLink?.trayItems() || [], () => station?.trayItems() || [], () => winter?.trayItems() || []],
-      core: screenTrayItems, fallbackQuit: () => quitWith("«Выйти» в трее") });
+    const menu = ui?.menu;
+    tray = trayCore.createTray(require("electron"), { icon: ui ? ui.trayIcon() : path.join(__dirname, "assets", "icon.png"), tooltip: "MU Station", log: linkLog,
+      onClick: () => (ui ? ui.open("overview") : openMainWindow()),
+      sections: menu ? menu.sections : [() => muLink?.trayItems() || [], () => winter?.trayItems() || []],
+      core: menu ? menu.core : () => [{ label: "Выйти из MU Station", click: () => quitWith("«Выйти» в трее") }],
+      fallbackQuit: () => quitWith("«Выйти» в трее"),
+      notify: ui ? (title, content) => ui.notify(title, content) : undefined });
+    ui?.attachTray(tray);
   } catch (e) { linkLog(`tray: не создан: ${e && e.message}`); tray = null; }
   // «Сервер»: сеанс Windows (mu-audio.exe session), правила RDP, тихие обновления, автозапуск. Журнал — mu-link.log.
   try {
     station = serverMod.init(require("electron"), { icon: path.join(__dirname, "assets", "icon.png"), log: linkLog, helper: HELPER,
       peers: () => muLink?.server?.peers?.() || [], broadcasting: () => broadcasting, linked: () => !!muLink?.store?.hasPairs,
       onRules: (r) => { winter?.setSession(r.winter); muLink?.setClipboardViaRdp?.(r.clipboardViaRdp); },
+      onSession: (s, before) => ui?.sessionChanged(s, before),
       onStatusChange: () => muLink?.server?.pushStatus?.(), onTrayChange: refreshTray,
       install: (version) => { quitReason ||= `тихое обновление до ${version}`; autoUpdater.quitAndInstall(true, true); },
       quitNow: (reason) => quitWith(reason) });
   } catch (e) { linkLog(`server: не запустился: ${e && e.message}`); station = null; }
   try {
     remoteConnections = require("./remote").init(require("electron"), { icon: path.join(__dirname, "assets", "icon.png"), copyText,
-      externalTray: true, onTrayChange: refreshTray, notify: (title, content) => tray?.notify(title, content) });
+      externalTray: true, onTrayChange: refreshTray, active: ui ? ui.featureOn("remote") : true,
+      notify: (title, content) => (ui ? ui.notify(title, content, { kind: "remote", group: "Удалённые подключения" }) : tray?.notify(title, content)) });
   } catch (e) { linkLog(`remote: не запустился: ${e && e.message}`); }
-  // Трея нет — без окна Share было бы не достать: окно открывается и при выключенном экране.
-  if (!window && !tray) createWindow();
-  linkLog(`share: запуск ${app.getVersion()}${atLogin ? " (автозапуск)" : ""}, экран трансляции ${screenPrefs.enabled ? "вкл" : "выкл"}${window ? "" : " — окно не открыто, Share в трее"}`);
+  // Окно MU Station — при обычном запуске; трея нет — и при автозапуске (иначе приложение не достать).
+  if (ui && (!atLogin || !tray)) ui.open("overview");
+  // Нет окна MU Station (ui не поднялся) и трея — окно трансляции, чтобы приложение было видно.
+  if (!ui && (!tray || (!atLogin && screenPrefs.enabled))) createWindow();
+  linkLog(`share: запуск MU Station ${app.getVersion()}${atLogin ? " (автозапуск)" : ""}, трансляция ${screenPrefs.enabled ? "вкл" : "выкл"}${ui?.isOpen() || window ? "" : " — окно не открыто, MU Station в трее"}`);
   checkForUpdates();
   setInterval(checkForUpdates, 6 * 60 * 60 * 1000);
 });
 
+// Повторный запуск (ярлык, «Пуск») — окно MU Station.
 app.on("second-instance", () => {
-  // Экран трансляции выключен: повторный запуск окна не открывает — подсказка в трее, где включить.
-  if ((!window || window.isDestroyed()) && screenPrefs && !screenPrefs.enabled && tray) {
-    tray.notify("Экран трансляции выключен", "Включить: значок Mac Utils Share в трее → «Экран трансляции»");
-    return;
-  }
+  if (ui) return ui.open("overview");
   openMainWindow();
 });
 
+// Окно трансляции: из раздела «Трансляция», трея («Экран трансляции») или без окна MU Station. Выключена в «Функциях» — нет.
 function openMainWindow() {
+  if (screenPrefs && !screenPrefs.enabled) return ui?.open("features");
   if (!window || window.isDestroyed()) return app.isReady() && createWindow();
   if (window.isMinimized()) window.restore();
   window.show();
   window.focus();
 }
-function refreshTray() { tray?.refresh(); }
+// Windows завершает сеанс (событие — у окон трансляции и MU Station): причина выхода — в журнал, один раз.
+function sessionEnd(e) {
+  if (quitReason) return;
+  quitReason = `Windows завершает сеанс${e?.reasons?.length ? " (" + e.reasons.join(", ") + ")" : ""}`;
+  linkLog(`share: ${quitReason}`);
+}
+function closeBroadcast() { if (window && !window.isDestroyed()) window.close(); }
+function refreshTray() { if (ui) ui.refresh(); else tray?.refresh(); }
 
 // Трансляция в отключённом сеансе RDP не начинается: подсказка в трее, не чаще раза в минуту.
 let blockedNoticeAt = 0;
 function broadcastBlockedNotice() {
   if (Date.now() - blockedNoticeAt < 60_000) return;
   blockedNoticeAt = Date.now();
-  tray?.notify("Трансляция недоступна", "Сеанс RDP отключён — подключите RDP, чтобы транслировать экран");
+  const [title, body] = ["Трансляция недоступна", "Сеанс RDP отключён — подключите RDP, чтобы транслировать экран"];
+  if (ui) ui.notify(title, body, { kind: "broadcast", group: "Трансляция" }); else tray?.notify(title, body);
 }
 
 app.on("window-all-closed", () => { if (!stayInTray()) quitWith("закрыты все окна"); });
@@ -881,23 +917,14 @@ app.on("before-quit", () => {
   quitting = true;
 });
 
-// «Экран трансляции» в трее: выкл — главное окно закрывается (эфир, если шёл, кончается), при запуске не открывается;
-// вкл — открывается сразу. Выбор сохраняется.
+// «Трансляция экрана» в каталоге «Функции»: выкл — окно трансляции закрывается (эфир, если шёл, кончается) и не
+// открывается ни из трея, ни из окна MU Station; вкл — снова доступна (окно — по кнопке). Выбор сохраняется.
 function setScreen(on) {
   if (!screenPrefs) return;
   screenPrefs.set(on);
-  linkLog(`share: экран трансляции ${on ? "вкл" : "выкл"}`);
-  if (on) {
-    if (!window || window.isDestroyed()) createWindow();
-    else { if (window.isMinimized()) window.restore(); window.show(); window.focus(); }
-  } else if (window && !window.isDestroyed()) window.close();
+  linkLog(`share: трансляция ${on ? "вкл" : "выкл"}`);
+  if (!on) closeBroadcast();
   refreshTray();
-}
-// Последняя группа трея: «Экран трансляции» и «Выйти». Mac связан — выход через своё окно «Mac потеряет связь» (server/).
-function screenTrayItems() {
-  const onQuit = () => (station ? station.requestQuit("«Выйти» в трее") : quitWith("«Выйти» в трее"));
-  if (!screenPrefs) return [{ label: "Выйти из Mac Utils Share", click: onQuit }];
-  return shareScreen.trayItems({ enabled: screenPrefs.enabled, onToggle: setScreen, onQuit });
 }
 // Выход: секреты «Удалённых подключений» стираются из буфера до конца процесса. Чтение буфера в Electron 44 асинхронное — выход
 // откладывается (preventDefault), пока очистка не закончится (не дольше QUIT_WAIT_MS), затем app.quit() ещё раз.
@@ -905,6 +932,7 @@ const QUIT_WAIT_MS = 3000;
 let disposed = false;
 app.on("will-quit", (event) => {
   stopAudio(); hideOverlay();
+  if (ui) { try { ui.dispose(); } catch (_) {} ui = null; }
   if (winter) { try { winter.dispose(); } catch (_) {} winter = null; }
   if (station) { try { station.dispose(); } catch (_) {} station = null; }
   if (muLink && !muLink.disposed) {

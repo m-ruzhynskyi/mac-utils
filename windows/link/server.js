@@ -40,7 +40,9 @@ class LinkServer extends EventEmitter {
     this.identity = o.identity;
     this.store = o.store;
     this.version = o.version || "";
-    this.app = "Mac Utils Share";
+    // Имя приложения в hello и status (§4): Mac показывает его в своих строках. Ни одна сторона его не проверяет —
+    // переименование «Mac Utils Share» → «MU Station» протокол не меняет.
+    this.app = o.app || "MU Station";
     this.osName = o.osName || `Windows ${os.release()}`;
     this.uptime = o.uptime || (() => Math.round(os.uptime()));
     this.lockWindows = o.lock || (async () => "unsupported");
@@ -53,12 +55,14 @@ class LinkServer extends EventEmitter {
     this.extraStatus = o.extraStatus || (() => null);
     // Буфер Mac → ПК сейчас не принимается (буфер переносит RDP с этого же Mac): код для ack (`off`, §6.4) или null.
     this.clipPaused = o.clipPaused || (() => null);
+    // «Общий буфер» выключен в каталоге «Функции» MU Station: текст и картинки с Mac — ack `off` (§6.4), без записи.
+    this.clipDisabled = o.clipDisabled || (() => false);
     this.ackTimeout = { text: 3000, image: 10000, ...(o.ackTimeout || {}) };
     // Картинка в буфер Windows (PNG): null — положено, строка — причина (`clipboard-busy`).
     this.writeClipboardImage = o.writeImage || (async () => "unsupported");
     // Файлы Mac → ПК (§7.2): папка «Рабочий стол\С Mac», индекс недокачанного, включён ли приём.
     this.files = o.files || new FileReceiver({ folder: o.filesFolder || (() => require("path").join(os.homedir(), "Desktop", "С Mac")),
-      indexFile: o.filesIndex || null, enabled: o.filesEnabled, log: (m) => this.log(`link: ${m}`) });
+      indexFile: o.filesIndex || null, enabled: o.filesEnabled, onReceived: o.onFileReceived, log: (m) => this.log(`link: ${m}`) });
     this.addresses = o.addresses || (() => P.tailscaleAddresses(os.networkInterfaces()));
     this.allowRemote = o.allowRemote || P.isTailscale;
     this.port = o.port ?? P.PORT;
@@ -256,6 +260,7 @@ class LinkServer extends EventEmitter {
         if (!this.remoteAllowed(s)) return this.send(s, "error", { code: "not-paired", message: "Команда только от связанного Mac" });
         let error = null;
         if (typeof f.text !== "string" || Buffer.byteLength(f.text, "utf8") > P.CLIP.maxTextBytes) error = "too-large";
+        else if (this.clipOff()) { error = "off"; this.log(`link: текст от «${s.hello.name}» не положен — общий буфер выключен в MU Station`); }
         else if ((error = this.pausedClip())) this.log(`link: текст от «${s.hello.name}» не положен — буфер сейчас переносит RDP`);
         else { try { error = await this.receiveClipText(f.text); } catch (e) { error = String(e && e.message || e); } }
         return this.send(s, "ack", error ? { ok: false, error } : { ok: true }, f.id);
@@ -274,6 +279,11 @@ class LinkServer extends EventEmitter {
         const okNumbers = [size, w, h].every((n) => Number.isInteger(n) && n > 0);
         if (!okNumbers || size > P.CLIP.maxBytes || w > P.CLIP.maxSide || h > P.CLIP.maxSide || typeof f.transfer !== "string") {
           return this.send(s, "ack", { ok: false, error: "too-large" }, f.id);
+        }
+        // Общий буфер выключен в MU Station: куски картинки не принимаем (без s.clip они отбрасываются), сразу `off`.
+        if (this.clipOff()) {
+          this.log(`link: картинка от «${s.hello.name}» не принята — общий буфер выключен в MU Station`);
+          return this.send(s, "ack", { ok: false, error: "off" }, f.id);
         }
         s.clip = { id: f.id, transfer: f.transfer.toLowerCase(), size, sha256: String(f.sha256 || "").toLowerCase(), parts: [], got: 0 };
         return;
@@ -400,6 +410,7 @@ class LinkServer extends EventEmitter {
   }
 
   pausedClip() { try { return this.clipPaused() || null; } catch (_) { return null; } }
+  clipOff() { try { return !!this.clipDisabled(); } catch (_) { return false; } }
 
   /** Mac на связи (для правил RDP, server/rules.js): имя и адрес Tailscale. */
   peers() {
