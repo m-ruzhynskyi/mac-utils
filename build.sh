@@ -112,6 +112,10 @@ if [[ "${MU_LANGUAGES:-}" == 1 || "$V_TEST" == 1 ]]; then
         mkdir -p "$APP/Contents/Resources/$lang.lproj" "$TOOLS/Contents/Resources/$lang.lproj"
         cp "Resources/Localization/MacUtils/$lang.lproj/InfoPlist.strings" "$APP/Contents/Resources/$lang.lproj/"
         cp "Resources/Localization/Tools/$lang.lproj/InfoPlist.strings" "$TOOLS/Contents/Resources/$lang.lproj/"
+        # Действия в «Командах» (App Intents): тексты читает приложение «Команды» по языку системы; ru — сам ключ.
+        if [[ "$lang" != ru ]]; then
+            cp Resources/Localization/Intents/"$lang".lproj/*.strings "$APP/Contents/Resources/$lang.lproj/"
+        fi
     done
     for plist in "$PLIST" "$TOOLS/Contents/Info.plist"; do
         /usr/libexec/PlistBuddy -c "Delete :CFBundleLocalizations" "$plist" 2>/dev/null || true

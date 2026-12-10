@@ -13,20 +13,24 @@ let package = Package(
         // Общее для всех функций: настройки, журнал, горячие клавиши, разрешения. Функций не знает.
         .target(
             name: "MUCore",
-            path: "Sources/MUCore"
+            dependencies: ["MUL10n"],
+            path: "Sources/MUCore",
+            resources: [.copy("Localizable.xcstrings")]
         ),
         // Оформление: токены, компоненты, окна-панели. Функций не знает.
         .target(
             name: "MUDesign",
             dependencies: ["MUCore", "MUL10n"],
-            path: "Sources/MUDesign"
+            path: "Sources/MUDesign",
+            resources: [.copy("Localizable.xcstrings")]
         ),
         // Каталог «Функции»: какие функции включены, их выключатели, поиск и перенос настроек. Функции о нём не знают —
         // список описаний собирает приложение.
         .target(
             name: "MUFeatureCatalog",
-            dependencies: ["MUCore", "MUDesign"],
-            path: "Sources/MUFeatureCatalog"
+            dependencies: ["MUL10n", "MUCore", "MUDesign"],
+            path: "Sources/MUFeatureCatalog",
+            resources: [.copy("Localizable.xcstrings")]
         ),
         .target(
             name: "MUCutPaste",
@@ -91,8 +95,9 @@ let package = Package(
         ),
         .target(
             name: "MUUpdate",
-            dependencies: ["MUCore", "MUDesign"],
-            path: "Sources/MUUpdate"
+            dependencies: ["MUL10n", "MUCore", "MUDesign"],
+            path: "Sources/MUUpdate",
+            resources: [.copy("Localizable.xcstrings")]
         ),
         // Core Audio: тапы процессов, агрегатные устройства, громкость. Общее для «Громкости» и «Трансляции».
         .target(

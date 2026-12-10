@@ -222,7 +222,7 @@ package enum DS {
 
         /// Скорость: «12,4 МБ/с».
         package static func rate(_ bytesPerSecond: Double) -> String {
-            bytes(Int64(max(0, bytesPerSecond).rounded()), style: .file) + "/с"
+            L("%@/с", bytes(Int64(max(0, bytesPerSecond).rounded()), style: .file))
         }
     }
 

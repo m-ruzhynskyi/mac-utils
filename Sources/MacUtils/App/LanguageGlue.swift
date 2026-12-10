@@ -10,6 +10,7 @@ enum LanguageGlue {
     /// При запуске, сразу после `Pref.register()` — до каталога функций, первого окна и `seedChangelog` (он отмечает
     /// «Что нового» виденным на чистой установке, и та стала бы выглядеть как обновление).
     static func start(defaults: UserDefaults = .standard) {
+        FeatureText.localize = LT
         let perApp = Bundle.main.bundleIdentifier
             .flatMap { defaults.persistentDomain(forName: $0) }?[LanguageModel.appleLanguagesKey] as? [String]
         let startup = startup(defaults: defaults, model: .shared, visible: LanguageFeature.isVisible(), perApp: perApp)

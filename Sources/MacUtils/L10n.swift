@@ -6,3 +6,12 @@ import MUL10n
 func L(_ key: String, _ args: CVarArg...) -> String {
     MUL10n.text(key, bundle: "MacUtils_MacUtils", args: args)
 }
+
+/// Ключ, который переводится позже, при показе (`LT`): для строк в данных, созданных один раз (`static let`,
+/// описания функций, наборы), — так они меняют язык на лету. Возвращает сам ключ.
+func LK(_ key: String) -> String { key }
+
+/// Перевод ключа, сохранённого через `LK("…")`.
+func LT(_ key: String) -> String {
+    MUL10n.text(key, bundle: "MacUtils_MacUtils")
+}

@@ -12,89 +12,89 @@ package enum SettingsSection: String, CaseIterable, Identifiable {
     /// Короткое имя для вкладки панели 🔧.
     package var panelTitle: String {
         switch self {
-        case .uninstaller: return "Программы"
-        case .monitor: return "Монитор"
-        case .tasks: return "Задачи"
-        case .cleanup: return "Очистка"
-        case .shots: return "Снимки"
-        case .textEditor: return "Редактор"
-        case .videoPlayer: return "Плеер"
-        case .remote: return "Удалённые"
-        case .pc: return "ПК"
-        case .homeLight: return "Свет"
-        case .winter: return "Зима"
-        case .cutPaste: return "Вырезать"
+        case .uninstaller: return L("Программы")
+        case .monitor: return L("Монитор")
+        case .tasks: return L("Задачи")
+        case .cleanup: return L("Очистка")
+        case .shots: return L("Снимки")
+        case .textEditor: return L("Редактор")
+        case .videoPlayer: return L("Плеер")
+        case .remote: return L("Удалённые")
+        case .pc: return L("ПК")
+        case .homeLight: return L("Свет")
+        case .winter: return L("Зима")
+        case .cutPaste: return L("Вырезать")
         case .winKeys: return "Ctrl"
-        case .copilot: return "Подсказчик"
-        case .hiddenScreen: return "Скрытый"
-        case .smoothScroll: return "Прокрутка"
-        case .switcher: return "Переключатель"
-        case .screenshot: return "Скриншоты"
-        case .windows: return "Окна"
-        case .volume: return "Громкость"
-        case .layout: return "Раскладка"
-        case .shelf: return "Полка"
-        case .cheatSheet: return "Шпаргалка"
-        case .downloads: return "Загрузки"
+        case .copilot: return L("Подсказчик")
+        case .hiddenScreen: return L("Скрытый")
+        case .smoothScroll: return L("Прокрутка")
+        case .switcher: return L("Переключатель")
+        case .screenshot: return L("Скриншоты")
+        case .windows: return L("Окна")
+        case .volume: return L("Громкость")
+        case .layout: return L("Раскладка")
+        case .shelf: return L("Полка")
+        case .cheatSheet: return L("Шпаргалка")
+        case .downloads: return L("Загрузки")
         case .qr: return "QR"
-        case .annotate: return "Рисование"
-        case .wellbeing: return "Перерывы"
-        case .meetings: return "Встречи"
-        case .gaze: return "Взгляд"
-        case .ai: return "ИИ"
-        case .general: return "Общие"
-        case .features: return "Функции"
-        case .hotKeys: return "Клавиши"
-        case .exclusions: return "Исключения"
-        case .panel: return "Панель"
-        case .music: return "Музыка"
-        case .share: return "Трансляция"
-        case .textInput: return "Ввод"
-        case .focus: return "Фокус"
+        case .annotate: return L("Рисование")
+        case .wellbeing: return L("Перерывы")
+        case .meetings: return L("Встречи")
+        case .gaze: return L("Взгляд")
+        case .ai: return L("ИИ")
+        case .general: return L("Общие")
+        case .features: return L("Функции")
+        case .hotKeys: return L("Клавиши")
+        case .exclusions: return L("Исключения")
+        case .panel: return L("Панель")
+        case .music: return L("Музыка")
+        case .share: return L("Трансляция")
+        case .textInput: return L("Ввод")
+        case .focus: return L("Фокус")
         }
     }
 
     package var title: String {
         switch self {
-        case .general: return "Общие"
-        case .features: return "Функции"
-        case .hotKeys: return "Горячие клавиши"
-        case .exclusions: return "Исключённые программы"
-        case .panel: return "Панель в строке меню"
-        case .music: return "Музыка"
-        case .share: return "Трансляция экрана"
-        case .textInput: return "Ввод текста"
-        case .focus: return "Фокус"
-        case .cutPaste: return "Вырезать и вставить"
-        case .winKeys: return "Клавиши Windows"
-        case .copilot: return "Подсказчик на встрече"
-        case .hiddenScreen: return "Скрытый экран"
-        case .smoothScroll: return "Плавная прокрутка"
-        case .switcher: return "Переключатель приложений"
-        case .screenshot: return "Снимки экрана"
-        case .windows: return "Окна"
-        case .volume: return "Громкость"
-        case .layout: return "Раскладка"
-        case .shelf: return "Полка"
-        case .cheatSheet: return "Шпаргалка"
-        case .downloads: return "Загрузки"
-        case .qr: return "QR-коды"
-        case .annotate: return "Рисование на экране"
-        case .wellbeing: return "Перерывы и тёплый экран"
-        case .meetings: return "Записи встреч"
-        case .gaze: return "Взгляд в камеру"
-        case .ai: return "ИИ"
-        case .uninstaller: return "Удаление программ"
-        case .monitor: return "Монитор системы"
-        case .tasks: return "Диспетчер задач"
-        case .cleanup: return "Очистка диска"
-        case .shots: return "Мои снимки"
-        case .textEditor: return "Текстовый редактор"
-        case .videoPlayer: return "Видеоплеер"
-        case .remote: return "Удалённые подключения"
-        case .pc: return "Windows-ПК"
-        case .homeLight: return "Свет дома"
-        case .winter: return "Зима"
+        case .general: return L("Общие")
+        case .features: return L("Функции")
+        case .hotKeys: return L("Горячие клавиши")
+        case .exclusions: return L("Исключённые программы")
+        case .panel: return L("Панель в строке меню")
+        case .music: return L("Музыка")
+        case .share: return L("Трансляция экрана")
+        case .textInput: return L("Ввод текста")
+        case .focus: return L("Фокус")
+        case .cutPaste: return L("Вырезать и вставить")
+        case .winKeys: return L("Клавиши Windows")
+        case .copilot: return L("Подсказчик на встрече")
+        case .hiddenScreen: return L("Скрытый экран")
+        case .smoothScroll: return L("Плавная прокрутка")
+        case .switcher: return L("Переключатель приложений")
+        case .screenshot: return L("Снимки экрана")
+        case .windows: return L("Окна")
+        case .volume: return L("Громкость")
+        case .layout: return L("Раскладка")
+        case .shelf: return L("Полка")
+        case .cheatSheet: return L("Шпаргалка")
+        case .downloads: return L("Загрузки")
+        case .qr: return L("QR-коды")
+        case .annotate: return L("Рисование на экране")
+        case .wellbeing: return L("Перерывы и тёплый экран")
+        case .meetings: return L("Записи встреч")
+        case .gaze: return L("Взгляд в камеру")
+        case .ai: return L("ИИ")
+        case .uninstaller: return L("Удаление программ")
+        case .monitor: return L("Монитор системы")
+        case .tasks: return L("Диспетчер задач")
+        case .cleanup: return L("Очистка диска")
+        case .shots: return L("Мои снимки")
+        case .textEditor: return L("Текстовый редактор")
+        case .videoPlayer: return L("Видеоплеер")
+        case .remote: return L("Удалённые подключения")
+        case .pc: return L("Windows-ПК")
+        case .homeLight: return L("Свет дома")
+        case .winter: return L("Зима")
         }
     }
 

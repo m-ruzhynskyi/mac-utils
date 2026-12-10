@@ -1,0 +1,15 @@
+/* Фразы Siri и Spotlight (AppShortcutsProvider в MacUtilsIntents.swift): ключ — фраза из `phrases:`, ${applicationName} обязателен. */
+"Снимок экрана в ${applicationName}" = "Take a screenshot with ${applicationName}";
+"Сделай снимок в ${applicationName}" = "Capture the screen with ${applicationName}";
+"Распознай текст в ${applicationName}" = "Recognize text with ${applicationName}";
+"Размести окно в ${applicationName}" = "Snap a window with ${applicationName}";
+"Окно ${placement} в ${applicationName}" = "Snap the window to ${placement} with ${applicationName}";
+"Открой редактор в ${applicationName}" = "Open the editor in ${applicationName}";
+"Убери значения доллара в ${applicationName}" = "Remove dollar values with ${applicationName}";
+"Начни трансляцию в ${applicationName}" = "Start screen sharing in ${applicationName}";
+"Запись встречи в ${applicationName}" = "Record a meeting with ${applicationName}";
+"Не засыпать в ${applicationName}" = "Keep the Mac awake with ${applicationName}";
+"${applicationName} не засыпать ${choice}" = "${applicationName} keep awake ${choice}";
+"Рисовать на экране в ${applicationName}" = "Draw on the screen with ${applicationName}";
+"Инструменты ${applicationName}" = "Show ${applicationName} tools";
+"Открой инструменты в ${applicationName}" = "Open tools in ${applicationName}";

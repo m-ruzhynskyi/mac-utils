@@ -6,8 +6,18 @@ import MUFeatureCatalog
 import MUL10n
 
 final class OnboardingTests: XCTestCase {
+    /// Своё хранилище у каждого теста: при `swift test --parallel` тесты идут в разных процессах одновременно.
+    private var suites: [String] = []
+
+    override func tearDown() {
+        for name in suites { UserDefaults.standard.removePersistentDomain(forName: name) }
+        suites = []
+        super.tearDown()
+    }
+
     private func defaults() -> UserDefaults {
-        let name = "mac-utils.onboarding-tests"
+        let name = "mac-utils.onboarding-tests." + UUID().uuidString
+        suites.append(name)
         UserDefaults.standard.removePersistentDomain(forName: name)
         return UserDefaults(suiteName: name)!
     }

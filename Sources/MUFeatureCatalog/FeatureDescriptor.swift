@@ -1,18 +1,25 @@
 import Foundation
 import MUDesign
 
+/// Перевод названий и описаний функций и наборов. Их ключи — русский текст из приложения (`LK("…")` в FeatureList),
+/// переводит приложение при показе (`FeatureText.localize = LT`), поэтому язык меняется на лету. По умолчанию — сам
+/// ключ (тесты, модуль без приложения).
+package enum FeatureText {
+    package nonisolated(unsafe) static var localize: (String) -> String = { $0 }
+}
+
 /// Разрешение macOS, которое функция попросит, когда её включат.
 package enum FeaturePermission: String, CaseIterable, Sendable {
     case accessibility, screenRecording, microphone, camera, fullDiskAccess, automation
 
     package var title: String {
         switch self {
-        case .accessibility: return "Универсальный доступ"
-        case .screenRecording: return "Запись экрана"
-        case .microphone: return "Микрофон"
-        case .camera: return "Камера"
-        case .fullDiskAccess: return "Полный доступ к диску"
-        case .automation: return "Автоматизация"
+        case .accessibility: return L("Универсальный доступ")
+        case .screenRecording: return L("Запись экрана")
+        case .microphone: return L("Микрофон")
+        case .camera: return L("Камера")
+        case .fullDiskAccess: return L("Полный доступ к диску")
+        case .automation: return L("Автоматизация")
         }
     }
 }
@@ -28,8 +35,11 @@ package struct FeatureDescriptor: Identifiable, Sendable {
     package let id: String
     /// Раздел настроек. `nil` — у функции нет своей страницы (настраивается на странице другой функции).
     package let section: SettingsSection?
-    package let title: String
-    package let summary: String
+    /// Русский текст — ключ перевода; на экран — `title` и `summary`.
+    package let titleKey: String
+    package let summaryKey: String
+    package var title: String { FeatureText.localize(titleKey) }
+    package var summary: String { FeatureText.localize(summaryKey) }
     package let symbol: String
     package let category: SettingsGroup
     package let keys: [String]
@@ -54,7 +64,7 @@ package struct FeatureDescriptor: Identifiable, Sendable {
                  worksWith: [String] = [], requires: [String] = [], personal: Bool = false, keywords: String = "") {
         precondition(!keys.isEmpty, "у функции \(id) нет выключателя")
         precondition(!ownsKey || keys.count == 1, "у функции \(id) свой ключ должен быть один")
-        self.id = id; self.section = section; self.title = title; self.summary = summary; self.symbol = symbol
+        self.id = id; self.section = section; self.titleKey = title; self.summaryKey = summary; self.symbol = symbol
         self.category = category; self.keys = keys; self.ownsKey = ownsKey; self.freshDefault = freshDefault
         self.serviceKeys = serviceKeys; self.hotKeyIDs = hotKeyIDs; self.permissions = permissions
         self.worksWith = worksWith; self.requires = requires; self.personal = personal; self.keywords = keywords

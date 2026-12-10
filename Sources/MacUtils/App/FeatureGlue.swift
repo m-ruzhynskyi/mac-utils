@@ -72,7 +72,7 @@ enum FeatureGlue {
     @discardableResult
     static func enableForOpenedFiles(player: Bool, editor: Bool, notify: ((String) -> Void)? = nil) -> [String] {
         let turnedOn = [(player, "videoPlayer"), (editor, "textEditor")].filter { $0.0 && enableQuietly($0.1) }.map(\.1)
-        let notify = notify ?? { Toast.show("Функция «\($0)» включена", detail: "Выключить можно в Параметрах → «Функции»", duration: 4) }
+        let notify = notify ?? { Toast.show(L("Функция «%@» включена", $0), detail: L("Выключить можно в Параметрах → «Функции»"), duration: 4) }
         for id in turnedOn { if let title = catalog.feature(id)?.title { notify(title) } }
         return turnedOn
     }
@@ -84,11 +84,12 @@ enum FeatureGlue {
     static func enableFromSearch(_ id: String) {
         guard let feature = catalog.feature(id) else { return }
         enable(id)
-        let where_ = StatusMenu.featuresInMenu.contains(id) ? "в меню 🔧 → «\(feature.category.title)», поиске и сочетаниях"
-                                                            : "в боковой панели, поиске и сочетаниях"
-        Toast.show("Функция «\(feature.title)» включена",
-                   action: Toast.Action(title: "Отменить") { model.setOn(id, false) },
-                   detail: "Теперь она \(where_)")
+        let detail = StatusMenu.featuresInMenu.contains(id)
+            ? L("Теперь она в меню 🔧 → «%@», поиске и сочетаниях", feature.category.title)
+            : L("Теперь она в боковой панели, поиске и сочетаниях")
+        Toast.show(L("Функция «%@» включена", feature.title),
+                   action: Toast.Action(title: L("Отменить")) { model.setOn(id, false) },
+                   detail: detail)
     }
 
     static func enableQuietly(_ id: String) -> Bool {

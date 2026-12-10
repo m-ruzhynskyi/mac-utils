@@ -55,17 +55,27 @@ Mac Utils (macOS) — на трёх языках: украинском (`uk`), �
    - промпты ИИ;
    - имена собственные: Mac Utils, Moonlight, MU Link, Tailscale, OBS.
 5. **Тексты, посчитанные один раз** (`static let`, кэш названий), после смены языка устаревают. Переводите их при
-   показе: вычисляемое свойство или ключ, переведённый в `body`.
-6. **Проверки** (Tests/MacUtilsTests/L10nTests.swift, Tests/MUL10nTests):
+   показе:
+   - вычисляемое свойство (`var title: String { switch self { case .a: return L("…") } }`), `static var` вместо
+     `static let`;
+   - или ключ на потом: в данных — `LK("Снимки экрана")` (возвращает сам ключ, попадает в каталог), при показе —
+     `LT(key)`. Так сделаны описания функций и наборы (`FeatureDescriptor.localize`).
+6. **«Команды» (App Intents)** — `MacUtilsIntents.swift`: названия, описания, параметры, `Summary` и фразы Siri —
+   константы `LocalizedStringResource`, их читает приложение «Команды» по языку системы. Их не оборачивают в `L`, а
+   переводят в `Resources/Localization/Intents/<uk|en>.lproj`: фразы — `AppShortcuts.strings`, остальное —
+   `Localizable.strings`. Ключ — русский литерал, интерполяция `\(\.$placement)` → `${placement}`,
+   `\(.applicationName)` → `${applicationName}`. Проверка — `L10nIntentsTests`; в приложение их кладёт `build.sh`
+   вместе с выбором языка. Ошибки и результаты во время работы — обычные `L("…")`.
+7. **Проверки** (Tests/MacUtilsTests/L10nTests.swift, Tests/MUL10nTests):
    - у каждого ключа есть `uk` и `en` со статусом translated, те же `%@` / `%lld`;
    - формы числа: ru и uk — one, few, many, other; en — one, other;
    - в `en` нет кириллицы, в `uk` нет «ы э ъ ё»;
-   - каждый `L("…")` модуля есть в его каталоге, лишних ключей нет;
+   - каждый `L("…")` и `LK("…")` модуля есть в его каталоге, лишних ключей нет;
    - **«храповик»** `Tests/l10n-baseline.json`: русских литералов вне `L(…)` в модуле не больше базы.
 
      Перевели модуль — снизьте базу: `MU_L10N_BASELINE=update swift test --filter L10nRatchetTests`. Повышать базу
      нельзя. Если в файле только данные, его добавляют в `skip` с причиной.
-7. **Существующие тесты** сравнивают русский текст: по умолчанию `MUL10n.language == .ru`. Тест, который меняет язык,
+8. **Существующие тесты** сравнивают русский текст: по умолчанию `MUL10n.language == .ru`. Тест, который меняет язык,
    возвращает его в `tearDown`.
 
 ## Стиль перевода

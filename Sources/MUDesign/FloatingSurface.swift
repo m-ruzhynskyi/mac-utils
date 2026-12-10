@@ -39,9 +39,9 @@ package struct LiveIndicator<Actions: View>: View {
 
         package var label: String {
             switch self {
-            case .recording: return "Запись"
-            case .meeting: return "Встреча"
-            case .broadcast: return "В эфире"
+            case .recording: return L("Запись")
+            case .meeting: return L("Встреча")
+            case .broadcast: return L("В эфире")
             }
         }
     }
