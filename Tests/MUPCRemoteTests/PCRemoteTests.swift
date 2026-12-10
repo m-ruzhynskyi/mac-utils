@@ -37,6 +37,8 @@ final class PCRemoteTests: XCTestCase {
         XCTAssertEqual(RDPFile.fileName(for: "../../etc/x"), "PC.rdp", "без «/», и не скрытый файл")
         XCTAssertEqual(RDPFile.fileName(for: "  "), "PC.rdp")
         XCTAssertFalse(RDPFile.fileName(for: "a/b:c").contains("/"))
+        XCTAssertEqual(RDPFile.fileName(for: "Мини-ПК", suffix: "pc-2"), "Мини-ПК (pc-2).rdp", "одинаковые имена — разные файлы")
+        XCTAssertEqual(RDPFile.fileName(for: "Мини-ПК", suffix: "../x"), "Мини-ПК (..x).rdp")
     }
 
     // MARK: - Подключиться
@@ -91,14 +93,14 @@ final class PCRemoteTests: XCTestCase {
                               rdpPort: false, session: .init(kind: .rdp, state: .active, fromThisMac: true, clipboardViaRDP: true),
                               cpu: 50, power: .ac, statusAt: now.addingTimeInterval(-3 * 3600))
         XCTAssertEqual(PCRemoteText.headline(pc, now: now), "не в сети 3 ч")
-        XCTAssertEqual(PCRemoteText.detail(pc, now: now), "ДБЖ: от сети (последнее, 3 ч назад) · RDP недоступен")
+        XCTAssertEqual(PCRemoteText.detail(pc, now: now), "ДБЖ:\u{00A0}от сети (последнее, 3 ч назад) · RDP недоступен")
         XCTAssertFalse(pc.clipboardViaRDP, "без связи устаревший сеанс не ставит буфер на паузу")
         XCTAssertFalse(pc.isReachable)
     }
 
     func testPortOpenButAppSilentMeansNobodySignedIn() {
         let pc = PCRemoteInfo(id: "main", name: "ПК", host: "pc", link: .offline(since: nil), rdpPort: true)
-        XCTAssertEqual(PCRemoteText.headline(pc, now: now), "в сети · никто не вошёл")
+        XCTAssertEqual(PCRemoteText.headline(pc, now: now), "в сети · приложение ПК не отвечает")
         XCTAssertTrue(pc.isReachable)
     }
 

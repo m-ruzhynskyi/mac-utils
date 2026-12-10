@@ -87,9 +87,10 @@ package enum PCRemoteText {
             if let uptime = pc.uptime, uptime > 0 { parts.append(L("работает %@", duration(uptime))) }
         case .offline(let since):
             if pc.rdpPort == true {
-                // Порт RDP отвечает, а приложения нет: оно живёт в сеансе человека — значит, никто не вошёл.
+                // Порт RDP отвечает, а приложения нет: чаще всего никто не вошёл, но так же выглядят упавшее
+                // приложение и закрытый брандмауэром порт MU Link — пишем то, что знаем точно.
                 parts.append(L("в сети"))
-                parts.append(L("никто не вошёл"))
+                parts.append(L("приложение ПК не отвечает"))
             } else if let since, now.timeIntervalSince(since) >= 60 {
                 parts.append(L("не в сети %@", duration(Int(now.timeIntervalSince(since)))))
             } else {
@@ -118,7 +119,8 @@ package enum PCRemoteText {
             if !online, let at = pc.statusAt {
                 text += " " + L("(последнее, %@ назад)", duration(max(60, Int(now.timeIntervalSince(at)))))
             }
-            parts.append(text)
+            // «ДБЖ:» и состояние — одной строкой, без переноса после двоеточия.
+            parts.append(text.replacingOccurrences(of: ": ", with: ":\u{00A0}"))
         }
         if pc.rdpPort == false, pc.link != .notPaired || pc.host != nil { parts.append(L("RDP недоступен")) }
         return parts.joined(separator: " · ")

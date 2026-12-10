@@ -69,11 +69,13 @@ package enum RDPFile {
     }
 
     /// Имя файла: имя ПК без символов, недопустимых в имени файла; Windows App показывает его как имя подключения.
-    package static func fileName(for name: String) -> String {
+    /// `suffix` (id ПК) — когда у двух ПК одно имя: «Мини-ПК (pc-2).rdp».
+    package static func fileName(for name: String, suffix: String? = nil) -> String {
         let bad = CharacterSet(charactersIn: "/\\:?%*|\"<>\n\r\t").union(.controlCharacters)
         let cleaned = String(name.unicodeScalars.filter { !bad.contains($0) }.map(Character.init))
             .trimmingCharacters(in: .whitespacesAndNewlines)
         let base = cleaned.isEmpty || cleaned.hasPrefix(".") ? "PC" : String(cleaned.prefix(60))
-        return base + ".rdp"
+        let tail = suffix.map { String($0.unicodeScalars.filter { !bad.contains($0) }.map(Character.init).prefix(40)) } ?? ""
+        return tail.isEmpty ? base + ".rdp" : base + " (" + tail + ").rdp"
     }
 }

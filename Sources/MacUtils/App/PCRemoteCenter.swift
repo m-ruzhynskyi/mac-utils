@@ -7,6 +7,7 @@ import MUFeatureCatalog
 import MULink
 import MUPCRemote
 import MUPCStatus
+import SystemConfiguration
 
 /// Mac как пульт RDP (этап ③): несколько ПК, у каждого своя связь MU Link; «Подключиться» (.rdp в Windows App) по кнопке,
 /// ⌃⌥⌘R и строке палитры ⌃⌥⌘K; состояние ПК для меню значка ПК — из `status` (§6.6) и проверки порта 3389.
@@ -157,12 +158,12 @@ enum PCRemoteCenter {
         }
         return PCRemoteInfo(id: id, name: pair?.displayName ?? PCRemoteText.newPCName, host: pair?.host,
                             appName: status.flatMap { $0.app.isEmpty ? nil : $0.app }, link: link, rdpPort: portOpen[id],
-                            session: status?.session.map { session($0, macName: LinkCenter.macName) }, cpu: status?.load?.cpu, mem: status?.load?.mem,
+                            session: status?.session.map { session($0, macNames: macNames) }, cpu: status?.load?.cpu, mem: status?.load?.mem,
                             updatePending: status?.update?.pending, uptime: status?.load?.uptime ?? status?.uptime,
                             power: power, statusAt: statusAt[id])
     }
 
-    static func session(_ s: LinkSession, macName: String) -> PCRemoteInfo.Session {
+    static func session(_ s: LinkSession, macNames: [String]) -> PCRemoteInfo.Session {
         let kind: PCRemoteInfo.Session.Kind = s.kind == .rdp ? .rdp : s.kind == .console ? .console : .unknown
         let state: PCRemoteInfo.Session.State
         switch s.state {
@@ -171,17 +172,33 @@ enum PCRemoteCenter {
         case .disconnected: state = .disconnected
         case .unknown: state = .unknown
         }
-        // `fromLinkedMac` — с одного из связанных Mac. Этот — если буфер идёт через RDP (ПК решает это для этого
-        // соединения) или имя клиента совпало с именем Mac (Windows App передаёт до 15 символов).
-        let fromThisMac = s.fromLinkedMac && (s.clipboardViaRdp || s.client.isEmpty || sameComputer(s.client, macName))
+        // `fromLinkedMac` и `clipboardViaRdp` у ПК одни на всех Mac на связи, а не на соединение: при двух Mac второй
+        // получил бы те же значения. Поэтому «с этого Mac» — только по имени клиента RDP (Windows App передаёт до 15 символов).
+        let fromThisMac = s.fromLinkedMac && macNames.contains { sameComputer(s.client, $0) }
         return .init(kind: kind, state: state, fromThisMac: fromThisMac, client: s.client, clipboardViaRDP: s.clipboardViaRdp)
     }
 
-    /// Имя клиента RDP и имя Mac: только буквы и цифры, без регистра, первые 15.
+    /// Имена этого Mac, которые Windows App может передать как имя клиента RDP: «Имя компьютера» и LocalHostName.
+    static var macNames: [String] {
+        let local = (SCDynamicStoreCopyLocalHostName(nil) as String?) ?? ""
+        return [LinkCenter.macName, local].filter { !$0.isEmpty }
+    }
+
+    /// Имя клиента RDP и имя Mac — то же правило, что у ПК (`linkMatch` в windows/server/rules.js), чтобы ПК и Mac
+    /// одинаково решали «это тот Mac»: только A–Z, А–Я, Ё и цифры, без регистра; клиент — первые 15. Совпадение —
+    /// равенство с первыми 15 символами имени (до или после чистки) или префикс, если короче ≥ 6 («MAC» не пройдёт).
     static func sameComputer(_ client: String, _ mac: String) -> Bool {
-        func key(_ s: String) -> String { String(s.uppercased().filter { $0.isLetter || $0.isNumber }.prefix(15)) }
-        let a = key(client), b = key(mac)
-        return !a.isEmpty && (a == b || b.hasPrefix(a) || a.hasPrefix(b))
+        func full<S: StringProtocol>(_ s: S) -> String {
+            // A–Z, 0–9, А–Я (U+0410…U+042F) и Ё (U+0401) — как `[0-9A-ZА-ЯЁ]` у ПК.
+            String(String.UnicodeScalarView(s.uppercased().unicodeScalars.filter {
+                (0x41...0x5A).contains($0.value) || (0x30...0x39).contains($0.value) || (0x410...0x42F).contains($0.value) || $0.value == 0x401
+            }))
+        }
+        let key = String(full(client).prefix(15))
+        guard key.count >= 3 else { return false }
+        let whole = full(mac)
+        if key == full(mac.prefix(15)) || key == String(whole.prefix(15)) { return true }
+        return min(key.count, whole.count) >= 6 && (whole.hasPrefix(key) || key.hasPrefix(whole))
     }
 
     // MARK: - Порт 3389
@@ -218,7 +235,9 @@ enum PCRemoteCenter {
     static func connect(_ id: String, preset: RDPPreset?) {
         guard let pc = model.pcs.first(where: { $0.id == id }) else { return }
         let chosen = preset ?? model.preset(for: id)
-        let outcome = launcher.connect(name: pc.name, host: pc.host, preset: chosen)
+        // Два ПК с одним именем не должны писать один и тот же «<имя>.rdp»: Windows App мог бы открыть не тот.
+        let sameName = model.pcs.filter { RDPFile.fileName(for: $0.name) == RDPFile.fileName(for: pc.name) }.count > 1
+        let outcome = launcher.connect(name: pc.name, host: pc.host, preset: chosen, suffix: sameName ? pc.id : nil)
         Log.link.info("RDP: \(pc.id, privacy: .public) \(chosen.rawValue, privacy: .public) → \(String(describing: outcome), privacy: .public)")
         if let problem = outcome.problem {
             _ = Toast.show(problem, symbol: "exclamationmark.triangle.fill", tint: .orange)
