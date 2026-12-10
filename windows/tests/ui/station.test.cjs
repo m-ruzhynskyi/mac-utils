@@ -97,7 +97,12 @@ test("чек-лист: разбор reg и powercfg (подписи на язы�
   assert.equal(checklist.editionName("Windows 10 Pro", "10.0.19045"), "Windows 10 Pro");
   const list = checklist.items({ os: "Windows 11 Home", sleepAc: 1800, autostart: false, autoLogon: "0" });
   assert.deepEqual(list.map((i) => [i.id, i.state]), [["edition", "warn"], ["sleep", "warn"], ["autostart", "warn"], ["autologon", "warn"], ["wu", "q"], ["power-loss", "q"]]);
-  for (const i of list.filter((x) => x.state !== "ok")) assert.ok(i.how, `«Как» у ${i.id}`);
+  // Тексты — в модели (view.checkItem) на любом языке: у каждого не-«ок» есть «Как».
+  for (const lang of ["uk", "en", "ru"]) {
+    const t = require("../../i18n").translator(lang);
+    for (const i of list.filter((x) => x.state !== "ok").map((x) => view.checkItem(x, t))) assert.ok(i.how && !i.how.startsWith("station."), `«Как» у ${i.id} (${lang})`);
+  }
+  assert.equal(view.checkItem(list[0], require("../../i18n").translator("ru")).title, "Windows 11 Home");
   assert.deepEqual(checklist.summary(list), { ok: 0, total: 6, warn: 4 });
   const good = checklist.items({ os: "Windows 11 Pro", sleepAc: 0, autostart: true, autoLogon: 1, activeStart: 8, activeEnd: 23 });
   assert.equal(good.filter((i) => i.state === "ok").length, 5);

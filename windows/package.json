@@ -39,6 +39,7 @@
       "remote/**",
       "link/**",
       "winter/**",
+      "i18n/**",
       "offline.html",
       "package.json",
       "assets/icon.png",
@@ -64,7 +65,13 @@
       "oneClick": true,
       "perMachine": false,
       "shortcutName": "MU Station",
-      "include": "installer/autostart.nsh"
+      "include": "installer/autostart.nsh",
+      "displayLanguageSelector": true,
+      "installerLanguages": [
+        "uk_UA",
+        "en_US",
+        "ru_RU"
+      ]
     },
     "publish": [
       {

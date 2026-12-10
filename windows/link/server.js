@@ -10,6 +10,7 @@ const { acceptUpgrade } = require("./ws");
 const { Pairing } = require("./pairing");
 const { cleanName } = require("./store");
 const { FileReceiver } = require("./files");
+const i18n = require("../i18n");
 
 const STATUS_EVERY_MS = 30000;
 // Одновременно не больше 16 соединений без законченного рукопожатия (каждое держит сокет до 10 с).
@@ -20,8 +21,9 @@ const SCAN_FAST_MS = 5000, SCAN_FAST_WINDOW_MS = 120000, SCAN_SLOW_MS = 30000;
 
 /** Понятная причина, почему порт не открылся. */
 function portProblem(code, port) {
-  if (code === "EADDRINUSE") return `Порт ${port} занят другой программой`;
-  return `Порт ${port} закрыт или занят`;
+  // Причина для окна «Связать с Mac» (не протокол): на языке интерфейса.
+  if (code === "EADDRINUSE") return i18n.t("link.port.busy", { port });
+  return i18n.t("link.port.closed", { port });
 }
 
 class LinkServer extends EventEmitter {

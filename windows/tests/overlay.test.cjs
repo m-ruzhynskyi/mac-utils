@@ -157,6 +157,8 @@ function electron(world) {
       app: { requestSingleInstanceLock: () => true, isReady: () => true, quit() { world.quits = (world.quits || 0) + 1; }, whenReady: () => Promise.resolve(),
              on: (name, fn) => { (world.appEvents ||= {})[name] = fn; }, isPackaged: false,
              getVersion: () => "1.1.0", getPath: () => world.logs,
+             // Язык Windows (i18n: язык интерфейса без выбора установщика) — по умолчанию русский, как тексты в проверках.
+             getPreferredSystemLanguages: () => world.locales || ["ru-RU"],
              getGPUInfo: async (kind) => (world.gpu ? world.gpu[kind] : {}), getGPUFeatureStatus: () => world.gpu?.status || {},
              commandLine: { hasSwitch: (f) => !!world.gpu?.switches?.[f], getSwitchValue: (f) => world.gpu?.switches?.[f] || "" } },
       BrowserWindow, screen,
@@ -980,7 +982,8 @@ test("сеанс RDP отключён: трансляция не начинае�
     assert.deepEqual(balloons(w), [], "балунов трея нет — свои тосты");
     assert.ok(!toasts(host).includes("Трансляция недоступна"), "в отключённом сеансе тост некому видеть — не показывается");
     const away = JSON.parse(fs.readFileSync(path.join(w.logs, "station-events.json"), "utf8"));
-    assert.ok(away.some((e) => e.title === "Трансляция недоступна" && !e.seen), "подсказка — в «Пока вас не было»");
+    // Журнал хранит ключ текста (перерисуется на другом языке), не готовую строку.
+    assert.ok(away.some((e) => e.key === "station.ev.broadcastBlocked" && !e.seen), "подсказка — в «Пока вас не было»");
     assert.match(host.log(), /sources denied reason=rdp-disconnected/);
     sessionLine(host, { state: 0 });
     assert.ok(!trayFind(w, "Трансляция: подключите RDP"), "подключили — строки нет");
@@ -1385,7 +1388,7 @@ test("каталог доходит до MU Link: featureOn читает station
     assert.equal(w.linkOpts.featureOn("files"), true);
     w.linkOpts.onFileReceived({ name: "отчёт.pdf", path: path.join(w.logs, "отчёт.pdf"), size: 2048 });
     const events = JSON.parse(fs.readFileSync(path.join(w.logs, "station-events.json"), "utf8"));
-    assert.ok(events.some((e) => e.kind === "file" && /отчёт\.pdf/.test(`${e.title} ${e.body}`)));
+    assert.ok(events.some((e) => e.kind === "file" && e.key === "station.ev.file" && e.params?.name === "отчёт.pdf"));
   } finally { host.stop(); }
 });
 

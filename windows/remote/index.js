@@ -21,6 +21,8 @@ const templates = require("./templates");
 const lists = require("./lists");
 const { createSecretClipboard } = require("./clipboard");
 const { createLocator, isProgramFile } = require("./locate");
+const i18n = require("../i18n");
+const tr = (key, params) => i18n.t(key, params);
 
 const UI = path.join(__dirname, "ui");
 const PRELOAD = path.join(UI, "preload.js");
@@ -116,10 +118,11 @@ function init(electron, options = {}) {
 
   function openWindow() {
     if (alive(windowRef)) { if (windowRef.isMinimized()) windowRef.restore(); windowRef.show(); windowRef.focus(); return windowRef; }
-    windowRef = new BrowserWindow({ width: 760, height: 760, minWidth: 520, minHeight: 480, title: "MU Station · Удалённые подключения",
+    windowRef = new BrowserWindow({ width: 760, height: 760, minWidth: 520, minHeight: 480, title: `MU Station · ${tr("remote.title")}`,
       autoHideMenuBar: true, backgroundColor: "#111111", icon: options.icon, webPreferences: secure });
     lock(windowRef);
     windowRef.loadFile(path.join(UI, "remote.html"));
+    i18n.reloadOnChange(windowRef);
     windowRef.on("closed", () => { windowRef = null; });
     return windowRef;
   }
@@ -131,6 +134,7 @@ function init(electron, options = {}) {
       lock(paletteRef);
       paletteRef.loadFile(path.join(UI, "remote.html"), { hash: "palette" });
       paletteRef.on("blur", () => { if (alive(paletteRef)) paletteRef.hide(); });
+      i18n.reloadOnChange(paletteRef);
       paletteRef.on("closed", () => { paletteRef = null; });
     }
     // По центру экрана с курсором, размер — по его рабочей области.
@@ -164,7 +168,7 @@ function init(electron, options = {}) {
     if (!tray) {
       const image = options.icon ? nativeImage.createFromPath(options.icon).resize({ width: 16, height: 16 }) : nativeImage.createEmpty();
       tray = new Tray(image);
-      tray.setToolTip("MU Station · Удалённые подключения");
+      tray.setToolTip(`MU Station · ${tr("remote.title")}`);
       tray.on("click", openWindow);
     }
     tray.setContextMenu(Menu.buildFromTemplate(trayTemplate()));
@@ -173,23 +177,23 @@ function init(electron, options = {}) {
   // Вход без файла (меню трея и окна): выбрать файл или создать шаблон — после этого открывается список; или открыть список.
   function entryItems() {
     return [
-      { label: "Выбрать файл…", click: async () => { if (await chooseFile()) openWindow(); } },
-      { label: "Создать шаблон .xlsx…", click: async () => { if (await createTemplate("xlsx")) openWindow(); } },
-      { label: "Создать шаблон .xml…", click: async () => { if (await createTemplate("xml")) openWindow(); } },
+      { label: tr("remote.tray.chooseFile"), click: async () => { if (await chooseFile()) openWindow(); } },
+      { label: tr("remote.tray.template", { ext: "xlsx" }), click: async () => { if (await createTemplate("xlsx")) openWindow(); } },
+      { label: tr("remote.tray.template", { ext: "xml" }), click: async () => { if (await createTemplate("xml")) openWindow(); } },
       { type: "separator" },
-      { label: "Открыть список…", click: openWindow },
+      { label: tr("remote.tray.openList"), click: openWindow },
     ];
   }
   // Пункт «Удалённые подключения» в меню окон: всегда, с файлом и без. Меню приложения может ещё не быть (null) — тогда своё.
   const entryMenu = () => [
-    { label: "Открыть список…", click: openWindow },
-    { label: `Поиск (${settings.data.hotkey})`, click: hotkeyAction },
+    { label: tr("remote.tray.openList"), click: openWindow },
+    { label: tr("remote.tray.search", { hotkey: settings.data.hotkey }), click: hotkeyAction },
     { type: "separator" },
     ...entryItems().slice(0, 3),
   ];
   function ensureWindowMenu() {
     try {
-      const item = { label: "Удалённые подключения", submenu: entryMenu() };
+      const item = { label: tr("remote.title"), submenu: entryMenu() };
       const menu = Menu.getApplicationMenu?.();
       if (menu && MenuItem && typeof menu.append === "function") {
         if (!(menu.items || []).some((i) => i.label === item.label)) menu.append(new MenuItem(item));
@@ -214,21 +218,21 @@ function init(electron, options = {}) {
   function baseTrayTemplate() {
     if (!settings.data.file) return entryItems();
     const view = service.view();
-    const items = [{ label: "Открыть список…", click: openWindow }, { label: `Поиск (${settings.data.hotkey})`, click: openPalette }, { type: "separator" }];
+    const items = [{ label: tr("remote.tray.openList"), click: openWindow }, { label: tr("remote.tray.search", { hotkey: settings.data.hotkey }), click: openPalette }, { type: "separator" }];
     const flat = view.sections.filter((s) => s.kind === "favorites" || s.kind === "recents");
     for (const s of flat) {
-      items.push({ label: s.kind === "favorites" ? "Избранное" : "Недавние", enabled: false });
+      items.push({ label: tr(s.kind === "favorites" ? "remote.section.favorites" : "remote.section.recents"), enabled: false });
       for (const r of s.records) items.push({ label: r.id ? `${r.name} · ${r.id}` : r.name, click: () => connect(r.key, false, true) });
     }
     if (flat.length) items.push({ type: "separator" });
-    items.push({ label: "↻ Обновить", click: reload });
+    items.push({ label: tr("remote.tray.reload"), click: reload });
     return items;
   }
 
   // Группа «Удалённые подключения» в трее MU Station (ui/tray-menu.js): поиск, избранное и недавние подменю, список.
   // Без файла — вход (выбрать файл, шаблон, список). Названия подключений — только в меню, как в baseTrayTemplate.
   function groupTrayItems() {
-    if (!settings.data.file) return [{ label: "Выбрать файл подключений…", click: async () => { if (await chooseFile()) openWindow(); } }, { label: "Открыть список…", click: openWindow }];
+    if (!settings.data.file) return [{ label: tr("remote.tray.chooseListFile"), click: async () => { if (await chooseFile()) openWindow(); } }, { label: tr("remote.tray.openList"), click: openWindow }];
     const view = service.view();
     const sub = (kind) => {
       const s = view.sections.find((x) => x.kind === kind);
@@ -236,10 +240,10 @@ function init(electron, options = {}) {
     };
     const fav = sub("favorites"), rec = sub("recents");
     return [
-      { label: `Поиск… (${settings.data.hotkey})`, click: openPalette },
-      ...(fav.length ? [{ label: "Избранное", submenu: fav }] : []),
-      ...(rec.length ? [{ label: "Недавние", submenu: rec }] : []),
-      { label: "Открыть список…", click: openWindow },
+      { label: tr("remote.tray.searchDots", { hotkey: settings.data.hotkey }), click: openPalette },
+      ...(fav.length ? [{ label: tr("remote.section.favorites"), submenu: fav }] : []),
+      ...(rec.length ? [{ label: tr("remote.section.recents"), submenu: rec }] : []),
+      { label: tr("remote.tray.openList"), click: openWindow },
     ];
   }
 
@@ -327,9 +331,10 @@ function init(electron, options = {}) {
     }
     return { secret: await service.secret(key, field), changed: false };
   }
-  const CHANGED = { kind: "warning", title: "Файл изменился — откройте карточку заново", actions: [{ id: "close", label: "Закрыть" }] };
+  const closeAction = () => ({ id: "close", label: tr("remote.common.close") });
+  const CHANGED = () => ({ kind: "warning", title: tr("remote.hud.changed"), actions: [closeAction()] });
 
-  const COPY_TITLES = { password: "Пароль скопирован", accountPassword: "Пароль учётки скопирован", access: "«Доступ» скопирован" };
+  const COPY_TITLES = { password: "remote.hud.copied.password", accountPassword: "remote.hud.copied.accountPassword", access: "remote.hud.copied.access" };
   const copyable = (field) => Object.hasOwn(COPY_TITLES, field) || CARD_SECRETS.test(field);
   // Секрет — из файла сейчас, в буфер на 30 с (мимо журнала Win+V). quiet — без тоста (подпись показывает карточка). В журнал —
   // только код поля.
@@ -340,18 +345,18 @@ function init(electron, options = {}) {
     try { ({ secret, changed } = await secretOf(key, field)); } catch (_) { secret = null; }
     try {
       if (changed) {
-        hud.show(CHANGED);
+        hud.show(CHANGED());
         log(`copy fail field=${code} changed`);
         return { ok: false, error: "changed" };
       }
       if (!secret) {
-        hud.show({ kind: "warning", title: "Не удалось прочитать файл", detail: "Проверьте, что файл на месте, и повторите.", actions: [{ id: "close", label: "Закрыть" }] });
+        hud.show({ kind: "warning", title: tr("remote.common.readFailed"), detail: tr("remote.hud.readFailedDetail"), actions: [closeAction()] });
         log(`copy fail field=${code}`);
         return { ok: false, error: "unavailable" };
       }
       const ok = await secretClipboard.copy(secret);
-      if (!ok) hud.show({ kind: "warning", title: "Не удалось скопировать", detail: "Буфер обмена недоступен — секрет не скопирован.", actions: [{ id: "close", label: "Закрыть" }] });
-      else if (!quiet) hud.show({ kind: "success", title: COPY_TITLES[field] || "Пароль скопирован", detail: "Буфер очистится через 30 с. В журнал буфера Windows не попадает.", autoHideMs: 2500 });
+      if (!ok) hud.show({ kind: "warning", title: tr("remote.hud.copyFailed"), detail: tr("remote.hud.copyFailedSecret"), actions: [closeAction()] });
+      else if (!quiet) hud.show({ kind: "success", title: tr(COPY_TITLES[field] || "remote.hud.copied.password"), detail: tr("remote.hud.secretCopiedDetail"), autoHideMs: 2500 });
       log(`copy ${ok ? "ok" : "fail"} field=${code}`);
       return { ok };
     } finally { secret?.wipe(); }
@@ -362,7 +367,7 @@ function init(electron, options = {}) {
     if (field !== "password" && !CARD_SECRETS.test(field)) return { ok: false };
     let secret = null, changed = false;
     try { ({ secret, changed } = await secretOf(key, field)); } catch (_) { secret = null; }
-    if (changed) { hud.show(CHANGED); return { ok: false, error: "changed" }; }
+    if (changed) { hud.show(CHANGED()); return { ok: false, error: "changed" }; }
     if (!secret) return { ok: false };
     try { return { ok: true, value: secret.bytes.toString("utf8") }; } finally { secret.wipe(); }
   }
@@ -392,7 +397,7 @@ function init(electron, options = {}) {
     const address = fromAccess ? await accessRDPAddress(key) : record.id;
     if (!address) return { ok: false };
     const ok = await copyPlain(address);
-    hud.show(ok ? { kind: "success", title: "Адрес скопирован", detail: record.name, autoHideMs: 2000 } : { kind: "warning", title: "Не удалось скопировать", detail: "Буфер обмена недоступен.", actions: [{ id: "close", label: "Закрыть" }] });
+    hud.show(ok ? { kind: "success", title: tr("remote.hud.addressCopied"), detail: record.name, autoHideMs: 2000 } : { kind: "warning", title: tr("remote.hud.copyFailed"), detail: tr("remote.hud.clipboardUnavailable"), actions: [closeAction()] });
     log(`copy ${ok ? "ok" : "fail"} field=address`);
     return { ok };
   }
@@ -402,7 +407,7 @@ function init(electron, options = {}) {
     const value = String(text ?? "");
     if (!value || value.length > 256 || /[\r\n]/.test(value)) return { ok: false };
     const ok = await copyPlain(value);
-    hud.show(ok ? { kind: "success", title: "Скопировано", autoHideMs: 1500 } : { kind: "warning", title: "Не удалось скопировать", detail: "Буфер обмена недоступен.", actions: [{ id: "close", label: "Закрыть" }] });
+    hud.show(ok ? { kind: "success", title: tr("remote.hud.copied"), autoHideMs: 1500 } : { kind: "warning", title: tr("remote.hud.copyFailed"), detail: tr("remote.hud.clipboardUnavailable"), actions: [closeAction()] });
     log(`copy ${ok ? "ok" : "fail"} field=text`);
     return { ok };
   }
@@ -411,7 +416,7 @@ function init(electron, options = {}) {
   async function copyPhone(text) {
     if (!isPhone(text)) return { ok: false, error: "phone" };
     const ok = await copyPlain(String(text).trim());
-    hud.show(ok ? { kind: "success", title: "Телефон скопирован", autoHideMs: 2000 } : { kind: "warning", title: "Не удалось скопировать", detail: "Буфер обмена недоступен.", actions: [{ id: "close", label: "Закрыть" }] });
+    hud.show(ok ? { kind: "success", title: tr("remote.hud.phoneCopied"), autoHideMs: 2000 } : { kind: "warning", title: tr("remote.hud.copyFailed"), detail: tr("remote.hud.clipboardUnavailable"), actions: [closeAction()] });
     log(`copy ${ok ? "ok" : "fail"} field=phone`);
     return { ok };
   }
@@ -431,9 +436,9 @@ function init(electron, options = {}) {
       plan.copy = String(text).trim(); plan.reason = "openFailed";
     }
     const ok = await copyPlain(plan.copy);
-    const title = { noUniTalk: "UniTalk не найден — номер скопирован", openFailed: "UniTalk не открылся — номер скопирован" }[plan.reason] || "Номер скопирован";
+    const title = tr({ noUniTalk: "remote.hud.noUniTalk", openFailed: "remote.hud.uniTalkFailed" }[plan.reason] || "remote.hud.numberCopied");
     hud.show(ok ? { kind: "success", title, autoHideMs: 2500 }
-                : { kind: "warning", title: "Не удалось скопировать", detail: "Буфер обмена недоступен.", actions: [{ id: "close", label: "Закрыть" }] });
+                : { kind: "warning", title: tr("remote.hud.copyFailed"), detail: tr("remote.hud.clipboardUnavailable"), actions: [closeAction()] });
     log(`call copy reason=${plan.reason}`);
     return { ok, call: false, reason: plan.reason };
   }
@@ -464,13 +469,13 @@ function init(electron, options = {}) {
     const p = service.present(record);
     const tell = (action) => () => { try { sender?.send?.("rc:menu", { action, key }); } catch (_) {} };
     const items = [];
-    if (!p.method) items.push({ label: "Подключиться", click: () => connect(key, false) }, { label: "Открыть без пароля", click: () => connect(key, true) });
-    else if (p.rdpHost) items.push({ label: "Открыть удалённый рабочий стол", click: () => openRDP(key) });
-    items.push({ label: p.favorite ? "Убрать из избранного" : "В избранное", click: () => service.toggleFavorite(key) });
-    items.push({ label: "Подробности", click: tell("details") });
-    if (p.hasAccountPassword) items.push({ label: "Скопировать пароль учётки", click: () => copySecret(key, "accountPassword") });
-    if (p.method === "rdp" && record.id) items.push({ label: "Скопировать адрес", click: () => copyAddress(key) });
-    if (/\.(xml|xlsx|xlsm)$/i.test(settings.data.file)) items.push({ type: "separator" }, { label: "Изменить…", click: tell("edit") });
+    if (!p.method) items.push({ label: tr("remote.menu.connect"), click: () => connect(key, false) }, { label: tr("remote.menu.noPassword"), click: () => connect(key, true) });
+    else if (p.rdpHost) items.push({ label: tr("remote.menu.openRdp"), click: () => openRDP(key) });
+    items.push({ label: tr(p.favorite ? "remote.menu.unfavorite" : "remote.menu.favorite"), click: () => service.toggleFavorite(key) });
+    items.push({ label: tr("remote.common.details"), click: tell("details") });
+    if (p.hasAccountPassword) items.push({ label: tr("remote.menu.copyAccountPassword"), click: () => copySecret(key, "accountPassword") });
+    if (p.method === "rdp" && record.id) items.push({ label: tr("remote.menu.copyAddress"), click: () => copyAddress(key) });
+    if (/\.(xml|xlsx|xlsm)$/i.test(settings.data.file)) items.push({ type: "separator" }, { label: tr("remote.menu.edit"), click: tell("edit") });
     return items;
   }
   function popupRowMenu(event, key) {
@@ -499,9 +504,9 @@ function init(electron, options = {}) {
 
   async function chooseFile() {
     // Electron 43+: без defaultPath диалог открывается в «Загрузках» и не помнит прошлую папку — открываем папку текущего файла.
-    const picked = await dialog.showOpenDialog(alive(windowRef) ? windowRef : undefined, { title: "Файл подключений", properties: ["openFile"],
+    const picked = await dialog.showOpenDialog(alive(windowRef) ? windowRef : undefined, { title: tr("remote.dialog.file"), properties: ["openFile"],
       ...(settings.data.file ? { defaultPath: path.dirname(settings.data.file) } : {}),
-      filters: [{ name: "Список подключений", extensions: ["xlsx", "xml"] }] });
+      filters: [{ name: tr("remote.dialog.filter"), extensions: ["xlsx", "xml"] }] });
     if (picked.canceled || !picked.filePaths[0]) return "";
     if (!LIST_FILE.test(picked.filePaths[0])) return "";
     settings.update({ file: picked.filePaths[0], sheet: "" });
@@ -516,21 +521,21 @@ function init(electron, options = {}) {
   // файлу не уходит. { ok } или { ok: false, error: "name" | "signature" | "cancel" }.
   async function pickProgram(program) {
     if (!Object.hasOwn(PROGRAM_FILE, program)) return { ok: false, error: "program" };
-    const picked = await dialog.showOpenDialog(alive(windowRef) ? windowRef : undefined, { title: `Где ${TITLES[program]}?`, properties: ["openFile"],
+    const picked = await dialog.showOpenDialog(alive(windowRef) ? windowRef : undefined, { title: tr("remote.dialog.where", { program: TITLES[program] }), properties: ["openFile"],
       defaultPath: process.env.USERPROFILE ? path.win32.join(process.env.USERPROFILE, "Downloads") : undefined,
       filters: [{ name: TITLES[program], extensions: ["exe"] }] });
     const file = !picked.canceled && picked.filePaths[0];
     if (!file) return { ok: false, error: "cancel" };
     const title = TITLES[program];
     if (!PROGRAM_FILE[program].test(file)) {
-      hud.show({ kind: "warning", title: `Это не ${title}`, detail: `Выберите сам ${title}.exe — не установщик, не службу и не QuickSupport.`, actions: [{ id: "close", label: "Закрыть" }] });
+      hud.show({ kind: "warning", title: tr("remote.hud.notProgram", { program: title }), detail: tr("remote.hud.notProgramDetail", { program: title }), actions: [closeAction()] });
       return { ok: false, error: "name" };
     }
     let signed = false;
     try { signed = await locator.verify(program, file); } catch (_) { signed = false; }
     if (!signed) {
-      hud.show({ kind: "warning", title: `Подпись ${title} не подтверждена`, detail: `У файла нет действительной подписи издателя ${title} — пароль ему не передаётся, путь не сохранён. Скачайте ${title} с официального сайта.`,
-        actions: [{ id: "close", label: "Закрыть" }] });
+      hud.show({ kind: "warning", title: tr("remote.hud.pickUnsigned", { program: title }), detail: tr("remote.hud.pickUnsignedDetail", { program: title }),
+        actions: [closeAction()] });
       log(`program pick fail program=${program} code=signature`);
       return { ok: false, error: "signature" };
     }
@@ -613,7 +618,7 @@ function init(electron, options = {}) {
   // Первый запуск без файла — один раз подсказка в трее (без модальных окон): где вход в подключения.
   if (!settings.data.file && !settings.data.entryHintShown && (options.externalTray ? typeof options.notify === "function" : typeof tray?.displayBalloon === "function")) {
     try {
-      balloon("Удалённые подключения", `Подключения: ${settings.data.hotkey} или значок в трее`);
+      balloon(tr("remote.title"), tr("remote.hint.first", { hotkey: settings.data.hotkey }));
       settings.update({ entryHintShown: true });
     } catch (_) {}
   }

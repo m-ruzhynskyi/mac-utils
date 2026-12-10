@@ -18,6 +18,7 @@ const trayCore = require("./tray");
 const serverMod = require("./server");
 const { keepUserData } = require("./user-data");
 const { StationPrefs } = require("./ui/catalog");
+const i18n = require("./i18n");
 
 // Папка настроек — прежняя %APPDATA%\Mac Utils Share (user-data.js): до блокировки одного экземпляра и до app ready.
 keepUserData(app);
@@ -524,7 +525,7 @@ function createWindow() {
     width: 1200,
     height: 760,
     backgroundColor: "#111111",
-    title: "MU Station · Трансляция",
+    title: `MU Station · ${i18n.t("station.window.broadcast")}`,
     icon: path.join(__dirname, "assets", "icon.png"),
     autoHideMenuBar: true,
     // backgroundThrottling: false — свёрнутое окно не замедляет захват и кодирование кадров трансляции (до 60/с) до ~1 раза в секунду.
@@ -787,7 +788,8 @@ app.whenReady().then(() => {
     const notice = monitorsList.notice(data);
     if (!notice || !chosen) return;
     if (!overlay || overlay.isDestroyed()) prepareOverlay();
-    pendingNotice = notice;
+    // Подписи — на языке интерфейса (окно меток без словаря: текст приходит готовым, имя — только как текст).
+    pendingNotice = { ...notice, text: i18n.t("station.notice.switch", { name: notice.name, n: notice.n }), sub: i18n.t("station.notice.viewers") };
     flushMarks();
   }));
 
@@ -798,6 +800,25 @@ app.whenReady().then(() => {
   // Обновились с «Mac Utils Share» (настройки уже были) — «Пока вас не было» скажет про новое имя.
   const upgraded = ["mu-link.json", "share-screen.json", "server.json", "remote-connections.json"].some((f) => fs.existsSync(path.join(userData, f)));
   stationPrefs = new StationPrefs(path.join(userData, "station.json"));
+  // Язык интерфейса (i18n/): выбор установщика (install-lang.txt — пишет только ручная установка, тихое обновление нет) →
+  // сохранённый → язык Windows (обновились с Mac Utils Share без выбора — иначе русский, как было; новая установка — English).
+  // Файл установщика — разовый: прочитали и удалили, дальше язык живёт в station.json.
+  i18n.serve(ipcMain);
+  let langNote = "";
+  {
+    const file = path.join(userData, "install-lang.txt");
+    let installed = null;
+    try { installed = fs.readFileSync(file, "utf8").slice(0, 16); fs.unlinkSync(file); } catch (_) {}
+    let locales = [];
+    try { locales = app.getPreferredSystemLanguages?.() || []; } catch (_) {}
+    if (!locales.length) { try { locales = [app.getLocale()]; } catch (_) {} }
+    const { lang, source } = i18n.resolveLang({ saved: stationPrefs.data.lang, installed, upgraded, locales });
+    i18n.setLang(lang);
+    if (stationPrefs.data.lang !== lang) stationPrefs.set({ lang });
+    langNote = source === "saved" ? "" : `ui: язык ${lang} (${source})`;
+  }
+  // Окно трансляции не перезагружается (эфир): при смене языка — только заголовок; подписи страницы переводит её preload.
+  i18n.onChange(() => { try { if (window && !window.isDestroyed()) window.setTitle(`MU Station · ${i18n.t("station.window.broadcast")}`); } catch (_) {} });
   // После тихой установки (server/: ночью или в простое) — тоже без окна: утром человек не найдёт окно, которое не открывал.
   const atLogin = serverMod.launchedAtLogin() || serverMod.consumeQuietStart(userData);
   // «Удалённые подключения» — отдельный модуль (remote/): окно, палитра Ctrl+Alt+A, меню в трее. Его сбой не мешает трансляции.
@@ -809,6 +830,7 @@ app.whenReady().then(() => {
   // Ротация: больше 1 МБ — в mu-link.old.log (link/logfile.js).
   const linkLogFile = path.join(app.getPath("logs"), "mu-link.log");
   linkLog = (line) => require("./link/logfile").appendLine(linkLogFile, line);
+  if (langNote) linkLog(langNote);
   try {
     // helper — mu-audio.exe: он же следит за буфером Windows для общего буфера (clipwatch).
     muLink = require("./link").init(require("electron"), { icon: path.join(__dirname, "assets", "icon.png"), version: app.getVersion(), log: linkLog, helper: HELPER,
@@ -846,7 +868,7 @@ app.whenReady().then(() => {
     tray = trayCore.createTray(require("electron"), { icon: ui ? ui.trayIcon() : path.join(__dirname, "assets", "icon.png"), tooltip: "MU Station", log: linkLog,
       onClick: () => (ui ? ui.open("overview") : openMainWindow()),
       sections: menu ? menu.sections : [() => muLink?.trayItems() || [], () => winter?.trayItems() || []],
-      core: menu ? menu.core : () => [{ label: "Выйти из MU Station", click: () => quitWith("«Выйти» в трее") }],
+      core: menu ? menu.core : () => [{ label: i18n.t("station.tray.quit"), click: () => quitWith("«Выйти» в трее") }],
       fallbackQuit: () => quitWith("«Выйти» в трее"),
       notify: ui ? (title, content) => ui.notify(title, content) : undefined });
     ui?.attachTray(tray);
@@ -864,7 +886,7 @@ app.whenReady().then(() => {
   try {
     remoteConnections = require("./remote").init(require("electron"), { icon: path.join(__dirname, "assets", "icon.png"), copyText,
       externalTray: true, onTrayChange: refreshTray, active: ui ? ui.featureOn("remote") : true,
-      notify: (title, content) => (ui ? ui.notify(title, content, { kind: "remote", group: "Удалённые подключения" }) : tray?.notify(title, content)) });
+      notify: (title, content) => (ui ? ui.notify(title, content, { kind: "remote", group: "station.nav.remote" }) : tray?.notify(title, content)) });
   } catch (e) { linkLog(`remote: не запустился: ${e && e.message}`); }
   // Окно MU Station — при обычном запуске; трея нет — и при автозапуске (иначе приложение не достать).
   if (ui && (!atLogin || !tray)) ui.open("overview");
@@ -903,8 +925,8 @@ let blockedNoticeAt = 0;
 function broadcastBlockedNotice() {
   if (Date.now() - blockedNoticeAt < 60_000) return;
   blockedNoticeAt = Date.now();
-  const [title, body] = ["Трансляция недоступна", "Сеанс RDP отключён — подключите RDP, чтобы транслировать экран"];
-  if (ui) ui.notify(title, body, { kind: "broadcast", group: "Трансляция" }); else tray?.notify(title, body);
+  if (ui) ui.notify({ key: "station.ev.broadcastBlocked" }, { kind: "broadcast", group: "station.nav.broadcast" });
+  else tray?.notify(i18n.t("station.ev.broadcastBlocked.title"), i18n.t("station.ev.broadcastBlocked.body"));
 }
 
 app.on("window-all-closed", () => { if (!stayInTray()) quitWith("закрыты все окна"); });

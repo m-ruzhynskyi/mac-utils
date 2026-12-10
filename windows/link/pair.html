@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'">
-<title>MU Station · Связать с Mac</title>
+<title data-i18n="link.pair.windowTitle">MU Station · Связать с Mac</title>
 <link rel="stylesheet" href="pair.css">
 </head>
 <body>
@@ -11,43 +11,43 @@
   <header>
     <div class="tile">⇄</div>
     <div>
-      <h1>Связать с Mac</h1>
-      <p class="mute">Один раз: дальше Mac и этот ПК узнают друг друга сами, напрямую через Tailscale.</p>
+      <h1 data-i18n="link.pair.title">Связать с Mac</h1>
+      <p class="mute" data-i18n="link.pair.intro">Один раз: дальше Mac и этот ПК узнают друг друга сами, напрямую через Tailscale.</p>
     </div>
   </header>
 
   <section class="card">
-    <div class="label">Код для Mac</div>
+    <div class="label" data-i18n="link.pair.codeLabel">Код для Mac</div>
     <div id="code" class="code mono" aria-live="polite">— — —</div>
     <div id="codeNote" class="mute"></div>
-    <button id="newCode" class="btn" type="button">Новый код</button>
-    <p class="mute small">На Mac: Mac Utils → Настройки → <b>Windows-ПК</b> → «Адрес ПК» и этот код → «Связать».</p>
+    <button id="newCode" class="btn" type="button" data-i18n="link.pair.newCode">Новый код</button>
+    <p class="mute small"><span data-i18n="link.pair.howBefore">На Mac: Mac Utils → Настройки → </span><b data-i18n="link.pair.howPc">Windows-ПК</b><span data-i18n="link.pair.howAfter"> → «Адрес ПК» и этот код → «Связать».</span></p>
     <div id="address" class="small"></div>
   </section>
 
   <div id="problem" class="banner" hidden></div>
 
   <section class="card">
-    <label class="label" for="name">Имя этого ПК</label>
+    <label class="label" for="name" data-i18n="link.pair.nameLabel">Имя этого ПК</label>
     <div class="row">
       <input id="name" maxlength="60" autocomplete="off" spellcheck="false">
-      <button id="saveName" class="btn c" type="button">Сохранить</button>
+      <button id="saveName" class="btn c" type="button" data-i18n="link.pair.save">Сохранить</button>
     </div>
-    <p class="mute small">Так этот ПК подписан на Mac. По умолчанию — имя компьютера Windows.</p>
+    <p class="mute small" data-i18n="link.pair.nameHint">Так этот ПК подписан на Mac. По умолчанию — имя компьютера Windows.</p>
   </section>
 
   <section class="card">
-    <div class="label">Связанные Mac</div>
+    <div class="label" data-i18n="link.pair.macsLabel">Связанные Mac</div>
     <ul id="macs"></ul>
-    <p id="noMacs" class="mute small">Пока нет. Без связанного Mac блокировка, общий буфер, файлы и ссылки с Mac выключены.</p>
+    <p id="noMacs" class="mute small" data-i18n="link.pair.noMacs">Пока нет. Без связанного Mac блокировка, общий буфер, файлы и ссылки с Mac выключены.</p>
   </section>
 
   <details class="small">
-    <summary>Mac пишет «не отвечает: брандмауэр или Norton»</summary>
+    <summary data-i18n="link.pair.helpTitle">Mac пишет «не отвечает: брандмауэр или Norton»</summary>
     <ul>
-      <li>Брандмауэр Windows при первом связывании спросит про MU Station — разрешите «Частные сети». После переименования из Mac Utils Share он спросит один раз заново.</li>
-      <li>Norton: «Настройки» → «Брандмауэр» → «Управление программами» → MU Station → «Разрешить».</li>
-      <li>После загрузки ПК Tailscale подключается не сразу — MU Station ждёт адрес 100.x и подключится сам.</li>
+      <li data-i18n="link.pair.helpFirewall">Брандмауэр Windows при первом связывании спросит про MU Station — разрешите «Частные сети». После переименования из Mac Utils Share он спросит один раз заново.</li>
+      <li data-i18n="link.pair.helpNorton">Norton: «Настройки» → «Брандмауэр» → «Управление программами» → MU Station → «Разрешить».</li>
+      <li data-i18n="link.pair.helpTailscale">После загрузки ПК Tailscale подключается не сразу — MU Station ждёт адрес 100.x и подключится сам.</li>
     </ul>
   </details>
 </main>

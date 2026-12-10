@@ -44,7 +44,7 @@
   // Уведомление в окне меток: имя (как текст, не разметка) и номер; мини-схема — из того же списка.
   function notice(data) {
     if (!data || typeof data !== "object" || !Number.isInteger(data.n) || data.n < 1 || data.n > MAX_DISPLAYS) return null;
-    const name = String(data.name ?? "").trim().slice(0, 60) || "Зритель";
+    const name = String(data.name ?? "").trim().slice(0, 60) || require("./i18n").t("station.notice.viewer");
     const shown = Array.isArray(data.list) ? data.list.filter((d) => d && Number.isInteger(d.n) && Array.isArray(d.at) && d.at.length === 4
       && d.at.every(Number.isFinite) && d.at[2] > 0 && d.at[3] > 0).slice(0, MAX_DISPLAYS) : [];
     return { name, n: data.n, list: shown.map((d) => ({ n: d.n, primary: !!d.primary, at: d.at.slice(0, 4) })) };

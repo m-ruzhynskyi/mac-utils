@@ -530,12 +530,17 @@ test("окно: метки и «Доступ» только через textConte
   assert.match(js, /const REVEAL_MS = 10_000, COPIED_MS = 30_000;/);
   assert.match(js, /if \(until && now >= until\) row\.hide\(\);/, "через 10 с значение скрывается само");
   assert.match(js, /if \(until\) \{ row\.hide\(\); row\.tick\(Date\.now\(\)\); return; \}/, "повторное 👁 — скрыть сразу");
-  assert.match(js, /Показан · скроется через \$\{Math\.max\(1, Math\.ceil\(\(until - now\) \/ 1000\)\)\} с/);
-  assert.match(js, /Скопирован · буфер очистится через 30 с/);
+  const ru = require("../../i18n/remote/ru.js");
+  assert.match(js, /tr\("remote\.secret\.shown", \{ n: Math\.max\(1, Math\.ceil\(\(until - now\) \/ 1000\)\) \}\)/);
+  assert.equal(ru["remote.secret.shown"], "Показан · скроется через {n} с");
+  assert.match(js, /tr\("remote\.secret\.copied"\)/);
+  assert.equal(ru["remote.secret.copied"], "Скопирован · буфер очистится через 30 с");
   assert.match(js, /function closeDetails\(\) \{\s*forgetSecrets\(\);[\s\S]{0,200}detailsBox"\)\?\.remove\(\)/, "при уходе с подробностей их узел (и показанное) удаляется");
   assert.match(js, /visibilitychange/, "окно скрыто — карточка перерисовывается без показанного");
-  assert.match(js, /"без ID"/);
-  assert.match(js, /пароли скрыты/);
+  assert.match(js, /tr\("remote\.row\.noId"\)/);
+  assert.equal(ru["remote.row.noId"], "без ID");
+  assert.match(js, /tr\("remote\.access\.note", \{ n: r\.accessLines \}\)/);
+  assert.match(ru["remote.access.note"], /пароли скрыты/);
 });
 
 // ---------- последние правки: «Как подключиться», «Контакты», палитра; секреты — мимо журнала буфера (W2-5) ----------
@@ -813,7 +818,8 @@ test("палитра: «Обновить» (↻) — справа в строк�
   // CRLF при выгрузке на Windows (autocrlf) — сравниваем с LF.
   const js = fs.readFileSync(path.join(ui, "remote.js"), "utf8").replace(/\r\n/g, "\n"), html = fs.readFileSync(path.join(ui, "remote.html"), "utf8");
   for (const id of ["openFile", "folderBtn", "reload", "addBtn", "settingsBtn", "summary"]) assert.match(html, new RegExp(`id="${id}"`), id);
-  assert.match(html, /id="reload"[^>]*aria-label="Обновить">↻</);
+  assert.match(html, /id="reload"[^>]*data-i18n-attr="[^"]*aria-label:remote\.bar\.reload"[^>]*>↻</);
+  assert.equal(require("../../i18n/remote/ru.js")["remote.bar.reload"], "Обновить");
   // rc-win-entry A: панель палитры не висит отдельной строкой — «Обновить» в строке подсказок справа.
   const pal = js.slice(js.indexOf("if (palette) {\n  $(\"hints\").hidden = false;"));
   assert.match(pal, /\$\("bar"\)\.hidden = true;/);

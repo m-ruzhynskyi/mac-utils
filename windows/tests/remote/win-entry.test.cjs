@@ -96,9 +96,14 @@ test("меню окна: «Удалённые подключения» есть 
 
 test("пустое окно без файла — «Выберите файл подключений» и кнопки «Выбрать файл…» / «Создать шаблон …»", () => {
   const js = fs.readFileSync(path.join(__dirname, "../../remote/ui/remote.js"), "utf8");
-  assert.match(js, /noFile: \["Выберите файл подключений"/);
-  assert.match(js, /el\("button", "btn pri", "Выбрать файл…"\)/);
-  assert.match(js, /`Создать шаблон \.\$\{kind\}…`/);
+  // Тексты — ключами (windows/i18n/remote); русский словарь — прежние слова.
+  const ru = require("../../i18n/remote/ru.js");
+  assert.match(js, /tr\(`remote\.empty\.\$\{code\}\.title`\)/);
+  assert.equal(ru["remote.empty.noFile.title"], "Выберите файл подключений");
+  assert.match(js, /el\("button", "btn pri", tr\("remote\.tray\.chooseFile"\)\)/);
+  assert.equal(ru["remote.tray.chooseFile"], "Выбрать файл…");
+  assert.match(js, /tr\("remote\.tray\.template", \{ ext: kind \}\)/);
+  assert.equal(ru["remote.tray.template"], "Создать шаблон .{ext}…");
 });
 
 // ---------- A: палитра ----------
@@ -128,7 +133,8 @@ test("палитра: список забирает место, плашка «�
   assert.match(css, /body\.palette \.hints \{ flex-wrap:nowrap; white-space:nowrap; overflow:hidden;/);
   assert.match(css, /\.banner\.slim \.tx \{ flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;/);
   assert.match(css, /@media \(max-width: 740px\) \{ body\.palette \.hints \.opt \{ display:none; \} \}/);
-  assert.match(html, /<span class="key">Ctrl I<\/span> подробнее/, "«подробнее», а не обрезанное «подроб…»");
+  assert.match(html, /<span class="key">Ctrl I<\/span> <span data-i18n="remote\.hints\.details"><\/span>/);
+  assert.equal(require("../../i18n/remote/ru.js")["remote.hints.details"], "подробнее", "«подробнее», а не обрезанное «подроб…»");
 });
 
 // ---------- B: где программа ----------

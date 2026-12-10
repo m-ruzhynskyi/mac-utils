@@ -29,9 +29,21 @@ class Journal {
   static sanitize(e) {
     if (!e || typeof e !== "object" || !Number.isFinite(e.at)) return null;
     const out = { at: e.at, kind: KINDS.includes(e.kind) ? e.kind : "info", title: clean(e.title, 160), body: clean(e.body, 240) };
+    // key + params — текст по ключу словаря (station.ev.*): «Пока вас не было» перерисовывается на новом языке. Параметры —
+    // только короткие строки и числа (имя файла, версия), не больше 8.
+    if (typeof e.key === "string" && /^station\.ev\.[A-Za-z0-9.]{1,60}$/.test(e.key)) {
+      out.key = e.key;
+      const params = {};
+      for (const [k, v] of Object.entries(e.params && typeof e.params === "object" ? e.params : {}).slice(0, 8)) {
+        if (!/^\w{1,20}$/.test(k)) continue;
+        if (typeof v === "number" && Number.isFinite(v)) params[k] = v;
+        else if (typeof v === "string") params[k] = clean(v, 200);
+      }
+      if (Object.keys(params).length) out.params = params;
+    }
     // seen — человек уже видел (тост показан при подключённом сеансе): в «Пока вас не было» не попадает.
     if (e.seen === true) out.seen = true;
-    if (!out.title) return null;
+    if (!out.title && !out.key) return null;
     // Путь — только у файла с Mac: «Показать файл» открывает Проводник на нём (main проверяет, что он в «С Mac»).
     if (out.kind === "file" && typeof e.path === "string") out.path = e.path.slice(0, 1000);
     return out;

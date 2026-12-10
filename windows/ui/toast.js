@@ -60,7 +60,7 @@ function createToaster(electron, options = {}) {
     if (!ready) return;
     current = queue.shift();
     height = MIN_H;
-    win.webContents.send("toast:show", { title: current.title, body: current.body, group: current.group,
+    win.webContents.send("toast:show", { title: current.title, body: current.body, group: current.group, closeLabel: current.closeLabel || "",
       actions: current.actions.map((a, i) => ({ i, label: a.label, primary: i === 0 })), theme: options.theme?.() || "system" });
     place();
     try { win.showInactive(); } catch (_) {}
@@ -82,7 +82,7 @@ function createToaster(electron, options = {}) {
     show(t) {
       if (disposed || !t?.title) return;
       if (queue.length >= QUEUE_MAX) queue.shift();
-      queue.push({ title: String(t.title).slice(0, 120), body: String(t.body || "").slice(0, 240), group: String(t.group || "").slice(0, 60),
+      queue.push({ title: String(t.title).slice(0, 120), body: String(t.body || "").slice(0, 240), group: String(t.group || "").slice(0, 60), closeLabel: String(t.closeLabel || "").slice(0, 30),
         actions: (Array.isArray(t.actions) ? t.actions : []).slice(0, 2).map((a) => ({ label: String(a.label).slice(0, 30), act: a.act, arg: a.arg })) });
       next();
     },

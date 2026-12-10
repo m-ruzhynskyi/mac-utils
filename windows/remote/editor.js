@@ -12,6 +12,7 @@ const { normalize } = require("./id");
 const { parseProgram, parseMethod, METHOD_TITLES, supportsAliases, ConnectionsError } = require("./models");
 const { idKey } = require("./builder");
 const { load } = require("./source");
+const i18n = require("../i18n");   // подробность ошибки видит человек (экран «Файл повреждён»)
 
 const FIELD_TAG = { name: "name", id: "id", password: "password", group: "group", tags: "tags", note: "note", program: "app",
   account: "account", accountPassword: "accountPassword", access: "access", contacts: "contacts" };
@@ -153,7 +154,7 @@ function writeSafely(file, original, next, bom) {
     try { fs.chmodSync(file, mode); } catch (_) {}
     makeWritable(tmp);
     try { fs.rmSync(tmp, { force: true }); } catch (_) {}
-    throw new ConnectionsError("corrupt", "Не удалось сохранить файл");
+    throw new ConnectionsError("corrupt", i18n.t("remote.err.saveFailed"));
   }
 }
 

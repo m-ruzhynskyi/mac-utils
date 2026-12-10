@@ -11,6 +11,7 @@ const { LinkServer } = require("./server");
 const { PowerMonitor } = require("./power-monitor");
 const { ClipSync, startWatcher } = require("./clip");
 const links = require("./links");
+const i18n = require("../i18n");
 const clipIO = require("./clipboard-io");
 
 const PRELOAD = path.join(__dirname, "pair-preload.js");
@@ -62,11 +63,12 @@ function describe(state) {
   const lines = [];
   const online = state.macs.filter((m) => m.online);
   for (const m of state.macs) {
-    lines.push(m.online ? `Mac «${m.name}» на связи${m.rtt != null ? ` · ${m.rtt} мс` : ""}` : `Mac «${m.name}» — нет связи`);
+    lines.push(!m.online ? i18n.t("link.tray.macOffline", { name: m.name })
+      : m.rtt != null ? i18n.t("link.tray.macOnlineRtt", { name: m.name, rtt: m.rtt }) : i18n.t("link.tray.macOnline", { name: m.name }));
   }
   let problem = null;
-  if (state.problem === "tailscale") problem = "Tailscale ещё не подключён: жду адрес 100.x (после загрузки ПК это нормально)";
-  else if (state.problem) problem = `${state.problem}. Если стоит Norton — разрешите MU Station в его брандмауэре`;
+  if (state.problem === "tailscale") problem = i18n.t("link.problem.tailscale");
+  else if (state.problem) problem = i18n.t("link.problem.norton", { problem: state.problem });
   return { lines, problem, anyOnline: online.length > 0 };
 }
 
@@ -153,12 +155,14 @@ function init(electron, options = {}) {
   function openWindow() {
     if (!server.pairing.isOpen) server.openPairing();
     if (alive(win)) { if (win.isMinimized()) win.restore(); win.show(); win.focus(); return win; }
-    win = new BrowserWindow({ width: 460, height: 560, minWidth: 420, minHeight: 480, title: "MU Station · Связать с Mac",
+    win = new BrowserWindow({ width: 460, height: 560, minWidth: 420, minHeight: 480, title: i18n.t("link.pair.windowTitle"),
       autoHideMenuBar: true, backgroundColor: "#0E1013", icon: options.icon,
       webPreferences: { preload: PRELOAD, contextIsolation: true, sandbox: true, nodeIntegration: false } });
     win.webContents.on?.("will-navigate", (e) => e.preventDefault());
     win.webContents.setWindowOpenHandler?.(() => ({ action: "deny" }));
     win.loadFile(PAGE);
+    // Сменили язык — окно перезагружается, preload берёт новый словарь (заголовок окна — <title> страницы, pair.js).
+    i18n.reloadOnChange(win);
     // Закрыли окно — код больше не нужен: порт закрывается, если связанных Mac нет.
     win.on("closed", () => { win = null; if (server.pairing.isOpen) server.closePairing(); });
     return win;
@@ -172,10 +176,10 @@ function init(electron, options = {}) {
   function trayItems() {
     const d = describe(server.state);
     return [
-      { label: "Связать с Mac…", click: openWindow },
+      { label: i18n.t("link.tray.pair"), click: openWindow },
       ...d.lines.map((label) => ({ label, enabled: false })),
       // Друг без Mac: в трее только то, что имеет смысл (ревью #229) — ссылки и ДБЖ при связанном Mac.
-      ...(store.hasPairs ? [{ label: "Открывать ссылки с Mac", type: "checkbox", checked: linkPrefs.enabled,
+      ...(store.hasPairs ? [{ label: i18n.t("link.tray.openLinks"), type: "checkbox", checked: linkPrefs.enabled,
         click: () => { linkPrefs.set(!linkPrefs.enabled); log(`link: открытие ссылок с Mac ${linkPrefs.enabled ? "вкл" : "выкл"}`); options.onTrayChange?.(); } }] : []),
       ...powerTrayItems(power, { paired: store.hasPairs }),
     ];

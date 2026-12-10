@@ -39,31 +39,22 @@ function editionName(version, release) {
 
 /**
  * Пункты чек-листа из прочитанного. facts: { os, autostart (true/false/null), sleepAc (с|null), autoLogon (0/1/"0"/"1"/null),
- * activeStart, activeEnd (часы|null) }. state: "ok" | "warn" | "q" (не проверить отсюда).
+ * activeStart, activeEnd (часы|null) }. → [{ id, state, p }]: state "ok" | "warn" | "q" (не проверить отсюда), p — параметры
+ * текстов. Тексты — по ключам station.check.<id>.<state>.title|detail|how (ui/view.js, i18n/station).
  */
 function items(facts = {}) {
   const out = [];
   const os = String(facts.os || "");
-  if (!os) out.push({ id: "edition", state: "q", title: "Выпуск Windows", detail: "не удалось узнать", how: "Параметры → Система → О системе: нужен выпуск Pro — в Home нет RDP-сервера." });
-  else if (/home/i.test(os)) out.push({ id: "edition", state: "warn", title: os, detail: "в Home нет RDP-сервера — подключиться по RDP нельзя", how: "Нужен выпуск Windows Pro: Параметры → Система → Активация → «Изменить выпуск»." });
-  else out.push({ id: "edition", state: "ok", title: os, detail: "RDP-сервер есть" });
-
-  if (facts.sleepAc === 0) out.push({ id: "sleep", state: "ok", title: "Сон: никогда", detail: "Mac не потеряет связь" });
-  else if (Number.isFinite(facts.sleepAc)) out.push({ id: "sleep", state: "warn", title: `Сон через ${Math.round(facts.sleepAc / 60)} мин`, detail: "уснувший ПК пропадает для Mac и RDP", how: "Параметры → Система → Питание → «Переводить в спящий режим» → «Никогда» (от сети)." });
-  else out.push({ id: "sleep", state: "q", title: "Сон", detail: "не удалось прочитать", how: "Параметры → Система → Питание → «Переводить в спящий режим» → «Никогда» (от сети)." });
-
-  if (facts.autostart === true) out.push({ id: "autostart", state: "ok", title: "Автозапуск MU Station" });
-  else if (facts.autostart === false) out.push({ id: "autostart", state: "warn", title: "Автозапуск MU Station выключен", detail: "после перезагрузки связь с Mac не поднимется сама", how: "Включите «Автозапуск» в «Функциях». Если он включён, а здесь выключен — включите MU Station в «Диспетчере задач → Автозагрузка»." });
-  else out.push({ id: "autostart", state: "q", title: "Автозапуск MU Station", detail: "проверяется только в установленной версии" });
-
+  out.push({ id: "edition", state: !os ? "q" : /home/i.test(os) ? "warn" : "ok", p: { os } });
+  if (facts.sleepAc === 0) out.push({ id: "sleep", state: "ok", p: {} });
+  else if (Number.isFinite(facts.sleepAc)) out.push({ id: "sleep", state: "warn", p: { n: Math.round(facts.sleepAc / 60) } });
+  else out.push({ id: "sleep", state: "q", p: {} });
+  out.push({ id: "autostart", state: facts.autostart === true ? "ok" : facts.autostart === false ? "warn" : "q", p: {} });
   const al = facts.autoLogon == null ? null : String(facts.autoLogon).trim();
-  if (al === "1") out.push({ id: "autologon", state: "ok", title: "Автовход Windows", detail: "после перезагрузки MU Station запускается сам" });
-  else out.push({ id: "autologon", state: "warn", title: "Автовход Windows выключен", detail: "после перезагрузки связь с Mac — только после входа по RDP", how: "Без автовхода MU Station стартует, когда вы войдёте по RDP. Автовход включают в «netplwiz» (снять «Требовать ввод имени пользователя и пароля») или утилитой Autologon от Microsoft. Решать вам: пароль тогда хранится в Windows." });
-
-  if (Number.isFinite(facts.activeStart) && Number.isFinite(facts.activeEnd)) out.push({ id: "wu", state: "ok", title: `Windows Update: активные часы ${hh(facts.activeStart)}–${hh(facts.activeEnd)}`, detail: "в это время Windows не перезагружается сама" });
-  else out.push({ id: "wu", state: "q", title: "Windows Update: активные часы", detail: "не заданы или не прочитать", how: "Параметры → Центр обновления Windows → Дополнительные параметры → «Период активности»: часы, когда вы работаете по RDP." });
-
-  out.push({ id: "power-loss", state: "q", title: "Включаться после пропажи света", detail: "настройка BIOS, проверить вручную", how: "В BIOS/UEFI: «Restore on AC Power Loss» (или «After Power Failure») → «Power On». Без неё после отключения света ПК останется выключенным." });
+  out.push({ id: "autologon", state: al === "1" ? "ok" : "warn", p: {} });
+  if (Number.isFinite(facts.activeStart) && Number.isFinite(facts.activeEnd)) out.push({ id: "wu", state: "ok", p: { start: hh(facts.activeStart), end: hh(facts.activeEnd) } });
+  else out.push({ id: "wu", state: "q", p: {} });
+  out.push({ id: "power-loss", state: "q", p: {} });
   return out;
 }
 

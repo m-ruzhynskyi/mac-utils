@@ -7,6 +7,7 @@
 // входа; так страница монитора ViewPower обновляет себя). Только чтение: настройки, управление и тест батареи не трогаем.
 const http = require("http");
 const net = require("net");
+const i18n = require("../i18n");
 
 const VIEWPOWER_PORT = 15178;
 const NUT_PORT = 3493;
@@ -262,17 +263,17 @@ async function readSample({ execFile = require("child_process").execFile, platfo
 
 /** Строка трея: «ДБЖ: от сети · ViewPower», «ДБЖ: на батарее 1:15 · 64 %». */
 function describePower(p) {
-  if (p.source === "unknown" && !p.via) return "ДБЖ: не найден";
+  if (p.source === "unknown" && !p.via) return i18n.t("link.ups.notFound");
   const via = { viewpower: "ViewPower", nut: "NUT", windows: "Windows" }[p.via] || "";
   const clock = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
-  if (p.source === "ac") return `ДБЖ: от сети${via ? " · " + via : ""}`;
+  if (p.source === "ac") return `${i18n.t("link.ups.ac")}${via ? " · " + via : ""}`;
   if (p.source === "battery") {
-    const parts = [`ДБЖ: на батарее${p.onBatterySec != null ? " " + clock(p.onBatterySec) : ""}`];
+    const parts = [`${i18n.t("link.ups.battery")}${p.onBatterySec != null ? " " + clock(p.onBatterySec) : ""}`];
     if (p.percent != null) parts.push(`${p.percent} %`);
-    if (p.low) parts.push("садится");
+    if (p.low) parts.push(i18n.t("link.ups.low"));
     return parts.join(" · ");
   }
-  return `ДБЖ: нет данных${via ? " · " + via : ""}`;
+  return `${i18n.t("link.ups.noData")}${via ? " · " + via : ""}`;
 }
 
 module.exports = { PowerState, parseNut, firstNutUps, viewPowerInTasklist, parseViewPower, queryViewPower, parseWindowsBattery, pickSource,

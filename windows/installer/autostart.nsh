@@ -1,3 +1,6 @@
+; Выбор языка в установщике и передача его приложению — lang.nsh (рядом).
+!include "${__FILEDIR__}\lang.nsh"
+
 ; MU Station (до 1.4 — Mac Utils Share): удаление убирает запись автозапуска (этап «Сервер», server/autostart.js LOGIN_NAME;
 ; подключён в package.json → build.nsis.include), иначе в «Диспетчере задач → Автозагрузка» остаётся мёртвый пункт.
 ; Обе записи: «MU Station» и прежняя «Mac Utils Share» (её переносит на новый exe первый запуск MU Station; если MU Station

@@ -19,7 +19,7 @@ function buildTemplate(sections, core, { fallbackQuit, onError = () => {} } = {}
   });
   let last = [];
   try { last = (typeof core === "function" && core()) || []; } catch (e) { onError("выход", e); last = []; }
-  if (!last.length && fallbackQuit) last = [{ label: "Выйти из MU Station", click: fallbackQuit }];
+  if (!last.length && fallbackQuit) last = [{ label: require("./i18n").t("station.tray.quit"), click: fallbackQuit }];
   if (last.length) groups.push(last);
   return groups.flatMap((g, i) => (i ? [{ type: "separator" }, ...g] : g));
 }

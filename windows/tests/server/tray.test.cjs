@@ -19,7 +19,7 @@ test("группы через черту; пустые и упавшие вып�
 test("упала последняя группа («Функции», «Параметры», выход) — запасной «Выйти»", () => {
   let quit = 0;
   const menu = T.buildTemplate([() => [{ label: "A" }]], () => { throw new Error("x"); }, { fallbackQuit: () => quit++ });
-  assert.equal(menu.at(-1).label, "Выйти из MU Station");
+  assert.equal(menu.at(-1).label, "Выйти из MU Station…");
   menu.at(-1).click();
   assert.equal(quit, 1);
 });

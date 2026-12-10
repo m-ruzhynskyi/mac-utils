@@ -88,8 +88,11 @@ test("трей у друга без Mac: только «Связать с Mac…
   assert.deepEqual(powerTrayItems(power, { paired: false }), []);
   assert.deepEqual(powerTrayItems(power, { paired: true }).map((i) => i.label).filter(Boolean), ["ДБЖ: от сети · ViewPower"]);
   const src = require("fs").readFileSync(require("path").join(__dirname, "../../link/index.js"), "utf8");
-  assert.match(src, /\.\.\.\(store\.hasPairs \? \[\{ label: "Открывать ссылки с Mac"/, "ссылки — только при связанном Mac");
-  assert.match(src, /\{ label: "Связать с Mac…", click: openWindow \}/, "«Связать с Mac…» — всегда");
+  assert.match(src, /\.\.\.\(store\.hasPairs \? \[\{ label: i18n\.t\("link\.tray\.openLinks"\)/, "ссылки — только при связанном Mac");
+  assert.match(src, /\{ label: i18n\.t\("link\.tray\.pair"\), click: openWindow \}/, "«Связать с Mac…» — всегда");
+  const ru = require("../../i18n/link/ru.js");
+  assert.equal(ru["link.tray.pair"], "Связать с Mac…");
+  assert.equal(ru["link.tray.openLinks"], "Открывать ссылки с Mac");
 });
 
 test("NOTES выпуска: строка про связь с Mac (включается только после связывания)", () => {

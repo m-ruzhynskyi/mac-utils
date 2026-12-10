@@ -2,35 +2,35 @@
 <html lang="ru"><head><meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; script-src 'self'; img-src 'self' data:">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Удалённые подключения</title>
+<title data-i18n="remote.title"></title>
 <link rel="stylesheet" href="remote.css">
 </head><body>
 <div class="page" id="page">
   <div class="top">
     <div class="field" id="searchBox">
       <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
-      <input id="query" type="text" autocomplete="off" spellcheck="false" placeholder="Название, ID, группа, метка…" aria-label="Поиск">
+      <input id="query" type="text" autocomplete="off" spellcheck="false" data-i18n-attr="placeholder:remote.search.placeholder;aria-label:remote.search.label">
       <span class="hint" id="layoutHint" hidden></span>
       <span class="key" id="hotkeyHint"></span>
     </div>
-    <div class="chips" id="chips" role="group" aria-label="Программа"></div>
-    <div class="tagrow" id="tagRow" role="group" aria-label="Метки" hidden></div>
+    <div class="chips" id="chips" role="group" data-i18n-attr="aria-label:remote.chips.label"></div>
+    <div class="tagrow" id="tagRow" role="group" data-i18n-attr="aria-label:remote.tags.label" hidden></div>
   </div>
   <div id="banner"></div>
-  <div class="scroller" id="list" role="listbox" aria-label="Подключения"></div>
+  <div class="scroller" id="list" role="listbox" data-i18n-attr="aria-label:remote.list.label"></div>
   <div id="diagBox"></div>
   <div class="bar" id="bar">
-    <button class="btn c" id="openFile" title="Открыть файл в Excel или редакторе">Excel</button>
-    <button class="btn c ic" id="folderBtn" title="Показать файл в папке" aria-label="Показать файл в папке"></button>
-    <button class="btn c ic" id="reload" title="Обновить — перечитать файл" aria-label="Обновить">↻</button>
-    <button class="btn c" id="addBtn" title="Добавить запись в XML" hidden>＋ Добавить</button>
-    <button class="btn c ic" id="settingsBtn" title="Настройки" aria-label="Настройки">⚙</button>
+    <button class="btn c" id="openFile" data-i18n-attr="title:remote.bar.excelTitle">Excel</button>
+    <button class="btn c ic" id="folderBtn" data-i18n-attr="title:remote.bar.folder;aria-label:remote.bar.folder"></button>
+    <button class="btn c ic" id="reload" data-i18n-attr="title:remote.bar.reloadTitle;aria-label:remote.bar.reload">↻</button>
+    <button class="btn c" id="addBtn" data-i18n="remote.bar.add" data-i18n-attr="title:remote.bar.addTitle" hidden></button>
+    <button class="btn c ic" id="settingsBtn" data-i18n-attr="title:remote.bar.settings;aria-label:remote.bar.settings">⚙</button>
     <span class="sp"></span>
     <small id="summary" role="button" tabindex="0"></small>
   </div>
   <div class="hints" id="hints" hidden>
-    <span><span class="key">↑↓</span> выбор</span><span><span class="key">↵</span> подключить</span><span><span class="key">Ctrl ↵</span> без пароля</span>
-    <span class="opt"><span class="key">Tab</span> программа</span><span class="opt"><span class="key">Ctrl F</span> избранное</span><span><span class="key">Ctrl I</span> подробнее</span>
+    <span><span class="key">↑↓</span> <span data-i18n="remote.hints.select"></span></span><span><span class="key">↵</span> <span data-i18n="remote.hints.connect"></span></span><span><span class="key">Ctrl ↵</span> <span data-i18n="remote.hints.noPassword"></span></span>
+    <span class="opt"><span class="key">Tab</span> <span data-i18n="remote.hints.program"></span></span><span class="opt"><span class="key">Ctrl F</span> <span data-i18n="remote.hints.favorite"></span></span><span><span class="key">Ctrl I</span> <span data-i18n="remote.hints.details"></span></span>
   </div>
 </div>
 <script src="remote.js"></script>

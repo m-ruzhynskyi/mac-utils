@@ -22,6 +22,11 @@ const { GUEST_KINDS } = require("./core/guests");
 const { GLOW_KINDS } = require("./core/glow");
 const { createWallpapers, neededSize } = require("./wallpaper");
 const WALLPAPER_IDS = require("./wallpapers").list.map((w) => w.id);
+const i18n = require("../i18n");
+const { t } = i18n;
+/** Вкладки окна настроек по id; старые русские имена (из прежних вызовов openSettings) — тоже понимаем. */
+const SETTINGS_TABS = ["snow", "lights", "guests", "glow", "sound", "wallpaper", "displays", "general"];
+const LEGACY_TABS = { "Снег": "snow", "Огни": "lights", "Гости": "guests", "Сияющие": "glow", "Звук": "sound", "Обои": "wallpaper", "Мониторы": "displays", "Общее": "general" };
 
 const EXCLUDE_FROM_CAPTURE = 0x11;
 const RESTART_MS = [1000, 5000, 30000]; // помощник упал — перезапуск с паузой; после трёх подряд — раз в 30 с
@@ -656,7 +661,7 @@ function init(electron, options = {}) {
 
   /** tab — открыть сразу на вкладке («Обои…» в меню). */
   function openSettings(tab) {
-    const want = typeof tab === "string" ? tab : null;
+    const want = typeof tab === "string" ? (SETTINGS_TABS.includes(tab) ? tab : LEGACY_TABS[tab] || null) : null;
     if (settingsWindow && !settingsWindow.isDestroyed()) {
       if (settingsWindow.isMinimized()) settingsWindow.restore();
       settingsWindow.show(); settingsWindow.focus();
@@ -664,13 +669,14 @@ function init(electron, options = {}) {
       return;
     }
     settingsWindow = new BrowserWindow({
-      width: 620, height: 700, minWidth: 480, minHeight: 420, title: "MU Station · Зима", autoHideMenuBar: true,
+      width: 620, height: 700, minWidth: 480, minHeight: 420, title: t("winter.window.title"), autoHideMenuBar: true,
       icon: options.icon, backgroundColor: dark() ? "#0E1013" : "#F4F5F2", show: false,
       webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false, preload: path.join(__dirname, "settings-preload.js") },
     });
     settingsWindow.setMenuBarVisibility(false);
     settingsWindow.once("ready-to-show", () => settingsWindow?.show());
     settingsWindow.on("closed", () => { settingsWindow = null; });
+    i18n.reloadOnChange(settingsWindow); // сменили язык в «Параметрах» — окно перезагружается со словарём нового языка
     // Ссылки и переходы из окна настроек не открываются: это локальная страница без внешних адресов.
     settingsWindow.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
     settingsWindow.webContents.on("will-navigate", (e) => e.preventDefault());
@@ -707,20 +713,19 @@ function init(electron, options = {}) {
   function statusLines() {
     if (state.state === "off") return [];
     const s = settings.data, out = [];
-    if (!has(winterHelper)) out.push("Помощник mu-winter.exe не найден — снег не видит окон и панели задач");
-    else if (!helper && restarts > 0) out.push("Помощник mu-winter.exe не запущен — перезапуск");
+    if (!has(winterHelper)) out.push(t("winter.status.helperMissing"));
+    else if (!helper && restarts > 0) out.push(t("winter.status.helperRestart"));
     const all = screen.getAllDisplays(), on = all.filter((d) => !s.disabledDisplays.includes(geometry.displayKey(d)));
-    if (!on.length) out.push("Все мониторы выключены в настройках зимы");
+    if (!on.length) out.push(t("winter.status.allDisplaysOff"));
     if (state.state === "running" && cond.fullscreenList && on.some((d) => geometry.coveredBy(cond.fullscreenList, physOf(d))) && !s.overFullscreen) {
-      out.push("Полный экран на одном из мониторов — там зимы нет");
+      out.push(t("winter.status.fullscreen"));
     }
-    if (state.state === "running" && cond.session === "eco") out.push("Сеанс RDP: эко — 30 к/с, без звука и сияющих зверей");
+    if (state.state === "running" && cond.session === "eco") out.push(t("winter.status.rdpEco"));
     if (!overlays.size) return out; // зимы на экране нет (выключена, игра, блокировка) — про захват говорить нечего
     const hidden = [...overlays.values()].some((o) => o.ready && !o.win.isDestroyed() && !o.win.isVisible());
     if (cond.broadcasting && !s.showInCapture) {
-      out.push(hidden ? "Трансляция: исключение из захвата не подтвердилось — зима спрятана"
-        : cond.sunshine ? "Скрыта от трансляции (и в Moonlight, пока идёт трансляция)" : "Скрыта от трансляции");
-    } else if (cond.sunshine) out.push("Видна в Moonlight");
+      out.push(t(hidden ? "winter.status.captureFailed" : cond.sunshine ? "winter.status.hiddenSunshine" : "winter.status.hidden"));
+    } else if (cond.sunshine) out.push(t("winter.status.moonlight"));
     return out;
   }
 

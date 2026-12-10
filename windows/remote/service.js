@@ -7,7 +7,10 @@ const lists = require("./lists");
 const { programOf, displayID, columnLetter, duplicateCount, isClean, TITLES, PROGRAMS, METHOD_TITLES, needsVPN, usesRDP, labelsOf, favoriteKey } = require("./models");
 const { tagKind, displayTag } = require("./tags");
 const { rdpHost } = require("./rdp");
+const i18n = require("../i18n");
 
+// «Другое» — подпись для человека (на языке интерфейса); RDP и VPN — как есть.
+const methodTitle = (method) => (method === "other" ? i18n.t("remote.filter.other") : METHOD_TITLES[method]);
 // Выбор «Программа» в карточке записи: как записать в файл.
 const PROGRAM_CHOICE = { anyDesk: "AnyDesk", teamViewer: "TeamViewer", rdp: "RDP", vpn: "VPN", other: "Другое" };
 
@@ -69,7 +72,7 @@ class RemoteService {
       rowID: `${sectionID}|${record.sourceRow}:${record.id}`, key: `${record.sourceRow}:${record.id}`, rawID: record.id, name: record.name, id: shownID,
       group: record.group, note: record.note, noteLine, tags: record.tags.join(", "),
       labels: labelsOf(record).map((t) => ({ title: displayTag(t), kind: tagKind(t) })),
-      method, methodTitle: method ? METHOD_TITLES[method] : "", program, programTitle: program ? TITLES[program] : METHOD_TITLES[method],
+      method, methodTitle: method ? methodTitle(method) : "", program, programTitle: program ? TITLES[program] : methodTitle(method),
       programFile: record.program || "", programChoice: PROGRAM_CHOICE[method || record.program] || "",
       needsVPN: needsVPN(record), usesRDP: usesRDP(record), rdpHost: rdpHost(record),
       account: record.account || "", hasAccountPassword: !!record.hasAccountPassword, accessLines: record.accessLines || 0, hasContacts: !!record.hasContacts,

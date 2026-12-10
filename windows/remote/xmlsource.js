@@ -4,6 +4,7 @@
 "use strict";
 
 const xml = require("./xmlparse");
+const i18n = require("../i18n");   // подробность ошибки видит человек (экран «Файл повреждён»)
 const { fieldFor } = require("./headers");
 const { ConnectionsError } = require("./models");
 const { newEntry, setField } = require("./rawentry");
@@ -21,7 +22,7 @@ function parse(data, mode) {
     start(name, attrs, line) {
       depth++;
       if (depth === 1) {
-        if (name.toLowerCase() !== "connections") throw new ConnectionsError("corrupt", "Ожидался корневой элемент connections");
+        if (name.toLowerCase() !== "connections") throw new ConnectionsError("corrupt", i18n.t("remote.err.noRoot"));
         sawRoot = true;
       } else if (depth === 2) {
         if (name.toLowerCase() !== "connection") return;
@@ -42,7 +43,7 @@ function parse(data, mode) {
       depth--;
     },
   });
-  if (!sawRoot) throw new ConnectionsError("corrupt", "Ожидался корневой элемент connections");
+  if (!sawRoot) throw new ConnectionsError("corrupt", i18n.t("remote.err.noRoot"));
   return { entries, columns, unrecognizedColumns: unrecognized };
 }
 

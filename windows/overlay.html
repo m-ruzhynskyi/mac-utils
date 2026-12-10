@@ -44,8 +44,9 @@ window.overlay.onNotice?.((n) => {
   const box = document.getElementById("notice");
   box.textContent = "";
   const ava = document.createElement("span"); ava.className = "ava"; ava.textContent = n.name.slice(0, 1).toUpperCase();
-  const text = document.createElement("div"); text.textContent = `${n.name} переключает на монитор ${n.n}`;
-  const sub = document.createElement("small"); sub.textContent = "Зрители видят этот экран"; text.appendChild(sub);
+  // Подписи готовые, на языке интерфейса (main.js: i18n); без них — имя и номер.
+  const text = document.createElement("div"); text.textContent = String(n.text || `${n.name} → ${n.n}`);
+  const sub = document.createElement("small"); sub.textContent = String(n.sub || ""); text.appendChild(sub);
   box.append(ava, text);
   if (n.list.length) {
     // Мини-схема мониторов ведущего высотой 22 px, текущий — лайм.

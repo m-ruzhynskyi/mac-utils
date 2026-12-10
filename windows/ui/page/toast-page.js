@@ -12,7 +12,7 @@ window.toast.onShow((t) => {
   box.replaceChildren();
   const head = el("div", "th");
   const av = el("span", "av"); av.innerHTML = LOGO; head.append(av, el("span", "", t.group || "MU Station"));
-  const x = el("button", "x"); x.type = "button"; x.setAttribute("aria-label", "Закрыть"); x.innerHTML = `<span class="i" data-i>${icon("x")}</span>`;
+  const x = el("button", "x"); x.type = "button"; x.setAttribute("aria-label", t.closeLabel || "×"); x.innerHTML = `<span class="i" data-i>${icon("x")}</span>`;
   x.addEventListener("click", () => window.toast.close());
   box.append(head, x, el("b", "", t.title));
   if (t.body) box.append(el("span", "small", t.body));

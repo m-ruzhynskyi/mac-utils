@@ -7,25 +7,27 @@
 // Свои выключатели и тема окна — %APPDATA%\Mac Utils Share\station.json.
 
 const fs = require("fs");
+const { LANGS } = require("../i18n");
 
 const CATEGORIES = [
-  { id: "link", title: "Связь с Mac" },
-  { id: "server", title: "Сервер и RDP" },
-  { id: "more", title: "Трансляция · Подключения · Питание · Оформление" },
+  { id: "link" },
+  { id: "server" },
+  { id: "more" },
 ];
 
 // icon — имя значка страницы (ui/page/icons.js); section — свой раздел в боковой панели, когда функция включена.
+// Названия и описания — station.feature.<id>.name|desc, категории — station.cat.<id> (i18n/station/<язык>.js).
 const FEATURES = [
-  { id: "clip", cat: "link", icon: "clip", name: "Общий буфер", desc: "Скопировали на Mac — вставили на ПК, и обратно. Текст и картинки." },
-  { id: "files", cat: "link", icon: "file", name: "Файлы с Mac", desc: "Перетащили на значок ПК на Mac — файл в «Рабочий стол\\С Mac»." },
-  { id: "links", cat: "link", icon: "globe", name: "Ссылки с Mac", desc: "Ссылка с Mac открывается в браузере ПК. Блокировка Windows с Mac работает всегда." },
-  { id: "autostart", cat: "server", icon: "power", name: "Автозапуск", isNew: true, desc: "MU Station стартует при входе в Windows — и после перезагрузки тоже." },
-  { id: "rdpRules", cat: "server", icon: "rdp", name: "Правила под RDP", isNew: true, desc: "«Зима» под RDP — эко или пауза, в отключённом сеансе — спрятана. Выключить — «Зима» как настроена.", configure: "server" },
-  { id: "updates", cat: "server", icon: "update", name: "Тихие обновления", isNew: true, desc: "Без окон «Перезапустить?»: ставятся, когда никто не работает.", configure: "server" },
-  { id: "broadcast", cat: "more", icon: "cast", name: "Трансляция экрана", desc: "Показать экран и звук ПК зрителям по ID, смотреть чужие трансляции.", section: "broadcast" },
-  { id: "remote", cat: "more", icon: "list", name: "Удалённые подключения", desc: "AnyDesk, TeamViewer, RDP, VPN из таблицы; пароли — в буфер на 30 с.", section: "remote" },
-  { id: "ups", cat: "more", icon: "bolt", name: "ДБЖ для Mac", desc: "Состояние ДБЖ из ViewPower или NUT → окно «Пропал свет» на Mac." },
-  { id: "winter", cat: "more", icon: "snow", name: "Зима", desc: "Снег, гирлянда и ёлка поверх окон; свои обои.", section: "winter" },
+  { id: "clip", cat: "link", icon: "clip" },
+  { id: "files", cat: "link", icon: "file" },
+  { id: "links", cat: "link", icon: "globe" },
+  { id: "autostart", cat: "server", icon: "power", isNew: true },
+  { id: "rdpRules", cat: "server", icon: "rdp", isNew: true, configure: "server" },
+  { id: "updates", cat: "server", icon: "update", isNew: true, configure: "server" },
+  { id: "broadcast", cat: "more", icon: "cast", section: "broadcast" },
+  { id: "remote", cat: "more", icon: "list", section: "remote" },
+  { id: "ups", cat: "more", icon: "bolt" },
+  { id: "winter", cat: "more", icon: "snow", section: "winter" },
 ];
 const IDS = FEATURES.map((f) => f.id);
 // Свои выключатели каталога (остальные — у модулей). По умолчанию всё включено: так работало до каталога.
@@ -35,7 +37,7 @@ const THEMES = ["system", "light", "dark"];
 class StationPrefs {
   constructor(file) {
     this.file = file || null;
-    this.data = { features: Object.fromEntries(OWN.map((id) => [id, true])), theme: "system", seenAt: 0, lastVersion: "", since: 0 };
+    this.data = { features: Object.fromEntries(OWN.map((id) => [id, true])), theme: "system", seenAt: 0, lastVersion: "", since: 0, lang: "" };
     if (this.file) {
       try {
         const d = JSON.parse(fs.readFileSync(this.file, "utf8"));
@@ -44,6 +46,7 @@ class StationPrefs {
         if (Number.isFinite(d?.seenAt)) this.data.seenAt = d.seenAt;
         if (typeof d?.lastVersion === "string") this.data.lastVersion = d.lastVersion.slice(0, 40);
         if (Number.isFinite(d?.since)) this.data.since = d.since;
+        if (LANGS.includes(d?.lang)) this.data.lang = d.lang; // "" — ещё не выбран (main берёт установщик или систему)
       } catch (_) {}
     }
   }
@@ -77,7 +80,7 @@ function createCatalog(prefs, adapters = {}, { log = () => {}, onChange = () => 
       if (has(id)) adapters[id].set(!!on);
       else prefs.set({ features: { [id]: !!on } });
     } catch (e) { log(`ui: функция ${id} не переключилась: ${e && e.message}`); return false; }
-    log(`ui: функция «${FEATURES.find((f) => f.id === id).name}» ${on ? "включена" : "выключена"}`);
+    log(`ui: функция ${id} ${on ? "вкл" : "выкл"}`);
     try { onChange(id, !!on); } catch (_) {}
     return true;
   }

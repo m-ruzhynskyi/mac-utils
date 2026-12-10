@@ -4,19 +4,19 @@
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src data:">
 <meta name="color-scheme" content="light dark">
-<title>MU Station · Зима</title>
+<title data-i18n="winter.window.title">MU Station · Зима</title>
 <link rel="stylesheet" href="settings.css">
 </head>
 <body>
 <main>
   <header class="phead">
     <div class="tile" aria-hidden="true">❄</div>
-    <div class="grow"><h1 class="t">Зима</h1><p class="s" id="status">Пока выключена, MU Station работает как раньше.</p></div>
-    <button class="sw" id="enabled" role="switch" aria-checked="false" aria-label="Зима"></button>
+    <div class="grow"><h1 class="t" data-i18n="winter.title">Зима</h1><p class="s" id="status"></p></div>
+    <button class="sw" id="enabled" role="switch" aria-checked="false" aria-label="Зима" data-i18n-aria-label="winter.title"></button>
   </header>
-  <div class="seg tabs" id="tabs" role="tablist" aria-label="Разделы настроек"></div>
+  <div class="seg tabs" id="tabs" role="tablist" aria-label="Разделы настроек" data-i18n-aria-label="winter.page.tabsLabel"></div>
   <section class="card" id="card" role="tabpanel" aria-live="polite"></section>
-  <p class="note">Зима не попадает в трансляцию, снимки и запись экрана, пока не включено «Показывать на снимках, записи и в трансляции». Клики проходят сквозь снег.</p>
+  <p class="note" data-i18n="winter.page.note">Зима не попадает в трансляцию, снимки и запись экрана, пока не включено «Показывать на снимках, записи и в трансляции». Клики проходят сквозь снег.</p>
 </main>
 <script src="core/random.js"></script>
 <script src="core/constants.js"></script>

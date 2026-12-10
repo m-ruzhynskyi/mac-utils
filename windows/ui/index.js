@@ -14,6 +14,8 @@ const checklist = require("./checklist");
 const trayMenu = require("./tray-menu");
 const { createStationWindow } = require("./window");
 const { createToaster } = require("./toast");
+const i18n = require("../i18n");
+const { t } = i18n;
 
 const LOAD_HISTORY = 120; // точек нагрузки (раз в 30 с) — час для графика «Нагрузка»
 const CHECK_MS = 30 * 60_000; // чек-лист сервера перечитывается раз в 30 мин и по кнопке
@@ -25,7 +27,11 @@ function inside(base, file) {
   return !!base && !!file && !!rel && !rel.startsWith("..") && !path.isAbsolute(rel);
 }
 
-const fmtSize = (n) => (n >= 1e9 ? `${(n / 1e9).toFixed(1)} ГБ` : n >= 1e6 ? `${(n / 1e6).toFixed(1)} МБ` : n >= 1e3 ? `${Math.round(n / 1e3)} КБ` : `${n} Б`).replace(".", ",");
+/** «2 КБ», «1,5 МБ» — на языке интерфейса (десятичный знак — запятая у uk/ru, точка у en). */
+function fmtSize(n, tr = i18n.translator("ru")) {
+  const [v, unit] = n >= 1e9 ? [(n / 1e9).toFixed(1), "gb"] : n >= 1e6 ? [(n / 1e6).toFixed(1), "mb"] : n >= 1e3 ? [String(Math.round(n / 1e3)), "kb"] : [String(n), "b"];
+  return tr(`station.size.${unit}`, { n: tr.lang === "en" ? v : v.replace(".", ",") });
+}
 
 /**
  * deps: { log, icon, trayIcons: { light, dark }, appName, version, prefs (StationPrefs), upgraded,
@@ -94,7 +100,7 @@ function init(electron, deps) {
     let osName = facts.os || "";
     if (!osName) { try { osName = checklist.editionName(os.version(), os.release()); } catch (_) {} }
     return {
-      now: Date.now(), appName: deps.appName, version: deps.version, theme: prefs.data.theme, since: prefs.data.since,
+      now: Date.now(), lang: i18n.getLang(), appName: deps.appName, version: deps.version, theme: prefs.data.theme, since: prefs.data.since,
       host: { name: l?.store?.name || os.hostname(), os: osName, uptimeSec },
       features, available,
       link: linkState(),
@@ -118,7 +124,9 @@ function init(electron, deps) {
     installUpdate: () => { const s = mod("server"); if (s?.planner?.pending) s.installNow("«Обновить сейчас» в окне MU Station"); return true; },
     setUpdateMode: (m) => { if (!view.UPDATE_OPTIONS.some((o) => o.id === m)) return false; if (m !== "manual") lastAuto = m; need("server").setUpdateMode(m); return true; },
     setWinterRdp: (m) => { if (!view.WINTER_RDP.some((o) => o.id === m)) return false; need("server").setWinterRdp(m); return true; },
-    setTheme: (t) => { if (!THEMES.includes(t)) return false; prefs.set({ theme: t }); win.setBackground(); return true; },
+    setTheme: (th) => { if (!THEMES.includes(th)) return false; prefs.set({ theme: th }); win.setBackground(); return true; },
+    // Язык — сразу, без перезапуска: окно, трей, тосты; старые окна перезагружаются (i18n.reloadOnChange).
+    setLang: (l) => { if (!i18n.LANGS.includes(l)) return false; prefs.set({ lang: l }); if (i18n.setLang(l)) log(`ui: язык ${l}`); return true; },
     openPair: () => { need("link").openWindow(); return true; },
     openRemote: () => { if (!featureOn("remote")) return false; need("remote").openWindow(); return true; },
     openPalette: () => { if (!featureOn("remote")) return false; need("remote").openPalette(); return true; },
@@ -148,7 +156,7 @@ function init(electron, deps) {
       // Первое закрытие за запуск — подсказка: приложение не вышло, оно в трее (без записи в журнал).
       if (!hinted && tray) {
         hinted = true;
-        toaster.show({ title: "MU Station работает в трее", body: `${mod("link")?.store?.hasPairs ? "Связь с Mac работает. " : ""}Открыть — значок в трее; выйти — «Выйти из MU Station…».`, group: "MU Station" });
+        toaster.show({ title: t("station.toast.inTray.title"), body: t(mod("link")?.store?.hasPairs ? "station.toast.inTray.bodyLinked" : "station.toast.inTray.body"), group: "MU Station", closeLabel: t("station.toast.close") });
       }
     } });
 
@@ -157,39 +165,46 @@ function init(electron, deps) {
   const toaster = createToaster(electron, { log, theme: () => prefs.data.theme, canShow: () => !sessionAway(),
     onAction: (a) => { if (Object.hasOwn(ACTIONS, a.act)) act(a.act, a.arg); } });
 
-  /** Событие: в журнал всегда; тост — если сеанс подключён (тогда событие помечено «видели»). */
-  function notify(title, body, { kind = "info", group = "", actions = [], path: file, toast = true } = {}) {
+  /**
+   * Событие: в журнал всегда; тост — если сеанс подключён (тогда событие помечено «видели»).
+   * notify({ key: "station.ev.…", params }, opts) — текст по ключу (журнал перерисуется на новом языке);
+   * notify(title, body, opts) — готовый текст (tray.js, модули). opts.group и подписи кнопок — ключи словаря.
+   */
+  function notify(a, b, c) {
+    const [ev, o] = a && typeof a === "object" ? [a, b || {}] : [{ title: String(a ?? ""), body: String(b ?? "") }, c || {}];
+    const { kind = "info", group = "", actions = [], path: file, toast = true } = o;
+    const text = ev.key ? view.eventText(ev, i18n.translator(i18n.getLang())) : { title: ev.title, body: ev.body || "" };
     const shown = toast && !sessionAway();
-    journal.add({ kind, title, body, path: file, seen: shown });
-    if (shown) toaster.show({ title, body, group: group ? `MU Station · ${group}` : "MU Station", actions });
+    journal.add({ kind, key: ev.key, params: ev.params, title: ev.key ? "" : text.title, body: ev.key ? "" : text.body, path: file, seen: shown });
+    const tr = (k) => (t.has(k) ? t(k) : k);
+    if (shown) toaster.show({ title: text.title, body: text.body, group: group ? `MU Station · ${tr(group)}` : "MU Station", closeLabel: t("station.toast.close"),
+      actions: actions.map((x) => ({ ...x, label: tr(x.label) })) });
     refresh();
   }
 
   function fileReceived(f) {
-    const name = String(f?.name || "файл");
-    notify(`Файл с Mac: ${name}`, `Сохранён в «Рабочий стол\\С Mac»${Number.isFinite(f?.size) ? ` · ${fmtSize(f.size)}` : ""}`, {
-      kind: "file", group: "Связь с Mac", path: f?.path,
-      actions: [{ label: "Открыть папку", act: "openFilesFolder" }, ...(f?.path ? [{ label: "Показать файл", act: "showFile", arg: f.path }] : [])],
+    const name = String(f?.name || "") || t("station.ev.file.noName");
+    notify({ key: "station.ev.file", params: { name, size: Number.isFinite(f?.size) ? ` · ${fmtSize(f.size, i18n.translator(i18n.getLang()))}` : "" } }, {
+      kind: "file", group: "station.nav.link", path: f?.path,
+      actions: [{ label: "station.common.openFolder", act: "openFilesFolder" }, ...(f?.path ? [{ label: "station.common.showFile", act: "showFile", arg: f.path }] : [])],
     });
   }
 
   /** Сеанс сменился (server/): RDP закрыли — в журнал, что стало с функциями. */
   function sessionChanged(s, before) {
     if (s?.state === "disconnected" && before && before.state !== "disconnected" && before.kind === "rdp") {
-      const parts = [];
       const srv = mod("server");
-      if (srv?.prefs?.data?.rdpRules !== false && featureOn("winter")) parts.push("«Зима» спрятана");
-      if (featureOn("clip") && srv?.rules) parts.push("буфер MU Link снова работает");
-      journal.add({ kind: "rdp", title: "RDP отключён", body: parts.length ? `${parts.join(", ")}.` : "Сеанс живёт без экрана." });
+      const w = srv?.prefs?.data?.rdpRules !== false && featureOn("winter"), c = featureOn("clip") && !!srv?.rules;
+      journal.add({ kind: "rdp", key: `station.ev.rdpOff${w && c ? "WinterClip" : w ? "Winter" : c ? "Clip" : ""}` });
     }
     refresh();
   }
 
   // Первый запуск новой версии: «Обновлено до …» (или «Mac Utils Share теперь MU Station»).
   if (prefs.data.lastVersion && prefs.data.lastVersion !== deps.version) {
-    journal.add({ kind: "update", title: `Обновлено до ${deps.version}`, body: `Было ${prefs.data.lastVersion}. Связь с Mac восстановится сама.` });
+    journal.add({ kind: "update", key: "station.ev.updated", params: { v: String(deps.version || ""), old: prefs.data.lastVersion } });
   } else if (!prefs.data.lastVersion && deps.upgraded) {
-    journal.add({ kind: "update", title: `Mac Utils Share теперь MU Station ${deps.version}`, body: "Связь с Mac, ключ ПК и настройки на месте. Одно окно, каталог «Функции», трей по группам." });
+    journal.add({ kind: "update", key: "station.ev.renamed", params: { v: String(deps.version || "") } });
   }
   if (prefs.data.lastVersion !== deps.version) prefs.set({ lastVersion: String(deps.version || "") });
   if (!prefs.data.since) prefs.set({ since: Date.now() }); // с этого дня — «новое» в «Функциях» (ui/view.js)
@@ -198,24 +213,28 @@ function init(electron, deps) {
   const remoteOn = () => featureOn("remote") && mod("remote");
   const winterOn = () => featureOn("winter") && mod("winter");
   const groups = [
-    { title: "Связь с Mac", items: () => {
+    { title: () => t("station.nav.link"), items: () => {
       const l = mod("link");
       if (!l) return [];
       const st = linkState(), rdp = featureOn("clip") && mod("server")?.rules?.clipboardViaRdp;
-      const lines = st.macs.map((m) => ({ label: `${m.name}${m.online ? `${m.rtt != null ? ` · ${m.rtt} мс` : ""}${rdp ? " · буфер через RDP" : ""}` : " — нет связи"}`, enabled: false }));
+      const lines = st.macs.map((m) => ({ enabled: false, label: !m.online ? t("station.tray.macOffline", { name: m.name })
+        : [m.name, m.rtt != null ? t("station.tray.ms", { n: m.rtt }) : null, rdp ? t("station.tray.clipRdp") : null].filter(Boolean).join(" · ") }));
       const ups = st.paired && featureOn("ups") ? [{ label: l.power.line(), enabled: false }] : [];
-      return [...lines, { label: "Связать с Mac…", click: () => l.openWindow() }, ...ups];
+      return [...lines, { label: t("station.tray.pair"), click: () => l.openWindow() }, ...ups];
     } },
-    { title: "Удалённые подключения", items: () => (remoteOn() ? mod("remote").groupTrayItems() : []) },
-    { title: () => [featureOn("broadcast") && deps.screen ? "Трансляция" : null, winterOn() ? "Зима" : null].filter(Boolean).join(" · "), items: () => {
+    { title: () => t("station.nav.remote"), items: () => (remoteOn() ? mod("remote").groupTrayItems() : []) },
+    { title: () => [featureOn("broadcast") && deps.screen ? t("station.nav.broadcast") : null, winterOn() ? t("station.nav.winter") : null].filter(Boolean).join(" · "), items: () => {
       const out = [];
       if (featureOn("broadcast") && deps.screen) {
-        out.push({ label: "Экран трансляции", type: "checkbox", checked: deps.screen.isOpen(), click: () => { if (deps.screen.isOpen()) deps.screen.close(); else deps.screen.open(); refresh(); } });
-        if (mod("server")?.rules?.broadcastBlocked) out.push({ label: "Трансляция: подключите RDP", enabled: false });
+        out.push({ label: t("station.tray.screen"), type: "checkbox", checked: deps.screen.isOpen(), click: () => { if (deps.screen.isOpen()) deps.screen.close(); else deps.screen.open(); refresh(); } });
+        if (mod("server")?.rules?.broadcastBlocked) out.push({ label: t("station.tray.broadcastBlocked"), enabled: false });
       }
       if (winterOn()) {
-        const mode = { eco: " — эко (RDP)", pause: " — пауза (RDP)", hide: " — спрятана" }[mod("server")?.rules?.winter] || "";
-        out.push({ label: `Зима${mode}`, submenu: mod("winter").trayItems() });
+        const rw = mod("server")?.rules?.winter;
+        // winter.trayItems() — [{ label: «Зима», submenu }]: берём подменю, иначе «Зима ›» вкладывалась дважды.
+        const items = mod("winter").trayItems();
+        const sub = items.length === 1 && items[0].submenu ? items[0].submenu : items;
+        out.push({ label: ["eco", "pause", "hide"].includes(rw) ? t(`station.tray.winter.${rw}`) : t("station.nav.winter"), submenu: sub });
       }
       return out;
     } },
@@ -224,7 +243,13 @@ function init(electron, deps) {
     headline: () => { const h = view.headline(snapshot(), list); return `${h.text}${h.tail ? ` · ${h.tail}` : ""}`; },
     open: () => win.open("overview"),
     groups,
-    update: () => { const s = mod("server"); return s?.planner?.pending ? { pending: s.planner.pending.version, line: s.planner.line(), install: () => s.installNow("«Обновить сейчас» в трее") } : null; },
+    update: () => {
+      const s = mod("server");
+      if (!s?.planner?.pending) return null;
+      const mode = view.UPDATE_MODES.includes(s.planner.mode) ? s.planner.mode : "night";
+      return { pending: s.planner.pending.version, line: t(`station.tray.update.${mode}`, { v: s.planner.pending.version }), install: () => s.installNow("«Обновить сейчас» в трее") };
+    },
+    t,
     features: () => win.open("features"), params: () => win.open("params"), quit: () => deps.quit?.("«Выйти» в трее"),
   });
   function attachTray(t) { tray = t; refresh(); }
@@ -279,11 +304,13 @@ function init(electron, deps) {
   setTimeout(readChecklist, 3000).unref?.();
   readTaskbar();
   try { nativeTheme?.on?.("updated", () => { readTaskbar(); win.setBackground(); refresh(); }); } catch (_) {}
+  // Язык сменился (setLang здесь или в main): трей и окно — сразу; окнам с preload — «i18n:changed».
+  const offLang = i18n.onChange(() => { try { tray?.refresh?.(); } catch (_) {} i18n.broadcast(electron.BrowserWindow); refresh(); });
 
   return {
     catalog, featureOn, journal, prefs, menu, trayIcon, attachTray, refresh, notify, fileReceived, sessionChanged,
     open: (section) => win.open(section), isOpen: () => win.isOpen(), model,
-    dispose() { disposed = true; timers.forEach(clearInterval); clearTimeout(pending); toaster.dispose(); win.dispose(); },
+    dispose() { disposed = true; offLang(); timers.forEach(clearInterval); clearTimeout(pending); toaster.dispose(); win.dispose(); },
   };
 }
 

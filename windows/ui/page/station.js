@@ -12,6 +12,9 @@ let query = "";
 let filter = "all"; // каталог: all | on | off
 const opened = new Set(); // раскрытые «Как» в чек-листе
 
+// Строки страницы — из модели (station.page.* на языке интерфейса, ui/view.js); {имя} подставляется здесь.
+const S = (key, p) => String(model?.strings?.[key] ?? key).replace(/\{(\w+)\}/g, (m, k) => (p && p[k] != null ? String(p[k]) : m));
+
 // ---------- DOM ----------
 function h(tag, attrs, ...kids) {
   const e = document.createElement(tag);
@@ -53,7 +56,7 @@ function toggle(on, label, onChange, disabled) {
   return h("button", { type: "button", class: "sw push", role: "switch", "aria-checked": on ? "true" : "false", "aria-label": label, disabled,
     on: { click: () => onChange(!on) } });
 }
-const featureToggle = (c) => toggle(c.on, c.name, (on) => act("feature", { id: c.id, on }).then(() => say(`${c.name}: ${on ? "включено" : "выключено"}`)), c.available === false);
+const featureToggle = (c) => toggle(c.on, c.name, (on) => act("feature", { id: c.id, on }).then(() => say(S("toggled", { name: c.name, state: S(on ? "on" : "off") }))), c.available === false);
 function select(sel, label) {
   const s = h("select", { class: "dd", "aria-label": label, on: { change: (e) => act(sel.act, e.target.value) } },
     sel.options.map((o) => h("option", { value: o.id, selected: o.id === sel.value }, o.title)));
@@ -68,18 +71,18 @@ function navItem(id, title, iconName, extra = {}) {
 }
 function renderNav() {
   const v = model;
-  const search = h("input", { type: "search", placeholder: "Поиск", "aria-label": "Поиск функций", value: query,
+  const search = h("input", { type: "search", placeholder: S("search"), "aria-label": S("searchFeatures"), value: query,
     on: { input: (e) => { query = e.target.value; if (query && section !== "features") section = "features"; render(); document.querySelector(".nsearch input")?.focus(); } } });
   $nav.replaceChildren(...[
     h("div", { class: "me" }, logo("av"), h("div", {}, h("b", {}, v.me.name), h("small", {}, v.me.sub))),
     h("label", { class: "nsearch" }, search, ic("search")),
-    navItem("overview", "Обзор", "home"),
-    navItem("features", "Функции", "grid", { tail: v.nav.featuresTail }),
-    navItem("server", "Сервер и RDP", "server", { dot: v.nav.serverDot }),
-    h("div", { class: "ngl" }, "Включено"),
+    navItem("overview", S("overview"), "home"),
+    navItem("features", S("features"), "grid", { tail: v.nav.featuresTail }),
+    navItem("server", S("server"), "server", { dot: v.nav.serverDot }),
+    h("div", { class: "ngl" }, S("enabledGroup")),
     v.nav.sections.map((s) => navItem(s.id, s.title, s.icon, { tail: s.tail, dot: s.dot })),
     h("div", { class: "grow" }),
-    navItem("params", "Параметры", "gear"),
+    navItem("params", S("params"), "gear"),
   ].flat());
 }
 
@@ -111,7 +114,7 @@ function overview() {
   const o = model.overview;
   const ev = o.events;
   return [
-    head("Обзор", o.subtitle, chip(o.chip)),
+    head(S("overview"), o.subtitle, chip(o.chip)),
     h("div", { class: "tiles" }, o.tiles.map(tile)),
     h("section", { class: "events", "aria-label": ev.title }, h("h2", {}, ev.title),
       ev.items.length ? ev.items.map((e) => h("div", { class: "ev" }, h("span", { class: "t" }, e.when), ic(e.icon),
@@ -125,25 +128,25 @@ function features() {
   const q = query.trim().toLowerCase();
   const match = (c) => (!q || `${c.name} ${c.desc}`.toLowerCase().includes(q)) && (filter === "all" || (filter === "on") === c.on);
   const cats = f.categories.map((c) => ({ ...c, cards: c.cards.filter(match) })).filter((c) => c.cards.length);
-  const seg = h("div", { class: "seg", role: "group", "aria-label": "Показать" },
-    [["all", "Все"], ["on", "Включённые"], ["off", "Выключенные"]].map(([id, t]) => h("button", { type: "button", "aria-pressed": filter === id ? "true" : "false", on: { click: () => { filter = id; render(); } } }, t)));
-  const input = h("input", { type: "search", placeholder: "Поиск функций", "aria-label": "Поиск функций", value: query,
+  const seg = h("div", { class: "seg", role: "group", "aria-label": S("show") },
+    [["all", S("all")], ["on", S("onlyOn")], ["off", S("onlyOff")]].map(([id, t]) => h("button", { type: "button", "aria-pressed": filter === id ? "true" : "false", on: { click: () => { filter = id; render(); } } }, t)));
+  const input = h("input", { type: "search", placeholder: S("searchFeatures"), "aria-label": S("searchFeatures"), value: query,
     on: { input: (e) => { query = e.target.value; render(); document.querySelector(".fsearch input")?.focus(); } } });
   return [
-    head("Функции", f.summary),
+    head(S("features"), f.summary),
     h("div", { class: "toolbar" }, h("label", { class: "fsearch" }, ic("search"), input), seg),
     cats.length ? cats.map((c) => h("section", { class: "cat", "aria-label": c.title }, h("div", { class: "cathead" }, h("h2", {}, c.title), c.note ? h("span", { class: "count" }, c.note) : null),
       h("div", { class: "grid" }, c.cards.map((card) => h("div", { class: `card${card.on ? "" : " off"}` },
-        h("div", { class: "top" }, h("span", { class: "ci" }, ic(card.icon)), h("span", { class: "name" }, card.name), card.isNew ? h("span", { class: "pill new" }, "новое") : null),
+        h("div", { class: "top" }, h("span", { class: "ci" }, ic(card.icon)), h("span", { class: "name" }, card.name), card.isNew ? h("span", { class: "pill new" }, S("new")) : null),
         h("div", { class: "desc" }, card.desc),
         h("div", { class: "foot" }, pill(card.pill), card.kbd ? h("span", { class: "kbd" }, card.kbd) : null, card.note ? h("span", { class: "small" }, card.note) : null,
-          card.configure && card.on ? button({ act: "section", arg: card.configure, label: "Настроить", kind: "" }) : null, featureToggle(card)))))))
-      : h("p", { class: "nothing" }, "Ничего не нашлось."),
+          card.configure && card.on ? button({ act: "section", arg: card.configure, label: S("configure"), kind: "" }) : null, featureToggle(card)))))))
+      : h("p", { class: "nothing" }, S("nothing")),
   ];
 }
 
 function sessionBlock(s) {
-  return h("section", { class: "block", "aria-label": "Сеанс сейчас" }, h("h2", {}, "Сеанс сейчас"),
+  return h("section", { class: "block", "aria-label": S("sessionNow") }, h("h2", {}, S("sessionNow")),
     h("div", { class: "sess" }, h("div", { class: `scr${model.overview.tiles.find((t) => t.id === "session")?.on ? "" : " off"}` }, ic(s.icon || "mac")),
       h("div", {}, h("div", { class: "big" }, s.big), h("div", { class: "small" }, s.sub)), h("div", { class: "end" }, s.chips.map((c) => chip({ ...c, icon: false })))));
 }
@@ -154,29 +157,29 @@ function checklistBlock(c) {
       h("div", { class: "row" }, h("span", { class: `st ${i.state}` }, ic(i.state === "ok" ? "check" : i.state === "warn" ? "warn" : "q")),
         h("div", {}, h("b", {}, i.title), i.detail ? h("span", { class: "d" }, ` — ${i.detail}`) : null),
         i.how ? h("span", { class: "end" }, h("button", { type: "button", class: "btn g sm", "aria-expanded": opened.has(i.id) ? "true" : "false",
-          on: { click: () => { opened.has(i.id) ? opened.delete(i.id) : opened.add(i.id); render(); } } }, i.state === "warn" ? "Как исправить" : "Как")) : null),
+          on: { click: () => { opened.has(i.id) ? opened.delete(i.id) : opened.add(i.id); render(); } } }, i.state === "warn" ? S("howFix") : S("how"))) : null),
       i.how && opened.has(i.id) ? h("div", { class: "how" }, i.how) : null))
-      : h("div", { class: "chk" }, h("span", { class: "d" }, "Читаю настройки Windows…")),
-    h("div", { class: "actions" }, button({ act: "refreshChecklist", label: "Проверить снова", kind: "g" })));
+      : h("div", { class: "chk" }, h("span", { class: "d" }, S("reading"))),
+    h("div", { class: "actions" }, button({ act: "refreshChecklist", label: S("recheck"), kind: "g" })));
 }
 
-function updatesBlock(u, title = "Обновления MU Station") {
+function updatesBlock(u, title = S("updatesTitle")) {
   return h("section", { class: "block", "aria-label": title }, h("h2", {}, title),
-    h("div", { role: "radiogroup", "aria-label": "Когда ставить обновления" }, u.options.map((o) => h("button", { type: "button", class: "radio", role: "radio", "aria-checked": u.value === o.id ? "true" : "false",
+    h("div", { role: "radiogroup", "aria-label": S("updatesWhen") }, u.options.map((o) => h("button", { type: "button", class: "radio", role: "radio", "aria-checked": u.value === o.id ? "true" : "false",
       on: { click: () => act("setUpdateMode", o.id) } }, h("span", { class: "r" }), h("div", {}, h("b", {}, o.title), h("small", {}, o.sub))))),
-    u.pending ? h("div", { class: "actions" }, h("span", { class: "small" }, `Скачана версия ${u.pending}.`), button({ act: "installUpdate", label: "Обновить сейчас", kind: "p" })) : null);
+    u.pending ? h("div", { class: "actions" }, h("span", { class: "small" }, S("downloaded", { v: u.pending })), button({ act: "installUpdate", label: S("updateNow"), kind: "p" })) : null);
 }
 
 function server() {
   const s = model.server;
   const r = s.rules;
   return [
-    head("Сервер и RDP", "Этот ПК работает без монитора, вы подключаетесь к нему по RDP"),
+    head(S("server"), S("serverSub")),
     sessionBlock(s.session),
-    h("section", { class: "block", "aria-label": "Что делать в каждом сеансе" }, h("h2", {}, "Что делать в каждом сеансе"),
-      r.off ? h("p", { class: "note" }, "«Правила под RDP» выключены в «Функциях» — «Зима» как настроена. Буфер через RDP с этого Mac остаётся: иначе дубли.") : null,
-      h("table", { class: "rules" }, h("thead", {}, h("tr", {}, h("th", {}, "Функция"), h("th", {}, "RDP с этого Mac"), h("th", {}, "RDP отключён (никто не смотрит)"), h("th", {}, "Консоль / Moonlight"))),
-        h("tbody", {}, r.rows.map((row) => h("tr", { class: row.dim ? "dim" : null }, h("td", {}, ic(row.icon), row.name), h("td", {}, cell(row.rdp, `${row.name} в RDP`)), h("td", {}, cell(row.away, `${row.name}: RDP отключён`)), h("td", {}, h("span", { class: "small" }, row.console))))))),
+    h("section", { class: "block", "aria-label": S("rulesTitle") }, h("h2", {}, S("rulesTitle")),
+      r.off ? h("p", { class: "note" }, S("rulesOff")) : null,
+      h("table", { class: "rules" }, h("thead", {}, h("tr", {}, h("th", {}, S("colFeature")), h("th", {}, S("colRdp")), h("th", {}, S("colAway")), h("th", {}, S("colConsole")))),
+        h("tbody", {}, r.rows.map((row) => h("tr", { class: row.dim ? "dim" : null }, h("td", {}, ic(row.icon), row.name), h("td", {}, cell(row.rdp, S("cellRdp", { name: row.name }))), h("td", {}, cell(row.away, S("cellAway", { name: row.name }))), h("td", {}, h("span", { class: "small" }, row.console))))))),
     h("div", { class: "two" }, updatesBlock(s.updates), checklistBlock(s.checklist)),
   ];
 }
@@ -184,13 +187,13 @@ function server() {
 function link() {
   const l = model.sections.link;
   return [
-    head("Связь с Mac", "MU Link: прямой канал с Mac через Tailscale", button({ act: "openPair", label: l.paired ? "Связать ещё Mac…" : "Связать с Mac…", kind: "p" })),
+    head(S("link"), S("linkSub"), button({ act: "openPair", label: l.paired ? S("pairMore") : S("pair"), kind: "p" })),
     h("section", { class: "block list", "aria-label": "Mac" }, h("h2", {}, "Mac"),
       l.macs.length ? l.macs.map((m) => h("div", { class: "item" }, h("span", { class: `pdot${m.online ? " on" : ""}` }), h("b", {}, m.name), h("span", { class: "end" }, m.line)))
-        : h("div", { class: "item" }, h("span", { class: "small" }, "Mac ещё не связан. Нажмите «Связать с Mac…» и введите код на Mac.")),
+        : h("div", { class: "item" }, h("span", { class: "small" }, S("notPaired"))),
       l.problem ? h("p", { class: "note" }, l.problem) : null),
-    h("section", { class: "block rows", "aria-label": "Что работает" }, h("h2", {}, "Что работает"),
-      l.toggles.map((t) => h("div", { class: "frow" }, h("span", { class: "l" }, t.name), h("span", { class: "d" }, t.on ? "включено" : "выключено"), h("span", { class: "end" }, featureToggle({ ...t, available: true }))))),
+    h("section", { class: "block rows", "aria-label": S("whatWorks") }, h("h2", {}, S("whatWorks")),
+      l.toggles.map((t) => h("div", { class: "frow" }, h("span", { class: "l" }, t.name), h("span", { class: "d" }, t.on ? S("on") : S("off")), h("span", { class: "end" }, featureToggle({ ...t, available: true }))))),
     l.notes.length ? h("ul", { class: "lines" }, l.notes.map((n) => h("li", {}, n))) : null,
   ];
 }
@@ -198,51 +201,54 @@ function link() {
 function remote() {
   const r = model.sections.remote;
   return [
-    head("Удалённые подключения", "AnyDesk, TeamViewer, RDP и VPN из вашей таблицы", h("span", { class: "kbd" }, r.hotkey)),
-    h("section", { class: "block rows", "aria-label": "Список" }, h("h2", {}, "Список"),
-      h("div", { class: "frow" }, h("span", { class: "l" }, "Файл"), h("span", { class: "d" }, r.hasFile ? r.fileName : "не выбран — выберите в окне списка"), h("span", { class: "end" }, button({ act: "openRemote", label: "Открыть список", kind: "" }))),
-      h("div", { class: "frow" }, h("span", { class: "l" }, "Поиск"), h("span", { class: "d" }, r.hotkeyOk ? `${r.hotkey} — палитра поверх окон` : `${r.hotkey} занята другой программой — смените в окне списка`), h("span", { class: "end" }, button({ act: "openPalette", label: "Открыть поиск", kind: "" }))),
-      r.counts ? h("div", { class: "frow" }, h("span", { class: "l" }, "В трее"), h("span", { class: "d" }, `избранное: ${r.counts.favorites}, недавние: ${r.counts.recents}`)) : null),
+    head(S("remote"), S("remoteSub"), h("span", { class: "kbd" }, r.hotkey)),
+    h("section", { class: "block rows", "aria-label": S("list") }, h("h2", {}, S("list")),
+      h("div", { class: "frow" }, h("span", { class: "l" }, S("file")), h("span", { class: "d" }, r.hasFile ? r.fileName : S("noFile")), h("span", { class: "end" }, button({ act: "openRemote", label: S("openList"), kind: "" }))),
+      h("div", { class: "frow" }, h("span", { class: "l" }, S("search")), h("span", { class: "d" }, S(r.hotkeyOk ? "hotkeyOk" : "hotkeyBusy", { hotkey: r.hotkey })), h("span", { class: "end" }, button({ act: "openPalette", label: S("openSearch"), kind: "" }))),
+      r.counts ? h("div", { class: "frow" }, h("span", { class: "l" }, S("inTray")), h("span", { class: "d" }, S("trayCounts", { fav: r.counts.favorites, rec: r.counts.recents }))) : null),
   ];
 }
 
 function broadcast() {
   const b = model.sections.broadcast;
   return [
-    head("Трансляция", b.line, chip(b.live ? { kind: "ok", text: "в эфире" } : b.blocked ? { kind: "warn", text: "RDP отключён" } : null)),
-    h("section", { class: "block", "aria-label": "Трансляция экрана" }, h("h2", {}, "Трансляция экрана"),
-      h("p", { class: "note" }, "Трансляция и просмотр — в своём окне (страница ретранслятора): «Транслировать свой экран» по ID, «Смотреть» чужой эфир. Закрыли окно — MU Station остаётся в трее."),
-      h("div", { class: "actions" }, button({ act: "openBroadcast", label: b.open ? "Показать окно трансляции" : "Открыть окно трансляции", kind: "p" }))),
+    head(S("broadcast"), b.line, chip(b.live ? { kind: "ok", text: S("live") } : b.blocked ? { kind: "warn", text: S("rdpOff") } : null)),
+    h("section", { class: "block", "aria-label": S("broadcastScreen") }, h("h2", {}, S("broadcastScreen")),
+      h("p", { class: "note" }, S("broadcastNote")),
+      h("div", { class: "actions" }, button({ act: "openBroadcast", label: b.open ? S("broadcastShow") : S("broadcastOpen"), kind: "p" }))),
   ];
 }
 
 function winter() {
   const w = model.sections.winter;
   return [
-    head("Зима", w.line),
-    h("section", { class: "block rows", "aria-label": "Зима" }, h("h2", {}, "Зима"),
-      h("div", { class: "frow" }, h("span", { class: "l" }, "Под RDP"), h("span", { class: "d" }, "что делать, когда вы подключены по RDP"), h("span", { class: "end" }, select(w.rdp, "Зима под RDP"))),
-      h("div", { class: "frow" }, h("span", { class: "l" }, "Снег, гирлянда, обои"), h("span", { class: "d" }, "атмосферы, мониторы, звери, звук"), h("span", { class: "end" }, button({ act: "openWinterSettings", label: "Настройки зимы…", kind: "" })))),
+    head(S("winter"), w.line),
+    h("section", { class: "block rows", "aria-label": S("winter") }, h("h2", {}, S("winter")),
+      h("div", { class: "frow" }, h("span", { class: "l" }, S("underRdp")), h("span", { class: "d" }, S("underRdpSub")), h("span", { class: "end" }, select(w.rdp, S("winterUnderRdp")))),
+      h("div", { class: "frow" }, h("span", { class: "l" }, S("winterLook")), h("span", { class: "d" }, S("winterLookSub")), h("span", { class: "end" }, button({ act: "openWinterSettings", label: S("winterSettings"), kind: "" })))),
     w.lines.length ? h("ul", { class: "lines" }, w.lines.map((n) => h("li", {}, n))) : null,
   ];
 }
 
 function params() {
   const p = model.params;
-  const themes = [["system", "Как в Windows"], ["light", "Светлая"], ["dark", "Тёмная"]];
+  const themes = [["system", S("themeSystem")], ["light", S("themeLight")], ["dark", S("themeDark")]];
   return [
-    head("Параметры", model.app.subtitle),
-    h("section", { class: "block rows", "aria-label": "Запуск" }, h("h2", {}, "Запуск"),
-      h("div", { class: "frow" }, h("span", { class: "l" }, "Автозапуск"), h("span", { class: "d" }, p.autostart.blocked ? "включён здесь, но выключен в «Диспетчере задач → Автозагрузка» — включите там" : "при входе в Windows, без окна — MU Station в трее"),
-        h("span", { class: "end" }, featureToggle({ id: "autostart", name: "Автозапуск", on: p.autostart.on, available: true })))),
-    updatesBlock({ value: p.updates, options: model.server.updates.options, pending: model.server.updates.pending }, "Обновления"),
-    h("section", { class: "block rows", "aria-label": "Вид" }, h("h2", {}, "Вид"),
-      h("div", { class: "frow" }, h("span", { class: "l" }, "Тема окна"), h("div", { class: "seg", role: "group", "aria-label": "Тема окна" },
+    head(S("params"), model.app.subtitle),
+    h("section", { class: "block rows", "aria-label": S("startup") }, h("h2", {}, S("startup")),
+      h("div", { class: "frow" }, h("span", { class: "l" }, S("autostart")), h("span", { class: "d" }, p.autostart.blocked ? S("autostartBlocked") : S("autostartSub")),
+        h("span", { class: "end" }, featureToggle({ id: "autostart", name: S("autostart"), on: p.autostart.on, available: true })))),
+    updatesBlock({ value: p.updates, options: model.server.updates.options, pending: model.server.updates.pending }, S("updates")),
+    h("section", { class: "block rows", "aria-label": S("look") }, h("h2", {}, S("look")),
+      // Язык — сразу, без перезапуска: модель приходит уже на новом языке (ui/index.js → setLang).
+      h("div", { class: "frow" }, h("span", { class: "l" }, S("language")), h("span", { class: "d" }, S("languageSub")),
+        h("span", { class: "end" }, select({ act: "setLang", value: p.lang, options: model.langs }, S("language")))),
+      h("div", { class: "frow" }, h("span", { class: "l" }, S("theme")), h("div", { class: "seg", role: "group", "aria-label": S("theme") },
         themes.map(([id, t]) => h("button", { type: "button", "aria-pressed": p.theme === id ? "true" : "false", on: { click: () => act("setTheme", id) } }, t))))),
-    h("section", { class: "block rows", "aria-label": "О программе" }, h("h2", {}, "О программе"),
+    h("section", { class: "block rows", "aria-label": S("about") }, h("h2", {}, S("about")),
       h("div", { class: "frow" }, logo("av"), h("span", { class: "d" }, p.about)),
-      h("div", { class: "frow" }, h("span", { class: "l" }, "Журналы"), h("span", { class: "d" }, "mu-link.log и winter.log — шаги и числа, без содержимого"), h("span", { class: "end" }, button({ act: "openLogs", label: "Открыть папку", kind: "" }))),
-      h("div", { class: "frow" }, h("span", { class: "l" }, "Выход"), h("span", { class: "d" }, "Mac потеряет связь, файлы и ссылки не дойдут, пока MU Station не запустится"), h("span", { class: "end" }, button({ act: "quit", label: "Выйти из MU Station…", kind: "" })))),
+      h("div", { class: "frow" }, h("span", { class: "l" }, S("logs")), h("span", { class: "d" }, S("logsSub")), h("span", { class: "end" }, button({ act: "openLogs", label: S("openFolder"), kind: "" }))),
+      h("div", { class: "frow" }, h("span", { class: "l" }, S("quit")), h("span", { class: "d" }, S("quitSub")), h("span", { class: "end" }, button({ act: "quit", label: S("quitButton"), kind: "" })))),
   ];
 }
 
@@ -257,13 +263,14 @@ function applyTheme() {
 function render() {
   if (!model) return;
   applyTheme();
+  document.documentElement.lang = model.lang || "ru";
   // Раздел выключенной функции пропал из навигации — на «Обзор».
   if (["remote", "broadcast", "winter"].includes(section) && !model.nav.sections.some((s) => s.id === section)) section = "overview";
   const active = document.activeElement;
   const keep = active && active.tagName === "INPUT" ? { cls: active.closest("label")?.className, pos: active.selectionStart } : null;
   renderNav();
   $main.replaceChildren(...PAGES[section]().flat().filter(Boolean));
-  document.title = section === "overview" ? "MU Station" : `MU Station · ${{ features: "Функции", server: "Сервер и RDP", link: "Связь с Mac", remote: "Удалённые подключения", broadcast: "Трансляция", winter: "Зима", params: "Параметры" }[section]}`;
+  document.title = section === "overview" ? "MU Station" : `MU Station · ${S({ features: "features", server: "server", link: "link", remote: "remote", broadcast: "broadcast", winter: "winter", params: "params" }[section])}`;
   if (keep?.cls) { const i = document.querySelector(`.${keep.cls.split(" ")[0]} input`); if (i) { i.focus(); try { i.setSelectionRange(keep.pos, keep.pos); } catch (_) {} } }
 }
 
