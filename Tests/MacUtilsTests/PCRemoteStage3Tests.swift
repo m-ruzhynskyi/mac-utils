@@ -15,11 +15,15 @@ final class PCRemoteStage3Tests: XCTestCase {
         XCTAssertTrue(PCRemoteCenter.sameComputer("MACBOOK-PRO-STU", "MacBook Pro Studio M4"), "Windows App передаёт до 15 символов")
         XCTAssertFalse(PCRemoteCenter.sameComputer("OFFICE-LAPTOP", "MacBook Air"))
         XCTAssertFalse(PCRemoteCenter.sameComputer("", "MacBook Air"))
+        XCTAssertFalse(PCRemoteCenter.sameComputer("MAC", "MacBook Air"), "короткое имя — не префикс любого Mac")
+        XCTAssertFalse(PCRemoteCenter.sameComputer("MACBOOKAIRXL", "MacBook Air"))
     }
 
     func testSessionFromThisMac() {
         let viaRDP = LinkSession(kind: .rdp, state: .active, client: "OTHER", fromLinkedMac: true, clipboardViaRdp: true)
-        XCTAssertTrue(PCRemoteCenter.session(viaRDP, macName: "MacBook Air").fromThisMac, "буфер через RDP — значит, этот Mac")
+        XCTAssertFalse(PCRemoteCenter.session(viaRDP, macName: "MacBook Air").fromThisMac,
+                       "clipboardViaRdp у ПК один на всех Mac — RDP мог открыть другой связанный Mac")
+        XCTAssertTrue(PCRemoteCenter.session(viaRDP, macName: "MacBook Air").clipboardViaRDP, "но буфер ПК всё равно через RDP")
         let byName = LinkSession(kind: .rdp, state: .active, client: "MACBOOKAIR", fromLinkedMac: true)
         XCTAssertTrue(PCRemoteCenter.session(byName, macName: "MacBook Air").fromThisMac)
         let otherMac = LinkSession(kind: .rdp, state: .active, client: "STUDIO", fromLinkedMac: true)

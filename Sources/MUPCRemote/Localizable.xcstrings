@@ -528,6 +528,23 @@
         }
       }
     },
+    "Отмена" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cancel"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Скасувати"
+          }
+        }
+      }
+    },
     "Подключиться" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -613,6 +630,23 @@
         }
       }
     },
+    "Связь с ПК на этом Mac забудется; вернуть — только новым кодом с ПК" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This Mac will forget the link to the PC; to restore it, use a new code from the PC"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Зв’язок із ПК на цьому Mac забудеться; повернути — лише новим кодом із ПК"
+          }
+        }
+      }
+    },
     "Связь с ним на этом Mac забудется" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -643,6 +677,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Прибрати"
+          }
+        }
+      }
+    },
+    "Убрать «%@»?" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remove “%@”?"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Прибрати «%@»?"
           }
         }
       }
@@ -817,23 +868,6 @@
         }
       }
     },
-    "никто не вошёл" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "nobody signed in"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "ніхто не ввійшов"
-          }
-        }
-      }
-    },
     "память %lld %%" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -864,6 +898,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "підключаюся…"
+          }
+        }
+      }
+    },
+    "приложение ПК не отвечает" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "PC app not responding"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "застосунок ПК не відповідає"
           }
         }
       }

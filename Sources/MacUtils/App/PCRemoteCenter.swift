@@ -171,17 +171,20 @@ enum PCRemoteCenter {
         case .disconnected: state = .disconnected
         case .unknown: state = .unknown
         }
-        // `fromLinkedMac` — с одного из связанных Mac. Этот — если буфер идёт через RDP (ПК решает это для этого
-        // соединения) или имя клиента совпало с именем Mac (Windows App передаёт до 15 символов).
-        let fromThisMac = s.fromLinkedMac && (s.clipboardViaRdp || s.client.isEmpty || sameComputer(s.client, macName))
+        // `fromLinkedMac` и `clipboardViaRdp` у ПК одни на всех Mac на связи, а не на соединение: при двух Mac второй
+        // получил бы те же значения. Поэтому «с этого Mac» — только по имени клиента RDP (Windows App передаёт до 15 символов).
+        let fromThisMac = s.fromLinkedMac && sameComputer(s.client, macName)
         return .init(kind: kind, state: state, fromThisMac: fromThisMac, client: s.client, clipboardViaRDP: s.clipboardViaRdp)
     }
 
-    /// Имя клиента RDP и имя Mac: только буквы и цифры, без регистра, первые 15.
+    /// Имя клиента RDP и имя Mac: первые 15 символов совпали (без регистра, только буквы и цифры). Windows App
+    /// обрезает имя до 15 — до или после замены пробелов, поэтому сравниваем оба варианта, но только на равенство:
+    /// короткое «MAC» не совпадает с «MacBook Air».
     static func sameComputer(_ client: String, _ mac: String) -> Bool {
-        func key(_ s: String) -> String { String(s.uppercased().filter { $0.isLetter || $0.isNumber }.prefix(15)) }
-        let a = key(client), b = key(mac)
-        return !a.isEmpty && (a == b || b.hasPrefix(a) || a.hasPrefix(b))
+        func clean<S: StringProtocol>(_ s: S) -> String { String(s.uppercased().filter { $0.isLetter || $0.isNumber }) }
+        let a = clean(client.prefix(15))
+        guard !a.isEmpty else { return false }
+        return a == clean(mac.prefix(15)) || a == String(clean(mac).prefix(15))
     }
 
     // MARK: - Порт 3389
@@ -218,7 +221,9 @@ enum PCRemoteCenter {
     static func connect(_ id: String, preset: RDPPreset?) {
         guard let pc = model.pcs.first(where: { $0.id == id }) else { return }
         let chosen = preset ?? model.preset(for: id)
-        let outcome = launcher.connect(name: pc.name, host: pc.host, preset: chosen)
+        // Два ПК с одним именем не должны писать один и тот же «<имя>.rdp»: Windows App мог бы открыть не тот.
+        let sameName = model.pcs.filter { RDPFile.fileName(for: $0.name) == RDPFile.fileName(for: pc.name) }.count > 1
+        let outcome = launcher.connect(name: pc.name, host: pc.host, preset: chosen, suffix: sameName ? pc.id : nil)
         Log.link.info("RDP: \(pc.id, privacy: .public) \(chosen.rawValue, privacy: .public) → \(String(describing: outcome), privacy: .public)")
         if let problem = outcome.problem {
             _ = Toast.show(problem, symbol: "exclamationmark.triangle.fill", tint: .orange)

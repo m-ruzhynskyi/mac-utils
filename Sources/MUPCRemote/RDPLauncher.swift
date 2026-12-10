@@ -66,11 +66,11 @@ package struct RDPLauncher {
             .appendingPathComponent("Mac Utils/RDP", isDirectory: true)
     }
 
-    package func connect(name: String, host: String?, preset: RDPPreset) -> Outcome {
+    package func connect(name: String, host: String?, preset: RDPPreset, suffix: String? = nil) -> Outcome {
         guard let host = host?.trimmingCharacters(in: .whitespacesAndNewlines), !host.isEmpty else { return .noAddress }
         guard let text = RDPFile.text(host: host, preset: preset) else { return .badAddress }
         guard opener.isInstalled else { return .noWindowsApp }
-        let url = folder.appendingPathComponent(RDPFile.fileName(for: name))
+        let url = folder.appendingPathComponent(RDPFile.fileName(for: name, suffix: suffix))
         do {
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
             try Data(text.utf8).write(to: url, options: .atomic)

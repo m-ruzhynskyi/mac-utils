@@ -86,6 +86,8 @@ package struct PCRemoteSettingsView<LinkContent: View>: View {
     @ObservedObject private var model: PCRemoteModel
     private let fallbackID: String
     private let link: (String) -> LinkContent
+    /// «Убрать» спрашивает второй раз прямо в строке: пара стирается, вернуть — только новым кодом с ПК.
+    @State private var removing: String?
 
     /// `fallbackID` — чья связь видна, пока списка нет (функция «Windows-ПК» ещё не запущена): первый ПК.
     package init(model: PCRemoteModel, fallbackID: String, @ViewBuilder link: @escaping (String) -> LinkContent) {
@@ -142,12 +144,23 @@ package struct PCRemoteSettingsView<LinkContent: View>: View {
                     if pc.clipboardViaRDP { Pill(.info, L("через RDP")) }
                 }
                 if pc.id != model.pcs.first?.id {
-                    Row(L("Убрать ПК из списка"), subtitle: L("Связь с ним на этом Mac забудется"), systemImage: "minus.circle") {
-                        Button(L("Убрать")) {
-                            model.removePC(pc.id)
-                            model.selectedID = model.pcs.first?.id
+                    if removing == pc.id {
+                        Row(L("Убрать «%@»?", pc.name), subtitle: L("Связь с ПК на этом Mac забудется; вернуть — только новым кодом с ПК"),
+                            systemImage: "exclamationmark.triangle") {
+                            Button(L("Отмена")) { removing = nil }
+                                .buttonStyle(.graphite(.secondary, size: .compact))
+                            Button(L("Убрать")) {
+                                removing = nil
+                                model.removePC(pc.id)
+                                model.selectedID = model.pcs.first?.id
+                            }
+                            .buttonStyle(.graphite(.danger, size: .compact))
                         }
-                        .buttonStyle(.graphite(.danger, size: .compact))
+                    } else {
+                        Row(L("Убрать ПК из списка"), subtitle: L("Связь с ним на этом Mac забудется"), systemImage: "minus.circle") {
+                            Button(L("Убрать")) { removing = pc.id }
+                                .buttonStyle(.graphite(.danger, size: .compact))
+                        }
                     }
                 }
             }
