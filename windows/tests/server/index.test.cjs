@@ -42,10 +42,10 @@ test("автозапуск: только у установленного MU Stat
   const calls = [];
   const app = { isPackaged: true, setLoginItemSettings: (o) => calls.push(o) };
   assert.equal(Server.applyAutostart(app, true, { platform: "win32" }), true);
-  assert.deepEqual(calls, [{ openAtLogin: true, enabled: true, name: "MU Station", path: process.execPath, args: ["--autostart"] }],
+  assert.deepEqual(calls, [{ openAtLogin: true, enabled: true, name: "Mac Utils Share", path: process.execPath, args: ["--autostart"] }],
     "enabled — выключатель в окне включает и в «Диспетчере задач»; name — тот, что убирает installer/autostart.nsh");
   const nsh = fs.readFileSync(path.join(__dirname, "../../installer/autostart.nsh"), "utf8");
-  for (const name of [Server.LOGIN_NAME, "Mac Utils Share"]) assert.match(nsh, new RegExp(`\\$\\{ifNot\\} \\$\\{isUpdated\\}[\\s\\S]*"${name}"`), `удаление убирает и «${name}»`);
+  for (const name of [Server.LOGIN_NAME, "MU Station"]) assert.match(nsh, new RegExp(`\\$\\{ifNot\\} \\$\\{isUpdated\\}[\\s\\S]*"${name}"`), `удаление убирает и «${name}»`);
   assert.equal(Server.applyAutostart(app, true, { platform: "darwin" }), false);
   assert.equal(Server.applyAutostart({ ...app, isPackaged: false }, true, { platform: "win32" }), false);
   assert.equal(Server.launchedAtLogin(["Share.exe", "--autostart"]), true);

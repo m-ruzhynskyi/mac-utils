@@ -5,7 +5,7 @@ module.exports = {
   "winter.window.title": "MU Station · Зима",
 
   "winter.wind.gusts": "Поривами", "winter.wind.left": "Ліворуч", "winter.wind.right": "Праворуч",
-  "winter.garlandMode.breath": "Дихання", "winter.garlandMode.steady": "Рівно", "winter.garlandMode.chase": "Біжучий вогник", "winter.garlandMode.twinkle": "Мерехтіння",
+  "winter.garlandMode.breath": "Дихання", "winter.garlandMode.steady": "Рівно", "winter.garlandMode.chase": "Рухомий вогник", "winter.garlandMode.twinkle": "Мерехтіння",
   "winter.palette.warm": "Теплі", "winter.palette.multi": "Різнокольорові", "winter.palette.cold": "Холодні",
   "winter.brightness.dim": "Приглушено", "winter.brightness.normal": "Звичайно", "winter.brightness.bright": "Яскраво",
   "winter.performance.eco": "Еко", "winter.performance.balance": "Баланс", "winter.performance.max": "Максимум",
@@ -127,7 +127,7 @@ module.exports = {
   "winter.page.callGlowSub": "Звір прийде на монітор, де курсор",
 
   "winter.page.sound": "Звук",
-  "winter.page.soundSub": "Вимкнений, доки його не ввімкнути тут або в меню; пресети «Атмосфери» його не вмикають",
+  "winter.page.soundSub": "Вимкнений, доки ви не ввімкнете його тут або в меню; пресети «Атмосфери» його не вмикають",
   "winter.page.crunch": "Хрускіт снігу",
   "winter.page.crunchSub": "Іноді хтось проходить снігом",
   "winter.page.fire": "Камін",

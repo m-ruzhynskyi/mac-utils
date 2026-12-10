@@ -21,6 +21,7 @@
   "build": {
     "appId": "com.mruzhynskyi.macutils.share",
     "productName": "MU Station",
+    "executableName": "Mac Utils Share",
     "files": [
       "main.js",
       "preload.js",

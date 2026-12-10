@@ -203,20 +203,15 @@ function loginApp(items = []) {
   };
 }
 
-test("автозапуск: запись «Mac Utils Share» переносится на «MU Station.exe» с прежним «вкл/выкл» из «Диспетчера задач»", () => {
+test("автозапуск: запись Run и exe прежние («Mac Utils Share») — после обновления с 1.3.x переносить нечего", () => {
   const dir = "C:\\Users\\u\\AppData\\Local\\Programs\\mac-utils-share";
-  const execPath = path.win32.join(dir, "MU Station.exe");
-  const oldPath = path.win32.join(dir, "Mac Utils Share.exe");
-  const app = loginApp([{ name: "Mac Utils Share", path: oldPath, args: ["--autostart"], enabled: false }]);
-  const lines = [];
-  const r = autostart.migrateAutostart(app, { platform: "win32", execPath, log: (l) => lines.push(l) });
-  assert.deepEqual(r, { enabled: false });
-  assert.deepEqual(app.set[0], { openAtLogin: false, name: "Mac Utils Share", path: oldPath, args: ["--autostart"] });
-  assert.deepEqual(app.set[1], { openAtLogin: true, enabled: false, name: "MU Station", path: execPath, args: ["--autostart"] });
-  assert.equal(autostart.migrateAutostart(loginApp([]), { platform: "win32", execPath }), null, "старой записи нет — ничего");
-  assert.equal(autostart.migrateAutostart(app, { platform: "darwin", execPath }), null, "не Windows — ничего");
-  assert.equal(autostart.LOGIN_NAME, "MU Station");
-  assert.equal(autostart.OLD_LOGIN_NAME, "Mac Utils Share");
+  const execPath = path.win32.join(dir, "Mac Utils Share.exe");
+  const app = loginApp([]);
+  assert.equal(autostart.applyAutostart(app, false, { platform: "win32", execPath }), true);
+  assert.deepEqual(app.set[0], { openAtLogin: false, enabled: false, name: "Mac Utils Share", path: execPath, args: ["--autostart"] }, "та же запись, что у 1.3.x");
+  assert.equal(autostart.applyAutostart(app, true, { platform: "darwin", execPath }), false, "не Windows — ничего");
+  assert.equal(autostart.LOGIN_NAME, "Mac Utils Share");
+  assert.ok(!("migrateAutostart" in autostart), "переноса записи больше нет");
 });
 
 test("папка настроек: прежняя %APPDATA%\\Mac Utils Share (связь с Mac, ключ ПК, подключения не теряются)", () => {
@@ -252,6 +247,7 @@ test("сборка: «MU Station», MUStation-Setup.exe; appId, имя паке�
   assert.equal(pkg.build.productName, "MU Station");
   assert.equal(pkg.name, "mac-utils-share", "иначе новая папка установки и второй экземпляр рядом со старым");
   assert.equal(pkg.build.appId, "com.mruzhynskyi.macutils.share", "иначе 1.3 не обновится на месте");
+  assert.equal(pkg.build.executableName, "Mac Utils Share", "exe прежний: разрешения брандмауэра и Norton привязаны к пути exe");
   assert.equal(pkg.build.win.artifactName, "MUStation-Setup.exe");
   assert.equal(pkg.build.nsis.shortcutName, "MU Station");
   for (const f of ["ui/**", "user-data.js", "assets/icon.ico", "assets/tray-*.png"]) assert.ok(pkg.build.files.includes(f), f);

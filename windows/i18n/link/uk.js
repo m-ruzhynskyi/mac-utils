@@ -1,8 +1,8 @@
 "use strict";
 // Зв’язок з Mac (MU Link). Назви пунктів на Mac — як у Mac Utils (російською), щоб їх було легко знайти.
 module.exports = {
-  "link.pair.windowTitle": "MU Station · Зв’язати з Mac",
-  "link.pair.title": "Зв’язати з Mac",
+  "link.pair.windowTitle": "MU Station · Пов’язати з Mac",
+  "link.pair.title": "Пов’язати з Mac",
   "link.pair.intro": "Лише один раз: далі Mac і цей ПК впізнають одне одного самі, напряму через Tailscale.",
   "link.pair.codeLabel": "Код для Mac",
   "link.pair.newCode": "Новий код",
@@ -27,7 +27,7 @@ module.exports = {
   "link.pair.onlineRtt": "на зв’язку · {rtt} мс",
   "link.pair.offline": "немає зв’язку",
   "link.pair.unpair": "Відв’язати",
-  "link.tray.pair": "Зв’язати з Mac…",
+  "link.tray.pair": "Пов’язати з Mac…",
   "link.tray.openLinks": "Відкривати посилання з Mac",
   "link.tray.macOnline": "Mac «{name}» на зв’язку",
   "link.tray.macOnlineRtt": "Mac «{name}» на зв’язку · {rtt} мс",

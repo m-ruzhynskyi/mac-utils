@@ -90,9 +90,8 @@ function init(electron, options = {}) {
   let disposed = false;
   let attempted = null; // { version, at } — последняя тихая установка
 
-  // Обновились с «Mac Utils Share»: запись автозапуска — на новый exe, выбор «Диспетчера задач» сохраняется.
-  const moved = (options.migrateAutostart || autostart.migrateAutostart)(app, { log });
-  if (!prefs.existed && !moved) {
+  // Первый запуск — поставить автозапуск. Обновление с 1.3.x: server.json уже есть, запись Run та же — не трогаем.
+  if (!prefs.existed) {
     applyAutostart(app, prefs.data.autostart, { log });
     log(`server: первый запуск — автозапуск ${prefs.data.autostart ? "вкл" : "выкл"}`);
   }
@@ -213,5 +212,5 @@ function init(electron, options = {}) {
   };
 }
 
-module.exports = { init, ServerPrefs, applyAutostart, migrateAutostart: autostart.migrateAutostart, launchedAtLogin, consumeQuietStart, AUTOSTART_ARG, LOGIN_NAME,
+module.exports = { init, ServerPrefs, applyAutostart, launchedAtLogin, consumeQuietStart, AUTOSTART_ARG, LOGIN_NAME,
   RETRY_INSTALL_MS, QUIET_START_MS, DEFAULTS, UPDATE_LABELS, WINTER_LABELS };

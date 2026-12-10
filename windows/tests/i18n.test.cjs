@@ -193,3 +193,19 @@ test("модель окна и трей на en и uk: всё по словар�
   const labels = [...m.sections.flatMap((f) => f()), ...m.core()].map((x) => x.label).filter(Boolean);
   assert.ok(labels.includes("Open MU Station") && labels.includes("Quit MU Station…") && labels.includes("Update 1.4.9 downloaded"), labels.join(" | "));
 });
+
+// en без кириллицы — кроме явных исключений: имя папки на диске «С Mac» и цитаты интерфейса Mac Utils (он только по-русски,
+// человек ищет на Mac ровно эти слова).
+test("en: кириллица только в исключениях — папка «С Mac» и цитаты меню Mac Utils", () => {
+  const ALLOWED = new Set(["station.ev.file.body", "station.feature.files.desc", "station.linkPage.noteFiles",
+    "link.pair.howBefore", "link.pair.howPc", "link.pair.howAfter", "link.pair.helpTitle"]);
+  for (const area of ["station", "remote", "winter", "link"]) {
+    const en = areaDict(area, "en");
+    if (!en) continue;
+    for (const [k, v] of Object.entries(en)) {
+      const s = typeof v === "object" ? Object.values(v).join(" ") : v;
+      if (ALLOWED.has(k)) continue;
+      assert.ok(!/[А-Яа-яЁёІіЇїЄєҐґ]/.test(s), `en: ${k} — без кириллицы`);
+    }
+  }
+});
