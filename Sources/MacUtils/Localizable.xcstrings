@@ -228,7 +228,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "QR: selected text or screen"
+            "value" : "QR: Selected Text or Screen"
           }
         },
         "uk" : {
@@ -413,7 +413,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "“Keep Awake” for an hour"
+            "value" : "Keep Awake for 1 Hour"
           }
         },
         "uk" : {
@@ -430,7 +430,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "“Keep Awake”: turn off"
+            "value" : "Keep Awake: Turn Off"
           }
         },
         "uk" : {
@@ -447,7 +447,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "“Keep Awake”: toggle"
+            "value" : "Keep Awake: Toggle"
           }
         },
         "uk" : {
@@ -683,7 +683,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Restore window size"
+            "value" : "Restore Window Size"
           }
         },
         "uk" : {
@@ -868,7 +868,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "We’ll turn on only what you need. Find the rest any time in Settings → Features or search. Nothing goes online: OCR and suggestions run on your Mac."
+            "value" : "We’ll turn on only what you need. Find the rest any time in Settings → Features or search. Nothing leaves your Mac: OCR and suggestions run on your Mac."
           }
         },
         "uk" : {
@@ -1174,7 +1174,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Choose the interface language. Nothing changes until you press Continue."
+            "value" : "Choose the interface language. Nothing changes until you click Continue."
           }
         },
         "uk" : {
@@ -1548,7 +1548,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Meeting recording: start or stop"
+            "value" : "Meeting Recording: Start or Stop"
           }
         },
         "uk" : {
@@ -1633,7 +1633,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "File $ signs (in the editor)"
+            "value" : "File $ Signs (in Editor)"
           }
         },
         "uk" : {
@@ -1701,7 +1701,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Fix selected text (AI)"
+            "value" : "Fix Selected Text (AI)"
           }
         },
         "uk" : {
@@ -2296,7 +2296,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Start meeting recording"
+            "value" : "Start Meeting Recording"
           }
         },
         "uk" : {
@@ -2347,7 +2347,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Start sharing (screen under pointer)"
+            "value" : "Start Screen Sharing (Display Under Pointer)"
           }
         },
         "uk" : {
@@ -2364,7 +2364,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Start sharing and choose what to share"
+            "value" : "Start Screen Sharing and Choose"
           }
         },
         "uk" : {
@@ -2551,7 +2551,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Nothing among turned-on features"
+            "value" : "No matches among turned-on features"
           }
         },
         "uk" : {
@@ -2670,7 +2670,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Snap window to an edge or quarter"
+            "value" : "Snap Window to Edge or Quarter"
           }
         },
         "uk" : {
@@ -2789,7 +2789,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Open a video or folder"
+            "value" : "Open Video or Folder"
           }
         },
         "uk" : {
@@ -2891,7 +2891,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Open Panel"
+            "value" : "Open Tools Panel"
           }
         },
         "uk" : {
@@ -2925,7 +2925,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Open the player"
+            "value" : "Open Player"
           }
         },
         "uk" : {
@@ -2959,7 +2959,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Open a file"
+            "value" : "Open File"
           }
         },
         "uk" : {
@@ -3078,7 +3078,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Screenshots folder"
+            "value" : "Screenshots Folder"
           }
         },
         "uk" : {
@@ -3129,7 +3129,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Pause or resume"
+            "value" : "Pause or Resume"
           }
         },
         "uk" : {
@@ -3350,7 +3350,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Take a break now"
+            "value" : "Take a Break Now"
           }
         },
         "uk" : {
@@ -3503,7 +3503,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Meeting Copilot: turn on or off"
+            "value" : "Meeting Copilot: Turn On or Off"
           }
         },
         "uk" : {
@@ -3554,7 +3554,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Copilot: answer the last question"
+            "value" : "Copilot: Answer Last Question"
           }
         },
         "uk" : {
@@ -3605,7 +3605,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Copilot: look at the screen and suggest"
+            "value" : "Copilot: Look at Screen and Suggest"
           }
         },
         "uk" : {
@@ -3741,7 +3741,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "File shelf"
+            "value" : "File Shelf"
           }
         },
         "uk" : {
@@ -3775,7 +3775,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ask the host to show a display"
+            "value" : "Ask Host to Show Display"
           }
         },
         "uk" : {
@@ -4285,7 +4285,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Mac Utils isn’t running from the Applications folder, so it can’t update itself. It will move there and relaunch."
+            "value" : "Mac Utils isn’t running from the Applications folder, so it can’t update itself. It will move there and restart."
           }
         },
         "uk" : {
@@ -4302,7 +4302,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "You have %@"
+            "value" : "You’re on %@"
           }
         },
         "uk" : {
@@ -4523,7 +4523,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Capture an area or window"
+            "value" : "Capture Area or Window"
           }
         },
         "uk" : {
@@ -4557,7 +4557,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Screenshots, screen recording and GIFs, text recognition, scrolling capture, steps."
+            "value" : "Screenshots, screen recording and GIFs, text recognition, scrolling screenshots, steps."
           }
         },
         "uk" : {
@@ -4897,7 +4897,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Warm screen: turn on or off"
+            "value" : "Warm Screen: Turn On or Off"
           }
         },
         "uk" : {
@@ -4914,7 +4914,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Warm screen: preview"
+            "value" : "Warm Screen: Preview"
           }
         },
         "uk" : {
@@ -5186,7 +5186,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Focus: blur the background"
+            "value" : "Focus: Blur Background"
           }
         },
         "uk" : {
@@ -5441,7 +5441,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Lock Screen"
+            "value" : "lock screen"
           }
         },
         "uk" : {
@@ -5645,7 +5645,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Force Quit"
+            "value" : "force quit"
           }
         },
         "uk" : {

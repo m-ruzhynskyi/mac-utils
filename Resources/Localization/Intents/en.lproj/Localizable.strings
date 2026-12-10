@@ -43,7 +43,7 @@
 "Разместить окно" = "Snap Window";
 "Активное окно к краю, в четверть, во весь экран или по центру — как ⌃⌥ + стрелки. «Вернуть размер» — прежняя рамка." = "Snap the active window to an edge or a quarter, fill the screen or center it — like ⌃⌥ + arrow keys. “Restore Size” brings back the previous frame.";
 "Куда" = "Position";
-"Разместить окно: ${placement}" = "Snap window to ${placement}";
+"Разместить окно: ${placement}" = "Snap Window: ${placement}";
 "Окно поверх всех" = "Keep Window on Top";
 "Закрепить активное окно поверх остальных или открепить (⌃⌥P)." = "Pin the active window above all others, or unpin it (⌃⌥P).";
 "Фокус" = "Focus";
@@ -53,7 +53,7 @@
 "Распознать текст на экране" = "Recognize Text on Screen";
 "Выделить область — текст сразу в буфер (⌥⇧⌘X)." = "Select an area — its text goes straight to the clipboard (⌥⇧⌘X).";
 "Открыть папку снимков" = "Open Screenshots Folder";
-"Папка «Мои снимки» в Finder." = "The “My Screenshots” folder in Finder.";
+"Папка «Мои снимки» в Finder." = "The “My Shots” folder in Finder.";
 "Мгновенный QR" = "Instant QR";
 "QR из выделенного текста, а без выделения — прочитать QR с экрана (⌃⌥Q)." = "A QR code from the selected text; with nothing selected, read a QR code from the screen (⌃⌥Q).";
 "Прочитать QR с экрана" = "Read QR from Screen";
@@ -61,7 +61,7 @@
 "Рисовать на экране" = "Draw on Screen";
 "Включить или выключить рисование поверх экрана (⌃⌥A)." = "Turn drawing over the screen on or off (⌃⌥A).";
 "Начать трансляцию" = "Start Screen Sharing";
-"Транслировать экран по своему ID. Каждого зрителя вы сначала разрешаете." = "Share your screen with your ID. You approve each viewer first.";
+"Транслировать экран по своему ID. Каждого зрителя вы сначала разрешаете." = "Share your screen under your own ID. You approve each viewer first.";
 "Начать трансляцию: ${source}" = "Start screen sharing: ${source}";
 "Остановить трансляцию" = "Stop Screen Sharing";
 "Закончить эфир сразу." = "Stop sharing right away.";
@@ -102,7 +102,7 @@
 "Открыть последнее недосмотренное видео с того же места." = "Open the last unfinished video where you left off.";
 "Записать звук встречи и расшифровать (⌃⌥M)." = "Record the meeting audio and transcribe it (⌃⌥M).";
 "Действие" = "Action";
-"Запись встречи: ${command}" = "Meeting recording: ${command}";
+"Запись встречи: ${command}" = "Meeting Recording: ${command}";
 "Исправить выделенный текст" = "Fix Selected Text";
 "Исправить ошибки в выделенном тексте любой программы с помощью ИИ — ChatGPT или Claude (⌃⌥E)." = "Fix mistakes in the selected text of any app with AI — ChatGPT or Claude (⌃⌥E).";
 "Исправить текст" = "Fix Text";
@@ -114,9 +114,9 @@
 "Перерыв" = "Take a Break";
 "Напоминание о перерыве — сейчас." = "Show the break reminder now.";
 "Тёплые цвета экрана вечером: показать или включить и выключить." = "Warm screen colors in the evening: preview them, or turn them on and off.";
-"Тёплый экран: ${command}" = "Warm screen: ${command}";
+"Тёплый экран: ${command}" = "Warm Screen: ${command}";
 "Mac не уходит в сон (экран при этом гаснет): на срок, пока не выключите, или выключить." = "Keeps the Mac from sleeping (the display still turns off): for a set time, until you turn it off, or turn it off now.";
-"Не засыпать: ${choice}" = "Keep awake: ${choice}";
+"Не засыпать: ${choice}" = "Keep Awake: ${choice}";
 "Полка" = "Shelf";
 "Показать или спрятать полку файлов (⌃⌥D)." = "Show or hide the file shelf (⌃⌥D).";
 "Громкость приложений" = "App Volume";

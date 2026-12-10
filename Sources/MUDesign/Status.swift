@@ -259,7 +259,7 @@ package struct EmptyState: View {
         self.title = title
         self.systemImage = systemImage
         self.message = message
-        self.actionTitle = actionTitle ?? L("Открыть настройки")
+        self.actionTitle = actionTitle
         self.action = action
         self.compact = compact
     }

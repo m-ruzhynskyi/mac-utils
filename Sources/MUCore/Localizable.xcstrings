@@ -464,7 +464,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The meeting transcript and report won’t be ready."
+            "value" : "The meeting transcript and summary won’t be ready."
           }
         },
         "uk" : {
@@ -668,7 +668,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "meeting recording processing"
+            "value" : "processing a meeting recording"
           }
         },
         "uk" : {
@@ -753,7 +753,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "watching someone’s screen share"
+            "value" : "watching someone else’s screen share"
           }
         },
         "uk" : {

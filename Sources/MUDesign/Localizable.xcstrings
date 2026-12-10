@@ -41,7 +41,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "AnyDesk and TeamViewer from your own table: ⌃⌥⌘A, type a name, press Enter"
+            "value" : "AnyDesk and TeamViewer from your own spreadsheet: ⌃⌥⌘A, type a name, press Enter"
           }
         },
         "uk" : {
@@ -1146,7 +1146,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Needs ⌘, ⌥ or ⌃"
+            "value" : "Must include ⌘, ⌥ or ⌃"
           }
         },
         "uk" : {
@@ -1265,7 +1265,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Special"
+            "value" : "Personal"
           }
         },
         "uk" : {
