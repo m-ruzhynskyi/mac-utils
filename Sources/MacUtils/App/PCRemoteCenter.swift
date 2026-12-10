@@ -42,7 +42,7 @@ enum PCRemoteCenter {
         if id == LinkRoster.mainID { return LinkCenter.client }
         if let client = extra[id] { return client }
         let client = LinkClient(signer: ShareIdentitySigner(), storage: store.pairStorage(for: id),
-                                appVersion: LinkCenter.appVersion, macName: LinkCenter.macName)
+                                appVersion: LinkCenter.appVersion, macName: LinkCenter.macName, reportsAppName: false)
         extra[id] = client
         return client
     }

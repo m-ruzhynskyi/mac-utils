@@ -126,6 +126,8 @@ package final class LinkClient: ObservableObject, @unchecked Sendable {
     }
 
     package let signer: LinkSigner
+    /// Имя приложения ПК идёт в тексты Mac (`PCAppName`) только от первого ПК: тексты буфера, файлов и ссылок — про него.
+    private let reportsAppName: Bool
     package let appVersion: String
     package let macName: String
     private let storage: LinkPairStorage
@@ -182,7 +184,9 @@ package final class LinkClient: ObservableObject, @unchecked Sendable {
                  port: UInt16 = LinkWire.port, retryDelays: [TimeInterval] = LinkWire.retryDelays,
                  pingInterval: TimeInterval = LinkWire.pingInterval, silenceTimeout: TimeInterval = LinkWire.silenceTimeout,
                  handshakeTimeout: TimeInterval = LinkWire.handshakeTimeout, commandTimeout: TimeInterval = LinkWire.commandTimeout,
-                 clipAckTimeout: TimeInterval = LinkClipImage.ackTimeout, clipRetryWindow: TimeInterval = LinkClipImage.retryWindow, log: @escaping (String) -> Void = { Log.link.info("\($0, privacy: .public)") }) {
+                 clipAckTimeout: TimeInterval = LinkClipImage.ackTimeout, clipRetryWindow: TimeInterval = LinkClipImage.retryWindow, reportsAppName: Bool = true,
+                 log: @escaping (String) -> Void = { Log.link.info("\($0, privacy: .public)") }) {
+        self.reportsAppName = reportsAppName
         self.signer = signer; self.storage = storage; self.appVersion = appVersion; self.macName = macName; self.port = port
         self.retryDelays = retryDelays.isEmpty ? LinkWire.retryDelays : retryDelays
         self.pingInterval = pingInterval; self.silenceTimeout = silenceTimeout; self.handshakeTimeout = handshakeTimeout
@@ -600,7 +604,7 @@ package final class LinkClient: ObservableObject, @unchecked Sendable {
         case let (.waitReady(pc), .ready(pcName)):
             phase = .ready
             // Подпись ПК проверена — его имя приложения («MU Station», у старых — «Mac Utils Share») идёт в тексты Mac.
-            PCAppName.update(pc.app)
+            if reportsAppName { PCAppName.update(pc.app) }
             pcCaps = pc.caps
             publish { $0.capabilities = pc.caps }
             handshakeTimer?.cancel(); handshakeTimer = nil
@@ -639,7 +643,7 @@ package final class LinkClient: ObservableObject, @unchecked Sendable {
         case (.ready, .status(let s)):
             // Только после ready: до проверки подписи чужой узел не может показать в настройках своё имя и аптайм.
             // Имя — до publish: подписчики status сразу строят тексты с ним.
-            PCAppName.update(s.app)
+            if reportsAppName { PCAppName.update(s.app) }
             publish { $0.status = s }
 
         case (.ready, .clipText(let text)):
