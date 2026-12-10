@@ -1,5 +1,6 @@
 import CoreGraphics
 import XCTest
+import MUCore
 @testable import MULink
 
 /// MU Link: общие векторы с Windows (`Tests/Fixtures/mu-link/vectors.json`), кадры, подписи, сопряжение и связь
@@ -244,6 +245,7 @@ final class MULinkTests: XCTestCase {
         let before = twin.readyCount
         twin.stop()
         await wait(5, "обрыв замечен") { if case .offline(.unreachable, _) = client.state { return true }; return false }
+        // Имя — из hello.app двойника (он «Mac Utils Share», как ПК до 1.4), не из кода Mac.
         XCTAssertEqual(client.state.text.hasPrefix("Mac Utils Share на ПК не отвечает: брандмауэр или Norton"), true)
         try twin.start(port: port)
         await wait(10, "переподключение") { isOnline(client) && twin.readyCount > before }
@@ -565,6 +567,21 @@ final class MULinkTests: XCTestCase {
         _ = await client.pair(host: "127.0.0.1", code: "777777")
         await wait(3, "на связи") { isOnline(client) }
         return client
+    }
+
+    /// Имя приложения на ПК для текстов Mac — из hello.app, только после проверки подписи (ready); до связи — «MU Station».
+    @MainActor
+    func testPCAppNameComesFromHelloAfterReady() async throws {
+        PCAppName.reset()
+        defer { PCAppName.reset() }
+        XCTAssertEqual(PCAppName.current, "MU Station", "до связи — запасное имя")
+        PCAppName.update("   ")
+        PCAppName.update(String(repeating: "x", count: 41))
+        PCAppName.update("MU\u{0007}Station")
+        XCTAssertEqual(PCAppName.current, "MU Station", "пустое, длинное, с управляющими символами — не берём")
+        let twin = try makeTwin()
+        _ = await pairedClient(twin)
+        XCTAssertEqual(PCAppName.current, "Mac Utils Share", "двойник называет себя как ПК до 1.4")
     }
 
     @MainActor

@@ -31,7 +31,7 @@ enum PCLinksCopy {
 
     static func subtitle(linked: Bool) -> String {
         linked ? "«Открыть на ПК» в меню «Службы» и по сочетанию на выделенной ссылке. Только http и https"
-               : "Работает после связи с Mac Utils Share на ПК — выше. Только http и https"
+               : "Работает после связи с \(PCAppName.current) на ПК — выше. Только http и https"
     }
 
     static func fieldSubtitle(online: Bool, waiting: Int) -> String {

@@ -85,7 +85,7 @@ extension SettingsSection {
         case .textEditor: return "Вкладки, кодировки и знаки $ для .frm и других текстов"
         case .videoPlayer: return "Плейлист, субтитры, дорожки и запоминание места"
         case .remote: return "AnyDesk и TeamViewer из своей таблицы: ⌃⌥⌘A, набрали имя — Enter"
-        case .pc: return "Связь с Mac Utils Share на Windows-ПК напрямую через Tailscale"
+        case .pc: return "Связь с \(PCAppName.current) на Windows-ПК напрямую через Tailscale"
         case .winter: return "Снег и огни поверх рабочего стола. Клики проходят насквозь."
         case .homeLight: return "Есть ли свет, график отключений и история — в панели значка ПК"
         case .music, .share, .switcher, .wellbeing, .uninstaller, .monitor, .tasks, .cleanup, .shots: return ""

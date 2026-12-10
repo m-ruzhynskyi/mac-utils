@@ -79,7 +79,7 @@ enum PCPowerCopy {
             guard let last else { return "Состояние ДБЖ — когда ПК связан и на связи. Уведомления о пропаже света" }
             return UPSText.offline(last, now: now, calendar: calendar)
         }
-        guard let summary = UPSText.summary(s, now: now) else { return "Mac Utils Share на ПК не видит ДБЖ" }
+        guard let summary = UPSText.summary(s, now: now) else { return "\(PCAppName.current) на ПК не видит ДБЖ" }
         return "\(s.pcName): \(summary)"
     }
 
@@ -94,7 +94,7 @@ enum PCPowerCopy {
 
     static func stateSubtitle(_ s: UPSSnapshot?, last: UPSLast? = nil) -> String {
         guard let s else {
-            return last == nil ? "Состояние ДБЖ приходит по MU Link от Mac Utils Share — свяжите ПК выше"
+            return last == nil ? "Состояние ДБЖ приходит по MU Link от \(PCAppName.current) — свяжите ПК выше"
                 : "Состояние обновится, когда ПК вернётся в сеть"
         }
         if s.reading.source == .unknown {

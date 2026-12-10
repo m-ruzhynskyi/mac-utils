@@ -292,17 +292,17 @@ let package = Package(
         // MU Link: свои тесты, без приложения (двойник ПК на 127.0.0.1, общие векторы Tests/Fixtures/mu-link).
         .testTarget(
             name: "MULinkTests",
-            dependencies: ["MULink"],
+            dependencies: ["MULink", "MUCore"],
             path: "Tests/MULinkTests"
         ),
         .testTarget(
             name: "MUPCDesktopTests",
-            dependencies: ["MUPCDesktop", "MUPCStatus"],
+            dependencies: ["MUPCDesktop", "MUPCStatus", "MUCore"],
             path: "Tests/MUPCDesktopTests"
         ),
         .testTarget(
             name: "MUPCFilesTests",
-            dependencies: ["MUPCFiles"],
+            dependencies: ["MUPCFiles", "MUCore"],
             path: "Tests/MUPCFilesTests"
         ),
         .testTarget(
