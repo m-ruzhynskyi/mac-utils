@@ -631,8 +631,9 @@ package final class LinkClient: ObservableObject, @unchecked Sendable {
 
         case (.ready, .status(let s)):
             // Только после ready: до проверки подписи чужой узел не может показать в настройках своё имя и аптайм.
-            publish { $0.status = s }
+            // Имя — до publish: подписчики status сразу строят тексты с ним.
             PCAppName.update(s.app)
+            publish { $0.status = s }
 
         case (.ready, .clipText(let text)):
             // Текст буфера с ПК (§6.4). Нет обработчика (общий буфер выключен) — `off`.
