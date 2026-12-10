@@ -145,7 +145,7 @@ test("каждый ключ station.* из кода есть в словаре; 
   }
   const page = fs.readFileSync(path.join(ROOT, "ui", "page", "station.js"), "utf8");
   for (const [, k] of page.matchAll(/S\("(\w+)"/g)) assert.ok(t.has(`station.page.${k}`), `station.js: S("${k}")`);
-  assert.ok(!/["'`][^"'`\n]*[А-Яа-яЁёІіЇїЄєҐґ][^"'`\n]*["'`]/.test(page.replace(/\/\/.*$/gm, "")), "в station.js нет русских строк — только ключи");
+  assert.ok(!/["'`][^"'`\n]*[А-Яа-яЁёІіЇїЄєҐґ][^"'`\n]*["'`]/.test(page.replace(/\/\/[^\n]*/g, "")), "в station.js нет русских строк — только ключи");
 });
 
 test("модель окна и трей на en и uk: всё по словарю, русских строк нет (кроме имени папки «С Mac»)", () => {

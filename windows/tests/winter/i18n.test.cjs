@@ -86,7 +86,7 @@ test("окно настроек: preload берёт словарь winter, ст�
   assert.match(pre, /sendSync\("i18n:dict", "winter"\)/);
   assert.match(pre, /exposeInMainWorld\("i18n"/);
   const page = fs.readFileSync(path.join(root, "settings-page.js"), "utf8")
-    .split("\n").filter((l) => !/^\s*(\/\/|\/\*\*|\*)/.test(l)).map((l) => l.replace(/\/\/.*$/, "")).join("\n");
+    .split(/\r?\n/).filter((l) => !/^\s*(\/\/|\/\*\*|\*)/.test(l)).map((l) => l.replace(/\/\/.*$/, "")).join("\n");
   assert.deepEqual(page.match(/[А-Яа-яЁё]+/g) || [], []);
   const idx = fs.readFileSync(path.join(root, "index.js"), "utf8");
   assert.match(idx, /i18n\.reloadOnChange\(settingsWindow\)/);
