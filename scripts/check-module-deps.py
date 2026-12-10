@@ -4,7 +4,8 @@
 Для каждого target из Package.swift:
   1. каждый `import MU*` в его исходниках должен быть объявлен в dependencies (иначе локальная
      инкрементальная сборка может пройти, а чистая — упасть, как с MUUpdate → MUAppSwitcher);
-  2. слои по .audit/plan-modules.md: MUCore ни от чего; MUDesign, MUAudio и MUAIBackend — только от MUCore;
+  2. слои по .audit/plan-modules.md: MUL10n (языки) ни от чего; MUCore — только от MUL10n; MUDesign, MUAudio и MUAIBackend —
+     только от MUCore и MUL10n;
      функциональный модуль — только от MUCore/MUDesign/MUAudio/MUAIBackend, не от приложения и не от другой функции;
   3. в Package.swift нет зависимостей от несуществующих target и нет папок Sources/* без target.
 Объявленная, но неиспользуемая зависимость — только предупреждение.
@@ -13,9 +14,10 @@
 """
 import os, re, sys
 
-BASE = {"MUCore", "MUDesign", "MUAudio", "MUAIBackend"}
+BASE = {"MUL10n", "MUCore", "MUDesign", "MUAudio", "MUAIBackend"}
 # Нижние слои: от кого каждый из них может зависеть.
-LAYER = {"MUCore": set(), "MUDesign": {"MUCore"}, "MUAudio": {"MUCore"}, "MUAIBackend": {"MUCore"}}
+LAYER = {"MUL10n": set(), "MUCore": {"MUL10n"}, "MUDesign": {"MUCore", "MUL10n"}, "MUAudio": {"MUCore", "MUL10n"},
+         "MUAIBackend": {"MUCore", "MUL10n"}}
 # Связи, которые уже были до разбивки (шаги 1–16). Новых функциональных связей не добавлять.
 LAYER["MUScreenshot"] = BASE | {"MUDownloadsSorter", "MUSmoothScroll"}
 # «Рабочий стол ПК» (MOON-6) — по ТЗ поверх «ПК в строке меню» (MOON-3): статус, адрес и команда Moonlight оттуда.

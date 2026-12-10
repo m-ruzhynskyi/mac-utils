@@ -37,6 +37,11 @@ final class OnboardingTests: XCTestCase {
 
     /// Каталог «Функции», этап 2: наборы → разрешения только для выбранного (без шага «три разрешения сразу»).
     func testOnboardingHasPresetsThenPermissions() {
-        XCTAssertEqual(OnboardingContent.Step.allCases, [.presets, .permissions])
+        XCTAssertEqual(OnboardingContent.Step.steps(languages: false), [.presets, .permissions])
+    }
+
+    /// Языки (этап 0): шаг «Язык» первым — только когда выбор языка не скрыт.
+    func testLanguageStepComesFirstWhenLanguagesVisible() {
+        XCTAssertEqual(OnboardingContent.Step.steps(languages: true), [.language, .presets, .permissions])
     }
 }

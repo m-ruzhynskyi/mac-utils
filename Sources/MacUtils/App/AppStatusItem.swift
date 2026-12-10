@@ -112,6 +112,7 @@ final class AppStatusItem: NSObject {
         popover.behavior = .transient
         popover.animates = true
         let controller = NSHostingController(rootView: ToolsView(inPopover: true)
+            .followsAppLanguage()
             .frame(width: DS.Size.popover.width, height: DS.Size.popover.height)
             .clipped())
         // Размер задаёт поповер, а не «идеальный» размер содержимого: иначе широкий вид внутри раздувал поповер,

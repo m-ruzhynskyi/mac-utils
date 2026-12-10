@@ -128,7 +128,7 @@ final class FeaturePaletteWindow: NSObject, NSWindowDelegate {
         panel.isReleasedWhenClosed = false
         panel.hidesOnDeactivate = true
         panel.delegate = self
-        panel.contentViewController = NSHostingController(rootView: FeaturePaletteView(model: model, focusOnAppear: true))
+        panel.contentViewController = NSHostingController(rootView: FeaturePaletteView(model: model, focusOnAppear: true).followsAppLanguage())
         panel.setContentSize(Self.size)
         self.panel = panel
         return panel
