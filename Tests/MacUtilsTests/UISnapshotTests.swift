@@ -322,6 +322,22 @@ final class UISnapshotTests: XCTestCase {
         }
     }
 
+    /// Языки, этап 2 «Страницы Параметров»: несколько страниц целиком по-украински и по-английски.
+    func testSettingsPagesLanguages() {
+        let saved = MUL10n.language, savedLocalize = FeatureText.localize
+        defer { MUL10n.language = saved; FeatureText.localize = savedLocalize }
+        FeatureText.localize = { MUL10n.text($0, bundle: "MacUtils_MacUtils") }
+        let pages: [(SettingsSection, CGFloat)] = [(.general, 1400), (.screenshot, 1500), (.wellbeing, 1300), (.layout, 1000)]
+        for language in [AppLanguage.uk, .en] {
+            MUL10n.language = language
+            for (section, height) in pages {
+                bothThemes("page-\(section.rawValue)-\(language.code)", size: NSSize(width: 760, height: height)) {
+                    SettingsSectionPage(section: section)
+                }
+            }
+        }
+    }
+
     /// «Windows-ПК» (строка клавиатуры рядом с MU Link) и подстраница «Клавиатура Mac в Moonlight» (MOON-2).
     func testPCKeyboardPages() {
         bothThemes("settings-pc-keys", size: NSSize(width: 760, height: 3150)) { PCPage(showKeys: true) }

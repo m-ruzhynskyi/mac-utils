@@ -22,16 +22,16 @@ struct LayoutPage: View {
     private var current: LayoutHotKey { LayoutHotKey(keyCode: keyCode, modifiers: modifiers) }
 
     var body: some View {
-        SettingsPage(.layout, isOn: $enabled, toggleLabel: "Исправление раскладки") {
+        SettingsPage(.layout, isOn: $enabled, toggleLabel: L("Исправление раскладки")) {
             if enabled {
-                ListCard { AccessibilityStatusRow(running: service.isRunning, readyText: "Исправление раскладки работает") }
+                ListCard { AccessibilityStatusRow(running: service.isRunning, readyText: L("Исправление раскладки работает")) }
             }
-            GroupLabel("Горячая клавиша")
+            GroupLabel(L("Горячая клавиша"))
             ListCard {
-                Row("Перевести", systemImage: "keyboard") {
+                Row(L("Перевести"), systemImage: "keyboard") {
                     ShortcutRecorder(hotKey: current, suspend: { LayoutFix.shared.suspendHotKey($0) }, validate: { HotKeyPrefs.shared.problem($0, for: .layoutFix) }) { $0.save() }
                 }
-                Row("Готовые варианты", systemImage: "list.bullet") {
+                Row(L("Готовые варианты"), systemImage: "list.bullet") {
                     HStack(spacing: DS.Space.s) {
                         ForEach(LayoutHotKey.presets, id: \.title) { preset in
                             Button(preset.title) { preset.save() }
@@ -43,30 +43,30 @@ struct LayoutPage: View {
             }
             .disabled(!enabled)
             if enabled && !service.hotKeyRegistered && permissions.accessibility {
-                Banner(.warning, title: "Сочетание \(current.title) занято системой или другим приложением — выберите другое.")
+                Banner(.warning, title: L("Сочетание %@ занято системой или другим приложением — выберите другое.", current.title))
             }
             if let note = current.conflictNote {
                 Footnote(note)
             }
             AppLayoutRulesCard()
-            GroupLabel("Как пользоваться")
+            GroupLabel(L("Как пользоваться"))
             ListCard {
-                HintRow(keys: current.keys, text: "Без выделения — последнее набранное слово. С выделением — весь выделенный текст.")
-                ToggleRow("Переключать раскладку после исправления", systemImage: "globe", isOn: $switchSource)
+                HintRow(keys: current.keys, text: L("Без выделения — последнее набранное слово. С выделением — весь выделенный текст."))
+                ToggleRow(L("Переключать раскладку после исправления"), systemImage: "globe", isOn: $switchSource)
                     .disabled(!enabled)
-                Row("Кириллица",
-                    subtitle: "Какую раскладку подставлять при переводе с английской: ghbdtn → привет (русская) или ghbdsn → привіт (украинская). Текст кириллицей всегда переводится в английскую.",
+                Row(L("Кириллица"),
+                    subtitle: L("Какую раскладку подставлять при переводе с английской: ghbdtn → привет (русская) или ghbdsn → привіт (украинская). Текст кириллицей всегда переводится в английскую."),
                     systemImage: "character") {
-                    Picker("Кириллица", selection: $cyrillic) {
-                        Text("Авто (по включённым раскладкам)").tag("auto")
-                        Text("Русская").tag("russian")
-                        Text("Украинская").tag("ukrainian")
+                    Picker(L("Кириллица"), selection: $cyrillic) {
+                        Text(L("Авто (по включённым раскладкам)")).tag("auto")
+                        Text(L("Русская")).tag("russian")
+                        Text(L("Украинская")).tag("ukrainian")
                     }
                     .graphitePicker()
                 }
                 .disabled(!enabled)
             }
-            Footnote("Повторное нажатие возвращает слово обратно. Клик мышью, стрелки и Enter начинают слово заново. В полях паролей не работает.")
+            Footnote(L("Повторное нажатие возвращает слово обратно. Клик мышью, стрелки и Enter начинают слово заново. В полях паролей не работает."))
         }
     }
 }
@@ -91,11 +91,11 @@ private struct AppLayoutRulesCard: View {
     }
 
     var body: some View {
-        GroupLabel("Раскладка по программам")
+        GroupLabel(L("Раскладка по программам"))
         ListCard {
-            ToggleRow("Переключать раскладку при смене программы", systemImage: "arrow.left.arrow.right", isOn: $enabled)
-            ToggleRow("Запоминать последнюю раскладку в каждой программе",
-                      subtitle: "Например: в Telegram была русская, в Терминале — английская. Переключитесь один раз — дальше Mac Utils сделает это сам. Правило ниже важнее запомненного.",
+            ToggleRow(L("Переключать раскладку при смене программы"), systemImage: "arrow.left.arrow.right", isOn: $enabled)
+            ToggleRow(L("Запоминать последнюю раскладку в каждой программе"),
+                      subtitle: L("Например: в Telegram была русская, в Терминале — английская. Переключитесь один раз — дальше Mac Utils сделает это сам. Правило ниже важнее запомненного."),
                       systemImage: "memories", isOn: $remember)
                 .disabled(!enabled)
             ForEach(service.rules.keys.sorted(), id: \.self) { bundleID in
@@ -108,18 +108,18 @@ private struct AppLayoutRulesCard: View {
                     .labelsHidden()
                     .pickerStyle(.menu)
                     .frame(maxWidth: 200)
-                    IconButton("Удалить правило", systemImage: "minus", compact: true) { service.setRule(bundleID, sourceID: nil) }
+                    IconButton(L("Удалить правило"), systemImage: "minus", compact: true) { service.setRule(bundleID, sourceID: nil) }
                 }
             }
-            Row("Добавить правило для", systemImage: "plus.app") {
-                Picker("Добавить правило для", selection: $newApp) {
-                    Text("Выберите программу…").tag("")
+            Row(L("Добавить правило для"), systemImage: "plus.app") {
+                Picker(L("Добавить правило для"), selection: $newApp) {
+                    Text(L("Выберите программу…")).tag("")
                     ForEach(runningApps, id: \.bundleIdentifier) { app in
                         Text(app.localizedName ?? app.bundleIdentifier ?? "").tag(app.bundleIdentifier ?? "")
                     }
                 }
                 .graphitePicker()
-                Button("Добавить") {
+                Button(L("Добавить")) {
                     guard !newApp.isEmpty, let first = AppInputSource.currentSourceID() ?? service.sources.first?.id else { return }
                     service.setRule(newApp, sourceID: first)
                     newApp = ""
@@ -128,8 +128,8 @@ private struct AppLayoutRulesCard: View {
                 .disabled(newApp.isEmpty)
             }
             if !service.remembered.isEmpty {
-                Row("Запомнено программ: \(service.remembered.count)", systemImage: "tray.full") {
-                    Button("Забыть") { service.forgetRemembered() }.buttonStyle(.graphite(.secondary, size: .compact))
+                Row(L("Запомнено программ: %lld", service.remembered.count), systemImage: "tray.full") {
+                    Button(L("Забыть")) { service.forgetRemembered() }.buttonStyle(.graphite(.secondary, size: .compact))
                 }
             }
         }

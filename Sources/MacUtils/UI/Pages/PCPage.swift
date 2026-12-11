@@ -34,7 +34,7 @@ struct PCPage: View {
         } else {
             SettingsPage(.pc, subtitle: SettingsSection.pc.subtitle) {
                 if !keyPersistent {
-                    Banner(.warning, title: "Ключ этого Mac не сохраняется.", message: "Связать с ПК можно будет после перезапуска Mac Utils.") { EmptyView() }
+                    Banner(.warning, title: L("Ключ этого Mac не сохраняется."), message: L("Связать с ПК можно будет после перезапуска Mac Utils.")) { EmptyView() }
                 }
                 // Этап ③: несколько ПК — карточки, экран RDP; ниже — связь MU Link выбранного (у первого — адрес из Moonlight).
                 PCRemoteSettingsView(model: PCRemoteCenter.model, fallbackID: LinkRoster.mainID) { id in
@@ -43,7 +43,7 @@ struct PCPage: View {
                 }
                 PCStatusSettingsView(monitor: PCStatusCenter.monitor, actions: PCStatusCenter.actions)
                 PCDesktopSettingsRow(session: PCDesktopCenter.session, hotKey: PCDesktopCenter.hotKeyTitle)
-                GroupLabel("Между Mac и ПК")
+                GroupLabel(L("Между Mac и ПК"))
                 PCClipboardCard(service: PCClipboardService.shared)
                 MoonlightKeysRow(open: { showKeys = true })
                 // Файлы — в «Между Mac и ПК», сразу под клавиатурой (доска «Настройки»).

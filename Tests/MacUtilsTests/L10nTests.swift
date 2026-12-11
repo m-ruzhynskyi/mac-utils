@@ -1,6 +1,7 @@
 import XCTest
 @testable import MacUtils
 import MUL10n
+import MUCore
 
 // Языки интерфейса (uk, en, ru): каталоги строк модулей, тексты macOS и «храповик» русских строк без перевода.
 // Правила — docs/l10n-glossary.md, план — .audit/lang-1210/plan.md §5. Исходники читаются с диска, приложение не запускается.
@@ -418,6 +419,15 @@ final class L10nInfoPlistTests: XCTestCase {
     }
 }
 
+/// Описание функции «Windows-ПК» хранит ключ перевода с именем приложения на ПК (`LK` аргументов не берёт): имя в ключе
+/// должно совпадать с `PCAppName.fallback`, иначе после переименования описание разойдётся с остальными текстами.
+final class L10nPCAppNameTests: XCTestCase {
+    func testFeatureSummaryNamesFallbackApp() throws {
+        let pc = try XCTUnwrap(FeatureList.all.first { $0.id == "pc" })
+        XCTAssertTrue(pc.summaryKey.contains(PCAppName.fallback), pc.summaryKey)
+    }
+}
+
 /// Действия в «Командах» (App Intents): названия, описания, параметры и фразы Siri — константы, их читает приложение
 /// «Команды» по языку системы из .strings в бандле Mac Utils. Поэтому они не в `L`, а в
 /// Resources/Localization/Intents/<язык>.lproj: фразы (с `${applicationName}`) — AppShortcuts.strings, остальное —
@@ -477,6 +487,28 @@ final class L10nIntentsTests: XCTestCase {
             for (name, entries) in tables {
                 let stale = Set(entries.keys).subtracting(keys.keys)
                 XCTAssert(stale.isEmpty, "\(lang).lproj/\(name).strings: лишние ключи \(stale.sorted())")
+            }
+        }
+    }
+
+    /// Колонка «Команды» на странице ссылок называет действие, которое ищут в приложении «Команды»: на каждом языке
+    /// текст должен совпадать с заголовком App Intent из таблиц Intents.
+    func testShortcutColumnMatchesIntentTitles() {
+        // Ключ «Открыть настройки» в каталоге MacUtils — системные настройки (Open System Settings), а действие
+        // «Команд» открывает окно Mac Utils (Open Settings). Развести — отдельным PR; пока исключение.
+        let known: Set<String> = ["Открыть настройки"]
+        let saved = MUL10n.language
+        defer { MUL10n.language = saved }
+        let keys = Set(AppAction.catalog.compactMap { $0.shortcut.isEmpty ? nil : $0.shortcut })
+        XCTAssertGreaterThan(keys.count, 25)
+        for language in [AppLanguage.uk, .en] {
+            let titles = table(language.code, "Localizable").merging(table(language.code, "AppShortcuts")) { a, _ in a }
+            MUL10n.language = language
+            let shown = Dictionary(uniqueKeysWithValues: AppAction.catalog.filter { !$0.shortcut.isEmpty }.map { ($0.link, $0.shortcut) })
+            MUL10n.language = .ru
+            let russian = Dictionary(uniqueKeysWithValues: AppAction.catalog.filter { !$0.shortcut.isEmpty }.map { ($0.link, $0.shortcut) })
+            for (link, key) in russian where !known.contains(key) {
+                XCTAssertEqual(shown[link], titles[key], "\(language.code): \(link) «\(key)»")
             }
         }
     }

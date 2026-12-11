@@ -23,44 +23,44 @@ struct MeetingsPage: View {
     var demo = false
 
     private var meetings: [MeetingRecorder.Meeting] {
-        demo ? ["Планёрка команды", "Созвон с клиентом"].map { MeetingRecorder.Meeting(folder: URL(fileURLWithPath: "/nonexistent/\($0)")) }
+        demo ? [L("Планёрка команды"), L("Созвон с клиентом")].map { MeetingRecorder.Meeting(folder: URL(fileURLWithPath: "/nonexistent/\($0)")) }
              : recorder.meetings
     }
 
     var body: some View {
-        SettingsPage(.meetings, isOn: $enabled, toggleLabel: "Записи встреч") {
+        SettingsPage(.meetings, isOn: $enabled, toggleLabel: L("Записи встреч")) {
             if let error = recorder.lastError {
                 Banner(.warning, title: error)
             }
             ListCard {
                 recordRow
-                HintRow(action: .meeting, text: "старт / стоп")
+                HintRow(action: .meeting, text: L("старт / стоп"))
             }
-            Footnote("Можно расшифровать и готовую запись. Ничего не уходит в интернет.")
-            GroupLabel("Расшифровка")
+            Footnote(L("Можно расшифровать и готовую запись. Ничего не уходит в интернет."))
+            GroupLabel(L("Расшифровка"))
             ListCard {
-                Row("Движок", systemImage: "waveform") {
-                    Picker("Движок", selection: $engine) {
-                        Text("Whisper (лучше, рекомендуется)").tag("whisper")
-                        Text("Apple (встроенный)").tag("apple")
+                Row(L("Движок"), systemImage: "waveform") {
+                    Picker(L("Движок"), selection: $engine) {
+                        Text(L("Whisper (лучше, рекомендуется)")).tag("whisper")
+                        Text(L("Apple (встроенный)")).tag("apple")
                     }
                     .graphitePicker()
                 }
                 if engine == "whisper" {
                     if Whisper.isReady {
-                        FeatureStatusRow(tone: .success, label: "Whisper готов",
-                                         detail: "large-v3-turbo, украинский, русский, английский")
+                        FeatureStatusRow(tone: .success, label: L("Whisper готов"),
+                                         detail: L("large-v3-turbo, украинский, русский, английский"))
                     } else if let progress = whisper.downloadProgress {
-                        Row("Скачиваю модель Whisper…", systemImage: "arrow.down.circle") {
+                        Row(L("Скачиваю модель Whisper…"), systemImage: "arrow.down.circle") {
                             ProgressBar(value: progress).frame(width: 160)
                         }
                     } else {
-                        Row(whisper.message ?? "Whisper не установлен — пока используется распознавание Apple.",
-                            subtitle: "whisper.cpp через Homebrew и модель около 550 МБ. Работает без интернета.",
+                        Row(whisper.message ?? L("Whisper не установлен — пока используется распознавание Apple."),
+                            subtitle: L("whisper.cpp через Homebrew и модель около 550 МБ. Работает без интернета."),
                             systemImage: "arrow.down.circle") {
                             HStack(spacing: DS.Space.s) {
                                 if whisper.installing { ProgressView().controlSize(.small) }
-                                Button("Установить Whisper") { whisper.install() }
+                                Button(L("Установить Whisper")) { whisper.install() }
                                     .buttonStyle(.graphite(.primary, size: .compact))
                                     .disabled(whisper.installing)
                             }
@@ -69,41 +69,41 @@ struct MeetingsPage: View {
                 }
             }
             .disabled(!enabled)
-            GroupLabel("Настройки")
+            GroupLabel(L("Настройки"))
             ListCard {
-                ToggleRow("Записывать мой микрофон", systemImage: "mic", isOn: $microphone)
-                Row("Язык встреч", systemImage: "globe") {
-                    Picker("Язык встреч", selection: $language) {
-                        Text("Определять сам").tag("auto")
+                ToggleRow(L("Записывать мой микрофон"), systemImage: "mic", isOn: $microphone)
+                Row(L("Язык встреч"), systemImage: "globe") {
+                    Picker(L("Язык встреч"), selection: $language) {
+                        Text(L("Определять сам")).tag("auto")
                         Text("Русский").tag("ru_RU")
                         Text("Українська").tag("uk_UA")
                         Text("English").tag("en_US")
                     }
                     .graphitePicker()
                 }
-                ToggleRow("Отчёт ИИ после расшифровки", subtitle: "Вся расшифровка уходит в ChatGPT или Claude. Без этого отчёт — по кнопке у встречи.",
+                ToggleRow(L("Отчёт ИИ после расшифровки"), subtitle: L("Вся расшифровка уходит в ChatGPT или Claude. Без этого отчёт — по кнопке у встречи."),
                           systemImage: "doc.text", isOn: $report)
             }
             .disabled(!enabled)
-            Footnote("Нужны разрешения «Запись экрана» (звук системы) и «Микрофон». «Определять сам» — Whisper узнаёт язык по каждой дорожке.")
-            GroupLabel("Встречи")
+            Footnote(L("Нужны разрешения «Запись экрана» (звук системы) и «Микрофон». «Определять сам» — Whisper узнаёт язык по каждой дорожке."))
+            GroupLabel(L("Встречи"))
             if meetings.isEmpty {
-                ListCard { EmptyState("Пока нет записей", systemImage: "waveform", compact: true) }
+                ListCard { EmptyState(L("Пока нет записей"), systemImage: "waveform", compact: true) }
             } else {
                 ListCard {
                     ForEach(meetings) { meeting in meetingRow(meeting) }
                 }
             }
         }
-        .alert("Удалить запись «\(deleting?.title ?? "")»?", isPresented: Binding(
+        .alert(L("Удалить запись «%@»?", deleting?.title ?? ""), isPresented: Binding(
             get: { deleting != nil }, set: { if !$0 { deleting = nil } })) {
-            Button("В Корзину", role: .destructive) {
+            Button(L("В Корзину"), role: .destructive) {
                 if let meeting = deleting { recorder.delete(meeting) }
                 deleting = nil
             }
-            Button("Отмена", role: .cancel) { deleting = nil }
+            Button(L("Отмена"), role: .cancel) { deleting = nil }
         } message: {
-            Text("Звук, расшифровка и отчёт уйдут в Корзину.")
+            Text(L("Звук, расшифровка и отчёт уйдут в Корзину."))
         }
         .onAppear { if !demo { recorder.reload() } }
     }
@@ -112,27 +112,27 @@ struct MeetingsPage: View {
     @ViewBuilder private var recordRow: some View {
         switch recorder.state {
         case .idle:
-            Row("Записи встреч", systemImage: "record.circle") {
+            Row(L("Записи встреч"), systemImage: "record.circle") {
                 HStack(spacing: DS.Space.s) {
-                    Button { recorder.start() } label: { Label("Начать запись", systemImage: "record.circle") }
+                    Button { recorder.start() } label: { Label(L("Начать запись"), systemImage: "record.circle") }
                         .buttonStyle(.graphite(.primary, size: .compact))
                         .fixedSize()
-                    Button { recorder.importFile() } label: { Label("Расшифровать файл…", systemImage: "doc.badge.plus") }
+                    Button { recorder.importFile() } label: { Label(L("Расшифровать файл…"), systemImage: "doc.badge.plus") }
                         .buttonStyle(.graphite(.secondary, size: .compact))
                         .fixedSize()
-                        .help("Готовая запись созвона — аудио или видео")
+                        .help(L("Готовая запись созвона — аудио или видео"))
                 }
             }
         case .recording(let since):
-            Row("Записи встреч", systemImage: "record.circle", tile: .record) {
+            Row(L("Записи встреч"), systemImage: "record.circle", tile: .record) {
                 HStack(spacing: DS.Space.m) {
                     Text(since, style: .timer).font(DS.Font.mono).monospacedDigit().foregroundStyle(Color.dsRec)
-                    Button { recorder.stop() } label: { Label("Остановить", systemImage: "stop.fill") }
+                    Button { recorder.stop() } label: { Label(L("Остановить"), systemImage: "stop.fill") }
                         .buttonStyle(.graphite(.danger, size: .compact))
                 }
             }
         case .processing(let step):
-            Row("Записи встреч", subtitle: step, systemImage: "waveform") {
+            Row(L("Записи встреч"), subtitle: step, systemImage: "waveform") {
                 ProgressView().controlSize(.small)
             }
         }
@@ -148,26 +148,26 @@ struct MeetingsPage: View {
         Row(meeting.title, systemImage: meeting.hasReport ? "doc.text.fill" : "waveform") {
             HStack(spacing: DS.Space.s) {
                 if meeting.hasReport {
-                    Button("Отчёт") { NSWorkspace.shared.open(meeting.report) }.buttonStyle(.graphite(.secondary, size: .compact))
+                    Button(L("Отчёт")) { NSWorkspace.shared.open(meeting.report) }.buttonStyle(.graphite(.secondary, size: .compact))
                 }
                 if meeting.hasTranscript {
-                    Button("Текст") { NSWorkspace.shared.open(meeting.transcript) }.buttonStyle(.graphite(.secondary, size: .compact))
-                    IconButton("Сделать отчёт заново (расшифровка останется)", systemImage: "doc.text.magnifyingglass", compact: true) {
+                    Button(L("Текст")) { NSWorkspace.shared.open(meeting.transcript) }.buttonStyle(.graphite(.secondary, size: .compact))
+                    IconButton(L("Сделать отчёт заново (расшифровка останется)"), systemImage: "doc.text.magnifyingglass", compact: true) {
                         Task { await recorder.process(meeting, reportOnly: true) }
                     }
                     .disabled(recorder.state != .idle)
                 }
-                IconButton(meeting.hasReport ? "Расшифровать и сделать отчёт заново" : "Расшифровать и сделать отчёт",
+                IconButton(meeting.hasReport ? L("Расшифровать и сделать отчёт заново") : L("Расшифровать и сделать отчёт"),
                            systemImage: meeting.hasReport ? "arrow.clockwise" : "text.badge.plus", compact: true) {
                     Task { await recorder.process(meeting) }
                 }
                 .disabled(recorder.state != .idle)
                 let audio = Self.audioFiles(meeting)
                 if !audio.isEmpty {
-                    IconButton("Слушать в плеере Mac Utils", systemImage: "play.circle", compact: true) { PlayerWindowController.open(audio) }
+                    IconButton(L("Слушать в плеере Mac Utils"), systemImage: "play.circle", compact: true) { PlayerWindowController.open(audio) }
                 }
-                IconButton("Показать в Finder", systemImage: "folder", compact: true) { NSWorkspace.shared.open(meeting.folder) }
-                IconButton(recorder.busyFolder == meeting.folder ? "Сейчас расшифровывается" : "Удалить запись (в Корзину)",
+                IconButton(L("Показать в Finder"), systemImage: "folder", compact: true) { NSWorkspace.shared.open(meeting.folder) }
+                IconButton(recorder.busyFolder == meeting.folder ? L("Сейчас расшифровывается") : L("Удалить запись (в Корзину)"),
                            systemImage: "trash", compact: true) { deleting = meeting }
                     .disabled(recorder.busyFolder == meeting.folder)
             }

@@ -40,16 +40,16 @@ struct PanelSettingsPage: View {
     }
 
     var body: some View {
-        SettingsPage(.panel, isOn: $menuBarIcon, toggleLabel: "Значок 🔧 в строке меню") {
-            Footnote("Настройки, тёплый экран и выход — в шапке панели.")
-            GroupLabel("Порядок вкладок")
+        SettingsPage(.panel, isOn: $menuBarIcon, toggleLabel: L("Значок 🔧 в строке меню")) {
+            Footnote(L("Настройки, тёплый экран и выход — в шапке панели."))
+            GroupLabel(L("Порядок вкладок"))
             let order = PanelTabs.sections(panelTabs)
             ListCard {
                 ForEach(Array(order.enumerated()), id: \.element) { index, section in
                     Row(section.title, systemImage: section.symbol) {
-                        IconButton("Левее", systemImage: "chevron.up", compact: true) { move(section, by: -1) }
+                        IconButton(L("Левее"), systemImage: "chevron.up", compact: true) { move(section, by: -1) }
                             .disabled(index == 0)
-                        IconButton("Правее", systemImage: "chevron.down", compact: true) { move(section, by: 1) }
+                        IconButton(L("Правее"), systemImage: "chevron.down", compact: true) { move(section, by: 1) }
                             .disabled(index == order.count - 1)
                         Image(systemName: "line.3.horizontal").foregroundStyle(.dsMute).accessibilityHidden(true)
                     }
@@ -61,10 +61,10 @@ struct PanelSettingsPage: View {
                 }
             }
             .disabled(!menuBarIcon)
-            Footnote("Сверху вниз — слева направо в панели. Перетащите строку или нажмите стрелки.")
-            GroupLabel("Вкладки панели")
+            Footnote(L("Сверху вниз — слева направо в панели. Перетащите строку или нажмите стрелки."))
+            GroupLabel(L("Вкладки панели"))
             Card {
-                Text("Любые возможности Mac Utils — отметьте, что должно быть под рукой. Если вкладок много, их ряд листается вбок.")
+                Text(L("Любые возможности Mac Utils — отметьте, что должно быть под рукой. Если вкладок много, их ряд листается вбок."))
                     .font(DS.Font.body).foregroundStyle(.dsMute).fixedSize(horizontal: false, vertical: true)
                 FlowLayout {
                     ForEach(PanelTabs.available) { section in
@@ -73,7 +73,7 @@ struct PanelSettingsPage: View {
                             shown.wrappedValue.toggle()
                         }
                         .accessibilityLabel(section.title)
-                        .accessibilityValue(shown.wrappedValue ? "Показана" : "Скрыта")
+                        .accessibilityValue(shown.wrappedValue ? L("Показана") : L("Скрыта"))
                     }
                 }
             }

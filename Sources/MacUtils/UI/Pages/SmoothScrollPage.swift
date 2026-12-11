@@ -15,15 +15,15 @@ struct SmoothScrollPage: View {
 
     var body: some View {
         SettingsPage(.smoothScroll,
-                     subtitle: "Колесо обычной мыши прокручивает плавно, как трекпад. Трекпад и Magic Mouse не затрагиваются.",
-                     isOn: $enabled, toggleLabel: "Плавная прокрутка") {
+                     subtitle: L("Колесо обычной мыши прокручивает плавно, как трекпад. Трекпад и Magic Mouse не затрагиваются."),
+                     isOn: $enabled, toggleLabel: L("Плавная прокрутка")) {
             if enabled {
-                ListCard { AccessibilityStatusRow(running: service.isRunning, readyText: "Плавная прокрутка работает") }
+                ListCard { AccessibilityStatusRow(running: service.isRunning, readyText: L("Плавная прокрутка работает")) }
             }
-            GroupLabel("Настройка")
+            GroupLabel(L("Настройка"))
             ListCard {
-                SliderRow("Скорость", systemImage: "hare", value: $speed, in: 0.3...3) { String(format: "%.1f×", $0) }
-                SliderRow("Плавность", systemImage: "waveform.path", value: $duration, in: 0.1...0.9) { String(format: "%.2f с", $0) }
+                SliderRow(L("Скорость"), systemImage: "hare", value: $speed, in: 0.3...3) { String(format: "%.1f×", $0) }
+                SliderRow(L("Плавность"), systemImage: "waveform.path", value: $duration, in: 0.1...0.9) { L("%@ с", String(format: "%.2f", $0)) }
             }
             .disabled(!enabled)
         }
