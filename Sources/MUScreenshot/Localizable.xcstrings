@@ -126,7 +126,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Auto (closest to a square)"
+            "value" : "Auto (Closest to a Square)"
           }
         },
         "uk" : {
@@ -541,6 +541,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Досягнуто межі довгого знімка: зберігаю зняте"
+          }
+        }
+      }
+    },
+    "Другое" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Other"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Інше"
           }
         }
       }
@@ -1773,13 +1790,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Later"
+            "value" : "Move Down"
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Пізніше"
+            "value" : "Перемістити нижче"
           }
         }
       }
@@ -2028,13 +2045,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Earlier"
+            "value" : "Move Up"
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Раніше"
+            "value" : "Перемістити вище"
           }
         }
       }
@@ -2147,7 +2164,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "In a grid (square)"
+            "value" : "In a Grid (Square)"
           }
         },
         "uk" : {
@@ -2504,7 +2521,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "In a column"
+            "value" : "In a Column"
           }
         },
         "uk" : {
