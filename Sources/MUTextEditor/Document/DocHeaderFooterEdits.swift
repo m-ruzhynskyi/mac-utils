@@ -188,10 +188,17 @@ package enum DocHeaderFooterEdits {
         case .sectionPages:
             return (wrap("SECTIONPAGES", "1"), [("1", .field(.sectionPages))], [.sectionPages])
         case .pageOfTotal:
-            // Слова вписываются в файл пользователя — на языке интерфейса.
-            let page = L("Стр.") + " ", of = " " + L("из") + " "
-            let text = FormatText.encode(page, encoding: encoding, uc: uc) + wrap("PAGE", "1") + FormatText.encode(of, encoding: encoding, uc: uc) + wrap("NUMPAGES", "1")
-            return (text, [(page, .text), ("1", .field(.page)), (of, .text), ("1", .field(.numPages))], [.page, .numPages])
+            // Слова вписываются в файл пользователя — на языке интерфейса. Один ключ, а не склейка: порядок слов у языков разный.
+            let template = L("Стр. %@ из %@", "\u{1}", "\u{2}")
+            let afterPage = template.components(separatedBy: "\u{1}")
+            let parts = afterPage.count == 2 ? afterPage[1].components(separatedBy: "\u{2}") : []
+            guard afterPage.count == 2, parts.count == 2 else { return (wrap("PAGE", "1") + wrap("NUMPAGES", "1"), [("1", .field(.page)), ("1", .field(.numPages))], [.page, .numPages]) }
+            let words = [(afterPage[0], RTFRun.Kind.text), ("1", .field(.page)), (parts[0], .text), ("1", .field(.numPages)), (parts[1], .text)].filter { !$0.0.isEmpty }
+            let text = words.map { word -> String in
+                if case .field(let kind) = word.1 { return wrap(kind == .page ? "PAGE" : "NUMPAGES", "1") }
+                return FormatText.encode(word.0, encoding: encoding, uc: uc)
+            }.joined()
+            return (text, words.map { ($0.0, $0.1) }, [.page, .numPages])
         case .date(let picture):
             let result = DocFieldFormat.text(picture: picture, date: now)
             return (wrap("DATE \\@ \"\(picture)\"", result), [(result, .text)], [.other("DATE")])

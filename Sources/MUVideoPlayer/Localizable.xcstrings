@@ -228,7 +228,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@ s"
+            "value" : "%@ sec"
           }
         },
         "uk" : {
@@ -330,7 +330,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "1× — normal"
+            "value" : "1× — Normal"
           }
         },
         "uk" : {
@@ -710,7 +710,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Forward %lld s (→)"
+            "value" : "Forward %lld sec (→)"
           }
         },
         "uk" : {
@@ -744,7 +744,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Forward 10 s"
+            "value" : "Forward 10 sec"
           }
         },
         "uk" : {
@@ -829,7 +829,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Exit full screen, close menu"
+            "value" : "Exit Full Screen, Close Menu"
           }
         },
         "uk" : {
@@ -1101,7 +1101,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Next Frame (when paused)"
+            "value" : "Next Frame (When Paused)"
           }
         },
         "uk" : {
@@ -1118,7 +1118,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Previous Frame (when paused)"
+            "value" : "Previous Frame (When Paused)"
           }
         },
         "uk" : {
@@ -1169,7 +1169,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Frame saved to My Screenshots"
+            "value" : "Frame saved to My Shots"
           }
         },
         "uk" : {
@@ -1288,7 +1288,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Back %lld s (←)"
+            "value" : "Back %lld sec (←)"
           }
         },
         "uk" : {
@@ -1322,7 +1322,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Back 10 s"
+            "value" : "Back 10 sec"
           }
         },
         "uk" : {
@@ -1781,7 +1781,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "0.1 s later (X)"
+            "value" : "0.1 sec later (X)"
           }
         },
         "uk" : {
@@ -1832,7 +1832,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Full Screen"
+            "value" : "Enter Full Screen"
           }
         },
         "uk" : {
@@ -1849,7 +1849,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Full Screen (F)"
+            "value" : "Enter Full Screen (F)"
           }
         },
         "uk" : {
@@ -1934,7 +1934,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Skip Intro or Credits (within the segment)"
+            "value" : "Skip Intro or Credits (Within the Segment)"
           }
         },
         "uk" : {
@@ -2036,7 +2036,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "0.1 s earlier (Z)"
+            "value" : "0.1 sec earlier (Z)"
           }
         },
         "uk" : {
@@ -2138,7 +2138,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Subtitle offset %@ s"
+            "value" : "Subtitle offset %@ sec"
           }
         },
         "uk" : {
@@ -2155,7 +2155,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Subtitle offset 0 s"
+            "value" : "Subtitle offset 0 sec"
           }
         },
         "uk" : {
@@ -2291,7 +2291,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Capture Frame to My Screenshots"
+            "value" : "Capture Frame to My Shots"
           }
         },
         "uk" : {
@@ -2376,7 +2376,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Subtitles 0.1 s Later"
+            "value" : "Subtitles 0.1 sec Later"
           }
         },
         "uk" : {
@@ -2393,7 +2393,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Subtitles 0.1 s Earlier"
+            "value" : "Subtitles 0.1 sec Earlier"
           }
         },
         "uk" : {
