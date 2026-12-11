@@ -400,7 +400,7 @@ package struct DownloadsPage: View {
 
     /// «Lab» — папка в «Загрузках»; полный путь показываем как «~/Projects/Lab».
     package static func folderTitle(_ value: String) -> String {
-        guard value.hasPrefix("/") else { return "Загрузки/\(value)" }
+        guard value.hasPrefix("/") else { return L("Загрузки/%@", "\(value)") }
         return (value as NSString).abbreviatingWithTildeInPath
     }
 

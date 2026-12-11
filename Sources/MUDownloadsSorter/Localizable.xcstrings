@@ -137,6 +137,23 @@
         }
       }
     },
+    "Загрузки/%@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Downloads/%@"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Завантаження/%@"
+          }
+        }
+      }
+    },
     "ИИ не предложил папку" : {
       "extractionState" : "manual",
       "localizations" : {

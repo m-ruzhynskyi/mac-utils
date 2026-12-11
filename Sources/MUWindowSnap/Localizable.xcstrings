@@ -188,6 +188,23 @@
         }
       }
     },
+    "Окно" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Window"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Вікно"
+          }
+        }
+      }
+    },
     "Открепить" : {
       "extractionState" : "manual",
       "localizations" : {

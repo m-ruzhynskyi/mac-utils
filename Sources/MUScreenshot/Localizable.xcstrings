@@ -398,7 +398,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Long"
+            "value" : "Scroll"
           }
         },
         "uk" : {
@@ -415,7 +415,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Long screenshot canceled"
+            "value" : "Scrolling screenshot canceled"
           }
         },
         "uk" : {
@@ -432,7 +432,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The long screenshot is empty: no frames were captured"
+            "value" : "The scrolling screenshot is empty: no frames were captured"
           }
         },
         "uk" : {
@@ -449,7 +449,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Long screenshot with scrolling"
+            "value" : "Scrolling screenshot with scrolling"
           }
         },
         "uk" : {
@@ -466,7 +466,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Long screenshot copied (%@)"
+            "value" : "Scrolling screenshot copied (%@)"
           }
         },
         "uk" : {
@@ -483,7 +483,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Long screenshot copied and saved"
+            "value" : "Scrolling screenshot copied and saved"
           }
         },
         "uk" : {
@@ -500,7 +500,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Long screenshot saved"
+            "value" : "Scrolling screenshot saved"
           }
         },
         "uk" : {
@@ -517,7 +517,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Long screenshot saved (%@)"
+            "value" : "Scrolling screenshot saved (%@)"
           }
         },
         "uk" : {
@@ -534,7 +534,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Long screenshot limit reached: saving what was captured"
+            "value" : "Scrolling screenshot limit reached: saving what was captured"
           }
         },
         "uk" : {
@@ -755,7 +755,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Long screenshot in progress: Enter — done, Esc — cancel"
+            "value" : "Scrolling screenshot in progress: Enter — done, Esc — cancel"
           }
         },
         "uk" : {
@@ -1061,7 +1061,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Couldn’t start the long screenshot: %@"
+            "value" : "Couldn’t start the scrolling screenshot: %@"
           }
         },
         "uk" : {
@@ -1078,7 +1078,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Couldn’t start the long screenshot: the screen capture system isn’t responding"
+            "value" : "Couldn’t start the scrolling screenshot: the screen capture system isn’t responding"
           }
         },
         "uk" : {
@@ -1095,7 +1095,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Couldn’t start the long screenshot: display not found (is the monitor disconnected?)"
+            "value" : "Couldn’t start the scrolling screenshot: display not found (is the monitor disconnected?)"
           }
         },
         "uk" : {
@@ -2402,7 +2402,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Creating GIF… 0 %"
+            "value" : "Creating GIF… 0%"
           }
         },
         "uk" : {
@@ -2932,13 +2932,13 @@
               "one" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "Steps: %lld"
+                  "value" : "%lld step"
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "Steps: %lld"
+                  "value" : "%lld steps"
                 }
               }
             }
@@ -2950,25 +2950,25 @@
               "few" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "Шагов: %lld"
+                  "value" : "%lld шага"
                 }
               },
               "many" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "Шагов: %lld"
+                  "value" : "%lld шагов"
                 }
               },
               "one" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "Шагов: %lld"
+                  "value" : "%lld шаг"
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "Шагов: %lld"
+                  "value" : "%lld шага"
                 }
               }
             }

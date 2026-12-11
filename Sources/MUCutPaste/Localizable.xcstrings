@@ -62,25 +62,25 @@
               "few" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "Вырезано объектов: %lld"
+                  "value" : "Вырезано: %lld объекта"
                 }
               },
               "many" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "Вырезано объектов: %lld"
+                  "value" : "Вырезано: %lld объектов"
                 }
               },
               "one" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "Вырезано объектов: %lld"
+                  "value" : "Вырезано: %lld объект"
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "Вырезано объектов: %lld"
+                  "value" : "Вырезано: %lld объекта"
                 }
               }
             }
@@ -157,7 +157,7 @@
               "one" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "Не найден при вставке: %lld объект (переименован или удалён)"
+                  "value" : "Не найдено при вставке: %lld объект (переименованы или удалены)"
                 }
               },
               "other" : {
@@ -330,25 +330,25 @@
               "few" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "Перемещено объектов: %lld"
+                  "value" : "Перемещено: %lld объекта"
                 }
               },
               "many" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "Перемещено объектов: %lld"
+                  "value" : "Перемещено: %lld объектов"
                 }
               },
               "one" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "Перемещено объектов: %lld"
+                  "value" : "Перемещено: %lld объект"
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "Перемещено объектов: %lld"
+                  "value" : "Перемещено: %lld объекта"
                 }
               }
             }

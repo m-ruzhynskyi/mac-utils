@@ -96,25 +96,25 @@
               "few" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "«%@» перенесено в Корзину: %lld объекта"
+                  "value" : "«%@» удалено: %lld объекта в Корзине"
                 }
               },
               "many" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "«%@» перенесено в Корзину: %lld объектов"
+                  "value" : "«%@» удалено: %lld объектов в Корзине"
                 }
               },
               "one" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "«%@» перенесено в Корзину: %lld объект"
+                  "value" : "«%@» удалено: %lld объект в Корзине"
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "«%@» перенесено в Корзину: %lld объекта"
+                  "value" : "«%@» удалено: %lld объекта в Корзине"
                 }
               }
             }
@@ -413,13 +413,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Open Settings"
+            "value" : "Open System Settings"
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Відкрити параметри"
+            "value" : "Відкрити системні параметри"
           }
         }
       }

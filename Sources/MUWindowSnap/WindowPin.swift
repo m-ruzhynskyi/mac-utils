@@ -44,7 +44,7 @@ package final class WindowPin: ObservableObject {
         Task {
             do {
                 try await pin.start()
-                Toast.show(L("«%@» поверх всех. Снять — ⌃⌥P", "\(app.localizedName ?? "Окно")"), symbol: "pin.fill", tint: .blue)
+                Toast.show(L("«%@» поверх всех. Снять — ⌃⌥P", "\(app.localizedName ?? L("Окно"))"), symbol: "pin.fill", tint: .blue)
             } catch is CancellationError {
                 // Закрепление сняли (повторное ⌃⌥P) ещё до конца запуска: копию не оставляем, ошибки нет.
                 unpin(pin)
