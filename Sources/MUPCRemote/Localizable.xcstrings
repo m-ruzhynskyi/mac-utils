@@ -749,19 +749,19 @@
         }
       }
     },
-    "Пакет не отправлен — разрешите Mac Utils в Системных настройках → Конфиденциальность и безопасность → Локальная сеть" : {
+    "Пакет не отправлен — нет доступа к «Локальной сети»" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Packet not sent — allow Mac Utils in System Settings → Privacy & Security → Local Network"
+            "value" : "Packet not sent — no Local Network access"
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Пакет не надіслано — дозвольте Mac Utils у Системних параметрах → Конфіденційність і безпека → Локальна мережа"
+            "value" : "Пакет не надіслано — немає доступу до «Локальної мережі»"
           }
         }
       }
@@ -932,6 +932,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Зв’язок із ним на цьому Mac забудеться"
+          }
+        }
+      }
+    },
+    "Системные настройки → Конфиденциальность и безопасность → Локальная сеть → Mac Utils" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "System Settings → Privacy & Security → Local Network → Mac Utils"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Системні параметри → Конфіденційність і безпека → Локальна мережа → Mac Utils"
           }
         }
       }
