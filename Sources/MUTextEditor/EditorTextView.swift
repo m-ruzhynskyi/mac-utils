@@ -257,7 +257,7 @@ package final class EditorTextView: NSTextView {
     private func editAll(_ make: (NSRange) -> (range: NSRange, string: String)?) {
         let edits = editTargets.compactMap(make).filter { $0.range.length > 0 || !$0.string.isEmpty }
         guard !edits.isEmpty else { return Feedback.beep() }
-        guard replace(edits.map(\.range), with: edits.map(\.string), actionName: "Ввод") else { return }
+        guard replace(edits.map(\.range), with: edits.map(\.string), actionName: L("Ввод")) else { return }
         var shift = 0
         var carets: [Int] = []
         for edit in edits {

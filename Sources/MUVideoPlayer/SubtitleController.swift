@@ -63,9 +63,9 @@ package final class SubtitleController: ObservableObject {
 
     package var delayTitle: String {
         let tenths = (delay * 10).rounded() / 10
-        if tenths == 0 { return "Сдвиг субтитров 0 с" }
-        let text = String(format: "%+.1f", tenths).replacingOccurrences(of: ".", with: ",").replacingOccurrences(of: "-", with: "−")
-        return "Сдвиг субтитров \(text) с"
+        if tenths == 0 { return L("Сдвиг субтитров 0 с") }
+        let text = PlayerFormat.decimal(String(format: "%+.1f", tenths)).replacingOccurrences(of: "-", with: "−")
+        return L("Сдвиг субтитров %@ с", text)
     }
 
     package func reset() {
@@ -168,7 +168,7 @@ package final class SubtitleController: ObservableObject {
         }
         let codec = subtype == kCMTextFormatType_3GText ? "mov_text" : "WebVTT"
         let track = SubtitleTrack(format: subtype == kCMTextFormatType_3GText ? .srt : .vtt, cues: cues)
-        return Embedded(id: id, title: languageName(language) ?? "Дорожка \(id)", language: language, codec: codec, track: track)
+        return Embedded(id: id, title: languageName(language) ?? L("Дорожка %lld", Int(id)), language: language, codec: codec, track: track)
     }
 
     /// tx3g: 2 байта длины (big-endian), затем текст UTF-8 или UTF-16 с BOM; стилевые атомы после текста не нужны.

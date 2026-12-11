@@ -64,9 +64,9 @@ package struct FormatColorPalette: View {
             Button { choose(nil) } label: {
                 HStack(spacing: DS.Space.m) {
                     RoundedRectangle(cornerRadius: 5, style: .continuous)
-                        .fill(noneTitle == "Авто" ? Color.black : Color.white)
+                        .fill(noneTitle == L("Авто") ? Color.black : Color.white)
                         .overlay(RoundedRectangle(cornerRadius: 5, style: .continuous).stroke(Color.dsLine))
-                        .overlay { if noneTitle != "Авто" { Image(systemName: "slash.circle").foregroundStyle(Color.dsMute) } }
+                        .overlay { if noneTitle != L("Авто") { Image(systemName: "slash.circle").foregroundStyle(Color.dsMute) } }
                         .frame(width: 22, height: 22)
                     Text(noneTitle).font(DS.Font.rowTitle).foregroundStyle(Color.dsText)
                     Spacer()
@@ -78,7 +78,7 @@ package struct FormatColorPalette: View {
             .accessibilityLabel(noneTitle)
             grid(colors, columns: columns)
             if !documentColors.isEmpty {
-                label("В этом документе")
+                label(L("В этом документе"))
                 grid(documentColors, columns: columns)
             }
             ColorPicker(selection: Binding(get: { custom }, set: { value in
@@ -88,7 +88,7 @@ package struct FormatColorPalette: View {
                                     blue: Int((picked.blueComponent * 255).rounded())))
                 }
             }), supportsOpacity: false) {
-                Text("Другой цвет…").font(DS.Font.rowTitle).foregroundStyle(Color.dsText)
+                Text(L("Другой цвет…")).font(DS.Font.rowTitle).foregroundStyle(Color.dsText)
             }
         }
         .padding(DS.Space.l)
@@ -113,7 +113,7 @@ package struct FormatColorPalette: View {
                 }
                 .buttonStyle(.plain)
                 .help(FormatPalette.name(color))
-                .accessibilityLabel("Цвет \(FormatPalette.name(color))")
+                .accessibilityLabel(L("Цвет %@", "\(FormatPalette.name(color))"))
                 .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
             }
         }

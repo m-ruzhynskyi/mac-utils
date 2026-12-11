@@ -1,6 +1,7 @@
 import Foundation
 import MUCore
 import MUDesign
+import MUL10n
 
 // Модель RTF-документа для режима «Документ»: только то, что нужно показать и править без потерь. Всё, чего модель
 // не знает, остаётся в исходнике байт в байт — модель никогда не пишется обратно целиком.
@@ -215,12 +216,12 @@ package enum RTFHeaderKind: String, Hashable, CaseIterable {
 
     /// Подпись над рамкой колонтитула при правке.
     package var title: String {
-        let base = isHeader ? "Верхний колонтитул" : "Нижний колонтитул"
+        let base = isHeader ? L("Верхний колонтитул") : L("Нижний колонтитул")
         switch page {
         case .all: return base
-        case .even: return base + " — чётные"
-        case .odd: return base + " — нечётные"
-        case .first: return base + " — первая страница"
+        case .even: return L("%@ — чётные", base)
+        case .odd: return L("%@ — нечётные", base)
+        case .first: return L("%@ — первая страница", base)
         }
     }
 }
@@ -270,10 +271,10 @@ package struct RTFPlaceholder: Hashable {
 
     package var title: String {
         switch kind {
-        case .shape: return "Фигура (\\shp)"
-        case .drawing: return "Объект рисования (\\do)"
-        case .object: return "Объект OLE"
-        case .picture(let format): return "Рисунок \(format)"
+        case .shape: return L("Фигура (\\shp)")
+        case .drawing: return L("Объект рисования (\\do)")
+        case .object: return L("Объект OLE")
+        case .picture(let format): return L("Рисунок %@", LT(format))
         }
     }
 
@@ -281,27 +282,28 @@ package struct RTFPlaceholder: Hashable {
         var parts: [String] = []
         switch kind {
         case .shape(let type): parts.append(Self.shapeName(type))
-        case .drawing(let type): parts.append(type)
-        case .object: parts.append("Встроенный объект другой программы")
-        case .picture: parts.append("macOS не показывает этот формат")
+        case .drawing(let type): parts.append(LT(type))
+        case .object: parts.append(L("Встроенный объект другой программы"))
+        case .picture: parts.append(L("macOS не показывает этот формат"))
         }
         if width > 0, height > 0 {
-            parts.append(String(format: "%.1f × %.1f см", Double(width) / 567, Double(height) / 567).replacingOccurrences(of: ".", with: ","))
+            let size = [Double(width) / 567, Double(height) / 567].map { String(format: "%.1f", locale: MUL10n.locale, $0) }
+            parts.append(L("%@ × %@ см", size[0], size[1]))
         }
         return parts.joined(separator: " · ")
     }
 
     package static func shapeName(_ type: Int?) -> String {
         switch type {
-        case 1: return "Прямоугольник"
-        case 2: return "Скруглённый прямоугольник"
-        case 3: return "Овал"
-        case 20: return "Линия"
-        case 32: return "Соединительная линия"
-        case 75: return "Рамка рисунка"
-        case 202: return "Надпись"
-        case .some(let other): return "Тип \(other)"
-        case nil: return "Фигура"
+        case 1: return L("Прямоугольник")
+        case 2: return L("Скруглённый прямоугольник")
+        case 3: return L("Овал")
+        case 20: return L("Линия")
+        case 32: return L("Соединительная линия")
+        case 75: return L("Рамка рисунка")
+        case 202: return L("Надпись")
+        case .some(let other): return L("Тип %lld", other)
+        case nil: return L("Фигура")
         }
     }
 }

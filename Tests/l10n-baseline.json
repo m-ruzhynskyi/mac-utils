@@ -23,8 +23,8 @@
     "MUPower" : 170,
     "MURemoteConnections" : 120,
     "MUScreenShare" : 246,
-    "MUTextEditor" : 915,
-    "MUVideoPlayer" : 204,
+    "MUTextEditor" : 2,
+    "MUVideoPlayer" : 20,
     "MUWellbeing" : 1,
     "MUWinter" : 50,
     "MacUtils" : 533
@@ -36,6 +36,7 @@
     "Sources/MUDropShelf/ShelfGrouper.swift" : "промпт ИИ (не переводится)",
     "Sources/MUGaze/UI/GazeDebugWindow.swift" : "окно отладки «Взгляда» для разработчика (диагностика), не интерфейс",
     "Sources/MUL10n/AppLanguage.swift" : "названия языков и примеры на самих языках",
+    "Sources/MUMoonlightKeys/WindowsAppWindowTitles.swift" : "заголовки окон Windows App для сравнения (данные)",
     "Sources/MURemoteConnections/ConnectionHeaders.swift" : "синонимы заголовков таблицы подключений (данные)",
     "Sources/MURemoteConnections/KeyboardLayouts.swift" : "раскладки клавиатуры (данные)",
     "Sources/MURemoteConnections/RemoteStrings.swift" : "готовые переводы «Удалённых» (uk, en), перенос в каталог — этап 6",

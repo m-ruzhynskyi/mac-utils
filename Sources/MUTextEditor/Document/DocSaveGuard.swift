@@ -69,7 +69,7 @@ package enum DocSaveGuard {
         let original = document.decodedText as NSString
         guard let data = try? document.data(for: text as String) else {
             report.bytesOutsideEdits = false
-            report.problem = "Некоторых символов нет в \(document.encoding.title) — файл записался бы с заменой."
+            report.problem = L("Некоторых символов нет в %@ — файл записался бы с заменой.", document.encoding.title)
             return report
         }
         report.data = data
@@ -78,7 +78,7 @@ package enum DocSaveGuard {
             report.bytesOutsideEdits = false
             report.problemRange = NSRange(location: mismatch, length: 0)
             let line = LineIndex(text).line(at: min(mismatch, text.length))
-            report.problem = "Проверка перед записью нашла изменения вне ваших правок (строка \(line))."
+            report.problem = L("Проверка перед записью нашла изменения вне ваших правок (строка %lld).", line)
         }
         // 2. Скобки: непарных не больше, чем было; начало `{\rtf`.
         let before = DollarMarks.unbalancedBraces(in: original), after = DollarMarks.unbalancedBraces(in: text)
@@ -87,22 +87,24 @@ package enum DocSaveGuard {
             report.braces = false
             report.problemRange = report.problemRange ?? firstUnbalanced(text).map { NSRange(location: $0, length: 1) }
             let line = report.problemRange.map { LineIndex(text).line(at: $0.location) }
-            report.problem = report.problem.isEmpty ? "Скобки { } в файле стали несбалансированными" + (line.map { " (строка \($0))" } ?? "") + "." : report.problem
+            report.problem = report.problem.isEmpty
+                ? (line.map { L("Скобки { } в файле стали несбалансированными (строка %lld).", $0) } ?? L("Скобки { } в файле стали несбалансированными."))
+                : report.problem
         }
         // 3. Наш разбор читает файл.
         let model = RTFReader.read(text, fallback: document.encoding)
         if wasRTF, !model.isRTF {
             report.readable = false
-            if report.problem.isEmpty { report.problem = "Файл перестал читаться как RTF." }
+            if report.problem.isEmpty { report.problem = L("Файл перестал читаться как RTF.") }
         }
         // 4. Cocoa открывает (если открывала исходный).
         let rtf: [NSAttributedString.DocumentReadingOptionKey: Any] = [.documentType: NSAttributedString.DocumentType.rtf]
         if wasRTF, (try? NSAttributedString(data: document.original, options: rtf, documentAttributes: nil)) != nil,
            (try? NSAttributedString(data: data, options: rtf, documentAttributes: nil)) == nil {
             report.opens = false
-            if report.problem.isEmpty { report.problem = "Файл перестал открываться другими программами." }
+            if report.problem.isEmpty { report.problem = L("Файл перестал открываться другими программами.") }
         }
-        if !report.passed { report.problem += " Файл не записан — оригинал цел." }
+        if !report.passed { report.problem += " " + L("Файл не записан — оригинал цел.") }
         return report
     }
 
@@ -210,25 +212,25 @@ package struct DocSaveGuardSheet: View {
                                 in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("Не удалось сохранить без потерь").font(DS.Font.manrope(19, .heavy, relativeTo: .title3)).foregroundStyle(.dsText)
+                    Text(L("Не удалось сохранить без потерь")).font(DS.Font.manrope(19, .heavy, relativeTo: .title3)).foregroundStyle(.dsText)
                         .accessibilityAddTraits(.isHeader)
                     Text(report.problem).font(DS.Font.body).foregroundStyle(.dsMute).fixedSize(horizontal: false, vertical: true)
                 }
             }
             VStack(alignment: .leading, spacing: 8) {
-                check("Байты вне правок не изменились", report.bytesOutsideEdits)
-                check("Скобки { } сбалансированы", report.braces)
-                check("Документ открывается", report.readable && report.opens)
+                check(L("Байты вне правок не изменились"), report.bytesOutsideEdits)
+                check(L("Скобки { } сбалансированы"), report.braces)
+                check(L("Документ открывается"), report.readable && report.opens)
             }
             .padding(DS.Space.m)
             .background(Color.dsField, in: RoundedRectangle(cornerRadius: DS.Radius.control, style: .continuous))
-            Text("Ваши изменения не потеряны: их можно сохранить отдельным файлом и открыть рядом с оригиналом.")
+            Text(L("Ваши изменения не потеряны: их можно сохранить отдельным файлом и открыть рядом с оригиналом."))
                 .font(DS.Font.rowSub).foregroundStyle(.dsMute).fixedSize(horizontal: false, vertical: true)
             HStack(spacing: DS.Space.s) {
-                Button("Показать в коде", action: showInCode).buttonStyle(.graphite(.secondary))
+                Button(L("Показать в коде"), action: showInCode).buttonStyle(.graphite(.secondary))
                 Spacer(minLength: 0)
-                Button("Отмена", action: cancel).buttonStyle(.graphite(.secondary)).keyboardShortcut(.cancelAction)
-                Button("Сохранить как копию…", action: saveCopy).buttonStyle(.graphite(.primary, fill: true))
+                Button(L("Отмена"), action: cancel).buttonStyle(.graphite(.secondary)).keyboardShortcut(.cancelAction)
+                Button(L("Сохранить как копию…"), action: saveCopy).buttonStyle(.graphite(.primary, fill: true))
                     .keyboardShortcut(.defaultAction)
                     .disabled(report.data == nil)
             }
@@ -242,7 +244,7 @@ package struct DocSaveGuardSheet: View {
         HStack(spacing: 8) {
             Image(systemName: ok ? "checkmark.circle.fill" : "xmark.circle.fill")
                 .foregroundStyle(ok ? DS.Tone.success.line : DS.Tone.danger.line)
-                .accessibilityLabel(ok ? "Да" : "Нет")
+                .accessibilityLabel(ok ? L("Да") : L("Нет"))
             Text(title).font(DS.Font.body).foregroundStyle(.dsText)
         }
     }

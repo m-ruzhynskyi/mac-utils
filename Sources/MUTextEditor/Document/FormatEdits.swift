@@ -47,25 +47,25 @@ package enum CharChange: Equatable {
 
     package var actionName: String {
         switch self {
-        case .characterStyle: return "Стиль знаков"
-        case .bold: return "Полужирный"
-        case .italic: return "Курсив"
-        case .underline: return "Подчёркнутый"
-        case .strike: return "Зачёркнутый"
-        case .font: return "Шрифт"
-        case .size: return "Размер шрифта"
-        case .color: return "Цвет текста"
-        case .highlight: return "Цвет выделения"
-        case .clear: return "Очистить формат"
+        case .characterStyle: return L("Стиль знаков")
+        case .bold: return L("Полужирный")
+        case .italic: return L("Курсив")
+        case .underline: return L("Подчёркнутый")
+        case .strike: return L("Зачёркнутый")
+        case .font: return L("Шрифт")
+        case .size: return L("Размер шрифта")
+        case .color: return L("Цвет текста")
+        case .highlight: return L("Цвет выделения")
+        case .clear: return L("Очистить формат")
         case .vertical(let vertical):
             switch vertical {
-            case .superscript: return "Надстрочный"
-            case .subscript: return "Подстрочный"
-            case .normal: return "Обычное положение"
+            case .superscript: return L("Надстрочный")
+            case .subscript: return L("Подстрочный")
+            case .normal: return L("Обычное положение")
             }
-        case .smallCaps: return "Капитель"
-        case .caps: return "Все прописные"
-        case .hidden: return "Скрытый"
+        case .smallCaps: return L("Капитель")
+        case .caps: return L("Все прописные")
+        case .hidden: return L("Скрытый")
         }
     }
 }
@@ -208,9 +208,9 @@ package enum FormatEdits {
     /// Правки для символов истории `story`, чьи куски исходника лежат внутри `span`.
     package static func character(_ change: CharChange, span: NSRange, story ref: DocStoryRef = .body, source: NSString,
                           model: RTFDocumentModel) -> Result<FormatPlan, FormatFailure> {
-        guard let story = model.story(ref) else { return .failure(FormatFailure(reason: "Нет такого колонтитула")) }
+        guard let story = model.story(ref) else { return .failure(FormatFailure(reason: L("Нет такого колонтитула"))) }
         let groups = RTFGroupIndex(source)
-        var lastFailure = FormatFailure(reason: "Нечего менять")
+        var lastFailure = FormatFailure(reason: L("Нечего менять"))
         // Сначала — коды в начале групп (чище), если проверка не прошла — только обёртки.
         for inGroup in [true, false] {
             switch characterPlan(change, span: span, story: story, ref: ref, source: source, model: model, groups: groups, inGroup: inGroup) {
@@ -279,12 +279,12 @@ package enum FormatEdits {
             if let piece = current { pieces.append(piece) }
             paragraphIndex += 1
         }
-        guard !pieces.isEmpty else { return .failure(FormatFailure(reason: "В выделении нет текста, который можно оформить")) }
-        guard pieces.allSatisfy({ $0.group >= 0 }) else { return .failure(FormatFailure(reason: "Текст вне группы RTF")) }
+        guard !pieces.isEmpty else { return .failure(FormatFailure(reason: L("В выделении нет текста, который можно оформить"))) }
+        guard pieces.allSatisfy({ $0.group >= 0 }) else { return .failure(FormatFailure(reason: L("Текст вне группы RTF"))) }
         var tables = FormatTables(source: source, model: model)
         for piece in pieces {
             guard let words = characterWords(change, font: model.font(piece.font), tables: &tables, model: model) else {
-                return .failure(FormatFailure(reason: "В файле нет таблицы шрифтов или цветов, куда дописать новый"))
+                return .failure(FormatFailure(reason: L("В файле нет таблицы шрифтов или цветов, куда дописать новый")))
             }
             if inGroup, coversGroup(piece, story: story, groups: groups) {
                 plan.edits += groupStartEdits(change, words: words, piece: piece, source: source, groups: groups)
@@ -477,12 +477,12 @@ package enum FormatEdits {
     /// Правки свойств абзацев `paragraphs` истории `story`.
     package static func paragraph(_ change: ParaChange, paragraphs: [Int], story ref: DocStoryRef = .body, source: NSString,
                           model: RTFDocumentModel) -> Result<FormatPlan, FormatFailure> {
-        guard let story = model.story(ref) else { return .failure(FormatFailure(reason: "Нет такого колонтитула")) }
+        guard let story = model.story(ref) else { return .failure(FormatFailure(reason: L("Нет такого колонтитула"))) }
         let groups = RTFGroupIndex(source)
         var plan = FormatPlan(story: ref, paraChange: change)
         plan.paraTargets = Set(paragraphs.filter { $0 >= 0 && $0 < story.paragraphs.count })
-        guard !plan.paraTargets.isEmpty else { return .failure(FormatFailure(reason: "Нет абзаца")) }
-        var lastFailure = FormatFailure(reason: "Нечего менять")
+        guard !plan.paraTargets.isEmpty else { return .failure(FormatFailure(reason: L("Нет абзаца"))) }
+        var lastFailure = FormatFailure(reason: L("Нечего менять"))
         // Сначала — как пишет Word (замена своего кода, код после `\pard`), не прошло — код прямо перед концом абзаца.
         for conventional in [true, false] {
             plan.edits = paragraphEdits(change, targets: plan.paraTargets, story: story, ref: ref, source: source, groups: groups,
@@ -587,7 +587,7 @@ package enum FormatEdits {
     /// «Очистить формат»: символы выделения — шрифт и размер документа по умолчанию, абзацы — без отступов и интервалов.
     package static func clear(span: NSRange, paragraphs: [Int], story ref: DocStoryRef = .body, source: NSString,
                       model: RTFDocumentModel) -> Result<FormatPlan, FormatFailure> {
-        guard let story = model.story(ref) else { return .failure(FormatFailure(reason: "Нет такого колонтитула")) }
+        guard let story = model.story(ref) else { return .failure(FormatFailure(reason: L("Нет такого колонтитула"))) }
         let groups = RTFGroupIndex(source)
         var base: FormatPlan
         switch characterPlan(.clear, span: span, story: story, ref: ref, source: source, model: model, groups: groups, inGroup: false) {
@@ -596,7 +596,7 @@ package enum FormatEdits {
         }
         base.paraChange = ParaChange.clear
         base.paraTargets = Set(paragraphs.filter { $0 >= 0 && $0 < story.paragraphs.count })
-        var lastFailure = FormatFailure(reason: "Нечего менять")
+        var lastFailure = FormatFailure(reason: L("Нечего менять"))
         for conventional in [true, false] {
             var plan = base
             plan.edits += paragraphEdits(.clear, targets: plan.paraTargets, story: story, ref: ref, source: source, groups: groups,

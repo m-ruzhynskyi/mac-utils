@@ -13,7 +13,7 @@ package enum DocHeaderFooterEdits {
 
     /// Добавить пустой колонтитул `kinds` разделу `section` (после его последнего колонтитула или перед текстом).
     package static func add(_ kinds: [RTFHeaderKind], section: Int, source: NSString, model: RTFDocumentModel) -> Result<FormatPlan, FormatFailure> {
-        guard section < model.sections.count else { return .failure(FormatFailure(reason: "Нет такого раздела")) }
+        guard section < model.sections.count else { return .failure(FormatFailure(reason: L("Нет такого раздела"))) }
         let missing = kinds.filter { model.sections[section].headers[$0] == nil }
         guard !missing.isEmpty else { return .success(FormatPlan()) }
         let groups = RTFGroupIndex(source)
@@ -38,7 +38,7 @@ package enum DocHeaderFooterEdits {
     /// Удалить колонтитул: вырезать его группу целиком.
     package static func remove(_ kind: RTFHeaderKind, section: Int, source: NSString, model: RTFDocumentModel) -> Result<FormatPlan, FormatFailure> {
         guard section < model.sections.count, let header = model.sections[section].headers[kind] else {
-            return .failure(FormatFailure(reason: "Колонтитула нет"))
+            return .failure(FormatFailure(reason: L("Колонтитула нет")))
         }
         var plan = FormatPlan()
         plan.edits = [FormatEdit(range: header.group, string: "")]
@@ -68,9 +68,9 @@ package enum DocHeaderFooterEdits {
     package static func unlink(_ kind: RTFHeaderKind, section: Int, source: NSString, model: RTFDocumentModel) -> Result<FormatPlan, FormatFailure> {
         guard isLinkedToPrevious(kind, section: section, model: model), let from = provider(of: kind, before: section, model: model),
               let header = model.sections[from].headers[kind] else {
-            return .failure(FormatFailure(reason: "Этот колонтитул уже свой у раздела"))
+            return .failure(FormatFailure(reason: L("Этот колонтитул уже свой у раздела")))
         }
-        guard NSMaxRange(header.group) <= source.length else { return .failure(FormatFailure(reason: "Не нашёл колонтитул в файле")) }
+        guard NSMaxRange(header.group) <= source.length else { return .failure(FormatFailure(reason: L("Не нашёл колонтитул в файле"))) }
         let groups = RTFGroupIndex(source)
         let location = rootLevel(model.sections[section].headerInsertion, groups: groups)
         var plan = FormatPlan()
@@ -88,10 +88,10 @@ package enum DocHeaderFooterEdits {
     /// «Как в предыдущем» включено: собственный колонтитул раздела удаляется, раздел показывает колонтитул предыдущего.
     package static func link(_ kind: RTFHeaderKind, section: Int, source: NSString, model: RTFDocumentModel) -> Result<FormatPlan, FormatFailure> {
         guard section > 0, section < model.sections.count, model.sections[section].headers[kind] != nil else {
-            return .failure(FormatFailure(reason: "У раздела нет своего колонтитула"))
+            return .failure(FormatFailure(reason: L("У раздела нет своего колонтитула")))
         }
         guard provider(of: kind, before: section, model: model) != nil else {
-            return .failure(FormatFailure(reason: "В предыдущих разделах такого колонтитула нет — связывать не с чем"))
+            return .failure(FormatFailure(reason: L("В предыдущих разделах такого колонтитула нет — связывать не с чем")))
         }
         return remove(kind, section: section, source: source, model: model)
     }
@@ -102,7 +102,7 @@ package enum DocHeaderFooterEdits {
     /// выключить — убрать `\titlepg`, сами колонтитулы первой страницы остаются в файле, как в Word.
     package static func titlePage(_ on: Bool, section: Int, inherited: Set<RTFHeaderKind>, source: NSString,
                           model: RTFDocumentModel) -> Result<FormatPlan, FormatFailure> {
-        guard section < model.sections.count else { return .failure(FormatFailure(reason: "Нет такого раздела")) }
+        guard section < model.sections.count else { return .failure(FormatFailure(reason: L("Нет такого раздела"))) }
         guard model.sections[section].props.titlePage != on else { return .success(FormatPlan()) }
         let groups = RTFGroupIndex(source)
         var plan = FormatPlan()
@@ -117,7 +117,7 @@ package enum DocHeaderFooterEdits {
             }
         } else {
             let tokens = sectionTokens("titlepg", section: section, source: source, model: model, groups: groups)
-            guard !tokens.isEmpty else { return .failure(FormatFailure(reason: "Не нашёл код \\titlepg раздела")) }
+            guard !tokens.isEmpty else { return .failure(FormatFailure(reason: L("Не нашёл код \\titlepg раздела"))) }
             plan.edits = tokens.map { deletion($0, source: source) }
         }
         let allowance = FormatCheck.Allowance(sections: { sections, _ in
@@ -146,7 +146,7 @@ package enum DocHeaderFooterEdits {
                 }
             }
         } else {
-            guard let range = model.facingPagesRange else { return .failure(FormatFailure(reason: "Не нашёл код \\facingp")) }
+            guard let range = model.facingPagesRange else { return .failure(FormatFailure(reason: L("Не нашёл код \\facingp"))) }
             plan.edits = [deletion(RTFLexer.controlToken(source, at: range.location), source: source)]
         }
         let allowance = FormatCheck.Allowance(sections: { sections, facing in
@@ -188,8 +188,10 @@ package enum DocHeaderFooterEdits {
         case .sectionPages:
             return (wrap("SECTIONPAGES", "1"), [("1", .field(.sectionPages))], [.sectionPages])
         case .pageOfTotal:
-            let text = FormatText.encode("Стр. ", encoding: encoding, uc: uc) + wrap("PAGE", "1") + FormatText.encode(" из ", encoding: encoding, uc: uc) + wrap("NUMPAGES", "1")
-            return (text, [("Стр. ", .text), ("1", .field(.page)), (" из ", .text), ("1", .field(.numPages))], [.page, .numPages])
+            // Слова вписываются в файл пользователя — на языке интерфейса.
+            let page = L("Стр.") + " ", of = " " + L("из") + " "
+            let text = FormatText.encode(page, encoding: encoding, uc: uc) + wrap("PAGE", "1") + FormatText.encode(of, encoding: encoding, uc: uc) + wrap("NUMPAGES", "1")
+            return (text, [(page, .text), ("1", .field(.page)), (of, .text), ("1", .field(.numPages))], [.page, .numPages])
         case .date(let picture):
             let result = DocFieldFormat.text(picture: picture, date: now)
             return (wrap("DATE \\@ \"\(picture)\"", result), [(result, .text)], [.other("DATE")])
@@ -204,12 +206,12 @@ package enum DocHeaderFooterEdits {
     /// Любое поле колонтитула у курсора: точечная правка, проверенная `FormatCheck` (в абзаце те же единицы плюс вставленные).
     package static func insertField(_ field: HeaderField, story ref: DocStoryRef, unit: Int, map: DocSourceMap, source: NSString,
                                     model: RTFDocumentModel, now: Date = Date(), fileName: String = "") -> Result<FormatPlan, FormatFailure> {
-        guard let story = model.story(ref) else { return .failure(FormatFailure(reason: "Нет такого колонтитула")) }
-        guard unit <= map.count else { return .failure(FormatFailure(reason: "Курсор вне колонтитула")) }
+        guard let story = model.story(ref) else { return .failure(FormatFailure(reason: L("Нет такого колонтитула"))) }
+        guard unit <= map.count else { return .failure(FormatFailure(reason: L("Курсор вне колонтитула"))) }
         if unit < map.count, map.kind(at: unit) == .field, unit > 0, map.kind(at: unit - 1) == .field, map.range(at: unit) == map.range(at: unit - 1) {
-            return .failure(FormatFailure(reason: "Курсор внутри поля"))
+            return .failure(FormatFailure(reason: L("Курсор внутри поля")))
         }
-        if field == .fileName, fileName.isEmpty { return .failure(FormatFailure(reason: "У документа ещё нет имени файла")) }
+        if field == .fileName, fileName.isEmpty { return .failure(FormatFailure(reason: L("У документа ещё нет имени файла"))) }
         let location = map.sourceLocation(beforeUnit: unit)
         // Кодировка и `\ucN` — у текста в этом месте.
         let (paragraphIndex, offset, run) = position(of: location, in: story)
@@ -244,24 +246,24 @@ package enum DocHeaderFooterEdits {
     /// После вставки: в абзаце те же единицы, плюс вставленные на своём месте; остальные абзацы — как были.
     private static func insertionCheck(_ before: RTFStory, _ after: RTFStory, paragraph: Int, offset: Int,
                                        units: [(UInt16, RTFRun.Kind)]) -> String? {
-        guard before.paragraphs.count == after.paragraphs.count else { return "Изменилось число абзацев колонтитула" }
+        guard before.paragraphs.count == after.paragraphs.count else { return L("Изменилось число абзацев колонтитула") }
         for (index, (old, new)) in zip(before.paragraphs, after.paragraphs).enumerated() {
-            guard old.props == new.props, old.end == new.end else { return "Изменились свойства абзаца колонтитула" }
+            guard old.props == new.props, old.end == new.end else { return L("Изменились свойства абзаца колонтитула") }
             let lhs = FormatCheck.units(old, model: RTFDocumentModel()), rhs = FormatCheck.units(new, model: RTFDocumentModel())
             if index != paragraph {
                 guard lhs.count == rhs.count, zip(lhs, rhs).allSatisfy({ $0.unit == $1.unit && $0.kind == $1.kind && $0.props == $1.props }) else {
-                    return "Изменился другой абзац колонтитула"
+                    return L("Изменился другой абзац колонтитула")
                 }
                 continue
             }
-            guard rhs.count == lhs.count + units.count else { return "Вставилось не то" }
+            guard rhs.count == lhs.count + units.count else { return L("Вставилось не то") }
             for (k, unit) in lhs.enumerated() {
                 let other = rhs[k < offset ? k : k + units.count]
-                guard unit.unit == other.unit, unit.kind == other.kind, unit.props == other.props else { return "Изменился текст колонтитула" }
+                guard unit.unit == other.unit, unit.kind == other.kind, unit.props == other.props else { return L("Изменился текст колонтитула") }
             }
             for (k, unit) in units.enumerated() {
                 let other = rhs[offset + k]
-                guard other.unit == unit.0, other.kind == unit.1 else { return "Поле вставилось не так" }
+                guard other.unit == unit.0, other.kind == unit.1 else { return L("Поле вставилось не так") }
             }
         }
         return nil

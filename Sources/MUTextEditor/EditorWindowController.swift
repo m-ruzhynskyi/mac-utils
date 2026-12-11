@@ -50,7 +50,7 @@ package final class EditorWindowController: NSObject, NSWindowDelegate, NSMenuIt
     private func workspaceChanged() {
         guard let window else { return }
         let tab = workspace.current
-        window.title = tab.map { workspace.displayTitle($0) } ?? "Текстовый редактор"
+        window.title = tab.map { workspace.displayTitle($0) } ?? L("Текстовый редактор")
         window.representedURL = tab?.document.url
         window.isDocumentEdited = tab?.isDirty ?? false
         EditorSession.scheduleSave(workspace)
@@ -142,7 +142,7 @@ package final class EditorWindowController: NSObject, NSWindowDelegate, NSMenuIt
         let panel = NSOpenPanel()
         panel.allowsMultipleSelection = true
         panel.canChooseDirectories = false
-        panel.message = "Откройте .frm, .rtf, .txt, .json, .xml, .csv или любой текстовый файл"
+        panel.message = L("Откройте .frm, .rtf, .txt, .json, .xml, .csv или любой текстовый файл")
         panel.beginSheetModal(for: window) { [weak self] response in
             guard response == .OK else { return }
             MainActor.assumeIsolated { self?.open(panel.urls) }
@@ -162,7 +162,7 @@ package final class EditorWindowController: NSObject, NSWindowDelegate, NSMenuIt
             case .large(let bytes):
                 guard confirmLargeFile(url, bytes: bytes) else { continue }
             case .unreadable(let reason):
-                showError("Не удалось открыть «\(url.lastPathComponent)»", EditorDocument.OpenError.notRegularFile(reason))
+                showError(L("Не удалось открыть «%@»", url.lastPathComponent), EditorDocument.OpenError.notRegularFile(reason))
                 continue
             }
             do {
@@ -179,7 +179,7 @@ package final class EditorWindowController: NSObject, NSWindowDelegate, NSMenuIt
             } catch {
                 // Файла больше нет — и в недавних ему не место.
                 if !FileManager.default.fileExists(atPath: url.path) { EditorRecent.remove(url) }
-                showError("Не удалось открыть «\(url.lastPathComponent)»", error)
+                showError(L("Не удалось открыть «%@»", url.lastPathComponent), error)
             }
         }
     }
@@ -204,9 +204,9 @@ package final class EditorWindowController: NSObject, NSWindowDelegate, NSMenuIt
 
     package static func openCheck(_ url: URL) -> OpenCheck {
         let values = try? url.resolvingSymlinksInPath().resourceValues(forKeys: [.isRegularFileKey, .isDirectoryKey, .fileSizeKey])
-        guard let values else { return .unreadable("файл не найден") }
-        if values.isDirectory == true { return .unreadable("это папка") }
-        guard values.isRegularFile == true else { return .unreadable("это не обычный файл (устройство или канал)") }
+        guard let values else { return .unreadable(L("файл не найден")) }
+        if values.isDirectory == true { return .unreadable(L("это папка")) }
+        guard values.isRegularFile == true else { return .unreadable(L("это не обычный файл (устройство или канал)")) }
         let size = values.fileSize ?? 0
         return size > largeFileBytes ? .large(size) : .ok
     }
@@ -214,10 +214,10 @@ package final class EditorWindowController: NSObject, NSWindowDelegate, NSMenuIt
     private func confirmLargeFile(_ url: URL, bytes: Int) -> Bool {
         let alert = NSAlert()
         alert.alertStyle = .warning
-        alert.messageText = "Открыть большой файл «\(url.lastPathComponent)»?"
-        alert.informativeText = "Размер — \(DS.Format.bytes(Int64(bytes))). Файл целиком читается в память, это может занять время."
-        alert.addButton(withTitle: "Открыть")
-        alert.addButton(withTitle: "Отмена")
+        alert.messageText = L("Открыть большой файл «%@»?", url.lastPathComponent)
+        alert.informativeText = L("Размер — %@. Файл целиком читается в память, это может занять время.", DS.Format.bytes(Int64(bytes)))
+        alert.addButton(withTitle: L("Открыть"))
+        alert.addButton(withTitle: L("Отмена"))
         ScreenOutput.activateApp()
         return alert.runModal() == .alertFirstButtonReturn
     }
@@ -225,10 +225,10 @@ package final class EditorWindowController: NSObject, NSWindowDelegate, NSMenuIt
     /// `macutils://editor?path=…` может вызвать любая программа или страница — сначала показать путь и спросить.
     package func openFromLink(_ url: URL) {
         let alert = NSAlert()
-        alert.messageText = "Открыть файл в текстовом редакторе?"
-        alert.informativeText = "Ссылка просит открыть:\n\(url.path)"
-        alert.addButton(withTitle: "Открыть")
-        alert.addButton(withTitle: "Отмена")
+        alert.messageText = L("Открыть файл в текстовом редакторе?")
+        alert.informativeText = L("Ссылка просит открыть:\n%@", url.path)
+        alert.addButton(withTitle: L("Открыть"))
+        alert.addButton(withTitle: L("Отмена"))
         ScreenOutput.activateApp()
         guard alert.runModal() == .alertFirstButtonReturn else { return }
         open([url])
@@ -277,13 +277,14 @@ package final class EditorWindowController: NSObject, NSWindowDelegate, NSMenuIt
         guard let self, let window = self.window else { return answer(.cancel) }
         let alert = NSAlert()
         alert.alertStyle = .warning
-        alert.messageText = "Файл изменён другой программой"
-        alert.informativeText = "«\(self.workspace.displayTitle(tab))» изменили на диске после того, как он был открыт здесь. "
-            + "«Перезаписать» заменит ту версию вашей, «Перезагрузить» покажет её вместо вашей"
-            + (tab.isDirty ? " (ваши правки пропадут)." : ".")
-        alert.addButton(withTitle: "Перезаписать")
-        alert.addButton(withTitle: "Перезагрузить")
-        alert.addButton(withTitle: "Отмена")
+        alert.messageText = L("Файл изменён другой программой")
+        let title = self.workspace.displayTitle(tab)
+        alert.informativeText = tab.isDirty
+            ? L("«%@» изменили на диске после того, как он был открыт здесь. «Перезаписать» заменит ту версию вашей, «Перезагрузить» покажет её вместо вашей (ваши правки пропадут).", title)
+            : L("«%@» изменили на диске после того, как он был открыт здесь. «Перезаписать» заменит ту версию вашей, «Перезагрузить» покажет её вместо вашей.", title)
+        alert.addButton(withTitle: L("Перезаписать"))
+        alert.addButton(withTitle: L("Перезагрузить"))
+        alert.addButton(withTitle: L("Отмена"))
         alert.beginSheetModal(for: window) { response in
             MainActor.assumeIsolated {
                 switch response {
@@ -333,11 +334,11 @@ package final class EditorWindowController: NSObject, NSWindowDelegate, NSMenuIt
             guard case .unrepresentable(let characters) = error, let window else { done?(false); return }
             let alert = NSAlert()
             alert.alertStyle = .warning
-            alert.messageText = "Некоторых символов нет в \(tab.document.encoding.title)"
-            alert.informativeText = "Не помещаются: \(characters.map(String.init).joined(separator: " "))\nПри сохранении они станут знаком «?». "
-                + "Можно выбрать другую кодировку в строке состояния."
-            alert.addButton(withTitle: "Сохранить с заменой")
-            alert.addButton(withTitle: "Отмена")
+            alert.messageText = L("Некоторых символов нет в %@", tab.document.encoding.title)
+            alert.informativeText = L("Не помещаются: %@\nПри сохранении они станут знаком «?». Можно выбрать другую кодировку в строке состояния.",
+                                      characters.map(String.init).joined(separator: " "))
+            alert.addButton(withTitle: L("Сохранить с заменой"))
+            alert.addButton(withTitle: L("Отмена"))
             alert.beginSheetModal(for: window) { [weak self] response in
                 MainActor.assumeIsolated {
                     guard response == .alertFirstButtonReturn else { done?(false); return }
@@ -345,7 +346,7 @@ package final class EditorWindowController: NSObject, NSWindowDelegate, NSMenuIt
                 }
             }
         } catch {
-            showError("Не удалось сохранить «\(url.lastPathComponent)»", error)
+            showError(L("Не удалось сохранить «%@»", url.lastPathComponent), error)
             done?(false)
         }
     }
@@ -369,11 +370,11 @@ package final class EditorWindowController: NSObject, NSWindowDelegate, NSMenuIt
         guard tab.isDirty, let window else { return done(.discarded) }
         let alert = NSAlert()
         alert.alertStyle = .warning
-        alert.messageText = "Сохранить изменения в «\(workspace.displayTitle(tab))»?"
-        alert.informativeText = "Если не сохранить, правки пропадут."
-        alert.addButton(withTitle: "Сохранить")
-        alert.addButton(withTitle: "Не сохранять")
-        alert.addButton(withTitle: "Отмена")
+        alert.messageText = L("Сохранить изменения в «%@»?", workspace.displayTitle(tab))
+        alert.informativeText = L("Если не сохранить, правки пропадут.")
+        alert.addButton(withTitle: L("Сохранить"))
+        alert.addButton(withTitle: L("Не сохранять"))
+        alert.addButton(withTitle: L("Отмена"))
         alert.beginSheetModal(for: window) { [weak self] response in
             MainActor.assumeIsolated {
                 switch response {
@@ -422,10 +423,10 @@ package final class EditorWindowController: NSObject, NSWindowDelegate, NSMenuIt
         guard tab.isDirty, let window else { return apply() }
         let alert = NSAlert()
         alert.alertStyle = .warning
-        alert.messageText = "Открыть заново в \(encoding.title)?"
-        alert.informativeText = "Текст перечитается из исходных байтов, несохранённые правки пропадут."
-        alert.addButton(withTitle: "Открыть заново")
-        alert.addButton(withTitle: "Отмена")
+        alert.messageText = L("Открыть заново в %@?", encoding.title)
+        alert.informativeText = L("Текст перечитается из исходных байтов, несохранённые правки пропадут.")
+        alert.addButton(withTitle: L("Открыть заново"))
+        alert.addButton(withTitle: L("Отмена"))
         alert.beginSheetModal(for: window) { response in
             MainActor.assumeIsolated { if response == .alertFirstButtonReturn { apply() } }
         }
@@ -444,11 +445,11 @@ package final class EditorWindowController: NSObject, NSWindowDelegate, NSMenuIt
         guard !missing.isEmpty, let window else { return apply() }
         let alert = NSAlert()
         alert.alertStyle = .warning
-        alert.messageText = "В \(encoding.title) нет некоторых символов"
-        alert.informativeText = "Не помещаются: \(missing.map(String.init).joined(separator: " "))\n"
-            + "Если преобразовать, при сохранении они станут знаком «?»."
-        alert.addButton(withTitle: "Преобразовать")
-        alert.addButton(withTitle: "Отмена")
+        alert.messageText = L("В %@ нет некоторых символов", encoding.title)
+        alert.informativeText = L("Не помещаются: %@\nЕсли преобразовать, при сохранении они станут знаком «?».",
+                                  missing.map(String.init).joined(separator: " "))
+        alert.addButton(withTitle: L("Преобразовать"))
+        alert.addButton(withTitle: L("Отмена"))
         alert.beginSheetModal(for: window) { response in
             MainActor.assumeIsolated { if response == .alertFirstButtonReturn { apply() } }
         }
@@ -485,7 +486,7 @@ package final class EditorWindowController: NSObject, NSWindowDelegate, NSMenuIt
             tab.markSaved()
             workspaceChanged()
         } catch {
-            showError("Не удалось перечитать «\(url.lastPathComponent)»", error)
+            showError(L("Не удалось перечитать «%@»", url.lastPathComponent), error)
         }
     }
 
@@ -540,12 +541,11 @@ package final class EditorWindowController: NSObject, NSWindowDelegate, NSMenuIt
         guard model.canReplace, let summary = model.summary, let window else { return }
         let alert = NSAlert()
         alert.alertStyle = .warning
-        alert.messageText = "Заменить \(summary.matchCount) \(plural(summary.matchCount, "совпадение", "совпадения", "совпадений")) "
-            + "в \(summary.files.count) \(plural(summary.files.count, "файле", "файлах", "файлах"))?"
-        alert.informativeText = "Заменяется «\(model.query)» → «\(model.replacement)». Файлы перезапишутся на диске в своих кодировках — "
-            + "⌘Z это не отменит. Не тронутся открытые вкладки с несохранёнными правками и файлы, изменённые после поиска."
-        alert.addButton(withTitle: "Заменить")
-        alert.addButton(withTitle: "Отмена")
+        alert.messageText = L("Заменить %lld совпадений", summary.matchCount) + " " + L("в %lld файлах?", summary.files.count)
+        alert.informativeText = L("Заменяется «%@» → «%@». Файлы перезапишутся на диске в своих кодировках — ⌘Z это не отменит. Не тронутся открытые вкладки с несохранёнными правками и файлы, изменённые после поиска.",
+                                  model.query, model.replacement)
+        alert.addButton(withTitle: L("Заменить"))
+        alert.addButton(withTitle: L("Отмена"))
         alert.beginSheetModal(for: window) { response in
             MainActor.assumeIsolated { if response == .alertFirstButtonReturn { model.replaceAll() } }
         }
@@ -594,17 +594,17 @@ package final class EditorWindowController: NSObject, NSWindowDelegate, NSMenuIt
         let panel = NSSavePanel()
         let base = tab.document.url?.deletingPathExtension().lastPathComponent ?? tab.untitledName
         let ext = tab.document.url?.pathExtension ?? "rtf"
-        panel.nameFieldStringValue = "\(base) копия.\(ext.isEmpty ? "rtf" : ext)"
+        panel.nameFieldStringValue = L("%@ копия.%@", base, ext.isEmpty ? "rtf" : ext)
         if let folder = tab.document.url?.deletingLastPathComponent() { panel.directoryURL = folder }
         panel.beginSheetModal(for: window) { [weak self] response in
             MainActor.assumeIsolated {
                 guard response == .OK, let url = panel.url else { return done(false) }
                 do {
                     try Self.writeFile(data, to: url)
-                    tab.documentController?.show(notice: "Копия сохранена: \(url.lastPathComponent). Оригинал не тронут.")
+                    tab.documentController?.show(notice: L("Копия сохранена: %@. Оригинал не тронут.", url.lastPathComponent))
                     done(true)
                 } catch {
-                    self?.showError("Не удалось сохранить копию «\(url.lastPathComponent)»", error)
+                    self?.showError(L("Не удалось сохранить копию «%@»", url.lastPathComponent), error)
                     done(false)
                 }
             }
@@ -620,8 +620,8 @@ package final class EditorWindowController: NSObject, NSWindowDelegate, NSMenuIt
         guard let tab, let url = tab.document.url else { return Feedback.beep() }
         guard let word = NSWorkspace.shared.urlForApplication(withBundleIdentifier: Self.wordBundleID) else {
             let alert = NSAlert()
-            alert.messageText = "Microsoft Word не найден"
-            alert.informativeText = "Этот элемент можно посмотреть в Word, но Word на этом Mac не установлен. «Показать в коде» откроет его исходник."
+            alert.messageText = L("Microsoft Word не найден")
+            alert.informativeText = L("Этот элемент можно посмотреть в Word, но Word на этом Mac не установлен. «Показать в коде» откроет его исходник.")
             if let window { alert.beginSheetModal(for: window) } else { alert.runModal() }
             return
         }
@@ -630,11 +630,11 @@ package final class EditorWindowController: NSObject, NSWindowDelegate, NSMenuIt
         }
         guard tab.isDirty, let window else { return open() }
         let alert = NSAlert()
-        alert.messageText = "Открыть в Word версию с диска?"
-        alert.informativeText = "Word прочитает файл с диска — несохранённых правок в нём ещё нет."
-        alert.addButton(withTitle: "Сохранить и открыть")
-        alert.addButton(withTitle: "Открыть с диска")
-        alert.addButton(withTitle: "Отмена")
+        alert.messageText = L("Открыть в Word версию с диска?")
+        alert.informativeText = L("Word прочитает файл с диска — несохранённых правок в нём ещё нет.")
+        alert.addButton(withTitle: L("Сохранить и открыть"))
+        alert.addButton(withTitle: L("Открыть с диска"))
+        alert.addButton(withTitle: L("Отмена"))
         alert.beginSheetModal(for: window) { [weak self] response in
             MainActor.assumeIsolated {
                 switch response {
@@ -666,10 +666,10 @@ package final class EditorWindowController: NSObject, NSWindowDelegate, NSMenuIt
         guard Self.closePlan(dirtyCount: dirty.count, autosaveDrafts: EditorPrefs.autosaveDrafts) == .ask else { return true }
         let alert = NSAlert()
         alert.alertStyle = .warning
-        alert.messageText = dirty.count == 1 ? "Есть несохранённый документ" : "Несохранённых документов: \(dirty.count)"
-        alert.informativeText = "Выйти без сохранения? Правки пропадут. Чтобы не терять их, включите «Автосохранение черновиков» в настройках редактора."
-        alert.addButton(withTitle: "Отмена")
-        alert.addButton(withTitle: "Выйти без сохранения")
+        alert.messageText = dirty.count == 1 ? L("Есть несохранённый документ") : L("Несохранённых документов: %lld", dirty.count)
+        alert.informativeText = L("Выйти без сохранения? Правки пропадут. Чтобы не терять их, включите «Автосохранение черновиков» в настройках редактора.")
+        alert.addButton(withTitle: L("Отмена"))
+        alert.addButton(withTitle: L("Выйти без сохранения"))
         ScreenOutput.activateApp()
         return alert.runModal() == .alertSecondButtonReturn
     }
@@ -798,27 +798,27 @@ package final class EditorWindowController: NSObject, NSWindowDelegate, NSMenuIt
     @objc package func editorLineEnding(_ sender: NSMenuItem) { tab?.convertLineEndings(to: LineEnding.allCases[sender.tag]) }
     @objc package func editorLanguage(_ sender: NSMenuItem) { if let tab { setLanguage(EditorLanguage.allCases[sender.tag], for: tab) } }
 
-    @objc package func editorDuplicateLine(_ sender: Any?) { tab?.apply(LineCommands.duplicate, name: "Дублировать строку") }
-    @objc package func editorDeleteLine(_ sender: Any?) { tab?.apply(LineCommands.delete, name: "Удалить строку") }
-    @objc package func editorMoveLineUp(_ sender: Any?) { tab?.apply({ LineCommands.move($0, $1, up: true) }, name: "Строку вверх") }
-    @objc package func editorMoveLineDown(_ sender: Any?) { tab?.apply({ LineCommands.move($0, $1, up: false) }, name: "Строку вниз") }
-    @objc package func editorTrimTrailing(_ sender: Any?) { tab?.apply(LineCommands.trimTrailingWhitespace, name: "Удалить хвостовые пробелы") }
-    @objc package func editorUppercase(_ sender: Any?) { tab?.apply({ LineCommands.changeCase($0, $1, .upper) }, name: "ВЕРХНИЙ РЕГИСТР") }
-    @objc package func editorLowercase(_ sender: Any?) { tab?.apply({ LineCommands.changeCase($0, $1, .lower) }, name: "нижний регистр") }
-    @objc package func editorSortAscending(_ sender: Any?) { tab?.apply({ LineCommands.sort($0, $1, .ascending) }, name: "Сортировать") }
-    @objc package func editorSortDescending(_ sender: Any?) { tab?.apply({ LineCommands.sort($0, $1, .descending) }, name: "Сортировать") }
-    @objc package func editorSortCaseInsensitive(_ sender: Any?) { tab?.apply({ LineCommands.sort($0, $1, .caseInsensitive) }, name: "Сортировать") }
+    @objc package func editorDuplicateLine(_ sender: Any?) { tab?.apply(LineCommands.duplicate, name: L("Дублировать строку")) }
+    @objc package func editorDeleteLine(_ sender: Any?) { tab?.apply(LineCommands.delete, name: L("Удалить строку")) }
+    @objc package func editorMoveLineUp(_ sender: Any?) { tab?.apply({ LineCommands.move($0, $1, up: true) }, name: L("Строку вверх")) }
+    @objc package func editorMoveLineDown(_ sender: Any?) { tab?.apply({ LineCommands.move($0, $1, up: false) }, name: L("Строку вниз")) }
+    @objc package func editorTrimTrailing(_ sender: Any?) { tab?.apply(LineCommands.trimTrailingWhitespace, name: L("Удалить хвостовые пробелы")) }
+    @objc package func editorUppercase(_ sender: Any?) { tab?.apply({ LineCommands.changeCase($0, $1, .upper) }, name: L("ВЕРХНИЙ РЕГИСТР")) }
+    @objc package func editorLowercase(_ sender: Any?) { tab?.apply({ LineCommands.changeCase($0, $1, .lower) }, name: L("нижний регистр")) }
+    @objc package func editorSortAscending(_ sender: Any?) { tab?.apply({ LineCommands.sort($0, $1, .ascending) }, name: L("Сортировать")) }
+    @objc package func editorSortDescending(_ sender: Any?) { tab?.apply({ LineCommands.sort($0, $1, .descending) }, name: L("Сортировать")) }
+    @objc package func editorSortCaseInsensitive(_ sender: Any?) { tab?.apply({ LineCommands.sort($0, $1, .caseInsensitive) }, name: L("Сортировать")) }
     @objc package func editorRemoveDuplicates(_ sender: Any?) {
-        tab?.apply({ LineCommands.removeDuplicates($0, $1, caseSensitive: true) }, name: "Удалить повторы")
+        tab?.apply({ LineCommands.removeDuplicates($0, $1, caseSensitive: true) }, name: L("Удалить повторы"))
     }
     @objc package func editorRemoveDuplicatesCaseInsensitive(_ sender: Any?) {
-        tab?.apply({ LineCommands.removeDuplicates($0, $1, caseSensitive: false) }, name: "Удалить повторы")
+        tab?.apply({ LineCommands.removeDuplicates($0, $1, caseSensitive: false) }, name: L("Удалить повторы"))
     }
     @objc package func editorTabsToSpaces(_ sender: Any?) {
-        tab?.apply({ LineCommands.tabsToSpaces($0, $1, width: EditorPrefs.tabWidth) }, name: "Табы → пробелы")
+        tab?.apply({ LineCommands.tabsToSpaces($0, $1, width: EditorPrefs.tabWidth) }, name: L("Табы → пробелы"))
     }
     @objc package func editorSpacesToTabs(_ sender: Any?) {
-        tab?.apply({ LineCommands.spacesToTabs($0, $1, width: EditorPrefs.tabWidth) }, name: "Пробелы → табы")
+        tab?.apply({ LineCommands.spacesToTabs($0, $1, width: EditorPrefs.tabWidth) }, name: L("Пробелы → табы"))
     }
     @objc package func editorAddCaretAbove(_ sender: Any?) { tab?.textView.addCaret(lineOffset: -1) }
     @objc package func editorAddCaretBelow(_ sender: Any?) { tab?.textView.addCaret(lineOffset: 1) }
@@ -826,7 +826,7 @@ package final class EditorWindowController: NSObject, NSWindowDelegate, NSMenuIt
     @objc package func editorNextBookmark(_ sender: Any?) { tab?.goToBookmark(backwards: false) }
     @objc package func editorPreviousBookmark(_ sender: Any?) { tab?.goToBookmark(backwards: true) }
     @objc package func editorClearBookmarks(_ sender: Any?) { tab?.clearBookmarks() }
-    @objc package func editorSentenceCase(_ sender: Any?) { tab?.apply({ LineCommands.changeCase($0, $1, .sentence) }, name: "Как в предложении") }
+    @objc package func editorSentenceCase(_ sender: Any?) { tab?.apply({ LineCommands.changeCase($0, $1, .sentence) }, name: L("Как в предложении")) }
 }
 
 /// Окно редактора: «светофор» по центру полосы заголовка 50 pt; ⌘W закрывает вкладку, красная кнопка — окно.
@@ -836,7 +836,7 @@ package final class EditorWindow: NSWindow {
         let window = EditorWindow(contentRect: NSRect(origin: .zero, size: size),
                                   styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
                                   backing: .buffered, defer: false)
-        window.title = "Текстовый редактор"
+        window.title = L("Текстовый редактор")
         window.titlebarAppearsTransparent = true
         window.titleVisibility = .hidden
         window.titlebarSeparatorStyle = .none

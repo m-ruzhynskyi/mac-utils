@@ -11,15 +11,15 @@ package enum DocMiniBar {
 
         package var title: String {
             switch self {
-            case .bold: return "Жирный"
-            case .italic: return "Курсив"
-            case .underline: return "Подчёркнутый"
-            case .strike: return "Зачёркнутый"
-            case .color: return "Цвет текста"
-            case .highlight: return "Выделение цветом"
-            case .bullet: return "Маркированный список"
-            case .numbered: return "Нумерованный список"
-            case .link: return "Ссылка"
+            case .bold: return L("Жирный")
+            case .italic: return L("Курсив")
+            case .underline: return L("Подчёркнутый")
+            case .strike: return L("Зачёркнутый")
+            case .color: return L("Цвет текста")
+            case .highlight: return L("Выделение цветом")
+            case .bullet: return L("Маркированный список")
+            case .numbered: return L("Нумерованный список")
+            case .link: return L("Ссылка")
             }
         }
     }
@@ -39,8 +39,8 @@ package enum DocMiniBar {
     /// есть правка готовых пунктов, но не создание списка; ссылка — заглушка по плану.
     package static func availability(_ action: Action) -> (enabled: Bool, reason: String?) {
         switch action {
-        case .bullet, .numbered: return (false, "Создание списка пока не поддерживается: правятся готовые пункты. Изменить это можно в режиме «Код»")
-        case .link: return (false, "Ссылки пока нельзя вставить в «Документе»")
+        case .bullet, .numbered: return (false, L("Создание списка пока не поддерживается: правятся готовые пункты. Изменить это можно в режиме «Код»"))
+        case .link: return (false, L("Ссылки пока нельзя вставить в «Документе»"))
         default: return (true, nil)
         }
     }

@@ -63,11 +63,11 @@ extension FormatEdits {
 
     package static func tabs(_ edit: TabEdit, paragraphs: [Int], story ref: DocStoryRef = .body, source: NSString,
                      model: RTFDocumentModel) -> Result<FormatPlan, FormatFailure> {
-        guard let story = model.story(ref) else { return .failure(FormatFailure(reason: "Нет такого колонтитула")) }
+        guard let story = model.story(ref) else { return .failure(FormatFailure(reason: L("Нет такого колонтитула"))) }
         let targets = paragraphs.filter { $0 >= 0 && $0 < story.paragraphs.count }
-        guard let first = targets.first else { return .failure(FormatFailure(reason: "Нет абзаца")) }
+        guard let first = targets.first else { return .failure(FormatFailure(reason: L("Нет абзаца"))) }
         guard targets.allSatisfy({ story.paragraphs[$0].props.tabs == story.paragraphs[first].props.tabs }) else {
-            return .failure(FormatFailure(reason: "У выделенных абзацев разные табуляции"))
+            return .failure(FormatFailure(reason: L("У выделенных абзацев разные табуляции")))
         }
         let groups = RTFGroupIndex(source)
         var plan = FormatPlan(story: ref, paraChange: ParaChange(tabs: edit))
@@ -75,18 +75,18 @@ extension FormatEdits {
         for index in targets {
             let paragraph = story.paragraphs[index]
             guard let codes = tabCodes(paragraph, story: ref, source: source, groups: groups) else {
-                return .failure(FormatFailure(reason: "Табуляции этого абзаца записаны не у него самого"))
+                return .failure(FormatFailure(reason: L("Табуляции этого абзаца записаны не у него самого")))
             }
             switch edit {
             case .add(let stop):
                 let location = codes.last.map { NSMaxRange($0.range) } ?? NSMaxRange(paragraph.pard!)
                 plan.edits.append(FormatEdit(range: NSRange(location: location, length: 0), string: tabText(stop) + " ", order: 1))
             case .move(let number, let position):
-                guard codes.indices.contains(number) else { return .failure(FormatFailure(reason: "Нет такой позиции табуляции")) }
+                guard codes.indices.contains(number) else { return .failure(FormatFailure(reason: L("Нет такой позиции табуляции"))) }
                 let word = (codes[number].tx.name == "tb" ? "\\tb" : "\\tx") + "\(position)"
                 plan.edits.append(replacement(codes[number].tx, with: word, source: source))
             case .remove(let number):
-                guard codes.indices.contains(number) else { return .failure(FormatFailure(reason: "Нет такой позиции табуляции")) }
+                guard codes.indices.contains(number) else { return .failure(FormatFailure(reason: L("Нет такой позиции табуляции"))) }
                 plan.edits.append(cut(codes[number].range, source: source))
             }
         }

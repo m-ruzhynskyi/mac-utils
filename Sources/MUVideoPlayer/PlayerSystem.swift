@@ -7,7 +7,7 @@ import MediaPlayer
 @MainActor
 package final class PlayerSystem {
     package static let shared = PlayerSystem()
-    package static let assertionReason = "Mac Utils: просмотр видео"
+    package static let assertionReason = L("Mac Utils: просмотр видео")
 
     package private(set) var assertionID: IOPMAssertionID?
     package private(set) var commandTargets: [(MPRemoteCommand, Any)] = []

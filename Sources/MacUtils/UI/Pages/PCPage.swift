@@ -46,6 +46,7 @@ struct PCPage: View {
                 GroupLabel(L("Между Mac и ПК"))
                 PCClipboardCard(service: PCClipboardService.shared)
                 MoonlightKeysRow(open: { showKeys = true })
+                WindowsAppKeysRow()
                 // Файлы — в «Между Mac и ПК», сразу под клавиатурой (доска «Настройки»).
                 PCFilesSettingsView()
                 PCLinksCard(service: PCLinkService.shared)

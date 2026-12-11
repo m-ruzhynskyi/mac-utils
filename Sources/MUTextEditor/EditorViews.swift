@@ -62,9 +62,9 @@ package struct EditorRootView: View {
                     EditorStatusBar(workspace: workspace, tab: tab)
                 }
             } else {
-                EmptyState("Нет открытых документов", systemImage: "doc.plaintext",
-                           message: "Создайте документ (⌘N) или откройте файл (⌘O) — можно перетащить его в окно",
-                           actionTitle: "Новый документ") { EditorWindowController.shared.newDocument() }
+                EmptyState(L("Нет открытых документов"), systemImage: "doc.plaintext",
+                           message: L("Создайте документ (⌘N) или откройте файл (⌘O) — можно перетащить его в окно"),
+                           actionTitle: L("Новый документ")) { EditorWindowController.shared.newDocument() }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .background(Color.dsPanel)
             }
@@ -140,8 +140,8 @@ package struct EditorTitleBar: View {
                                 .frame(width: 26, height: 26).contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
-                        .help("Новый документ (⌘N)")
-                        .accessibilityLabel("Новый документ")
+                        .help(L("Новый документ (⌘N)"))
+                        .accessibilityLabel(L("Новый документ"))
                     }
                     .padding(3)
                 }
@@ -154,12 +154,12 @@ package struct EditorTitleBar: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             if let tab = workspace.current, tab.isRTF { ViewModeSwitch(tab: tab) }
-            IconButton("Найти и заменить (⌘F)", systemImage: "magnifyingglass", active: workspace.findMode != nil, compact: true) {
+            IconButton(L("Найти и заменить (⌘F)"), systemImage: "magnifyingglass", active: workspace.findMode != nil, compact: true) {
                 if workspace.findMode == nil { EditorWindowController.shared.showFind(replace: false) } else {
                     EditorWindowController.shared.hideFind()
                 }
             }
-            IconButton("Панель «Знаки $» (⌥⌘4)", systemImage: "dollarsign", active: workspace.dollarPanelVisible, compact: true) {
+            IconButton(L("Панель «Знаки $» (⌥⌘4)"), systemImage: "dollarsign", active: workspace.dollarPanelVisible, compact: true) {
                 workspace.dollarPanelVisible.toggle()
             }
         }
@@ -216,8 +216,8 @@ package struct DocumentTab: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .help("Закрыть вкладку (⌘W)")
-            .accessibilityLabel("Закрыть \(title)")
+            .help(L("Закрыть вкладку (⌘W)"))
+            .accessibilityLabel(L("Закрыть %@", title))
         }
         .foregroundStyle(selected ? Color.dsAccInk : Color.dsMute)
         .padding(.leading, 10)
@@ -230,7 +230,7 @@ package struct DocumentTab: View {
         .onHover { hovered = $0 }
         .help(tab.document.url?.path ?? title)
         .accessibilityElement(children: .contain)
-        .accessibilityLabel(title + (tab.isDirty ? ", не сохранено" : ""))
+        .accessibilityLabel(title + (tab.isDirty ? ", " + L("не сохранено") : ""))
         .accessibilityAddTraits(selected ? [.isSelected, .isButton] : .isButton)
         .accessibilityAction(.default, select)
     }
@@ -312,22 +312,22 @@ package struct EditorBanners: View {
     package var body: some View {
         VStack(spacing: 0) {
             if tab.changedOnDisk {
-                Banner(.warning, title: "Файл изменён на диске",
-                       message: tab.isDirty ? "У вас есть несохранённые правки — при перезагрузке они пропадут." : nil) {
-                    Button("Перезагрузить") { EditorWindowController.shared.reloadFromDisk(tab) }
+                Banner(.warning, title: L("Файл изменён на диске"),
+                       message: tab.isDirty ? L("У вас есть несохранённые правки — при перезагрузке они пропадут.") : nil) {
+                    Button(L("Перезагрузить")) { EditorWindowController.shared.reloadFromDisk(tab) }
                         .buttonStyle(.graphite(.primary, size: .compact))
-                    Button("Оставить мою версию") { EditorWindowController.shared.keepMine(tab) }
+                    Button(L("Оставить мою версию")) { EditorWindowController.shared.keepMine(tab) }
                         .buttonStyle(.graphite(.secondary, size: .compact))
                 }
                 .padding(DS.Space.s)
             }
             if tab.fileMissing {
-                Banner(.warning, title: "Файл не найден", message: "Текст сохранён в черновике. «Сохранить как…» запишет его в новый файл.")
+                Banner(.warning, title: L("Файл не найден"), message: L("Текст сохранён в черновике. «Сохранить как…» запишет его в новый файл."))
                     .padding(DS.Space.s)
             }
             if tab.document.lossyDecode {
-                Banner(.warning, title: "Байты не подходят для \(tab.document.encoding.title)",
-                       message: "Такие места показаны знаком �. Пока текст не правили, сохраняются исходные байты.")
+                Banner(.warning, title: L("Байты не подходят для %@", tab.document.encoding.title),
+                       message: L("Такие места показаны знаком �. Пока текст не правили, сохраняются исходные байты."))
                     .padding(DS.Space.s)
             }
         }
@@ -344,10 +344,10 @@ package struct EditorStatusBar: View {
 
     package var body: some View {
         HStack(spacing: 2) {
-            item("Стр \(tab.caret.line), стл \(tab.caret.column)", mono: true)
-                .accessibilityLabel("Строка \(tab.caret.line), столбец \(tab.caret.column)")
+            item(L("Стр %lld, стл %lld", tab.caret.line, tab.caret.column), mono: true)
+                .accessibilityLabel(L("Строка %lld, столбец %lld", tab.caret.line, tab.caret.column))
             item(selectionText)
-            item("\(EditorSearch.number(tab.length)) симв. · \(EditorSearch.number(tab.lineCount)) стр.")
+            item(L("%@ симв. · %@ стр.", EditorSearch.number(tab.length), EditorSearch.number(tab.lineCount)))
             DollarFillItem(tab: tab, model: tab.dollars, mode: tab.mode, panelVisible: workspace.dollarPanelVisible).equatable()
             Spacer(minLength: 0)
             Menu {
@@ -358,12 +358,12 @@ package struct EditorStatusBar: View {
                 }
             } label: { label(tab.document.language.short, menu: true) }
                 .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
-                .help("Синтаксис")
+                .help(L("Синтаксис"))
             Button { workspace.overlay = workspace.overlay == .encoding ? nil : .encoding } label: {
                 label(tab.document.encoding.title, menu: true, open: workspace.overlay == .encoding)
             }
             .buttonStyle(.plain)
-            .help("Кодировка")
+            .help(L("Кодировка"))
             Menu {
                 ForEach(LineEnding.allCases, id: \.self) { ending in
                     Button { tab.convertLineEndings(to: ending) } label: {
@@ -373,11 +373,11 @@ package struct EditorStatusBar: View {
                 }
             } label: { label(tab.lineEnding.title, menu: true) }
                 .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
-                .help("Перевод строки")
-            Button { tab.textView.overwrite.toggle() } label: { label(tab.overwrite ? "ЗАМ" : "ВСТ", mono: true) }
+                .help(L("Перевод строки"))
+            Button { tab.textView.overwrite.toggle() } label: { label(tab.overwrite ? L("ЗАМ") : L("ВСТ"), mono: true) }
                 .buttonStyle(.plain)
-                .help(tab.overwrite ? "Замена — набранный символ заменяет следующий (Insert)" : "Вставка (Insert — замена)")
-                .accessibilityLabel(tab.overwrite ? "Режим замены" : "Режим вставки")
+                .help(tab.overwrite ? L("Замена — набранный символ заменяет следующий (Insert)") : L("Вставка (Insert — замена)"))
+                .accessibilityLabel(tab.overwrite ? L("Режим замены") : L("Режим вставки"))
         }
         .padding(.horizontal, DS.Space.s)
         .frame(maxWidth: .infinity)
@@ -390,10 +390,10 @@ package struct EditorStatusBar: View {
 
     private var selectionText: String {
         let caret = tab.caret
-        if caret.cursors > 1 { return "Курсоров \(caret.cursors)" }
-        guard caret.selected > 0 else { return "Выделено 0" }
-        if caret.selectedLines > 1 { return "Выделено \(EditorSearch.number(caret.selected)) · \(caret.selectedLines) стр." }
-        return "Выделено \(EditorSearch.number(caret.selected))"
+        if caret.cursors > 1 { return L("Курсоров %lld", caret.cursors) }
+        guard caret.selected > 0 else { return L("Выделено 0") }
+        if caret.selectedLines > 1 { return L("Выделено %@ · %lld стр.", EditorSearch.number(caret.selected), caret.selectedLines) }
+        return L("Выделено %@", EditorSearch.number(caret.selected))
     }
 
     private func item(_ title: String, mono: Bool = false) -> some View { label(title, mono: mono) }
@@ -429,16 +429,16 @@ private struct DollarFillItem: View, Equatable {
         if let fill = tab.dollarFill(panelVisible: panelVisible) {
             HStack(spacing: 5) {
                 Circle().fill(Color.dsAccLine).frame(width: 6, height: 6).accessibilityHidden(true)
-                Text("Заполнено \(EditorSearch.number(fill.filled)) из \(EditorSearch.number(fill.total))")
+                Text(L("Заполнено %@ из %@", EditorSearch.number(fill.filled), EditorSearch.number(fill.total)))
                     .font(DS.Font.manrope(12, .semibold, relativeTo: .caption))
                     .lineLimit(1)
             }
             .foregroundStyle(.dsAccText)
             .padding(.horizontal, 8)
             .frame(height: 22)
-            .help("Подсвеченные знаки $ со значением — из всех подсвеченных")
+            .help(L("Подсвеченные знаки $ со значением — из всех подсвеченных"))
             .accessibilityElement(children: .combine)
-            .accessibilityLabel("Заполнено \(fill.filled) из \(fill.total) знаков $")
+            .accessibilityLabel(L("Заполнено %lld из %lld знаков $", fill.filled, fill.total))
         }
     }
 }
@@ -454,11 +454,11 @@ package struct EncodingPanel: View {
     package var body: some View {
         VStack(alignment: .leading, spacing: DS.Space.m) {
             HStack(alignment: .firstTextBaseline) {
-                Text("Кодировка").font(DS.Font.manrope(15, .heavy, relativeTo: .headline)).foregroundStyle(.dsText)
+                Text(L("Кодировка")).font(DS.Font.manrope(15, .heavy, relativeTo: .headline)).foregroundStyle(.dsText)
                 Spacer()
-                Text("определена \(tab.document.reason.title)").font(DS.Font.rowSub).foregroundStyle(.dsMute)
+                Text(L("определена %@", tab.document.reason.title)).font(DS.Font.rowSub).foregroundStyle(.dsMute)
             }
-            Segmented(selection: $mode, options: [(0, "Открыть заново в…"), (1, "Преобразовать в…")])
+            Segmented(selection: $mode, options: [(0, L("Открыть заново в…")), (1, L("Преобразовать в…"))])
             HStack(alignment: .top, spacing: DS.Space.l) {
                 VStack(alignment: .leading, spacing: 2) {
                     group(.unicode)
@@ -471,7 +471,7 @@ package struct EncodingPanel: View {
                     group(.central)
                 }
             }
-            Text("«Открыть заново» читает те же байты в другой кодировке. «Преобразовать» сохранит текст в новой.")
+            Text(L("«Открыть заново» читает те же байты в другой кодировке. «Преобразовать» сохранит текст в новой."))
                 .font(DS.Font.rowSub).foregroundStyle(.dsMute).fixedSize(horizontal: false, vertical: true)
         }
         .frame(width: 430)

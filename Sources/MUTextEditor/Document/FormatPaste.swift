@@ -29,13 +29,13 @@ extension DocFormatter {
         tab.undo.beginUndoGrouping()
         defer {
             tab.undo.endUndoGrouping()
-            tab.undo.setActionName("Вставка")
+            tab.undo.setActionName(L("Вставка"))
         }
         guard controller.perform(replacing: selection, with: text) else { return }
         let inserted = NSRange(location: selection.location, length: (text as NSString).length)
         guard NSMaxRange(inserted) <= controller.storage.length,
               (controller.storage.string as NSString).substring(with: inserted) == text else {
-            return controller.show(notice: "Вставлено без форматирования")
+            return controller.show(notice: L("Вставлено без форматирования"))
         }
         var complete = clean.length == pasted.length
         var count = 0
@@ -48,7 +48,7 @@ extension DocFormatter {
             switch FormatEdits.character(change.change, span: span, source: tab.text, model: controller.model) {
             case .success(let plan):
                 guard let edits = FormatCheck.merged(plan.edits), !edits.isEmpty else { continue }
-                controller.apply(edits.map { DocEdit(range: $0.range, text: $0.string) }, actionName: "Вставка") { _ in
+                controller.apply(edits.map { DocEdit(range: $0.range, text: $0.string) }, actionName: L("Вставка")) { _ in
                     NSRange(location: NSMaxRange(inserted), length: 0)
                 }
             case .failure:
@@ -56,7 +56,7 @@ extension DocFormatter {
             }
         }
         updateState()
-        if !complete { controller.show(notice: "Вставлено без части форматирования") }
+        if !complete { controller.show(notice: L("Вставлено без части форматирования")) }
     }
 
     /// Нужна ли правка: вставленный кусок уже такой (шрифт и размер места вставки) — нет.
