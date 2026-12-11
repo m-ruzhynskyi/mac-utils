@@ -17,10 +17,10 @@ package struct ShareDisplay: Equatable {
 
     package var percent: String { "\(Int((scale * 100).rounded())) %" }
     /// «Монитор 3 · 1920×1080 · 100 %».
-    package var title: String { L("Монитор %lld · %lld×%lld · %@", n, width, height, percent) }
+    package var title: String { L("Монитор %lld · %@×%@ · %@", n, "\(width)", "\(height)", percent) }
     /// Для VoiceOver: «Монитор 2, основной, 3840 на 2160, 175 %, показывается сейчас».
     package func accessibilityLabel(current: Int?) -> String {
-        [L("Монитор %lld", n), primary ? L("основной") : nil, L("%lld на %lld", width, height), percent, n == current ? L("показывается сейчас") : nil]
+        [L("Монитор %lld", n), primary ? L("основной") : nil, L("%@ на %@", "\(width)", "\(height)"), percent, n == current ? L("показывается сейчас") : nil]
             .compactMap { $0 }.joined(separator: ", ")
     }
 }

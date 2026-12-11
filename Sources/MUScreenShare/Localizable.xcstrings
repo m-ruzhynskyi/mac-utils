@@ -35,6 +35,23 @@
         }
       }
     },
+    "%@ на %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ by %@"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ на %@"
+          }
+        }
+      }
+    },
     "%@ не хочет играть" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -133,23 +150,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%@: перемикання моніторів вимкнено"
-          }
-        }
-      }
-    },
-    "%lld на %lld" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%lld by %lld"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%lld на %lld"
           }
         }
       }
@@ -1461,19 +1461,19 @@
         }
       }
     },
-    "Монитор %lld · %lld×%lld · %@" : {
+    "Монитор %lld · %@×%@ · %@" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Display %lld · %lld×%lld · %@"
+            "value" : "Display %lld · %@×%@ · %@"
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Монітор %lld · %lld×%lld · %@"
+            "value" : "Монітор %lld · %@×%@ · %@"
           }
         }
       }
