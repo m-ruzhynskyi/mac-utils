@@ -214,7 +214,8 @@ package struct MoonlightShortcut: Equatable, Sendable, Identifiable {
     package var oncePerPress: Bool {
         switch output {
         // ⌥Tab: ⌥ держат, каждое нажатие Tab — ровно один шаг Alt+Tab; автоповтор гнал выбор окна на ПК.
-        case .combo: return tapsKey
+        // ⌘Q → Alt+F4 в Windows App (`WindowsAppKeys.quitToPC`) — тоже один раз: иначе закрылись бы все программы ПК.
+        case .combo: return tapsKey || id == "quit"
         case .strokes: return id != "deleteLine"
         case .block, .mac: return true
         }
