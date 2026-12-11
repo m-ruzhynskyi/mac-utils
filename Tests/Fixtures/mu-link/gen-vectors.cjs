@@ -62,6 +62,7 @@ addFiles(out);
 addClip(out);
 addLinks(out);
 addServer(out);
+addWol(out);
 process.stdout.write(JSON.stringify(out, null, 2) + "\n");
 
 // MOON-4: файлы Mac → ПК (§7). Своя функция — см. .audit/mu-link-protocol-plan.md.
@@ -123,5 +124,16 @@ function addServer(o) {
       session: { kind: "rdp", state: "disconnected", client: "MACBOOKAIR", fromLinkedMac: true, clipboardViaRdp: false, idleSec: null },
       load: { cpu: null, mem: 38, diskFreeGB: 212, uptime: 93800 },
       update: { pending: null, when: "night" } },
+  });
+}
+
+// Этап ④ (§6.7): «Разбудить ПК» — MAC-адрес и адрес ПК в его сети в `status.wol`. Поле добавочное: прежние кадры
+// не меняются, ПК с «Разбудить» — отдельные helloPcWol и statusWol.
+function addWol(o) {
+  Object.assign(o.frames, {
+    helloPcWol: { ...o.frames.helloPcServer, caps: [...o.frames.helloPcServer.caps, "wol"] },
+    statusWol: { v: 1, type: "status", id: "s5", name: "Рабочий ПК", os: "Windows 10.0.26100", uptime: 120, app: "MU Station", version: "1.5.0",
+      power: { source: "ac", percent: null, minutesLeft: null },
+      wol: { mac: "0A:1B:2C:3D:4E:5F", ip: "192.168.1.20", prefix: 24 } },
   });
 }

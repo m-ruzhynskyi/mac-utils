@@ -2,7 +2,7 @@
 "NSAppleEventsUsageDescription" = "Mac Utils управляет Finder, чтобы узнать выделенные файлы и открытую папку при вырезании и вставке.";
 "NSAudioCaptureUsageDescription" = "Mac Utils меняет громкость отдельных приложений и передаёт звук системы в трансляцию без заглушённых программ (например, звонка). Ничего не записывается.";
 "NSCameraUsageDescription" = "«Взгляд в камеру»: Mac Utils берёт картинку с камеры, поправляет направление взгляда и передаёт её в OBS. Камера открыта, только пока функция включена; картинка никуда не отправляется.";
-"NSLocalNetworkUsageDescription" = "Mac Utils проверяет, на связи ли ваш Windows-ПК для Moonlight, если его адрес — в домашней сети. Только подключение к порту Moonlight, без передачи данных.";
+"NSLocalNetworkUsageDescription" = "Mac Utils проверяет, на связи ли ваш Windows-ПК для Moonlight, если его адрес — в домашней сети, и по кнопке «Разбудить» будит ПК по Wake-on-LAN. Только подключение к порту Moonlight и пакет пробуждения, без передачи данных.";
 "NSMicrophoneUsageDescription" = "Mac Utils записывает ваш голос с микрофона: в записи встреч (для расшифровки и отчёта) и в записи экрана, если это включено в настройках. Звук обрабатывается на этом Mac.";
 "NSScreenCaptureUsageDescription" = "Mac Utils делает снимки экрана по горячей клавише.";
 "NSSpeechRecognitionUsageDescription" = "Mac Utils расшифровывает записи встреч прямо на этом Mac.";
