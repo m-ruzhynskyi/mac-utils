@@ -245,8 +245,8 @@ package struct CheatSheetContent: View {
                 }
                 Text(appName).font(DS.Font.headline).foregroundStyle(.dsText)
                 Spacer()
-                Text(sticky ? "Нажмите ⌘ или Esc, чтобы закрыть · колесо мыши — листать"
-                            : "Отпустите ⌘, чтобы закрыть · колесо мыши — листать")
+                Text(sticky ? L("Нажмите ⌘ или Esc, чтобы закрыть · колесо мыши — листать")
+                            : L("Отпустите ⌘, чтобы закрыть · колесо мыши — листать"))
                     .font(DS.Font.rowSub).foregroundStyle(.dsMute)
             }
             if loading {

@@ -2,6 +2,7 @@ import AppKit
 import Combine
 import MUCore
 import MUDropShelf
+import MUL10n
 import MULink
 import MUPCFiles
 import MUPCStatus
@@ -25,6 +26,11 @@ enum PCFilesCenter {
             .receive(on: RunLoop.main)
             .sink { target in MainActor.assumeIsolated { syncShelf(name: target?.name) } }
             .store(in: &cancellables)
+        // Подпись цели на полке — на выбранном языке: сменили язык — пересоздать.
+        NotificationCenter.default.publisher(for: .appLanguageChanged)
+            .receive(on: RunLoop.main)
+            .sink { _ in MainActor.assumeIsolated { syncShelf(name: PCStatusCenter.monitor.target?.name) } }
+            .store(in: &cancellables)
     }
 
     static func stop() {
@@ -34,7 +40,7 @@ enum PCFilesCenter {
 
     /// Цель на полке — «На <имя ПК>», видна, только когда можно отправлять.
     private static func syncShelf(name: String?) {
-        DropShelf.shared.extraTarget = ShelfDropTarget(title: "На \(name ?? "ПК")", subtitle: PCFilePlaces.pcFolder, symbol: "pc",
+        DropShelf.shared.extraTarget = ShelfDropTarget(title: L("На %@", name ?? L("ПК")), subtitle: PCFilePlaces.pcFolder, symbol: "pc",
                                                        isAvailable: { MainActor.assumeIsolated { available } },
                                                        drop: { urls in MainActor.assumeIsolated { transfer.start(urls) } })
     }

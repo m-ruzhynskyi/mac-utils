@@ -162,11 +162,11 @@ package struct AppInputSourceSection: View {
     }
 
     package var body: some View {
-        Section("Раскладка по программам") {
-            Toggle("Переключать раскладку при смене программы", isOn: $enabled)
-            Toggle("Запоминать последнюю раскладку в каждой программе", isOn: $remember)
+        Section(L("Раскладка по программам")) {
+            Toggle(L("Переключать раскладку при смене программы"), isOn: $enabled)
+            Toggle(L("Запоминать последнюю раскладку в каждой программе"), isOn: $remember)
                 .disabled(!enabled)
-            Text("Например: в Telegram была русская, в Терминале — английская. Переключитесь один раз — дальше Mac Utils сделает это сам. Правило ниже важнее запомненного.")
+            Text(L("Например: в Telegram была русская, в Терминале — английская. Переключитесь один раз — дальше Mac Utils сделает это сам. Правило ниже важнее запомненного."))
                 .font(.caption).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             ForEach(service.rules.keys.sorted(), id: \.self) { bundleID in
@@ -182,17 +182,17 @@ package struct AppInputSourceSection: View {
                     .frame(maxWidth: 200)
                     Button { service.setRule(bundleID, sourceID: nil) } label: { Image(systemName: "minus.circle") }
                         .buttonStyle(.borderless)
-                        .help("Удалить правило")
+                        .help(L("Удалить правило"))
                 }
             }
             HStack {
-                Picker("Добавить правило для", selection: $newApp) {
-                    Text("Выберите программу…").tag("")
+                Picker(L("Добавить правило для"), selection: $newApp) {
+                    Text(L("Выберите программу…")).tag("")
                     ForEach(runningApps, id: \.bundleIdentifier) { app in
                         Text(app.localizedName ?? app.bundleIdentifier ?? "").tag(app.bundleIdentifier ?? "")
                     }
                 }
-                Button("Добавить") {
+                Button(L("Добавить")) {
                     guard !newApp.isEmpty, let first = AppInputSource.currentSourceID() ?? service.sources.first?.id else { return }
                     service.setRule(newApp, sourceID: first)
                     newApp = ""
@@ -201,9 +201,9 @@ package struct AppInputSourceSection: View {
             }
             if !service.remembered.isEmpty {
                 HStack {
-                    Text("Запомнено программ: \(service.remembered.count)").foregroundStyle(.secondary)
+                    Text(L("Запомнено программ: %lld", service.remembered.count)).foregroundStyle(.secondary)
                     Spacer()
-                    Button("Забыть") { service.forgetRemembered() }
+                    Button(L("Забыть")) { service.forgetRemembered() }
                 }
             }
         }

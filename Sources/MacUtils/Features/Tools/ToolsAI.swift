@@ -23,7 +23,9 @@ final class ProcessExplainer: ObservableObject {
     @Published private(set) var categorizing = false
     @Published var error: String?
 
-    static let categoryNames = ["Система", "Программа", "Фоновая служба", "Разработка", "Драйвер", "Неизвестно"]
+    /// Названия категорий уходят в промпт по-русски (`LK` возвращает сам ключ), на экране — `LT(category)`.
+    static let categoryNames = [LK("Система"), LK("Программа"), LK("Фоновая служба"), LK("Разработка"), LK("Драйвер"),
+                                LK("Неизвестно")]
 
     init() {
         if let data = UserDefaults.standard.data(forKey: "aiProcessCategories"),
@@ -40,10 +42,10 @@ final class ProcessExplainer: ObservableObject {
     func explain(_ row: ProcessRow) {
         guard infos[row.name] == nil, !busy.contains(row.name) else { return }
         busy.insert(row.name)
-        let path = Self.path(of: row.pid) ?? "неизвестно"
+        let path = Self.path(of: row.pid) ?? "неизвестно"  // l10n: data — подставляется в промпт
         Task {
             defer { busy.remove(row.name) }
-            let prompt = """
+            let prompt = /* l10n: data — промпт ИИ */ """
             Это запущенный процесс на Mac: имя «\(row.name)», исполняемый файл \(path), пользователь \(row.user), \
             процессор \(String(format: "%.0f", row.cpu)) %, память \(row.memory / 1_048_576) МБ.
             Объясни по-русски простыми словами: что это и можно ли его завершить без вреда.
@@ -52,9 +54,9 @@ final class ProcessExplainer: ObservableObject {
             """
             do {
                 let json = try await AI.generateJSON(prompt)
-                let info = Info(category: json["category"] as? String ?? "Неизвестно",
+                let info = Info(category: json["category"] as? String ?? LK("Неизвестно"),
                                 what: json["what"] as? String ?? "",
-                                safe: (json["safe"] as? String ?? "осторожно").lowercased(),
+                                safe: (json["safe"] as? String ?? "осторожно").lowercased(),  // l10n: data — значение поля safe для модели
                                 why: json["why"] as? String ?? "")
                 infos[row.name] = info
                 categories[row.name] = info.category
@@ -74,7 +76,7 @@ final class ProcessExplainer: ObservableObject {
         Task {
             defer { categorizing = false }
             for chunk in stride(from: 0, to: min(names.count, 160), by: 40).map({ Array(names[$0..<min($0 + 40, names.count)]) }) {
-                let prompt = """
+                let prompt = /* l10n: data — промпт ИИ */ """
                 Разнеси процессы macOS по категориям: \(Self.categoryNames.joined(separator: ", ")).
                 Процессы: \(chunk.joined(separator: ", "))
                 Ответь JSON: {"имя процесса": "категория", ...}
@@ -118,20 +120,21 @@ final class CleanupAdvisor: ObservableObject {
     /// Известные места — сразу, без модели.
     nonisolated static func known(_ url: URL) -> Advice? {
         let path = url.path
+        // Причины — ключи (`LK`): на экране их переводит `LT(reason)`, как и ответы модели (те — как есть).
         let rules: [(String, Verdict, String)] = [
-            ("/Xcode/DerivedData", .safe, "Сборки Xcode — пересоберутся"),
-            ("/Xcode/iOS DeviceSupport", .careful, "Скачается заново при подключении устройства"),
-            ("/Xcode/Archives", .keep, "Архивы приложений для App Store"),
-            ("/CoreSimulator/Caches", .safe, "Кэш симулятора — пересоздастся"),
-            ("/Library/Logs/", .safe, "Журналы — нужны только для диагностики"),
-            ("/DiagnosticReports", .safe, "Отчёты о сбоях — нужны только для диагностики"),
-            ("/Caches/Homebrew", .safe, "Скачанные пакеты Homebrew — скачаются заново"),
-            ("/Caches/pip", .safe, "Кэш pip — скачается заново"),
-            ("/Caches/Yarn", .safe, "Кэш Yarn — скачается заново"),
-            ("/.npm/_cacache", .safe, "Кэш npm — скачается заново"),
-            ("/Caches/com.spotify.client", .careful, "Офлайн-музыка Spotify скачается заново"),
-            ("/Caches/Google", .safe, "Кэш браузера — пересоздастся"),
-            ("/Caches/com.apple.Safari", .safe, "Кэш Safari — пересоздастся"),
+            ("/Xcode/DerivedData", .safe, LK("Сборки Xcode — пересоберутся")),
+            ("/Xcode/iOS DeviceSupport", .careful, LK("Скачается заново при подключении устройства")),
+            ("/Xcode/Archives", .keep, LK("Архивы приложений для App Store")),
+            ("/CoreSimulator/Caches", .safe, LK("Кэш симулятора — пересоздастся")),
+            ("/Library/Logs/", .safe, LK("Журналы — нужны только для диагностики")),
+            ("/DiagnosticReports", .safe, LK("Отчёты о сбоях — нужны только для диагностики")),
+            ("/Caches/Homebrew", .safe, LK("Скачанные пакеты Homebrew — скачаются заново")),
+            ("/Caches/pip", .safe, LK("Кэш pip — скачается заново")),
+            ("/Caches/Yarn", .safe, LK("Кэш Yarn — скачается заново")),
+            ("/.npm/_cacache", .safe, LK("Кэш npm — скачается заново")),
+            ("/Caches/com.spotify.client", .careful, LK("Офлайн-музыка Spotify скачается заново")),
+            ("/Caches/Google", .safe, LK("Кэш браузера — пересоздастся")),
+            ("/Caches/com.apple.Safari", .safe, LK("Кэш Safari — пересоздастся")),
         ]
         for (fragment, verdict, reason) in rules where path.contains(fragment) {
             return Advice(verdict: verdict, reason: reason)
@@ -154,8 +157,8 @@ final class CleanupAdvisor: ObservableObject {
             defer { working = false; progress = nil }
             // По одному: короткий ответ на каждый — быстро и без путаницы между пунктами.
             for (index, item) in unknown.enumerated() {
-                progress = "Разбираю \(index + 1) из \(unknown.count)…"
-                let prompt = """
+                progress = L("Разбираю %lld из %lld…", index + 1, unknown.count)
+                let prompt = /* l10n: data — промпт ИИ */ """
                 При очистке диска macOS найдено: \(item.url.path.replacingOccurrences(of: home, with: "~")) \
                 (\(ByteCountFormatter.string(fromByteCount: item.size, countStyle: .file))).
                 Можно ли удалить это в Корзину? "safe" — безопасно, пересоздастся само; "careful" — можно, но что-то \

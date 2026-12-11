@@ -74,8 +74,9 @@ let package = Package(
         ),
         .target(
             name: "MUMusic",
-            dependencies: ["MUCore", "MUDesign"],
-            path: "Sources/MUMusic"
+            dependencies: ["MUL10n", "MUCore", "MUDesign"],
+            path: "Sources/MUMusic",
+            resources: [.copy("Localizable.xcstrings")]
         ),
         .target(
             name: "MUWellbeing",
@@ -85,8 +86,9 @@ let package = Package(
         ),
         .target(
             name: "MUAppInputSource",
-            dependencies: ["MUCore", "MUDesign"],
-            path: "Sources/MUAppInputSource"
+            dependencies: ["MUL10n", "MUCore", "MUDesign"],
+            path: "Sources/MUAppInputSource",
+            resources: [.copy("Localizable.xcstrings")]
         ),
         .target(
             name: "MUMeetings",
@@ -139,8 +141,9 @@ let package = Package(
         ),
         .target(
             name: "MUAI",
-            dependencies: ["MUCore", "MUDesign", "MUAIBackend"],
-            path: "Sources/MUAI"
+            dependencies: ["MUL10n", "MUCore", "MUDesign", "MUAIBackend"],
+            path: "Sources/MUAI",
+            resources: [.copy("Localizable.xcstrings")]
         ),
         .target(
             name: "MUDownloadsSorter",
@@ -162,8 +165,9 @@ let package = Package(
         ),
         .target(
             name: "MUCheatSheet",
-            dependencies: ["MUCore", "MUDesign"],
-            path: "Sources/MUCheatSheet"
+            dependencies: ["MUL10n", "MUCore", "MUDesign"],
+            path: "Sources/MUCheatSheet",
+            resources: [.copy("Localizable.xcstrings")]
         ),
         .target(
             name: "MUAnnotate",

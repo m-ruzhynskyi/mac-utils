@@ -11,20 +11,21 @@ enum TextInputSettings {
         var id: String { key }
     }
 
-    static let options: [Option] = [
-        Option(key: "NSAutomaticPeriodSubstitutionEnabled", title: "Точка по двойному пробелу",
-               detail: "Два пробела подряд превращаются в «. » — из-за этого после точки появляется лишний пробел."),
-        Option(key: "NSAutomaticCapitalizationEnabled", title: "Заглавная буква в начале предложения",
-               detail: "После точки следующее слово само начинается с большой буквы."),
-        Option(key: "NSAutomaticSpellingCorrectionEnabled", title: "Автоисправление опечаток",
-               detail: "Слова с ошибками заменяются при наборе."),
-        Option(key: "NSAutomaticInlinePredictionEnabled", title: "Подсказки слов в строке",
-               detail: "Серое продолжение слова прямо в тексте (принять — пробелом или Tab)."),
-        Option(key: "NSAutomaticQuoteSubstitutionEnabled", title: "«Умные» кавычки",
-               detail: "Прямые кавычки заменяются на типографские."),
-        Option(key: "NSAutomaticDashSubstitutionEnabled", title: "Умные тире",
-               detail: "Два дефиса превращаются в тире."),
-    ]
+    /// Вычисляется при каждом показе: названия на выбранном языке.
+    static var options: [Option] { [
+        Option(key: "NSAutomaticPeriodSubstitutionEnabled", title: L("Точка по двойному пробелу"),
+               detail: L("Два пробела подряд превращаются в «. » — из-за этого после точки появляется лишний пробел.")),
+        Option(key: "NSAutomaticCapitalizationEnabled", title: L("Заглавная буква в начале предложения"),
+               detail: L("После точки следующее слово само начинается с большой буквы.")),
+        Option(key: "NSAutomaticSpellingCorrectionEnabled", title: L("Автоисправление опечаток"),
+               detail: L("Слова с ошибками заменяются при наборе.")),
+        Option(key: "NSAutomaticInlinePredictionEnabled", title: L("Подсказки слов в строке"),
+               detail: L("Серое продолжение слова прямо в тексте (принять — пробелом или Tab).")),
+        Option(key: "NSAutomaticQuoteSubstitutionEnabled", title: L("«Умные» кавычки"),
+               detail: L("Прямые кавычки заменяются на типографские.")),
+        Option(key: "NSAutomaticDashSubstitutionEnabled", title: L("Умные тире"),
+               detail: L("Два дефиса превращаются в тире.")),
+    ] }
 
     /// Если ключа нет — у macOS эти функции включены по умолчанию.
     static func isOn(_ key: String) -> Bool {
@@ -46,8 +47,8 @@ struct TextInputPage: View {
 
     var body: some View {
         SettingsPage(.textInput) {
-            Footnote("Самое частое: после точки сам ставится пробел — его даёт «Точка по двойному пробелу».")
-            GroupLabel("Автозамены")
+            Footnote(L("Самое частое: после точки сам ставится пробел — его даёт «Точка по двойному пробелу»."))
+            GroupLabel(L("Автозамены"))
             ListCard {
                 ForEach(TextInputSettings.options) { option in
                     ToggleRow(option.title, subtitle: option.detail, isOn: Binding(get: { values[option.key] ?? true }, set: { on in
@@ -56,7 +57,7 @@ struct TextInputPage: View {
                     }))
                 }
             }
-            Footnote("Изменения действуют в новых окнах; в уже открытых программах — после их перезапуска.")
+            Footnote(L("Изменения действуют в новых окнах; в уже открытых программах — после их перезапуска."))
         }
         .onAppear {
             values = Dictionary(uniqueKeysWithValues: TextInputSettings.options.map { ($0.key, TextInputSettings.isOn($0.key)) })

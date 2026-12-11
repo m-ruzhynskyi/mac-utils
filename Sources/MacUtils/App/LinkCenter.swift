@@ -68,7 +68,7 @@ final class LinkPCClipboard {
         Task.detached(priority: .userInitiated) {
             // PNG большого экрана кодируется сотни миллисекунд — не на главном потоке.
             guard let png = LinkClipImage.png(from: box.value) else {
-                await MainActor.run { _ = Toast.show("Снимок не закодировался для ПК — он только в буфере Mac", symbol: "exclamationmark.triangle.fill", tint: .orange) }
+                await MainActor.run { _ = Toast.show(L("Снимок не закодировался для ПК — он только в буфере Mac"), symbol: "exclamationmark.triangle.fill", tint: .orange) }
                 return
             }
             let result = await LinkCenter.client.sendClipImage(png: png, width: box.value.width, height: box.value.height, takenAt: takenAt)

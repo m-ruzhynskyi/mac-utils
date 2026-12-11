@@ -18,7 +18,7 @@ final class GazeCamera: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate {
     /// Не виртуальная ли это камера (по имени и модели). Чистая функция — в тестах.
     static func isVirtual(name: String, model: String) -> Bool {
         let s = (name + " " + model).lowercased()
-        return ["obs", "virtual", "виртуальн", "snap camera", "camtwist", "mmhmm", "syphon", "ndi"].contains { s.contains($0) }  // l10n-data: слова-детекторы виртуальной камеры
+        return ["obs", "virtual", "виртуальн", "snap camera", "camtwist", "mmhmm", "syphon", "ndi"].contains { s.contains($0) }  // l10n: data — слова-детекторы виртуальной камеры
     }
 
     static func preferredDevice() -> AVCaptureDevice? {

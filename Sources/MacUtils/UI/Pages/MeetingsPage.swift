@@ -2,6 +2,7 @@ import AppKit
 import SwiftUI
 import MUCore
 import MUDesign
+import MUL10n
 import MUMeetings
 import MUScreenShare
 import MUScreenshot
@@ -75,9 +76,9 @@ struct MeetingsPage: View {
                 Row(L("Язык встреч"), systemImage: "globe") {
                     Picker(L("Язык встреч"), selection: $language) {
                         Text(L("Определять сам")).tag("auto")
-                        Text("Русский").tag("ru_RU")
-                        Text("Українська").tag("uk_UA")
-                        Text("English").tag("en_US")
+                        Text(AppLanguage.ru.nativeName).tag("ru_RU")
+                        Text(AppLanguage.uk.nativeName).tag("uk_UA")
+                        Text(AppLanguage.en.nativeName).tag("en_US")
                     }
                     .graphitePicker()
                 }

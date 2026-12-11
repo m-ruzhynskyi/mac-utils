@@ -8,7 +8,7 @@ import MUAudio
 /// (Contents/Resources/Инструменты.app), которое при запуске Mac Utils копируется
 /// в /Applications (или ~/Applications) и обновляется вместе с ним.
 enum ToolsLauncher {
-    static let name = "Инструменты.app"
+    static let name = "Инструменты.app"  // l10n: data — имя файла на диске
 
     enum Plan: Equatable { case ask, install, skip }
 
@@ -43,9 +43,9 @@ enum ToolsLauncher {
             // Не модальное окно: при запуске при входе оно возникало бы за чужими окнами или под набор текста.
             // Игнорированный вопрос повторяется при следующих запусках (до `maxAsks` раз), «Добавить» запоминается.
             defaults.set(asks + 1, forKey: asksKey)
-            let token = Toast.show("Добавить значок «Инструменты» в «Программы»? Откроет панель Mac Utils из Launchpad и Spotlight.",
+            let token = Toast.show(L("Добавить значок «Инструменты» в «Программы»? Откроет панель Mac Utils из Launchpad и Spotlight."),
                                    symbol: "wrench.and.screwdriver.fill", tint: .accentColor,
-                                   action: Toast.Action(title: "Добавить") {
+                                   action: Toast.Action(title: L("Добавить")) {
                                        UserDefaults.standard.set(true, forKey: Pref.toolsLauncherInstall)
                                        installIfNeeded()
                                    },
