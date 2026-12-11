@@ -161,7 +161,9 @@ let package = Package(
         // (см. .audit/task-remote-connections.md).
         .target(
             name: "MURemoteConnections",
-            path: "Sources/MURemoteConnections"
+            dependencies: ["MUL10n"],
+            path: "Sources/MURemoteConnections",
+            resources: [.copy("Localizable.xcstrings")]
         ),
         .target(
             name: "MUCheatSheet",
@@ -217,8 +219,9 @@ let package = Package(
         ),
         .target(
             name: "MUPower",
-            dependencies: ["MUDesign"],
-            path: "Sources/MUPower"
+            dependencies: ["MUL10n", "MUDesign"],
+            path: "Sources/MUPower",
+            resources: [.copy("Localizable.xcstrings")]
         ),
         .target(
             name: "MUMoonlightKeys",
@@ -286,8 +289,9 @@ let package = Package(
         // «Зима»: снег, сугробы на окнах и Доке, гирлянда под строкой меню. Окна, Док, питание — через протоколы.
         .target(
             name: "MUWinter",
-            dependencies: ["MUCore"],
-            path: "Sources/MUWinter"
+            dependencies: ["MUL10n", "MUCore"],
+            path: "Sources/MUWinter",
+            resources: [.copy("Localizable.xcstrings")]
         ),
         .executableTarget(
             name: "MacUtils",
@@ -380,7 +384,7 @@ let package = Package(
         ),
         .testTarget(
             name: "MURemoteConnectionsTests",
-            dependencies: ["MURemoteConnections"],
+            dependencies: ["MURemoteConnections", "MUL10n"],
             path: "Tests/MURemoteConnectionsTests"
         ),
         .testTarget(

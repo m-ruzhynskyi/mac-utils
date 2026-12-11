@@ -9,9 +9,9 @@ package enum GlowKind: String, Codable, CaseIterable, Sendable {
     case deer, fox, owl
     package var title: String {
         switch self {
-        case .deer: return "Олень"
-        case .fox: return "Лиса"
-        case .owl: return "Сова"
+        case .deer: return L("Олень")
+        case .fox: return L("Лиса")
+        case .owl: return L("Сова")
         }
     }
 

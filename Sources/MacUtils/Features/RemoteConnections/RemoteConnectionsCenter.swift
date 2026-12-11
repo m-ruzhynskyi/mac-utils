@@ -22,8 +22,6 @@ enum RemotePref {
     static let timeout = "remoteConnectionsTimeout"
     /// Показывать HUD «Подключено» (ошибки показываются всегда).
     static let notify = "remoteConnectionsNotify"
-    /// Язык интерфейса модуля: ru, uk, en.
-    static let language = "remoteConnectionsLanguage"
     /// Вкладка «Удалённые» уже добавлена в панель 🔧 (один раз при обновлении).
     static let panelTabAdded = "panelTabsRemoteAdded"
 }
@@ -88,7 +86,6 @@ final class RemoteConnectionsCenter: ObservableObject {
         store = ConnectionsFileStore(settings: prefs, logger: RemoteConnectionsLog())
         favorites = prefs.favoriteIDs
         recents = prefs.recentIDs
-        RemoteL10n.language = defaults.string(forKey: RemotePref.language).flatMap(RemoteLanguage.init(rawValue:)) ?? .ru
         store.onChange = { [weak self] in self?.sync() }
     }
 
@@ -177,14 +174,14 @@ final class RemoteConnectionsCenter: ObservableObject {
     /// «Создать шаблон»: таблица с колонками и строкой-примером, права 600; затем — выбрать её файлом подключений.
     func createTemplate(xlsx: Bool) {
         let panel = NSSavePanel()
-        panel.title = RL("Шаблон файла подключений")
+        panel.title = L("Шаблон файла подключений")
         panel.nameFieldStringValue = xlsx ? "connections.xlsx" : "connections.xml"
         panel.allowedContentTypes = [xlsx ? UTType(filenameExtension: "xlsx") : .xml].compactMap { $0 }
         ScreenOutput.activateApp(ignoringOtherApps: true)
         guard panel.runModal() == .OK, let url = panel.url else { return }
         let data = xlsx ? ConnectionsTemplate.xlsx() : ConnectionsTemplate.xml()
         guard FileManager.default.createFile(atPath: url.path, contents: data, attributes: [.posixPermissions: 0o600]) else {
-            Toast.show(RL("Не удалось сохранить шаблон"), symbol: "xmark.octagon.fill", tint: .red)
+            Toast.show(L("Не удалось сохранить шаблон"), symbol: "xmark.octagon.fill", tint: .red)
             return
         }
         try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
@@ -228,8 +225,8 @@ final class RemoteConnectionsCenter: ObservableObject {
     /// Выбор таблицы. Только путь; файл не копируется и не меняется.
     func chooseFile() {
         let panel = NSOpenPanel()
-        panel.title = RL("Файл подключений")
-        panel.message = RL("Таблица .xlsx или .xml со списком компьютеров")
+        panel.title = L("Файл подключений")
+        panel.message = L("Таблица .xlsx или .xml со списком компьютеров")
         panel.allowedContentTypes = [UTType(filenameExtension: "xlsx"), UTType(filenameExtension: "xlsm"), .xml].compactMap { $0 }
         panel.allowsMultipleSelection = false
         panel.canChooseDirectories = false
@@ -263,15 +260,6 @@ final class RemoteConnectionsCenter: ObservableObject {
     var notifySuccess: Bool {
         get { defaults.object(forKey: RemotePref.notify) as? Bool ?? true }
         set { defaults.set(newValue, forKey: RemotePref.notify); objectWillChange.send() }
-    }
-
-    var language: RemoteLanguage {
-        get { RemoteL10n.language }
-        set {
-            defaults.set(newValue.rawValue, forKey: RemotePref.language)
-            RemoteL10n.language = newValue
-            objectWillChange.send()
-        }
     }
 
     // MARK: Подключение
@@ -353,11 +341,11 @@ final class RemoteConnectionsCenter: ObservableObject {
             NSWorkspace.shared.open([file], withApplicationAt: app, configuration: NSWorkspace.OpenConfiguration())
             ConnectionLists.noteConnected(record, in: prefs)
             recents = prefs.recentIDs
-            if notifySuccess { hud.show(RemoteHUDContent(tone: .success, title: RL("Открываю %@…", "Windows App"), detail: who)) }
+            if notifySuccess { hud.show(RemoteHUDContent(tone: .success, title: L("Открываю %@…", "Windows App"), detail: who)) }
         } else {
             writePlain(host)
-            hud.show(RemoteHUDContent(tone: .neutral, title: RL("Windows App не установлен — адрес скопирован"),
-                                      detail: RL("Вставьте адрес в программу удалённого рабочего стола."), actions: [.close]))
+            hud.show(RemoteHUDContent(tone: .neutral, title: L("Windows App не установлен — адрес скопирован"),
+                                      detail: L("Вставьте адрес в программу удалённого рабочего стола."), actions: [.close]))
         }
     }
 
@@ -375,7 +363,7 @@ final class RemoteConnectionsCenter: ObservableObject {
         }
     }
 
-    func copyAddress(_ record: ConnectionRecord) { copyPlain(record.id, title: RL("Адрес скопирован")) }
+    func copyAddress(_ record: ConnectionRecord) { copyPlain(record.id, title: L("Адрес скопирован")) }
 
     /// HUD и обычная запись в буфер — подменяются в тестах (тесты ничего не показывают и буфер не трогают).
     var showHUD: (RemoteHUDContent) -> Void = { RemoteHUDController.shared.show($0) }
@@ -403,11 +391,11 @@ final class RemoteConnectionsCenter: ObservableObject {
             let number = phone.trimmingCharacters(in: .whitespaces)
             if let app {
                 dialer.open(url, withApplicationAt: app) { [weak self] ok in
-                    if !ok { self?.copyPlain(number, title: RL("UniTalk не открылся — номер скопирован")) }
+                    if !ok { self?.copyPlain(number, title: L("UniTalk не открылся — номер скопирован")) }
                 }
             }
         case .copy(let number, let reason):
-            copyPlain(number, title: reason == .noUniTalk ? RL("UniTalk не найден — номер скопирован") : RL("Номер скопирован"))
+            copyPlain(number, title: reason == .noUniTalk ? L("UniTalk не найден — номер скопирован") : L("Номер скопирован"))
         }
         return plan
     }
@@ -418,15 +406,15 @@ final class RemoteConnectionsCenter: ObservableObject {
     }
 
     func showReadFailure() {
-        showHUD(RemoteHUDContent(tone: .warning, title: RL("Не удалось прочитать файл"),
-                                 detail: RL("Проверьте, что файл на месте, и повторите."), actions: [.close]))
+        showHUD(RemoteHUDContent(tone: .warning, title: L("Не удалось прочитать файл"),
+                                 detail: L("Проверьте, что файл на месте, и повторите."), actions: [.close]))
     }
 
     /// Скопировать секрет: скрыто от истории буфера, через 30 с буфер очищается, если в нём всё ещё он.
     func copySecret(_ field: ConnectionField, of record: ConnectionRecord) {
         Task { @MainActor [weak self] in
             _ = await self?.copySecretValue(field, of: record,
-                                            title: field == .access ? RL("«Доступ» скопирован") : RL("Пароль учётки скопирован"))
+                                            title: field == .access ? L("«Доступ» скопирован") : L("Пароль учётки скопирован"))
         }
     }
 
@@ -451,7 +439,7 @@ final class RemoteConnectionsCenter: ObservableObject {
         item.setString("", forType: NSPasteboard.PasteboardType("org.nspasteboard.TransientType"))
         pasteboard.writeObjects([item])
         let stamp = pasteboard.changeCount
-        if let title { showHUD(RemoteHUDContent(tone: .success, title: title, detail: RL("Буфер очистится через 30 с."))) }
+        if let title { showHUD(RemoteHUDContent(tone: .success, title: title, detail: L("Буфер очистится через 30 с."))) }
         Task { @MainActor in
             try? await Task.sleep(nanoseconds: 30_000_000_000)
             if NSPasteboard.general.changeCount == stamp { NSPasteboard.general.clearContents() }

@@ -12,12 +12,12 @@ package struct WinterSoundSource: Sendable, Equatable {
 package enum WinterSoundCatalog {
     package static let cc0 = "CC0-1.0"
     package static let all: [WinterSoundSource] = [
-        WinterSoundSource(id: "wind", title: "Ветер", license: cc0,
-                          source: "Синтез: шум через полосовой фильтр, частота и громкость — от порывов ветра сцены (Sources/MUWinter/Sound/WinterSynth.swift)"),
-        WinterSoundSource(id: "crunch", title: "Хруст снега", license: cc0,
-                          source: "Синтез: пачки коротких щелчков из шума, когда катят ком и когда снег срывается с окна (Sources/MUWinter/Sound/WinterSynth.swift)"),
-        WinterSoundSource(id: "fire", title: "Камин", license: cc0,
-                          source: "Синтез: низкий гул из сглаженного шума, треск и редкие хлопки поленьев (Sources/MUWinter/Sound/WinterSynth.swift)"),
+        WinterSoundSource(id: "wind", title: "Ветер", license: cc0,  // l10n: data — справочные данные об источниках звука, в интерфейсе не показываются
+                          source: "Синтез: шум через полосовой фильтр, частота и громкость — от порывов ветра сцены (Sources/MUWinter/Sound/WinterSynth.swift)"),  // l10n: data — справочные данные об источниках звука
+        WinterSoundSource(id: "crunch", title: "Хруст снега", license: cc0,  // l10n: data — справочные данные об источниках звука, в интерфейсе не показываются
+                          source: "Синтез: пачки коротких щелчков из шума, когда катят ком и когда снег срывается с окна (Sources/MUWinter/Sound/WinterSynth.swift)"),  // l10n: data — справочные данные об источниках звука
+        WinterSoundSource(id: "fire", title: "Камин", license: cc0,  // l10n: data — справочные данные об источниках звука, в интерфейсе не показываются
+                          source: "Синтез: низкий гул из сглаженного шума, треск и редкие хлопки поленьев (Sources/MUWinter/Sound/WinterSynth.swift)"),  // l10n: data — справочные данные об источниках звука
     ]
 }
 

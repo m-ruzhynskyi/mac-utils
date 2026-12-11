@@ -10,14 +10,14 @@ package enum WinterWallpaper: String, CaseIterable, Sendable, Identifiable {
 
     package var title: String {
         switch self {
-        case .nightForest: return "Ночная опушка"
-        case .morningAfter: return "Утро после снегопада"
-        case .aurora: return "Северное сияние"
-        case .duskPines: return "Сумерки в ельнике"
-        case .village: return "Огни деревни"
-        case .moonMountains: return "Горы и луна"
-        case .frozenLake: return "Замёрзшее озеро"
-        case .blizzard: return "Метель"
+        case .nightForest: return L("Ночная опушка")
+        case .morningAfter: return L("Утро после снегопада")
+        case .aurora: return L("Северное сияние")
+        case .duskPines: return L("Сумерки в ельнике")
+        case .village: return L("Огни деревни")
+        case .moonMountains: return L("Горы и луна")
+        case .frozenLake: return L("Замёрзшее озеро")
+        case .blizzard: return L("Метель")
         }
     }
 

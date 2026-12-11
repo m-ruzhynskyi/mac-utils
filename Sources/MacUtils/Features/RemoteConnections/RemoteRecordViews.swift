@@ -79,7 +79,7 @@ enum RemoteBadgeKind {
     var title: String { self == .vpn ? "VPN" : "RDP" }
     var symbol: String { self == .vpn ? "shield" : "display" }
     var tint: RemoteTint.Set3 { self == .vpn ? RemoteTint.vpn : RemoteTint.rdp }
-    var help: String { self == .vpn ? RL("Сначала подключите VPN") : RL("Подключение через удалённый рабочий стол") }
+    var help: String { self == .vpn ? L("Сначала подключите VPN") : L("Подключение через удалённый рабочий стол") }
 }
 
 /// Значок «VPN» (оранжевый щит) или «RDP» (фиолетовый монитор).
@@ -165,7 +165,7 @@ struct RemoteTagFilterRow: View {
     var body: some View {
         if !tags.isEmpty {
             FlowLayout(spacing: 6) {
-                Text(RL("МЕТКИ")).font(DS.Font.manrope(11, .bold, relativeTo: .caption2)).tracking(1.1)
+                Text(L("МЕТКИ")).font(DS.Font.manrope(11, .bold, relativeTo: .caption2)).tracking(1.1)
                     .foregroundStyle(.dsMute).frame(height: 24)
                 ForEach(shown, id: \.key) { tag in
                     Button {
@@ -178,7 +178,7 @@ struct RemoteTagFilterRow: View {
                 }
                 if hidden > 0 {
                     Button { expanded = true } label: {
-                        Text(RL("ещё %@", hidden))
+                        Text(L("ещё %@", "\(hidden)"))
                             .font(DS.Font.manrope(12, .semibold, relativeTo: .caption))
                             .foregroundStyle(.dsMute)
                             .padding(.horizontal, 8).frame(height: 24)
@@ -240,7 +240,7 @@ struct RemoteDetailsView: View {
                     if record.method == nil, record.hasPassword { connectionPasswordCard }
                     if !record.note.isEmpty {
                         cardBox {
-                            label(RL("ЗАМЕТКА"))
+                            label(L("ЗАМЕТКА"))
                             Text(record.note).font(DS.Font.manrope(13.5, .regular, relativeTo: .body)).foregroundStyle(.dsText)
                                 .lineSpacing(3).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
                         }
@@ -316,8 +316,8 @@ struct RemoteDetailsView: View {
                     .overlay(Circle().strokeBorder(Color.dsLine, lineWidth: 1))
             }
             .buttonStyle(.plain)
-            .help(RL("Назад к списку"))
-            .accessibilityLabel(RL("Назад к списку"))
+            .help(L("Назад к списку"))
+            .accessibilityLabel(L("Назад к списку"))
             VStack(alignment: .leading, spacing: 2) {
                 Text(record.name).font(DS.Font.manrope(17, .bold, relativeTo: .title3)).foregroundStyle(.dsText).lineLimit(1)
                     .accessibilityAddTraits(.isHeader)
@@ -328,9 +328,9 @@ struct RemoteDetailsView: View {
 
     private var subtitle: String {
         var parts: [String] = []
-        if !record.group.isEmpty { parts.append(RL("Группа «%@»", record.group)) }
+        if !record.group.isEmpty { parts.append(L("Группа «%@»", "\(record.group)")) }
         if card.vpn != nil, card.rdp != nil {
-            parts.append(RL("VPN, затем RDP"))
+            parts.append(L("VPN, затем RDP"))
         } else {
             parts.append(record.method?.title ?? record.program(default: center.defaultProgram).title)
         }
@@ -342,7 +342,7 @@ struct RemoteDetailsView: View {
 
     private var stepsCard: some View {
         cardBox(spacing: 14) {
-            label(card.stepCount == 1 ? RL("КАК ПОДКЛЮЧИТЬСЯ · 1 ШАГ") : RL("КАК ПОДКЛЮЧИТЬСЯ · %@ ШАГА", card.stepCount))
+            label(card.stepCount == 1 ? L("КАК ПОДКЛЮЧИТЬСЯ · 1 ШАГ") : L("КАК ПОДКЛЮЧИТЬСЯ · %@ ШАГА", "\(card.stepCount)"))
             if let vpn = card.vpn { step(1, tint: RemoteTint.vpn) { vpnStep(vpn) } }
             if card.vpn != nil, card.rdp != nil { Divider().overlay(Color.dsLine).padding(.leading, 36) }
             if let rdp = card.rdp { step(card.vpn == nil ? 1 : 2, tint: RemoteTint.rdp) { rdpStep(rdp) } }
@@ -353,27 +353,27 @@ struct RemoteDetailsView: View {
         HStack(alignment: .top, spacing: 12) {
             Text("\(n)").font(DS.Font.manrope(12.5, .bold, relativeTo: .caption)).foregroundStyle(tint.fg)
                 .frame(width: 24, height: 24).background(tint.bg, in: Circle())
-                .accessibilityLabel(RL("Шаг %@", n))
+                .accessibilityLabel(L("Шаг %@", "\(n)"))
             VStack(alignment: .leading, spacing: 4, content: content).frame(maxWidth: .infinity, alignment: .leading)
         }
     }
 
     @ViewBuilder private func vpnStep(_ vpn: ConnectionCard.VPN) -> some View {
-        stepTitle(vpn.kind.map { RL("Включите VPN · %@", $0) } ?? RL("Включите VPN"))
+        stepTitle(vpn.kind.map { L("Включите VPN · %@", "\($0)") } ?? L("Включите VPN"))
         if vpn.isEmpty {
-            Text(RL("Подробностей о VPN в файле нет.")).font(DS.Font.rowSub).foregroundStyle(.dsMute)
+            Text(L("Подробностей о VPN в файле нет.")).font(DS.Font.rowSub).foregroundStyle(.dsMute)
         }
-        if let server = vpn.server { plainRow(RL("Сервер"), server, mono: true, copyLabel: RL("Скопировать сервер")) }
+        if let server = vpn.server { plainRow(L("Сервер"), server, mono: true, copyLabel: L("Скопировать сервер")) }
         if let backup = vpn.backupServer {
-            plainRow(RL("Запасной"), backup, mono: true, secondary: true, copyLabel: RL("Скопировать запасной сервер"))
+            plainRow(L("Запасной"), backup, mono: true, secondary: true, copyLabel: L("Скопировать запасной сервер"))
         }
         if let key = vpn.key {
-            secretRow(RL("Общий ключ"), key: "vpn.key", value: key, what: RL("общий ключ"))
+            secretRow(L("Общий ключ"), key: "vpn.key", value: key, what: L("общий ключ"))
         }
-        if let login = vpn.login { plainRow(RL("Логин"), login, copyLabel: RL("Скопировать логин VPN")) }
-        if let password = vpn.password { secretRow(RL("Пароль"), key: "vpn.password", value: password, what: RL("пароль VPN")) }
+        if let login = vpn.login { plainRow(L("Логин"), login, copyLabel: L("Скопировать логин VPN")) }
+        if let password = vpn.password { secretRow(L("Пароль"), key: "vpn.password", value: password, what: L("пароль VPN")) }
         if let note = vpn.note {
-            Text(RL("Из файла: «%@»", note)).font(DS.Font.manrope(12, .regular, relativeTo: .caption)).foregroundStyle(.dsMute)
+            Text(L("Из файла: «%@»", "\(note)")).font(DS.Font.manrope(12, .regular, relativeTo: .caption)).foregroundStyle(.dsMute)
                 .lineSpacing(2).fixedSize(horizontal: false, vertical: true)
                 .padding(.vertical, 8).padding(.horizontal, 10)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -383,25 +383,25 @@ struct RemoteDetailsView: View {
     }
 
     @ViewBuilder private func rdpStep(_ rdp: ConnectionCard.RDP) -> some View {
-        stepTitle(RL("Подключитесь по RDP"))
+        stepTitle(L("Подключитесь по RDP"))
         if let address = rdp.address {
-            plainRow(RL("Адрес"), address, mono: true, copyLabel: RL("Скопировать адрес RDP"))
+            plainRow(L("Адрес"), address, mono: true, copyLabel: L("Скопировать адрес RDP"))
         } else {
-            Text(RL("Адрес в файле не указан.")).font(DS.Font.rowSub).foregroundStyle(.dsMute)
+            Text(L("Адрес в файле не указан.")).font(DS.Font.rowSub).foregroundStyle(.dsMute)
         }
-        if let login = rdp.login { plainRow(RL("Логин"), login, copyLabel: RL("Скопировать логин RDP")) }
-        if let password = rdp.password { secretRow(RL("Пароль"), key: "rdp.password", value: password, what: RL("пароль RDP")) }
+        if let login = rdp.login { plainRow(L("Логин"), login, copyLabel: L("Скопировать логин RDP")) }
+        if let password = rdp.password { secretRow(L("Пароль"), key: "rdp.password", value: password, what: L("пароль RDP")) }
         if rdp.useAccountsBelow {
-            Text(RL("Войдите одной из учёток ниже.")).font(DS.Font.rowSub).foregroundStyle(.dsMute)
+            Text(L("Войдите одной из учёток ниже.")).font(DS.Font.rowSub).foregroundStyle(.dsMute)
         }
         if let address = rdp.address, RDPLink.isValidHost(address) {
             HStack(spacing: 8) {
-                Button(RL("Открыть в Windows App")) {
+                Button(L("Открыть в Windows App")) {
                     center.openRDP(record, host: address, account: rdp.login ?? (record.account.isEmpty ? "" : record.account))
                 }
                 .buttonStyle(.graphite(.primary, size: .compact))
                 if card.vpn != nil {
-                    Text(RL("сначала шаг 1")).font(DS.Font.manrope(11.5, .regular, relativeTo: .caption2)).foregroundStyle(.dsMute)
+                    Text(L("сначала шаг 1")).font(DS.Font.manrope(11.5, .regular, relativeTo: .caption2)).foregroundStyle(.dsMute)
                 }
             }
             .padding(.top, 4)
@@ -421,16 +421,16 @@ struct RemoteDetailsView: View {
 
     private var accountsCard: some View {
         cardBox {
-            label(RL("УЧЁТНЫЕ ЗАПИСИ · %@", card.accounts.count))
+            label(L("УЧЁТНЫЕ ЗАПИСИ · %@", "\(card.accounts.count)"))
             if numbered {
-                Text(RL("В файле несколько пар «Логин · Пароль» — показаны все, по порядку."))
+                Text(L("В файле несколько пар «Логин · Пароль» — показаны все, по порядку."))
                     .font(DS.Font.manrope(12, .regular, relativeTo: .caption)).foregroundStyle(.dsMute)
                     .fixedSize(horizontal: false, vertical: true)
                 ForEach(Array(card.accounts.enumerated()), id: \.offset) { i, account in
                     if i > 0 { Divider().overlay(Color.dsLine) }
                     numberedAccount(i + 1, account)
                 }
-                Text(RL("Нажатие на логин копирует его. Пароль — 👁 показать на 10 с, ⧉ скопировать."))
+                Text(L("Нажатие на логин копирует его. Пароль — 👁 показать на 10 с, ⧉ скопировать."))
                     .font(DS.Font.manrope(11.5, .regular, relativeTo: .caption2)).foregroundStyle(.dsMute)
             } else {
                 ForEach(Array(card.accounts.enumerated()), id: \.offset) { i, account in
@@ -443,12 +443,12 @@ struct RemoteDetailsView: View {
                             Text(kindHint(account)).font(DS.Font.manrope(11.5, .regular, relativeTo: .caption2)).foregroundStyle(.dsMute)
                         }
                         if let login = account.login {
-                            plainRow(RL("Логин"), login, copyLabel: RL("Скопировать логин %@", kindTitle(account.kind)))
+                            plainRow(L("Логин"), login, copyLabel: L("Скопировать логин %@", "\(kindTitle(account.kind))"))
                         } else {
-                            factRow(RL("Логин")) { Text(RL("не указан")).font(DS.Font.manrope(13.5, .medium, relativeTo: .body)).foregroundStyle(.dsMute) }
+                            factRow(L("Логин")) { Text(L("не указан")).font(DS.Font.manrope(13.5, .medium, relativeTo: .body)).foregroundStyle(.dsMute) }
                         }
                         if let password = account.password {
-                            secretRow(RL("Пароль"), key: "account.\(i)", value: password, what: RL("пароль %@", kindTitle(account.kind)))
+                            secretRow(L("Пароль"), key: "account.\(i)", value: password, what: L("пароль %@", "\(kindTitle(account.kind))"))
                         }
                     }
                 }
@@ -462,20 +462,20 @@ struct RemoteDetailsView: View {
             HStack(spacing: 8) {
                 Text("\(n)").font(DS.Font.manrope(12, .bold, relativeTo: .caption)).foregroundStyle(.dsMute).frame(width: 22)
                 if let login = account.login {
-                    Button { center.copyPlain(login, title: RL("Логин скопирован")) } label: {
+                    Button { center.copyPlain(login, title: L("Логин скопирован")) } label: {
                         Text(login).font(DS.Font.manrope(13.5, .semibold, relativeTo: .body)).foregroundStyle(.dsText)
                             .lineLimit(1).truncationMode(.middle)
                     }
                     .buttonStyle(.plain)
-                    .help(RL("Скопировать логин"))
-                    .accessibilityLabel(RL("Скопировать логин %@", login))
+                    .help(L("Скопировать логин"))
+                    .accessibilityLabel(L("Скопировать логин %@", "\(login)"))
                 } else {
-                    Text(RL("не указан")).font(DS.Font.manrope(13.5, .medium, relativeTo: .body)).foregroundStyle(.dsMute)
+                    Text(L("не указан")).font(DS.Font.manrope(13.5, .medium, relativeTo: .body)).foregroundStyle(.dsMute)
                 }
                 Spacer(minLength: 6)
                 if let password = account.password {
                     secretValue(key: key).frame(width: 110, alignment: .leading)
-                    secretButtons(key: key, value: password, what: RL("пароль %@", n))
+                    secretButtons(key: key, value: password, what: L("пароль %@", "\(n)"))
                 }
             }
             secretCaption(key: key).padding(.leading, 30)
@@ -486,17 +486,17 @@ struct RemoteDetailsView: View {
         switch kind {
         case .windows: return "Windows"
         case .server: return "Server"
-        case .router: return RL("Роутер")
+        case .router: return L("Роутер")
         case .vpn: return "VPN"
         }
     }
 
     private func kindHint(_ account: ConnectionCard.Account) -> String {
         switch account.kind {
-        case .windows: return RL("для входа на компьютер")
-        case .server: return RL("для входа на сервер")
-        case .router: return RL("из блока «Router»")
-        case .vpn: return RL("ещё одна пара из блока VPN")
+        case .windows: return L("для входа на компьютер")
+        case .server: return L("для входа на сервер")
+        case .router: return L("из блока «Router»")
+        case .vpn: return L("ещё одна пара из блока VPN")
         }
     }
 
@@ -505,13 +505,13 @@ struct RemoteDetailsView: View {
     private var connectionPasswordCard: some View {
         let program = record.program(default: center.defaultProgram)
         return cardBox {
-            label(RL("ПАРОЛЬ ПОДКЛЮЧЕНИЯ · %@", program.title.uppercased()))
+            label(L("ПАРОЛЬ ПОДКЛЮЧЕНИЯ · %@", "\(program.title.uppercased())"))
             HStack(spacing: 8) {
                 Text(record.displayID).font(DS.Font.mono(13.5, relativeTo: .body).weight(.semibold)).foregroundStyle(.dsText)
                     .lineLimit(1).fixedSize().textSelection(.enabled)
                 Spacer(minLength: 6)
                 secretValue(key: "program.password")
-                secretButtons(key: "program.password", value: nil, what: RL("пароль %@", program.title))
+                secretButtons(key: "program.password", value: nil, what: L("пароль %@", "\(program.title)"))
             }
             secretCaption(key: "program.password")
         }
@@ -538,7 +538,7 @@ struct RemoteDetailsView: View {
                     .foregroundStyle(secondary ? Color.dsMute : Color.dsText)
                     .lineLimit(1).truncationMode(.middle).textSelection(.enabled)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                IconButton(copyLabel, systemImage: "doc.on.doc", compact: true) { center.copyPlain(value, title: RL("Скопировано")) }
+                IconButton(copyLabel, systemImage: "doc.on.doc", compact: true) { center.copyPlain(value, title: L("Скопировано")) }
             }
         }
     }
@@ -563,7 +563,7 @@ struct RemoteDetailsView: View {
                 .lineLimit(1).truncationMode(.middle)
         } else {
             Text("••••••••").font(.system(size: 15, weight: .semibold)).tracking(3).foregroundStyle(.dsMute)
-                .accessibilityLabel(RL("Скрыто"))
+                .accessibilityLabel(L("Скрыто"))
         }
     }
 
@@ -572,11 +572,11 @@ struct RemoteDetailsView: View {
         let shown = revealed[key] != nil && reveal.isShown(key, now: now)
         let isCopied = copied?.key == key
         return HStack(spacing: 6) {
-            IconButton(shown ? RL("Скрыть %@", what) : RL("Показать %@", what), systemImage: shown ? "eye.slash" : "eye",
+            IconButton(shown ? L("Скрыть %@", "\(what)") : L("Показать %@", "\(what)"), systemImage: shown ? "eye.slash" : "eye",
                        active: shown, compact: true) {
                 Task { await toggleReveal(key, value: value) }
             }
-            IconButton(RL("Скопировать %@", what), systemImage: isCopied ? "checkmark" : "doc.on.doc", compact: true) {
+            IconButton(L("Скопировать %@", "\(what)"), systemImage: isCopied ? "checkmark" : "doc.on.doc", compact: true) {
                 Task { await copySecret(key, value: value) }
             }
         }
@@ -584,10 +584,10 @@ struct RemoteDetailsView: View {
 
     @ViewBuilder private func secretCaption(key: String) -> some View {
         if let left = revealed[key] == nil ? nil : reveal.remaining(key, now: now) {
-            Text(RL("Показан · скроется через %@ с", left)).font(DS.Font.manrope(11.5, .regular, relativeTo: .caption2))
+            Text(L("Показан · скроется через %@ с", "\(left)")).font(DS.Font.manrope(11.5, .regular, relativeTo: .caption2))
                 .foregroundStyle(RemoteTint.vpn.fg)
         } else if copied?.key == key {
-            Text(RL("Скопирован · буфер очистится через 30 с")).font(DS.Font.manrope(11.5, .regular, relativeTo: .caption2))
+            Text(L("Скопирован · буфер очистится через 30 с")).font(DS.Font.manrope(11.5, .regular, relativeTo: .caption2))
                 .foregroundStyle(RemoteTint.phyto.fg)
         }
     }
@@ -625,12 +625,12 @@ struct RemoteDetailsView: View {
         cardBox {
             HStack(spacing: 10) {
                 VStack(alignment: .leading, spacing: 2) {
-                    label(RL("ДОСТУП · КАК В ФАЙЛЕ"))
-                    Text(accessError ?? RL("%@. Всё выше собрано из них; пароли скрыты", RL("строк: %@", record.accessLines)))
+                    label(L("ДОСТУП · КАК В ФАЙЛЕ"))
+                    Text(accessError ?? L("%@. Всё выше собрано из них; пароли скрыты", "\(L("строк: %@", "\(record.accessLines)"))"))
                         .font(DS.Font.manrope(12, .regular, relativeTo: .caption)).foregroundStyle(.dsMute)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                Button(access == nil ? RL("Показать") : RL("Скрыть")) {
+                Button(access == nil ? L("Показать") : L("Скрыть")) {
                     if access == nil { Task { await loadAccess() } } else { hideAccess() }
                 }
                 .buttonStyle(.graphite(.secondary, size: .compact))
@@ -652,7 +652,7 @@ struct RemoteDetailsView: View {
     private func loadAccess() async {
         accessError = nil
         guard let secret = await center.readSecret(.access, of: record) else {
-            accessError = RL("Не удалось прочитать файл")
+            accessError = L("Не удалось прочитать файл")
             return
         }
         defer { secret.wipe() }
@@ -677,7 +677,7 @@ struct RemoteDetailsView: View {
 
     private var contactsCard: some View {
         cardBox {
-            label(RL("КОНТАКТЫ"))
+            label(L("КОНТАКТЫ"))
             ForEach(Array(contacts.enumerated()), id: \.offset) { i, contact in
                 if i > 0 { Divider().overlay(Color.dsLine) }
                 HStack(alignment: .center, spacing: 10) {
@@ -691,7 +691,7 @@ struct RemoteDetailsView: View {
                                 .fixedSize(horizontal: false, vertical: true)
                         }
                         if contact.phones.isEmpty {
-                            Text(RL("Телефона в файле нет")).font(DS.Font.manrope(12, .regular, relativeTo: .caption))
+                            Text(L("Телефона в файле нет")).font(DS.Font.manrope(12, .regular, relativeTo: .caption))
                                 .foregroundStyle(.dsMute)
                         }
                     }
@@ -708,10 +708,10 @@ struct RemoteDetailsView: View {
                                         .fixedSize()
                                 }
                                 .buttonStyle(PressScaleStyle())
-                                .help(RL("Позвонить"))
-                                .accessibilityLabel(RL("Позвонить %@", phone))
-                                IconButton(RL("Скопировать телефон %@", phone), systemImage: "doc.on.doc", compact: true) {
-                                    center.copyPlain(phone, title: RL("Телефон скопирован"))
+                                .help(L("Позвонить"))
+                                .accessibilityLabel(L("Позвонить %@", "\(phone)"))
+                                IconButton(L("Скопировать телефон %@", "\(phone)"), systemImage: "doc.on.doc", compact: true) {
+                                    center.copyPlain(phone, title: L("Телефон скопирован"))
                                 }
                             }
                         }
@@ -719,7 +719,7 @@ struct RemoteDetailsView: View {
                 }
             }
             if contacts.contains(where: { !$0.phones.isEmpty }) {
-                Text(RL("Нажатие на номер — звонок через UniTalk; ⧉ — скопировать номер."))
+                Text(L("Нажатие на номер — звонок через UniTalk; ⧉ — скопировать номер."))
                     .font(DS.Font.manrope(11.5, .regular, relativeTo: .caption2)).foregroundStyle(.dsMute)
             }
         }

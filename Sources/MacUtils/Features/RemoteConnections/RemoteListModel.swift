@@ -63,9 +63,9 @@ final class RemoteListModel: ObservableObject {
     func chipTitle(_ filter: ProgramFilter, counts: [ProgramFilter: Int]) -> String {
         let n = counts[filter] ?? 0
         switch filter {
-        case .all: return RL("Все %@", n)
+        case .all: return L("Все %@", "\(n)")
         case .program(let p): return "\(p.title) \(n)"
-        case .other: return RL("Другое %@", n)
+        case .other: return L("Другое %@", "\(n)")
         }
     }
 }

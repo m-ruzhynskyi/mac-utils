@@ -24,26 +24,26 @@ package struct PowerSettingsView: View {
     package init(service: PowerService) { self.service = service }
 
     package var body: some View {
-        GroupLabel("Подключение")
+        GroupLabel(L("Подключение"))
         ListCard {
-            Row("Адрес Pi", subtitle: addressWrong ? "Нужен адрес в Tailscale: 100.x.y.z, имя …ts.net или короткое имя"
-                : "Адрес в Tailscale и порт power-bot (обычно \(PowerEndpoint.defaultPort))", systemImage: "network") {
+            Row(L("Адрес Pi"), subtitle: addressWrong ? L("Нужен адрес в Tailscale: 100.x.y.z, имя …ts.net или короткое имя")
+                : L("Адрес в Tailscale и порт power-bot (обычно %@)", "\(PowerEndpoint.defaultPort)"), systemImage: "network") {
                 HStack(spacing: 8) {
                     TextField("100.x.y.z:\(PowerEndpoint.defaultPort)", text: $address).textFieldStyle(.graphite).frame(width: 190)
                         .onSubmit(saveAddress)
-                    Button("Сохранить", action: saveAddress).buttonStyle(.graphite(.secondary, size: .compact))
+                    Button(L("Сохранить"), action: saveAddress).buttonStyle(.graphite(.secondary, size: .compact))
                 }
             }
-            Row("Токен доступа", subtitle: service.hasToken ? "Задан · хранится в файле, доступном только вам; бот отдаёт по нему только чтение"
-                : "Вставьте API_TOKEN из настроек бота", systemImage: "key") {
+            Row(L("Токен доступа"), subtitle: service.hasToken ? L("Задан · хранится в файле, доступном только вам; бот отдаёт по нему только чтение")
+                : L("Вставьте API_TOKEN из настроек бота"), systemImage: "key") {
                 HStack(spacing: 8) {
-                    SecureField(service.hasToken ? "••••••••" : "Токен", text: $token).textFieldStyle(.graphite).frame(width: 190)
+                    SecureField(service.hasToken ? "••••••••" : L("Токен"), text: $token).textFieldStyle(.graphite).frame(width: 190)
                         .onSubmit(saveToken)
-                    Button("Сохранить", action: saveToken).buttonStyle(.graphite(.secondary, size: .compact)).disabled(token.isEmpty)
+                    Button(L("Сохранить"), action: saveToken).buttonStyle(.graphite(.secondary, size: .compact)).disabled(token.isEmpty)
                 }
             }
-            Row("Проверка связи", subtitle: result ?? "Один запрос к Pi", systemImage: "clock") {
-                Button(checking ? "Проверяю…" : "Проверить") {
+            Row(L("Проверка связи"), subtitle: result ?? L("Один запрос к Pi"), systemImage: "clock") {
+                Button(checking ? L("Проверяю…") : L("Проверить")) {
                     checking = true
                     Task { result = await service.check(); checking = false }
                 }
@@ -51,33 +51,33 @@ package struct PowerSettingsView: View {
             }
         }
         .onAppear { address = service.addressText }
-        GroupLabel("Уведомления")
+        GroupLabel(L("Уведомления"))
         ListCard {
-            ToggleRow("Свет пропал", systemImage: "bolt.slash", isOn: $lost)
-            ToggleRow("Свет появился", subtitle: "С длительностью отключения", systemImage: "lightbulb", isOn: $back)
-            ToggleRow("Скоро отключение по графику", systemImage: "clock", isOn: $soon)
+            ToggleRow(L("Свет пропал"), systemImage: "bolt.slash", isOn: $lost)
+            ToggleRow(L("Свет появился"), subtitle: L("С длительностью отключения"), systemImage: "lightbulb", isOn: $back)
+            ToggleRow(L("Скоро отключение по графику"), systemImage: "clock", isOn: $soon)
             if soon {
-                Row("Предупредить заранее", systemImage: "timer") {
-                    Segmented(selection: $soonMinutes, options: [(15, "15 мин"), (30, "30 мин"), (60, "60 мин")])
+                Row(L("Предупредить заранее"), systemImage: "timer") {
+                    Segmented(selection: $soonMinutes, options: [(15, L("%lld мин", 15)), (30, L("%lld мин", 30)), (60, L("%lld мин", 60))])
                 }
             }
-            ToggleRow("Скоро должны дать свет", subtitle: "За 15 мин до конца по графику", systemImage: "clock.arrow.circlepath", isOn: $returnSoon)
-            ToggleRow("Изменения графика", subtitle: "Новый на завтра, правки, аварийные отключения", systemImage: "calendar", isOn: $schedule)
-            ToggleRow("Утренняя сводка", subtitle: "График на сегодня после 07:00", systemImage: "sun.horizon", isOn: $morning)
-            ToggleRow("Нет связи с Pi", subtitle: "Через 10 мин без данных", systemImage: "questionmark.circle", isOn: $silent)
-            ToggleRow("Тихие часы", subtitle: "23:00–07:00: без всплывающих окон, значок меняется как обычно", systemImage: "bell.slash", isOn: $quiet)
+            ToggleRow(L("Скоро должны дать свет"), subtitle: L("За 15 мин до конца по графику"), systemImage: "clock.arrow.circlepath", isOn: $returnSoon)
+            ToggleRow(L("Изменения графика"), subtitle: L("Новый на завтра, правки, аварийные отключения"), systemImage: "calendar", isOn: $schedule)
+            ToggleRow(L("Утренняя сводка"), subtitle: L("График на сегодня после 07:00"), systemImage: "sun.horizon", isOn: $morning)
+            ToggleRow(L("Нет связи с Pi"), subtitle: L("Через 10 мин без данных"), systemImage: "questionmark.circle", isOn: $silent)
+            ToggleRow(L("Тихие часы"), subtitle: L("23:00–07:00: без всплывающих окон, значок меняется как обычно"), systemImage: "bell.slash", isOn: $quiet)
         }
-        GroupLabel("Значок ПК")
+        GroupLabel(L("Значок ПК"))
         ListCard {
-            Row("Свет рядом со значком ПК", subtitle: "«нет 47 мин», «через 30 мин». Щелчок по значку открывает свет и подключение к ПК",
+            Row(L("Свет рядом со значком ПК"), subtitle: L("«нет 47 мин», «через 30 мин». Щелчок по значку открывает свет и подключение к ПК"),
                 systemImage: "menubar.rectangle") {
-                Segmented(selection: $bar, options: [(PowerBarMode.notable.rawValue, "Когда есть что сказать"),
-                                                     (PowerBarMode.always.rawValue, "Всегда"), (PowerBarMode.never.rawValue, "Не показывать")])
+                Segmented(selection: $bar, options: [(PowerBarMode.notable.rawValue, L("Когда есть что сказать")),
+                                                     (PowerBarMode.always.rawValue, L("Всегда")), (PowerBarMode.never.rawValue, L("Не показывать"))])
             }
-            ToggleRow("Блок «ДБЖ» в панели", subtitle: "ДБЖ рабочего ПК; роутер — только «в сети / нет»", systemImage: "minus.plus.batteryblock",
+            ToggleRow(L("Блок «ДБЖ» в панели"), subtitle: L("ДБЖ рабочего ПК; роутер — только «в сети / нет»"), systemImage: "minus.plus.batteryblock",
                       isOn: $upsBlock)
         }
-        Footnote("Mac Utils только читает данные power-bot: ничего не включает и не выключает, пароль Tapo на Mac не нужен. Время — как на этом Mac.")
+        Footnote(L("Mac Utils только читает данные power-bot: ничего не включает и не выключает, пароль Tapo на Mac не нужен. Время — как на этом Mac."))
     }
 
     private func saveAddress() {
@@ -87,6 +87,6 @@ package struct PowerSettingsView: View {
 
     private func saveToken() {
         guard !token.isEmpty else { return }
-        do { try service.setToken(token); token = ""; result = nil } catch { result = "Токен не сохранён: в нём не должно быть пробелов" }
+        do { try service.setToken(token); token = ""; result = nil } catch { result = L("Токен не сохранён: в нём не должно быть пробелов") }
     }
 }

@@ -26,7 +26,7 @@ struct RemoteProgramBadge: View {
         .background(Color.dsPanel, in: Capsule())
         .overlay(Capsule().strokeBorder(Color.dsLine, lineWidth: 1))
         .opacity(dimmed ? DS.State.disabledOpacity : 1)
-        .help(dimmed ? RL("%@ не установлен", program.title) : program.title)
+        .help(dimmed ? L("%@ не установлен", "\(program.title)") : program.title)
         .accessibilityLabel(program.title)
     }
 }
@@ -42,8 +42,8 @@ struct RemotePasswordBadge: View {
             .frame(width: 26, height: 26)
             .background(Color.dsPanel, in: Circle())
             .overlay(Circle().strokeBorder(has ? Color.dsAccLine : Color.dsLine, lineWidth: 1))
-            .help(has ? RL("Пароль есть в файле") : RL("В файле нет пароля — введите вручную"))
-            .accessibilityLabel(has ? RL("Пароль есть") : RL("Пароля нет"))
+            .help(has ? L("Пароль есть в файле") : L("В файле нет пароля — введите вручную"))
+            .accessibilityLabel(has ? L("Пароль есть") : L("Пароля нет"))
     }
 }
 
@@ -97,7 +97,7 @@ struct RemoteRow: View {
                         }
                         .labelStyle(CompactLabelStyle())
                         .font(DS.Font.rowSub).foregroundStyle(.dsMute)
-                        .help(RL("Учётка Windows"))
+                        .help(L("Учётка Windows"))
                     } else if showGroup, !record.group.isEmpty {
                         Text("· \(record.group)").font(DS.Font.rowSub).foregroundStyle(.dsMute)
                             .lineLimit(1).truncationMode(.tail)
@@ -130,8 +130,8 @@ struct RemoteRow: View {
                             .contentShape(Circle())
                     }
                     .buttonStyle(.plain)
-                    .help(RL("Подробности"))
-                    .accessibilityLabel(RL("Подробности"))
+                    .help(L("Подробности"))
+                    .accessibilityLabel(L("Подробности"))
                     RemotePasswordBadge(has: record.hasPassword)
                 }
             }
@@ -145,14 +145,14 @@ struct RemoteRow: View {
         .opacity(dimmed ? 0.75 : 1)
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(selected ? [.isSelected, .isButton] : .isButton)
-        .accessibilityAction(named: RL("Подключиться"), onConnect)
-        .accessibilityAction(named: RL("Подробности"), onDetails)
-        .accessibilityAction(named: favorite ? RL("Убрать из избранного") : RL("В избранное"), onFavorite)
+        .accessibilityAction(named: L("Подключиться"), onConnect)
+        .accessibilityAction(named: L("Подробности"), onDetails)
+        .accessibilityAction(named: favorite ? L("Убрать из избранного") : L("В избранное"), onFavorite)
     }
 
     @ViewBuilder private var idText: some View {
         if record.id.isEmpty {
-            Text(RL("без ID")).font(DS.Font.mono(12, relativeTo: .caption)).foregroundStyle(.dsMute)
+            Text(L("без ID")).font(DS.Font.mono(12, relativeTo: .caption)).foregroundStyle(.dsMute)
         } else {
             Text(highlighted(record.displayID, ConnectionSearch.highlightsInID(record.displayID, query: query)))
                 .font(DS.Font.mono(12, relativeTo: .caption)).foregroundStyle(.dsText)
@@ -193,11 +193,11 @@ struct RemoteSectionLabel: View {
 extension ConnectionSection {
     var title: String {
         switch kind {
-        case .favorites: return RL("Избранное")
-        case .recents: return RL("Недавние")
+        case .favorites: return L("Избранное")
+        case .recents: return L("Недавние")
         case .group(let name): return name
-        case .ungrouped: return RL("Без группы")
-        case .results: return RL("Найдено")
+        case .ungrouped: return L("Без группы")
+        case .results: return L("Найдено")
         }
     }
 
@@ -214,7 +214,7 @@ extension ConnectionSection {
 /// Поле поиска с подсказкой клавиши и плашкой раскладки («ctdth → север»).
 struct RemoteSearchField: View {
     @Binding var text: String
-    var placeholder = RL("Название, ID, группа, метка…")
+    var placeholder = L("Название, ID, группа, метка…")
     var large = false
     var hint: ConnectionSearch.LayoutHint?
     var programPill: String?
@@ -232,11 +232,11 @@ struct RemoteSearchField: View {
                 .font(large ? DS.Font.manrope(19, .semibold, relativeTo: .title3) : DS.Font.bodyStrong)
                 .foregroundStyle(.dsText)
                 .focused(focused)
-                .accessibilityLabel(RL("Поиск подключений"))
+                .accessibilityLabel(L("Поиск подключений"))
             if let programPill {
                 Button { onClearProgram?() } label: { Pill(.neutral, "\(programPill) ✕") }
                     .buttonStyle(.plain)
-                    .help(RL("Показать все программы"))
+                    .help(L("Показать все программы"))
             }
             if let hint { Pill(.info, "\(hint.typed) → \(hint.converted)") }
             if let trailingKeys { Keycap(trailingKeys, compact: true, onPanel: true) }
@@ -285,18 +285,18 @@ struct RemoteSectionsList: View {
                                     .id(row.id)
                                     .onTapGesture { model.select(row) }
                                     .contextMenu {
-                                        Button(RL("Подключиться")) { model.select(row); model.connectSelected() }
-                                        Button(RL("Открыть без пароля")) { model.select(row); model.connectSelected(withPassword: false) }
-                                        Button(center.isFavorite(record) ? RL("Убрать из избранного") : RL("В избранное")) {
+                                        Button(L("Подключиться")) { model.select(row); model.connectSelected() }
+                                        Button(L("Открыть без пароля")) { model.select(row); model.connectSelected(withPassword: false) }
+                                        Button(center.isFavorite(record) ? L("Убрать из избранного") : L("В избранное")) {
                                             center.toggleFavorite(record)
                                         }
-                                        Button(RL("Подробности")) { center.detailsRecord = record }
+                                        Button(L("Подробности")) { center.detailsRecord = record }
                                         if record.hasAccountPassword {
-                                            Button(RL("Скопировать пароль учётки")) { center.copySecret(.accountPassword, of: record) }
+                                            Button(L("Скопировать пароль учётки")) { center.copySecret(.accountPassword, of: record) }
                                         }
                                         if let onEdit {
                                             Divider()
-                                            Button(RL("Изменить…")) { onEdit(record) }
+                                            Button(L("Изменить…")) { onEdit(record) }
                                         }
                                     }
                             }
@@ -318,11 +318,11 @@ struct RemoteSectionsList: View {
 extension SkippedRow {
     var message: String {
         switch reason {
-        case .missingName: return RL("Нет названия — запись пропущена")
-        case .missingID: return RL("Нет ID — запись пропущена")
-        case .invalidID: return RL("ID «%@» — не 9–10 цифр и не алиас — пропущена", value)
-        case .unknownProgram: return RL("Программа «%@» не распознана — запись пропущена", value)
-        case .aliasNotSupported: return RL("Алиас «%@» у TeamViewer — нужен числовой ID", value)
+        case .missingName: return L("Нет названия — запись пропущена")
+        case .missingID: return L("Нет ID — запись пропущена")
+        case .invalidID: return L("ID «%@» — не 9–10 цифр и не алиас — пропущена", "\(value)")
+        case .unknownProgram: return L("Программа «%@» не распознана — запись пропущена", "\(value)")
+        case .aliasNotSupported: return L("Алиас «%@» у TeamViewer — нужен числовой ID", "\(value)")
         }
     }
 }
@@ -330,17 +330,17 @@ extension SkippedRow {
 extension ConnectionField {
     var columnTitle: String {
         switch self {
-        case .name: return RL("Название")
+        case .name: return L("Название")
         case .id: return "ID"
-        case .password: return RL("Пароль")
-        case .group: return RL("Группа")
-        case .tags: return RL("Теги")
-        case .note: return RL("Заметка")
-        case .program: return RL("Программа")
-        case .account: return RL("Учётная запись")
-        case .accountPassword: return RL("Пароль учётной записи")
-        case .access: return RL("Доступ")
-        case .contacts: return RL("Контакты")
+        case .password: return L("Пароль")
+        case .group: return L("Группа")
+        case .tags: return L("Теги")
+        case .note: return L("Заметка")
+        case .program: return L("Программа")
+        case .account: return L("Учётная запись")
+        case .accountPassword: return L("Пароль учётной записи")
+        case .access: return L("Доступ")
+        case .contacts: return L("Контакты")
         }
     }
 }
@@ -353,13 +353,13 @@ struct RemoteDiagnosticsSummary: View {
     var rdp = 0
 
     private var text: String {
-        var parts = [RL("Загружено %@", diagnostics.loaded)]
+        var parts = [L("Загружено %@", "\(diagnostics.loaded)")]
         if vpn > 0 { parts.append("VPN \(vpn)") }
         if rdp > 0 { parts.append("RDP \(rdp)") }
-        if !diagnostics.skipped.isEmpty { parts.append(RL("пропущено %@", diagnostics.skipped.count)) }
-        if diagnostics.duplicateCount > 0 { parts.append(RL("дубликатов %@", diagnostics.duplicateCount)) }
+        if !diagnostics.skipped.isEmpty { parts.append(L("пропущено %@", "\(diagnostics.skipped.count)")) }
+        if diagnostics.duplicateCount > 0 { parts.append(L("дубликатов %@", "\(diagnostics.duplicateCount)")) }
         let other = diagnostics.unrecognizedColumns.count + diagnostics.lossyIDRows.count + diagnostics.ambiguousProgramRows.count
-        if other > 0 { parts.append(RL("замечаний %@", other)) }
+        if other > 0 { parts.append(L("замечаний %@", "\(other)")) }
         return parts.joined(separator: " · ")
     }
 
@@ -376,8 +376,8 @@ struct RemoteDiagnosticsSummary: View {
                 }
             }
             .buttonStyle(.plain)
-            .help(expanded ? RL("Скрыть подробности") : RL("Показать пропущенные строки и дубликаты"))
-            .accessibilityHint(RL("Подробности проверки файла"))
+            .help(expanded ? L("Скрыть подробности") : L("Показать пропущенные строки и дубликаты"))
+            .accessibilityHint(L("Подробности проверки файла"))
         }
     }
 }
@@ -395,23 +395,23 @@ struct RemoteDiagnosticsList: View {
     }
 
     private var issues: [Issue] {
-        var out = diagnostics.skipped.map { Issue(id: "s\($0.row)", text: $0.message, detail: RL("строка %@", $0.row)) }
+        var out = diagnostics.skipped.map { Issue(id: "s\($0.row)", text: $0.message, detail: L("строка %@", "\($0.row)")) }
         out += diagnostics.duplicates.map { d in
             let names = d.names.map { "«\($0)»" }.joined(separator: ", ")
             let display = ConnectionRecord(sourceRow: 0, name: "", id: d.id).displayID
-            return Issue(id: "d\(d.id)", text: RL("%@ — %@ — показаны все", display, names),
-                         detail: RL("строки ") + d.rows.map(String.init).joined(separator: ", "))
+            return Issue(id: "d\(d.id)", text: L("%@ — %@ — показаны все", "\(display)", "\(names)"),
+                         detail: L("строки ") + d.rows.map(String.init).joined(separator: ", "))
         }
         out += diagnostics.lossyIDRows.map {
-            Issue(id: "l\($0)", text: RL("ID записан как 1,23E+08 — цифры могли потеряться; сделайте ячейку текстовой"),
-                  detail: RL("строка %@", $0))
+            Issue(id: "l\($0)", text: L("ID записан как 1,23E+08 — цифры могли потеряться; сделайте ячейку текстовой"),
+                  detail: L("строка %@", "\($0)"))
         }
         out += diagnostics.ambiguousProgramRows.map {
-            Issue(id: "a\($0)", text: RL("Программа пуста — взята по умолчанию (%@)", defaultProgram.title), detail: RL("строка %@", $0))
+            Issue(id: "a\($0)", text: L("Программа пуста — взята по умолчанию (%@)", "\(defaultProgram.title)"), detail: L("строка %@", "\($0)"))
         }
         if !diagnostics.unrecognizedColumns.isEmpty {
-            out.append(Issue(id: "c", text: RL("Не распознаны колонки: ") + diagnostics.unrecognizedColumns.map { "«\($0)»" }.joined(separator: ", "),
-                             detail: RL("их значения не читаются")))
+            out.append(Issue(id: "c", text: L("Не распознаны колонки: ") + diagnostics.unrecognizedColumns.map { "«\($0)»" }.joined(separator: ", "),
+                             detail: L("их значения не читаются")))
         }
         return out
     }
@@ -424,7 +424,7 @@ struct RemoteDiagnosticsList: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
-            RemoteSectionLabel(title: RL("Проверка файла"), symbol: "stethoscope")
+            RemoteSectionLabel(title: L("Проверка файла"), symbol: "stethoscope")
             ListCard(style: .field) {
                 ForEach(issues) { issue in
                     HStack(alignment: .top, spacing: 10) {
@@ -444,12 +444,12 @@ struct RemoteDiagnosticsList: View {
                     .accessibilityElement(children: .combine)
                 }
                 if !diagnostics.columns.isEmpty {
-                    Text(RL("Колонки: %@", columnsLine)).font(DS.Font.rowSub).foregroundStyle(.dsMute)
+                    Text(L("Колонки: %@", "\(columnsLine)")).font(DS.Font.rowSub).foregroundStyle(.dsMute)
                         .fixedSize(horizontal: false, vertical: true)
                         .padding(.vertical, 6).padding(.horizontal, 10)
                 }
             }
-            Text(RL("Пароли здесь и в журнале не показываются: только номера строк и причины."))
+            Text(L("Пароли здесь и в журнале не показываются: только номера строк и причины."))
                 .font(DS.Font.rowSub).foregroundStyle(.dsMute).padding(.horizontal, 6)
         }
     }
@@ -464,19 +464,19 @@ struct RemoteFileStateView: View {
     var body: some View {
         switch center.state {
         case .noFile:
-            panel(RL("Файл подключений не выбран"), "doc.badge.plus",
-                  RL("Укажите таблицу .xlsx или .xml со своими компьютерами (AnyDesk, TeamViewer) — Mac Utils её только читает."),
-                  primary: (RL("Выбрать файл подключений"), center.chooseFile))
+            panel(L("Файл подключений не выбран"), "doc.badge.plus",
+                  L("Укажите таблицу .xlsx или .xml со своими компьютерами (AnyDesk, TeamViewer) — Mac Utils её только читает."),
+                  primary: (L("Выбрать файл подключений"), center.chooseFile))
         case .loading:
-            EmptyState.loading(RL("Читаю файл подключений…")).frame(maxWidth: .infinity, maxHeight: .infinity)
+            EmptyState.loading(L("Читаю файл подключений…")).frame(maxWidth: .infinity, maxHeight: .infinity)
         case .cloudNotDownloaded:
-            panel(RL("Файл ещё скачивается"), "icloud.and.arrow.down",
-                  RL("%@ скачивается из облака. Список появится сам, как только файл будет на диске.", fileName),
-                  primary: (RL("Выбрать файл"), center.chooseFile))
+            panel(L("Файл ещё скачивается"), "icloud.and.arrow.down",
+                  L("%@ скачивается из облака. Список появится сам, как только файл будет на диске.", "\(fileName)"),
+                  primary: (L("Выбрать файл"), center.chooseFile))
         case .unavailable:
-            panel(RL("Файл подключений недоступен"), "externaldrive.badge.xmark",
-                  RL("%@ не открывается: диск отключён или файл ещё не скачан из облака. Повторю сам, как только он появится.", filePath),
-                  primary: (RL("Выбрать файл"), center.chooseFile), secondary: (RL("Повторить"), center.reload))
+            panel(L("Файл подключений недоступен"), "externaldrive.badge.xmark",
+                  L("%@ не открывается: диск отключён или файл ещё не скачан из облака. Повторю сам, как только он появится.", "\(filePath)"),
+                  primary: (L("Выбрать файл"), center.chooseFile), secondary: (L("Повторить"), center.reload))
         case .failed(let error):
             failed(error)
         case .ready:
@@ -484,37 +484,37 @@ struct RemoteFileStateView: View {
         }
     }
 
-    private var fileName: String { center.fileURL?.lastPathComponent ?? RL("Файл") }
-    private var filePath: String { (center.fileURL?.path as NSString?)?.abbreviatingWithTildeInPath ?? RL("Файл") }
+    private var fileName: String { center.fileURL?.lastPathComponent ?? L("Файл") }
+    private var filePath: String { (center.fileURL?.path as NSString?)?.abbreviatingWithTildeInPath ?? L("Файл") }
 
     @ViewBuilder private func failed(_ error: ConnectionsError) -> some View {
         switch error {
         case .missingColumns(let found):
-            panel(RL("Не нашёл нужные колонки"), "tablecells.badge.ellipsis",
-                  found.isEmpty ? RL("Лист пуст: в первой строке нужны «Название» и «ID».")
-                      : RL("В первой строке нет «Название» и «ID/Адрес». Нашёл заголовки:"),
-                  primary: (RL("Открыть файл"), center.openFile), secondary: (RL("Выбрать другой"), center.chooseFile),
+            panel(L("Не нашёл нужные колонки"), "tablecells.badge.ellipsis",
+                  found.isEmpty ? L("Лист пуст: в первой строке нужны «Название» и «ID».")
+                      : L("В первой строке нет «Название» и «ID/Адрес». Нашёл заголовки:"),
+                  primary: (L("Открыть файл"), center.openFile), secondary: (L("Выбрать другой"), center.chooseFile),
                   pills: found)
         case .noSheet(let name):
-            panel(RL("Нет листа «%@»", name), "tablecells",
-                  RL("В книге %@ нет выбранного листа. Будет прочитан первый лист.", fileName),
-                  primary: (RL("Читать первый лист"), { center.setSheet(nil) }), secondary: (RL("Открыть файл"), center.openFile))
+            panel(L("Нет листа «%@»", "\(name)"), "tablecells",
+                  L("В книге %@ нет выбранного листа. Будет прочитан первый лист.", "\(fileName)"),
+                  primary: (L("Читать первый лист"), { center.setSheet(nil) }), secondary: (L("Открыть файл"), center.openFile))
         case .locked:
-            panel(RL("Файл занят"), "lock",
-                  RL("%@ не читается — другая программа держит его или ещё сохраняет. Повторю, когда он изменится.", fileName),
-                  primary: (RL("Повторить"), center.reload))
+            panel(L("Файл занят"), "lock",
+                  L("%@ не читается — другая программа держит его или ещё сохраняет. Повторю, когда он изменится.", "\(fileName)"),
+                  primary: (L("Повторить"), center.reload))
         case .unsupportedType:
-            panel(RL("Этот формат не подходит"), "doc.questionmark",
-                  RL("Нужна таблица .xlsx или файл .xml. Сохраните список в одном из этих форматов."),
-                  primary: (RL("Выбрать файл"), center.chooseFile))
+            panel(L("Этот формат не подходит"), "doc.questionmark",
+                  L("Нужна таблица .xlsx или файл .xml. Сохраните список в одном из этих форматов."),
+                  primary: (L("Выбрать файл"), center.chooseFile))
         case .tooLarge:
-            panel(RL("Файл слишком большой"), "doc.badge.ellipsis",
-                  RL("%@ больше 64 МБ — это не похоже на список подключений.", fileName),
-                  primary: (RL("Выбрать файл"), center.chooseFile))
+            panel(L("Файл слишком большой"), "doc.badge.ellipsis",
+                  L("%@ больше 64 МБ — это не похоже на список подключений.", "\(fileName)"),
+                  primary: (L("Выбрать файл"), center.chooseFile))
         case .corrupt(let reason):
-            panel(RL("Файл повреждён"), "exclamationmark.triangle",
-                  RL("%@. Прежний список не сохранён — исправьте файл, список обновится сам.", reason),
-                  primary: (RL("Открыть файл"), center.openFile), secondary: (RL("Выбрать другой"), center.chooseFile))
+            panel(L("Файл повреждён"), "exclamationmark.triangle",
+                  L("%@. Прежний список не сохранён — исправьте файл, список обновится сам.", "\(reason)"),
+                  primary: (L("Открыть файл"), center.openFile), secondary: (L("Выбрать другой"), center.chooseFile))
         case .noFile, .unavailable, .cloudNotDownloaded:
             EmptyView()
         }
@@ -582,7 +582,7 @@ if center.detailsRecord == nil {
                 FlowLayout(spacing: 6) {
                     ForEach(model.filters(listing.counts), id: \.self) { f in
                         Chip(model.chipTitle(f, counts: listing.counts), selected: model.filter == f) { model.filter = f }
-                            .help(f == .other ? RL("RDP, VPN и записи без программы подключения") : "")
+                            .help(f == .other ? L("RDP, VPN и записи без программы подключения") : "")
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -618,11 +618,11 @@ if center.detailsRecord == nil {
 
     @ViewBuilder private var emptyList: some View {
         if center.snapshot.records.isEmpty {
-            EmptyState(RL("В файле нет записей"), systemImage: "tray",
-                       message: RL("Добавьте строки с названием и ID — список обновится сам."), compact: true)
+            EmptyState(L("В файле нет записей"), systemImage: "tray",
+                       message: L("Добавьте строки с названием и ID — список обновится сам."), compact: true)
         } else {
-            EmptyState(RL("Ничего не найдено"), systemImage: "magnifyingglass",
-                       message: RL("Поиск идёт по названию, ID, группе, тегам и заметке. Раскладка уже учтена."), compact: true)
+            EmptyState(L("Ничего не найдено"), systemImage: "magnifyingglass",
+                       message: L("Поиск идёт по названию, ID, группе, тегам и заметке. Раскладка уже учтена."), compact: true)
         }
     }
 
@@ -631,10 +631,10 @@ if center.detailsRecord == nil {
         let missing = RemoteProgram.allCases.filter { !installed.contains($0) && (listing.counts[.program($0)] ?? 0) > 0 }
         if let program = missing.first {
             let others = RemoteProgram.allCases.filter { installed.contains($0) }.map(\.title)
-            Banner(.danger, title: RL("%@ не установлен", program.title),
-                   message: RL("Записи %@ (%@) приглушены.", program.title, listing.counts[.program(program)] ?? 0)
-                       + (others.isEmpty ? "" : RL(" %@ работает.", others.joined(separator: ", ")))) {
-                Button(RL("Скачать %@", program.title)) { NSWorkspace.shared.open(program.downloadURL) }
+            Banner(.danger, title: L("%@ не установлен", "\(program.title)"),
+                   message: L("Записи %@ (%@) приглушены.", "\(program.title)", "\(listing.counts[.program(program)] ?? 0)")
+                       + (others.isEmpty ? "" : L(" %@ работает.", "\(others.joined(separator: ", "))"))) {
+                Button(L("Скачать %@", "\(program.title)")) { NSWorkspace.shared.open(program.downloadURL) }
                     .buttonStyle(.graphite(.primary, size: .compact))
             }
         }
@@ -645,7 +645,7 @@ if center.detailsRecord == nil {
         VStack(spacing: DS.Space.s) {
             Divider().overlay(Color.dsLine)
             HStack {
-                IconButton(RL("Обновить"), systemImage: "arrow.clockwise", compact: true) { center.reload() }
+                IconButton(L("Обновить"), systemImage: "arrow.clockwise", compact: true) { center.reload() }
                     .disabled(center.fileURL == nil)
                 Spacer()
             }

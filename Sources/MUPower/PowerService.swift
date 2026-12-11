@@ -238,8 +238,8 @@ package final class PowerService: ObservableObject {
 
     /// «Проверить» в настройках.
     package func check() async -> String {
-        guard let endpoint else { return "Задайте адрес Pi" }
-        guard let token = tokens.load() else { return "Задайте токен" }
+        guard let endpoint else { return L("Задайте адрес Pi") }
+        guard let token = tokens.load() else { return L("Задайте токен") }
         let started = Date()
         do {
             let response = try await transport.get("/v1/status", endpoint: endpoint, token: token, headers: [:])
@@ -247,14 +247,14 @@ package final class PowerService: ObservableObject {
             switch response.status {
             case 200:
                 let status = try PowerJSON.decoder().decode(PowerStatus.self, from: response.body)
-                let ago = status.lastCheckAt.map { " · бот проверял свет \(max(0, Int(status.now.timeIntervalSince($0)))) с назад" } ?? ""
-                return "Связь есть · ответ \(ms) мс\(ago)"
-            case 401: return "Токен не подошёл"
-            case 503: return "Бот только запустился — повторите через минуту"
-            default: return "Pi ответил ошибкой \(response.status)"
+                let ago = status.lastCheckAt.map { " · " + L("бот проверял свет %lld с назад", max(0, Int(status.now.timeIntervalSince($0)))) } ?? ""
+                return L("Связь есть · ответ %lld мс", ms) + ago
+            case 401: return L("Токен не подошёл")
+            case 503: return L("Бот только запустился — повторите через минуту")
+            default: return L("Pi ответил ошибкой %@", "\(response.status)")
             }
         } catch {
-            return "Нет связи с Pi: проверьте Tailscale и адрес"
+            return L("Нет связи с Pi: проверьте Tailscale и адрес")
         }
     }
 
