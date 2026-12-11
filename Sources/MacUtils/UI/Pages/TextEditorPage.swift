@@ -21,14 +21,14 @@ struct TextEditorPage: View {
 
     var body: some View {
         SettingsPage(.textEditor) {
-            Button("Открыть редактор") { EditorWindowController.shared.show() }
+            Button(L("Открыть редактор")) { EditorWindowController.shared.show() }
                 .buttonStyle(.graphite(.primary))
         } content: {
             ListCard {
-                Row("Открыть редактор", subtitle: "Из любой программы. Изменить — в «Горячих клавишах»", systemImage: "keyboard") {
+                Row(L("Открыть редактор"), subtitle: L("Из любой программы. Изменить — в «Горячих клавишах»"), systemImage: "keyboard") {
                     Keycap(action: .textEditor)
                 }
-                Row("«Открыть с помощью» в Finder", subtitle: "Mac Utils — запасной вариант, ваши программы по умолчанию не меняются",
+                Row(L("«Открыть с помощью» в Finder"), subtitle: L("Mac Utils — запасной вариант, ваши программы по умолчанию не меняются"),
                     systemImage: "folder") {
                     HStack(spacing: 6) {
                         ForEach(Self.extensions, id: \.self) { ext in
@@ -40,41 +40,41 @@ struct TextEditorPage: View {
                     .accessibilityElement(children: .combine)
                 }
             }
-            GroupLabel("Знаки $")
+            GroupLabel(L("Знаки $"))
             ListCard {
-                Row("Пропускать первые знаки", subtitle: "Служебные $ в начале файла не трогаются и не подсвечиваются",
+                Row(L("Пропускать первые знаки"), subtitle: L("Служебные $ в начале файла не трогаются и не подсвечиваются"),
                     systemImage: "dollarsign") {
                     HStack(spacing: DS.Space.m) {
                         GraphiteStepper(value: Binding(get: { DollarSkip.clamp(skipCount) }, set: { skipCount = DollarSkip.clamp($0) }),
-                                        range: 0...DollarSkip.maxCount, label: "Сколько знаков пропускать")
+                                        range: 0...DollarSkip.maxCount, label: L("Сколько знаков пропускать"))
                             .disabled(!skipOn)
-                        Toggle("Пропускать первые знаки", isOn: $skipOn).toggleStyle(.graphite)
+                        Toggle(L("Пропускать первые знаки"), isOn: $skipOn).toggleStyle(.graphite)
                     }
                 }
             }
-            GroupLabel("Файлы")
+            GroupLabel(L("Файлы"))
             ListCard {
-                Row("Кодировка новых документов", systemImage: "textformat") {
-                    Picker("Кодировка новых документов", selection: $newEncoding) {
+                Row(L("Кодировка новых документов"), systemImage: "textformat") {
+                    Picker(L("Кодировка новых документов"), selection: $newEncoding) {
                         ForEach(TextEncoding.allCases, id: \.self) { Text($0.title).tag($0.rawValue) }
                     }
                     .labelsHidden()
                     .graphitePicker()
                     .fixedSize()
                 }
-                Row("Ширина табуляции", subtitle: "Сколько пробелов в табе — на экране и в «Табы ↔ пробелы»", systemImage: "arrow.right.to.line") {
+                Row(L("Ширина табуляции"), subtitle: L("Сколько пробелов в табе — на экране и в «Табы ↔ пробелы»"), systemImage: "arrow.right.to.line") {
                     GraphiteStepper(value: Binding(get: { min(max(tabWidth, 1), 8) }, set: { tabWidth = min(max($0, 1), 8) }),
-                                    range: 1...8, label: "Ширина табуляции")
+                                    range: 1...8, label: L("Ширина табуляции"))
                 }
-                Row("Перевод строки новых документов", systemImage: "return") {
+                Row(L("Перевод строки новых документов"), systemImage: "return") {
                     Segmented(selection: $newLineEnding, options: LineEnding.allCases.map { ($0.rawValue, $0.title) })
                 }
-                ToggleRow("Восстанавливать вкладки", subtitle: "После перезапуска — те же файлы и места", systemImage: "rectangle.stack",
+                ToggleRow(L("Восстанавливать вкладки"), subtitle: L("После перезапуска — те же файлы и места"), systemImage: "rectangle.stack",
                           isOn: $restore)
-                ToggleRow("Автосохранение черновиков", subtitle: "Безымянные и несохранённые документы не пропадут при выходе и сбое",
+                ToggleRow(L("Автосохранение черновиков"), subtitle: L("Безымянные и несохранённые документы не пропадут при выходе и сбое"),
                           systemImage: "clock.arrow.circlepath", isOn: $drafts)
             }
-            Footnote("Черновики хранятся без шифрования в ~/Library/Application Support/Mac Utils/Editor.")
+            Footnote(L("Черновики хранятся без шифрования в ~/Library/Application Support/Mac Utils/Editor."))
         }
     }
 }

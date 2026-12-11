@@ -19,28 +19,28 @@ package enum Tool: CaseIterable {
 
     package var title: String {
         switch self {
-        case .select: return "Выбор и перемещение (V)"
-        case .arrow: return "Стрелка (1)"
-        case .rectangle: return "Прямоугольник (2)"
-        case .pen: return "Карандаш (3)"
-        case .marker: return "Маркер (4)"
-        case .text: return "Текст (5)"
-        case .counter: return "Нумерация 1, 2, 3 (6)"
-        case .pixelate: return "Размытие (7)"
+        case .select: return L("Выбор и перемещение (V)")
+        case .arrow: return L("Стрелка (1)")
+        case .rectangle: return L("Прямоугольник (2)")
+        case .pen: return L("Карандаш (3)")
+        case .marker: return L("Маркер (4)")
+        case .text: return L("Текст (5)")
+        case .counter: return L("Нумерация 1, 2, 3 (6)")
+        case .pixelate: return L("Размытие (7)")
         }
     }
 
     /// Подпись под значком на панели.
     package var shortTitle: String {
         switch self {
-        case .select: return "Выбор"
-        case .arrow: return "Стрелка"
-        case .rectangle: return "Прямоуг."
-        case .pen: return "Карандаш"
-        case .marker: return "Маркер"
-        case .text: return "Текст"
-        case .counter: return "Номер"
-        case .pixelate: return "Размытие"
+        case .select: return L("Выбор")
+        case .arrow: return L("Стрелка")
+        case .rectangle: return L("Прямоуг.")
+        case .pen: return L("Карандаш")
+        case .marker: return L("Маркер")
+        case .text: return L("Текст")
+        case .counter: return L("Номер")
+        case .pixelate: return L("Размытие")
         }
     }
 

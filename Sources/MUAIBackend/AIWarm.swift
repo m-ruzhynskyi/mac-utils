@@ -97,7 +97,7 @@ package struct WarmFailure: LocalizedError {
         if let warm = error as? WarmFailure { return warm.category }
         if error is CancellationError { return "cancelled" }
         if let failure = error as? AIFailure {
-            if failure.message.contains("попытался выполнить действие") { return "tool-item" }
+            if failure.isToolUse { return "tool-item" }
             return "ai-\(failure.kind)"
         }
         return "other"
@@ -296,7 +296,7 @@ package actor CodexWarmHost {
     private func request(_ make: (Int) -> Data) async -> Reply {
         // Процесса уже нет (остановлен инструментом другой половины гибрида, упал): ответа не будет — ошибка сразу,
         // вопрос уходит холодным запуском, а не ждёт 45-секундного сторожа.
-        guard let process, process.isRunning else { return Reply(error: "процесс Codex не запущен") }
+        guard let process, process.isRunning else { return Reply(error: L("процесс Codex не запущен")) }
         let id = nextID; nextID += 1
         return await withCheckedContinuation { continuation in
             pending[id] = continuation
@@ -384,7 +384,7 @@ package actor CodexWarmHost {
 
     private func processEnded() {
         let tail = process?.stderrTail ?? ""
-        for (_, c) in pending { c.resume(returning: Reply(error: tail.isEmpty ? "процесс Codex завершился" : tail)) }
+        for (_, c) in pending { c.resume(returning: Reply(error: tail.isEmpty ? L("процесс Codex завершился") : tail)) }
         pending = [:]
         for (_, c) in turns { c.finish(throwing: WarmFailure("Codex: процесс завершился", category: "process-exited")) }
         turns = [:]
@@ -398,7 +398,7 @@ package actor CodexWarmHost {
             if let thread { turns[thread]?.yield(text) }
         case .completed(let thread, let failed, let message):
             guard let thread, let c = turns.removeValue(forKey: thread) else { return }
-            if failed { c.finish(throwing: AIFailure.from(.codex, output: message ?? "ход не удался")) } else { c.finish() }
+            if failed { c.finish(throwing: AIFailure.from(.codex, output: message ?? L("ход не удался"))) } else { c.finish() }
         case .error(let thread, let message, let willRetry):
             guard !willRetry, let thread, let c = turns.removeValue(forKey: thread) else { return }
             c.finish(throwing: AIFailure.from(.codex, output: message))
@@ -562,14 +562,14 @@ package enum WarmProtocol {
                 return .completed(threadID: params["threadId"] as? String, failed: status == "failed" || status == "interrupted", message: message)
             case "error":
                 let error = params["error"] as? [String: Any]
-                return .error(threadID: params["threadId"] as? String, message: error?["message"] as? String ?? "ошибка Codex", willRetry: params["willRetry"] as? Bool ?? false)
+                return .error(threadID: params["threadId"] as? String, message: error?["message"] as? String ?? L("ошибка Codex"), willRetry: params["willRetry"] as? Bool ?? false)
             default:
                 return .other
             }
         }
         guard let id = json["id"] as? Int else { return .other }
         if let error = json["error"] as? [String: Any] {
-            return .response(id: id, threadID: nil, error: error["message"] as? String ?? "ошибка", code: error["code"] as? Int)
+            return .response(id: id, threadID: nil, error: error["message"] as? String ?? L("ошибка"), code: error["code"] as? Int)
         }
         let result = json["result"] as? [String: Any]
         let thread = result?["thread"] as? [String: Any]

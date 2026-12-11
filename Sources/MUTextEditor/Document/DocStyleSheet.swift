@@ -125,22 +125,22 @@ package struct DocStyleSheet {
     package static func localized(_ name: String) -> String {
         guard name.allSatisfy({ $0.isASCII }) else { return name }
         let lower = name.lowercased()
-        if let number = Int(lower.replacingOccurrences(of: "heading ", with: "")), lower.hasPrefix("heading ") { return "Заголовок \(number)" }
-        return builtin[lower] ?? name
+        if let number = Int(lower.replacingOccurrences(of: "heading ", with: "")), lower.hasPrefix("heading ") { return L("Заголовок %@", "\(number)") }
+        return builtin[lower].map(LT) ?? name
     }
 
     private static let builtin: [String: String] = [
-        "normal": "Обычный", "title": "Название", "subtitle": "Подзаголовок", "body text": "Основной текст",
-        "body text 2": "Основной текст 2", "body text 3": "Основной текст 3", "body text indent": "Основной текст с отступом",
-        "header": "Верхний колонтитул", "footer": "Нижний колонтитул", "list paragraph": "Абзац списка", "list": "Список",
-        "list bullet": "Маркированный список", "list number": "Нумерованный список", "no spacing": "Без интервала",
-        "quote": "Цитата", "intense quote": "Выделенная цитата", "caption": "Название объекта", "toc heading": "Заголовок оглавления",
-        "default paragraph font": "Основной шрифт абзаца", "strong": "Выделение жирным", "emphasis": "Выделение курсивом",
-        "page number": "Номер страницы", "hyperlink": "Гиперссылка", "footnote text": "Текст сноски", "plain text": "Обычный текст",
-        "block text": "Цитата в блоке", "table grid": "Сетка таблицы", "normal (web)": "Обычный (веб)", "annotation text": "Текст примечания",
-        "balloon text": "Текст выноски", "macro text": "Текст макроса", "salutation": "Приветствие", "closing": "Закрытие",
-        "signature": "Подпись", "date": "Дата", "note heading": "Заголовок записки", "envelope address": "Адрес на конверте",
-        "envelope return": "Обратный адрес",
+        "normal": LK("Обычный"), "title": LK("Название"), "subtitle": LK("Подзаголовок"), "body text": LK("Основной текст"),
+        "body text 2": LK("Основной текст 2"), "body text 3": LK("Основной текст 3"), "body text indent": LK("Основной текст с отступом"),
+        "header": LK("Верхний колонтитул"), "footer": LK("Нижний колонтитул"), "list paragraph": LK("Абзац списка"), "list": LK("Список"),
+        "list bullet": LK("Маркированный список"), "list number": LK("Нумерованный список"), "no spacing": LK("Без интервала"),
+        "quote": LK("Цитата"), "intense quote": LK("Выделенная цитата"), "caption": LK("Название объекта"), "toc heading": LK("Заголовок оглавления"),
+        "default paragraph font": LK("Основной шрифт абзаца"), "strong": LK("Выделение жирным"), "emphasis": LK("Выделение курсивом"),
+        "page number": LK("Номер страницы"), "hyperlink": LK("Гиперссылка"), "footnote text": LK("Текст сноски"), "plain text": LK("Обычный текст"),
+        "block text": LK("Цитата в блоке"), "table grid": LK("Сетка таблицы"), "normal (web)": LK("Обычный (веб)"), "annotation text": LK("Текст примечания"),
+        "balloon text": LK("Текст выноски"), "macro text": LK("Текст макроса"), "salutation": LK("Приветствие"), "closing": LK("Закрытие"),
+        "signature": LK("Подпись"), "date": LK("Дата"), "note heading": LK("Заголовок записки"), "envelope address": LK("Адрес на конверте"),
+        "envelope return": LK("Обратный адрес"),
     ]
 
     // MARK: - Что стиль задаёт

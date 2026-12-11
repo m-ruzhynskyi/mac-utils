@@ -169,7 +169,7 @@ final class WarmCopilotAI: CopilotAIClient, @unchecked Sendable {
     func stream(prompt: String, system: String, images: [Data], profile: CopilotAIProfile) -> AsyncThrowingStream<String, Error> {
         let cold = ColdCopilotAI(provider: provider, executable: executableOverride)
         guard images.isEmpty else {
-            note(path: "нет (снимок экрана)")
+            note(path: "нет (снимок экрана)")  // l10n: data — журнал самопроверки
             return cold.stream(prompt: prompt, system: system, images: images, profile: profile)
         }
         return AsyncThrowingStream { continuation in
@@ -186,7 +186,7 @@ final class WarmCopilotAI: CopilotAIClient, @unchecked Sendable {
                             Log.ai.info("Подсказчик: Claude \(i.cold ? "холодный старт" : "тёплая сессия", privacy: .public), вопрос №\(i.usesBefore + 1, privacy: .public)")
                         }
                     case .codex:
-                        if let blocked = lock.withLock({ codexBlocked }) { throw WarmFailure("Codex: тёплый путь недоступен", category: blocked) }
+                        if let blocked = lock.withLock({ codexBlocked }) { throw WarmFailure("Codex: тёплый путь недоступен", category: blocked) }  // l10n: data — ошибка тёплого пути — только в лог
                         let model = await CopilotModels.resolved(.codex, profile, executable: executable)
                         Log.ai.info("Подсказчик: Codex, модель \(model ?? "как в config.toml", privacy: .public), effort \(CopilotModels.effort(profile) ?? "как в codex", privacy: .public)")
                         let stream = try await codexHost(executable: executable).ask(
@@ -194,7 +194,7 @@ final class WarmCopilotAI: CopilotAIClient, @unchecked Sendable {
                             model: model, effort: CopilotModels.effort(profile))
                         for try await piece in stream { started = true; continuation.yield(piece) }
                     }
-                    note(path: "да")
+                    note(path: "да")  // l10n: data — журнал самопроверки
                     continuation.finish()
                 } catch is CancellationError {
                     continuation.finish(throwing: CancellationError())
@@ -204,7 +204,7 @@ final class WarmCopilotAI: CopilotAIClient, @unchecked Sendable {
                     // текст ошибки может нести вывод CLI — `.private`.
                     let category = WarmFailure.category(of: error)
                     if provider == .codex, Self.isLasting(category) { lock.withLock { codexBlocked = category } }
-                    note(path: "нет (\(category))")
+                    note(path: "нет (\(category))")  // l10n: data — журнал самопроверки
                     Log.ai.info("Подсказчик: тёплый процесс не ответил: \(category, privacy: .public) (\(error.localizedDescription, privacy: .private)), холодный запуск")
                     do {
                         for try await piece in cold.stream(prompt: prompt, system: system, images: [], profile: profile) { continuation.yield(piece) }

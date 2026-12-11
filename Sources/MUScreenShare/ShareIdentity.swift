@@ -142,7 +142,7 @@ package final class ShareIdentity: @unchecked Sendable {
     package enum Availability: Equatable { case persistent, keychainUnavailable }
 
     /// Текст для пользователя, когда ключ сохранить нельзя и проверка ключом выключена.
-    package static let keychainUnavailableMessage = "Нет доступа к Связке ключей, проверка ключа выключена"
+    package static var keychainUnavailableMessage: String { L("Нет доступа к Связке ключей, проверка ключа выключена") }
 
     package var availability: Availability {
         _ = key()

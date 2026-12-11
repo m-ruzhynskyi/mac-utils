@@ -60,9 +60,9 @@ package enum CopilotPlacement: String, CaseIterable, Equatable {
     case underCamera, side, secondScreen
     package var title: String {
         switch self {
-        case .underCamera: return "Под камерой"
-        case .side: return "Сбоку"
-        case .secondScreen: return "iPad / второй экран"
+        case .underCamera: return L("Под камерой")
+        case .side: return L("Сбоку")
+        case .secondScreen: return L("iPad / второй экран")
         }
     }
 }
@@ -98,9 +98,10 @@ package struct CopilotSettings: Equatable {
         self.placement = placement
     }
 
-    package static let languages: [(code: String?, title: String)] = [
-        (nil, "Сам"), ("ru", "Русский"), ("uk", "Українська"), ("en", "English"), ("de", "Deutsch"),
-    ]
+    /// Названия языков — на них самих (как в списке языков macOS); только «Сам» переводится.
+    package static var languages: [(code: String?, title: String)] {
+        [(nil, L("Сам")), ("ru", "Русский"), ("uk", "Українська"), ("en", "English"), ("de", "Deutsch")]
+    }
 }
 
 /// Настройки подсказчика в `UserDefaults`. Включённость здесь НЕ хранится: подсказчик включается только вручную и

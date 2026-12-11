@@ -40,7 +40,7 @@ final class WinterGlue: NSObject {
 
     /// Пункт «Зима ›» для меню значка. Пока зима выключена, активны только «Включить зиму» и «Настройки зимы…».
     func menuItem() -> NSMenuItem {
-        let item = NSMenuItem(title: "Зима", action: nil, keyEquivalent: "")
+        let item = NSMenuItem(title: L("Зима"), action: nil, keyEquivalent: "")
         item.submenu = submenu()
         return item
     }
@@ -48,10 +48,10 @@ final class WinterGlue: NSObject {
     func submenu() -> NSMenu {
         let s = winter.settings
         let on = s.enabled
-        let menu = NSMenu(title: "Зима")
+        let menu = NSMenu(title: L("Зима"))
         menu.autoenablesItems = false
-        add(menu, "Включить зиму", state: on, #selector(toggleEnabled))
-        add(menu, s.paused ? "Возобновить" : "Пауза", enabled: on, #selector(togglePause))
+        add(menu, L("Включить зиму"), state: on, #selector(toggleEnabled))
+        add(menu, s.paused ? L("Возобновить") : L("Пауза"), enabled: on, #selector(togglePause))
         menu.addItem(.separator())
 
         let atmosphere = NSMenu()
@@ -60,42 +60,42 @@ final class WinterGlue: NSObject {
         for preset in WinterAtmosphere.allCases {
             add(atmosphere, preset.title, state: preset == current, enabled: on, #selector(applyPreset(_:)), object: preset.rawValue)
         }
-        addSub(menu, "Атмосфера", atmosphere, enabled: on)
+        addSub(menu, L("Атмосфера"), atmosphere, enabled: on)
 
         let lights = NSMenu()
         lights.autoenablesItems = false
-        add(lights, "Гирлянда", state: s.garlandOn, enabled: on, #selector(toggleGarland))
+        add(lights, L("Гирлянда"), state: s.garlandOn, enabled: on, #selector(toggleGarland))
         lights.addItem(.separator())
-        header(lights, "Режим")
+        header(lights, L("Режим"))
         for m in GarlandMode.allCases { add(lights, m.title, state: s.garlandMode == m, enabled: on && s.garlandOn, #selector(setMode(_:)), object: m.rawValue) }
-        header(lights, "Цвета")
+        header(lights, L("Цвета"))
         for p in GarlandPalette.allCases { add(lights, p.title, state: s.palette == p, enabled: on && s.garlandOn, #selector(setPalette(_:)), object: p.rawValue) }
-        header(lights, "Яркость")
+        header(lights, L("Яркость"))
         for b in GarlandBrightness.allCases {
             add(lights, b.title, state: s.garlandBrightness == b, enabled: on && s.garlandOn, #selector(setBrightness(_:)), object: b.rawValue)
         }
-        addSub(menu, "Огни", lights, enabled: on)
+        addSub(menu, L("Огни"), lights, enabled: on)
         menu.addItem(.separator())
-        add(menu, "Добавить ёлку", enabled: winter.canAddTree, #selector(addTree)).toolTip = "Не больше трёх; перетаскивается мышью"
-        add(menu, "Слепить снеговика", enabled: winter.canAddSnowman, #selector(addSnowman)).toolTip =
-            "Или ⌥-клик по сугробу внизу экрана. Катайте ком — растёт; ком на ком — снеговик; двойной клик — разрушить"
+        add(menu, L("Добавить ёлку"), enabled: winter.canAddTree, #selector(addTree)).toolTip = L("Не больше трёх; перетаскивается мышью")
+        add(menu, L("Слепить снеговика"), enabled: winter.canAddSnowman, #selector(addSnowman)).toolTip =
+            L("Или ⌥-клик по сугробу внизу экрана. Катайте ком — растёт; ком на ком — снеговик; двойной клик — разрушить")
         let glow = NSMenu()
         glow.autoenablesItems = false
-        add(glow, "Позвать случайного", enabled: winter.canSummonGlow, #selector(summonGlow(_:)), object: "")
+        add(glow, L("Позвать случайного"), enabled: winter.canSummonGlow, #selector(summonGlow(_:)), object: "")
         glow.addItem(.separator())
         for k in GlowKind.allCases { add(glow, k.title, enabled: winter.canSummonGlow, #selector(summonGlow(_:)), object: k.rawValue) }
         glow.addItem(.separator())
-        add(glow, "Приходят сами", state: s.glowAuto, enabled: on, #selector(toggleGlowAuto))
-        addSub(menu, "Сияющие звери", glow, enabled: on)
+        add(glow, L("Приходят сами"), state: s.glowAuto, enabled: on, #selector(toggleGlowAuto))
+        addSub(menu, L("Сияющие звери"), glow, enabled: on)
         let guests = NSMenu()
         guests.autoenablesItems = false
         for k in GuestKind.allCases { add(guests, k.title, enabled: winter.canCallGuest(k), #selector(callGuest(_:)), object: k.rawValue) }
         guests.addItem(.separator())
-        add(guests, "Заходят сами", state: s.guestsAuto, enabled: on, #selector(toggleGuestsAuto))
-        addSub(menu, "Позвать гостей", guests, enabled: on)
-        add(menu, "Звуки зимы", state: s.soundOn, enabled: on, #selector(toggleSound)).toolTip = "Ветер, хруст снега, камин. Молчат на созвоне и на паузе"
-        add(menu, "Расчистить снег", enabled: on, #selector(clearSnow))
-        add(menu, "Убрать декорации", enabled: on && winter.hasDecorations, #selector(removeDecorations))
+        add(guests, L("Заходят сами"), state: s.guestsAuto, enabled: on, #selector(toggleGuestsAuto))
+        addSub(menu, L("Позвать гостей"), guests, enabled: on)
+        add(menu, L("Звуки зимы"), state: s.soundOn, enabled: on, #selector(toggleSound)).toolTip = L("Ветер, хруст снега, камин. Молчат на созвоне и на паузе")
+        add(menu, L("Расчистить снег"), enabled: on, #selector(clearSnow))
+        add(menu, L("Убрать декорации"), enabled: on && winter.hasDecorations, #selector(removeDecorations))
         menu.addItem(.separator())
 
         let perf = NSMenu()
@@ -105,10 +105,10 @@ final class WinterGlue: NSObject {
             i.toolTip = p.frameRateTitle
         }
         perf.addItem(.separator())
-        add(perf, "На батарее всегда Эко", state: true, enabled: false, nil)
-        addSub(menu, "Производительность", perf, enabled: on)
-        add(menu, "Обои…", #selector(openWallpapers)).toolTip = "Восемь своих зимних картин; ставятся только кнопкой в окне обоев"
-        add(menu, "Настройки зимы…", #selector(openSettings))
+        add(perf, L("На батарее всегда Эко"), state: true, enabled: false, nil)
+        addSub(menu, L("Производительность"), perf, enabled: on)
+        add(menu, L("Обои…"), #selector(openWallpapers)).toolTip = L("Восемь своих зимних картин; ставятся только кнопкой в окне обоев")
+        add(menu, L("Настройки зимы…"), #selector(openSettings))
         return menu
     }
 

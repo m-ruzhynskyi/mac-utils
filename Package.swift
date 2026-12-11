@@ -34,8 +34,9 @@ let package = Package(
         ),
         .target(
             name: "MUCutPaste",
-            dependencies: ["MUCore", "MUDesign"],
-            path: "Sources/MUCutPaste"
+            dependencies: ["MUL10n", "MUCore", "MUDesign"],
+            path: "Sources/MUCutPaste",
+            resources: [.copy("Localizable.xcstrings")]
         ),
         .target(
             name: "MUWinKeys",
@@ -45,13 +46,15 @@ let package = Package(
         // «Подсказчик на встрече»: расшифровка, поиск вопросов, ответы ИИ в невидимой панели. ИИ и звук — через границы-протоколы.
         .target(
             name: "MUCopilot",
-            dependencies: ["MUCore", "MUDesign"],
-            path: "Sources/MUCopilot"
+            dependencies: ["MUL10n", "MUCore", "MUDesign"],
+            path: "Sources/MUCopilot",
+            resources: [.copy("Localizable.xcstrings")]
         ),
         .target(
             name: "MUFocus",
-            dependencies: ["MUCore", "MUDesign"],
-            path: "Sources/MUFocus"
+            dependencies: ["MUL10n", "MUCore", "MUDesign"],
+            path: "Sources/MUFocus",
+            resources: [.copy("Localizable.xcstrings")]
         ),
         .target(
             name: "MUSmoothScroll",
@@ -65,33 +68,39 @@ let package = Package(
         ),
         .target(
             name: "MUUninstaller",
-            dependencies: ["MUCore", "MUDesign"],
-            path: "Sources/MUUninstaller"
+            dependencies: ["MUL10n", "MUCore", "MUDesign"],
+            path: "Sources/MUUninstaller",
+            resources: [.copy("Localizable.xcstrings")]
         ),
         .target(
             name: "MUMusic",
-            dependencies: ["MUCore", "MUDesign"],
-            path: "Sources/MUMusic"
+            dependencies: ["MUL10n", "MUCore", "MUDesign"],
+            path: "Sources/MUMusic",
+            resources: [.copy("Localizable.xcstrings")]
         ),
         .target(
             name: "MUWellbeing",
-            dependencies: ["MUCore", "MUDesign"],
-            path: "Sources/MUWellbeing"
+            dependencies: ["MUL10n", "MUCore", "MUDesign"],
+            path: "Sources/MUWellbeing",
+            resources: [.copy("Localizable.xcstrings")]
         ),
         .target(
             name: "MUAppInputSource",
-            dependencies: ["MUCore", "MUDesign"],
-            path: "Sources/MUAppInputSource"
+            dependencies: ["MUL10n", "MUCore", "MUDesign"],
+            path: "Sources/MUAppInputSource",
+            resources: [.copy("Localizable.xcstrings")]
         ),
         .target(
             name: "MUMeetings",
-            dependencies: ["MUCore", "MUDesign", "MUAIBackend"],
-            path: "Sources/MUMeetings"
+            dependencies: ["MUL10n", "MUCore", "MUDesign", "MUAIBackend"],
+            path: "Sources/MUMeetings",
+            resources: [.copy("Localizable.xcstrings")]
         ),
         .target(
             name: "MUQR",
-            dependencies: ["MUCore", "MUDesign"],
-            path: "Sources/MUQR"
+            dependencies: ["MUL10n", "MUCore", "MUDesign"],
+            path: "Sources/MUQR",
+            resources: [.copy("Localizable.xcstrings")]
         ),
         .target(
             name: "MUUpdate",
@@ -102,14 +111,16 @@ let package = Package(
         // Core Audio: тапы процессов, агрегатные устройства, громкость. Общее для «Громкости» и «Трансляции».
         .target(
             name: "MUAudio",
-            dependencies: ["MUCore"],
-            path: "Sources/MUAudio"
+            dependencies: ["MUL10n", "MUCore"],
+            path: "Sources/MUAudio",
+            resources: [.copy("Localizable.xcstrings")]
         ),
         // ИИ: ChatGPT (Codex) или Claude через их программы на этом Mac. Общее для функций с ИИ.
         .target(
             name: "MUAIBackend",
-            dependencies: ["MUCore"],
-            path: "Sources/MUAIBackend"
+            dependencies: ["MUL10n", "MUCore"],
+            path: "Sources/MUAIBackend",
+            resources: [.copy("Localizable.xcstrings")]
         ),
         .target(
             name: "MULayoutFix",
@@ -118,28 +129,33 @@ let package = Package(
         ),
         .target(
             name: "MUAppVolume",
-            dependencies: ["MUCore", "MUDesign", "MUAudio"],
-            path: "Sources/MUAppVolume"
+            dependencies: ["MUL10n", "MUCore", "MUDesign", "MUAudio"],
+            path: "Sources/MUAppVolume",
+            resources: [.copy("Localizable.xcstrings")]
         ),
         .target(
             name: "MUWindowSnap",
-            dependencies: ["MUCore", "MUDesign"],
-            path: "Sources/MUWindowSnap"
+            dependencies: ["MUL10n", "MUCore", "MUDesign"],
+            path: "Sources/MUWindowSnap",
+            resources: [.copy("Localizable.xcstrings")]
         ),
         .target(
             name: "MUAI",
-            dependencies: ["MUCore", "MUDesign", "MUAIBackend"],
-            path: "Sources/MUAI"
+            dependencies: ["MUL10n", "MUCore", "MUDesign", "MUAIBackend"],
+            path: "Sources/MUAI",
+            resources: [.copy("Localizable.xcstrings")]
         ),
         .target(
             name: "MUDownloadsSorter",
-            dependencies: ["MUCore", "MUDesign", "MUAIBackend"],
-            path: "Sources/MUDownloadsSorter"
+            dependencies: ["MUL10n", "MUCore", "MUDesign", "MUAIBackend"],
+            path: "Sources/MUDownloadsSorter",
+            resources: [.copy("Localizable.xcstrings")]
         ),
         .target(
             name: "MUDropShelf",
-            dependencies: ["MUCore", "MUDesign", "MUAIBackend"],
-            path: "Sources/MUDropShelf"
+            dependencies: ["MUL10n", "MUCore", "MUDesign", "MUAIBackend"],
+            path: "Sources/MUDropShelf",
+            resources: [.copy("Localizable.xcstrings")]
         ),
         // Удалённые подключения: вся логика без зависимости от приложения и других модулей
         // (см. .audit/task-remote-connections.md).
@@ -149,28 +165,33 @@ let package = Package(
         ),
         .target(
             name: "MUCheatSheet",
-            dependencies: ["MUCore", "MUDesign"],
-            path: "Sources/MUCheatSheet"
+            dependencies: ["MUL10n", "MUCore", "MUDesign"],
+            path: "Sources/MUCheatSheet",
+            resources: [.copy("Localizable.xcstrings")]
         ),
         .target(
             name: "MUAnnotate",
-            dependencies: ["MUCore", "MUDesign"],
-            path: "Sources/MUAnnotate"
+            dependencies: ["MUL10n", "MUCore", "MUDesign"],
+            path: "Sources/MUAnnotate",
+            resources: [.copy("Localizable.xcstrings")]
         ),
         .target(
             name: "MUScreenShare",
-            dependencies: ["MUCore", "MUDesign", "MUAudio"],
-            path: "Sources/MUScreenShare"
+            dependencies: ["MUL10n", "MUCore", "MUDesign", "MUAudio"],
+            path: "Sources/MUScreenShare",
+            resources: [.copy("Localizable.xcstrings")]
         ),
         .target(
             name: "MUScreenshot",
-            dependencies: ["MUCore", "MUDesign", "MUAIBackend", "MUDownloadsSorter", "MUSmoothScroll"],
-            path: "Sources/MUScreenshot"
+            dependencies: ["MUL10n", "MUCore", "MUDesign", "MUAIBackend", "MUDownloadsSorter", "MUSmoothScroll"],
+            path: "Sources/MUScreenshot",
+            resources: [.copy("Localizable.xcstrings")]
         ),
         .target(
             name: "MUVideoPlayer",
-            dependencies: ["MUCore", "MUDesign"],
-            path: "Sources/MUVideoPlayer"
+            dependencies: ["MUL10n", "MUCore", "MUDesign"],
+            path: "Sources/MUVideoPlayer",
+            resources: [.copy("Localizable.xcstrings")]
         ),
         // «Скрытый экран»: виртуальный дисплей для окон ИИ + окно-зеркало, которого нет в демонстрации экрана.
         // ДБЖ ПК (MOON-7): состояние из MU Link (даёт приложение), уведомления, окно «Пропал свет», «Выключить ПК сейчас».
@@ -178,18 +199,21 @@ let package = Package(
         // Ссылки Mac → ПК (MOON-5): разбор и проверка ссылки, очередь «Открыть, когда вернётся», поле; MU Link — от приложения.
         .target(
             name: "MUPCLinks",
-            dependencies: ["MUCore", "MUDesign"],
-            path: "Sources/MUPCLinks"
+            dependencies: ["MUL10n", "MUCore", "MUDesign"],
+            path: "Sources/MUPCLinks",
+            resources: [.copy("Localizable.xcstrings")]
         ),
         .target(
             name: "MUPCClipboard",
-            dependencies: ["MUCore"],
-            path: "Sources/MUPCClipboard"
+            dependencies: ["MUL10n", "MUCore"],
+            path: "Sources/MUPCClipboard",
+            resources: [.copy("Localizable.xcstrings")]
         ),
         .target(
             name: "MUPCPower",
-            dependencies: ["MUCore", "MUDesign"],
-            path: "Sources/MUPCPower"
+            dependencies: ["MUL10n", "MUCore", "MUDesign"],
+            path: "Sources/MUPCPower",
+            resources: [.copy("Localizable.xcstrings")]
         ),
         .target(
             name: "MUPower",
@@ -198,39 +222,45 @@ let package = Package(
         ),
         .target(
             name: "MUMoonlightKeys",
-            dependencies: ["MUCore", "MUDesign"],
-            path: "Sources/MUMoonlightKeys"
+            dependencies: ["MUL10n", "MUCore", "MUDesign"],
+            path: "Sources/MUMoonlightKeys",
+            resources: [.copy("Localizable.xcstrings")]
         ),
         .target(
             name: "MUHiddenScreen",
-            dependencies: ["MUCore", "MUDesign"],
-            path: "Sources/MUHiddenScreen"
+            dependencies: ["MUL10n", "MUCore", "MUDesign"],
+            path: "Sources/MUHiddenScreen",
+            resources: [.copy("Localizable.xcstrings")]
         ),
         .target(
             name: "MUTextEditor",
-            dependencies: ["MUCore", "MUDesign"],
-            path: "Sources/MUTextEditor"
+            dependencies: ["MUL10n", "MUCore", "MUDesign"],
+            path: "Sources/MUTextEditor",
+            resources: [.copy("Localizable.xcstrings")]
         ),
         // «Взгляд в камеру»: поправка взгляда (MediaPipe Iris в Core ML) и свой сервер Syphon для OBS.
         // MU Link: прямой канал Mac Utils ↔ Mac Utils Share на ПК через Tailscale (docs/mu-link-protocol.md). Mac только подключается.
         .target(
             name: "MULink",
-            dependencies: ["MUCore", "MUDesign"],
-            path: "Sources/MULink"
+            dependencies: ["MUL10n", "MUCore", "MUDesign"],
+            path: "Sources/MULink",
+            resources: [.copy("Localizable.xcstrings")]
         ),
         // ПК в строке меню (MOON-3): статус ПК (порт Moonlight, Tailscale только для чтения, MU Link от приложения),
         // окна «пропал / снова в сети», «Подключить в Moonlight». От MU Link и других функций не зависит.
         .target(
             name: "MUPCStatus",
-            dependencies: ["MUDesign"],
-            path: "Sources/MUPCStatus"
+            dependencies: ["MUL10n", "MUDesign"],
+            path: "Sources/MUPCStatus",
+            resources: [.copy("Localizable.xcstrings")]
         ),
         // «Рабочий стол ПК» (MOON-6): Moonlight с пресетом на нужном мониторе, плашка стрима, «Отключиться» с блокировкой.
         // Поверх MUPCStatus (статус и адрес ПК); MU Link и клавиши Moonlight — через протоколы, связка в приложении.
         .target(
             name: "MUPCDesktop",
-            dependencies: ["MUCore", "MUDesign", "MUPCStatus"],
-            path: "Sources/MUPCDesktop"
+            dependencies: ["MUL10n", "MUCore", "MUDesign", "MUPCStatus"],
+            path: "Sources/MUPCDesktop",
+            resources: [.copy("Localizable.xcstrings")]
         ),
         // Mac как пульт RDP (этап ③): несколько ПК, «Подключиться» (.rdp в Windows App), состояние ПК в меню.
         // MU Link и проверка порта — через данные от приложения (`PCRemoteInfo`), связка в приложении.
@@ -243,13 +273,15 @@ let package = Package(
         // Файлы Mac → ПК (MOON-4): сбор пакета, прогресс, перетаскивание. Транспорт (MU Link) — через протокол, связка в приложении.
         .target(
             name: "MUPCFiles",
-            dependencies: ["MUCore", "MUDesign"],
-            path: "Sources/MUPCFiles"
+            dependencies: ["MUL10n", "MUCore", "MUDesign"],
+            path: "Sources/MUPCFiles",
+            resources: [.copy("Localizable.xcstrings")]
         ),
         .target(
             name: "MUGaze",
-            dependencies: ["MUCore", "MUDesign"],
-            path: "Sources/MUGaze"
+            dependencies: ["MUL10n", "MUCore", "MUDesign"],
+            path: "Sources/MUGaze",
+            resources: [.copy("Localizable.xcstrings")]
         ),
         // «Зима»: снег, сугробы на окнах и Доке, гирлянда под строкой меню. Окна, Док, питание — через протоколы.
         .target(

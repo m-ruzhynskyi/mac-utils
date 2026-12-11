@@ -47,60 +47,60 @@ package struct PlayerShortcut: Equatable {
 package enum PlayerShortcuts {
     package static let relevantModifiers: NSEvent.ModifierFlags = [.shift, .control, .option, .command]
 
-    package static let playback = "Воспроизведение"
-    package static let navigation = "Перемотка"
-    package static let view = "Вид и дорожки"
+    package static let playback = LK("Воспроизведение")
+    package static let navigation = LK("Перемотка")
+    package static let view = LK("Вид и дорожки")
 
     package static let all: [PlayerShortcut] = [
-        PlayerShortcut(action: .togglePlay, title: "Пауза / играть", section: playback, label: "Пробел / K",
+        PlayerShortcut(action: .togglePlay, title: LK("Пауза / играть"), section: playback, label: LK("Пробел / K"),
                        keys: [.init(kVK_Space), .init(kVK_ANSI_K)]),
-        PlayerShortcut(action: .seekBackward, title: "Назад на шаг перемотки", section: navigation, label: "←",
+        PlayerShortcut(action: .seekBackward, title: LK("Назад на шаг перемотки"), section: navigation, label: "←",
                        keys: [.init(kVK_LeftArrow)]),
-        PlayerShortcut(action: .seekForward, title: "Вперёд на шаг; удерживать — 2×", section: navigation, label: "→",
+        PlayerShortcut(action: .seekForward, title: LK("Вперёд на шаг; удерживать — 2×"), section: navigation, label: "→",
                        keys: [.init(kVK_RightArrow)]),
-        PlayerShortcut(action: .seekBackwardMinute, title: "Назад на 1 минуту", section: navigation, label: "⇧←",
+        PlayerShortcut(action: .seekBackwardMinute, title: LK("Назад на 1 минуту"), section: navigation, label: "⇧←",
                        keys: [.init(kVK_LeftArrow, .shift)]),
-        PlayerShortcut(action: .seekForwardMinute, title: "Вперёд на 1 минуту", section: navigation, label: "⇧→",
+        PlayerShortcut(action: .seekForwardMinute, title: LK("Вперёд на 1 минуту"), section: navigation, label: "⇧→",
                        keys: [.init(kVK_RightArrow, .shift)]),
-        PlayerShortcut(action: .jumpBackward, title: "Назад на 10 с", section: navigation, label: "J",
+        PlayerShortcut(action: .jumpBackward, title: LK("Назад на 10 с"), section: navigation, label: "J",
                        keys: [.init(kVK_ANSI_J)]),
-        PlayerShortcut(action: .jumpForward, title: "Вперёд на 10 с", section: navigation, label: "L",
+        PlayerShortcut(action: .jumpForward, title: LK("Вперёд на 10 с"), section: navigation, label: "L",
                        keys: [.init(kVK_ANSI_L)]),
-        PlayerShortcut(action: .frameBackward, title: "Кадр назад (на паузе)", section: navigation, label: ",",
+        PlayerShortcut(action: .frameBackward, title: LK("Кадр назад (на паузе)"), section: navigation, label: ",",
                        keys: [.init(kVK_ANSI_Comma)]),
-        PlayerShortcut(action: .frameForward, title: "Кадр вперёд (на паузе)", section: navigation, label: ".",
+        PlayerShortcut(action: .frameForward, title: LK("Кадр вперёд (на паузе)"), section: navigation, label: ".",
                        keys: [.init(kVK_ANSI_Period)]),
-        PlayerShortcut(action: .restart, title: "С начала", section: navigation, label: "⌥←",
+        PlayerShortcut(action: .restart, title: LK("С начала"), section: navigation, label: "⌥←",
                        keys: [.init(kVK_LeftArrow, .option)]),
-        PlayerShortcut(action: .skip, title: "Пропустить интро, титры (внутри отрезка)", section: navigation, label: "S / ↩",
+        PlayerShortcut(action: .skip, title: LK("Пропустить интро, титры (внутри отрезка)"), section: navigation, label: "S / ↩",
                        keys: [.init(kVK_ANSI_S), .init(kVK_Return), .init(kVK_ANSI_KeypadEnter)]),
-        PlayerShortcut(action: .undoSkip, title: "Вернуть пропущенное", section: navigation, label: "⌘Z",
+        PlayerShortcut(action: .undoSkip, title: LK("Вернуть пропущенное"), section: navigation, label: "⌘Z",
                        keys: [.init(kVK_ANSI_Z, .command)]),
-        PlayerShortcut(action: .volumeUp, title: "Громче", section: playback, label: "↑", keys: [.init(kVK_UpArrow)]),
-        PlayerShortcut(action: .volumeDown, title: "Тише", section: playback, label: "↓", keys: [.init(kVK_DownArrow)]),
-        PlayerShortcut(action: .mute, title: "Без звука", section: playback, label: "M", keys: [.init(kVK_ANSI_M)]),
-        PlayerShortcut(action: .slower, title: "Медленнее на 0,25", section: playback, label: "[",
+        PlayerShortcut(action: .volumeUp, title: LK("Громче"), section: playback, label: "↑", keys: [.init(kVK_UpArrow)]),
+        PlayerShortcut(action: .volumeDown, title: LK("Тише"), section: playback, label: "↓", keys: [.init(kVK_DownArrow)]),
+        PlayerShortcut(action: .mute, title: LK("Без звука (действие)"), section: playback, label: "M", keys: [.init(kVK_ANSI_M)]),
+        PlayerShortcut(action: .slower, title: LK("Медленнее на 0,25"), section: playback, label: "[",
                        keys: [.init(kVK_ANSI_LeftBracket)]),
-        PlayerShortcut(action: .faster, title: "Быстрее на 0,25", section: playback, label: "]",
+        PlayerShortcut(action: .faster, title: LK("Быстрее на 0,25"), section: playback, label: "]",
                        keys: [.init(kVK_ANSI_RightBracket)]),
-        PlayerShortcut(action: .snapshot, title: "Снимок кадра в «Мои снимки»", section: view, label: "⇧S",
+        PlayerShortcut(action: .snapshot, title: LK("Снимок кадра в «Мои снимки»"), section: view, label: "⇧S",
                        keys: [.init(kVK_ANSI_S, .shift)]),
-        PlayerShortcut(action: .subtitlesMenu, title: "Субтитры", section: view, label: "V", keys: [.init(kVK_ANSI_V)]),
-        PlayerShortcut(action: .subtitlesEarlier, title: "Субтитры раньше на 0,1 с", section: view, label: "Z",
+        PlayerShortcut(action: .subtitlesMenu, title: LK("Субтитры"), section: view, label: "V", keys: [.init(kVK_ANSI_V)]),
+        PlayerShortcut(action: .subtitlesEarlier, title: LK("Субтитры раньше на 0,1 с"), section: view, label: "Z",
                        keys: [.init(kVK_ANSI_Z)]),
-        PlayerShortcut(action: .subtitlesLater, title: "Субтитры позже на 0,1 с", section: view, label: "X",
+        PlayerShortcut(action: .subtitlesLater, title: LK("Субтитры позже на 0,1 с"), section: view, label: "X",
                        keys: [.init(kVK_ANSI_X)]),
-        PlayerShortcut(action: .audioMenu, title: "Аудиодорожка", section: view, label: "A", keys: [.init(kVK_ANSI_A)]),
-        PlayerShortcut(action: .fullScreen, title: "Полный экран", section: view, label: "F", keys: [.init(kVK_ANSI_F)]),
-        PlayerShortcut(action: .exitFullScreen, title: "Выйти из полного экрана, закрыть меню", section: view, label: "esc",
+        PlayerShortcut(action: .audioMenu, title: LK("Аудиодорожка"), section: view, label: "A", keys: [.init(kVK_ANSI_A)]),
+        PlayerShortcut(action: .fullScreen, title: LK("Полный экран"), section: view, label: "F", keys: [.init(kVK_ANSI_F)]),
+        PlayerShortcut(action: .exitFullScreen, title: LK("Выйти из полного экрана, закрыть меню"), section: view, label: "esc",
                        keys: [.init(kVK_Escape)]),
-        PlayerShortcut(action: .videoOnly, title: "Только видео", section: view, label: "⌃⌘T",
+        PlayerShortcut(action: .videoOnly, title: LK("Только видео"), section: view, label: "⌃⌘T",
                        keys: [.init(kVK_ANSI_T, [.control, .command])]),
-        PlayerShortcut(action: .pictureInPicture, title: "Картинка в картинке", section: view, label: "P",
+        PlayerShortcut(action: .pictureInPicture, title: LK("Картинка в картинке"), section: view, label: "P",
                        keys: [.init(kVK_ANSI_P)]),
-        PlayerShortcut(action: .playlist, title: "Плейлист", section: view, label: "⌘L", keys: [.init(kVK_ANSI_L, .command)]),
-        PlayerShortcut(action: .open, title: "Открыть…", section: view, label: "⌘O", keys: [.init(kVK_ANSI_O, .command)]),
-        PlayerShortcut(action: .openInNewWindow, title: "Открыть в новом окне…", section: view, label: "⌥⌘O",
+        PlayerShortcut(action: .playlist, title: LK("Плейлист"), section: view, label: "⌘L", keys: [.init(kVK_ANSI_L, .command)]),
+        PlayerShortcut(action: .open, title: LK("Открыть…"), section: view, label: "⌘O", keys: [.init(kVK_ANSI_O, .command)]),
+        PlayerShortcut(action: .openInNewWindow, title: LK("Открыть в новом окне…"), section: view, label: "⌥⌘O",
                        keys: [.init(kVK_ANSI_O, [.option, .command])]),
     ]
 
@@ -122,7 +122,7 @@ package enum PlayerShortcuts {
 
     /// Группа «Видеоплеер» для «Шпаргалки».
     package static var cheatGroup: CheatGroup {
-        CheatGroup(title: "Видеоплеер", items: all.map { CheatItem(title: $0.title, shortcut: $0.label) })
+        CheatGroup(title: L("Видеоплеер"), items: all.map { CheatItem(title: LT($0.title), shortcut: LT($0.label)) })
     }
 }
 

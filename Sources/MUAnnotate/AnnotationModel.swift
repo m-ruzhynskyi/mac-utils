@@ -165,7 +165,7 @@ package enum AnnotationRenderer {
     /// Имя файла снимка с рисунком.
     package static func snapshotName(date: Date = Date()) -> String {
         let formatter = DateFormatter()
-        formatter.dateFormat = "yyyy-MM-dd 'в' HH.mm.ss"
-        return "Снимок с рисунком \(formatter.string(from: date)).png"
+        formatter.dateFormat = "yyyy-MM-dd 'в' HH.mm.ss"  // l10n: data — имя файла
+        return "Снимок с рисунком \(formatter.string(from: date)).png"  // l10n: data — имя файла
     }
 }

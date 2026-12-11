@@ -22,7 +22,7 @@ package enum PlayerSnapshot {
         guard model.info.hasVideo else { return }
         Task { @MainActor in
             guard let image = await frame(of: model) else {
-                controller.ui.flash(.message("Кадр не получился"), for: 2)
+                controller.ui.flash(.message(L("Кадр не получился")), for: 2)
                 return
             }
             let time = model.currentTime
@@ -30,7 +30,7 @@ package enum PlayerSnapshot {
             let saved = await save(image, name: name)
             copyToPasteboard(image, file: saved)
             guard let saved else {
-                controller.ui.flash(.message("Кадр скопирован в буфер, сохранить не удалось"), for: 3)
+                controller.ui.flash(.message(L("Кадр скопирован в буфер, сохранить не удалось")), for: 3)
                 return
             }
             let thumb = NSImage(cgImage: image, size: NSSize(width: 192, height: 192 * CGFloat(image.height) / CGFloat(max(image.width, 1))))
@@ -72,7 +72,7 @@ package enum PlayerSnapshot {
     package static func fileName(video: String, time: Double) -> String {
         let base = (video as NSString).deletingPathExtension
         let stamp = PlayerFormat.time(time).replacingOccurrences(of: ":", with: ".")
-        return "\(base.isEmpty ? "Кадр" : base) — кадр \(stamp).png"
+        return L("%@ — кадр %@.png", base.isEmpty ? L("Кадр") : base, stamp)
     }
 
     /// В папку снимков: при включённых «Моих снимках» — в папку дня «Видеоплеер», и запись в библиотеку.

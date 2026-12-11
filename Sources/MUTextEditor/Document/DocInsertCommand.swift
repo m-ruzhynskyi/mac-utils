@@ -19,10 +19,10 @@ package enum InsertCommand: Equatable {
 
     package var title: String {
         switch self {
-        case .pageNumber: return "Номер страницы"
+        case .pageNumber: return L("Номер страницы")
         case .field(let field): return field.title
-        case .symbol(let text): return text == "\u{00A0}" ? "Неразрывный пробел" : "Символ " + text
-        case .pageBreak: return "Разрыв страницы"
+        case .symbol(let text): return text == "\u{00A0}" ? L("Неразрывный пробел") : L("Символ %@", text)
+        case .pageBreak: return L("Разрыв страницы")
         }
     }
 
@@ -65,16 +65,16 @@ package enum InsertCommand: Equatable {
         guard context.isDocument else { return .hidden }
         switch self {
         case .pageNumber, .field:
-            if self == .field(.fileName), !context.hasFileName { return .disabled("У документа ещё нет имени файла") }
+            if self == .field(.fileName), !context.hasFileName { return .disabled(L("У документа ещё нет имени файла")) }
             if let reason = context.fieldRefusal { return .disabled(reason) }
             return .enabled
         case .symbol:
-            if context.inHeader { return .disabled("В колонтитуле символ набирается с клавиатуры") }
+            if context.inHeader { return .disabled(L("В колонтитуле символ набирается с клавиатуры")) }
             if let reason = context.textRefusal { return .disabled(reason) }
             return .enabled
         case .pageBreak:
-            if context.inHeader { return .disabled("В колонтитуле разрыв страницы не ставится") }
-            if context.inTableCell { return .disabled("В ячейке таблицы разрыв страницы не ставится") }
+            if context.inHeader { return .disabled(L("В колонтитуле разрыв страницы не ставится")) }
+            if context.inTableCell { return .disabled(L("В ячейке таблицы разрыв страницы не ставится")) }
             if let reason = context.textRefusal { return .disabled(reason) }
             return .enabled
         }
@@ -146,7 +146,7 @@ extension DocumentController {
                                                       model: model, fileName: tab.document.url?.lastPathComponent ?? "")
         switch result {
         case .failure(let failure):
-            show(notice: "Нельзя без потерь: \(failure.reason.lowercasedFirst). Изменить это можно в режиме «Код»")
+            show(notice: L("Нельзя без потерь: %@. Изменить это можно в режиме «Код»", failure.reason.lowercasedFirst))
             Feedback.beep()
             return false
         case .success(let plan):

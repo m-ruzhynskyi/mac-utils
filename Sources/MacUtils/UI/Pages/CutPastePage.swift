@@ -14,20 +14,20 @@ struct CutPastePage: View {
     @ObservedObject private var service = FinderCutPaste.shared
 
     var body: some View {
-        SettingsPage(.cutPaste, isOn: $enabled, toggleLabel: "Вырезать и вставлять файлы в Finder") {
+        SettingsPage(.cutPaste, isOn: $enabled, toggleLabel: L("Вырезать и вставлять файлы в Finder")) {
             ListCard {
-                ToggleRow("Показывать плавающую панель", subtitle: "Пока Finder активен, панель показывает вырезанные файлы.",
+                ToggleRow(L("Показывать плавающую панель"), subtitle: L("Пока Finder активен, панель показывает вырезанные файлы."),
                           systemImage: "rectangle.on.rectangle", isOn: $showPanel)
                     .disabled(!enabled)
                 if enabled {
-                    AccessibilityStatusRow(running: service.isRunning, readyText: "Готово к вырезанию в Finder")
+                    AccessibilityStatusRow(running: service.isRunning, readyText: L("Готово к вырезанию в Finder"))
                 }
             }
-            CollapsibleCard("Как пользоваться") {
-                HintRow(keys: ["⌘", "X"], text: "Выделите объекты в Finder и нажмите ⌘X.")
-                HintRow(keys: ["⌘", "V"], text: "Откройте нужную папку и нажмите ⌘V — объекты переместятся.")
+            CollapsibleCard(L("Как пользоваться")) {
+                HintRow(keys: ["⌘", "X"], text: L("Выделите объекты в Finder и нажмите ⌘X."))
+                HintRow(keys: ["⌘", "V"], text: L("Откройте нужную папку и нажмите ⌘V — объекты переместятся."))
             }
-            Footnote("В текстовых полях (например, при переименовании) ⌘X и ⌘V работают как обычно. Если после ⌘X скопировать что-то другое, вырезание отменится.")
+            Footnote(L("В текстовых полях (например, при переименовании) ⌘X и ⌘V работают как обычно. Если после ⌘X скопировать что-то другое, вырезание отменится."))
         }
     }
 }

@@ -57,16 +57,16 @@ struct UninstallerPage: View {
     private var fullDiskAccessBar: some View {
         if permissions.fullDiskAccess == false {
             Banner(.warning,
-                   title: "Нет «Полного доступа к диску» — часть контейнеров может не удалиться.",
-                   message: "Уже включили? Доступ действует после перезапуска Mac Utils. Если и после перезапуска не видно — удалите Mac Utils из списка кнопкой «−» и добавьте снова.") {
-                Button("Открыть настройки") { Permissions.openFullDiskAccess() }.buttonStyle(.graphite(.primary, size: .compact))
-                Button("Перезапустить Mac Utils") { Permissions.relaunch() }.buttonStyle(.graphite(.secondary, size: .compact))
+                   title: L("Нет «Полного доступа к диску» — часть контейнеров может не удалиться."),
+                   message: L("Уже включили? Доступ действует после перезапуска Mac Utils. Если и после перезапуска не видно — удалите Mac Utils из списка кнопкой «−» и добавьте снова.")) {
+                Button(L("Открыть настройки")) { Permissions.openFullDiskAccess() }.buttonStyle(.graphite(.primary, size: .compact))
+                Button(L("Перезапустить Mac Utils")) { Permissions.relaunch() }.buttonStyle(.graphite(.secondary, size: .compact))
             }
             .padding(.horizontal, compact ? DS.Space.s : 0)
             .padding(.top, compact ? DS.Space.s : 0)
         } else if permissions.fullDiskAccess == true && !compact {
             HStack(spacing: DS.Space.s) {
-                Pill(.success, "Полный доступ к диску есть")
+                Pill(.success, L("Полный доступ к диску есть"))
                 Spacer()
             }
         }

@@ -84,7 +84,7 @@ package final class DocFormatter: ObservableObject {
 
     package func apply(_ change: CharChange) {
         guard let controller, let tab = controller.tab, let target = target() else { return }
-        guard target.hasCharacters else { return notify("Выделите текст, который нужно оформить") }
+        guard target.hasCharacters else { return notify(L("Выделите текст, который нужно оформить")) }
         let result = FormatEdits.character(change, span: target.span, story: target.story, source: tab.text, model: controller.model)
         perform(result, name: change.actionName)
     }
@@ -107,10 +107,10 @@ package final class DocFormatter: ObservableObject {
         guard let controller else { return }
         switch result {
         case .failure(let failure):
-            notify("Нельзя без потерь: \(failure.reason.lowercasedFirst). Изменить это можно в режиме «Код»")
+            notify(L("Нельзя без потерь: %@. Изменить это можно в режиме «Код»", "\(failure.reason.lowercasedFirst)"))
         case .success(let plan):
             guard !plan.edits.isEmpty else { return }
-            guard let edits = FormatCheck.merged(plan.edits) else { return notify("Правки пересекаются — изменить это можно в режиме «Код»") }
+            guard let edits = FormatCheck.merged(plan.edits) else { return notify(L("Правки пересекаются — изменить это можно в режиме «Код»")) }
             let selection = controller.selectedUnits
             let headerSelection = headerSession?.textView.selectedRange()
             controller.apply(edits.map { DocEdit(range: $0.range, text: $0.string) }, actionName: name) { _ in selection }
@@ -152,8 +152,8 @@ package final class DocFormatter: ObservableObject {
     }
 
     package func setAlignment(_ alignment: RTFAlignment) {
-        let names: [RTFAlignment: String] = [.left: "По левому краю", .center: "По центру", .right: "По правому краю", .justify: "По ширине"]
-        apply(ParaChange(alignment: alignment), name: names[alignment] ?? "Выравнивание")
+        let names: [RTFAlignment: String] = [.left: L("По левому краю"), .center: L("По центру"), .right: L("По правому краю"), .justify: L("По ширине (выравнивание)")]
+        apply(ParaChange(alignment: alignment), name: names[alignment] ?? L("Выравнивание"))
     }
 
     /// Отступ слева − / +: к соседней позиции табуляции по умолчанию, как в Word.
@@ -162,21 +162,21 @@ package final class DocFormatter: ObservableObject {
         let step = max(controller.model.defaultTab, 1)
         let left = state.paragraph?.left ?? 0
         let next = direction > 0 ? (left / step + 1) * step : max(0, ((left - 1) / step) * step)
-        apply(ParaChange(left: max(0, next)), name: direction > 0 ? "Увеличить отступ" : "Уменьшить отступ")
+        apply(ParaChange(left: max(0, next)), name: direction > 0 ? L("Увеличить отступ") : L("Уменьшить отступ"))
     }
 
     /// Межстрочный интервал: множитель одинарного (`\sl240\slmult1` — одинарный).
     package func setLineSpacing(_ multiple: Double) {
-        apply(ParaChange(lineSpacing: (Int((240 * multiple).rounded()), true)), name: "Междустрочный интервал")
+        apply(ParaChange(lineSpacing: (Int((240 * multiple).rounded()), true)), name: L("Междустрочный интервал"))
     }
 
     package func setSpacing(before: Int? = nil, after: Int? = nil) {
-        apply(ParaChange(spaceBefore: before, spaceAfter: after), name: "Интервал")
+        apply(ParaChange(spaceBefore: before, spaceAfter: after), name: L("Интервал"))
     }
 
     /// Отступы абзаца с линейки (твипы).
     package func setIndents(left: Int, firstLine: Int, right: Int) {
-        apply(ParaChange(left: left, right: right, firstLine: firstLine), name: "Отступы")
+        apply(ParaChange(left: left, right: right, firstLine: firstLine), name: L("Отступы"))
     }
 
     /// Позиция табуляции с линейки: добавить, сдвинуть, убрать.
@@ -184,9 +184,9 @@ package final class DocFormatter: ObservableObject {
         guard let controller, let tab = controller.tab, let target = target(), !target.paragraphs.isEmpty else { return }
         let names: String
         switch edit {
-        case .add: names = "Добавить табуляцию"
-        case .move: names = "Сдвинуть табуляцию"
-        case .remove: names = "Убрать табуляцию"
+        case .add: names = L("Добавить табуляцию")
+        case .move: names = L("Сдвинуть табуляцию")
+        case .remove: names = L("Убрать табуляцию")
         }
         perform(FormatEdits.tabs(edit, paragraphs: target.paragraphs, story: target.story, source: tab.text, model: controller.model), name: names)
     }

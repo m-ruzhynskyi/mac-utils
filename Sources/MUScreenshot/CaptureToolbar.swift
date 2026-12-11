@@ -37,36 +37,36 @@ package final class CaptureToolbar: NSView {
         }
         stack.addArrangedSubview(separator())
 
-        let color = makeButton(symbol: nil, fallback: "●", tip: "Цвет", label: "Цвет", action: #selector(colorPressed))
+        let color = makeButton(symbol: nil, fallback: "●", tip: L("Цвет"), label: L("Цвет"), action: #selector(colorPressed))
         colorButton = color
         stack.addArrangedSubview(color)
         stack.addArrangedSubview(makeButton(symbol: "arrow.uturn.backward", fallback: "↶",
-                                            tip: "Отменить (⌘Z или ⌃Z), повторить — ⇧⌘Z", label: "Отменить", action: #selector(undoPressed)))
+                                            tip: L("Отменить (⌘Z или ⌃Z), повторить — ⇧⌘Z"), label: L("Отменить"), action: #selector(undoPressed)))
         stack.addArrangedSubview(separator())
         let frame = makeButton(symbol: "macwindow", fallback: "▭",
-                               tip: "Рамка окна macOS (F)", label: "Окно", action: #selector(framePressed))
+                               tip: L("Рамка окна macOS (F)"), label: L("Окно"), action: #selector(framePressed))
         frameButton = frame
         stack.addArrangedSubview(frame)
         stack.addArrangedSubview(makeButton(symbol: "square.stack.3d.down.right", fallback: "+",
-                                            tip: "Шаг + в коллаж (A)", label: "Шаг +", action: #selector(stepPressed)))
+                                            tip: L("Шаг + в коллаж (A)"), label: L("Шаг +"), action: #selector(stepPressed)))
         stack.addArrangedSubview(separator())
         let record = makeButton(symbol: "record.circle", fallback: "●",
-                                tip: "Запись экрана (R)", label: "Запись", action: #selector(recordPressed))
+                                tip: L("Запись экрана (R)"), label: L("Запись"), action: #selector(recordPressed))
         record.look = .record
         stack.addArrangedSubview(record)
         stack.addArrangedSubview(makeButton(symbol: "scroll", fallback: "⇕",
-                                            tip: "Длинный снимок с прокруткой", label: "Длинный", action: #selector(scrollPressed)))
+                                            tip: L("Длинный снимок с прокруткой"), label: L("Длинный"), action: #selector(scrollPressed)))
         stack.addArrangedSubview(makeButton(symbol: "text.viewfinder", fallback: "OCR",
-                                            tip: "Распознать текст", label: "OCR", action: #selector(ocrPressed)))
+                                            tip: L("Распознать текст"), label: "OCR", action: #selector(ocrPressed)))
         stack.addArrangedSubview(separator())
         stack.addArrangedSubview(makeButton(symbol: "square.and.arrow.down", fallback: "S",
-                                            tip: "Сохранить (⌘S)", label: "Сохранить", action: #selector(savePressed)))
+                                            tip: L("Сохранить (⌘S)"), label: L("Сохранить"), action: #selector(savePressed)))
         let copy = makeButton(symbol: "doc.on.doc", fallback: "C",
-                              tip: "Скопировать (⌘C)", label: "Копия", action: #selector(copyPressed))
+                              tip: L("Скопировать (⌘C)"), label: L("Копия"), action: #selector(copyPressed))
         copy.look = .main
         stack.addArrangedSubview(copy)
         stack.addArrangedSubview(makeButton(symbol: "xmark", fallback: "×",
-                                            tip: "Закрыть (Esc)", label: "Закрыть", action: #selector(closePressed)))
+                                            tip: L("Закрыть (Esc)"), label: L("Закрыть"), action: #selector(closePressed)))
 
         let size = stack.fittingSize
         setFrameSize(size)

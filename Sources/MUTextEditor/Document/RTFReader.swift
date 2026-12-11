@@ -152,7 +152,7 @@ private final class RTFParser {
     private var shapeWrap = 0
     private var shapeFloat = RTFFloat()
     private var shapeProps: [String: String] = [:]
-    private var drawingType = "Объект"
+    private var drawingType = LK("Объект")
     private var drawingSize = (w: 0, h: 0)
     private var fieldInstructions: [Int: [UInt16]] = [:]
     private var byteTables: [TextEncoding: [UInt16]] = [:]
@@ -500,7 +500,7 @@ private final class RTFParser {
             emitObject(.placeholder(RTFPlaceholder(kind: .object)), range: NSRange(location: groupStart, length: i - groupStart), group: group)
         case .do_:
             top.destination = .drawing
-            drawingType = "Объект"
+            drawingType = LK("Объект")
             drawingSize = (0, 0)
         case .pntext, .listtext:
             top.listText = true
@@ -554,14 +554,14 @@ private final class RTFParser {
             return
         case .drawing:
             switch word {
-            case .dpline: drawingType = "Линия"
-            case .dprect: drawingType = "Прямоугольник"
-            case .dpellipse: drawingType = "Эллипс"
-            case .dptxbx: drawingType = "Надпись"
-            case .dppolyline, .dppolygon: drawingType = "Ломаная"
-            case .dparc: drawingType = "Дуга"
-            case .dpcallout: drawingType = "Выноска"
-            case .dpgroup: drawingType = "Группа объектов"
+            case .dpline: drawingType = LK("Линия")
+            case .dprect: drawingType = LK("Прямоугольник")
+            case .dpellipse: drawingType = LK("Эллипс")
+            case .dptxbx: drawingType = LK("Надпись")
+            case .dppolyline, .dppolygon: drawingType = LK("Ломаная")
+            case .dparc: drawingType = LK("Дуга")
+            case .dpcallout: drawingType = LK("Выноска")
+            case .dpgroup: drawingType = LK("Группа объектов")
             case .dpxsize: drawingSize.w = abs(number ?? 0)
             case .dpysize: drawingSize.h = abs(number ?? 0)
             default: break
@@ -1273,7 +1273,7 @@ private final class RTFParser {
     }
 
     private func finishPicture(_ range: NSRange, group: Group) {
-        let format = pictureFormat ?? "без формата"
+        let format = pictureFormat ?? LK("без формата")
         var width = pictureSize.goalW > 0 ? pictureSize.goalW : pictureSize.w * 15
         var height = pictureSize.goalH > 0 ? pictureSize.goalH : pictureSize.h * 15
         width = width * max(1, pictureSize.scaleX) / 100

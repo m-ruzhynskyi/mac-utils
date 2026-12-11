@@ -7,7 +7,7 @@ import MUCore
 struct ExclusionsPage: View {
     var body: some View {
         SettingsPage(.exclusions) {
-            Footnote("Это нужно для виртуальных машин (Parallels, VMware, UTM) и удалённых рабочих столов (Общий экран, Microsoft Remote Desktop, TeamViewer, AnyDesk): они сами передают клавиатуру в другую систему, и перехват Mac Utils им мешает. Если таких программ у вас нет, здесь ничего менять не нужно.")
+            Footnote(L("Это нужно для виртуальных машин (Parallels, VMware, UTM) и удалённых рабочих столов (Общий экран, Microsoft Remote Desktop, TeamViewer, AnyDesk): они сами передают клавиатуру в другую систему, и перехват Mac Utils им мешает. Если таких программ у вас нет, здесь ничего менять не нужно."))
             ExcludedAppsSection()
         }
     }
@@ -16,7 +16,7 @@ struct ExclusionsPage: View {
 /// Список исключённых программ с кнопками (на странице «Исключённые программы»).
 struct ExcludedAppsSection: View {
     var body: some View {
-        GroupLabel("Список")
+        GroupLabel(L("Список"))
         AppListEditor(AppExclusions.shared, fallbackSymbol: "rectangle.on.rectangle.slash")
     }
 }
@@ -41,9 +41,9 @@ struct AppListEditor<Store: AppListStore, Header: View>: View {
             ForEach(store.list, id: \.self) { entry in
                 let title = AppExclusions.title(for: entry)
                 // Значок программы, если она установлена; префикс bundle id — «все с таким началом».
-                AppRow(title, subtitle: entry.hasSuffix(".") ? "(все с таким началом)" : (title == entry ? nil : entry),
+                AppRow(title, subtitle: entry.hasSuffix(".") ? L("(все с таким началом)") : (title == entry ? nil : entry),
                        bundleID: entry.hasSuffix(".") ? nil : entry, fallbackSymbol: fallbackSymbol) {
-                    IconButton("Убрать из списка", systemImage: "minus", compact: true) { store.remove(entry) }
+                    IconButton(L("Убрать из списка"), systemImage: "minus", compact: true) { store.remove(entry) }
                 }
             }
         }
@@ -55,14 +55,14 @@ struct AppListEditor<Store: AppListStore, Header: View>: View {
                     }
                 }
             } label: {
-                Label("Добавить запущенную программу…", systemImage: "plus")
+                Label(L("Добавить запущенную программу…"), systemImage: "plus")
             }
             .menuStyle(.button)
             .buttonStyle(.graphite(.secondary))
             .fixedSize()
             .onAppear { refreshRunning() }
             Spacer()
-            Button("По умолчанию") { store.resetToDefaults() }
+            Button(L("По умолчанию")) { store.resetToDefaults() }
                 .buttonStyle(.graphite(.ghost))
         }
     }

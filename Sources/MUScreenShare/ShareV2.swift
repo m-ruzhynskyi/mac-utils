@@ -194,20 +194,20 @@ package enum ShareRules {
         switch request.auth {
         case .none:
             kind = .legacy
-            notes.append("Старая версия или ретранслятор без проверки ключей: личность зрителя не подтверждена.")
+            notes.append(L("Старая версия или ретранслятор без проверки ключей: личность зрителя не подтверждена."))
         case .key:
             // Запомнить можно только ключ, который владеет этим ID: иначе чужой ключ получил бы доверие друга.
             if request.idVerified, trust.needsKeyConfirmation(request.viewer) {
                 kind = .confirmKey
-                notes.append("Этот ID был в доверенных. Mac Utils теперь проверяет ключ устройства: подтвердите один раз.")
+                notes.append(L("Этот ID был в доверенных. Mac Utils теперь проверяет ключ устройства: подтвердите один раз."))
             } else {
                 kind = .normal
             }
             if !request.idVerified {
-                notes.append("ID не подтверждён: он закреплён за другим устройством.")
+                notes.append(L("ID не подтверждён: он закреплён за другим устройством."))
             }
         }
-        if !canTrust { notes.append("У запроса нет корректного ID, запоминать его нельзя.") }
+        if !canTrust { notes.append(L("У запроса нет корректного ID, запоминать его нельзя.")) }
         return .ask(.init(kind: kind, allowAlways: request.auth == .key && request.idVerified && canTrust, notes: notes))
     }
 
@@ -238,31 +238,31 @@ package enum ShareErrorText {
     /// Понятное сообщение по коду ошибки ретранслятора; незнакомый код — текст самого ретранслятора.
     package static func message(code: String, relayMessage: String? = nil) -> String {
         switch code {
-        case "id-claimed": return "Этот ID занят другим устройством. Нажмите «Получить новый ID»."
-        case "id-format": return "Этот ID не подходит для проверки устройства. Нажмите «Получить новый ID»."
-        case "replaced": return "Трансляция с этим ID продолжена в другом окне."
-        case "rate-limited": return "Слишком много попыток. Подождите пару минут и повторите."
-        case "auth-timeout": return "Сервер не дождался проверки устройства. Попробуйте ещё раз."
-        case "bad-signature": return "Сервер не принял подпись устройства. Попробуйте ещё раз."
-        case "upgrade-required": return "Сервер требует обновить Mac Utils."
+        case "id-claimed": return L("Этот ID занят другим устройством. Нажмите «Получить новый ID».")
+        case "id-format": return L("Этот ID не подходит для проверки устройства. Нажмите «Получить новый ID».")
+        case "replaced": return L("Трансляция с этим ID продолжена в другом окне.")
+        case "rate-limited": return L("Слишком много попыток. Подождите пару минут и повторите.")
+        case "auth-timeout": return L("Сервер не дождался проверки устройства. Попробуйте ещё раз.")
+        case "bad-signature": return L("Сервер не принял подпись устройства. Попробуйте ещё раз.")
+        case "upgrade-required": return L("Сервер требует обновить Mac Utils.")
         default:
             if let relayMessage, !relayMessage.isEmpty { return relayMessage }
-            return "Ошибка проверки устройства (\(code))."
+            return L("Ошибка проверки устройства (%@).", "\(code)")
         }
     }
 
     /// Отказ при подключении ведущего: `rate-limited` здесь — лимит новых ID с этой сети, а не «подождите минуту».
     package static func hostRefusal(code: String, message: String) -> String {
         code == "rate-limited"
-            ? "Сервер временно ограничил новые ID с вашей сети. Попробуйте позже или из другой сети."
+            ? L("Сервер временно ограничил новые ID с вашей сети. Попробуйте позже или из другой сети.")
             : message
     }
 
     /// «Занято» (409) у ведущего: если ключ недоступен, а ID привязан к нему раньше, причина в Связке ключей, а не в другом окне.
     package static func busyMessage(keychainUnavailable: Bool) -> String {
         keychainUnavailable
-            ? "Нет доступа к ключу трансляции: этот ID привязан к нему, без него трансляция не начнётся. Если Mac Utils спрашивал пароль связки ключей, разрешите доступ и повторите."
-            : "С вашим ID уже идёт трансляция (может, в другом окне)"
+            ? L("Нет доступа к ключу трансляции: этот ID привязан к нему, без него трансляция не начнётся. Если Mac Utils спрашивал пароль связки ключей, разрешите доступ и повторите.")
+            : L("С вашим ID уже идёт трансляция (может, в другом окне)")
     }
 
     /// Ошибка, которую лечит только новый ID.

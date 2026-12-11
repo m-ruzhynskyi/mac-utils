@@ -18,7 +18,7 @@ package final class ScreenRecorder: NSObject, ObservableObject {
     package enum Format: String, CaseIterable, Identifiable {
         case mp4, gif
         package var id: String { rawValue }
-        package var title: String { self == .mp4 ? "Видео MP4" : "GIF" }
+        package var title: String { self == .mp4 ? L("Видео MP4") : "GIF" }
     }
 
     @Published package private(set) var elapsed: TimeInterval = 0
@@ -85,7 +85,7 @@ package final class ScreenRecorder: NSObject, ObservableObject {
             } catch {
                 Log.capture.error("Запись: не удалось начать: \(error.localizedDescription, privacy: .public)")
                 recorder.teardown()
-                Toast.show("Не удалось начать запись: \(error.localizedDescription)",
+                Toast.show(L("Не удалось начать запись: %@", "\(error.localizedDescription)"),
                            symbol: "exclamationmark.triangle.fill", tint: .orange)
             }
         }
@@ -178,7 +178,7 @@ package final class ScreenRecorder: NSObject, ObservableObject {
         case .none: break
         case .warn:
             gifWarned = true
-            Toast.show("GIF длиннее \(Int(GIFPolicy.warnAfter)) с получится тяжёлым — для долгой записи лучше MP4. Остановится на \(Int(GIFPolicy.maxDuration)) с",
+            Toast.show(L("GIF длиннее %lld с получится тяжёлым — для долгой записи лучше MP4. Остановится на %lld с", Int(GIFPolicy.warnAfter), Int(GIFPolicy.maxDuration)),
                        symbol: "exclamationmark.triangle.fill", tint: .orange)
         case .stop:
             stop()
@@ -200,7 +200,7 @@ package final class ScreenRecorder: NSObject, ObservableObject {
             defer { self.teardown() }
             guard frames > 0 else {
                 try? FileManager.default.removeItem(at: writer.url)
-                Toast.show("Запись пуста: кадры не пришли", symbol: "exclamationmark.triangle.fill", tint: .orange)
+                Toast.show(L("Запись пуста: кадры не пришли"), symbol: "exclamationmark.triangle.fill", tint: .orange)
                 return
             }
             await self.deliver(writer.url)
@@ -216,10 +216,10 @@ package final class ScreenRecorder: NSObject, ObservableObject {
         confirmingCancel = true
         defer { confirmingCancel = false }
         let alert = NSAlert()
-        alert.messageText = "Удалить запись?"
-        alert.informativeText = "Записанное будет удалено без возможности восстановления. Чтобы сохранить, нажмите «Стоп» (или Esc)."
-        alert.addButton(withTitle: "Продолжить запись")
-        alert.addButton(withTitle: "Удалить запись")
+        alert.messageText = L("Удалить запись?")
+        alert.informativeText = L("Записанное будет удалено без возможности восстановления. Чтобы сохранить, нажмите «Стоп» (или Esc).")
+        alert.addButton(withTitle: L("Продолжить запись"))
+        alert.addButton(withTitle: L("Удалить запись"))
         alert.buttons[0].keyEquivalent = "\u{1b}"  // Esc = «Продолжить запись»
         alert.buttons[1].hasDestructiveAction = true
         ScreenOutput.activateApp()
@@ -240,7 +240,7 @@ package final class ScreenRecorder: NSObject, ObservableObject {
                 try? FileManager.default.removeItem(at: writer.url)
             }
             self.teardown()
-            Toast.show("Запись отменена", symbol: "xmark.circle.fill", tint: .secondary)
+            Toast.show(L("Запись отменена"), symbol: "xmark.circle.fill", tint: .secondary)
         }
     }
 
@@ -266,19 +266,19 @@ package final class ScreenRecorder: NSObject, ObservableObject {
 
     private func deliver(_ temp: URL) async {
         let formatter = DateFormatter()
-        formatter.dateFormat = "yyyy-MM-dd 'в' HH.mm.ss"
+        formatter.dateFormat = "yyyy-MM-dd 'в' HH.mm.ss"  // l10n: data — формат и имя файла записи
         let folder = Self.writableFolder()
-        let base = "Запись экрана \(formatter.string(from: Date()))"
+        let base = "Запись экрана \(formatter.string(from: Date()))"  // l10n: data — формат и имя файла записи
         do {
             let destination: URL
             // Умная папка: видео тоже по дням и программам и видно в «Мои снимки».
             let library = ScreenshotLibrary.shared
             if format == .gif {
                 destination = library.destination(fileName: base + ".gif", root: folder)
-                let toast = Toast.show("Создаю GIF… 0 %", symbol: "photo.stack", tint: .purple, sticky: true)
+                let toast = Toast.show(L("Создаю GIF… 0 %"), symbol: "photo.stack", tint: .purple, sticky: true)
                 do {
                     try await GIFMaker.make(from: temp, to: destination, fps: 15, maxWidth: 960) { percent in
-                        Task { @MainActor in Toast.updateText("Создаю GIF… \(percent) %", token: toast) }
+                        Task { @MainActor in Toast.updateText(L("Создаю GIF… %lld %%", percent), token: toast) }
                     }
                 } catch {
                     Toast.dismiss(token: toast)
@@ -288,8 +288,8 @@ package final class ScreenRecorder: NSObject, ObservableObject {
                     guard Self.saveFallback(temp, to: fallback) else { throw error }
                     library.add(fallback, image: nil, app: library.captureApp)
                     Log.capture.error("GIF не собрался, сохранён MP4: \(error.localizedDescription, privacy: .public)")
-                    Toast.show("GIF не получился — сохранил как MP4", symbol: "exclamationmark.triangle.fill", tint: .orange,
-                               action: Toast.Action(title: "Показать в Finder") {
+                    Toast.show(L("GIF не получился — сохранил как MP4"), symbol: "exclamationmark.triangle.fill", tint: .orange,
+                               action: Toast.Action(title: L("Показать в Finder")) {
                                    NSWorkspace.shared.activateFileViewerSelecting([fallback])
                                })
                     return
@@ -310,12 +310,12 @@ package final class ScreenRecorder: NSObject, ObservableObject {
             }
             // MP4 — сразу посмотреть в плеере Mac Utils; GIF — показать в Finder.
             let action = format == .gif
-                ? Toast.Action(title: "Показать в Finder") { NSWorkspace.shared.activateFileViewerSelecting([destination]) }
-                : Toast.Action(title: "Открыть в плеере") { AppRouter.shared.openMedia([destination]) }
-            Toast.show(copy ? "Запись сохранена и скопирована" : "Запись сохранена", symbol: "record.circle", tint: .red,
+                ? Toast.Action(title: L("Показать в Finder")) { NSWorkspace.shared.activateFileViewerSelecting([destination]) }
+                : Toast.Action(title: L("Открыть в плеере")) { AppRouter.shared.openMedia([destination]) }
+            Toast.show(copy ? L("Запись сохранена и скопирована") : L("Запись сохранена"), symbol: "record.circle", tint: .red,
                        action: action)
         } catch {
-            Toast.show("Не удалось сохранить запись: \(error.localizedDescription)",
+            Toast.show(L("Не удалось сохранить запись: %@", "\(error.localizedDescription)"),
                        symbol: "exclamationmark.triangle.fill", tint: .orange)
         }
     }
@@ -344,7 +344,7 @@ package final class ScreenRecorder: NSObject, ObservableObject {
         let desktop = manager.urls(for: .desktopDirectory, in: .userDomainMask).first
             ?? URL(fileURLWithPath: NSHomeDirectory())
         Log.capture.error("Запись: папка недоступна: \(folder.path, privacy: .private)")
-        Toast.show("Папка для видео недоступна — сохраняю на Рабочий стол",
+        Toast.show(L("Папка для видео недоступна — сохраняю на Рабочий стол"),
                    symbol: "exclamationmark.triangle.fill", tint: .orange)
         return desktop
     }
@@ -405,8 +405,8 @@ package enum RecordingError: LocalizedError {
 
     package var errorDescription: String? {
         switch self {
-        case .noDisplay: return "дисплей не найден"
-        case .writer: return "не удалось создать файл записи"
+        case .noDisplay: return L("дисплей не найден")
+        case .writer: return L("не удалось создать файл записи")
         }
     }
 }
@@ -427,12 +427,12 @@ package struct RecordingHUDContent: View {
 
     package var body: some View {
         LiveIndicator(.recording, since: Date().addingTimeInterval(-elapsed)) {
-            Button("Отмена", action: cancel)
+            Button(L("Отмена"), action: cancel)
                 .buttonStyle(.graphite(.ghost, size: .compact))
-                .help("Удалить запись (с подтверждением)")
-            Button("Стоп", action: stop)
+                .help(L("Удалить запись (с подтверждением)"))
+            Button(L("Стоп"), action: stop)
                 .buttonStyle(.graphite(.danger, size: .compact))
-                .help("Сохранить запись: ⌘⇧X или Esc")
+                .help(L("Сохранить запись: ⌘⇧X или Esc"))
         }
         .padding(4)
     }

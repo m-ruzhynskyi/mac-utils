@@ -208,7 +208,7 @@ package final class PlayerModel: ObservableObject {
                 let info = await Self.describe(tracks, title: url.lastPathComponent)
                 guard let self, !Task.isCancelled, self.currentURL == url else { return }
                 guard playable else {
-                    self.phase = PlayerMedia.isVideo(url) ? .unsupported(url) : .failed("Этот файл не открывается встроенным плеером macOS")
+                    self.phase = PlayerMedia.isVideo(url) ? .unsupported(url) : .failed(L("Этот файл не открывается встроенным плеером macOS"))
                     return
                 }
                 self.info = info
@@ -291,7 +291,7 @@ package final class PlayerModel: ObservableObject {
             if wantsToPlay { play() }
         case .failed:
             Log.player.error("Воспроизведение не началось: \((error as NSError?)?.code ?? 0, privacy: .public)")
-            phase = .failed(error.map(Self.message(for:)) ?? "Файл не воспроизводится")
+            phase = .failed(error.map(Self.message(for:)) ?? L("Файл не воспроизводится"))
         default:
             break
         }
@@ -469,7 +469,7 @@ package final class PlayerModel: ObservableObject {
             if let channels = format?.audioStreamBasicDescription.flatMap({ CodecDescription.channels($0.mChannelsPerFrame) }) {
                 parts.append(channels)
             }
-            if let rate = try? await track.load(.estimatedDataRate), rate > 0 { parts.append("\(Int((rate / 1000).rounded())) кбит/с") }
+            if let rate = try? await track.load(.estimatedDataRate), rate > 0 { parts.append(L("%lld кбит/с", Int((rate / 1000).rounded()))) }
             details.append(parts.joined(separator: " · "))
         }
         audibleGroup = group
@@ -543,8 +543,8 @@ package final class PlayerModel: ObservableObject {
         if let audio = tracks.first(where: { $0.mediaType == .audio }),
            let format = (try? await audio.load(.formatDescriptions))?.first {
             var line = CodecDescription.audio(format.mediaSubType.rawValue)
-            if let channels = format.audioStreamBasicDescription.flatMap({ CodecDescription.channels($0.mChannelsPerFrame) }),
-               channels != "стерео" {
+            if let count = format.audioStreamBasicDescription?.mChannelsPerFrame, count != 2,
+               let channels = CodecDescription.channels(count) {
                 line += " " + channels
             }
             parts.append(line)
@@ -558,15 +558,15 @@ package final class PlayerModel: ObservableObject {
         let code = (error as NSError).code
         switch code {
         case AVError.fileFormatNotRecognized.rawValue, AVError.unknown.rawValue, -12848, -11829:
-            return "Файл повреждён или записан не до конца"
+            return L("Файл повреждён или записан не до конца")
         case AVError.decoderNotFound.rawValue, AVError.formatUnsupported.rawValue:
-            return "macOS не умеет декодировать этот формат"
+            return L("macOS не умеет декодировать этот формат")
         case NSFileReadNoSuchFileError, NSFileNoSuchFileError:
-            return "Файл не найден — его переместили или удалили"
+            return L("Файл не найден — его переместили или удалили")
         case NSFileReadNoPermissionError:
-            return "Нет доступа к файлу"
+            return L("Нет доступа к файлу")
         default:
-            return "Файл не воспроизводится (код \(code))"
+            return L("Файл не воспроизводится (код %lld)", code)
         }
     }
 }

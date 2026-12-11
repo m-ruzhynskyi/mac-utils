@@ -73,7 +73,7 @@ package final class ScreenshotService: ObservableObject {
         guard admit() else { return false }
         guard mayCapture() else {
             Permissions.requestScreenRecording()
-            Toast.show("Разрешите Mac Utils «Запись экрана» в настройках конфиденциальности",
+            Toast.show(L("Разрешите Mac Utils «Запись экрана» в настройках конфиденциальности"),
                        symbol: "exclamationmark.triangle.fill", tint: .orange)
             return false
         }
@@ -108,7 +108,7 @@ package final class ScreenshotService: ObservableObject {
             } catch {
                 guard self.captureGeneration == generation else { return }
                 StepsSession.captureClosed()
-                Toast.show("Не удалось сделать снимок: \(error.localizedDescription)",
+                Toast.show(L("Не удалось сделать снимок: %@", "\(error.localizedDescription)"),
                            symbol: "exclamationmark.triangle.fill", tint: .orange)
             }
         }
@@ -243,19 +243,19 @@ package final class ScreenshotService: ObservableObject {
 
     package func copy(_ image: CGImage) {
         close()
-        complete(image, prefix: "Снимок экрана", clipboard: true, folder: false) { _, copied in
-            if copied { Toast.show(ScreenshotHooks.copied(image) ?? "Снимок скопирован", symbol: "doc.on.clipboard.fill", tint: .accentColor) }
+        complete(image, prefix: "Снимок экрана", clipboard: true, folder: false) { _, copied in  // l10n: data — имя файла
+            if copied { Toast.show(ScreenshotHooks.copied(image) ?? L("Снимок скопирован"), symbol: "doc.on.clipboard.fill", tint: .accentColor) }
         }
     }
 
     package func save(_ image: CGImage) {
         close()
-        complete(image, prefix: "Снимок экрана", clipboard: false, folder: true) { saved, _ in
+        complete(image, prefix: "Снимок экрана", clipboard: false, folder: true) { saved, _ in  // l10n: data — имя файла
             switch saved {
             case .success(let url)?:
-                Toast.show("Сохранено: \(url.lastPathComponent)", symbol: "square.and.arrow.down.fill", tint: .green)
+                Toast.show(L("Сохранено: %@", "\(url.lastPathComponent)"), symbol: "square.and.arrow.down.fill", tint: .green)
             case .failure(let error)?:
-                Toast.show("Не удалось сохранить: \(error.localizedDescription)",
+                Toast.show(L("Не удалось сохранить: %@", "\(error.localizedDescription)"),
                            symbol: "exclamationmark.triangle.fill", tint: .orange)
             case nil:
                 break
@@ -272,7 +272,7 @@ package final class ScreenshotService: ObservableObject {
             save(image)
         case .both:
             close()
-            deliverBoth(image, prefix: "Снимок экрана", what: "Снимок")
+            deliverBoth(image, prefix: "Снимок экрана", long: false)  // l10n: data — имя файла
         }
     }
 
@@ -281,7 +281,7 @@ package final class ScreenshotService: ObservableObject {
     /// Сохранить коллаж в папку снимков. Захват не закрывается (его нет), тостов нет: результат — в `done`,
     /// и коллаж решает сам — закрыть шаги или оставить их и положить картинку в буфер.
     package func saveCollage(_ image: CGImage, done: @escaping @MainActor (Result<URL, Error>) -> Void) {
-        complete(image, prefix: "Коллаж шагов", clipboard: false, folder: true,
+        complete(image, prefix: "Коллаж шагов", clipboard: false, folder: true,  // l10n: data — имя файла
                  encodeFailed: { done(.failure(CollageEncodingError())) }) { saved, _ in
             done(saved ?? .failure(CollageEncodingError()))
         }
@@ -290,7 +290,7 @@ package final class ScreenshotService: ObservableObject {
     /// Скопировать коллаж в буфер обмена. `done(false)` — не получилось (не закодировался, или за это время
     /// в буфер скопировали что-то новее).
     package func copyCollage(_ image: CGImage, done: @escaping @MainActor (Bool) -> Void) {
-        complete(image, prefix: "Коллаж шагов", clipboard: true, folder: false,
+        complete(image, prefix: "Коллаж шагов", clipboard: true, folder: false,  // l10n: data — имя файла
                  encodeFailed: { done(false) }) { _, copied in done(copied) }
     }
 
@@ -318,37 +318,38 @@ package final class ScreenshotService: ObservableObject {
         let size = "\(image.height) px"
         switch Pref.screenshotDestinationValue {
         case .clipboard:
-            complete(image, prefix: "Длинный снимок", clipboard: true, folder: false) { _, copied in
-                if copied { Toast.show("Длинный снимок скопирован (\(size))", symbol: "scroll.fill", tint: .green) }
+            complete(image, prefix: "Длинный снимок", clipboard: true, folder: false) { _, copied in  // l10n: data — имя файла
+                if copied { Toast.show(L("Длинный снимок скопирован (%@)", "\(size)"), symbol: "scroll.fill", tint: .green) }
             }
         case .folder:
-            complete(image, prefix: "Длинный снимок", clipboard: false, folder: true) { saved, _ in
+            complete(image, prefix: "Длинный снимок", clipboard: false, folder: true) { saved, _ in  // l10n: data — имя файла
                 switch saved {
                 case .success?:
-                    Toast.show("Длинный снимок сохранён (\(size))", symbol: "scroll.fill", tint: .green)
+                    Toast.show(L("Длинный снимок сохранён (%@)", "\(size)"), symbol: "scroll.fill", tint: .green)
                 case .failure(let error)?:
-                    Toast.show("Не удалось сохранить: \(error.localizedDescription)",
+                    Toast.show(L("Не удалось сохранить: %@", "\(error.localizedDescription)"),
                                symbol: "exclamationmark.triangle.fill", tint: .orange)
                 case nil:
                     break
                 }
             }
         case .both:
-            deliverBoth(image, prefix: "Длинный снимок", what: "Длинный снимок")
+            deliverBoth(image, prefix: "Длинный снимок", long: true)  // l10n: data — имя файла
         }
     }
 
-    private func deliverBoth(_ image: CGImage, prefix: String, what: String) {
+    private func deliverBoth(_ image: CGImage, prefix: String, long: Bool) {
         complete(image, prefix: prefix, clipboard: true, folder: true) { saved, copied in
             switch saved {
             case .success? where copied:
-                Toast.show(ScreenshotHooks.copied(image).map { "\($0). Файл сохранён" } ?? "\(what) скопирован и сохранён",
+                Toast.show(ScreenshotHooks.copied(image).map { L("%@. Файл сохранён", "\($0)") }
+                    ?? (long ? L("Длинный снимок скопирован и сохранён") : L("Снимок скопирован и сохранён")),
                            symbol: "checkmark.circle.fill", tint: .green)
             case .success?:
                 // Пока кодировался этот снимок, в буфер скопировали более новый: этот только сохранён.
-                Toast.show("\(what) сохранён", symbol: "checkmark.circle.fill", tint: .green)
+                Toast.show(long ? L("Длинный снимок сохранён") : L("Снимок сохранён"), symbol: "checkmark.circle.fill", tint: .green)
             case .failure(let error)?:
-                Toast.show("Скопировано, но не сохранено: \(error.localizedDescription)",
+                Toast.show(L("Скопировано, но не сохранено: %@", "\(error.localizedDescription)"),
                            symbol: "exclamationmark.triangle.fill", tint: .orange)
             case nil:
                 break
@@ -383,7 +384,7 @@ package final class ScreenshotService: ObservableObject {
                 if let encodeFailed {
                     encodeFailed()
                 } else {
-                    Toast.show("Не удалось закодировать снимок", symbol: "exclamationmark.triangle.fill", tint: .orange)
+                    Toast.show(L("Не удалось закодировать снимок"), symbol: "exclamationmark.triangle.fill", tint: .orange)
                 }
                 return
             }
@@ -422,7 +423,7 @@ package final class ScreenshotService: ObservableObject {
     /// Путь для нового снимка (умная папка: день и программа). Имя с точностью до секунды, уникальность — при записи.
     private static func destinationURL(prefix: String) throws -> URL {
         let formatter = DateFormatter()
-        formatter.dateFormat = "yyyy-MM-dd 'в' HH.mm.ss"
+        formatter.dateFormat = "yyyy-MM-dd 'в' HH.mm.ss"  // l10n: data — имя файла
         let folder = Pref.screenshotDirectory
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         return ScreenshotLibrary.shared.destination(fileName: "\(prefix) \(formatter.string(from: Date())).png", root: folder)
@@ -434,12 +435,12 @@ package final class ScreenshotService: ObservableObject {
             let text = TextRecognizer.recognize(image)
             await MainActor.run {
                 if text.isEmpty {
-                    Toast.show("Текст не найден", symbol: "text.viewfinder", tint: .orange)
+                    Toast.show(L("Текст не найден"), symbol: "text.viewfinder", tint: .orange)
                 } else {
                     let pasteboard = NSPasteboard.general
                     pasteboard.clearContents()
                     pasteboard.setString(text, forType: .string)
-                    Toast.show("Текст скопирован", symbol: "text.viewfinder", tint: .green)
+                    Toast.show(L("Текст скопирован"), symbol: "text.viewfinder", tint: .green)
                 }
             }
         }
@@ -449,7 +450,7 @@ package final class ScreenshotService: ObservableObject {
 // MARK: - Снимок экранов
 
 package struct CollageEncodingError: LocalizedError {
-    package var errorDescription: String? { "не удалось закодировать картинку" }
+    package var errorDescription: String? { L("не удалось закодировать картинку") }
 }
 
 /// Рамки видимых окон (в координатах Cocoa) для «прилипания» выделения к окну.

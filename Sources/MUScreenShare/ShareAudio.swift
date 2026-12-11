@@ -119,8 +119,8 @@ package struct ShareTapWatchdog: Equatable {
 /// программы — ведущему прямо говорим, что они могут попасть в трансляцию.
 package enum ShareAudioFallback {
     package static func message(mutedApps: Int) -> String {
-        if mutedApps > 0 { return "Звук трансляции — запасным способом: заглушённые программы могут быть слышны зрителям" }
-        return "Звук трансляции — запасным способом"
+        if mutedApps > 0 { return L("Звук трансляции — запасным способом: заглушённые программы могут быть слышны зрителям") }
+        return L("Звук трансляции — запасным способом")
     }
 }
 

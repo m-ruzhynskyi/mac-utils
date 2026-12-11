@@ -1,6 +1,7 @@
 import AppKit
 import SwiftUI
 import XCTest
+@testable import MUL10n
 @testable import MacUtils
 @testable import MUCore
 @testable import MUDesign
@@ -16,7 +17,12 @@ import XCTest
 final class PlayerUISnapshots: XCTestCase {
     private var folder: URL?
 
+    private var savedLanguage = MUL10n.language
+
     override func setUp() async throws {
+        // Языки, этап 4: MU_SNAPSHOT_LANG=uk|en — те же снимки на другом языке.
+        savedLanguage = MUL10n.language
+        if let code = ProcessInfo.processInfo.environment["MU_SNAPSHOT_LANG"], let language = AppLanguage(rawValue: code) { MUL10n.language = language }
         Pref.register()
         folder = try DemoVideo.makeFolder()
         PlayerSystem.shared.integratesWithSystem = false
@@ -24,6 +30,7 @@ final class PlayerUISnapshots: XCTestCase {
     }
 
     override func tearDown() async throws {
+        MUL10n.language = savedLanguage
         for controller in PlayerWindowController.windows { controller.window.close() }
         DemoVideo.cleanup(folder)
         PlayerSystem.shared.integratesWithSystem = true

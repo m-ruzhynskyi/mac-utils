@@ -170,7 +170,7 @@ package final class DesktopSession: ObservableObject {
                 return .broughtToFront
             }
             trace("Moonlight открыт не Mac Utils — спрашиваю, переподключить ли с «\(preset.name)»")
-            ask(ReconnectQuestion(title: "Moonlight уже открыт", detail: "Переподключить с пресетом «\(label)»? Текущий стрим закроется.",
+            ask(ReconnectQuestion(title: L("Moonlight уже открыт"), detail: L("Переподключить с пресетом «%@»? Текущий стрим закроется.", label),
                                   reconnect: { [weak self] in self?.confirmReconnect(preset) },
                                   showOnly: { [weak self] in self?.showOnly() }))
             return .asked
@@ -240,14 +240,14 @@ package final class DesktopSession: ObservableObject {
     private func failure(for preset: MoonlightPreset) -> OpenResult {
         if !moonlight.isInstalled {
             trace("Moonlight не установлен")
-            notify?("Moonlight не установлен", "Установите Moonlight и добавьте в него ПК"); return .notInstalled
+            notify?(L("Moonlight не установлен"), L("Установите Moonlight и добавьте в него ПК")); return .notInstalled
         }
         if monitor.target == nil {
             trace("адрес ПК не задан")
-            notify?("Адрес ПК не задан", "Задайте его на странице «Windows-ПК»"); return .noAddress
+            notify?(L("Адрес ПК не задан"), L("Задайте его на странице «Windows-ПК»")); return .noAddress
         }
         trace("пресет «\(preset.name)» вне пределов — не запускаю")
-        notify?("Пресет «\(preset.name)» не подходит", "Разрешение, к/с или битрейт вне пределов — исправьте его в «Рабочем столе ПК»")
+        notify?(L("Пресет «%@» не подходит", preset.name), L("Разрешение, к/с или битрейт вне пределов — исправьте его в «Рабочем столе ПК»"))
         return .badPreset
     }
 
@@ -265,7 +265,7 @@ package final class DesktopSession: ObservableObject {
         for _ in 0..<Int(Self.relaunchTimeout / 0.25) where moonlight.isRunning { await sleep(0.25) }
         if moonlight.isRunning {
             trace("Moonlight не закрылся за \(Int(Self.relaunchTimeout)) с — открываю новый экземпляр (open -n)")
-            notify?("Moonlight не закрылся", "Открываю новый рядом с зависшим — старое окно Moonlight закройте сами")
+            notify?(L("Moonlight не закрылся"), L("Открываю новый рядом с зависшим — старое окно Moonlight закройте сами"))
         }
         _ = launchNow(command, preset: preset)
     }
@@ -273,7 +273,7 @@ package final class DesktopSession: ObservableObject {
     private func launchNow(_ command: Command, preset: MoonlightPreset) -> OpenResult {
         guard moonlight.launch(command.args) else {
             trace("open не запустил Moonlight: \(command.shown)")
-            notify?("Не удалось открыть Moonlight", nil); return .failed
+            notify?(L("Не удалось открыть Moonlight"), nil); return .failed
         }
         // Пока новый Moonlight не появился среди запущенных, повторное нажатие второй не запустит.
         startedAt = now()
@@ -340,10 +340,10 @@ package final class DesktopSession: ObservableObject {
             case .confirmed?: log("Windows заблокирована (подтверждено)")
             case .unconfirmed(let why)?:
                 log("блокировка не подтверждена: \(why)")
-                notify?("ПК может быть не заблокирован", why)
+                notify?(L("ПК может быть не заблокирован"), why)
             case .unavailable?, nil:
                 log("блокировать нечем")
-                notify?("ПК может быть не заблокирован", "Нет связи с \(PCAppName.current), а Win+L в стрим недоступен")
+                notify?(L("ПК может быть не заблокирован"), L("Нет связи с %@, а Win+L в стрим недоступен", PCAppName.current))
             }
         }
         closeStream()
@@ -352,7 +352,7 @@ package final class DesktopSession: ObservableObject {
 
     /// MU Link: `lock` и `ack` за 3 с. Нет связи или не подтвердил — Win+L в стрим (без подтверждения).
     package func lockWindows() async -> PCLockResult {
-        let noLink = "Нет связи с \(PCAppName.current)"
+        let noLink = L("Нет связи с %@", PCAppName.current)
         var why = noLink
         if let locker, let result = await locker.lockWithAck() {
             if result == .confirmed { return .confirmed }
@@ -366,7 +366,7 @@ package final class DesktopSession: ObservableObject {
         if let keySender, keySender.sendWinL() {
             // Дать Win+L дойти до ПК до закрытия стрима.
             await sleep(0.6)
-            return .unconfirmed("\(why) — отправлено Win+L в стрим, подтверждения нет")
+            return .unconfirmed(L("%@ — отправлено Win+L в стрим, подтверждения нет", why))
         }
         return why == noLink ? .unavailable : .unconfirmed(why)
     }

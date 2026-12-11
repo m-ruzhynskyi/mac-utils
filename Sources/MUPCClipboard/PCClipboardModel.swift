@@ -67,11 +67,19 @@ package enum PCClipItem: Equatable, Sendable {
         }
     }
 
-    /// Причина не отправлять (предел); nil — можно.
-    package var problem: String? {
+    /// Почему не отправлять (предел); nil — можно. Только для журнала.
+    package enum Problem: Equatable, Sendable {
+        case empty
+        /// Текст больше 512 КиБ.
+        case textTooLarge
+        /// Картинка больше 32 МиБ.
+        case imageTooLarge
+    }
+
+    package var problem: Problem? {
         switch self {
-        case .text(let t): return t.isEmpty ? "пусто" : (t.utf8.count > PCClipRules.maxTextBytes ? "текст больше 512 КиБ" : nil)
-        case .image(let png, _, _): return png.count > PCClipRules.maxImageBytes ? "картинка больше 32 МиБ" : nil
+        case .text(let t): return t.isEmpty ? .empty : (t.utf8.count > PCClipRules.maxTextBytes ? .textTooLarge : nil)
+        case .image(let png, _, _): return png.count > PCClipRules.maxImageBytes ? .imageTooLarge : nil
         }
     }
 }
@@ -132,7 +140,7 @@ package struct PCClipEntry: Equatable, Sendable, Identifiable {
             let isLink = (t.hasPrefix("http://") || t.hasPrefix("https://")) && !t.contains(where: \.isWhitespace)
             return PCClipEntry(kind: isLink ? .link : .text, preview: preview, at: at)
         case let .image(_, w, h):
-            return PCClipEntry(kind: .image, preview: w > 0 && h > 0 ? "Картинка \(w)×\(h)" : "Картинка", at: at)
+            return PCClipEntry(kind: .image, preview: w > 0 && h > 0 ? L("Картинка %@×%@", String(w), String(h)) : L("Картинка"), at: at)
         }
     }
 
@@ -143,8 +151,8 @@ package struct PCClipEntry: Equatable, Sendable, Identifiable {
     /// «только что», «2 мин назад», «1 ч назад».
     package static func ago(_ at: Date, now: Date) -> String {
         let s = Int(now.timeIntervalSince(at))
-        if s < 60 { return "только что" }
-        if s < 3600 { return "\(s / 60) мин назад" }
-        return "\(s / 3600) ч назад"
+        if s < 60 { return L("только что") }
+        if s < 3600 { return L("%lld мин назад", s / 60) }
+        return L("%lld ч назад", s / 3600)
     }
 }

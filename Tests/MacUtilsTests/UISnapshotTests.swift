@@ -322,6 +322,22 @@ final class UISnapshotTests: XCTestCase {
         }
     }
 
+    /// Языки, этап 2 «Страницы Параметров»: несколько страниц целиком по-украински и по-английски.
+    func testSettingsPagesLanguages() {
+        let saved = MUL10n.language, savedLocalize = FeatureText.localize
+        defer { MUL10n.language = saved; FeatureText.localize = savedLocalize }
+        FeatureText.localize = { MUL10n.text($0, bundle: "MacUtils_MacUtils") }
+        let pages: [(SettingsSection, CGFloat)] = [(.general, 1400), (.screenshot, 1500), (.wellbeing, 1300), (.layout, 1000)]
+        for language in [AppLanguage.uk, .en] {
+            MUL10n.language = language
+            for (section, height) in pages {
+                bothThemes("page-\(section.rawValue)-\(language.code)", size: NSSize(width: 760, height: height)) {
+                    SettingsSectionPage(section: section)
+                }
+            }
+        }
+    }
+
     /// «Windows-ПК» (строка клавиатуры рядом с MU Link) и подстраница «Клавиатура Mac в Moonlight» (MOON-2).
     func testPCKeyboardPages() {
         bothThemes("settings-pc-keys", size: NSSize(width: 760, height: 3150)) { PCPage(showKeys: true) }
@@ -379,6 +395,10 @@ final class UISnapshotTests: XCTestCase {
 
     /// «Windows-ПК → Клавиатура» целиком (тест 321925a): ⌘Q → Alt+F4, ⌘Tab → программы Mac, ⌥Tab → Alt+Tab на ПК.
     func testMoonlightKeysPage() {
+        // Языки, этап 6b: MU_SNAPSHOT_LANG=uk|en — та же страница на другом языке (подписи замен из MUMoonlightKeys).
+        let savedLanguage = MUL10n.language
+        defer { MUL10n.language = savedLanguage }
+        if let code = ProcessInfo.processInfo.environment["MU_SNAPSHOT_LANG"], let language = AppLanguage(rawValue: code) { MUL10n.language = language }
         bothThemes("moonlight-keys-page", size: NSSize(width: 760, height: 3400)) { MoonlightKeysPage(back: {}) }
     }
 
@@ -472,6 +492,27 @@ final class UISnapshotTests: XCTestCase {
         bothThemes("tools-window-min-screenshot", size: NSSize(width: 760, height: 520), settle: 0.6) { ToolsView() }
     }
 
+    /// Языки, этап 6c: панель 🔧, окно «Инструменты» (Монитор) и страница «Ввод текста» на uk и en.
+    func testToolsLanguages() {
+        let saved = MUL10n.language, savedLocalize = FeatureText.localize
+        defer { MUL10n.language = saved; FeatureText.localize = savedLocalize }
+        FeatureText.localize = { MUL10n.text($0, bundle: "MacUtils_MacUtils") }
+        let popover = NSSize(width: DS.Size.popover.width, height: DS.Size.popover.height)
+        for language in [AppLanguage.uk, .en] {
+            MUL10n.language = language
+            suite.set(PanelTabs.value([.qr, .monitor, .shelf, .wellbeing]), forKey: Pref.toolsPanelTabs)
+            suite.set(SettingsSection.qr.rawValue, forKey: Pref.toolsTab)
+            bothThemes("panel-qr-\(language.code)", size: popover, settle: 0.6) {
+                ToolsView(inPopover: true).frame(width: popover.width, height: popover.height)
+            }
+            suite.set(SettingsSection.monitor.rawValue, forKey: Pref.toolsTab)
+            bothThemes("tools-window-monitor-\(language.code)", size: NSSize(width: 1000, height: 660), settle: 0.6) { ToolsView() }
+            bothThemes("page-textInput-\(language.code)", size: NSSize(width: 760, height: 1000)) {
+                SettingsSectionPage(section: .textInput)
+            }
+        }
+    }
+
     func testShotsLibraryWithDemoRecords() {
         let now = Date()
         let demo = ["Safari", "Xcode", "Terminal", "Figma", "Notes", "Mail"].enumerated().map { index, app in
@@ -481,6 +522,44 @@ final class UISnapshotTests: XCTestCase {
         let library = ScreenshotLibrary(records: demo)
         bothThemes("shots-demo", size: NSSize(width: 760, height: 620)) { ScreenshotLibraryView(library: library) }
         bothThemes("shots-demo-panel", size: NSSize(width: 420, height: 520)) { ScreenshotLibraryView(library: library, compact: true) }
+    }
+
+    /// Языки, этап 3 «Снимки, окна, мелкие функции»: библиотека снимков, удаление программ и панель «Вырезано» — по-украински и
+    /// по-английски, на демонстрационных данных.
+    func testSmallToolsLanguages() {
+        let saved = MUL10n.language
+        defer { MUL10n.language = saved }
+        let now = Date()
+        let demo = ["Safari", "Xcode", "Terminal"].enumerated().map { index, app in
+            ShotRecord(path: "/nonexistent/demo/Demo-\(index + 1).png", date: now.addingTimeInterval(-Double(index) * 3_600), app: app,
+                       text: "Demo \(index + 1)")
+        }
+        let apps = ["Demo Browser", "Demo Editor", "Demo Player"].map {
+            InstalledApp(demoName: $0, bundleID: "com.example.\($0.lowercased().replacingOccurrences(of: " ", with: "-"))")
+        }
+        let selected = apps[1]
+        let base = URL(fileURLWithPath: "/demo/Library")
+        let leftovers = [
+            Leftover(url: selected.url, group: "Приложение", kind: .app, shared: false, needsAdmin: false, sizeUnknown: false),
+            Leftover(url: base.appendingPathComponent("Application Support/Demo Editor"), group: "Данные приложения", kind: .file,
+                     shared: false, needsAdmin: false, sizeUnknown: false),
+            Leftover(url: base.appendingPathComponent("Caches/com.example.demo-editor"), group: "Кэш", kind: .file, shared: false,
+                     needsAdmin: true, sizeUnknown: false),
+            Leftover(url: base.appendingPathComponent("Preferences/com.example.demo-editor.plist"), group: "Настройки", kind: .file,
+                     shared: true, needsAdmin: false, sizeUnknown: false),
+        ]
+        let sizes = Dictionary(uniqueKeysWithValues: leftovers.enumerated().map { ($1.url, Int64(($0 + 1) * 40 << 20)) })
+        let appSizes = Dictionary(uniqueKeysWithValues: apps.enumerated().map { ($1.url, Int64(($0 + 2) * 90 << 20)) })
+        let model = UninstallerModel.demo(apps: apps, appSizes: appSizes, selected: selected, leftovers: leftovers, sizes: sizes)
+        let files = (1...5).map { URL(fileURLWithPath: "/demo/Folder/File \($0).txt") }
+        for language in [AppLanguage.uk, .en] {
+            MUL10n.language = language
+            let tag = language.code
+            let library = ScreenshotLibrary(records: demo)
+            bothThemes("stage3-shots-\(tag)", size: NSSize(width: 760, height: 520)) { ScreenshotLibraryView(library: library) }
+            bothThemes("stage3-uninstaller-\(tag)", size: NSSize(width: 760, height: 620)) { UninstallerPage(compact: false, model: model) }
+            bothThemes("stage3-cut-panel-\(tag)", size: NSSize(width: 320, height: 220)) { CutPanelContent(items: files) }
+        }
     }
 
     /// Группа «Файлы и система»: страницы-инструменты на демонстрационных моделях (система и личные данные не читаются).

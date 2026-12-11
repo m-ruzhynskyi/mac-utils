@@ -69,7 +69,7 @@ package final class MirrorStripPanel: NSPanel {
         backgroundColor = .clear
         hasShadow = true
         contentView = FirstMouseHostingView(rootView: MirrorStripView(store: store))
-        setAccessibilityLabel("Полоска скрытого экрана")
+        setAccessibilityLabel(L("Полоска скрытого экрана"))
     }
 
     package override var canBecomeKey: Bool { false }

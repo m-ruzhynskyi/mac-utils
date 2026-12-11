@@ -56,7 +56,7 @@ package final class PCFileTransfer: ObservableObject {
 
     package func attach(_ transport: PCFileTransport) { self.transport = transport }
 
-    package static let busyText = "Идёт передача — дождитесь или отмените"
+    package static var busyText: String { L("Идёт передача — дождитесь или отмените") }
     /// Сказать, что занято (по умолчанию — уведомление Mac Utils).
     package var busy: (String) -> Void = { Toast.show($0, symbol: "hourglass", tint: .orange) }
     /// Сколько файлов пакета уже на ПК (номер текущего файла).
@@ -75,7 +75,8 @@ package final class PCFileTransfer: ObservableObject {
         guard !isActive else { return busy(Self.busyText) }
         let batch = PCFileBatch.collect(urls)
         guard !batch.items.isEmpty else {
-            phase = .failed(batch.unreadable.isEmpty ? "Нечего отправлять: пустые папки" : "Не прочитать: \(batch.unreadable.prefix(3).joined(separator: ", "))")
+            phase = .failed(batch.unreadable.isEmpty ? L("Нечего отправлять: пустые папки")
+                            : L("Не прочитать: %@", batch.unreadable.prefix(3).joined(separator: ", ")))
             return
         }
         if batch.needsConfirm {
@@ -120,7 +121,7 @@ package final class PCFileTransfer: ObservableObject {
         let items = batch.items
         let total = batch.total
         let accepted = transport.send(items) { [weak self] event in self?.handle(event, items: items, total: total) }
-        phase = accepted ? .preparing(name: items[0].name) : .failed("На ПК уже идёт другая передача")
+        phase = accepted ? .preparing(name: items[0].name) : .failed(L("На ПК уже идёт другая передача"))
     }
 
     package func handle(_ event: PCFileEvent, items: [PCFileItem], total: Int) {
@@ -147,11 +148,11 @@ package final class PCFileTransfer: ObservableObject {
         case .cancelled:
             phase = .idle
         case .unsupported:
-            phase = .failed("\(PCAppName.current) на ПК не принимает файлы — обновите его")
+            phase = .failed(L("%@ на ПК не принимает файлы — обновите его", PCAppName.current))
         case .failed(let reason):
             // Место кончилось на середине пакета — часть уже на ПК.
             if reason == "no-space", filesDone > 0 {
-                phase = .failed("На ПК кончилось место: отправлено \(PCFileText.files(filesDone)) из \(count)")
+                phase = .failed(L("На ПК кончилось место: отправлено %@ из %lld", PCFileText.files(filesDone), count))
             } else {
                 phase = .failed(Self.reasonText(reason))
             }
@@ -160,14 +161,14 @@ package final class PCFileTransfer: ObservableObject {
 
     package static func reasonText(_ code: String) -> String {
         switch code {
-        case "no-space": return "На ПК мало места — ничего не отправлено"
-        case "not-paired": return "ПК не связан с этим Mac — свяжите их на странице «Windows-ПК»"
-        case "not-connected": return "Нет связи с ПК"
-        case "bad-hash": return "Файл не сошёлся при проверке — попробуйте ещё раз"
-        case "read": return "Не прочитать файл на Mac"
-        case "disabled": return "На ПК выключен приём файлов"
-        case "stopped": return "Передача остановлена — отправьте файлы ещё раз"
-        default: return "ПК не принял файлы (\(code))"
+        case "no-space": return L("На ПК мало места — ничего не отправлено")
+        case "not-paired": return L("ПК не связан с этим Mac — свяжите их на странице «Windows-ПК»")
+        case "not-connected": return L("Нет связи с ПК")
+        case "bad-hash": return L("Файл не сошёлся при проверке — попробуйте ещё раз")
+        case "read": return L("Не прочитать файл на Mac")
+        case "disabled": return L("На ПК выключен приём файлов")
+        case "stopped": return L("Передача остановлена — отправьте файлы ещё раз")
+        default: return L("ПК не принял файлы (%@)", code)
         }
     }
 
@@ -177,9 +178,9 @@ package final class PCFileTransfer: ObservableObject {
     package var title: String {
         switch phase {
         case .idle: return ""
-        case let .confirm(count, total): return "Отправить на ПК \(PCFileText.files(count)) · \(PCFileText.bytes(total))?"
-        case .preparing, .sending, .waiting: return "На ПК: \(PCFileText.files(count)) · \(PCFileText.bytes(totalBytes))"
-        case let .done(n, total, _): return "На ПК: \(PCFileText.files(n)) · \(PCFileText.bytes(total)) — готово"
+        case let .confirm(count, total): return L("Отправить на ПК %@ · %@?", PCFileText.files(count), PCFileText.bytes(total))
+        case .preparing, .sending, .waiting: return L("На ПК: %@ · %@", PCFileText.files(count), PCFileText.bytes(totalBytes))
+        case let .done(n, total, _): return L("На ПК: %@ · %@ — готово", PCFileText.files(n), PCFileText.bytes(total))
         case .failed(let why): return why
         }
     }
@@ -187,14 +188,15 @@ package final class PCFileTransfer: ObservableObject {
     /// «7,1 МБ/с · ещё 2 с · пропадёт свет — докачаем, когда ПК вернётся».
     package var detail: String? {
         switch phase {
-        case .confirm: return "Больше 2 ГБ — передача займёт время. Пропадёт свет — докачаем, когда ПК вернётся"
-        case .preparing(let name): return "Проверяю «\(name)»…"
+        case .confirm: return L("Больше 2 ГБ — передача займёт время. Пропадёт свет — докачаем, когда ПК вернётся")
+        case .preparing(let name): return L("Проверяю «%@»…", name)
         case let .sending(bytes, total):
-            guard let speed = bytesPerSecond, speed > 0 else { return "пропадёт свет — докачаем, когда ПК вернётся" }
-            return "\(PCFileText.speed(speed)) · \(PCFileText.remaining(Double(total - bytes) / speed)) · пропадёт свет — докачаем, когда ПК вернётся"
-        case .waiting: return "Нет связи с ПК — докачаем с места обрыва, когда он вернётся"
+            let resume = L("пропадёт свет — докачаем, когда ПК вернётся")
+            guard let speed = bytesPerSecond, speed > 0 else { return resume }
+            return "\(PCFileText.speed(speed)) · \(PCFileText.remaining(Double(total - bytes) / speed)) · \(resume)"
+        case .waiting: return L("Нет связи с ПК — докачаем с места обрыва, когда он вернётся")
         case let .done(_, _, skipped):
-            return skipped.isEmpty ? "В «Рабочий стол\\С Mac»" : "ПК не принял имена: \(skipped.prefix(3).joined(separator: ", "))"
+            return skipped.isEmpty ? L("В «%@»", PCFilePlaces.pcFolder) : L("ПК не принял имена: %@", skipped.prefix(3).joined(separator: ", "))
         default: return nil
         }
     }

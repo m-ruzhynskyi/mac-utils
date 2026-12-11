@@ -4,6 +4,7 @@ import SwiftUI
 import Vision
 import MUAIBackend
 import MUCore
+import MUL10n
 import MUDesign
 import MUDownloadsSorter
 
@@ -229,7 +230,7 @@ package final class ScreenshotLibrary: ObservableObject {
     package func collectSystemScreenshots() {
         guard enabled, let folder = watchedFolder else { return }
         let manager = FileManager.default
-        let app = NSWorkspace.shared.frontmostApplication?.localizedName ?? "Другое"
+        let app = NSWorkspace.shared.frontmostApplication?.localizedName ?? "Другое"  // l10n: data — имя папки на диске
         for url in (try? manager.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []
             where ShotLibraryRules.isSystemScreenshot(url.lastPathComponent) {
             let target = destination(fileName: url.lastPathComponent, root: Pref.screenshotDirectory)
@@ -257,12 +258,12 @@ package final class ScreenshotLibrary: ObservableObject {
             let values = try? url.resourceValues(forKeys: keys)
             guard values?.isRegularFile == true else { continue }
             let date = values?.creationDate ?? Date()
-            let folder = ShotLibraryRules.folder(root: root, date: date, app: "Другое")
+            let folder = ShotLibraryRules.folder(root: root, date: date, app: "Другое")  // l10n: data — имя папки на диске
             try? manager.createDirectory(at: folder, withIntermediateDirectories: true)
             let existing = Set((try? manager.contentsOfDirectory(atPath: folder.path)) ?? [])
             let target = folder.appendingPathComponent(DownloadsRules.uniqueName(url.lastPathComponent, existing: existing))
             guard (try? manager.moveItem(at: url, to: target)) != nil else { continue }
-            add(target, image: nil, app: "Другое", date: date)
+            add(target, image: nil, app: "Другое", date: date)  // l10n: data — имя папки на диске
             count += 1
         }
         return count
@@ -380,10 +381,10 @@ package struct ScreenshotLibraryView: View {
             VStack(spacing: compact ? DS.Space.s : DS.Space.m) {
                 toolbar
                 if !enabled {
-                    EmptyState("Умная папка выключена", systemImage: "photo.on.rectangle.angled",
-                               message: "Включите её в настройках «Снимки экрана».")
+                    EmptyState(L("Умная папка выключена"), systemImage: "photo.on.rectangle.angled",
+                               message: L("Включите её в настройках «Снимки экрана»."))
                 } else if results.isEmpty {
-                    EmptyState(library.records.isEmpty ? "Здесь появятся ваши снимки (⌘⇧X)" : "Ничего не найдено",
+                    EmptyState(library.records.isEmpty ? L("Здесь появятся ваши снимки (⌘⇧X)") : L("Ничего не найдено"),
                                systemImage: "photo.on.rectangle.angled")
                 } else {
                     ScrollView {
@@ -393,21 +394,21 @@ package struct ScreenshotLibraryView: View {
                                     .onTapGesture(count: 2) { Self.open(record) }
                                     .onDrag { NSItemProvider(contentsOf: record.url) ?? NSItemProvider() }
                                     .contextMenu {
-                                        Button("Скопировать") { Self.copy(record) }
-                                        Button("Открыть") { Self.open(record) }
+                                        Button(L("Скопировать")) { Self.copy(record) }
+                                        Button(L("Открыть")) { Self.open(record) }
                                         if record.isVideo, record.url.pathExtension.lowercased() != "gif", !UserDefaults.standard.bool(forKey: Pref.playerOpensShots) {
-                                            Button("Открыть в плеере Mac Utils") { AppRouter.shared.openMedia([record.url]) }
+                                            Button(L("Открыть в плеере Mac Utils")) { AppRouter.shared.openMedia([record.url]) }
                                         }
-                                        Button("Показать в Finder") { NSWorkspace.shared.activateFileViewerSelecting([record.url]) }
-                                        Button("Скопировать текст") {
+                                        Button(L("Показать в Finder")) { NSWorkspace.shared.activateFileViewerSelecting([record.url]) }
+                                        Button(L("Скопировать текст")) {
                                             NSPasteboard.general.clearContents()
                                             NSPasteboard.general.setString(record.text, forType: .string)
                                         }
                                         .disabled(record.text.isEmpty)
                                         Divider()
-                                        Button("В Корзину") {
+                                        Button(L("В Корзину")) {
                                             if !library.remove(record) {
-                                                Toast.show("Не удалось переместить в Корзину", symbol: "exclamationmark.triangle.fill", tint: .orange)
+                                                Toast.show(L("Не удалось переместить в Корзину"), symbol: "exclamationmark.triangle.fill", tint: .orange)
                                             }
                                         }
                                     }
@@ -427,25 +428,25 @@ package struct ScreenshotLibraryView: View {
     private var toolbar: some View {
         VStack(spacing: DS.Space.s) {
             HStack(spacing: DS.Space.s) {
-                ToolsSearchField(prompt: "Поиск по тексту на снимке, программе, дате", text: $query)
+                ToolsSearchField(prompt: L("Поиск по тексту на снимке, программе, дате"), text: $query)
                     .onChange(of: query) { _, value in semantic.expand(value) }
                 if semantic.thinking {
-                    Image(systemName: "sparkles").foregroundStyle(.dsAccText).help("Ищу по смыслу…")
+                    Image(systemName: "sparkles").foregroundStyle(.dsAccText).help(L("Ищу по смыслу…"))
                 } else if !semantic.words(for: query).isEmpty {
                     Image(systemName: "sparkles").foregroundStyle(.dsMute)
-                        .help("Ищу и по смыслу: " + semantic.words(for: query).joined(separator: ", "))
+                        .help(L("Ищу и по смыслу: ") + semantic.words(for: query).joined(separator: ", "))
                 }
             }
             HStack(spacing: DS.Space.s) {
-                Chip("Все", selected: kind == 0) { kind = 0 }.help("Все")
-                Chip("Снимки", selected: kind == 1) { kind = 1 }.help("Только снимки")
-                Chip("Видео", selected: kind == 2) { kind = 2 }.help("Только видео")
+                Chip(L("Все"), selected: kind == 0) { kind = 0 }.help(L("Все"))
+                Chip(L("Снимки"), selected: kind == 1) { kind = 1 }.help(L("Только снимки"))
+                Chip(L("Видео"), selected: kind == 2) { kind = 2 }.help(L("Только видео"))
                 Spacer()
                 if library.indexing > 0 {
-                    ProgressView().controlSize(.small).help("Распознаётся текст…")
+                    ProgressView().controlSize(.small).help(L("Распознаётся текст…"))
                 }
-                IconButton("Открыть папку снимков", systemImage: "folder", compact: true) {
-                    NSWorkspace.shared.open(Pref.screenshotDirectory.appendingPathComponent("Снимки экрана"))
+                IconButton(L("Открыть папку снимков"), systemImage: "folder", compact: true) {
+                    NSWorkspace.shared.open(Pref.screenshotDirectory.appendingPathComponent("Снимки экрана"))  // l10n: data — имя папки на диске
                 }
             }
         }
@@ -469,7 +470,7 @@ extension ScreenshotLibraryView {
         var objects: [NSPasteboardWriting] = [record.url as NSURL]
         if !record.isVideo, let image = NSImage(contentsOf: record.url) { objects.append(image) }
         pasteboard.writeObjects(objects)
-        Toast.show("Скопировано", symbol: "doc.on.doc.fill")
+        Toast.show(L("Скопировано"), symbol: "doc.on.doc.fill")
     }
 }
 
@@ -499,7 +500,7 @@ private struct ShotThumbnail: View {
             .overlay(shape.strokeBorder(Color.dsLine, lineWidth: 1))
             .overlay(alignment: .topTrailing) {
                 if hovering {
-                    IconButton("Скопировать (или перетащите снимок куда нужно)", systemImage: "doc.on.doc", compact: true) {
+                    IconButton(L("Скопировать (или перетащите снимок куда нужно)"), systemImage: "doc.on.doc", compact: true) {
                         ScreenshotLibraryView.copy(record)
                     }
                     .scaleEffect(0.8)
@@ -507,8 +508,8 @@ private struct ShotThumbnail: View {
                 }
             }
             .onHover { hovering = $0 }
-            Text(record.app).font(DS.Font.caption).foregroundStyle(.dsText).lineLimit(1)
-            Text(record.date, format: .dateTime.day().month().hour().minute())
+            Text(record.app == LK("Другое") ? L("Другое") : record.app).font(DS.Font.caption).foregroundStyle(.dsText).lineLimit(1)
+            Text(record.date, format: .dateTime.day().month().hour().minute().locale(MUL10n.locale))
                 .font(DS.Font.mono(11, relativeTo: .caption2)).foregroundStyle(.dsMute)
         }
         .padding(DS.Space.s)

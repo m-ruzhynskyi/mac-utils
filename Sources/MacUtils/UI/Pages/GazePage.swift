@@ -24,36 +24,36 @@ struct GazePage: View {
 
     var body: some View {
         SettingsPage(.gaze,
-                     subtitle: "В звонке глаза смотрят туда, куда вы выбрали, даже когда вы смотрите на экран. Лицо и глаза — ваши, с камеры; меняется только положение зрачков.",
-                     isOn: isOn, toggleLabel: "Взгляд в камеру") {
+                     subtitle: L("В звонке глаза смотрят туда, куда вы выбрали, даже когда вы смотрите на экран. Лицо и глаза — ваши, с камеры; меняется только положение зрачков."),
+                     isOn: isOn, toggleLabel: L("Взгляд в камеру")) {
             statusCard
 
-            GroupLabel("Куда смотреть")
+            GroupLabel(L("Куда смотреть"))
             ListCard {
                 GazeTargetField(target: $target, yaw: $pointYaw, pitch: $pointPitch, freedom: GazeFreedom(rawValue: freedom) ?? .normal)
                     .padding(.vertical, 6)
-                Row("Куда смотреть", subtitle: "Перетащите точку туда, куда должны смотреть глаза. Круг — насколько они могут естественно двигаться") {
-                    Segmented(selection: $target, options: [("camera", "В камеру"), ("below", "Чуть ниже"), ("point", "Своя точка")])
+                Row(L("Куда смотреть"), subtitle: L("Перетащите точку туда, куда должны смотреть глаза. Круг — насколько они могут естественно двигаться")) {
+                    Segmented(selection: $target, options: [("camera", L("В камеру")), ("below", L("Чуть ниже")), ("point", L("Своя точка"))])
                 }
-                Row("Свобода движения", subtitle: "Мелкие движения глаз, как у живого человека. Моргания не меняются") {
-                    Segmented(selection: $freedom, options: [("low", "Мало"), ("normal", "Обычно"), ("high", "Много")])
+                Row(L("Свобода движения"), subtitle: L("Мелкие движения глаз, как у живого человека. Моргания не меняются")) {
+                    Segmented(selection: $freedom, options: [("low", L("Мало")), ("normal", L("Обычно")), ("high", L("Много"))])
                 }
-                SliderRow("Сила", subtitle: "Насколько заметно поднимать взгляд. Если в звонке глаза всё ещё смотрят вниз — прибавьте",
+                SliderRow(L("Сила"), subtitle: L("Насколько заметно поднимать взгляд. Если в звонке глаза всё ещё смотрят вниз — прибавьте"),
                           value: $strength, in: GazeSettings.strengthRange) { String(format: "%.0f %%", $0 * 100) }
-                Row("Когда голова сильно повёрнута", subtitle: "Поправка плавно выключается, чтобы глаза не выглядели странно") { EmptyView() }
+                Row(L("Когда голова сильно повёрнута"), subtitle: L("Поправка плавно выключается, чтобы глаза не выглядели странно")) { EmptyView() }
             }
 
-            GroupLabel("Калибровка")
+            GroupLabel(L("Калибровка"))
             ListCard { calibrationRow }
 
-            GroupLabel("Как подключить в Zoom, Discord, Meet")
+            GroupLabel(L("Как подключить в Zoom, Discord, Meet"))
             ListCard {
-                Row("1. Один раз: OBS Studio",
-                    subtitle: "Бесплатная программа. В ней добавьте источник «Syphon Client» → «\(GazeService.syphonName)», затем «Start Virtual Camera» («Запустить виртуальную камеру»)") { EmptyView() }
-                Row("2. В звонке выберите камеру «OBS Virtual Camera»",
-                    subtitle: "Zoom, Discord, Google Meet, Teams, Telegram — везде, где можно выбрать камеру") { EmptyView() }
+                Row(L("1. Один раз: OBS Studio"),
+                    subtitle: L("Бесплатная программа. В ней добавьте источник «Syphon Client» → «%@», затем «Start Virtual Camera» («Запустить виртуальную камеру»)", GazeService.syphonName)) { EmptyView() }
+                Row(L("2. В звонке выберите камеру «OBS Virtual Camera»"),
+                    subtitle: L("Zoom, Discord, Google Meet, Teams, Telegram — везде, где можно выбрать камеру")) { EmptyView() }
             }
-            Footnote("Свою камеру Mac Utils сделать не может: macOS разрешает это только программам с платной подписью разработчика. Поэтому камера идёт через OBS.")
+            Footnote(L("Свою камеру Mac Utils сделать не может: macOS разрешает это только программам с платной подписью разработчика. Поэтому камера идёт через OBS."))
         }
     }
 
@@ -62,29 +62,29 @@ struct GazePage: View {
     @ViewBuilder private var statusCard: some View {
         switch service.status {
         case .cameraDenied:
-            Banner(.warning, title: "Нет доступа к камере.", message: "Разрешите Mac Utils камеру в Системных настройках и включите снова.") {
-                Button("Открыть настройки") { Permissions.open(.camera) }
+            Banner(.warning, title: L("Нет доступа к камере."), message: L("Разрешите Mac Utils камеру в Системных настройках и включите снова.")) {
+                Button(L("Открыть настройки")) { Permissions.open(.camera) }
                     .buttonStyle(.graphite(.primary, size: .compact))
             }
         case .noCamera:
-            Banner(.warning, title: "Камера не найдена.", message: "Подключите камеру и включите снова. Виртуальные камеры (в том числе OBS) не используются.") { EmptyView() }
+            Banner(.warning, title: L("Камера не найдена."), message: L("Подключите камеру и включите снова. Виртуальные камеры (в том числе OBS) не используются.")) { EmptyView() }
         case let .failed(message):
             Banner(.danger, title: message) { EmptyView() }
         case .off:
-            ListCard { FeatureStatusRow(tone: .neutral, label: "Выключено", detail: "Камера не используется") }
+            ListCard { FeatureStatusRow(tone: .neutral, label: L("Выключено"), detail: L("Камера не используется")) }
         case .starting:
-            ListCard { FeatureStatusRow(tone: .info, label: "Запуск…") }
+            ListCard { FeatureStatusRow(tone: .info, label: L("Запуск…")) }
         case .running:
             ListCard {
                 if service.obsFPS > 0 {
-                    FeatureStatusRow(tone: .success, label: "Работает",
-                                     detail: String(format: "OBS получает картинку · %.0f к/с", service.obsFPS))
+                    FeatureStatusRow(tone: .success, label: L("Работает"),
+                                     detail: L("OBS получает картинку · %@ к/с", String(format: "%.0f", service.obsFPS)))
                 } else {
-                    FeatureStatusRow(tone: .info, label: "Камера работает",
-                                     detail: String(format: "%.0f к/с. OBS пока не подключён — шаги ниже", service.stats.fps))
+                    FeatureStatusRow(tone: .info, label: L("Камера работает"),
+                                     detail: L("%@ к/с. OBS пока не подключён — шаги ниже", String(format: "%.0f", service.stats.fps)))
                 }
                 if !service.preciseEyes {
-                    FeatureStatusRow(tone: .warning, label: "Упрощённый режим", detail: "Модель глаз не загрузилась — поправка грубее")
+                    FeatureStatusRow(tone: .warning, label: L("Упрощённый режим"), detail: L("Модель глаз не загрузилась — поправка грубее"))
                 }
             }
         }
@@ -95,30 +95,30 @@ struct GazePage: View {
     @ViewBuilder private var calibrationRow: some View {
         switch service.calibration {
         case let .collecting(step, progress):
-            Row(step == .camera ? "Смотрите прямо в камеру" : "Смотрите в середину экрана",
-                subtitle: "Не двигайте голову. \(Int(progress * 100))%") {
-                Button("Отмена") { service.cancelCalibration() }.buttonStyle(.graphite(.secondary, size: .compact))
+            Row(step == .camera ? L("Смотрите прямо в камеру") : L("Смотрите в середину экрана"),
+                subtitle: L("Не двигайте голову. %lld%%", Int(progress * 100))) {
+                Button(L("Отмена")) { service.cancelCalibration() }.buttonStyle(.graphite(.secondary, size: .compact))
             }
         case let .failed(message):
-            Row("Калибровка не удалась", subtitle: message) { calibrateButton }
+            Row(L("Калибровка не удалась"), subtitle: message) { calibrateButton }
         default:
-            Row("В камеру и на середину экрана", subtitle: calibrationSubtitle) { calibrateButton }
+            Row(L("В камеру и на середину экрана"), subtitle: calibrationSubtitle) { calibrateButton }
         }
     }
 
     private var calibrationSubtitle: String {
         if calibrated {
             let angle = GazeCalibrationRecorder.Result(biasX: 0, screenLift: GazeCalibration.liftAfterCalibration(screenLift)).screenAngleDegrees()
-            return String(format: "Готово: экран ниже камеры примерно на %.0f°", angle)
+            return L("Готово: экран ниже камеры примерно на %@°", String(format: "%.0f", angle))
         }
-        return "Две секунды смотрите в камеру, затем две — в середину экрана. Без калибровки экран считается чуть ниже камеры"
+        return L("Две секунды смотрите в камеру, затем две — в середину экрана. Без калибровки экран считается чуть ниже камеры")
     }
 
     private var calibrateButton: some View {
-        Button(calibrated ? "Повторить" : "Откалибровать") { service.startCalibration() }
+        Button(calibrated ? L("Повторить калибровку") : L("Откалибровать")) { service.startCalibration() }
             .buttonStyle(.graphite(.secondary, size: .compact))
             .disabled(service.status != .running)
-            .help(service.status == .running ? "" : "Сначала включите «Взгляд в камеру»")
+            .help(service.status == .running ? "" : L("Сначала включите «Взгляд в камеру»"))
     }
 }
 
@@ -150,7 +150,7 @@ private struct GazeTargetField: View {
                 RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Color.dsLine)
                 VStack(spacing: 2) {
                     Image(systemName: "web.camera").foregroundStyle(.dsMute)
-                    Text("камера").font(DS.Font.rowSub).foregroundStyle(.dsMute)
+                    Text(L("камера")).font(DS.Font.rowSub).foregroundStyle(.dsMute)
                 }
                 .position(x: size.width / 2, y: point((0, 0), in: size).y - 2)
                 Circle().strokeBorder(Color.dsAccLine, lineWidth: 1.5).frame(width: r * 2, height: r * 2).position(p)
@@ -162,8 +162,8 @@ private struct GazeTargetField: View {
                 target = "point"; yaw = v.yaw; pitch = v.pitch
             })
             .accessibilityElement()
-            .accessibilityLabel("Куда смотреть")
-            .accessibilityValue(String(format: "%.0f° по горизонтали, %.0f° по вертикали", current.yaw, current.pitch))
+            .accessibilityLabel(L("Куда смотреть"))
+            .accessibilityValue(L("%@° по горизонтали, %@° по вертикали", String(format: "%.0f", current.yaw), String(format: "%.0f", current.pitch)))
             .accessibilityAdjustableAction { dir in
                 target = "point"
                 pitch = min(max(pitch + (dir == .increment ? 1 : -1), Self.pitchBottom), Self.pitchTop)

@@ -2,6 +2,7 @@ import AppKit
 import SwiftUI
 import UniformTypeIdentifiers
 import MUCore
+import MUL10n
 import MUDesign
 
 /// «Удаление программ»: приложение и все его файлы — в Корзину.
@@ -61,7 +62,7 @@ package final class UninstallerModel: ObservableObject {
 
     package func select(url: URL) {
         guard let app = InstalledApp(url: url) else {
-            refusal = "Это не приложение"
+            refusal = L("Это не приложение")
             selected = nil
             leftovers = []
             return
@@ -122,10 +123,10 @@ package final class UninstallerModel: ObservableObject {
         let running = NSRunningApplication.runningApplications(withBundleIdentifier: app.bundleID)
         if !running.isEmpty {
             let alert = NSAlert()
-            alert.messageText = "«\(app.name)» сейчас запущено"
-            alert.informativeText = "Чтобы удалить его полностью, приложение нужно закрыть."
-            alert.addButton(withTitle: "Закрыть и удалить")
-            alert.addButton(withTitle: "Отмена")
+            alert.messageText = L("«%@» сейчас запущено", "\(app.name)")
+            alert.informativeText = L("Чтобы удалить его полностью, приложение нужно закрыть.")
+            alert.addButton(withTitle: L("Закрыть и удалить"))
+            alert.addButton(withTitle: L("Отмена"))
             ScreenOutput.activateApp()
             guard alert.runModal() == .alertFirstButtonReturn else { return }
             running.forEach { $0.terminate() }
@@ -138,11 +139,11 @@ package final class UninstallerModel: ObservableObject {
                     if closed { break }
                     let alert = NSAlert()
                     alert.alertStyle = .warning
-                    alert.messageText = "«\(app.name)» не закрылось"
-                    alert.informativeText = "Закройте программу — возможно, есть несохранённые изменения. Затем нажмите «Подождать» или отмените удаление."
-                    alert.addButton(withTitle: "Подождать")
-                    alert.addButton(withTitle: "Отмена")
-                    alert.addButton(withTitle: "Завершить принудительно")
+                    alert.messageText = L("«%@» не закрылось", "\(app.name)")
+                    alert.informativeText = L("Закройте программу — возможно, есть несохранённые изменения. Затем нажмите «Подождать» или отмените удаление.")
+                    alert.addButton(withTitle: L("Подождать"))
+                    alert.addButton(withTitle: L("Отмена"))
+                    alert.addButton(withTitle: L("Завершить принудительно"))
                     ScreenOutput.activateApp()
                     switch alert.runModal() {
                     case .alertFirstButtonReturn:
@@ -205,7 +206,7 @@ package final class UninstallerModel: ObservableObject {
         // Пока шло удаление, пользователь мог выбрать другую программу: её список не трогаем.
         let stillSelected = Self.isStillSelected(selected?.url, app: app.url)
         if failed.isEmpty {
-            Toast.show("«\(app.name)» удалено: \(removed) \(plural(removed, "объект", "объекта", "объектов")) в Корзине",
+            Toast.show(L("«%@» перенесено в Корзину: %lld объектов", "\(app.name)", removed),
                        symbol: "trash.fill", tint: .green)
             if stillSelected {
                 selected = nil
@@ -214,11 +215,11 @@ package final class UninstallerModel: ObservableObject {
             reload()
         } else {
             if stillSelected {
-                needsFullDiskAccess = failed.contains { $0.group == "Контейнеры" }
+                needsFullDiskAccess = failed.contains { $0.group == LK("Контейнеры") }
                 leftovers = leftovers.filter { item in failed.contains(item) || item.kind == .receipt }
                 checked = Set(failed.map(\.url))
             }
-            Toast.show("Перемещено \(removed), не удалось \(failed.count)",
+            Toast.show(L("Перемещено %lld, не удалось %lld", removed, failed.count),
                        symbol: "exclamationmark.triangle.fill", tint: .orange)
         }
     }
@@ -375,7 +376,7 @@ package struct UninstallerView: View {
                         Button {
                             model.clearSelection()
                         } label: {
-                            Label("Все программы", systemImage: "chevron.left")
+                            Label(L("Все программы"), systemImage: "chevron.left")
                         }
                         .buttonStyle(.graphite(.ghost, size: .compact))
                         .padding(.horizontal, DS.Space.s)
@@ -415,7 +416,7 @@ package struct UninstallerView: View {
 
     private var listColumn: some View {
         VStack(spacing: DS.Space.s) {
-            ToolsSearchField(prompt: "Поиск", text: $model.search)
+            ToolsSearchField(prompt: L("Поиск"), text: $model.search)
                 .padding(.horizontal, compact ? DS.Space.s : 0)
                 .padding(.top, compact ? DS.Space.s : 0)
             ScrollView {
@@ -470,13 +471,13 @@ package struct UninstallerView: View {
                     }
                 }
                 if let refusal = model.refusal {
-                    Banner(.warning, title: "\(refusal) — удалять нельзя.")
+                    Banner(.warning, title: L("%@ — удалять нельзя.", "\(refusal)"))
                     Spacer()
                 } else {
                     ScrollView {
                         VStack(alignment: .leading, spacing: DS.Space.m) {
                             ForEach(groups, id: \.self) { group in
-                                GroupLabel(group)
+                                GroupLabel(LT(group))
                                 ListCard(style: compact ? .field : .panel) {
                                     ForEach(model.leftovers.filter { $0.group == group }) { item in
                                         row(item)
@@ -486,9 +487,9 @@ package struct UninstallerView: View {
                         }
                     }
                     if model.needsFullDiskAccess {
-                        Banner(.warning, title: "Контейнеры защищены macOS. Дайте Mac Utils «Полный доступ к диску».") {
-                            Button("Открыть настройки") { Permissions.openFullDiskAccess() }.buttonStyle(.graphite(.primary, size: .compact))
-                            Button("Перезапустить") { Permissions.relaunch() }.buttonStyle(.graphite(.secondary, size: .compact))
+                        Banner(.warning, title: L("Контейнеры защищены macOS. Дайте Mac Utils «Полный доступ к диску».")) {
+                            Button(L("Открыть настройки")) { Permissions.openFullDiskAccess() }.buttonStyle(.graphite(.primary, size: .compact))
+                            Button(L("Перезапустить")) { Permissions.relaunch() }.buttonStyle(.graphite(.secondary, size: .compact))
                         }
                     }
                     ViewThatFits(in: .horizontal) {
@@ -511,17 +512,17 @@ package struct UninstallerView: View {
     }
 
     private var selectedTotal: some View {
-        Text("Выбрано: \(byteString(model.totalChecked))").font(DS.Font.bodyStrong).foregroundStyle(.dsText).monospacedDigit()
+        Text(L("Выбрано: %@", "\(byteString(model.totalChecked))")).font(DS.Font.bodyStrong).foregroundStyle(.dsText).monospacedDigit()
     }
 
     private var trashButton: some View {
-        Button("Переместить в корзину") { model.moveToTrash() }
+        Button(L("Переместить в корзину")) { model.moveToTrash() }
             .buttonStyle(.graphite(.danger))
             .disabled(model.working || !model.leftovers.contains { model.checked.contains($0.url) && $0.kind != .receipt })
     }
 
     private var emptyState: some View {
-        EmptyState("Выберите приложение слева или перетащите .app на эту страницу", systemImage: "trash", compact: compact)
+        EmptyState(L("Выберите приложение слева или перетащите .app на эту страницу"), systemImage: "trash", compact: compact)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
@@ -534,8 +535,8 @@ package struct UninstallerView: View {
     @ViewBuilder
     private func row(_ item: Leftover) -> some View {
         let sub = item.url.deletingLastPathComponent().path
-            + (item.needsAdmin ? " · нужен пароль администратора" : "")
-            + (item.shared ? " · общая папка разработчика — проверьте перед удалением" : "")
+            + (item.needsAdmin ? L(" · нужен пароль администратора") : "")
+            + (item.shared ? L(" · общая папка разработчика — проверьте перед удалением") : "")
         Row(item.url.lastPathComponent, subtitle: sub, systemImage: item.kind == .receipt ? "doc.text" : nil) {
             HStack(spacing: DS.Space.s) {
                 Text(item.sizeUnknown ? "—" : byteString(model.sizes[item.url]))
@@ -547,7 +548,7 @@ package struct UninstallerView: View {
                     ))
                     .toggleStyle(.graphite)
                 }
-                IconButton("Показать в Finder", systemImage: "magnifyingglass", compact: true) {
+                IconButton(L("Показать в Finder"), systemImage: "magnifyingglass", compact: true) {
                     NSWorkspace.shared.activateFileViewerSelecting([item.url])
                 }
             }
@@ -557,5 +558,5 @@ package struct UninstallerView: View {
 
 private func byteString(_ bytes: Int64?) -> String {
     guard let bytes else { return "…" }
-    return ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file)
+    return bytes.formatted(.byteCount(style: .file).locale(MUL10n.locale))
 }

@@ -19,10 +19,10 @@ package final class LinkClient: ObservableObject, @unchecked Sendable {
         package var text: String {
             switch self {
             // Причину сети (отказ, тайм-аут) пишем в журнал; человеку — что проверить.
-            case .unreachable: return "\(PCAppName.current) на ПК не отвечает: брандмауэр или Norton"
-            case .otherPC: return "По этому адресу другой ПК"
-            case .forgotten: return "ПК не знает этот Mac — свяжите заново"
-            case .protocolError(let message): return "Ошибка связи: \(message)"
+            case .unreachable: return L("%@ на ПК не отвечает: брандмауэр или Norton", PCAppName.current)
+            case .otherPC: return L("По этому адресу другой ПК")
+            case .forgotten: return L("ПК не знает этот Mac — свяжите заново")
+            case .protocolError(let message): return L("Ошибка связи: %@", message)
             }
         }
 
@@ -40,10 +40,10 @@ package final class LinkClient: ObservableObject, @unchecked Sendable {
 
         package var text: String {
             switch self {
-            case .notPaired: return "Нет пары"
-            case .pairing: return "Связываю…"
-            case .connecting: return "Подключаюсь…"
-            case .online(let ms): return ms.map { "На связи · \($0) мс" } ?? "На связи"
+            case .notPaired: return L("Нет пары")
+            case .pairing: return L("Связываю…")
+            case .connecting: return L("Подключаюсь…")
+            case .online(let ms): return ms.map { L("На связи · %lld мс", $0) } ?? L("На связи")
             case .offline(let reason, _): return reason.text
             }
         }
@@ -60,10 +60,10 @@ package final class LinkClient: ObservableObject, @unchecked Sendable {
 
         package var text: String {
             switch self {
-            case .paired(let name): return "Связано с «\(name)»"
-            case .badCode(let left): return left.map { "Неверный код, осталось попыток: \($0)" } ?? "Неверный код"
-            case .codeBurned: return "Код сгорел после 5 неверных попыток. На ПК снова откройте «Связать с Mac» — появится новый код"
-            case .closed: return "На ПК не открыто «Связать с Mac» или код истёк"
+            case .paired(let name): return L("Связано с «%@»", name)
+            case .badCode(let left): return left.map { L("Неверный код, осталось попыток: %lld", $0) } ?? L("Неверный код")
+            case .codeBurned: return L("Код сгорел после 5 неверных попыток. На ПК снова откройте «Связать с Mac» — появится новый код")
+            case .closed: return L("На ПК не открыто «Связать с Mac» или код истёк")
             case .failed(let reason): return reason.text
             }
         }
@@ -82,12 +82,12 @@ package final class LinkClient: ObservableObject, @unchecked Sendable {
 
         package var text: String {
             switch self {
-            case .done: return "Готово"
-            case .failed(let why): return "ПК не выполнил команду (\(why))"
-            case .noAnswer: return "ПК не подтвердил"
-            case .notConnected: return "Нет связи с ПК"
-            case .unsupported: return "\(PCAppName.current) на ПК этого не умеет — обновите его"
-            case .superseded: return "Заменено новым снимком"
+            case .done: return L("Готово")
+            case .failed(let why): return L("ПК не выполнил команду (%@)", why)
+            case .noAnswer: return L("ПК не подтвердил")
+            case .notConnected: return L("Нет связи с ПК")
+            case .unsupported: return L("%@ на ПК этого не умеет — обновите его", PCAppName.current)
+            case .superseded: return L("Заменено новым снимком")
             }
         }
 
@@ -97,12 +97,12 @@ package final class LinkClient: ObservableObject, @unchecked Sendable {
             case .done: return nil
             // Вытеснен новым снимком: в буфере Mac уже новый, а на ПК уходит он же — говорить нечего.
             case .superseded: return nil
-            case .notConnected: return "Нет связи с ПК — снимок только в буфере Mac"
-            case .noAnswer: return "ПК не подтвердил снимок — он только в буфере Mac"
-            case .unsupported: return "\(PCAppName.current) на ПК не принимает снимки — обновите его. Снимок в буфере Mac"
-            case .failed("too-large"): return "Снимок слишком большой для буфера ПК — он только в буфере Mac"
-            case .failed("clipboard-busy"): return "Буфер ПК занят другой программой — снимок только в буфере Mac"
-            case .failed(let why): return "Снимок не попал в буфер ПК (\(why)) — он в буфере Mac"
+            case .notConnected: return L("Нет связи с ПК — снимок только в буфере Mac")
+            case .noAnswer: return L("ПК не подтвердил снимок — он только в буфере Mac")
+            case .unsupported: return L("%@ на ПК не принимает снимки — обновите его. Снимок в буфере Mac", PCAppName.current)
+            case .failed("too-large"): return L("Снимок слишком большой для буфера ПК — он только в буфере Mac")
+            case .failed("clipboard-busy"): return L("Буфер ПК занят другой программой — снимок только в буфере Mac")
+            case .failed(let why): return L("Снимок не попал в буфер ПК (%@) — он в буфере Mac", why)
             }
         }
     }
@@ -459,7 +459,7 @@ package final class LinkClient: ObservableObject, @unchecked Sendable {
         queue.async { [self] in
             let digits = code.filter(\.isNumber)
             guard digits.count == 6, LinkWire.url(host: host, port: port) != nil else {
-                DispatchQueue.main.async { completion(.failed(.protocolError(digits.count == 6 ? "неверный адрес" : "код — 6 цифр"))) }
+                DispatchQueue.main.async { completion(.failed(.protocolError(digits.count == 6 ? L("неверный адрес") : L("код — 6 цифр")))) }
                 return
             }
             // Снимок и файлы прежнему ПК новому не уходят.
@@ -493,7 +493,7 @@ package final class LinkClient: ObservableObject, @unchecked Sendable {
     }
 
     private func open(host: String) {
-        guard let url = LinkWire.url(host: host, port: port) else { fail(.protocolError("неверный адрес"), detail: nil); return }
+        guard let url = LinkWire.url(host: host, port: port) else { fail(.protocolError(L("неверный адрес")), detail: nil); return }
         generation += 1
         let gen = generation
         let c = LinkConnection(url: url, queue: queue)
@@ -506,7 +506,7 @@ package final class LinkClient: ObservableObject, @unchecked Sendable {
         let timer = DispatchWorkItem { [weak self] in
             guard let self, self.generation == gen, !self.isReady else { return }
             self.log("рукопожатие не закончилось за \(Int(self.handshakeTimeout)) с")
-            self.fail(.unreachable("нет ответа"), detail: nil)
+            self.fail(.unreachable("handshake-timeout"), detail: nil)
         }
         handshakeTimer = timer
         queue.asyncAfter(deadline: .now() + handshakeTimeout, execute: timer)
@@ -555,15 +555,15 @@ package final class LinkClient: ObservableObject, @unchecked Sendable {
         do { frame = try LinkCodec.decode(text) } catch {
             log("кадр не разобран: \(error)")
             c.close(code: LinkWire.Close.protocolError)
-            fail(.protocolError("кадр не разобран"), detail: nil)
+            fail(.protocolError(L("кадр не разобран")), detail: nil)
             return
         }
         switch (phase, frame.message) {
         case let (.waitHello(nonce), .hello(pc)):
-            guard pc.v >= 1, pc.role == "pc" else { return protocolFailure(c, "версия или роль ПК") }
+            guard pc.v >= 1, pc.role == "pc" else { return protocolFailure(c, L("версия или роль ПК")) }
             let serverMessage = LinkCrypto.message(.server, macPub: signer.publicKey, pcPub: pc.pub, clientNonce: nonce, serverNonce: pc.nonce)
             guard let sig = pc.sig, LinkCrypto.verify(pub: pc.pub, sig: sig, message: serverMessage) else {
-                return protocolFailure(c, "подпись ПК не сходится", close: LinkWire.Close.auth)
+                return protocolFailure(c, L("подпись ПК не сходится"), close: LinkWire.Close.auth)
             }
             let clientSig = signer.sign(link: LinkCrypto.message(.client, macPub: signer.publicKey, pcPub: pc.pub, clientNonce: nonce, serverNonce: pc.nonce))
             if let pending = pendingPair {
@@ -575,7 +575,8 @@ package final class LinkClient: ObservableObject, @unchecked Sendable {
                 guard let stored = storage.load() else { return }
                 guard pc.pub == stored.pcKey else {
                     c.close(code: LinkWire.Close.auth)
-                    return fail(.otherPC, detail: "ключ \(LinkCrypto.fingerprint(pc.pub) ?? "?")")
+                    log("\(Reason.otherPC.text): ключ \(LinkCrypto.fingerprint(pc.pub) ?? "?")")
+                    return fail(.otherPC, detail: nil)
                 }
                 // Забыл ли ПК этот Mac, он скажет только на auth (unknown-key) — до проверки Mac он этого не раскрывает.
                 phase = .waitReady(pc: pc)
@@ -586,7 +587,7 @@ package final class LinkClient: ObservableObject, @unchecked Sendable {
             guard let pending = pendingPair,
                   LinkCrypto.proofMatches(proof, code: pending.code, message: LinkCrypto.message(.pairPC, macPub: signer.publicKey, pcPub: pc.pub,
                                                                                                clientNonce: nonce, serverNonce: pc.nonce)) else {
-                return protocolFailure(c, "ПК не подтвердил код", close: LinkWire.Close.pairing)
+                return protocolFailure(c, L("ПК не подтвердил код"), close: LinkWire.Close.pairing)
             }
             // Тот же ПК связан заново — своё имя на Mac сохраняется.
             let previous = storage.load()
@@ -595,7 +596,7 @@ package final class LinkClient: ObservableObject, @unchecked Sendable {
                                    customName: previous?.pcKey == pc.pub ? previous?.customName : nil)
             do { try storage.save(newPair) } catch {
                 log("пару не сохранить: \(error)")
-                return protocolFailure(c, "пару не сохранить")
+                return protocolFailure(c, L("пару не сохранить"))
             }
             publish { $0.pair = newPair }
             log("связано, ключ ПК \(LinkCrypto.fingerprint(pc.pub) ?? "?")")
@@ -616,7 +617,7 @@ package final class LinkClient: ObservableObject, @unchecked Sendable {
             }
             if let pending = pendingPair {
                 pendingPair = nil
-                pending.done(.paired(pcName: pcName.isEmpty ? "ПК" : pcName))
+                pending.done(.paired(pcName: pcName.isEmpty ? L("ПК") : pcName))
             }
             setState(.online(pingMs: nil))
             log("на связи с «\(pcName)»")
@@ -664,7 +665,7 @@ package final class LinkClient: ObservableObject, @unchecked Sendable {
             incomingClip = (frame.id, uuid, size, sha256.lowercased(), Data())
 
         case (.ready, .ack(let ok, let error)):
-            finishCommand(frame.id, ok ? .done : (error == "unsupported" ? .unsupported : .failed(error ?? "без причины")))
+            finishCommand(frame.id, ok ? .done : (error == "unsupported" ? .unsupported : .failed(error ?? L("без причины"))))
 
         case (.ready, .unpair):
             // ПК отвязал этот Mac: пары больше нет, повторов нет.
@@ -716,7 +717,7 @@ package final class LinkClient: ObservableObject, @unchecked Sendable {
         if case let .error(errCode, _, _)? = lastError, errCode == "unknown-key" {
             return fail(.forgotten, detail: nil)
         }
-        let reason: Reason = code == LinkWire.Close.replaced ? .protocolError("подключился другой экземпляр") : .unreachable(error)
+        let reason: Reason = code == LinkWire.Close.replaced ? .protocolError(L("подключился другой экземпляр")) : .unreachable(error)
         log(wasReady ? "связь потеряна (код \(code.map(String.init) ?? "—"), \(error ?? "без ошибки сети"))" : "не подключиться: \(error ?? "закрыто")")
         fail(reason, detail: nil)
     }
@@ -765,7 +766,7 @@ package final class LinkClient: ObservableObject, @unchecked Sendable {
             if Date().timeIntervalSince(self.lastSeen) > self.silenceTimeout {
                 self.log("тишина дольше \(Int(self.silenceTimeout)) с — переподключаюсь")
                 c.close(code: LinkWire.Close.timeout)
-                self.fail(.unreachable("нет пульса"), detail: nil)
+                self.fail(.unreachable("heartbeat-timeout"), detail: nil)
                 return
             }
             let id = LinkCodec.newID()

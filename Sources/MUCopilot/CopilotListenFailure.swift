@@ -1,4 +1,5 @@
 import Foundation
+import MUL10n
 
 /// Почему подсказчик не начал слушать — по-человечески и с действием (COPILOT-41), вместо «… ещё не подключён».
 /// Системный запрос разрешения бывает только когда человек сам включает подсказчика (⌥⇧M, переключатель):
@@ -29,21 +30,21 @@ package enum CopilotListenFailure: LocalizedError, Equatable, Sendable {
     package static let suggestedLanguages = ["ru", "uk", "en"]
 
     package static func languageName(_ code: String) -> String {
-        Locale(identifier: "ru_RU").localizedString(forLanguageCode: code) ?? code
+        MUL10n.locale.localizedString(forLanguageCode: code) ?? code
     }
 
     package var errorDescription: String? { message }
 
     package var message: String {
         switch self {
-        case .modelMissing(let language): return "Нужна модель распознавания (\(Self.languageName(language))) — скачается один раз, дальше всё на Mac"
-        case .modelDownloading(let language): return "Скачиваю модель распознавания (\(Self.languageName(language)))…"
-        case .microphoneDenied: return "Нет доступа к микрофону: подсказчик не слышит ваши ответы"
-        case .screenAudioDenied: return "Нет доступа к звуку звонка: разрешите «Запись экрана и системного звука» (сам экран не записывается)"
-        case .speechDenied: return "Нет разрешения «Распознавание речи»: без него расшифровка на этом Mac не работает"
+        case .modelMissing(let language): return L("Нужна модель распознавания (%@) — скачается один раз, дальше всё на Mac", Self.languageName(language))
+        case .modelDownloading(let language): return L("Скачиваю модель распознавания (%@)…", Self.languageName(language))
+        case .microphoneDenied: return L("Нет доступа к микрофону: подсказчик не слышит ваши ответы")
+        case .screenAudioDenied: return L("Нет доступа к звуку звонка: разрешите «Запись экрана и системного звука» (сам экран не записывается)")
+        case .speechDenied: return L("Нет разрешения «Распознавание речи»: без него расшифровка на этом Mac не работает")
         case .languageUnsupported(let language):
             let names = Self.suggestedLanguages.map(Self.languageName).joined(separator: ", ")
-            return "Язык «\(Self.languageName(language))» не распознаётся на этом Mac — выберите в «Язык встречи»: \(names)"
+            return L("Язык «%@» не распознаётся на этом Mac — выберите в «Язык встречи»: %@", Self.languageName(language), names)
         case .other(let text): return text
         }
     }
@@ -62,9 +63,9 @@ package enum CopilotListenFailure: LocalizedError, Equatable, Sendable {
 
     package static func actionTitle(_ action: Action) -> String {
         switch action {
-        case .downloadModel: return "Загрузить"
-        case .openMicrophoneSettings, .openScreenRecordingSettings, .openSpeechSettings: return "Открыть настройки"
-        case .chooseLanguage: return "Выбрать язык"
+        case .downloadModel: return L("Загрузить")
+        case .openMicrophoneSettings, .openScreenRecordingSettings, .openSpeechSettings: return L("Открыть настройки")
+        case .chooseLanguage: return L("Выбрать язык")
         }
     }
 }

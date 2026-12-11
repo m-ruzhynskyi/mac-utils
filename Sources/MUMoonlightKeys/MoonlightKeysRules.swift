@@ -57,17 +57,6 @@ package struct KeyStroke: Equatable, Sendable, CustomStringConvertible {
         self.isRepeat = isRepeat
     }
 
-    /// Только коды: «вниз 8 ⌘» / «модификатор 55 —» / «вниз 12 ⌘ (повтор)».
-    package var description: String {
-        let name: String
-        switch kind {
-        case .down: name = "вниз"
-        case .up: name = "вверх"
-        case .flags: name = "модификатор"
-        }
-        return "\(name) \(keyCode) \(KeyStroke.modifierText(flags))\(isRepeat ? " (повтор)" : "")"
-    }
-
     /// Клавиша-модификатор: её бит (левой или правой) и общий бит семейства. nil — не модификатор (или Caps Lock, Fn).
     static func modifierBits(_ keyCode: Int64) -> (device: UInt64, family: UInt64, sides: UInt64)? {
         switch keyCode {
@@ -174,10 +163,17 @@ package struct MoonlightReservedKey: Equatable, Sendable {
 
 /// Одна замена из утверждённой таблицы (`.audit/keys-moonlight-approved.md`).
 package struct MoonlightShortcut: Equatable, Sendable, Identifiable {
-    package enum Group: String, Sendable, CaseIterable {
-        case command = "⌘ → Ctrl"
-        case text = "Текст и курсор"
-        case system = "Окна и система"
+    package enum Group: Sendable, CaseIterable {
+        case command, text, system
+
+        /// Заголовок группы на странице «Клавиатура Mac в Moonlight».
+        package var title: String {
+            switch self {
+            case .command: return "⌘ → Ctrl"
+            case .text: return L("Текст и курсор")
+            case .system: return L("Окна и система")
+            }
+        }
     }
 
     package enum Output: Equatable, Sendable {
@@ -192,8 +188,9 @@ package struct MoonlightShortcut: Equatable, Sendable, Identifiable {
     }
 
     package let id: String
-    /// Подпись в настройках: «⌘C → Ctrl+C».
-    package let title: String
+    /// Подпись в настройках: «⌘C → Ctrl+C». Ключ перевода (`LK`) — переводится при показе.
+    private let titleKey: String
+    package var title: String { LT(titleKey) }
     package let group: Group
     package let keyCode: Int64
     /// Модификаторы на Mac (точно; ⇧ — по `keepsShift`).
@@ -226,7 +223,7 @@ package struct MoonlightShortcut: Equatable, Sendable, Identifiable {
     package init(_ id: String, _ title: String, _ group: Group, key: Int64, mods: KeyMods, keepsShift: Bool = false,
                  output: Output, on: Bool = true) {
         self.id = id
-        self.title = title
+        titleKey = title
         self.group = group
         keyCode = key
         self.mods = mods
@@ -302,7 +299,7 @@ package struct MoonlightShortcut: Equatable, Sendable, Identifiable {
         MoonlightShortcut("deleteLine", "⌘⌫ → Shift+Home, Backspace", .text, key: KeyCode.backspace, mods: .command,
                           output: .strokes(press(KeyCode.home, .shift) + press(KeyCode.backspace, []))),
         // 3. Окна и система
-        MoonlightShortcut("quit", "⌘Q → Alt+F4 (Moonlight не закрывается)", .system, key: KeyCode.q, mods: .command, output: .block),
+        MoonlightShortcut("quit", LK("⌘Q → Alt+F4 (Moonlight не закрывается)"), .system, key: KeyCode.q, mods: .command, output: .block),
         MoonlightShortcut("lock", "⌃⌘Q → Win+L", .system, key: KeyCode.q, mods: [.command, .control], output: .strokes(winL)),
         // ⌘R и ⌘D остаются Ctrl+R и Ctrl+D (обновить, закладка); Win+R и Win+D — с ⌥.
         MoonlightShortcut("run", "⌥⌘R → Win+R", .system, key: KeyCode.r, mods: [.command, .option], output: .strokes(winR)),
@@ -310,9 +307,9 @@ package struct MoonlightShortcut: Equatable, Sendable, Identifiable {
         // Тест 321925a: Moonlight с «захватом системных сочетаний» выключает все глобальные горячие клавиши (SDL:
         // `CGSSetGlobalHotKeyOperatingMode` → disable, `.audit/moonlight.md`) — системный ⌘Tab не появляется, с Mac не
         // выйти. ⌘Tab делает сам перехват: переключатель программ Mac, на ПК ничего. ⌥Tab — отдельно, Alt+Tab на ПК.
-        MoonlightShortcut("appSwitch", "⌘Tab → программы Mac (на ПК ничего)", .system, key: KeyCode.tab, mods: .command, keepsShift: true,
+        MoonlightShortcut("appSwitch", LK("⌘Tab → программы Mac (на ПК ничего)"), .system, key: KeyCode.tab, mods: .command, keepsShift: true,
                           output: .mac(.appSwitcher)),
-        MoonlightShortcut("altTab", "⌥Tab → Alt+Tab на ПК", .system, key: KeyCode.tab, mods: .option, keepsShift: true,
+        MoonlightShortcut("altTab", LK("⌥Tab → Alt+Tab на ПК"), .system, key: KeyCode.tab, mods: .option, keepsShift: true,
                           output: .combo(keyCode: KeyCode.tab, mods: .option)),
         // ⇧⌘4 — ещё и системный снимок Mac: по умолчанию выключено, пока пользователь не решит по прототипу
         // (в прототипе включено — `MoonlightKeysProbe`).
@@ -415,6 +412,9 @@ package struct MoonlightKeysMachine: Sendable {
 
     package var enabled: Set<String>
     package var commandMode: CommandMode
+    /// Таблица замен: у Moonlight — вся (`MoonlightShortcut.all`), у Windows App — урезанная (`WindowsAppKeys.table`):
+    /// то, что Windows App делает сам, в ней не трогается.
+    package var table: [MoonlightShortcut] = MoonlightShortcut.all
     /// Горячие клавиши Mac Utils (текущие значения из настроек) — вне таблицы замен.
     package var reserved: [MoonlightReservedKey] = []
     /// ⌘Q в окне стрима: true (по умолчанию) — Alt+F4 на ПК, false — ничего. Moonlight не закрывается никогда.
@@ -518,7 +518,7 @@ package struct MoonlightKeysMachine: Sendable {
     /// С этих модификаторов (⌥ уже нажата, теперь ⌘) начинается включённая замена таблицы с ⌥⌘.
     private func startsOptionCommandShortcut(_ flags: UInt64) -> Bool {
         let mods = KeyMods(flags: flags)
-        return MoonlightShortcut.all.contains { shortcut in
+        return table.contains { shortcut in
             enabled.contains(shortcut.id) && shortcut.mods.isSuperset(of: [.command, .option]) && mods.isSubset(of: shortcut.mods)
         }
     }
@@ -588,7 +588,7 @@ package struct MoonlightKeysMachine: Sendable {
             // Автоповтор, нажатие которого не видели (перехват сбрасывали): действие не повторять.
             return stroke.isRepeat ? .replace([]) : .hotKey(key.id)
         }
-        if let shortcut = MoonlightShortcut.match(keyCode: stroke.keyCode, flags: stroke.flags, enabled: enabled),
+        if let shortcut = MoonlightShortcut.match(keyCode: stroke.keyCode, flags: stroke.flags, enabled: enabled, table: table),
            !usesCommand || commandMode == .pass || commandHeld != nil || shortcut.neverReachesMoonlight {
             // ⌘ уже ушла на ПК (⌥⌘ …) или нажатие ⌘ потерялось при сбросе перехвата: ⌘Q всё равно не в Moonlight, но и
             // Alt+F4 не шлём — на ПК может быть нажата Win.
@@ -637,7 +637,7 @@ package struct MoonlightKeysMachine: Sendable {
             capturedKeys.insert(stroke.keyCode)
             return stroke.isRepeat ? .replace([]) : .hotKey(key.id)
         }
-        if let shortcut = MoonlightShortcut.match(keyCode: stroke.keyCode, flags: stroke.flags, enabled: enabled),
+        if let shortcut = MoonlightShortcut.match(keyCode: stroke.keyCode, flags: stroke.flags, enabled: enabled, table: table),
            case let .mac(action) = shortcut.output {
             capturedKeys.insert(stroke.keyCode)
             return .mac(Self.directed(action, stroke))

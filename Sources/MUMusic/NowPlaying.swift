@@ -355,7 +355,7 @@ package struct NowPlayingView: View {
     private var idle: some View {
         VStack(spacing: DS.Space.l) {
             if let last = player.last {
-                Text("Играло последним".uppercased()).font(DS.Font.groupLabel)
+                Text(L("Играло последним").uppercased()).font(DS.Font.groupLabel)
                     .tracking(DS.Font.tracking(0.12, size: 11)).foregroundStyle(.dsMute)
                 artworkView(player.lastArtwork, side: compact ? 130 : 170, glyph: 34).opacity(0.9)
                 VStack(spacing: DS.Space.xxs) {
@@ -365,19 +365,19 @@ package struct NowPlayingView: View {
                 }
                 .padding(.horizontal)
                 HStack(spacing: DS.Space.m) {
-                    Button { player.resumeLast() } label: { Label("Продолжить", systemImage: "play.fill") }
+                    Button { player.resumeLast() } label: { Label(L("Продолжить"), systemImage: "play.fill") }
                         .buttonStyle(.graphite(.primary))
                     if !last.app.isEmpty {
-                        Button { player.openLastApp() } label: { Label("Открыть \(last.app)", systemImage: "arrow.up.forward.app") }
+                        Button { player.openLastApp() } label: { Label(L("Открыть %@", last.app), systemImage: "arrow.up.forward.app") }
                             .buttonStyle(.graphite(.secondary))
                     }
                 }
             } else {
-                EmptyState(player.failed ? "Не удалось подключиться к системному плееру" : "Сейчас ничего не играет",
+                EmptyState(player.failed ? L("Не удалось подключиться к системному плееру") : L("Сейчас ничего не играет"),
                            systemImage: "music.note", compact: true)
             }
             Button { player.openPreferredPlayer() } label: {
-                Label("Открыть \(NowPlaying.playerTitle(NowPlaying.preferredPlayer))", systemImage: "music.note.list")
+                Label(L("Открыть %@", NowPlaying.playerTitle(NowPlaying.preferredPlayer)), systemImage: "music.note.list")
             }
             .buttonStyle(.graphite(.ghost, size: .compact))
             if !compact {
@@ -400,7 +400,7 @@ package struct NowPlayingView: View {
                         Label(track.app, systemImage: "arrow.up.forward.app")
                     }
                     .buttonStyle(.graphite(.ghost, size: .compact))
-                    .help("Открыть программу")
+                    .help(L("Открыть программу"))
                 }
             }
             .padding(.horizontal)
@@ -429,9 +429,9 @@ package struct NowPlayingView: View {
             }
 
             HStack(spacing: DS.Space.m) {
-                IconButton("Назад на 15 секунд", systemImage: "gobackward.15", compact: true) { player.skip(-15) }
+                IconButton(L("Назад на 15 секунд"), systemImage: "gobackward.15", compact: true) { player.skip(-15) }
                     .disabled(track.duration <= 0)
-                IconButton("Предыдущий", systemImage: "backward.fill", compact: true) { player.previous() }
+                IconButton(L("Предыдущий"), systemImage: "backward.fill", compact: true) { player.previous() }
                 Button { player.toggle() } label: {
                     Image(systemName: track.playing ? "pause.fill" : "play.fill")
                         .font(.system(size: 22, weight: .semibold))
@@ -440,10 +440,10 @@ package struct NowPlayingView: View {
                         .background(Color.dsAcc, in: Circle())
                 }
                 .buttonStyle(PressScaleStyle())
-                .help(track.playing ? "Пауза" : "Играть")
-                .accessibilityLabel(track.playing ? "Пауза" : "Играть")
-                IconButton("Следующий", systemImage: "forward.fill", compact: true) { player.next() }
-                IconButton("Вперёд на 15 секунд", systemImage: "goforward.15", compact: true) { player.skip(15) }
+                .help(track.playing ? L("Пауза") : L("Играть"))
+                .accessibilityLabel(track.playing ? L("Пауза") : L("Играть"))
+                IconButton(L("Следующий"), systemImage: "forward.fill", compact: true) { player.next() }
+                IconButton(L("Вперёд на 15 секунд"), systemImage: "goforward.15", compact: true) { player.skip(15) }
                     .disabled(track.duration <= 0)
             }
         }
@@ -469,22 +469,22 @@ private struct PlayerPicker: View {
     package var body: some View {
         VStack(spacing: DS.Space.s) {
             HStack(spacing: DS.Space.m) {
-                Text("Плеер по умолчанию").font(DS.Font.bodyStrong).foregroundStyle(.dsText)
-                Picker("Плеер по умолчанию", selection: $player) {
+                Text(L("Плеер по умолчанию")).font(DS.Font.bodyStrong).foregroundStyle(.dsText)
+                Picker(L("Плеер по умолчанию"), selection: $player) {
                     ForEach(installed, id: \.self) { Text(NowPlaying.playerTitle($0)).tag($0) }
                     if player.hasPrefix("http") { Text(NowPlaying.playerTitle(player)).tag(player) }
                 }
                 .graphitePicker()
             }
             HStack(spacing: DS.Space.s) {
-                Button("Другая программа…") {
+                Button(L("Другая программа…")) {
                     let panel = NSOpenPanel()
                     panel.allowedContentTypes = [.application]
                     panel.directoryURL = URL(fileURLWithPath: "/Applications")
                     if panel.runModal() == .OK, let url = panel.url, let id = Bundle(url: url)?.bundleIdentifier { player = id }
                 }
                 .buttonStyle(.graphite(.secondary, size: .compact))
-                TextField("", text: $site, prompt: Text("или сайт: music.youtube.com"))
+                TextField("", text: $site, prompt: Text(L("или сайт: music.youtube.com")))
                     .textFieldStyle(.graphite).frame(width: 220)
                     .onSubmit {
                         let trimmed = site.trimmingCharacters(in: .whitespaces)

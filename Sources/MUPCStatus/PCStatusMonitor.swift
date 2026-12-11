@@ -1,5 +1,6 @@
 import Combine
 import Foundation
+import MUL10n
 
 /// Какой ПК проверяем и откуда взят адрес.
 package struct PCTarget: Equatable, Sendable {
@@ -7,9 +8,9 @@ package struct PCTarget: Equatable, Sendable {
         case manual, moonlight, link
         package var text: String {
             switch self {
-            case .manual: return "задан вручную"
-            case .moonlight: return "из настроек Moonlight"
-            case .link: return "из связи MU Link"
+            case .manual: return L("задан вручную")
+            case .moonlight: return L("из настроек Moonlight")
+            case .link: return L("из связи MU Link")
             }
         }
     }
@@ -62,6 +63,8 @@ package enum PCStatusPrefs {
         guard let data = defaults.data(forKey: customPreset),
               var preset = try? JSONDecoder().decode(MoonlightPreset.self, from: data), preset.isValid else { return .customDefault }
         preset.id = MoonlightPreset.customID
+        // Имя «Свой» в настройках не меняется — показываем на языке интерфейса, а не то, что записалось в JSON.
+        preset.name = MoonlightPreset.customDefault.name
         return preset
     }
 
@@ -191,7 +194,7 @@ package final class PCStatusMonitor: ObservableObject {
         let manual = (defaults.string(forKey: PCStatusPrefs.address) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         let moon = MoonlightPrefs.defaultHost(read: moonlight)
         let own = (defaults.string(forKey: PCStatusPrefs.name) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-        let name = link.name ?? (own.isEmpty ? nil : String(own.prefix(60))) ?? moon?.name ?? "ПК"
+        let name = link.name ?? (own.isEmpty ? nil : String(own.prefix(60))) ?? moon?.name ?? L("ПК")
         if !manual.isEmpty { return PCTarget(host: MoonlightPrefs.stripPort(manual), name: name, source: .manual) }
         if let moon { return PCTarget(host: moon.address, name: name, source: .moonlight) }
         if let host = link.host, !host.isEmpty { return PCTarget(host: host, name: name, source: .link) }
@@ -264,26 +267,26 @@ package final class PCStatusMonitor: ObservableObject {
 
     package nonisolated static func describe(_ state: PCState) -> String {
         switch state {
-        case .noAddress: return "адреса ПК нет"
-        case .checking: return "проверяю"
-        case .online: return "в сети"
-        case .sunshineDown: return "Sunshine не отвечает"
-        case .gone: return "пропал — похоже, нет света"
-        case .macOffline: return "нет интернета на Mac"
-        case .tailscaleOff: return "Tailscale на Mac выключен"
+        case .noAddress: return L("адреса ПК нет")
+        case .checking: return L("проверяю")
+        case .online: return L("в сети")
+        case .sunshineDown: return L("Sunshine не отвечает")
+        case .gone: return L("пропал — похоже, нет света")
+        case .macOffline: return L("нет интернета на Mac")
+        case .tailscaleOff: return L("Tailscale на Mac выключен")
         }
     }
 
     /// Короткая метка для значка состояния.
     package var pillText: String {
         switch state {
-        case .noAddress: return "Нет адреса"
-        case .checking: return "Проверяю"
-        case .online: return "В сети"
-        case .sunshineDown: return "Sunshine молчит"
-        case .gone: return "Пропал"
-        case .macOffline: return "Нет интернета"
-        case .tailscaleOff: return "Tailscale выкл."
+        case .noAddress: return L("Нет адреса")
+        case .checking: return L("Проверяю")
+        case .online: return L("В сети")
+        case .sunshineDown: return L("Sunshine молчит")
+        case .gone: return L("Пропал")
+        case .macOffline: return L("Нет интернета")
+        case .tailscaleOff: return L("Tailscale выкл.")
         }
     }
 
@@ -291,13 +294,13 @@ package final class PCStatusMonitor: ObservableObject {
     package var headline: String {
         let t = now()
         switch state {
-        case .noAddress: return "Адрес ПК не задан"
-        case .checking: return "Проверяю связь с ПК…"
-        case .online: return since.map { "В сети \(pcDuration(t.timeIntervalSince($0)))" } ?? "В сети"
-        case .sunshineDown: return "Sunshine на ПК не отвечает"
-        case .gone: return since.map { "Нет \(pcDuration(t.timeIntervalSince($0))) — похоже, нет света" } ?? "Пропал — похоже, нет света"
-        case .macOffline: return "Нет интернета на Mac"
-        case .tailscaleOff: return "Tailscale на Mac выключен"
+        case .noAddress: return L("Адрес ПК не задан")
+        case .checking: return L("Проверяю связь с ПК…")
+        case .online: return since.map { L("В сети %@", pcDuration(t.timeIntervalSince($0))) } ?? L("В сети")
+        case .sunshineDown: return L("Sunshine на ПК не отвечает")
+        case .gone: return since.map { L("Нет %@ — похоже, нет света", pcDuration(t.timeIntervalSince($0))) } ?? L("Пропал — похоже, нет света")
+        case .macOffline: return L("Нет интернета на Mac")
+        case .tailscaleOff: return L("Tailscale на Mac выключен")
         }
     }
 
@@ -306,24 +309,26 @@ package final class PCStatusMonitor: ObservableObject {
         switch state {
         case .online:
             var parts: [String] = []
-            if let pingMs { parts.append("пинг \(pingMs) мс") }
-            if link.online, let uptime = link.uptime { parts.append("работает \(pcDuration(TimeInterval(uptime)))") }
-            if link.online, let power = link.power { parts.append("ДБЖ: \(power)") }
-            return parts.isEmpty ? "Moonlight может подключиться" : parts.joined(separator: " · ")
-        case .sunshineDown: return "ПК в сети, но Moonlight подключиться не сможет"
+            if let pingMs { parts.append(L("пинг %lld мс", pingMs)) }
+            if link.online, let uptime = link.uptime { parts.append(L("работает %@", pcDuration(TimeInterval(uptime)))) }
+            if link.online, let power = link.power { parts.append(L("ДБЖ: %@", power)) }
+            return parts.isEmpty ? L("Moonlight может подключиться") : parts.joined(separator: " · ")
+        case .sunshineDown: return L("ПК в сети, но Moonlight подключиться не сможет")
         case .gone:
-            let when = lastHeard.map { " с \(Self.clock($0))" } ?? ""
-            return (lastProbe?.tailscale != nil ? "Молчат и ПК, и его Tailscale" : "ПК не отвечает") + when
-        case .macOffline: return "Про ПК узнаем, когда сеть вернётся"
-        case .tailscaleOff: return "ПК доступен через Tailscale — включите его на Mac"
-        case .checking: return target.map { "\($0.host), порт \(PCPorts.moonlight)" } ?? ""
-        case .noAddress: return "Добавьте ПК в Moonlight или задайте адрес в настройках «Windows-ПК»"
+            let tailscale = lastProbe?.tailscale != nil
+            guard let lastHeard else { return tailscale ? L("Молчат и ПК, и его Tailscale") : L("ПК не отвечает") }
+            let at = Self.clock(lastHeard)
+            return tailscale ? L("Молчат и ПК, и его Tailscale с %@", at) : L("ПК не отвечает с %@", at)
+        case .macOffline: return L("Про ПК узнаем, когда сеть вернётся")
+        case .tailscaleOff: return L("ПК доступен через Tailscale — включите его на Mac")
+        case .checking: return target.map { L("%@, порт %@", $0.host, String(PCPorts.moonlight)) } ?? ""
+        case .noAddress: return L("Добавьте ПК в Moonlight или задайте адрес в настройках «Windows-ПК»")
         }
     }
 
     package nonisolated static func clock(_ date: Date) -> String {
         let f = DateFormatter()
-        f.locale = Locale(identifier: "ru_RU")
+        f.locale = MUL10n.locale
         f.dateFormat = Calendar.current.isDateInToday(date) ? "HH:mm" : "d MMM HH:mm"
         return f.string(from: date)
     }

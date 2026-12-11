@@ -31,7 +31,7 @@ package enum DocFonts {
     package static func note(_ availability: FontCatalog.Availability) -> String? {
         switch availability {
         case .installed: return nil
-        case .downloadable(let substitute), .missing(let substitute): return "нет на Mac · показ: \(substitute)"
+        case .downloadable(let substitute), .missing(let substitute): return L("нет на Mac · показ: %@", "\(substitute)")
         }
     }
 }
@@ -51,10 +51,10 @@ package struct DocFontList: View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: DS.Space.s) {
                 Image(systemName: "magnifyingglass").foregroundStyle(Color.dsMute).accessibilityHidden(true)
-                TextField("Найти шрифт", text: $query)
+                TextField(L("Найти шрифт"), text: $query)
                     .textFieldStyle(.plain)
                     .font(DS.Font.body)
-                    .accessibilityLabel("Найти шрифт")
+                    .accessibilityLabel(L("Найти шрифт"))
             }
             .padding(.horizontal, DS.Space.m)
             .frame(height: 34)
@@ -65,11 +65,11 @@ package struct DocFontList: View {
                     if !query.isEmpty {
                         group(nil, names: filtered(Array(Set(documentFonts + FontCatalog.word + DocFonts.macFamilies))))
                     } else {
-                        if !documentFonts.isEmpty { group("В этом документе", names: documentFonts) }
-                        group("Шрифты Word", names: FontCatalog.word)
+                        if !documentFonts.isEmpty { group(L("В этом документе"), names: documentFonts) }
+                        group(L("Шрифты Word"), names: FontCatalog.word)
                         Button { showsAll.toggle() } label: {
                             HStack {
-                                Text("Все шрифты Mac").font(DS.Font.rowTitle).foregroundStyle(Color.dsText)
+                                Text(L("Все шрифты Mac")).font(DS.Font.rowTitle).foregroundStyle(Color.dsText)
                                 Spacer()
                                 Image(systemName: showsAll ? "chevron.down" : "chevron.right").font(.system(size: 12, weight: .bold))
                                     .foregroundStyle(Color.dsMute).accessibilityHidden(true)
@@ -79,7 +79,7 @@ package struct DocFontList: View {
                             .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
-                        .accessibilityLabel(showsAll ? "Скрыть все шрифты Mac" : "Показать все шрифты Mac")
+                        .accessibilityLabel(showsAll ? L("Скрыть все шрифты Mac") : L("Показать все шрифты Mac"))
                         if showsAll { group(nil, names: DocFonts.macFamilies) }
                     }
                 }
@@ -138,10 +138,10 @@ package struct DocFontList: View {
     private func trailing(_ name: String, availability: FontCatalog.Availability, selected: Bool) -> some View {
         if let progress = downloads[name] {
             ProgressView(value: progress).progressViewStyle(.linear).frame(width: 80)
-                .accessibilityLabel("Загрузка шрифта \(name)")
+                .accessibilityLabel(L("Загрузка шрифта %@", "\(name)"))
         } else if case .downloadable = availability, !failed.contains(name) {
             Button { download(name) } label: {
-                Label("Загрузить", systemImage: "icloud.and.arrow.down")
+                Label(L("Загрузить"), systemImage: "icloud.and.arrow.down")
                     .font(DS.Font.caption)
                     .foregroundStyle(Color.dsAccText)
                     .padding(.horizontal, DS.Space.s)
@@ -149,9 +149,9 @@ package struct DocFontList: View {
                     .background(Color.dsField, in: Capsule())
             }
             .buttonStyle(.plain)
-            .help("Шрифт загрузит macOS (как в «Шрифтах»). Пока не загружен — показ заменой")
+            .help(L("Шрифт загрузит macOS (как в «Шрифтах»). Пока не загружен — показ заменой"))
         } else if let note = DocFonts.note(availability) {
-            Text(failed.contains(name) ? "не загрузился · показ заменой" : note)
+            Text(failed.contains(name) ? L("не загрузился · показ заменой") : note)
                 .font(DS.Font.rowSub)
                 .foregroundStyle(selected ? Color.dsAccInk.opacity(0.7) : Color.dsMute)
                 .lineLimit(1)

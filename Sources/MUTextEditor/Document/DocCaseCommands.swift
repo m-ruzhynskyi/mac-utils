@@ -6,11 +6,11 @@ package enum DocCase: CaseIterable {
 
     package var title: String {
         switch self {
-        case .sentence: return "Как в предложениях"
-        case .lower: return "все строчные"
-        case .upper: return "ВСЕ ПРОПИСНЫЕ"
-        case .capitalized: return "Начинать С Прописных"
-        case .toggle: return "иЗМЕНИТЬ рЕГИСТР"
+        case .sentence: return L("Как в предложениях")
+        case .lower: return L("все строчные")
+        case .upper: return L("ВСЕ ПРОПИСНЫЕ")
+        case .capitalized: return L("Начинать С Прописных")
+        case .toggle: return L("иЗМЕНИТЬ рЕГИСТР")
         }
     }
 
@@ -45,13 +45,13 @@ extension DocFormatter {
     /// `\uN`), коды оформления вокруг остаются как были.
     package func changeCase(_ mode: DocCase) {
         guard let controller, let tab = controller.tab else { return }
-        guard headerSession == nil else { return notify("Регистр в колонтитуле пока меняется в режиме «Код»") }
+        guard headerSession == nil else { return notify(L("Регистр в колонтитуле пока меняется в режиме «Код»")) }
         let shown = controller.storage.mutableString
         let map = controller.rendering.map
         var units = controller.selectedUnits
         if units.length == 0 { units = LineCommands.word(shown, at: units.location) }
         units = NSIntersectionRange(units, NSRange(location: 0, length: min(shown.length, map.count)))
-        guard units.length > 0 else { return notify("Выделите текст, у которого менять регистр") }
+        guard units.length > 0 else { return notify(L("Выделите текст, у которого менять регистр")) }
 
         let before = units.location == 0 ? "" : shown.substring(with: NSRange(location: max(0, units.location - 3), length: min(3, units.location)))
         let startsSentence = before.isEmpty || before.trimmingCharacters(in: .whitespaces).last.map { ".!?…\n\r\u{2029}".contains($0) } ?? true
@@ -70,8 +70,8 @@ extension DocFormatter {
             guard !piece.isEmpty else { continue }
             edits.append(DocEdit(range: source, text: piece))
         }
-        guard !edits.isEmpty else { return notify("Регистр уже такой") }
+        guard !edits.isEmpty else { return notify(L("Регистр уже такой")) }
         let selection = units
-        _ = controller.apply(edits, actionName: "Регистр") { _ in selection }
+        _ = controller.apply(edits, actionName: L("Регистр")) { _ in selection }
     }
 }

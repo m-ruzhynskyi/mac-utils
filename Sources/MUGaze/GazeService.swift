@@ -8,7 +8,7 @@ import MUCore
 @MainActor
 package final class GazeService: ObservableObject {
     package static let shared = GazeService()
-    package static let syphonName = "Mac Utils · Взгляд"
+    package static let syphonName = "Mac Utils · Взгляд"  // l10n: data — имя Syphon и файла отладки
 
     package enum Status: Equatable {
         case off, starting, running
@@ -112,7 +112,7 @@ package final class GazeService: ObservableObject {
         } catch GazeCamera.StartError.noCamera {
             status = .noCamera; isOn = false; return
         } catch {
-            status = .failed("Камера не открылась"); isOn = false; return
+            status = .failed(L("Камера не открылась")); isOn = false; return
         }
         syphon.start()
         self.pipeline = pipeline; self.syphon = syphon; self.sink = sink; self.camera = camera
@@ -229,10 +229,10 @@ package final class GazeService: ObservableObject {
 
     package static func message(_ f: GazeCalibrationRecorder.Failure) -> String {
         switch f {
-        case .notEnoughSamples(.camera): return "Не удалось разглядеть глаза, пока вы смотрели в камеру. Сядьте лицом к свету и повторите."
-        case .notEnoughSamples(.screen): return "Не удалось разглядеть глаза, пока вы смотрели на экран. Повторите."
-        case .unstable(.camera): return "Взгляд двигался, пока вы смотрели в камеру. Повторите и смотрите в одну точку."
-        case .unstable(.screen): return "Взгляд двигался, пока вы смотрели на экран. Повторите и смотрите в одну точку."
+        case .notEnoughSamples(.camera): return L("Не удалось разглядеть глаза, пока вы смотрели в камеру. Сядьте лицом к свету и повторите.")
+        case .notEnoughSamples(.screen): return L("Не удалось разглядеть глаза, пока вы смотрели на экран. Повторите.")
+        case .unstable(.camera): return L("Взгляд двигался, пока вы смотрели в камеру. Повторите и смотрите в одну точку.")
+        case .unstable(.screen): return L("Взгляд двигался, пока вы смотрели на экран. Повторите и смотрите в одну точку.")
         }
     }
 
@@ -255,7 +255,7 @@ package final class GazeService: ObservableObject {
         let dir = Self.recordingsFolder
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         let f = DateFormatter(); f.dateFormat = "yyyy-MM-dd HH.mm.ss"
-        let url = dir.appendingPathComponent("Взгляд — отладка \(f.string(from: Date())).mov")
+        let url = dir.appendingPathComponent("Взгляд — отладка \(f.string(from: Date())).mov")  // l10n: data — имя Syphon и файла отладки
         recording = true
         sink.requestRecording(to: url) { [weak self] result in
             MainActor.assumeIsolated {

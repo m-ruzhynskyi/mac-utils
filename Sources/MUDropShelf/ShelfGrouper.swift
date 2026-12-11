@@ -25,10 +25,10 @@ package enum ShelfGrouper {
             let indexes = (entry["files"] as? [Int] ?? []).filter { $0 >= 1 && $0 <= files.count && !used.contains($0) }
             guard !indexes.isEmpty else { continue }
             used.formUnion(indexes)
-            groups.append(ShelfGroup(title: entry["title"] as? String ?? "Группа", files: indexes.map { files[$0 - 1] }))
+            groups.append(ShelfGroup(title: entry["title"] as? String ?? L("Группа"), files: indexes.map { files[$0 - 1] }))
         }
         let rest = files.indices.filter { !used.contains($0 + 1) }.map { files[$0] }
-        if !rest.isEmpty { groups.append(ShelfGroup(title: "Другое", files: rest)) }
+        if !rest.isEmpty { groups.append(ShelfGroup(title: L("Другое"), files: rest)) }
         return groups
     }
 }

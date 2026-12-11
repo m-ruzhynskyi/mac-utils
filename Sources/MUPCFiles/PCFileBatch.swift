@@ -1,4 +1,5 @@
 import Foundation
+import MUL10n
 
 /// Файл для отправки на ПК: откуда читать и как назвать там (путь внутри пакета через «/»: папки — со структурой).
 package struct PCFileItem: Equatable, Sendable {
@@ -62,35 +63,33 @@ package enum PCFileBatch {
 
 /// Тексты прогресса по доске «Файлы на ПК перетаскиванием»: «На ПК: 2 файла · 18,4 МБ», «7,1 МБ/с · ещё 2 с».
 package enum PCFileText {
-    /// «1 файл», «2 файла», «5 файлов», «21 файл».
-    package static func files(_ n: Int) -> String {
-        let m10 = n % 10, m100 = n % 100
-        let word = (m10 == 1 && m100 != 11) ? "файл" : ((2...4).contains(m10) && !(12...14).contains(m100)) ? "файла" : "файлов"
-        return "\(n) \(word)"
-    }
+    /// «1 файл», «2 файла», «5 файлов», «21 файл» (формы числа — в каталоге).
+    package static func files(_ n: Int) -> String { L("%lld файл", n) }
 
-    /// Десятичные единицы, как в Finder: «950 Б», «18,4 МБ», «3,42 ГБ».
+    /// Десятичные единицы, как в Finder: «950 Б», «18,4 МБ», «3,42 ГБ»; дробная часть — по языку интерфейса.
     package static func bytes(_ n: Int) -> String {
         let v = Double(n)
+        let separator = MUL10n.locale.decimalSeparator ?? ","
         func f(_ x: Double, _ digits: Int) -> String {
-            let s = String(format: "%.\(digits)f", x).replacingOccurrences(of: ".", with: ",")
-            return s.hasSuffix(",0") ? String(s.dropLast(2)) : (s.hasSuffix(",00") ? String(s.dropLast(3)) : s)
+            let s = String(format: "%.\(digits)f", x)
+            let trimmed = s.hasSuffix(".0") ? String(s.dropLast(2)) : (s.hasSuffix(".00") ? String(s.dropLast(3)) : s)
+            return trimmed.replacingOccurrences(of: ".", with: separator)
         }
-        if v < 1000 { return "\(n) Б" }
-        if v < 1_000_000 { return "\(f(v / 1000, 0)) КБ" }
-        if v < 1_000_000_000 { return "\(f(v / 1_000_000, 1)) МБ" }
-        return "\(f(v / 1_000_000_000, 2)) ГБ"
+        if v < 1000 { return L("%lld Б", n) }
+        if v < 1_000_000 { return L("%@ КБ", f(v / 1000, 0)) }
+        if v < 1_000_000_000 { return L("%@ МБ", f(v / 1_000_000, 1)) }
+        return L("%@ ГБ", f(v / 1_000_000_000, 2))
     }
 
     /// «7,1 МБ/с».
-    package static func speed(_ bytesPerSecond: Double) -> String { "\(bytes(Int(bytesPerSecond)))/с" }
+    package static func speed(_ bytesPerSecond: Double) -> String { L("%@/с", bytes(Int(bytesPerSecond))) }
 
     /// «ещё 2 с», «ещё 3 мин», «ещё 1 ч 5 мин».
     package static func remaining(_ seconds: Double) -> String {
         let s = max(1, Int(seconds.rounded()))
-        if s < 60 { return "ещё \(s) с" }
-        if s < 3600 { return "ещё \(s / 60) мин" }
-        return "ещё \(s / 3600) ч \(s % 3600 / 60) мин"
+        if s < 60 { return L("ещё %lld с", s) }
+        if s < 3600 { return L("ещё %lld мин", s / 60) }
+        return L("ещё %lld ч %lld мин", s / 3600, s % 3600 / 60)
     }
 }
 

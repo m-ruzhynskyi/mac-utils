@@ -2,6 +2,7 @@ import AVFoundation
 import Foundation
 import UniformTypeIdentifiers
 import MUCore
+import MUL10n
 
 /// Настройки плеера поверх `UserDefaults` (ключи — в `Pref`).
 package enum PlayerPrefs {
@@ -65,13 +66,18 @@ package enum PlaybackRate {
     package static func title(_ rate: Float) -> String {
         let rounded = (rate * 100).rounded() / 100
         var text = rounded == rounded.rounded() ? String(Int(rounded)) : String(format: "%g", rounded)
-        text = text.replacingOccurrences(of: ".", with: ",")
+        text = PlayerFormat.decimal(text)
         return text + "×"
     }
 }
 
 /// Время на шкале: «4:05», «23:10», «1:02:03»; оставшееся — «−25:00».
 package enum PlayerFormat {
+    /// «0.5» → «0,5» (ru, uk) или «0.5» (en): разделитель выбранного языка.
+    package static func decimal(_ text: String) -> String {
+        text.replacingOccurrences(of: ".", with: MUL10n.locale.decimalSeparator ?? ".")
+    }
+
     package static func time(_ seconds: Double) -> String {
         guard seconds.isFinite, seconds >= 0 else { return "0:00" }
         let total = Int(seconds.rounded(.down))
@@ -179,11 +185,11 @@ package enum CodecDescription {
     package static func channels(_ count: UInt32) -> String? {
         switch count {
         case 0: return nil
-        case 1: return "моно"
-        case 2: return "стерео"
+        case 1: return L("моно")
+        case 2: return L("стерео")
         case 6: return "5.1"
         case 8: return "7.1"
-        default: return "\(count) кан."
+        default: return L("%lld кан.", Int(count))
         }
     }
 
@@ -196,8 +202,8 @@ package enum CodecDescription {
     package static func frameRate(_ fps: Float) -> String? {
         guard fps > 0 else { return nil }
         let rounded = (fps * 100).rounded() / 100
-        let text = rounded == rounded.rounded() ? String(Int(rounded)) : String(format: "%.2f", rounded).replacingOccurrences(of: ".", with: ",")
-        return text + " к/с"
+        let text = rounded == rounded.rounded() ? String(Int(rounded)) : PlayerFormat.decimal(String(format: "%.2f", rounded))
+        return L("%@ к/с", text)
     }
 }
 

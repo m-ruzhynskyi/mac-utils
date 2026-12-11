@@ -20,11 +20,11 @@ package struct DollarPanelView: View {
         let parts = model.split
         VStack(alignment: .leading, spacing: DS.Space.m) {
             HStack(spacing: DS.Space.s) {
-                Text("Знаки $").font(DS.Font.manrope(16, .heavy, relativeTo: .headline)).foregroundStyle(.dsText)
+                Text(L("Знаки $")).font(DS.Font.manrope(16, .heavy, relativeTo: .headline)).foregroundStyle(.dsText)
                     .accessibilityAddTraits(.isHeader)
                 Spacer(minLength: 0)
-                Pill(.neutral, "\(parts.active.count) из \(model.entries.count)")
-                    .accessibilityLabel("Подсвечено \(parts.active.count) из \(model.entries.count)")
+                Pill(.neutral, L("%lld из %lld", parts.active.count, model.entries.count))
+                    .accessibilityLabel(L("Подсвечено %lld из %lld", parts.active.count, model.entries.count))
             }
             skipCard
             list(parts)
@@ -34,7 +34,7 @@ package struct DollarPanelView: View {
         .frame(maxHeight: .infinity)
         .background(Color.dsSide)
         .accessibilityElement(children: .contain)
-        .accessibilityLabel("Знаки $")
+        .accessibilityLabel(L("Знаки $"))
     }
 
     // MARK: - Пропуск первых N
@@ -43,16 +43,16 @@ package struct DollarPanelView: View {
         ListCard(style: .field) {
             VStack(alignment: .leading, spacing: 6) {
                 HStack(spacing: DS.Space.s) {
-                    Text("Пропускать первые").font(DS.Font.bodyStrong).foregroundStyle(.dsText)
+                    Text(L("Пропускать первые")).font(DS.Font.bodyStrong).foregroundStyle(.dsText)
                     Spacer(minLength: 0)
-                    Toggle("Пропускать первые", isOn: $skipOn).toggleStyle(.graphite)
+                    Toggle(L("Пропускать первые"), isOn: $skipOn).toggleStyle(.graphite)
                 }
                 HStack(spacing: DS.Space.s) {
-                    Text(skipOn ? "Без подсветки и правки" : "Обрабатываются все")
+                    Text(skipOn ? L("Без подсветки и правки") : L("Обрабатываются все"))
                         .font(DS.Font.rowSub).foregroundStyle(.dsMute)
                     Spacer(minLength: 0)
                     GraphiteStepper(value: Binding(get: { DollarSkip.clamp(skipCount) }, set: { skipCount = DollarSkip.clamp($0) }),
-                                    range: 0...DollarSkip.maxCount, label: "Сколько пропускать")
+                                    range: 0...DollarSkip.maxCount, label: L("Сколько пропускать"))
                         .disabled(!skipOn)
                 }
             }
@@ -69,9 +69,9 @@ package struct DollarPanelView: View {
             VStack {
                 Spacer(minLength: 0)
                 if model.scanning {
-                    EmptyState.loading("Ищу знаки $…")
+                    EmptyState.loading(L("Ищу знаки $…"))
                 } else {
-                    EmptyState("Знаков $ нет", systemImage: "dollarsign", message: "В тексте нет ни одного $", compact: true)
+                    EmptyState(L("Знаков $ нет"), systemImage: "dollarsign", message: L("В тексте нет ни одного $"), compact: true)
                 }
                 Spacer(minLength: 0)
             }
@@ -82,21 +82,21 @@ package struct DollarPanelView: View {
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 2) {
                         if !parts.skipped.isEmpty {
-                            GroupLabel("Пропущено · \(parts.skipped.count)").padding(.horizontal, DS.Space.xs)
+                            GroupLabel(L("Пропущено · %lld", parts.skipped.count)).padding(.horizontal, DS.Space.xs)
                             ForEach(parts.skipped, id: \.mark.dollar) { entry in row(entry, skipped: true) }
                             Spacer().frame(height: DS.Space.s)
                         }
                         if !parts.active.isEmpty {
                             GroupLabel(cleared && parts.active.allSatisfy { $0.value.isEmpty }
-                                       ? "Без значений · \(parts.active.count)" : "Подсвечено · \(parts.active.count)")
+                                       ? L("Без значений · %lld", parts.active.count) : L("Подсвечено · %lld", parts.active.count))
                                 .padding(.horizontal, DS.Space.xs)
                             ForEach(parts.active) { entry in row(entry, skipped: false) }
                         }
                         let service = model.service
                         if !service.isEmpty {
                             Spacer().frame(height: DS.Space.s)
-                            GroupLabel("В служебных полях · \(service.count)").padding(.horizontal, DS.Space.xs)
-                                .help("Знаки в \\info, {\\*\\…} и таблицах RTF: на странице их не видно, их не трогаем")
+                            GroupLabel(L("В служебных полях · %lld", service.count)).padding(.horizontal, DS.Space.xs)
+                                .help(L("Знаки в \\info, {\\*\\…} и таблицах RTF: на странице их не видно, их не трогаем"))
                             ForEach(service, id: \.mark.dollar) { entry in row(entry, skipped: true) }
                         }
                     }
@@ -114,16 +114,16 @@ package struct DollarPanelView: View {
 
     /// «стало 5 непарных скобок», «стало 2 непарные скобки», «стала 1 непарная скобка».
     package static func unbalancedPhrase(_ count: Int) -> String {
-        let tens = count % 100, ones = count % 10
-        if !(11...14).contains(tens), ones == 1 { return "стала \(count) непарная скобка" }
-        if !(11...14).contains(tens), (2...4).contains(ones) { return "стало \(count) непарные скобки" }
-        return "стало \(count) непарных скобок"
+        L("стало %lld непарных скобок", count)
     }
 
     /// Где знак: номер строки исходника, а в «Документе» — страница («с.2»; не видно на странице — «—»).
-    private func place(_ entry: DollarEntry) -> String {
-        guard tab.mode == .document, let document = tab.documentController else { return "\(entry.line)" }
-        return document.page(ofSource: entry.mark.dollar).map { "с.\($0)" } ?? "—"
+    private func place(_ entry: DollarEntry) -> (text: String, spoken: String) {
+        guard tab.mode == .document, let document = tab.documentController else {
+            return ("\(entry.line)", L("Строка %lld", entry.line))
+        }
+        guard let page = document.page(ofSource: entry.mark.dollar) else { return ("—", L("Строка %lld", entry.line)) }
+        return (L("с.%lld", page), L("Страница %lld", page))
     }
 
 
@@ -134,8 +134,9 @@ package struct DollarPanelView: View {
         let value = tab.dollarValue(entry)
         // Статус — только у подсвеченных: пропущенные и служебные знаки не заполняются.
         let status = skipped || entry.isHidden ? nil : model.status(of: entry, value: value)
-        return DollarRow(entry: entry, skipped: skipped, selected: model.selected == entry.mark.dollar, place: place(entry), value: value,
-                         status: status) {
+        let place = place(entry)
+        return DollarRow(entry: entry, skipped: skipped, selected: model.selected == entry.mark.dollar, place: place.text,
+                         spoken: place.spoken, value: value, status: status) {
             model.selected = entry.mark.dollar
             tab.dollars.onUpdate?()
             tab.revealDollar(entry)
@@ -158,22 +159,22 @@ package struct DollarPanelView: View {
                 HStack(spacing: 6) {
                     Image(systemName: "checkmark.circle.fill").font(.system(size: 14)).foregroundStyle(DS.Tone.success.line)
                         .accessibilityHidden(true)
-                    Text("Убрано: \(removed)").font(DS.Font.bodyStrong).foregroundStyle(.dsText)
+                    Text(L("Убрано: %lld", removed)).font(DS.Font.bodyStrong).foregroundStyle(.dsText)
                     Spacer(minLength: 0)
-                    Button("Отменить ⌘Z") { tab.undo.undo() }
+                    Button(L("Отменить ⌘Z")) { tab.undo.undo() }
                         .buttonStyle(.graphite(.secondary, size: .compact))
                         .disabled(!tab.undo.canUndo)
                 }
-                Text("Знаки $ остались на местах").font(DS.Font.rowSub).foregroundStyle(.dsMute)
+                Text(L("Знаки $ остались на местах")).font(DS.Font.rowSub).foregroundStyle(.dsMute)
                 if let unbalanced = model.unbalancedAfterRemoval {
                     HStack(alignment: .top, spacing: 6) {
                         Image(systemName: "exclamationmark.triangle.fill").font(.system(size: 12)).foregroundStyle(DS.Tone.warning.line)
                             .accessibilityHidden(true)
-                        Text("Внимание: в файле \(Self.unbalancedPhrase(unbalanced)) — Word может не открыть файл")
+                        Text(L("Внимание: в файле %@ — Word может не открыть файл", Self.unbalancedPhrase(unbalanced)))
                             .font(DS.Font.rowSub).foregroundStyle(.dsText)
                             .fixedSize(horizontal: false, vertical: true)
                         Spacer(minLength: 0)
-                        Button("Отменить") { tab.undo.undo() }
+                        Button(L("Отменить")) { tab.undo.undo() }
                             .buttonStyle(.graphite(.secondary, size: .compact))
                             .disabled(!tab.undo.canUndo)
                     }
@@ -186,11 +187,11 @@ package struct DollarPanelView: View {
         } else {
             let count = model.removableCount
             VStack(alignment: .leading, spacing: 6) {
-                Button("Убрать значения · \(count)") { tab.removeHighlightedValues() }
+                Button(L("Убрать значения · %lld", count)) { tab.removeHighlightedValues() }
                     .buttonStyle(.graphite(.primary, fill: true))
                     .disabled(count == 0)
-                    .help("Удалить значения у всех подсвеченных; сами $ остаются. Отмена — ⌘Z")
-                Text("У одного — × в строке списка").font(DS.Font.rowSub).foregroundStyle(.dsMute)
+                    .help(L("Удалить значения у всех подсвеченных; сами $ остаются. Отмена — ⌘Z"))
+                Text(L("У одного — × в строке списка")).font(DS.Font.rowSub).foregroundStyle(.dsMute)
                     .frame(maxWidth: .infinity)
             }
         }
@@ -220,6 +221,8 @@ private struct DollarRow: View {
     package let skipped: Bool
     package let selected: Bool
     package let place: String
+    /// Где знак для VoiceOver: «Строка 5», «Страница 2».
+    package let spoken: String
     package let value: String
     /// `nil` — пропущенный или служебный знак (без статуса).
     package let status: DollarStatus?
@@ -244,15 +247,15 @@ private struct DollarRow: View {
                 .lineLimit(1)
                 .truncationMode(.middle)
             if value.isEmpty, status != .editing {
-                Text(entry.mark.isEmpty ? "пусто" : "пробелы").font(DS.Font.rowSub).foregroundStyle(.dsMute)
+                Text(entry.mark.isEmpty ? L("пусто") : L("пробелы")).font(DS.Font.rowSub).foregroundStyle(.dsMute)
             }
             Spacer(minLength: 0)
             switch status {
             case .filled:
                 Image(systemName: "checkmark").font(.system(size: 10, weight: .bold)).foregroundStyle(.dsAccText)
-                    .help("Заполнено")
+                    .help(L("Заполнено"))
             case .editing:
-                Text("правится…").font(DS.Font.manrope(11.5, .semibold, relativeTo: .caption)).foregroundStyle(DS.Tone.warning.text)
+                Text(L("правится…")).font(DS.Font.manrope(11.5, .semibold, relativeTo: .caption)).foregroundStyle(DS.Tone.warning.text)
                     .fixedSize()
             case .empty, nil:
                 EmptyView()
@@ -262,8 +265,8 @@ private struct DollarRow: View {
                     Image(systemName: "xmark.circle.fill").font(.system(size: 13)).foregroundStyle(.dsMute)
                 }
                 .buttonStyle(.plain)
-                .help("Убрать значение")
-                .accessibilityLabel("Убрать значение \(value)")
+                .help(L("Убрать значение"))
+                .accessibilityLabel(L("Убрать значение %@", value))
             }
         }
         .padding(.horizontal, 6)
@@ -282,15 +285,16 @@ private struct DollarRow: View {
         .onKeyPress(.return) { select(); return .handled }
         .onKeyPress(.delete) { remove(); return .handled }
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(place.hasPrefix("с.") ? "Страница " + place.dropFirst(2) : "Строка " + place), $\(value.isEmpty ? " пусто" : value)\(skipped ? ", пропущено" : "")\(Self.statusLabel(status))")
+        .accessibilityLabel([spoken, "$" + (value.isEmpty ? L("пусто") : value), skipped ? L("пропущено") : "", Self.statusLabel(status)]
+            .filter { !$0.isEmpty }.joined(separator: ", "))
         .accessibilityAddTraits(.isButton)
-        .accessibilityAction(named: "Убрать значение", remove)
+        .accessibilityAction(named: L("Убрать значение"), remove)
     }
 
     private static func statusLabel(_ status: DollarStatus?) -> String {
         switch status {
-        case .filled: return ", заполнено"
-        case .editing: return ", правится"
+        case .filled: return L("заполнено")
+        case .editing: return L("правится")
         case .empty, nil: return ""
         }
     }
@@ -316,7 +320,7 @@ package struct GraphiteStepper: View {
             }
             .buttonStyle(.plain)
             .disabled(value <= range.lowerBound)
-            .accessibilityLabel("Меньше")
+            .accessibilityLabel(L("Меньше"))
             Text("\(value)").font(DS.Font.mono(13, relativeTo: .body)).foregroundStyle(.dsText).frame(minWidth: 18)
                 .monospacedDigit()
             Button { value = min(range.upperBound, value + 1) } label: {
@@ -324,7 +328,7 @@ package struct GraphiteStepper: View {
             }
             .buttonStyle(.plain)
             .disabled(value >= range.upperBound)
-            .accessibilityLabel("Больше")
+            .accessibilityLabel(L("Больше"))
         }
         .font(.system(size: 10, weight: .bold))
         .foregroundStyle(.dsMute)
