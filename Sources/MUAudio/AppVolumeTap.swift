@@ -45,7 +45,7 @@ package final class AppVolumeTap: VolumeTapping, @unchecked Sendable {
         case status(String, OSStatus)
         package var errorDescription: String? {
             switch self {
-            case .status(let step, let status): return "\(step): ошибка Core Audio \(status)"
+            case .status(let step, let status): return L("%@: ошибка Core Audio %lld", "\(step)", Int(status))
             }
         }
     }
@@ -79,10 +79,10 @@ package final class AppVolumeTap: VolumeTapping, @unchecked Sendable {
         description.isPrivate = true
         description.name = "Mac Utils — \(bundleID)"
         var status = AudioHardwareCreateProcessTap(description, &tapID)
-        guard status == noErr else { throw TapError.status("Перехват звука", status) }
+        guard status == noErr else { throw TapError.status(L("Перехват звука"), status) }
 
         guard let outputUID = CoreAudioHelper.readString(outputDevice, kAudioDevicePropertyDeviceUID) else {
-            throw TapError.status("Устройство вывода", -1)
+            throw TapError.status(L("Устройство вывода"), -1)
         }
         let aggregate: [String: Any] = [
             kAudioAggregateDeviceNameKey: "Mac Utils Volume",
@@ -98,7 +98,7 @@ package final class AppVolumeTap: VolumeTapping, @unchecked Sendable {
             ]],
         ]
         status = AudioHardwareCreateAggregateDevice(aggregate as CFDictionary, &aggregateID)
-        guard status == noErr else { throw TapError.status("Агрегатное устройство", status) }
+        guard status == noErr else { throw TapError.status(L("Агрегатное устройство"), status) }
 
         let gainPointer = self.gainPointer
         let levels = self.levels
@@ -111,7 +111,7 @@ package final class AppVolumeTap: VolumeTapping, @unchecked Sendable {
             let tapBuffer = AggregateStreams.tapBuffer(inputCount: count, subdeviceInputs: subdeviceInputs, subdeviceInputsOff: inputsOff.pointee)
             Self.render(input: input, tapBuffer: tapBuffer, output: output, gain: gainPointer.pointee, levels: levels)
         }
-        guard status == noErr, let procID else { throw TapError.status("Обработчик звука", status) }
+        guard status == noErr, let procID else { throw TapError.status(L("Обработчик звука"), status) }
         // Входы подустройства IOProc не нужны: иначе у AirPods включается микрофон и звук становится «телефонным».
         inputsOff.pointee = AggregateStreams.disableSubdeviceInputs(aggregate: aggregateID, procID: procID, subdeviceInputs: subdeviceInputs)
             && subdeviceInputs > 0
@@ -119,7 +119,7 @@ package final class AppVolumeTap: VolumeTapping, @unchecked Sendable {
             Log.audio.error("Громкость: входы устройства вывода не выключены — раскладка агрегата ещё не собрана")
         }
         status = AudioDeviceStart(aggregateID, procID)
-        guard status == noErr else { throw TapError.status("Запуск вывода", status) }
+        guard status == noErr else { throw TapError.status(L("Запуск вывода"), status) }
     }
 
     package func stop() {

@@ -10,12 +10,12 @@ package enum ShotBackground: String, CaseIterable, Identifiable {
 
     package var title: String {
         switch self {
-        case .sky: return "Небо"
-        case .sunset: return "Закат"
-        case .mint: return "Мята"
-        case .graphite: return "Графит"
-        case .white: return "Белый"
-        case .transparent: return "Прозрачный"
+        case .sky: return L("Небо")
+        case .sunset: return L("Закат")
+        case .mint: return L("Мята")
+        case .graphite: return L("Графит")
+        case .white: return L("Белый")
+        case .transparent: return L("Прозрачный")
         }
     }
 
@@ -284,7 +284,7 @@ package enum ShotComposer {
             context.saveGState()
             if options.windowFrame {
                 context.setShadow(offset: CGSize(width: 0, height: -10 * u), blur: 28 * u, color: CGColor(gray: 0, alpha: 0.35))
-                drawWindow(image, frame: window, content: content, title: options.titles ? "Шаг \(index + 1)" : nil,
+                drawWindow(image, frame: window, content: content, title: options.titles ? L("Шаг %lld", index + 1) : nil,
                            unit: u, dark: options.dark)
             } else {
                 context.setShadow(offset: CGSize(width: 0, height: -2 * u), blur: 10 * u, color: CGColor(gray: 0, alpha: 0.25))

@@ -340,7 +340,7 @@ package final class DownloadsSorter: ObservableObject {
         if moved > 0 || trashed > 0 {
             let formatter = DateFormatter()
             formatter.dateFormat = "HH:mm"
-            lastResult = "\(formatter.string(from: now)): разложено \(moved), в Корзину \(trashed)"
+            lastResult = L("%@: разложено %lld, в Корзину %lld", "\(formatter.string(from: now))", moved, trashed)
         }
         return (moved, trashed)
     }
@@ -351,7 +351,7 @@ package final class DownloadsSorter: ObservableObject {
         // Ровно то, что показывали: файлы, разложенные после предпросмотра, в этот раз не уходят.
         let shown = Set(trashPreview.map(\.standardizedFileURL))
         let result = run(only: shown)
-        Toast.show("В Корзину: \(result.trashed)", symbol: "trash.fill", tint: .green)
+        Toast.show(L("В Корзину: %lld", result.trashed), symbol: "trash.fill", tint: .green)
     }
 
     /// Пересчитать предпросмотр (срок изменили в настройках).
@@ -391,7 +391,7 @@ package struct DownloadsPage: View {
             do {
                 newFolder = try await DownloadsAI.suggestFolder(ext: ext, samples: samples.isEmpty ? ["file.\(ext)"] : samples,
                                                                 existing: existing)
-                aiNote = "Предложено ИИ — проверьте и нажмите «Добавить»"
+                aiNote = L("Предложено ИИ — проверьте и нажмите «Добавить»")
             } catch {
                 aiNote = error.localizedDescription
             }
@@ -400,19 +400,19 @@ package struct DownloadsPage: View {
 
     /// «Lab» — папка в «Загрузках»; полный путь показываем как «~/Projects/Lab».
     package static func folderTitle(_ value: String) -> String {
-        guard value.hasPrefix("/") else { return "Загрузки/\(value)" }
+        guard value.hasPrefix("/") else { return L("Загрузки/%@", "\(value)") }
         return (value as NSString).abbreviatingWithTildeInPath
     }
 
     package static func askFolderName() -> String? {
         let alert = NSAlert()
-        alert.messageText = "Новая папка в «Загрузках»"
-        alert.informativeText = "Как назвать папку?"
+        alert.messageText = L("Новая папка в «Загрузках»")
+        alert.informativeText = L("Как назвать папку?")
         let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 240, height: 24))
-        field.placeholderString = "Например, Lab"
+        field.placeholderString = L("Например, Lab")
         alert.accessoryView = field
-        alert.addButton(withTitle: "Готово")
-        alert.addButton(withTitle: "Отмена")
+        alert.addButton(withTitle: L("Готово"))
+        alert.addButton(withTitle: L("Отмена"))
         alert.window.initialFirstResponder = field
         guard alert.runModal() == .alertFirstButtonReturn else { return nil }
         let name = field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines).replacingOccurrences(of: "/", with: "-")
@@ -424,13 +424,13 @@ package struct DownloadsPage: View {
         panel.canChooseDirectories = true
         panel.canChooseFiles = false
         panel.canCreateDirectories = true
-        panel.prompt = "Выбрать"
+        panel.prompt = L("Выбрать")
         panel.directoryURL = start
         return panel.runModal() == .OK ? panel.url?.path : nil
     }
 
     package var body: some View {
-        SettingsPage(.downloads, isOn: $enabled, toggleLabel: "Раскладывать «Загрузки» по папкам") {
+        SettingsPage(.downloads, isOn: $enabled, toggleLabel: L("Раскладывать «Загрузки» по папкам")) {
             VStack(alignment: .leading, spacing: DS.Space.section) {
                 rulesGroup
                 if aiEnabled && UserDefaults.standard.bool(forKey: Pref.aiDownloadsTags) { tagsGroup }
@@ -448,15 +448,15 @@ package struct DownloadsPage: View {
 
     private var rulesGroup: some View {
         VStack(alignment: .leading, spacing: DS.Space.m) {
-            GroupLabel("Свои правила")
-            Text("Куда класть файлы других типов. Правило важнее встроенных категорий.")
+            GroupLabel(L("Свои правила"))
+            Text(L("Куда класть файлы других типов. Правило важнее встроенных категорий."))
                 .font(DS.Font.rowSub).foregroundStyle(.dsMute)
             let rules = sorter.customRules.keys.sorted()
             if !rules.isEmpty {
                 ListCard {
                     ForEach(rules, id: \.self) { ext in
                         Row(".\(ext)", subtitle: Self.folderTitle(sorter.customRules[ext] ?? ""), systemImage: "folder") {
-                            IconButton("Удалить правило", systemImage: "trash", compact: true) { sorter.setRule(extension: ext, folder: nil) }
+                            IconButton(L("Удалить правило"), systemImage: "trash", compact: true) { sorter.setRule(extension: ext, folder: nil) }
                         }
                     }
                 }
@@ -465,33 +465,33 @@ package struct DownloadsPage: View {
                 HStack(spacing: DS.Space.s) {
                     DownloadsField(prompt: "mdz", text: $newExtension)
                         .frame(width: 96)
-                        .help("Расширение файла, без точки")
+                        .help(L("Расширение файла, без точки"))
                     Image(systemName: "arrow.right").foregroundStyle(.dsMute).accessibilityHidden(true)
                     Menu {
                         ForEach(DownloadsRules.Category.allCases, id: \.self) { category in
                             Button(category.rawValue) { newFolder = category.rawValue }
                         }
                         Divider()
-                        Button("Новая папка в «Загрузках»…") {
+                        Button(L("Новая папка в «Загрузках»…")) {
                             if let name = Self.askFolderName() { newFolder = name }
                         }
-                        Button("Выбрать папку…") {
+                        Button(L("Выбрать папку…")) {
                             if let path = Self.chooseFolder(start: sorter.folder) { newFolder = path }
                         }
                     } label: {
-                        DownloadsMenuLabel(text: newFolder.isEmpty ? "Папка…" : Self.folderTitle(newFolder), symbol: "folder")
+                        DownloadsMenuLabel(text: newFolder.isEmpty ? L("Папка…") : Self.folderTitle(newFolder), symbol: "folder")
                     }
                     .menuStyle(.button)
                     .buttonStyle(.plain)
                     .menuIndicator(.hidden)
                     .frame(maxWidth: 260)
                     Spacer(minLength: DS.Space.s)
-                    Button("Добавить") {
+                    Button(L("Добавить")) {
                         if sorter.setRule(extension: newExtension, folder: newFolder) {
                             newExtension = ""
                             newFolder = ""
                         } else {
-                            Toast.show("Такая папка не подходит (., .., ~ или корень)", symbol: "exclamationmark.triangle.fill", tint: .orange)
+                            Toast.show(L("Такая папка не подходит (., .., ~ или корень)"), symbol: "exclamationmark.triangle.fill", tint: .orange)
                         }
                     }
                     .buttonStyle(.graphite(.primary, size: .compact))
@@ -500,10 +500,10 @@ package struct DownloadsPage: View {
                 let unknown = sorter.unknownExtensions()
                 if !unknown.isEmpty {
                     HStack(spacing: DS.Space.s) {
-                        Text("Сейчас без правила:").font(DS.Font.rowSub).foregroundStyle(.dsMute)
+                        Text(L("Сейчас без правила:")).font(DS.Font.rowSub).foregroundStyle(.dsMute)
                         ForEach(unknown.prefix(6), id: \.ext) { item in
                             Chip(".\(item.ext) (\(item.count))", selected: false) { newExtension = item.ext }
-                                .help("Подставить в поле")
+                                .help(L("Подставить в поле"))
                         }
                     }
                 }
@@ -512,11 +512,11 @@ package struct DownloadsPage: View {
                         Button {
                             suggest()
                         } label: {
-                            Label("Предложить папку", systemImage: "sparkles")
+                            Label(L("Предложить папку"), systemImage: "sparkles")
                         }
                         .buttonStyle(.graphite(.secondary, size: .compact))
                         .disabled(suggesting || DownloadsRules.normalizedExtension(newExtension).isEmpty)
-                        .help("Локальная модель посмотрит на имена таких файлов и предложит папку")
+                        .help(L("Локальная модель посмотрит на имена таких файлов и предложит папку"))
                         if suggesting { ProgressView().controlSize(.small) }
                         if let aiNote {
                             Text(aiNote).font(DS.Font.rowSub).foregroundStyle(.dsMute).lineLimit(2)
@@ -531,19 +531,19 @@ package struct DownloadsPage: View {
 
     private var tagsGroup: some View {
         VStack(alignment: .leading, spacing: DS.Space.m) {
-            GroupLabel("Подписи файлов (ИИ)")
+            GroupLabel(L("Подписи файлов (ИИ)"))
             Card {
-                Text("Каждому новому файлу при сортировке — короткая подпись по-английски в комментарии Spotlight: «📋 Spec — notch app for AI agents», «💿 Installer — Docker Desktop». Видно в ⌘I и в колонке «Комментарии», ищется через ⌘Пробел.")
+                Text(L("Каждому новому файлу при сортировке — короткая подпись по-английски в комментарии Spotlight: «📋 Spec — notch app for AI agents», «💿 Installer — Docker Desktop». Видно в ⌘I и в колонке «Комментарии», ищется через ⌘Пробел."))
                     .font(DS.Font.rowSub).foregroundStyle(.dsMute).fixedSize(horizontal: false, vertical: true)
                 HStack(spacing: DS.Space.s) {
                     if tagger.pending > 0 {
                         ProgressView().controlSize(.small)
-                        Text("Осталось \(tagger.pending), помечено \(tagger.tagged)").font(DS.Font.body).foregroundStyle(.dsMute)
+                        Text(L("Осталось %lld, помечено %lld", tagger.pending, tagger.tagged)).font(DS.Font.body).foregroundStyle(.dsMute)
                     } else if tagger.tagged > 0 {
-                        Text("Помечено документов: \(tagger.tagged)").font(DS.Font.body).foregroundStyle(.dsMute)
+                        Text(L("Помечено документов: %lld", tagger.tagged)).font(DS.Font.body).foregroundStyle(.dsMute)
                     }
                     Spacer()
-                    Button("Подписать уже лежащие") { tagger.tagExisting(in: sorter.folder) }
+                    Button(L("Подписать уже лежащие")) { tagger.tagExisting(in: sorter.folder) }
                         .buttonStyle(.graphite(.secondary, size: .compact))
                         .disabled(tagger.pending > 0)
                 }
@@ -555,11 +555,11 @@ package struct DownloadsPage: View {
 
     private var oldFilesGroup: some View {
         VStack(alignment: .leading, spacing: DS.Space.m) {
-            GroupLabel("Старые файлы")
+            GroupLabel(L("Старые файлы"))
             ListCard {
-                Row("Убирать в Корзину", systemImage: "trash") {
+                Row(L("Убирать в Корзину"), systemImage: "trash") {
                     Menu {
-                        ForEach([(0, "Никогда"), (7, "Через 7 дней"), (30, "Через 30 дней"), (90, "Через 90 дней")], id: \.0) { option in
+                        ForEach([(0, L("Никогда")), (7, L("Через 7 дней")), (30, L("Через 30 дней")), (90, L("Через 90 дней"))], id: \.0) { option in
                             Button(option.1) { days = option.0 }
                         }
                     } label: {
@@ -571,14 +571,14 @@ package struct DownloadsPage: View {
                     .frame(width: 200)
                 }
             }
-            Text("Файлы во встроенных папках категорий, которые не открывали и не меняли дольше этого срока, перемещаются в Корзину — безвозвратно ничего не удаляется. Сначала вы видите список и подтверждаете.")
+            Text(L("Файлы во встроенных папках категорий, которые не открывали и не меняли дольше этого срока, перемещаются в Корзину — безвозвратно ничего не удаляется. Сначала вы видите список и подтверждаете."))
                 .font(DS.Font.rowSub).foregroundStyle(.dsMute)
                 .fixedSize(horizontal: false, vertical: true)
             if !sorter.trashPreview.isEmpty {
                 let names = sorter.trashPreview.prefix(5).map(\.lastPathComponent).joined(separator: "\n")
-                    + (sorter.trashPreview.count > 5 ? "\n…и ещё \(sorter.trashPreview.count - 5)" : "")
-                Banner(.warning, title: "В Корзину готово \(sorter.trashPreview.count) файл(ов) старше \(days) дн.", message: names) {
-                    Button("Переместить в Корзину") { sorter.confirmTrash(days: days) }
+                    + (sorter.trashPreview.count > 5 ? L("\n…и ещё %lld", sorter.trashPreview.count - 5) : "")
+                Banner(.warning, title: L("В Корзину готово %lld файл(ов) старше %lld дн.", sorter.trashPreview.count, days), message: names) {
+                    Button(L("Переместить в Корзину")) { sorter.confirmTrash(days: days) }
                         .buttonStyle(.graphite(.primary, size: .compact))
                 }
             }
@@ -587,10 +587,10 @@ package struct DownloadsPage: View {
 
     private static func daysTitle(_ days: Int) -> String {
         switch days {
-        case 7: return "Через 7 дней"
-        case 30: return "Через 30 дней"
-        case 90: return "Через 90 дней"
-        default: return "Никогда"
+        case 7: return L("Через 7 дней")
+        case 30: return L("Через 30 дней")
+        case 90: return L("Через 90 дней")
+        default: return L("Никогда")
         }
     }
 
@@ -598,13 +598,13 @@ package struct DownloadsPage: View {
 
     private var actions: some View {
         HStack(spacing: DS.Space.s) {
-            Button("Разложить сейчас") {
+            Button(L("Разложить сейчас")) {
                 let result = sorter.run()
-                Toast.show("Разложено: \(result.moved), в Корзину: \(result.trashed)", symbol: "folder.fill", tint: .green)
+                Toast.show(L("Разложено: %lld, в Корзину: %lld", result.moved, result.trashed), symbol: "folder.fill", tint: .green)
             }
             .buttonStyle(.graphite(.primary))
             .disabled(!enabled)
-            Button("Открыть «Загрузки»") { NSWorkspace.shared.open(sorter.folder) }
+            Button(L("Открыть «Загрузки»")) { NSWorkspace.shared.open(sorter.folder) }
                 .buttonStyle(.graphite(.secondary))
             Spacer()
             if let result = sorter.lastResult {
@@ -627,7 +627,7 @@ private struct DownloadsField: View {
             .font(DS.Font.mono(13, relativeTo: .callout))
             .foregroundStyle(.dsText)
             .focused($focused)
-            .accessibilityLabel("Расширение файла")
+            .accessibilityLabel(L("Расширение файла"))
             .padding(.horizontal, 10)
             .frame(height: 30)
             .background(Color.dsField, in: shape)

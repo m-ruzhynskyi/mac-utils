@@ -15,7 +15,7 @@ package enum DownloadsAI {
         """
         let json = try await AI.generateJSON(prompt, quick: true)
         guard let folder = (json["folder"] as? String).flatMap({ AIParsing.fileName(from: $0, maxLength: 40) }) else {
-            throw AIFailure(.failed, provider: nil, message: "ИИ не предложил папку")
+            throw AIFailure(.failed, provider: nil, message: L("ИИ не предложил папку"))
         }
         return folder
     }

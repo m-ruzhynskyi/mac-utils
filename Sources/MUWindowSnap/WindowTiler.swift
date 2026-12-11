@@ -136,17 +136,17 @@ package final class WindowTiler: ObservableObject {
     }
 
     package static let bindings: [Binding] = [
-        Binding(keyCode: kVK_LeftArrow, label: "←", title: "Левая половина", action: .snap(.left)),
-        Binding(keyCode: kVK_RightArrow, label: "→", title: "Правая половина", action: .snap(.right)),
-        Binding(keyCode: kVK_UpArrow, label: "↑", title: "Верхняя половина", action: .snap(.top)),
-        Binding(keyCode: kVK_DownArrow, label: "↓", title: "Нижняя половина", action: .snap(.bottom)),
-        Binding(keyCode: kVK_ANSI_U, label: "U", title: "Левая верхняя четверть", action: .snap(.topLeft)),
-        Binding(keyCode: kVK_ANSI_I, label: "I", title: "Правая верхняя четверть", action: .snap(.topRight)),
-        Binding(keyCode: kVK_ANSI_J, label: "J", title: "Левая нижняя четверть", action: .snap(.bottomLeft)),
-        Binding(keyCode: kVK_ANSI_K, label: "K", title: "Правая нижняя четверть", action: .snap(.bottomRight)),
-        Binding(keyCode: kVK_Return, label: "↩", title: "На весь экран", action: .snap(.maximize)),
-        Binding(keyCode: kVK_ANSI_C, label: "C", title: "По центру", action: .snap(.center)),
-        Binding(keyCode: kVK_Delete, label: "⌫", title: "Вернуть прежний размер", action: .restore),
+        Binding(keyCode: kVK_LeftArrow, label: "←", title: L("Левая половина"), action: .snap(.left)),
+        Binding(keyCode: kVK_RightArrow, label: "→", title: L("Правая половина"), action: .snap(.right)),
+        Binding(keyCode: kVK_UpArrow, label: "↑", title: L("Верхняя половина"), action: .snap(.top)),
+        Binding(keyCode: kVK_DownArrow, label: "↓", title: L("Нижняя половина"), action: .snap(.bottom)),
+        Binding(keyCode: kVK_ANSI_U, label: "U", title: L("Левая верхняя четверть"), action: .snap(.topLeft)),
+        Binding(keyCode: kVK_ANSI_I, label: "I", title: L("Правая верхняя четверть"), action: .snap(.topRight)),
+        Binding(keyCode: kVK_ANSI_J, label: "J", title: L("Левая нижняя четверть"), action: .snap(.bottomLeft)),
+        Binding(keyCode: kVK_ANSI_K, label: "K", title: L("Правая нижняя четверть"), action: .snap(.bottomRight)),
+        Binding(keyCode: kVK_Return, label: "↩", title: L("На весь экран"), action: .snap(.maximize)),
+        Binding(keyCode: kVK_ANSI_C, label: "C", title: L("По центру"), action: .snap(.center)),
+        Binding(keyCode: kVK_Delete, label: "⌫", title: L("Вернуть прежний размер"), action: .restore),
     ]
 
     // MARK: - Горячие клавиши

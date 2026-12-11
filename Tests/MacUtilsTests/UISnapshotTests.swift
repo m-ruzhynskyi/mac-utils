@@ -499,6 +499,44 @@ final class UISnapshotTests: XCTestCase {
         bothThemes("shots-demo-panel", size: NSSize(width: 420, height: 520)) { ScreenshotLibraryView(library: library, compact: true) }
     }
 
+    /// Языки, этап 3 «Снимки, окна, мелкие функции»: библиотека снимков, удаление программ и панель «Вырезано» — по-украински и
+    /// по-английски, на демонстрационных данных.
+    func testSmallToolsLanguages() {
+        let saved = MUL10n.language
+        defer { MUL10n.language = saved }
+        let now = Date()
+        let demo = ["Safari", "Xcode", "Terminal"].enumerated().map { index, app in
+            ShotRecord(path: "/nonexistent/demo/Demo-\(index + 1).png", date: now.addingTimeInterval(-Double(index) * 3_600), app: app,
+                       text: "Demo \(index + 1)")
+        }
+        let apps = ["Demo Browser", "Demo Editor", "Demo Player"].map {
+            InstalledApp(demoName: $0, bundleID: "com.example.\($0.lowercased().replacingOccurrences(of: " ", with: "-"))")
+        }
+        let selected = apps[1]
+        let base = URL(fileURLWithPath: "/demo/Library")
+        let leftovers = [
+            Leftover(url: selected.url, group: "Приложение", kind: .app, shared: false, needsAdmin: false, sizeUnknown: false),
+            Leftover(url: base.appendingPathComponent("Application Support/Demo Editor"), group: "Данные приложения", kind: .file,
+                     shared: false, needsAdmin: false, sizeUnknown: false),
+            Leftover(url: base.appendingPathComponent("Caches/com.example.demo-editor"), group: "Кэш", kind: .file, shared: false,
+                     needsAdmin: true, sizeUnknown: false),
+            Leftover(url: base.appendingPathComponent("Preferences/com.example.demo-editor.plist"), group: "Настройки", kind: .file,
+                     shared: true, needsAdmin: false, sizeUnknown: false),
+        ]
+        let sizes = Dictionary(uniqueKeysWithValues: leftovers.enumerated().map { ($1.url, Int64(($0 + 1) * 40 << 20)) })
+        let appSizes = Dictionary(uniqueKeysWithValues: apps.enumerated().map { ($1.url, Int64(($0 + 2) * 90 << 20)) })
+        let model = UninstallerModel.demo(apps: apps, appSizes: appSizes, selected: selected, leftovers: leftovers, sizes: sizes)
+        let files = (1...5).map { URL(fileURLWithPath: "/demo/Folder/File \($0).txt") }
+        for language in [AppLanguage.uk, .en] {
+            MUL10n.language = language
+            let tag = language.code
+            let library = ScreenshotLibrary(records: demo)
+            bothThemes("stage3-shots-\(tag)", size: NSSize(width: 760, height: 520)) { ScreenshotLibraryView(library: library) }
+            bothThemes("stage3-uninstaller-\(tag)", size: NSSize(width: 760, height: 620)) { UninstallerPage(compact: false, model: model) }
+            bothThemes("stage3-cut-panel-\(tag)", size: NSSize(width: 320, height: 220)) { CutPanelContent(items: files) }
+        }
+    }
+
     /// Группа «Файлы и система»: страницы-инструменты на демонстрационных моделях (система и личные данные не читаются).
     func testFilesAndSystemToolsDemo() {
         let apps = ["Demo Browser", "Demo Editor", "Demo Notes", "Demo Player"].map {

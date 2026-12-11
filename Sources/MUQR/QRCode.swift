@@ -175,11 +175,11 @@ package final class QRCodeService: ObservableObject {
     private func askForScreenRecording() {
         hide()
         Permissions.requestScreenRecording()
-        Toast.show("Чтобы искать QR на экране, разрешите «Запись экрана»", symbol: "exclamationmark.triangle.fill", tint: .orange)
+        Toast.show(L("Чтобы искать QR на экране, разрешите «Запись экрана»"), symbol: "exclamationmark.triangle.fill", tint: .orange)
     }
 
     private func reportNotFound() {
-        Toast.show("QR-код на экране не найден. Выделите текст, чтобы сделать QR из него.",
+        Toast.show(L("QR-код на экране не найден. Выделите текст, чтобы сделать QR из него."),
                    symbol: "qrcode.viewfinder", tint: .orange)
     }
 
@@ -206,9 +206,9 @@ package final class QRCodeService: ObservableObject {
         let link = URL(string: first).flatMap { ["http", "https", "mailto", "tel"].contains($0.scheme?.lowercased() ?? "") ? $0 : nil }
         let shown = QRTools.masked(first)
         let preview = shown.count > 60 ? String(shown.prefix(57)) + "…" : shown
-        let title = found.count > 1 ? "QR (\(found.count)) скопированы: \(preview)" : "QR скопирован: \(preview)"
+        let title = found.count > 1 ? L("QR (%lld) скопированы: %@", found.count, "\(preview)") : L("QR скопирован: %@", "\(preview)")
         Toast.show(title, symbol: "qrcode.viewfinder", tint: .green,
-                   action: link.map { url in Toast.Action(title: "Открыть") { NSWorkspace.shared.open(url) } })
+                   action: link.map { url in Toast.Action(title: L("Открыть")) { NSWorkspace.shared.open(url) } })
     }
 
     // MARK: - QR из текста
@@ -228,7 +228,7 @@ package final class QRCodeService: ObservableObject {
             image = nil
         }
         guard image != nil else {
-            Toast.show("Текст слишком длинный для QR", symbol: "exclamationmark.triangle.fill", tint: .orange)
+            Toast.show(L("Текст слишком длинный для QR"), symbol: "exclamationmark.triangle.fill", tint: .orange)
             return
         }
         let panel = self.panel ?? makePanel()
@@ -265,7 +265,7 @@ package final class QRCodeService: ObservableObject {
         if let png = rep.representation(using: .png, properties: [:]) { NSPasteboard.general.setData(png, forType: .png) }
         if let tiff = rep.tiffRepresentation { NSPasteboard.general.setData(tiff, forType: .tiff) }
         hide()
-        Toast.show("QR-код скопирован", symbol: "qrcode", tint: .green)
+        Toast.show(L("QR-код скопирован"), symbol: "qrcode", tint: .green)
     }
 
     package func saveImage() {
@@ -277,10 +277,10 @@ package final class QRCodeService: ObservableObject {
         do {
             try png.write(to: url)
             hide()
-            Toast.show("QR сохранён: \(url.lastPathComponent)", symbol: "qrcode", tint: .green,
-                       action: Toast.Action(title: "Показать в Finder") { NSWorkspace.shared.activateFileViewerSelecting([url]) })
+            Toast.show(L("QR сохранён: %@", "\(url.lastPathComponent)"), symbol: "qrcode", tint: .green,
+                       action: Toast.Action(title: L("Показать в Finder")) { NSWorkspace.shared.activateFileViewerSelecting([url]) })
         } catch {
-            Toast.show("Не удалось сохранить: \(error.localizedDescription)", symbol: "exclamationmark.triangle.fill", tint: .orange)
+            Toast.show(L("Не удалось сохранить: %@", "\(error.localizedDescription)"), symbol: "exclamationmark.triangle.fill", tint: .orange)
         }
     }
 
@@ -333,9 +333,9 @@ package struct QRPanelContent: View {
                 .truncationMode(.middle)
                 .multilineTextAlignment(.center)
             HStack(spacing: DS.Space.s) {
-                Button("Скопировать", action: copy).buttonStyle(.graphite(.primary, size: .compact))
-                Button("Сохранить", action: save).buttonStyle(.graphite(.secondary, size: .compact))
-                Button("Закрыть", action: close).buttonStyle(.graphite(.ghost, size: .compact)).help("Esc")
+                Button(L("Скопировать"), action: copy).buttonStyle(.graphite(.primary, size: .compact))
+                Button(L("Сохранить"), action: save).buttonStyle(.graphite(.secondary, size: .compact))
+                Button(L("Закрыть"), action: close).buttonStyle(.graphite(.ghost, size: .compact)).help("Esc")
             }
         }
         .padding(DS.Space.l)

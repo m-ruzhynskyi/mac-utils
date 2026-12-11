@@ -23,10 +23,10 @@ package final class ScreenAnnotator: ObservableObject {
         }
         package var title: String {
             switch self {
-            case .pen: return "Перо (1)"
-            case .arrow: return "Стрелка (2)"
-            case .rectangle: return "Рамка (3)"
-            case .highlighter: return "Маркер (4)"
+            case .pen: return L("Перо (1)")
+            case .arrow: return L("Стрелка (2)")
+            case .rectangle: return L("Рамка (3)")
+            case .highlighter: return L("Маркер (4)")
             }
         }
     }
@@ -267,7 +267,7 @@ package final class ScreenAnnotator: ObservableObject {
         guard !snapshotBusy, isActive else { return }
         guard Permissions.screenRecording else {
             Permissions.requestScreenRecording()
-            Toast.show("Чтобы снять экран с рисунком, разрешите «Запись экрана»", symbol: "exclamationmark.triangle.fill", tint: .orange)
+            Toast.show(L("Чтобы снять экран с рисунком, разрешите «Запись экрана»"), symbol: "exclamationmark.triangle.fill", tint: .orange)
             return
         }
         let screen = toolbarPanel?.screen ?? NSScreen.withMouse ?? NSScreen.main
@@ -280,12 +280,12 @@ package final class ScreenAnnotator: ObservableObject {
                 let base = try await Self.captureClean(screen: screen, display: display)
                 guard let image = AnnotationRenderer.compose(base: base, strokes: items, pointSize: screen.frame.size),
                       let png = AnnotationRenderer.png(image) else {
-                    Toast.show("Не удалось собрать снимок с рисунком", symbol: "exclamationmark.triangle.fill", tint: .orange)
+                    Toast.show(L("Не удалось собрать снимок с рисунком"), symbol: "exclamationmark.triangle.fill", tint: .orange)
                     return
                 }
                 deliver(png: png)
             } catch {
-                Toast.show("Не удалось снять экран: \(error.localizedDescription)", symbol: "exclamationmark.triangle.fill", tint: .orange)
+                Toast.show(L("Не удалось снять экран: %@", "\(error.localizedDescription)"), symbol: "exclamationmark.triangle.fill", tint: .orange)
             }
         }
     }
@@ -302,22 +302,22 @@ package final class ScreenAnnotator: ObservableObject {
                 let folder = Pref.screenshotDirectory
                 try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
                 let url = try AnnotationRenderer.writeUnique(png, to: folder.appendingPathComponent(AnnotationRenderer.snapshotName()))
-                Toast.show(destination == .both ? "Снимок с рисунком скопирован и сохранён" : "Сохранено: \(url.lastPathComponent)",
+                Toast.show(destination == .both ? L("Снимок с рисунком скопирован и сохранён") : L("Сохранено: %@", "\(url.lastPathComponent)"),
                            symbol: "camera.fill", tint: .green)
                 return
             } catch {
-                Toast.show("Не удалось сохранить: \(error.localizedDescription)", symbol: "exclamationmark.triangle.fill", tint: .orange)
+                Toast.show(L("Не удалось сохранить: %@", "\(error.localizedDescription)"), symbol: "exclamationmark.triangle.fill", tint: .orange)
                 return
             }
         }
-        Toast.show("Снимок с рисунком скопирован", symbol: "camera.fill", tint: .green)
+        Toast.show(L("Снимок с рисунком скопирован"), symbol: "camera.fill", tint: .green)
     }
 
     /// Экран без окон Mac Utils (холст и панель инструментов): рисунок накладывается отдельно, из хранилища штрихов.
     private static func captureClean(screen: NSScreen, display: CGDirectDisplayID) async throws -> CGImage {
         let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
         guard let target = content.displays.first(where: { $0.displayID == display }) else {
-            throw NSError(domain: "MacUtils.Annotate", code: 1, userInfo: [NSLocalizedDescriptionKey: "Экран не найден"])
+            throw NSError(domain: "MacUtils.Annotate", code: 1, userInfo: [NSLocalizedDescriptionKey: L("Экран не найден")])
         }
         let ownPID = ProcessInfo.processInfo.processIdentifier
         let own = content.applications.filter { $0.processID == ownPID }
@@ -422,24 +422,24 @@ private struct AnnotationToolbar: View {
             Button { annotator.fading.toggle() } label: {
                 Image(systemName: annotator.fading ? "timer" : "infinity").frame(width: 24, height: 24)
             }
-            .help(annotator.fading ? "Штрихи исчезают через 3 секунды" : "Штрихи остаются")
+            .help(annotator.fading ? L("Штрихи исчезают через 3 секунды") : L("Штрихи остаются"))
             Button { annotator.clickThrough.toggle() } label: {
                 Image(systemName: annotator.clickThrough ? "cursorarrow.click.2" : "pencil.line")
                     .frame(width: 24, height: 24)
                     .background(annotator.clickThrough ? Color.accentColor.opacity(0.35) : .clear, in: RoundedRectangle(cornerRadius: 6))
             }
-            .help(annotator.clickThrough ? "Сквозь клики: мышь работает с программами (⌥ — порисовать)" : "Рисование: клики идут на холст (⌥ — пропустить клик)")
+            .help(annotator.clickThrough ? L("Сквозь клики: мышь работает с программами (⌥ — порисовать)") : L("Рисование: клики идут на холст (⌥ — пропустить клик)"))
             Button { annotator.snapshot() } label: {
                 Image(systemName: annotator.snapshotBusy ? "hourglass" : "camera").frame(width: 24, height: 24)
             }
             .disabled(annotator.snapshotBusy)
-            .help("Снимок экрана вместе с рисунком")
+            .help(L("Снимок экрана вместе с рисунком"))
             Button { annotator.undo() } label: { Image(systemName: "arrow.uturn.backward").frame(width: 24, height: 24) }
-                .help("Отменить (⌘Z)")
+                .help(L("Отменить (⌘Z)"))
             Button { annotator.clear() } label: { Image(systemName: "trash").frame(width: 24, height: 24) }
-                .help("Стереть всё (⌫)")
+                .help(L("Стереть всё (⌫)"))
             Button { annotator.stop() } label: { Image(systemName: "xmark").frame(width: 24, height: 24) }
-                .help("Закончить (Esc или ⌃⌥A)")
+                .help(L("Закончить (Esc или ⌃⌥A)"))
         }
         .buttonStyle(.borderless)
         .foregroundStyle(.primary)
