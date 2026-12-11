@@ -27,6 +27,10 @@ package enum LinkWire {
         package static let clipImage = "clip-image"
         /// Файлы Mac → ПК (§7).
         package static let files = "files"
+        /// ПК шлёт `session` в `status` (§6.6).
+        package static let session = "session"
+        /// ПК шлёт `load` в `status` (§6.6).
+        package static let load = "load"
     }
     /// Пауза перед повтором: 1, 2, 5, 10, 30, 30… с. Сбрасывается после `ready`.
     package static let retryDelays: [TimeInterval] = [1, 2, 5, 10, 30]
@@ -96,6 +100,46 @@ package struct LinkPower: Equatable, Sendable {
     }
 }
 
+/// Сеанс Windows, в котором работает приложение ПК (§6.6). Старый ПК не шлёт — nil в `LinkStatus`.
+package struct LinkSession: Equatable, Sendable {
+    package enum Kind: String, Sendable { case console, rdp, unknown }
+    package enum State: String, Sendable { case active, locked, disconnected, unknown }
+    package var kind: Kind
+    package var state: State
+    /// Имя компьютера-клиента RDP (у консоли пусто).
+    package var client: String
+    /// RDP — с одного из Mac на связи MU Link (по адресу или имени).
+    package var fromLinkedMac: Bool
+    /// Буфер переносит сам RDP с этого Mac: общий буфер MU Link стоит в обе стороны.
+    package var clipboardViaRdp: Bool
+    /// Секунды без ввода в сеансе.
+    package var idleSec: Int?
+
+    package init(kind: Kind, state: State, client: String = "", fromLinkedMac: Bool = false, clipboardViaRdp: Bool = false,
+                 idleSec: Int? = nil) {
+        self.kind = kind; self.state = state; self.client = client; self.fromLinkedMac = fromLinkedMac
+        self.clipboardViaRdp = clipboardViaRdp; self.idleSec = idleSec
+    }
+}
+
+/// Нагрузка ПК (§6.6): любое поле может быть nil.
+package struct LinkLoad: Equatable, Sendable {
+    package var cpu: Int?
+    package var mem: Int?
+    package var diskFreeGB: Int?
+    package var uptime: Int?
+    package init(cpu: Int? = nil, mem: Int? = nil, diskFreeGB: Int? = nil, uptime: Int? = nil) {
+        self.cpu = cpu; self.mem = mem; self.diskFreeGB = diskFreeGB; self.uptime = uptime
+    }
+}
+
+/// Обновление приложения ПК (§6.6): скачанная версия и когда поставится (`night` | `idle` | `manual`).
+package struct LinkUpdate: Equatable, Sendable {
+    package var pending: String?
+    package var when: String?
+    package init(pending: String? = nil, when: String? = nil) { self.pending = pending; self.when = when }
+}
+
 /// `status` от ПК.
 package struct LinkStatus: Equatable, Sendable {
     package var name: String
@@ -105,8 +149,14 @@ package struct LinkStatus: Equatable, Sendable {
     package var app: String
     package var version: String
     package var power: LinkPower
-    package init(name: String, os: String, uptime: Int, app: String, version: String, power: LinkPower = LinkPower()) {
+    /// Поля §6.6 — добавочные: старый ПК их не шлёт (nil), Mac тогда показывает строку короче.
+    package var session: LinkSession?
+    package var load: LinkLoad?
+    package var update: LinkUpdate?
+    package init(name: String, os: String, uptime: Int, app: String, version: String, power: LinkPower = LinkPower(),
+                 session: LinkSession? = nil, load: LinkLoad? = nil, update: LinkUpdate? = nil) {
         self.name = name; self.os = os; self.uptime = uptime; self.app = app; self.version = version; self.power = power
+        self.session = session; self.load = load; self.update = update
     }
 }
 
@@ -230,7 +280,10 @@ package enum LinkCodec {
                                   onBatterySec: int(p?["onBatterySec"]), low: (p?["low"] as? Bool) ?? false)
             message = .status(LinkStatus(name: (o["name"] as? String) ?? "", os: (o["os"] as? String) ?? "",
                                          uptime: int(o["uptime"]) ?? 0, app: (o["app"] as? String) ?? "",
-                                         version: (o["version"] as? String) ?? "", power: power))
+                                         version: (o["version"] as? String) ?? "", power: power,
+                                         session: (o["session"] as? [String: Any]).map(session),
+                                         load: (o["load"] as? [String: Any]).map(load),
+                                         update: (o["update"] as? [String: Any]).map(update)))
         case "lock": message = .lock
         case "clip-sync": message = .clipSync(on: (o["on"] as? Bool) ?? false, secrets: (o["secrets"] as? Bool) ?? false)
         case "clip-text": message = .clipText(text: try str("text"))
@@ -299,6 +352,16 @@ package enum LinkCodec {
             if let sec = s.power.onBatterySec { power["onBatterySec"] = sec }
             if s.power.low { power["low"] = true }
             o.merge(["name": s.name, "os": s.os, "uptime": s.uptime, "app": s.app, "version": s.version, "power": power]) { $1 }
+            // §6.6 — только когда есть: кадр без них остаётся байт в байт прежним.
+            if let x = s.session {
+                o["session"] = ["kind": x.kind.rawValue, "state": x.state.rawValue, "client": x.client, "fromLinkedMac": x.fromLinkedMac,
+                                "clipboardViaRdp": x.clipboardViaRdp, "idleSec": x.idleSec as Any? ?? NSNull()]
+            }
+            if let x = s.load {
+                o["load"] = ["cpu": x.cpu as Any? ?? NSNull(), "mem": x.mem as Any? ?? NSNull(),
+                             "diskFreeGB": x.diskFreeGB as Any? ?? NSNull(), "uptime": x.uptime as Any? ?? NSNull()]
+            }
+            if let x = s.update { o["update"] = ["pending": x.pending as Any? ?? NSNull(), "when": x.when as Any? ?? NSNull()] }
         case let .error(code, message, attemptsLeft):
             o["code"] = code; o["message"] = message
             if let attemptsLeft { o["attemptsLeft"] = attemptsLeft }
@@ -312,6 +375,24 @@ package enum LinkCodec {
     }
 
     /// Имя устройства из кадра: строка до 60 символов без управляющих; нет — пусто.
+    /// `session` §6.6: незнакомые `kind` / `state` — `unknown`, имя клиента не длиннее 64.
+    private static func session(_ o: [String: Any]) -> LinkSession {
+        LinkSession(kind: (o["kind"] as? String).flatMap(LinkSession.Kind.init(rawValue:)) ?? .unknown,
+                    state: (o["state"] as? String).flatMap(LinkSession.State.init(rawValue:)) ?? .unknown,
+                    client: String(((o["client"] as? String) ?? "").prefix(64)),
+                    fromLinkedMac: (o["fromLinkedMac"] as? Bool) ?? false, clipboardViaRdp: (o["clipboardViaRdp"] as? Bool) ?? false,
+                    idleSec: int(o["idleSec"]))
+    }
+
+    private static func load(_ o: [String: Any]) -> LinkLoad {
+        LinkLoad(cpu: int(o["cpu"]), mem: int(o["mem"]), diskFreeGB: int(o["diskFreeGB"]), uptime: int(o["uptime"]))
+    }
+
+    private static func update(_ o: [String: Any]) -> LinkUpdate {
+        LinkUpdate(pending: (o["pending"] as? String).flatMap { $0.isEmpty ? nil : String($0.prefix(32)) },
+                   when: o["when"] as? String)
+    }
+
     private static func name(_ value: Any?) -> String {
         String(((value as? String) ?? "").unicodeScalars.filter { $0.value >= 0x20 }.prefix(60).map(Character.init))
     }

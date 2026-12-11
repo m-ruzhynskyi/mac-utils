@@ -215,8 +215,8 @@ extension PCClipboardSink {
 @MainActor
 package enum MoonlightScreenshot {
     package static weak var sink: PCClipboardSink?
-    package static let notLinkedText = "Скопировано на Mac. На ПК — после связи с Mac Utils Share"
-    package static let updateShareText = "Скопировано на Mac. Чтобы и на ПК — обновите Mac Utils Share на ПК"
+    package static var notLinkedText: String { "Скопировано на Mac. На ПК — после связи с \(PCAppName.current)" }
+    package static var updateShareText: String { "Скопировано на Mac. Чтобы и на ПК — обновите \(PCAppName.current) на ПК" }
     package static let linkedText = "Скопировано на Mac и на ПК"
 
     /// Подпись тоста: nil — снимок не для ПК (впереди был не Moonlight), обычная подпись.

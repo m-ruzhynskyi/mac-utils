@@ -396,6 +396,23 @@ final class FeatureCatalogTests: XCTestCase {
         XCTAssertEqual(FeaturePalette.activation(.feature("meetings"), command: true, missing: [.microphone]), .describe("meetings"))
     }
 
+    /// Этап ③: строки-действия («Подключиться к «Мини-ПК»») — по словам запроса, первыми; ↩ — выполнить.
+    func testPaletteActionsMatchWordsAndComeFirst() {
+        let mini = FeaturePalette.Action(id: "pc.main", title: "Подключиться к «Мини-ПК»", subtitle: "RDP", symbol: "pc",
+                                         keywords: ["rdp", "windows app", "Мини-ПК"], keys: ["⌃", "⌥", "⌘", "R"])
+        let work = FeaturePalette.Action(id: "pc.2", title: "Подключиться к «Рабочий ПК»", subtitle: "RDP", symbol: "pc",
+                                         keywords: ["rdp", "Рабочий ПК"])
+        XCTAssertEqual(FeaturePalette.actions([mini, work], query: "RDP"), [mini, work])
+        XCTAssertEqual(FeaturePalette.actions([mini, work], query: "подкл мини"), [mini], "каждое слово — начало слова")
+        XCTAssertEqual(FeaturePalette.actions([mini, work], query: "раб"), [work])
+        XCTAssertEqual(FeaturePalette.actions([mini, work], query: "ини"), [], "середина слова не считается")
+        XCTAssertEqual(FeaturePalette.actions([mini, work], query: "  "), [])
+        let result = FeatureSearch.Result(sections: [.pc], available: ["winKeys"])
+        XCTAssertEqual(FeaturePalette.rows(result, actions: [mini]), [.action(mini), .section(.pc), .feature("winKeys")])
+        XCTAssertEqual(FeaturePalette.activation(.action(mini), command: false, missing: []), .run("pc.main"))
+        XCTAssertEqual(FeaturePalette.activation(.action(mini), command: true, missing: []), .run("pc.main"))
+    }
+
     /// Палитра: название → описание → остальное; служебные разделы — после функций; в каждой группе отдельно.
     func testPaletteRankingTitleThenSummaryThenKeywordsThenService() {
         registerAppDefaults()

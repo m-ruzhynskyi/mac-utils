@@ -31,27 +31,27 @@ enum StatusMenu {
 
     static var entries: [Entry] {
         [
-            Entry(feature: "screenshot") { [action("Снимок экрана", "camera.viewfinder", .screenshot, key: .screenshot)] },
-            Entry(feature: "screenshot", primary: false) { [action("Распознать текст", "text.viewfinder", .recognizeText, key: .screenshotOCR)] },
-            Entry(feature: "qr") { [action("Мгновенный QR", "qrcode.viewfinder", .qr, key: .qr)] },
-            Entry(feature: "windows") { [action("Окно поверх всех", "pin", .pinWindow, key: .windowPin)] },
-            Entry(feature: "shelf") { [action("Полка", "tray", .shelf, key: .dropShelf)] },
-            Entry(feature: "downloads") { [action("Разобрать загрузки", "arrow.down.doc", .sortDownloads)] },
-            Entry(feature: "textEditor") { [action("Текстовый редактор", "doc.plaintext", .editor(path: nil), key: .textEditor)] },
-            Entry(feature: "volume") { [action("Громкость программ", "speaker.wave.2", .appVolume, key: .appVolume)] },
-            Entry(feature: "videoPlayer") { [action("Видеоплеер", "play.rectangle", .player, key: .videoPlayer)] },
+            Entry(feature: "screenshot") { [action(L("Снимок экрана"), "camera.viewfinder", .screenshot, key: .screenshot)] },
+            Entry(feature: "screenshot", primary: false) { [action(L("Распознать текст"), "text.viewfinder", .recognizeText, key: .screenshotOCR)] },
+            Entry(feature: "qr") { [action(L("Мгновенный QR"), "qrcode.viewfinder", .qr, key: .qr)] },
+            Entry(feature: "windows") { [action(L("Окно поверх всех"), "pin", .pinWindow, key: .windowPin)] },
+            Entry(feature: "shelf") { [action(L("Полка"), "tray", .shelf, key: .dropShelf)] },
+            Entry(feature: "downloads") { [action(L("Разобрать загрузки"), "arrow.down.doc", .sortDownloads)] },
+            Entry(feature: "textEditor") { [action(L("Текстовый редактор"), "doc.plaintext", .editor(path: nil), key: .textEditor)] },
+            Entry(feature: "volume") { [action(L("Громкость программ"), "speaker.wave.2", .appVolume, key: .appVolume)] },
+            Entry(feature: "videoPlayer") { [action(L("Видеоплеер"), "play.rectangle", .player, key: .videoPlayer)] },
             Entry(feature: "meetings") {
-                [action(AppAction.recordingNow() ? "Остановить запись встречи" : "Записать встречу", "mic", .meeting(.toggle), key: .meeting)]
+                [action(AppAction.recordingNow() ? L("Остановить запись встречи") : L("Записать встречу"), "mic", .meeting(.toggle), key: .meeting)]
             },
-            Entry(feature: "annotate") { [action("Рисовать на экране", "pencil.tip", .annotate, key: .annotate)] },
+            Entry(feature: "annotate") { [action(L("Рисовать на экране"), "pencil.tip", .annotate, key: .annotate)] },
             Entry(feature: "share") {
-                [action(AppAction.sharingNow() ? "Остановить трансляцию" : "Начать трансляцию", "dot.radiowaves.left.and.right",
+                [action(AppAction.sharingNow() ? L("Остановить трансляцию") : L("Начать трансляцию"), "dot.radiowaves.left.and.right",
                         .shareToggle(screen: false))]
             },
             Entry(feature: "wellbeing") { [keepAwake()] },
-            Entry(feature: "focus") { [action("Фокус", "scope", .focus, key: .focus)] },
-            Entry(feature: "remote") { [action("Удалённые подключения", "network", .remoteConnections, key: .remoteConnections)] },
-            Entry(feature: "pc") { [action("Рабочий стол ПК", "pc", .pcDesktop, key: .pcDesktop)] },
+            Entry(feature: "focus") { [action(L("Фокус"), "scope", .focus, key: .focus)] },
+            Entry(feature: "remote") { [action(L("Удалённые подключения"), "network", .remoteConnections, key: .remoteConnections)] },
+            Entry(feature: "pc") { [action(L("Рабочий стол ПК"), "pc", .pcDesktop, key: .pcDesktop)] },
             Entry(feature: "hiddenScreen") { trimmed(HiddenScreenGlue.shared.menuItems()) },
             Entry(feature: "copilot") { [copilot()] },
             Entry(feature: "winter") { [winter()] },
@@ -70,11 +70,11 @@ enum StatusMenu {
             for entry in section.entries { entry.make().forEach(menu.addItem) }
         }
         if !menu.items.isEmpty { menu.addItem(.separator()) }
-        menu.addItem(action("Открыть панель", "wrench.and.screwdriver", .tools, key: .tools) { AppStatusItem.shared.openPanelOrWindow() })
-        menu.addItem(action("Поиск функций…", "magnifyingglass", .featureSearch,
+        menu.addItem(action(L("Открыть панель"), "wrench.and.screwdriver", .tools, key: .tools) { AppStatusItem.shared.openPanelOrWindow() })
+        menu.addItem(action(L("Поиск функций…"), "magnifyingglass", .featureSearch,
                             key: HotKeyRegistry.featureSearchOwner() == nil ? .featureSearch : nil))
-        menu.addItem(item("Больше функций…", "plus.circle") { FeaturesPage.openWithSearch() })
-        menu.addItem(action("Параметры…", "gearshape", .settings, key: .settings))
+        menu.addItem(item(L("Больше функций…"), "plus.circle") { FeaturesPage.openWithSearch() })
+        menu.addItem(action(L("Параметры…"), "gearshape", .settings, key: .settings))
         return menu
     }
 
@@ -118,7 +118,7 @@ enum StatusMenu {
     /// «Не засыпать ›»: сроки и «Выключить»; в заголовке — сколько осталось.
     private static func keepAwake() -> NSMenuItem {
         let keepAwake = KeepAwake.shared
-        let title = keepAwake.isActive ? "Не засыпать: \(keepAwake.statusText())" : "Не засыпать"
+        let title = keepAwake.isActive ? L("Не засыпать: %@", keepAwake.statusText()) : L("Не засыпать")
         let root = item(title, "cup.and.saucer") {}
         root.action = nil
         let submenu = NSMenu()
@@ -133,7 +133,7 @@ enum StatusMenu {
         }
         if keepAwake.isActive {
             submenu.addItem(.separator())
-            let off = item("Выключить", "") { KeepAwake.shared.stop() }
+            let off = item(L("Выключить"), "") { KeepAwake.shared.stop() }
             off.image = nil
             submenu.addItem(off)
         }
@@ -142,7 +142,7 @@ enum StatusMenu {
     }
 
     private static func copilot() -> NSMenuItem {
-        let menuItem = action("Подсказчик на встрече", "bubble.left.and.text.bubble.right", .copilotToggle, key: .copilot) {
+        let menuItem = action(L("Подсказчик на встрече"), "bubble.left.and.text.bubble.right", .copilotToggle, key: .copilot) {
             CopilotGlue.shared.toggle()
         }
         menuItem.state = CopilotGlue.shared.session.isOn ? .on : .off

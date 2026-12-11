@@ -387,12 +387,15 @@ final class MoonlightKeysTests: XCTestCase {
         let image = try XCTUnwrap(CGContext(data: nil, width: 2, height: 2, bitsPerComponent: 8, bytesPerRow: 8,
                                             space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)?.makeImage())
         XCTAssertNil(MoonlightScreenshot.delivered(image, moonlightWasFront: false, sink: nil), "снимок не из Moonlight — обычный тост")
+        PCAppName.reset() // ПК ещё не связан — запасное имя «MU Station»
         XCTAssertEqual(MoonlightScreenshot.delivered(image, moonlightWasFront: true, sink: nil),
-                       "Скопировано на Mac. На ПК — после связи с Mac Utils Share")
+                       "Скопировано на Mac. На ПК — после связи с MU Station")
         let sink = FakeSink()
         XCTAssertEqual(MoonlightScreenshot.delivered(image, moonlightWasFront: true, sink: sink),
-                       "Скопировано на Mac. На ПК — после связи с Mac Utils Share", "связи нет — на ПК не отправляем")
+                       "Скопировано на Mac. На ПК — после связи с MU Station", "связи нет — на ПК не отправляем")
         sink.needsUpdate = true
+        PCAppName.update("Mac Utils Share") // на связи старый ПК: его имя из hello.app
+        defer { PCAppName.reset() }
         XCTAssertEqual(MoonlightScreenshot.delivered(image, moonlightWasFront: true, sink: sink),
                        "Скопировано на Mac. Чтобы и на ПК — обновите Mac Utils Share на ПК", "на связи, но Share без clip-image")
         XCTAssertEqual(sink.sent, 0)

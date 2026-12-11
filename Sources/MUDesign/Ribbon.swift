@@ -76,7 +76,7 @@ extension DS {
             .background(Color.dsSide)
             .overlay(alignment: .bottom) { Rectangle().fill(Color.dsLine).frame(height: 1) }
             .accessibilityElement(children: .contain)
-            .accessibilityLabel("Лента")
+            .accessibilityLabel(L("Лента"))
         }
 
         @ViewBuilder private var strip: some View {
@@ -126,7 +126,7 @@ extension DS {
             }
             .buttonStyle(.plain)
             .onHover { hovered = $0 }
-            .accessibilityLabel(contextual ? "\(title), контекстная вкладка" : title)
+            .accessibilityLabel(contextual ? L("%@, контекстная вкладка", title) : title)
             .accessibilityAddTraits(selected ? [.isSelected, .isButton] : .isButton)
         }
     }

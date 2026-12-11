@@ -3,6 +3,7 @@ import SwiftUI
 import MUCore
 import MUDesign
 import MUFeatureCatalog
+import MUL10n
 import MUUpdate
 import MUScreenshot
 import MUTextEditor
@@ -15,6 +16,7 @@ struct GeneralPage: View {
     @ObservedObject private var updater = Updater.shared
     /// Разрешения — только те, что нужны включённым функциям (каталог «Функции»).
     @ObservedObject private var features = FeatureGlue.model
+    @ObservedObject private var language = LanguageModel.shared
     @AppStorage(Pref.menuBarIcon) private var menuBarIcon = true
     @AppStorage(Pref.showInDock) private var showInDock = false
     @AppStorage(Pref.autoUpdate) private var autoUpdate = true
@@ -26,6 +28,8 @@ struct GeneralPage: View {
                     Button("Перенести…") { MoveToApplications.presentOffer() }.buttonStyle(.graphite(.primary, size: .compact))
                 }
             }
+            // Пока выбор языка скрыт до выпуска — строки нет.
+            if language.isActive { LanguageSettingsSection(model: language) }
             ListCard {
                 ToggleRow("Открывать при входе в систему", subtitle: "Mac Utils запускается вместе с macOS", systemImage: "power",
                           isOn: Binding(get: { permissions.launchAtLogin }, set: { permissions.setLaunchAtLogin($0) }))

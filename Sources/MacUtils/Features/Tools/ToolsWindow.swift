@@ -80,7 +80,7 @@ final class ToolsWindowController: NSObject, NSWindowDelegate {
                               styleMask: [.titled, .closable, .miniaturizable, .resizable],
                               backing: .buffered, defer: false)
         window.title = "Инструменты"
-        let controller = NSHostingController(rootView: ToolsView())
+        let controller = NSHostingController(rootView: ToolsView().followsAppLanguage())
         // Размер задаёт окно (и его minSize), а не содержимое: содержимое всегда вписывается в окно, в том числе при ресайзе.
         controller.sizingOptions = []
         window.contentViewController = controller

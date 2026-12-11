@@ -1,4 +1,5 @@
 import Foundation
+import MUCore
 import MUDesign
 
 /// События передачи от транспорта (MU Link: `LinkFileSender`; связка — в приложении).
@@ -146,7 +147,7 @@ package final class PCFileTransfer: ObservableObject {
         case .cancelled:
             phase = .idle
         case .unsupported:
-            phase = .failed("Mac Utils Share на ПК не принимает файлы — обновите его")
+            phase = .failed("\(PCAppName.current) на ПК не принимает файлы — обновите его")
         case .failed(let reason):
             // Место кончилось на середине пакета — часть уже на ПК.
             if reason == "no-space", filesDone > 0 {

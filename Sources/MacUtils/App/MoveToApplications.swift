@@ -53,12 +53,12 @@ enum MoveToApplications {
     /// Вопрос по кнопке (без проверки «не спрашивать»).
     static func presentOffer() {
         let alert = NSAlert()
-        alert.messageText = "Перенести Mac Utils в «Программы»?"
-        alert.informativeText = "Сейчас приложение запущено не из папки «Программы», поэтому не сможет само обновляться. Mac Utils перенесётся туда и перезапустится."
-        alert.addButton(withTitle: "Перенести")
-        alert.addButton(withTitle: "Не сейчас")
+        alert.messageText = L("Перенести Mac Utils в «Программы»?")
+        alert.informativeText = L("Сейчас приложение запущено не из папки «Программы», поэтому не сможет само обновляться. Mac Utils перенесётся туда и перезапустится.")
+        alert.addButton(withTitle: L("Перенести"))
+        alert.addButton(withTitle: L("Не сейчас"))
         alert.showsSuppressionButton = true
-        alert.suppressionButton?.title = "Больше не спрашивать"
+        alert.suppressionButton?.title = L("Больше не спрашивать")
         ScreenOutput.activateApp(ignoringOtherApps: true)
         guard alert.runModal() == .alertFirstButtonReturn else {
             if alert.suppressionButton?.state == .on { UserDefaults.standard.set(true, forKey: suppressKey) }
@@ -84,8 +84,8 @@ enum MoveToApplications {
             relaunch(target)
         } catch {
             let failure = NSAlert()
-            failure.messageText = "Не удалось перенести"
-            failure.informativeText = "Перетащите Mac Utils в «Программы» вручную в Finder и запустите оттуда.\n\n\(error.localizedDescription)"
+            failure.messageText = L("Не удалось перенести")
+            failure.informativeText = L("Перетащите Mac Utils в «Программы» вручную в Finder и запустите оттуда.\n\n%@", error.localizedDescription)
             failure.runModal()
         }
     }

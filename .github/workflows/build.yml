@@ -166,6 +166,7 @@ jobs:
         run: |
           ./scripts/test-version.sh && python3 scripts/test-shard.py --self-test && python3 scripts/ci-test-scope.py --self-test
           python3 scripts/ci-tree-gate.py --self-test && python3 scripts/ci-retry.py --self-test
+          python3 scripts/l10n.py --self-test
       - name: Relay regression tests
         run: npm test --prefix relay
       - name: Toolchain
@@ -199,6 +200,8 @@ jobs:
           ./scripts/check-arm64-only.sh "build/Mac Utils.app"
           ./scripts/check-speech-analyzer.sh "build/Mac Utils.app"
           codesign --verify --deep --strict "build/Mac Utils.app"
+          # Переводы: бандлы каталогов строк модулей на месте и подписаны; без выбора языка — без .lproj в главном бандле.
+          ./scripts/check-l10n-bundles.sh "build/Mac Utils.app"
           # Значки документов: все .icns в бандле, каждый CFBundleTypeIconFile/UTTypeIconFile указывает на файл.
           ./scripts/check-doc-icons.sh "build/Mac Utils.app"
           # Hardened Runtime на приложении и вложенном коде: без него другая программа может внедрить библиотеку в Mac Utils.

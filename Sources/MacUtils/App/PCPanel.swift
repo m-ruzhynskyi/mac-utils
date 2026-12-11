@@ -2,6 +2,7 @@ import AppKit
 import SwiftUI
 import MUCore
 import MUDesign
+import MUPCRemote
 import MUPCStatus
 import MUPower
 
@@ -13,9 +14,16 @@ struct PCPanelView: View {
     let actions: PCStatusActions
     let openLightSettings: () -> Void
     var expanded = false
+    /// ПК на связи MU Link (этап ③): состояние и «Подключиться» по RDP. nil — без раздела (снимки старых тестов).
+    var remote: PCRemoteModel?
+    var closePanel: () -> Void = {}
 
     var body: some View {
         VStack(alignment: .leading, spacing: DS.Space.m) {
+            if let remote, !remote.pcs.isEmpty {
+                PCRemoteMenuSection(model: remote, willConnect: closePanel)
+                Rectangle().fill(Color.dsLine).frame(height: 1).accessibilityHidden(true)
+            }
             PowerSectionView(service: power, expanded: expanded, openSettings: openLightSettings)
             Rectangle().fill(Color.dsLine).frame(height: 1).accessibilityHidden(true)
             HStack {
@@ -60,11 +68,14 @@ final class PCPanelController {
     func show(from button: NSStatusBarButton) {
         guard !isShown else { return }
         AppStatusItem.shared.closeTools()
+        let remote = PCRemoteCenter.model
         let view = PCPanelView(power: PowerGlue.service, monitor: PCStatusCenter.monitor, actions: actions(),
                                openLightSettings: { [weak self] in
             self?.close()
             SettingsWindowController.shared.show(section: .homeLight)
-        })
+        }, remote: remote.pcs.contains { $0.link != .notPaired || $0.host != nil } ? remote : nil,
+           closePanel: { [weak self] in self?.close() })
+        PCRemoteCenter.probeNow()
         let first = NSHostingController(rootView: view).sizeThatFits(in: NSSize(width: Self.width, height: 10_000)).height
         let room = (button.window?.screen ?? NSScreen.main)?.visibleFrame.height ?? 700
         let popover = NSPopover()

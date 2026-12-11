@@ -8,10 +8,10 @@ package enum KeepAwakeDuration: String, CaseIterable, Identifiable {
 
     package var title: String {
         switch self {
-        case .indefinite: return "Пока не выключу"
-        case .hour1: return "1 час"
-        case .hours3: return "3 часа"
-        case .hours8: return "8 часов"
+        case .indefinite: return L("Пока не выключу")
+        case .hour1: return L("%lld час", 1)
+        case .hours3: return L("%lld час", 3)
+        case .hours8: return L("%lld час", 8)
         }
     }
 

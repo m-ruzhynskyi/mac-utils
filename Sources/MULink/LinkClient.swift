@@ -19,7 +19,7 @@ package final class LinkClient: ObservableObject, @unchecked Sendable {
         package var text: String {
             switch self {
             // Причину сети (отказ, тайм-аут) пишем в журнал; человеку — что проверить.
-            case .unreachable: return "Mac Utils Share на ПК не отвечает: брандмауэр или Norton"
+            case .unreachable: return "\(PCAppName.current) на ПК не отвечает: брандмауэр или Norton"
             case .otherPC: return "По этому адресу другой ПК"
             case .forgotten: return "ПК не знает этот Mac — свяжите заново"
             case .protocolError(let message): return "Ошибка связи: \(message)"
@@ -86,7 +86,7 @@ package final class LinkClient: ObservableObject, @unchecked Sendable {
             case .failed(let why): return "ПК не выполнил команду (\(why))"
             case .noAnswer: return "ПК не подтвердил"
             case .notConnected: return "Нет связи с ПК"
-            case .unsupported: return "Mac Utils Share на ПК этого не умеет — обновите его"
+            case .unsupported: return "\(PCAppName.current) на ПК этого не умеет — обновите его"
             case .superseded: return "Заменено новым снимком"
             }
         }
@@ -99,7 +99,7 @@ package final class LinkClient: ObservableObject, @unchecked Sendable {
             case .superseded: return nil
             case .notConnected: return "Нет связи с ПК — снимок только в буфере Mac"
             case .noAnswer: return "ПК не подтвердил снимок — он только в буфере Mac"
-            case .unsupported: return "Mac Utils Share на ПК не принимает снимки — обновите его. Снимок в буфере Mac"
+            case .unsupported: return "\(PCAppName.current) на ПК не принимает снимки — обновите его. Снимок в буфере Mac"
             case .failed("too-large"): return "Снимок слишком большой для буфера ПК — он только в буфере Mac"
             case .failed("clipboard-busy"): return "Буфер ПК занят другой программой — снимок только в буфере Mac"
             case .failed(let why): return "Снимок не попал в буфер ПК (\(why)) — он в буфере Mac"
@@ -126,6 +126,8 @@ package final class LinkClient: ObservableObject, @unchecked Sendable {
     }
 
     package let signer: LinkSigner
+    /// Имя приложения ПК идёт в тексты Mac (`PCAppName`) только от первого ПК: тексты буфера, файлов и ссылок — про него.
+    private let reportsAppName: Bool
     package let appVersion: String
     package let macName: String
     private let storage: LinkPairStorage
@@ -182,7 +184,9 @@ package final class LinkClient: ObservableObject, @unchecked Sendable {
                  port: UInt16 = LinkWire.port, retryDelays: [TimeInterval] = LinkWire.retryDelays,
                  pingInterval: TimeInterval = LinkWire.pingInterval, silenceTimeout: TimeInterval = LinkWire.silenceTimeout,
                  handshakeTimeout: TimeInterval = LinkWire.handshakeTimeout, commandTimeout: TimeInterval = LinkWire.commandTimeout,
-                 clipAckTimeout: TimeInterval = LinkClipImage.ackTimeout, clipRetryWindow: TimeInterval = LinkClipImage.retryWindow, log: @escaping (String) -> Void = { Log.link.info("\($0, privacy: .public)") }) {
+                 clipAckTimeout: TimeInterval = LinkClipImage.ackTimeout, clipRetryWindow: TimeInterval = LinkClipImage.retryWindow, reportsAppName: Bool = true,
+                 log: @escaping (String) -> Void = { Log.link.info("\($0, privacy: .public)") }) {
+        self.reportsAppName = reportsAppName
         self.signer = signer; self.storage = storage; self.appVersion = appVersion; self.macName = macName; self.port = port
         self.retryDelays = retryDelays.isEmpty ? LinkWire.retryDelays : retryDelays
         self.pingInterval = pingInterval; self.silenceTimeout = silenceTimeout; self.handshakeTimeout = handshakeTimeout
@@ -307,6 +311,13 @@ package final class LinkClient: ObservableObject, @unchecked Sendable {
     /// ПК на связи и умеет общий буфер.
     package var canSyncClipboard: Bool {
         if case .online = state { return capabilities.contains(LinkWire.Cap.clipText) }
+        return false
+    }
+
+    /// Буфер сейчас переносит RDP с этого Mac (§6.6 `clipboardViaRdp`): общий буфер MU Link на паузе в обе стороны.
+    /// Только на связи: после обрыва `status` устаревший.
+    package var clipboardViaRDP: Bool {
+        if case .online = state { return status?.session?.clipboardViaRdp == true }
         return false
     }
 
@@ -592,6 +603,8 @@ package final class LinkClient: ObservableObject, @unchecked Sendable {
 
         case let (.waitReady(pc), .ready(pcName)):
             phase = .ready
+            // Подпись ПК проверена — его имя приложения («MU Station», у старых — «Mac Utils Share») идёт в тексты Mac.
+            if reportsAppName { PCAppName.update(pc.app) }
             pcCaps = pc.caps
             publish { $0.capabilities = pc.caps }
             handshakeTimer?.cancel(); handshakeTimer = nil
@@ -629,6 +642,8 @@ package final class LinkClient: ObservableObject, @unchecked Sendable {
 
         case (.ready, .status(let s)):
             // Только после ready: до проверки подписи чужой узел не может показать в настройках своё имя и аптайм.
+            // Имя — до publish: подписчики status сразу строят тексты с ним.
+            if reportsAppName { PCAppName.update(s.app) }
             publish { $0.status = s }
 
         case (.ready, .clipText(let text)):

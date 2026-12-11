@@ -2,6 +2,7 @@ import AppKit
 import SwiftUI
 import MUCore
 import MUDesign
+import MUL10n
 import MUMeetings
 import MUUpdate
 
@@ -15,6 +16,15 @@ enum Changelog {
     }
 
     static let releases: [Release] = [
+        // Один выпуск: Mac как пульт для Windows-ПК — несколько ПК, «Подключиться» по RDP, состояние ПК в меню.
+        Release(version: "1.15", date: "10 декабря 2026", items: [
+            "Несколько Windows-ПК: в меню значка ПК — каждый своей строкой; прежний ПК остался на месте, связывать заново не нужно",
+            "«Подключиться» открывает ПК по RDP в Windows App — из меню ПК, сочетанием ⌃⌥⌘R или из «Поиска функций» ⌃⌥⌘K",
+            "Три вида экрана: «Весь экран Retina», «Окно 1600×1000» и «Экономный» — свой для каждого ПК",
+            "Состояние ПК в меню: в сети ли, сеанс, нагрузка, ДБЖ, сколько работает и ждёт ли обновления",
+            "«Буфер — через RDP»: пока вы подключены по RDP, буфер переносит RDP, а общий буфер Mac Utils ждёт — без двойных копий",
+            "Программа на ПК подписана своим именем — MU Station (прежняя версия — «Mac Utils Share»)",
+        ]),
         // Один выпуск: каталог «Функции» — включено только нужное, выключенное легко найти и включить.
         Release(version: "1.14", date: "9 декабря 2026", items: [
             "«Функции» в Параметрах: все возможности Mac Utils по категориям — что делает, какие разрешения попросит, один выключатель",
@@ -230,8 +240,12 @@ final class WhatsNewWindowController {
     private func make() -> NSWindow {
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 520, height: 560),
                               styleMask: [.titled, .closable, .resizable], backing: .buffered, defer: false)
-        window.title = "Что нового в Mac Utils"
-        window.contentViewController = NSHostingController(rootView: WhatsNewView())
+        window.title = L("Что нового в Mac Utils")
+        // Заголовок окна AppKit сам не пересоздаётся — обновляем при смене языка.
+        NotificationCenter.default.addObserver(forName: .appLanguageChanged, object: nil, queue: .main) { _ in
+            MainActor.assumeIsolated { WhatsNewWindowController.shared.window?.title = L("Что нового в Mac Utils") }
+        }
+        window.contentViewController = NSHostingController(rootView: WhatsNewView().followsAppLanguage())
         window.appearance = nil
         window.setContentSize(NSSize(width: 520, height: 560))
         window.isReleasedWhenClosed = false
@@ -290,10 +304,10 @@ struct WhatsNewContent: View {
                 .frame(width: 52, height: 52)
                 .background(Color.dsField, in: RoundedRectangle(cornerRadius: DS.Radius.tile, style: .continuous))
             VStack(alignment: .leading, spacing: 2) {
-                Text(availableVersion.map { "Доступна версия \($0)" } ?? "Что нового")
+                Text(availableVersion.map { L("Доступна версия %@", $0) } ?? L("Что нового"))
                     .font(DS.Font.dialogTitle).foregroundStyle(.dsText)
                     .accessibilityAddTraits(.isHeader)
-                Text(availableVersion == nil ? "Версия \(displayVersion)" : "Сейчас у вас \(displayVersion)")
+                Text(availableVersion == nil ? L("Версия %@", displayVersion) : L("Сейчас у вас %@", displayVersion))
                     .font(DS.Font.manrope(13, .regular, relativeTo: .callout)).foregroundStyle(.dsMute)
             }
         }
@@ -305,13 +319,13 @@ struct WhatsNewContent: View {
             if case .installing(let version) = state {
                 VStack(alignment: .leading, spacing: 6) {
                     ProgressView().progressViewStyle(.linear).tint(.dsAccLine)
-                    Text("Устанавливаю \(version)…").font(DS.Font.rowSub).foregroundStyle(.dsMute)
+                    Text(L("Устанавливаю %@…", version)).font(DS.Font.rowSub).foregroundStyle(.dsMute)
                 }
             }
             HStack(spacing: 10) {
                 Spacer()
-                Button("Позже", action: later).buttonStyle(.graphite(.secondary, size: .large))
-                Button("Установить и перезапустить", action: install)
+                Button(L("Позже"), action: later).buttonStyle(.graphite(.secondary, size: .large))
+                Button(L("Установить и перезапустить"), action: install)
                     .buttonStyle(.graphite(.primary, size: .large))
                     .disabled({ if case .installing = state { return true } else { return false } }())
             }
@@ -324,8 +338,8 @@ struct WhatsNewContent: View {
         let isCurrent = release.version == currentVersion
         return VStack(alignment: .leading, spacing: DS.Space.m) {
             HStack(alignment: .firstTextBaseline, spacing: DS.Space.s) {
-                Text("Версия \(release.version)").font(DS.Font.rowTitle).foregroundStyle(.dsText)
-                if isCurrent { Pill(.success, "сейчас") }
+                Text(L("Версия %@", release.version)).font(DS.Font.rowTitle).foregroundStyle(.dsText)
+                if isCurrent { Pill(.success, L("сейчас")) }
                 Spacer()
                 Text(release.date).font(DS.Font.rowSub).foregroundStyle(.dsMute)
             }

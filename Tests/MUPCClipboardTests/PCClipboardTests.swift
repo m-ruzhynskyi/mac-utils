@@ -63,6 +63,23 @@ final class PCClipboardTests: XCTestCase {
         s.stopPollingForTests()
     }
 
+    /// Этап ③: RDP с этого Mac переносит буфер сам — общий буфер на паузе, `clip-sync` прежний; RDP закрыли — снова работает.
+    func testPausedWhileClipboardGoesViaRDP() {
+        let (s, _, box) = make()
+        s.update(pcReady: true, streamOpen: true)
+        XCTAssertTrue(s.active)
+        let syncs = box.syncs
+        s.update(pcReady: true, streamOpen: true, viaRDP: true)
+        XCTAssertFalse(s.active, "своё на ПК не шлём — его принесёт RDP")
+        XCTAssertTrue(s.viaRDP)
+        XCTAssertEqual(box.syncs, syncs, "clip-sync не меняется: ПК сам знает про RDP (§6.6)")
+        s.update(pcReady: true, streamOpen: true, viaRDP: false)
+        XCTAssertTrue(s.active)
+        XCTAssertFalse(s.viaRDP)
+        XCTAssertEqual(box.syncs, syncs, "RDP закрыли — без нового clip-sync")
+        s.stopPollingForTests()
+    }
+
     func testClassify() {
         XCTAssertEqual(PCClipKind.classify(["public.utf8-plain-text"], sendSecrets: false), .text)
         XCTAssertEqual(PCClipKind.classify(["public.utf8-plain-text", "org.nspasteboard.ConcealedType"], sendSecrets: false), .concealed)

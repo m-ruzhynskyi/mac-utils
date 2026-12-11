@@ -66,10 +66,13 @@ struct SettingsView: View {
 
     var body: some View {
         HStack(spacing: 0) {
+            // Смена языка пересоздаёт боковую панель и страницу (строки заново); раздел и поиск остаются.
             SettingsSidebar(selection: $selection, query: $query)
+                .followsAppLanguage()
                 .frame(width: DS.Size.sidebar)
             Rectangle().fill(Color.dsLine).frame(width: 1).accessibilityHidden(true)
             SettingsSectionPage(section: selection)
+                .followsAppLanguage()
                 // Страницы, ещё не переведённые на Graphite (Form), — на общем фоне `bg`.
                 .scrollContentBackground(.hidden)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -118,11 +121,11 @@ struct SettingsSidebar: View {
                     if searching {
                         let results = self.results
                         if results.isEmpty {
-                            EmptyState("Ничего не найдено", systemImage: "magnifyingglass", compact: true)
+                            EmptyState(L("Ничего не найдено"), systemImage: "magnifyingglass", compact: true)
                         }
                         ForEach(results.sections) { row($0, showsGroup: true) }
                         if !results.available.isEmpty {
-                            groupLabel("Можно включить", first: results.sections.isEmpty)
+                            groupLabel(L("Можно включить"), first: results.sections.isEmpty)
                             ForEach(results.available, id: \.self) { id in
                                 if let feature = FeatureGlue.catalog.feature(id) { availableRow(feature) }
                             }
@@ -276,12 +279,12 @@ struct SidebarAvailableRow: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .help("Что делает «\(feature.title)»")
-            Button("Включить", action: enable)
+            .help(L("Что делает «%@»", feature.title))
+            Button(L("Включить"), action: enable)
                 .buttonStyle(.plain)
                 .font(DS.Font.caption)
                 .foregroundStyle(.dsAccText)
-                .accessibilityLabel("Включить «\(feature.title)»")
+                .accessibilityLabel(L("Включить «%@»", feature.title))
         }
         .foregroundStyle(.dsMute)
         .padding(.vertical, 7)
@@ -289,7 +292,7 @@ struct SidebarAvailableRow: View {
         .background(hovered ? Color.dsField.opacity(0.6) : .clear, in: shape)
         .onHover { hovered = $0 }
         .accessibilityElement(children: .contain)
-        .accessibilityLabel("\(feature.title), выключена")
+        .accessibilityLabel(L("%@, выключена", feature.title))
     }
 }
 
@@ -303,7 +306,7 @@ struct SidebarSearchField: View {
         HStack(spacing: DS.Space.s) {
             Image(systemName: "magnifyingglass").font(.system(size: 13, weight: .medium)).foregroundStyle(.dsMute)
                 .accessibilityHidden(true)
-            TextField("Поиск настроек", text: $text)
+            TextField(L("Поиск настроек"), text: $text)
                 .textFieldStyle(.plain)
                 .font(DS.Font.body)
                 .foregroundStyle(.dsText)
@@ -312,8 +315,8 @@ struct SidebarSearchField: View {
                 Button { text = "" } label: { Image(systemName: "xmark.circle.fill") }
                     .buttonStyle(.plain)
                     .foregroundStyle(.dsMute)
-                    .help("Очистить поиск")
-                    .accessibilityLabel("Очистить поиск")
+                    .help(L("Очистить поиск"))
+                    .accessibilityLabel(L("Очистить поиск"))
             }
         }
         .padding(.horizontal, 10)
@@ -347,7 +350,7 @@ struct SettingsSectionPage: View {
             case .hotKeys: HotKeysPage()
             case .exclusions: ExclusionsPage()
             case .panel: PanelSettingsPage()
-            case .music: NowPlayingView(compact: compact).navigationTitle("Музыка")
+            case .music: NowPlayingView(compact: compact).navigationTitle(L("Музыка"))
             case .share: ScreenSharePage(compact: compact, demo: demo)
             case .textInput: TextInputPage()
             case .focus: FocusPage()
@@ -371,10 +374,10 @@ struct SettingsSectionPage: View {
             case .gaze: GazePage()
             case .ai: AIPage()
             case .uninstaller: UninstallerPage(compact: compact)
-            case .monitor: SystemMonitorView(model: .shared, compact: compact).navigationTitle("Монитор системы")
-            case .tasks: TaskManagerView(model: .shared, compact: compact).navigationTitle("Диспетчер задач")
-            case .cleanup: DiskCleanupView(model: .shared, compact: compact).navigationTitle("Очистка диска")
-            case .shots: ScreenshotLibraryView(library: .shared, compact: compact).navigationTitle("Мои снимки")
+            case .monitor: SystemMonitorView(model: .shared, compact: compact).navigationTitle(L("Монитор системы"))
+            case .tasks: TaskManagerView(model: .shared, compact: compact).navigationTitle(L("Диспетчер задач"))
+            case .cleanup: DiskCleanupView(model: .shared, compact: compact).navigationTitle(L("Очистка диска"))
+            case .shots: ScreenshotLibraryView(library: .shared, compact: compact).navigationTitle(L("Мои снимки"))
             case .textEditor: TextEditorPage()
             case .videoPlayer: VideoPlayerPage()
             case .pc: PCPage()

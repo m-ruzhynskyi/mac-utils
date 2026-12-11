@@ -5,23 +5,32 @@ let package = Package(
     name: "MacUtils",
     platforms: [.macOS(.v14)],
     targets: [
+        // Языки интерфейса (uk, en, ru): выбранный язык, строки из каталогов модулей без перезапуска. Ни от чего не зависит.
+        .target(
+            name: "MUL10n",
+            path: "Sources/MUL10n"
+        ),
         // Общее для всех функций: настройки, журнал, горячие клавиши, разрешения. Функций не знает.
         .target(
             name: "MUCore",
-            path: "Sources/MUCore"
+            dependencies: ["MUL10n"],
+            path: "Sources/MUCore",
+            resources: [.copy("Localizable.xcstrings")]
         ),
         // Оформление: токены, компоненты, окна-панели. Функций не знает.
         .target(
             name: "MUDesign",
-            dependencies: ["MUCore"],
-            path: "Sources/MUDesign"
+            dependencies: ["MUCore", "MUL10n"],
+            path: "Sources/MUDesign",
+            resources: [.copy("Localizable.xcstrings")]
         ),
         // Каталог «Функции»: какие функции включены, их выключатели, поиск и перенос настроек. Функции о нём не знают —
         // список описаний собирает приложение.
         .target(
             name: "MUFeatureCatalog",
-            dependencies: ["MUCore", "MUDesign"],
-            path: "Sources/MUFeatureCatalog"
+            dependencies: ["MUL10n", "MUCore", "MUDesign"],
+            path: "Sources/MUFeatureCatalog",
+            resources: [.copy("Localizable.xcstrings")]
         ),
         .target(
             name: "MUCutPaste",
@@ -86,8 +95,9 @@ let package = Package(
         ),
         .target(
             name: "MUUpdate",
-            dependencies: ["MUCore", "MUDesign"],
-            path: "Sources/MUUpdate"
+            dependencies: ["MUL10n", "MUCore", "MUDesign"],
+            path: "Sources/MUUpdate",
+            resources: [.copy("Localizable.xcstrings")]
         ),
         // Core Audio: тапы процессов, агрегатные устройства, громкость. Общее для «Громкости» и «Трансляции».
         .target(
@@ -222,6 +232,14 @@ let package = Package(
             dependencies: ["MUCore", "MUDesign", "MUPCStatus"],
             path: "Sources/MUPCDesktop"
         ),
+        // Mac как пульт RDP (этап ③): несколько ПК, «Подключиться» (.rdp в Windows App), состояние ПК в меню.
+        // MU Link и проверка порта — через данные от приложения (`PCRemoteInfo`), связка в приложении.
+        .target(
+            name: "MUPCRemote",
+            dependencies: ["MUL10n", "MUDesign"],
+            path: "Sources/MUPCRemote",
+            resources: [.copy("Localizable.xcstrings")]
+        ),
         // Файлы Mac → ПК (MOON-4): сбор пакета, прогресс, перетаскивание. Транспорт (MU Link) — через протокол, связка в приложении.
         .target(
             name: "MUPCFiles",
@@ -241,8 +259,10 @@ let package = Package(
         ),
         .executableTarget(
             name: "MacUtils",
-            dependencies: ["MUCore", "MUDesign", "MUFeatureCatalog", "MUCutPaste", "MUWinKeys", "MUCopilot", "MUFocus", "MUSmoothScroll", "MUAppSwitcher", "MUUninstaller", "MUMusic", "MUWellbeing", "MUAppInputSource", "MUMeetings", "MUQR", "MUUpdate", "MUAudio", "MULayoutFix", "MUAppVolume", "MUWindowSnap", "MUAI", "MUDownloadsSorter", "MUDropShelf", "MURemoteConnections", "MUCheatSheet", "MUAnnotate", "MUScreenShare", "MUScreenshot", "MUVideoPlayer", "MUTextEditor", "MUGaze", "MULink", "MUAIBackend", "MUHiddenScreen", "MUMoonlightKeys", "MUPCStatus", "MUPCPower", "MUPCDesktop", "MUPCClipboard", "MUPCFiles", "MUPCLinks", "MUPower", "MUWinter"],
-            path: "Sources/MacUtils"
+            dependencies: ["MUL10n", "MUCore", "MUDesign", "MUFeatureCatalog", "MUCutPaste", "MUWinKeys", "MUCopilot", "MUFocus", "MUSmoothScroll", "MUAppSwitcher", "MUUninstaller", "MUMusic", "MUWellbeing", "MUAppInputSource", "MUMeetings", "MUQR", "MUUpdate", "MUAudio", "MULayoutFix", "MUAppVolume", "MUWindowSnap", "MUAI", "MUDownloadsSorter", "MUDropShelf", "MURemoteConnections", "MUCheatSheet", "MUAnnotate", "MUScreenShare", "MUScreenshot", "MUVideoPlayer", "MUTextEditor", "MUGaze", "MULink", "MUAIBackend", "MUHiddenScreen", "MUMoonlightKeys", "MUPCStatus", "MUPCPower", "MUPCDesktop", "MUPCClipboard", "MUPCFiles", "MUPCLinks", "MUPCRemote", "MUPower", "MUWinter"],
+            path: "Sources/MacUtils",
+            // Каталог строк — как есть: MUL10n читает его сам (компиляция в .lproj зависит от версии SwiftPM).
+            resources: [.copy("Localizable.xcstrings")]
         ),
         // Процесс-помощник «Скрытого экрана»: держит виртуальный дисплей и прячет программы ИИ, если Mac Utils упала.
         .executableTarget(
@@ -253,6 +273,12 @@ let package = Package(
         .executableTarget(
             name: "ToolsLauncher",
             path: "Sources/ToolsLauncher"
+        ),
+        .testTarget(
+            name: "MUL10nTests",
+            dependencies: ["MUL10n"],
+            path: "Tests/MUL10nTests",
+            resources: [.copy("Fixtures/Localizable.xcstrings")]
         ),
         .testTarget(
             name: "MUFeatureCatalogTests",
@@ -292,17 +318,22 @@ let package = Package(
         // MU Link: свои тесты, без приложения (двойник ПК на 127.0.0.1, общие векторы Tests/Fixtures/mu-link).
         .testTarget(
             name: "MULinkTests",
-            dependencies: ["MULink"],
+            dependencies: ["MULink", "MUCore"],
             path: "Tests/MULinkTests"
         ),
         .testTarget(
+            name: "MUPCRemoteTests",
+            dependencies: ["MUPCRemote", "MUL10n"],
+            path: "Tests/MUPCRemoteTests"
+        ),
+        .testTarget(
             name: "MUPCDesktopTests",
-            dependencies: ["MUPCDesktop", "MUPCStatus"],
+            dependencies: ["MUPCDesktop", "MUPCStatus", "MUCore"],
             path: "Tests/MUPCDesktopTests"
         ),
         .testTarget(
             name: "MUPCFilesTests",
-            dependencies: ["MUPCFiles"],
+            dependencies: ["MUPCFiles", "MUCore"],
             path: "Tests/MUPCFilesTests"
         ),
         .testTarget(
@@ -322,7 +353,7 @@ let package = Package(
         ),
         .testTarget(
             name: "MacUtilsTests",
-            dependencies: ["MacUtils", "MUCore", "MUDesign", "MUFeatureCatalog", "MUCutPaste", "MUWinKeys", "MUHiddenScreen", "MUCopilot", "MUFocus", "MUSmoothScroll", "MUAppSwitcher", "MUUninstaller", "MUMusic", "MUWellbeing", "MUAppInputSource", "MUMeetings", "MUQR", "MUUpdate", "MUAudio", "MULayoutFix", "MUAppVolume", "MUWindowSnap", "MUAI", "MUDownloadsSorter", "MUDropShelf", "MURemoteConnections", "MUCheatSheet", "MUAnnotate", "MUScreenShare", "MUScreenshot", "MUVideoPlayer", "MUTextEditor", "MUGaze", "MUAIBackend", "MULink", "MUPCStatus", "MUPCPower", "MUPCDesktop", "MUPCClipboard", "MUPCFiles", "MUPCLinks", "MUMoonlightKeys", "MUPower", "MUWinter"],
+            dependencies: ["MacUtils", "MUCore", "MUL10n", "MUDesign", "MUFeatureCatalog", "MUCutPaste", "MUWinKeys", "MUHiddenScreen", "MUCopilot", "MUFocus", "MUSmoothScroll", "MUAppSwitcher", "MUUninstaller", "MUMusic", "MUWellbeing", "MUAppInputSource", "MUMeetings", "MUQR", "MUUpdate", "MUAudio", "MULayoutFix", "MUAppVolume", "MUWindowSnap", "MUAI", "MUDownloadsSorter", "MUDropShelf", "MURemoteConnections", "MUCheatSheet", "MUAnnotate", "MUScreenShare", "MUScreenshot", "MUVideoPlayer", "MUTextEditor", "MUGaze", "MUAIBackend", "MULink", "MUPCStatus", "MUPCPower", "MUPCDesktop", "MUPCClipboard", "MUPCFiles", "MUPCLinks", "MUPCRemote", "MUMoonlightKeys", "MUPower", "MUWinter"],
             path: "Tests/MacUtilsTests"
         ),
     ]

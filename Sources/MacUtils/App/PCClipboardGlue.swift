@@ -34,13 +34,16 @@ enum PCClipboardGlue {
                 MainActor.assumeIsolated {
                     moonlightRunning = !NSRunningApplication.runningApplications(withBundleIdentifier: MoonlightKeys.bundleID)
                         .filter { !$0.isTerminated }.isEmpty
-                    service.update(pcReady: client.canSyncClipboard, streamOpen: moonlightRunning)
+                    service.update(pcReady: client.canSyncClipboard, streamOpen: moonlightRunning, viaRDP: client.clipboardViaRDP)
                 }
             })
         }
-        subscription = Publishers.CombineLatest(client.$state, client.$capabilities).receive(on: DispatchQueue.main)
-            .sink { _, _ in
-                MainActor.assumeIsolated { service.update(pcReady: client.canSyncClipboard, streamOpen: moonlightRunning) }
+        // `status` — ради §6.6 `clipboardViaRdp`: RDP с этого Mac переносит буфер сам, общий — на паузе (этап ③).
+        subscription = Publishers.CombineLatest3(client.$state, client.$capabilities, client.$status).receive(on: DispatchQueue.main)
+            .sink { _, _, _ in
+                MainActor.assumeIsolated {
+                    service.update(pcReady: client.canSyncClipboard, streamOpen: moonlightRunning, viaRDP: client.clipboardViaRDP)
+                }
             }
     }
 

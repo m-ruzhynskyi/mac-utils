@@ -28,7 +28,7 @@ extension AppAction {
         case .shareStart, .shareStop, .shareToggle, .watch, .viewerMonitor: return "share"
         case .player, .playerOpen, .playerTogglePlay, .playerContinue: return "videoPlayer"
         case .remoteConnections: return "remote"
-        case .pcDesktop, .openOnPC: return "pc"
+        case .pcDesktop, .openOnPC, .connectPC: return "pc"
         case .hiddenScreenToggle, .hiddenScreenWindow: return "hiddenScreen"
         case .copilotToggle, .copilotAnswer, .copilotScreen, .copilotPanel: return "copilot"
         }
@@ -128,7 +128,7 @@ struct FeatureGateView: View {
                     .background(Color.dsAcc, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("Функция «\(feature.title)» выключена")
+                    Text(L("Функция «%@» выключена", feature.title))
                         .font(DS.Font.manrope(17, .bold, relativeTo: .headline))
                         .foregroundStyle(.dsText)
                         .accessibilityAddTraits(.isHeader)
@@ -139,16 +139,16 @@ struct FeatureGateView: View {
                 }
             }
             if !missing.isEmpty {
-                Text("macOS спросит: \(missing.map(\.title).joined(separator: ", "))")
+                Text(L("macOS спросит: %@", missing.map(\.title).joined(separator: ", ")))
                     .font(DS.Font.rowSub)
                     .foregroundStyle(.dsMute)
             }
             HStack {
                 Spacer()
-                Button("Не сейчас", action: dismiss)
+                Button(L("Не сейчас"), action: dismiss)
                     .buttonStyle(.graphite(.ghost))
                     .keyboardShortcut(.cancelAction)
-                Button(missing.isEmpty ? "Включить и выполнить" : "Включить, разрешить и выполнить", action: enable)
+                Button(missing.isEmpty ? L("Включить и выполнить") : L("Включить, разрешить и выполнить"), action: enable)
                     .buttonStyle(.graphite(.primary))
                     .keyboardShortcut(.defaultAction)
             }

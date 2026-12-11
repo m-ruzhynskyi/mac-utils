@@ -2,6 +2,7 @@ import Carbon.HIToolbox
 import Foundation
 import MUCore
 import MUDesign
+import MUPCRemote
 import MUWindowSnap
 import MUTextEditor
 
@@ -11,7 +12,7 @@ import MUTextEditor
 enum HotKeyAction: String, CaseIterable, Identifiable {
     case settings, tools, featureSearch, screenshot, screenshotOCR, dropShelf, annotate, windowPin, fixText, meeting, focus, qr,
          appVolume, layoutFix, textEditor, videoPlayer, remoteConnections, hiddenScreen, hiddenScreenWindow, copilot, copilotAnswer, copilotScreen, copilotPanel,
-         pcDesktop, openOnPC
+         pcDesktop, openOnPC, connectPC
 
     var id: String { rawValue }
 
@@ -42,36 +43,38 @@ enum HotKeyAction: String, CaseIterable, Identifiable {
         case .hiddenScreenWindow: return HotKeyID.hiddenScreenWindow
         case .pcDesktop: return HotKeyID.pcDesktop
         case .openOnPC: return HotKeyID.openOnPC
+        case .connectPC: return HotKeyID.connectPC
         }
     }
 
     var title: String {
         switch self {
-        case .settings: return "Настройки"
-        case .tools: return "Инструменты"
-        case .featureSearch: return "Поиск функций"
-        case .screenshot: return "Снимок экрана"
-        case .screenshotOCR: return "Распознать текст"
-        case .dropShelf: return "Полка"
-        case .annotate: return "Рисовать на экране"
-        case .windowPin: return "Окно поверх всех"
-        case .fixText: return "Исправить текст (ИИ)"
-        case .meeting: return "Запись встречи"
-        case .focus: return "Фокус (размыть фон)"
-        case .qr: return "Мгновенный QR"
-        case .appVolume: return "Громкость приложений"
-        case .layoutFix: return "Исправить раскладку"
-        case .textEditor: return "Текстовый редактор"
-        case .videoPlayer: return "Видеоплеер"
-        case .remoteConnections: return "Удалённые подключения"
-        case .copilot: return "Подсказчик: включить и выключить"
-        case .copilotAnswer: return "Подсказчик: ответить на вопрос"
-        case .copilotScreen: return "Подсказчик: посмотреть экран"
-        case .copilotPanel: return "Подсказчик: показать или спрятать панель"
-        case .hiddenScreen: return "Скрытый экран: включить и выключить"
-        case .hiddenScreenWindow: return "Скрытый экран: показать окно ИИ"
-        case .pcDesktop: return "Рабочий стол ПК"
-        case .openOnPC: return "Открыть выделенную ссылку на ПК"
+        case .settings: return L("Настройки")
+        case .tools: return L("Инструменты")
+        case .featureSearch: return L("Поиск функций")
+        case .screenshot: return L("Снимок экрана")
+        case .screenshotOCR: return L("Распознать текст")
+        case .dropShelf: return L("Полка")
+        case .annotate: return L("Рисовать на экране")
+        case .windowPin: return L("Окно поверх всех")
+        case .fixText: return L("Исправить текст (ИИ)")
+        case .meeting: return L("Запись встречи")
+        case .focus: return L("Фокус (размыть фон)")
+        case .qr: return L("Мгновенный QR")
+        case .appVolume: return L("Громкость приложений")
+        case .layoutFix: return L("Исправить раскладку")
+        case .textEditor: return L("Текстовый редактор")
+        case .videoPlayer: return L("Видеоплеер")
+        case .remoteConnections: return L("Удалённые подключения")
+        case .copilot: return L("Подсказчик: включить и выключить")
+        case .copilotAnswer: return L("Подсказчик: ответить на вопрос")
+        case .copilotScreen: return L("Подсказчик: посмотреть экран")
+        case .copilotPanel: return L("Подсказчик: показать или спрятать панель")
+        case .hiddenScreen: return L("Скрытый экран: включить и выключить")
+        case .hiddenScreenWindow: return L("Скрытый экран: показать окно ИИ")
+        case .pcDesktop: return L("Рабочий стол ПК")
+        case .openOnPC: return L("Открыть выделенную ссылку на ПК")
+        case .connectPC: return PCRemoteText.hotKeyTitle
         }
     }
 
@@ -96,6 +99,7 @@ enum HotKeyAction: String, CaseIterable, Identifiable {
         case .hiddenScreen, .hiddenScreenWindow: return .hiddenScreen
         case .pcDesktop: return .pc
         case .openOnPC: return .pc
+        case .connectPC: return .pc
         }
     }
 
@@ -132,6 +136,8 @@ enum HotKeyAction: String, CaseIterable, Identifiable {
         case .pcDesktop: return LayoutHotKey(keyCode: kVK_ANSI_W, modifiers: cmdKey | optionKey | controlKey)
         // В ТЗ ⌥⌘O, но это «Открыть в новом окне…» плеера Mac Utils (PlayerShortcuts); ⌃⌥⌘O свободна.
         case .openOnPC: return LayoutHotKey(keyCode: kVK_ANSI_O, modifiers: cmdKey | optionKey | controlKey)
+        // ⌃⌥⌘R свободна (⌃⌥⌘K — «Поиск функций»). Регистрируется, только когда у ПК есть адрес (`PCRemoteCenter`).
+        case .connectPC: return LayoutHotKey(keyCode: kVK_ANSI_R, modifiers: cmdKey | optionKey | controlKey)
         }
     }
 
@@ -228,7 +234,7 @@ enum HotKeyRegistry {
         var title: String {
             switch owner {
             case .action(let action): return action.title
-            case .windowSnap(let title): return "Окна: \(title.lowercased())"
+            case .windowSnap(let title): return L("Окна: %@", title.lowercased())
             }
         }
     }
@@ -270,35 +276,35 @@ enum HotKeyConflicts {
         let cmd = cmdKey, opt = optionKey, ctrl = controlKey, shift = shiftKey
         let known: [(Int, Int, String)] = [
             (cmd, kVK_Space, "Spotlight"),
-            (cmd | opt, kVK_Space, "поиск в Finder"),
-            (ctrl, kVK_Space, "предыдущий источник ввода"),
-            (ctrl | opt, kVK_Space, "следующий источник ввода"),
-            (ctrl | cmd, kVK_Space, "эмодзи и символы"),
-            (cmd, kVK_Tab, "переключение программ"),
-            (cmd | shift, kVK_Tab, "переключение программ"),
-            (cmd, kVK_ANSI_Grave, "переключение окон программы"),
-            (cmd | shift, kVK_ANSI_3, "снимок экрана macOS"),
-            (cmd | shift, kVK_ANSI_4, "снимок экрана macOS"),
-            (cmd | shift, kVK_ANSI_5, "снимок экрана macOS"),
-            (cmd | shift | ctrl, kVK_ANSI_3, "снимок экрана macOS"),
-            (cmd | shift | ctrl, kVK_ANSI_4, "снимок экрана macOS"),
-            (cmd | opt, kVK_Escape, "принудительное завершение"),
-            (ctrl | cmd, kVK_ANSI_Q, "блокировка экрана"),
-            (ctrl | cmd, kVK_ANSI_F, "полноэкранный режим"),
-            (cmd | opt, kVK_ANSI_D, "показать или скрыть Dock"),
-            (cmd | opt, kVK_ANSI_H, "скрыть остальные"),
-            (cmd | shift, kVK_ANSI_Slash, "справка"),
-            (cmd | shift, kVK_ANSI_Q, "выход из системы"),
+            (cmd | opt, kVK_Space, L("поиск в Finder")),
+            (ctrl, kVK_Space, L("предыдущий источник ввода")),
+            (ctrl | opt, kVK_Space, L("следующий источник ввода")),
+            (ctrl | cmd, kVK_Space, L("эмодзи и символы")),
+            (cmd, kVK_Tab, L("переключение программ")),
+            (cmd | shift, kVK_Tab, L("переключение программ")),
+            (cmd, kVK_ANSI_Grave, L("переключение окон программы")),
+            (cmd | shift, kVK_ANSI_3, L("снимок экрана macOS")),
+            (cmd | shift, kVK_ANSI_4, L("снимок экрана macOS")),
+            (cmd | shift, kVK_ANSI_5, L("снимок экрана macOS")),
+            (cmd | shift | ctrl, kVK_ANSI_3, L("снимок экрана macOS")),
+            (cmd | shift | ctrl, kVK_ANSI_4, L("снимок экрана macOS")),
+            (cmd | opt, kVK_Escape, L("принудительное завершение")),
+            (ctrl | cmd, kVK_ANSI_Q, L("блокировка экрана")),
+            (ctrl | cmd, kVK_ANSI_F, L("полноэкранный режим")),
+            (cmd | opt, kVK_ANSI_D, L("показать или скрыть Dock")),
+            (cmd | opt, kVK_ANSI_H, L("скрыть остальные")),
+            (cmd | shift, kVK_ANSI_Slash, L("справка")),
+            (cmd | shift, kVK_ANSI_Q, L("выход из системы")),
             (ctrl, kVK_UpArrow, "Mission Control"),
-            (ctrl, kVK_DownArrow, "окна программы (App Exposé)"),
-            (ctrl, kVK_LeftArrow, "переход между рабочими столами"),
-            (ctrl, kVK_RightArrow, "переход между рабочими столами"),
-            (cmd, kVK_ANSI_RightBracket, "«Вперёд» в Safari и Finder, сдвиг вправо в редакторах кода"),
-            (cmd, kVK_ANSI_LeftBracket, "«Назад» в Safari и Finder"),
+            (ctrl, kVK_DownArrow, L("окна программы (App Exposé)")),
+            (ctrl, kVK_LeftArrow, L("переход между рабочими столами")),
+            (ctrl, kVK_RightArrow, L("переход между рабочими столами")),
+            (cmd, kVK_ANSI_RightBracket, L("«Вперёд» в Safari и Finder, сдвиг вправо в редакторах кода")),
+            (cmd, kVK_ANSI_LeftBracket, L("«Назад» в Safari и Finder")),
         ]
         if let hit = known.first(where: { $0.0 == m && $0.1 == k }) { return hit.2 }
         // ⌘ + клавиша без других модификаторов — стандартные команды программ (⌘C, ⌘P, ⌘Q…).
-        if m == cmd, k != kVK_Space { return "стандартная команда программ (\(combo.title))" }
+        if m == cmd, k != kVK_Space { return L("стандартная команда программ (%@)", combo.title) }
         return nil
     }
 }
