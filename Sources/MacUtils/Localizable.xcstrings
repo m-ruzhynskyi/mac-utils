@@ -6041,23 +6041,6 @@
         }
       }
     },
-    "Исправить текст" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Fix Text"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Виправити текст"
-          }
-        }
-      }
-    },
     "Исправить текст (ИИ)" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -8013,23 +7996,6 @@
         }
       }
     },
-    "Найти значения $ в файле" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Find $ Values in File"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Знайти значення $ у файлі"
-          }
-        }
-      }
-    },
     "Найти функцию" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -9883,23 +9849,6 @@
         }
       }
     },
-    "Открыть видеоплеер" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Open Video Player"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Відкрити відеоплеєр"
-          }
-        }
-      }
-    },
     "Открыть выделенную ссылку на ПК" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -9913,23 +9862,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Відкрити виділене посилання на ПК"
-          }
-        }
-      }
-    },
-    "Открыть инструменты" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Open Tools"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Відкрити інструменти"
           }
         }
       }
@@ -9998,23 +9930,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Відкрити панель гучності"
-          }
-        }
-      }
-    },
-    "Открыть папку снимков" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Open Screenshots Folder"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Відкрити папку знімків"
           }
         }
       }
@@ -10563,23 +10478,6 @@
         }
       }
     },
-    "Пауза в плеере" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Pause Player"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Пауза в плеєрі"
-          }
-        }
-      }
-    },
     "Пауза во время трансляции" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -11052,23 +10950,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Перенести…"
-          }
-        }
-      }
-    },
-    "Перерыв" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Take a Break"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Перерва"
           }
         }
       }
@@ -12191,23 +12072,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Показати або сховати панель"
-          }
-        }
-      }
-    },
-    "Показать монитор ведущего" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Show Host’s Display"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Показати монітор ведучого"
           }
         }
       }
@@ -13504,23 +13368,6 @@
         }
       }
     },
-    "Разместить окно" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Snap Window"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Розмістити вікно"
-          }
-        }
-      }
-    },
     "Размытие" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -13823,23 +13670,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Розпізнати текст в області й скопіювати."
-          }
-        }
-      }
-    },
-    "Распознать текст на экране" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Recognize Text on Screen"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Розпізнати текст на екрані"
           }
         }
       }
@@ -15030,23 +14860,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Дивитися за ID"
-          }
-        }
-      }
-    },
-    "Смотреть трансляцию" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Watch Screen Share"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Дивитися трансляцію"
           }
         }
       }

@@ -206,7 +206,7 @@ enum L10nFiles {
 /// формы множественного числа, язык значений; каждый `L("…")` модуля есть в его каталоге, лишних ключей нет.
 final class L10nCatalogTests: XCTestCase {
     static let forms = ["ru": ["one", "few", "many", "other"], "uk": ["one", "few", "many", "other"], "en": ["one", "other"]]
-    static let placeholder = try! NSRegularExpression(pattern: #"%(?:\d+\$)?[-+ 0#]*\d*(?:\.\d+)?(?:hh|h|ll|l|q|z|t|j)?[@dDuUxXoOfeEgGcCsSpaF]"#)
+    static let placeholder = try! NSRegularExpression(pattern: #"%(?:\d+\$)?[-+0#]*\d*(?:\.\d+)?(?:hh|h|ll|l|q|z|t|j)?[@dDuUxXoOfeEgGcCsSpaF]"#)
     static let ukrainianOnlyNot = try! NSRegularExpression(pattern: "[ыэъЫЭЪёЁ]")
     static let russianOnlyNot = try! NSRegularExpression(pattern: "[іїєґІЇЄҐ]")
 
@@ -492,26 +492,28 @@ final class L10nIntentsTests: XCTestCase {
         }
     }
 
-    /// Колонка «Команды» на странице ссылок называет действие, которое ищут в приложении «Команды»: на каждом языке
-    /// текст должен совпадать с заголовком App Intent из таблиц Intents.
-    func testShortcutColumnMatchesIntentTitles() {
-        // Ключ «Открыть настройки» в каталоге MacUtils — системные настройки (Open System Settings), а действие
-        // «Команд» открывает окно Mac Utils (Open Settings). Развести — отдельным PR; пока исключение.
-        let known: Set<String> = ["Открыть настройки"]
-        let saved = MUL10n.language
-        defer { MUL10n.language = saved }
-        let keys = Set(AppAction.catalog.compactMap { $0.shortcut.isEmpty ? nil : $0.shortcut })
+    /// Колонка «Команды» на странице ссылок называет действие, которое ищут в приложении «Команды», поэтому берёт
+    /// перевод из таблиц Intents (`LI`). Каждый ключ `LI("…")` — заголовок App Intent, и он переведён на uk и en.
+    func testShortcutColumnNamesRealIntents() {
+        let text = (try? String(contentsOf: L10nFiles.root.appendingPathComponent("Sources/MacUtils/Features/Shortcuts/AppAction.swift"), encoding: .utf8)) ?? ""
+        let keys = Set(SwiftSource.literals(text).filter { $0.callee == "LI" }.map(\.text))
         XCTAssertGreaterThan(keys.count, 25)
-        for language in [AppLanguage.uk, .en] {
-            let titles = table(language.code, "Localizable").merging(table(language.code, "AppShortcuts")) { a, _ in a }
-            MUL10n.language = language
-            let shown = Dictionary(uniqueKeysWithValues: AppAction.catalog.filter { !$0.shortcut.isEmpty }.map { ($0.link, $0.shortcut) })
-            MUL10n.language = .ru
-            let russian = Dictionary(uniqueKeysWithValues: AppAction.catalog.filter { !$0.shortcut.isEmpty }.map { ($0.link, $0.shortcut) })
-            for (link, key) in russian where !known.contains(key) {
-                XCTAssertEqual(shown[link], titles[key], "\(language.code): \(link) «\(key)»")
+        XCTAssertTrue(SwiftSource.literals(text).filter { $0.text.isEmpty == false && $0.lineText.contains("shortcut: L(") }.isEmpty,
+                      "колонка «Команды» — только через LI")
+        let intents = Self.keys()
+        for key in keys {
+            XCTAssertNotNil(intents[key], "«\(key)» — нет такого заголовка в MacUtilsIntents.swift")
+            for language in ["uk", "en"] {
+                let titles = table(language, "Localizable").merging(table(language, "AppShortcuts")) { a, _ in a }
+                XCTAssertNotNil(titles[key], "\(language): «\(key)» нет в таблицах Intents")
             }
         }
+    }
+
+    /// «100%» в переводе — не плейсхолдер (флаг «пробел» в шаблоне давал ложное «% a»).
+    func testPercentSignIsNotAPlaceholder() {
+        XCTAssertEqual(L10nCatalogTests.placeholders("Only apps not at 100% are intercepted"), [])
+        XCTAssertEqual(L10nCatalogTests.placeholders("%lld из %@, %.1f%%"), ["%lld", "%@", "%.1f"])
     }
 }
 
@@ -533,7 +535,7 @@ final class L10nRatchetTests: XCTestCase {
             var n = 0
             for file in L10nFiles.swiftFiles(module) where skip[file.path] == nil && !file.path.hasSuffix("/L10n.swift") {
                 n += SwiftSource.literals(file.text).filter { literal in
-                    literal.callee != "L" && literal.callee != "LK" && literal.callee != "RL"
+                    literal.callee != "L" && literal.callee != "LK" && literal.callee != "RL" && literal.callee != "LI"
                         && L10nFiles.has(L10nFiles.cyrillic, literal.text.replacingOccurrences(of: "\u{FFFC}", with: ""))
                         && !L10nFiles.has(L10nFiles.log, literal.lineText)
                 }.count
