@@ -28,7 +28,7 @@ package struct LinkSettingsView: View {
             FeatureStatusRow(tone: tone, label: client.state.text, detail: detail)
             if let pair = client.pair {
                 Row(pair.displayName,
-                    subtitle: L("%@ · ключ %@", pair.host, LinkCrypto.fingerprint(pair.pcKey) ?? "?"), systemImage: "pc") {
+                    subtitle: LinkCrypto.fingerprint(pair.pcKey).map { L("%@ · ключ %@", pair.host, $0) } ?? pair.host, systemImage: "pc") {
                     HStack(spacing: 8) {
                         if case .offline = client.state {
                             Button(L("Повторить")) { client.retryNow() }.buttonStyle(.graphite(.secondary, size: .compact))

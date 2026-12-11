@@ -177,7 +177,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Bitrate, kbps"
+            "value" : "Bitrate, Kbps"
           }
         },
         "uk" : {
@@ -228,7 +228,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Alongside the Mac"
+            "value" : "With the Mac"
           }
         },
         "uk" : {
@@ -415,7 +415,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "As in “Window”"
+            "value" : "Same as “Window”"
           }
         },
         "uk" : {
@@ -483,7 +483,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "kbps"
+            "value" : "Kbps"
           }
         },
         "uk" : {
@@ -500,7 +500,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The PC’s monitor won’t show the desktop after the stream. Not confirmed within 3 s — “The PC may not be locked”"
+            "value" : "The PC’s monitor won’t show the desktop after the stream. Not confirmed within 3 sec — “The PC may not be locked”"
           }
         },
         "uk" : {
@@ -664,6 +664,29 @@
         }
       }
     },
+    "Окно (режим)" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Windowed"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Окно"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Вікно"
+          }
+        }
+      }
+    },
     "Отключаюсь…" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -789,7 +812,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The PC is gone — the Moonlight window closes and “PC is gone” appears instead"
+            "value" : "The PC went offline — the Moonlight window closes and “PC offline” appears instead"
           }
         },
         "uk" : {

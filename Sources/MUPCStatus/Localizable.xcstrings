@@ -18,23 +18,6 @@
         }
       }
     },
-    "%@ с %@" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ since %@"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ з %@"
-          }
-        }
-      }
-    },
     "%@ снова в сети" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -698,6 +681,23 @@
         }
       }
     },
+    "Молчат и ПК, и его Tailscale с %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Neither the PC nor its Tailscale has responded since %@"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Мовчать і ПК, і його Tailscale з %@"
+          }
+        }
+      }
+    },
     "Например, Рабочий ПК" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -953,6 +953,23 @@
         }
       }
     },
+    "ПК не отвечает с %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The PC hasn’t responded since %@"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ПК не відповідає з %@"
+          }
+        }
+      }
+    },
     "ПК пропал / снова в сети" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1129,7 +1146,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Checked every 10 s: a connection to the Moonlight port (%@) and, if it’s silent, the PC’s status in Tailscale (read-only). Mac Utils doesn’t change Sunshine, Tailscale or Moonlight."
+            "value" : "Checked every 10 sec: a connection to the Moonlight port (%@) and, if it’s silent, the PC’s status in Tailscale (read-only). Mac Utils doesn’t change Sunshine, Tailscale or Moonlight."
           }
         },
         "uk" : {

@@ -315,8 +315,10 @@ package final class PCStatusMonitor: ObservableObject {
             return parts.isEmpty ? L("Moonlight может подключиться") : parts.joined(separator: " · ")
         case .sunshineDown: return L("ПК в сети, но Moonlight подключиться не сможет")
         case .gone:
-            let who = lastProbe?.tailscale != nil ? L("Молчат и ПК, и его Tailscale") : L("ПК не отвечает")
-            return lastHeard.map { L("%@ с %@", who, Self.clock($0)) } ?? who
+            let tailscale = lastProbe?.tailscale != nil
+            guard let lastHeard else { return tailscale ? L("Молчат и ПК, и его Tailscale") : L("ПК не отвечает") }
+            let at = Self.clock(lastHeard)
+            return tailscale ? L("Молчат и ПК, и его Tailscale с %@", at) : L("ПК не отвечает с %@", at)
         case .macOffline: return L("Про ПК узнаем, когда сеть вернётся")
         case .tailscaleOff: return L("ПК доступен через Tailscale — включите его на Mac")
         case .checking: return target.map { L("%@, порт %@", $0.host, String(PCPorts.moonlight)) } ?? ""

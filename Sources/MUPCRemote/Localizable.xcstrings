@@ -313,7 +313,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The PC address is unknown — link the PC in “Windows PC”"
+            "value" : "The PC address is unknown — pair the PC in “Windows PC”"
           }
         },
         "uk" : {
@@ -749,7 +749,7 @@
         }
       }
     },
-    "Пакет не отправлен — нет доступа к „Локальной сети“" : {
+    "Пакет не отправлен — нет доступа к «Локальной сети»" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
@@ -761,7 +761,7 @@
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Пакет не надіслано — немає доступу до „Локальної мережі“"
+            "value" : "Пакет не надіслано — немає доступу до «Локальної мережі»"
           }
         }
       }
@@ -908,7 +908,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "This Mac will forget the link to the PC; to restore it, use a new code from the PC"
+            "value" : "This Mac will forget the pairing with the PC; to restore it, use a new code from the PC"
           }
         },
         "uk" : {
@@ -925,7 +925,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "This Mac will forget the link to it"
+            "value" : "This Mac will forget the pairing with it"
           }
         },
         "uk" : {
@@ -1163,7 +1163,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "not linked"
+            "value" : "not paired"
           }
         },
         "uk" : {

@@ -119,7 +119,7 @@ package struct PCDesktopSettingsSheet: View {
             Row(L("Режим"), systemImage: "arrow.up.left.and.arrow.down.right") {
                 Segmented(selection: $mode, options: [(MoonlightPreset.DisplayMode.fullscreen.rawValue, L("Весь экран")),
                                                       (MoonlightPreset.DisplayMode.borderless.rawValue, L("Без рамки")),
-                                                      (MoonlightPreset.DisplayMode.windowed.rawValue, L("Окно"))])
+                                                      (MoonlightPreset.DisplayMode.windowed.rawValue, L("Окно (режим)"))])
             }
         }
         .onChange(of: screen) { session.savePresets(session.presets) }
@@ -178,7 +178,7 @@ struct PCDesktopPresetEditor: View {
                         .textFieldStyle(.graphiteMono).frame(width: 90).accessibilityLabel(L("Битрейт, Кбит/с"))
                 }
                 Text(L("Режим")).font(DS.Font.rowTitle).foregroundStyle(.dsText)
-                Segmented(selection: $preset.displayMode, options: [(nil, L("Как в «Окне»")), (.fullscreen, L("Весь экран")), (.borderless, L("Без рамки")), (.windowed, L("Окно"))])
+                Segmented(selection: $preset.displayMode, options: [(nil, L("Как в «Окне»")), (.fullscreen, L("Весь экран")), (.borderless, L("Без рамки")), (.windowed, L("Окно (режим)"))])
             }
             HStack {
                 Spacer()

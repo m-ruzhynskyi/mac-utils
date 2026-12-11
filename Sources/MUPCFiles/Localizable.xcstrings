@@ -209,7 +209,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "In “%@”"
+            "value" : "Saved to “%@”"
           }
         },
         "uk" : {
@@ -600,7 +600,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The PC isn’t linked to this Mac — link them on the “Windows PC” page"
+            "value" : "The PC isn’t paired with this Mac — pair them on the “Windows PC” page"
           }
         },
         "uk" : {
@@ -787,7 +787,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%lld s left"
+            "value" : "%lld sec left"
           }
         },
         "uk" : {

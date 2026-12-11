@@ -126,7 +126,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%lld s"
+            "value" : "%lld sec"
           }
         },
         "uk" : {
@@ -313,7 +313,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The code expired after 5 wrong attempts. On the PC, open “Pair with Mac” again to get a new code"
+            "value" : "The code is no longer valid after 5 wrong attempts. On the PC, open “Pair with Mac” again to get a new code"
           }
         },
         "uk" : {
@@ -687,7 +687,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Retrying in %lld s"
+            "value" : "Retrying in %lld sec"
           }
         },
         "uk" : {

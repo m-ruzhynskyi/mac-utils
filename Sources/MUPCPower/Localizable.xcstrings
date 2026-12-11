@@ -41,7 +41,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@ on battery, charge %lld %%"
+            "value" : "%@ on battery, charge %lld%%"
           }
         },
         "uk" : {
@@ -99,6 +99,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%@ знову від мережі"
+          }
+        }
+      }
+    },
+    "%lld %%" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld%%"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld %%"
           }
         }
       }
@@ -279,7 +296,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "PC shut down at %@"
+            "value" : "The PC shut down at %@"
           }
         },
         "uk" : {
@@ -296,7 +313,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "PC will shut down per ViewPower settings"
+            "value" : "The PC will shut down per ViewPower settings"
           }
         },
         "uk" : {
@@ -313,7 +330,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "PC will shut down per the UPS app settings"
+            "value" : "The PC will shut down per the UPS app settings"
           }
         },
         "uk" : {
@@ -330,7 +347,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "PC is offline"
+            "value" : "The PC is offline"
           }
         },
         "uk" : {
@@ -347,7 +364,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "PC is offline · last UPS data at %@"
+            "value" : "The PC is offline · last UPS data at %@"
           }
         },
         "uk" : {
@@ -364,7 +381,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "PC is offline · last UPS data at %@ (charge %lld %%)"
+            "value" : "The PC is offline · last UPS data at %@ (charge %lld%%)"
           }
         },
         "uk" : {
@@ -585,7 +602,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "on battery %@"
+            "value" : "on battery for %@"
           }
         },
         "uk" : {

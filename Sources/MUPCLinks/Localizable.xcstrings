@@ -143,7 +143,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "PC is back — opened %lld of %lld"
+            "value" : "The PC is back — opened %lld of %lld"
           }
         },
         "uk" : {
@@ -160,7 +160,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "PC is back — links opened: %lld"
+            "value" : "The PC is back — links opened: %lld"
           }
         },
         "uk" : {
@@ -177,7 +177,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "PC is offline"
+            "value" : "The PC is offline"
           }
         },
         "uk" : {
@@ -194,7 +194,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "PC didn’t open the link (%@)"
+            "value" : "The PC didn’t open the link (%@)"
           }
         },
         "uk" : {
@@ -211,7 +211,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "PC didn’t confirm — the link may not have opened"
+            "value" : "The PC didn’t confirm — the link may not have opened"
           }
         },
         "uk" : {
@@ -228,7 +228,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "PC rejected the link: http and https only"
+            "value" : "The PC rejected the link: http and https only"
           }
         },
         "uk" : {
@@ -245,7 +245,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Link a PC first — “Windows PC” in Settings"
+            "value" : "Pair a PC first — “Windows PC” in Settings"
           }
         },
         "uk" : {

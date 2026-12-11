@@ -169,7 +169,7 @@ package enum UPSText {
 
     /// Плитка заряда: «80 %» или «—» с подписью.
     package static func chargeTile(_ r: UPSReading) -> (value: String, caption: String) {
-        if let p = r.percent { return ("\(p) %", r.low ? L("заряд · садится") : L("заряд")) }
+        if let p = r.percent { return (L("%lld %%", p), r.low ? L("заряд · садится") : L("заряд")) }
         return ("—", r.low ? L("батарея садится") : L("заряд: ДБЖ не сообщает"))
     }
 
@@ -200,7 +200,10 @@ package enum UPSText {
         f.locale = MUL10n.locale
         f.calendar = calendar
         f.timeZone = calendar.timeZone
-        f.dateFormat = calendar.isDate(date, inSameDayAs: now) ? "HH:mm" : "d MMM HH:mm"
+        let sameDay = calendar.isDate(date, inSameDayAs: now)
+        // ru — прежний вид («15 янв. 08:00»); uk/en — порядок и 12/24 ч по локали языка интерфейса.
+        if MUL10n.language == .ru { f.dateFormat = sameDay ? "HH:mm" : "d MMM HH:mm" }
+        else { f.setLocalizedDateFormatFromTemplate(sameDay ? "jmm" : "dMMMjmm") }
         return f.string(from: date)
     }
 

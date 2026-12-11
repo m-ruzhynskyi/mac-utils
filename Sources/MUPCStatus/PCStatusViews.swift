@@ -313,8 +313,9 @@ package enum PCNotice {
     package static func text(_ event: PCEvent, name: String, tailscaleKnown: Bool) -> Text {
         switch event {
         case .gone(let lastHeard):
-            let who = tailscaleKnown ? L("Молчат и ПК, и его Tailscale") : L("ПК не отвечает")
-            return Text(title: L("%@ пропал — похоже, нет света", name), detail: L("%@ с %@", who, PCStatusMonitor.clock(lastHeard)),
+            let at = PCStatusMonitor.clock(lastHeard)
+            let detail = tailscaleKnown ? L("Молчат и ПК, и его Tailscale с %@", at) : L("ПК не отвечает с %@", at)
+            return Text(title: L("%@ пропал — похоже, нет света", name), detail: detail,
                         symbol: "bolt.fill", tone: .warning, offersConnect: false)
         case .sunshineDown:
             return Text(title: L("Sunshine на ПК не отвечает"), detail: L("ПК в сети, но Moonlight подключиться не сможет"),
