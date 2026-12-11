@@ -95,14 +95,14 @@ package final class ShareGame: ObservableObject {
         case "accept" where phase == .inviting:
             phase = .playing
         case "decline" where phase == .inviting:
-            phase = .ended(json["busy"] as? Bool == true ? "\(peerName) уже играет с другим" : "\(peerName) не хочет играть")
+            phase = .ended(json["busy"] as? Bool == true ? L("%@ уже играет с другим", "\(peerName)") : L("%@ не хочет играть", "\(peerName)"))
         case "move" where phase == .playing:
             guard let cell = json["cell"] as? Int, json["round"] as? Int == board.round, board.turn != myMark else { return }
             if board.play(cell) { tally() }
         case "again" where phase == .playing:
             if let round = json["round"] as? Int, round > board.round { board.start(round: round) }
         case "quit" where isActive:
-            phase = .ended("\(peerName) вышел из игры")
+            phase = .ended(L("%@ вышел из игры", "\(peerName)"))
         default:
             break
         }
@@ -142,14 +142,14 @@ package final class ShareGame: ObservableObject {
     /// Собеседник ушёл из трансляции или эфир закончился.
     package func peerGone(_ peer: String? = nil) {
         guard isActive, peer == nil || peer == self.peer else { return }
-        phase = .ended("Игра закончилась: \(peerName) больше не в трансляции")
+        phase = .ended(L("Игра закончилась: %@ больше не в трансляции", "\(peerName)"))
         transport = nil
     }
 
     private func begin(peer: String, name: String, transport: @escaping ([String: Any]) -> Void, inviter: Bool) {
         if self.peer != peer { score = (0, 0) }
         self.peer = peer
-        peerName = name.isEmpty ? "Собеседник" : name
+        peerName = name.isEmpty ? L("Собеседник") : name
         self.transport = transport
         iInvited = inviter
         board = TicTacToe()
@@ -191,7 +191,7 @@ package final class ShareGameWindow {
     private func make() -> NSPanel {
         let panel = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 300, height: 400),
                             styleMask: [.titled, .closable, .utilityWindow, .nonactivatingPanel], backing: .buffered, defer: false)
-        panel.title = "Крестики-нолики"
+        panel.title = L("Крестики-нолики")
         panel.level = .floating
         panel.isFloatingPanel = true
         panel.hidesOnDeactivate = false
@@ -215,31 +215,31 @@ package struct TicTacToeView: View {
 
     package var body: some View {
         VStack(spacing: 14) {
-            Text("С \(game.peerName)").font(.headline)
+            Text(L("С %@", "\(game.peerName)")).font(.headline)
             switch game.phase {
             case .inviting:
                 ProgressView().controlSize(.small)
-                Text("Ждём, пока \(game.peerName) согласится…").foregroundStyle(.secondary)
-                Button("Отменить") { game.quit(); ShareGameWindow.shared.close() }
+                Text(L("Ждём, пока %@ согласится…", "\(game.peerName)")).foregroundStyle(.secondary)
+                Button(L("Отменить")) { game.quit(); ShareGameWindow.shared.close() }
             case .invited:
-                Text("\(game.peerName) зовёт сыграть в крестики-нолики").multilineTextAlignment(.center)
+                Text(L("%@ зовёт сыграть в крестики-нолики", "\(game.peerName)")).multilineTextAlignment(.center)
                 HStack {
-                    Button("Отказаться") { game.decline() }
-                    Button("Играть") { game.accept() }.keyboardShortcut(.defaultAction)
+                    Button(L("Отказаться")) { game.decline() }
+                    Button(L("Играть")) { game.accept() }.keyboardShortcut(.defaultAction)
                 }
             case .playing:
                 Text(status).font(.title3.weight(.semibold)).foregroundStyle(statusColor)
                 grid
                 HStack {
-                    Text("Вы \(game.score.me) : \(game.score.peer) \(game.peerName)").font(.caption).foregroundStyle(.secondary)
+                    Text(L("Вы %lld : %lld %@", game.score.me, game.score.peer, "\(game.peerName)")).font(.caption).foregroundStyle(.secondary)
                     Spacer()
-                    if game.board.isOver { Button("Ещё раз") { game.again() }.keyboardShortcut(.defaultAction) }
+                    if game.board.isOver { Button(L("Ещё раз")) { game.again() }.keyboardShortcut(.defaultAction) }
                 }
             case .ended(let message):
                 Text(message).multilineTextAlignment(.center).foregroundStyle(.secondary)
-                Button("Закрыть") { ShareGameWindow.shared.close() }
+                Button(L("Закрыть")) { ShareGameWindow.shared.close() }
             case .none:
-                Text("Игра закончилась").foregroundStyle(.secondary)
+                Text(L("Игра закончилась")).foregroundStyle(.secondary)
             }
         }
         .padding(18)
@@ -248,9 +248,9 @@ package struct TicTacToeView: View {
 
     private var status: String {
         let board = game.board
-        if let winner = board.winner { return winner == game.myMark ? "Вы выиграли! 🎉" : "Победа: \(game.peerName)" }
-        if board.isDraw { return "Ничья" }
-        return game.myTurn ? "Ваш ход (\(symbol(game.myMark)))" : "Ходит \(game.peerName)…"
+        if let winner = board.winner { return winner == game.myMark ? L("Вы выиграли! 🎉") : L("Победа: %@", "\(game.peerName)") }
+        if board.isDraw { return L("Ничья") }
+        return game.myTurn ? L("Ваш ход (%@)", "\(symbol(game.myMark))") : L("Ходит %@…", "\(game.peerName)")
     }
 
     private var statusColor: Color {

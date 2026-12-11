@@ -16,11 +16,11 @@ enum FileTools {
 
         var errorDescription: String? {
             switch self {
-            case .unreadable(let name): return "Не удалось прочитать «\(name)» как текст"
-            case .unrepresentable(let characters): return "Символов нет в выбранной кодировке: \(characters)"
+            case .unreadable(let name): return L("Не удалось прочитать «%@» как текст", name)
+            case .unrepresentable(let characters): return L("Символов нет в выбранной кодировке: %@", characters)
             case .brokenBraces(let count):
-                return "После удаления в файле стало бы непарных скобок { }: \(count). Файл не изменён — уберите значения в редакторе"
-            case .verification: return "Проверка записи не сошлась: файл не изменён"
+                return L("После удаления в файле стало бы непарных скобок { }: %lld. Файл не изменён — уберите значения в редакторе", count)
+            case .verification: return L("Проверка записи не сошлась: файл не изменён")
             }
         }
     }

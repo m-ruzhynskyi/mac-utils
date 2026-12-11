@@ -15,30 +15,24 @@ package enum HiddenScreenRules {
 
     /// «1 окно», «2 окна», «5 окон», «11 окон».
     package static func windows(_ n: Int) -> String {
-        let mod100 = n % 100, mod10 = n % 10
-        let word: String
-        if (11...14).contains(mod100) { word = "окон" }
-        else if mod10 == 1 { word = "окно" }
-        else if (2...4).contains(mod10) { word = "окна" }
-        else { word = "окон" }
-        return "\(n) \(word)"
+        L("%lld окон", n)
     }
 
     /// Подпись программы на странице настроек: «2 окна на скрытом экране».
     package static func appSubtitle(_ app: HiddenScreenApp, enabled: Bool) -> String {
-        guard enabled else { return "Скрытый экран выключен" }
-        return app.windowCount == 0 ? "Нет открытых окон" : "\(windows(app.windowCount)) на скрытом экране"
+        guard enabled else { return L("Скрытый экран выключен") }
+        return app.windowCount == 0 ? L("Нет открытых окон") : L("%@ на скрытом экране", windows(app.windowCount))
     }
 
     /// Строка состояния в меню и под переключателем: «Claude и ChatGPT скрыты».
     package static func statusLine(_ state: HiddenScreenState) -> String {
-        guard state.isEnabled else { return "Скрытый экран выключен" }
+        guard state.isEnabled else { return L("Скрытый экран выключен") }
         let names = state.apps.map(\.name)
         switch names.count {
-        case 0: return "Нет программ для скрытия"
-        case 1: return "\(names[0]) скрыт"
-        case 2: return "\(names[0]) и \(names[1]) скрыты"
-        default: return "\(names.count) программ скрыто"
+        case 0: return L("Нет программ для скрытия")
+        case 1: return L("%@ скрыт", names[0])
+        case 2: return L("%@ и %@ скрыты", names[0], names[1])
+        default: return L("%lld программ скрыто", names.count)
         }
     }
 
@@ -60,9 +54,9 @@ package enum HiddenScreenRules {
 
     package static func badgeText(_ badge: Badge) -> String {
         switch badge {
-        case .hidden: return "не видно в звонке"
-        case .visible: return "видно в звонке!"
-        case .unchecked: return "проверяется…"
+        case .hidden: return L("не видно в звонке")
+        case .visible: return L("видно в звонке!")
+        case .unchecked: return L("проверяется…")
         }
     }
 
@@ -83,9 +77,9 @@ package enum HiddenScreenRules {
     /// Раздел «Скрытый экран» в меню Mac Utils. `toggleKey`/`windowKey` — подписи сочетаний (⌥⇧H, ⌥Space).
     package static func menu(_ state: HiddenScreenState, toggleKey: String, windowKey: String, onTop: Bool = false) -> [MenuEntry] {
         var list: [MenuEntry] = [
-            .header("Скрытый экран"),
-            .toggle(title: "Скрытый экран включён", on: state.isEnabled, key: toggleKey),
-            .showWindow(title: state.mirrorShown ? "Спрятать окно ИИ" : "Показать окно ИИ", key: windowKey, enabled: state.isEnabled),
+            .header(L("Скрытый экран")),
+            .toggle(title: L("Скрытый экран включён"), on: state.isEnabled, key: toggleKey),
+            .showWindow(title: state.mirrorShown ? L("Спрятать окно ИИ") : L("Показать окно ИИ"), key: windowKey, enabled: state.isEnabled),
             .alwaysOnTop(on: onTop),
             .separator,
         ]
@@ -119,21 +113,21 @@ package enum PreCallRules {
     package static func dock(autohide: Bool?, away: DockAway.Readiness) -> PreCallCheck {
         switch away {
         case .ready:
-            return PreCallCheck(id: "dock", level: .ok, title: "Dock не выезжает в звонке",
-                                detail: "Пока скрытый экран включён, курсор не доходит до края с Dock ни на одном мониторе. Значков Claude и ChatGPT не видно",
+            return PreCallCheck(id: "dock", level: .ok, title: L("Dock не выезжает в звонке"),
+                                detail: L("Пока скрытый экран включён, курсор не доходит до края с Dock ни на одном мониторе. Значков Claude и ChatGPT не видно"),
                                 action: nil)
         case let .unavailable(reason):
-            return PreCallCheck(id: "dock", level: .attention, title: "Dock виден в звонке",
-                                detail: "\(reason). В Dock видны значки Claude и ChatGPT",
+            return PreCallCheck(id: "dock", level: .attention, title: L("Dock виден в звонке"),
+                                detail: L("%@. В Dock видны значки Claude и ChatGPT", "\(reason)"),
                                 action: nil)
         case .disabled:
             if autohide == true {
-                return PreCallCheck(id: "dock", level: .attention, title: "Dock выезжает у края экрана",
-                                    detail: "В нём видны значки Claude и ChatGPT. Включите «Убирать Dock с экрана в звонке» или показывайте в звонке окно",
+                return PreCallCheck(id: "dock", level: .attention, title: L("Dock выезжает у края экрана"),
+                                    detail: L("В нём видны значки Claude и ChatGPT. Включите «Убирать Dock с экрана в звонке» или показывайте в звонке окно"),
                                     action: nil)
             }
-            return PreCallCheck(id: "dock", level: .attention, title: "Dock виден",
-                                detail: "В нём видны значки Claude и ChatGPT. Включите «Убирать Dock с экрана в звонке»", action: nil)
+            return PreCallCheck(id: "dock", level: .attention, title: L("Dock виден"),
+                                detail: L("В нём видны значки Claude и ChatGPT. Включите «Убирать Dock с экрана в звонке»"), action: nil)
         }
     }
 
@@ -155,15 +149,15 @@ package enum PreCallRules {
     package static func notifications(_ state: NotificationsState) -> PreCallCheck {
         switch state {
         case .off:
-            return PreCallCheck(id: "notifications", level: .ok, title: "Уведомления Claude и ChatGPT выключены",
-                                detail: "Ничто не всплывёт в углу экрана", action: nil)
+            return PreCallCheck(id: "notifications", level: .ok, title: L("Уведомления Claude и ChatGPT выключены"),
+                                detail: L("Ничто не всплывёт в углу экрана"), action: nil)
         case .on(let apps):
-            let names = apps.isEmpty ? "Claude и ChatGPT" : apps.joined(separator: " и ")
-            return PreCallCheck(id: "notifications", level: .attention, title: "Уведомления \(names) включены",
-                                detail: "Всплывут в углу экрана, и их увидят", action: .openNotificationSettings)
+            let names = apps.isEmpty ? L("Claude и ChatGPT") : (apps.count == 2 ? L("%@ и %@", apps[0], apps[1]) : apps.joined(separator: ", "))
+            return PreCallCheck(id: "notifications", level: .attention, title: L("Уведомления %@ включены", "\(names)"),
+                                detail: L("Всплывут в углу экрана, и их увидят"), action: .openNotificationSettings)
         case .unknown:
-            return PreCallCheck(id: "notifications", level: .attention, title: "Проверьте уведомления Claude и ChatGPT",
-                                detail: "Mac Utils не смог их прочитать. Выключите, чтобы они не всплывали в углу экрана",
+            return PreCallCheck(id: "notifications", level: .attention, title: L("Проверьте уведомления Claude и ChatGPT"),
+                                detail: L("Mac Utils не смог их прочитать. Выключите, чтобы они не всплывали в углу экрана"),
                                 action: .openNotificationSettings)
         }
     }
@@ -187,23 +181,23 @@ package enum PreCallRules {
     package static func headphones(_ kind: OutputKind) -> PreCallCheck {
         switch kind {
         case .builtInHeadphones, .external:
-            return PreCallCheck(id: "headphones", level: .ok, title: "Наушники подключены",
-                                detail: "Голос ответа ИИ не услышит микрофон звонка", action: nil)
+            return PreCallCheck(id: "headphones", level: .ok, title: L("Наушники подключены"),
+                                detail: L("Голос ответа ИИ не услышит микрофон звонка"), action: nil)
         case .builtInSpeakers:
-            return PreCallCheck(id: "headphones", level: .attention, title: "Нет наушников",
-                                detail: "Голос ответа ИИ из динамиков услышит микрофон звонка", action: .openSoundSettings)
+            return PreCallCheck(id: "headphones", level: .attention, title: L("Нет наушников"),
+                                detail: L("Голос ответа ИИ из динамиков услышит микрофон звонка"), action: .openSoundSettings)
         case .unknown:
-            return PreCallCheck(id: "headphones", level: .attention, title: "Не удалось определить устройство вывода",
-                                detail: "Убедитесь, что ответы ИИ не звучат из динамиков", action: .openSoundSettings)
+            return PreCallCheck(id: "headphones", level: .attention, title: L("Не удалось определить устройство вывода"),
+                                detail: L("Убедитесь, что ответы ИИ не звучат из динамиков"), action: .openSoundSettings)
         }
     }
 
     // MARK: Экран в звонке
 
     package static func shareHint(mainDisplayName: String?) -> PreCallCheck {
-        let name = mainDisplayName.map { "«\($0)»" } ?? "основной"
-        return PreCallCheck(id: "share", level: .ok, title: "В звонке показывайте экран \(name)",
-                            detail: "Не выбирайте «Все экраны» и не выбирайте скрытый экран", action: nil)
+        let name = mainDisplayName.map { "«\($0)»" } ?? L("основной")
+        return PreCallCheck(id: "share", level: .ok, title: L("В звонке показывайте экран %@", "\(name)"),
+                            detail: L("Не выбирайте «Все экраны» и не выбирайте скрытый экран"), action: nil)
     }
 
     /// Все проверки по порядку из макета.

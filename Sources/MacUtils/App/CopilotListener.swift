@@ -164,7 +164,7 @@ private final class SystemAudioTap: NSObject, SCStreamOutput, SCStreamDelegate, 
     }
 
     func stream(_ stream: SCStream, didStopWithError error: Error) {
-        onFailure("Звук звонка остановился: \(error.localizedDescription)")
+        onFailure(L("Звук звонка остановился: %@", error.localizedDescription))
     }
 }
 
@@ -434,7 +434,7 @@ final class StreamingTranscriber: @unchecked Sendable {
         if failed, sfRestarts.count > 3 {
             lock.unlock()
             finish()
-            onFailure?(.other("Распознавание речи на Mac остановилось — включите подсказчика ещё раз"))
+            onFailure?(.other(L("Распознавание речи на Mac остановилось — включите подсказчика ещё раз")))
             return
         }
         beginSFTask()

@@ -18,13 +18,13 @@ package enum DownloadsRules {
         /// Старые русские названия папок (до 1.2.88) — их содержимое переносится.
         package var legacyName: String {
             switch self {
-            case .images: return "Изображения"  // l10n-data: имя папки на диске
-            case .documents: return "Документы"  // l10n-data: имя папки на диске
-            case .archives: return "Архивы"  // l10n-data: имя папки на диске
-            case .installers: return "Установщики"  // l10n-data: имя папки на диске
-            case .video: return "Видео"  // l10n-data: имя папки на диске
-            case .audio: return "Аудио"  // l10n-data: имя папки на диске
-            case .code: return "Код"  // l10n-data: имя папки на диске
+            case .images: return "Изображения"  // l10n: data — имя папки на диске
+            case .documents: return "Документы"  // l10n: data — имя папки на диске
+            case .archives: return "Архивы"  // l10n: data — имя папки на диске
+            case .installers: return "Установщики"  // l10n: data — имя папки на диске
+            case .video: return "Видео"  // l10n: data — имя папки на диске
+            case .audio: return "Аудио"  // l10n: data — имя папки на диске
+            case .code: return "Код"  // l10n: data — имя папки на диске
             }
         }
     }

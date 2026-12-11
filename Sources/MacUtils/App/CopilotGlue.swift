@@ -70,7 +70,7 @@ final class CopilotGlue {
         syncWhileOnHotKeys()
         if !session.isOn {
             panelHidden = false
-            if let error = session.error { Toast.show("Подсказчик выключен: \(error)", symbol: "exclamationmark.triangle.fill", tint: .orange) }
+            if let error = session.error { Toast.show(L("Подсказчик выключен: %@", error), symbol: "exclamationmark.triangle.fill", tint: .orange) }
         }
         syncPanel()
     }
@@ -93,9 +93,9 @@ final class CopilotGlue {
 
     /// Свойства панели для самопроверки: видна ли в демонстрации и может ли забрать фокус.
     var panelFacts: String {
-        guard let panel else { return "панели нет" }
+        guard let panel else { return "панели нет" }  // l10n: data — журнал самопроверки
         let sharing = panel.sharingType == .none ? "none" : "\(panel.sharingType.rawValue)"
-        return "sharingType \(sharing), canBecomeKey \(panel.canBecomeKey), видна \(panel.isVisible), мышь сквозь \(panel.ignoresMouseEvents)"
+        return "sharingType \(sharing), canBecomeKey \(panel.canBecomeKey), видна \(panel.isVisible), мышь сквозь \(panel.ignoresMouseEvents)"  // l10n: data — журнал самопроверки
     }
 
     private func syncPanel() {
@@ -155,18 +155,19 @@ final class CopilotGlue {
 }
 
 enum CopilotError: LocalizedError {
-    case noDisplay, notConnected(String)
+    case noDisplay, notConnected(String), aiOff
     var errorDescription: String? {
         switch self {
-        case .noDisplay: return "Не удалось снять экран"
-        case .notConnected(let what): return "\(what) ещё не подключён"
+        case .noDisplay: return L("Не удалось снять экран")
+        case .notConnected(let what): return L("%@ ещё не подключён", what)
+        case .aiOff: return L("ИИ выключен: включите его на странице «ИИ»")
         }
     }
 }
 
 struct UnavailableCopilotAI: CopilotAIClient {
     func stream(prompt: String, system: String, images: [Data], profile: CopilotAIProfile) -> AsyncThrowingStream<String, Error> {
-        AsyncThrowingStream { $0.finish(throwing: CopilotError.notConnected("ИИ (Codex / Claude)")) }
+        AsyncThrowingStream { $0.finish(throwing: CopilotError.notConnected(L("ИИ (Codex / Claude)"))) }
     }
 }
 
@@ -174,7 +175,7 @@ struct UnavailableCopilotAI: CopilotAIClient {
 final class UnavailableCopilotListener: CopilotListening {
     var onFailure: (@MainActor (String) -> Void)?
     func start(language: String?, reactToPauses: Bool, onUtterance: @escaping @MainActor (Utterance) -> Void) throws {
-        throw CopilotError.notConnected("Звук и расшифровка")
+        throw CopilotError.notConnected(L("Звук и расшифровка"))
     }
     func stop() {}
 }
@@ -197,7 +198,7 @@ struct BackendCopilotAI: CopilotAIClient {
 
     func stream(prompt: String, system: String, images: [Data], profile: CopilotAIProfile) -> AsyncThrowingStream<String, Error> {
         guard AI.enabled else {
-            return AsyncThrowingStream { $0.finish(throwing: CopilotError.notConnected("ИИ выключен: включите его на странице «ИИ»")) }
+            return AsyncThrowingStream { $0.finish(throwing: CopilotError.aiOff) }
         }
         return Self.makeClient(Self.provider, CopilotModels.warmEnabled()).stream(prompt: prompt, system: system, images: images, profile: profile)
     }

@@ -105,13 +105,13 @@ package final class Whisper: ObservableObject {
             defer { installing = false }
             if Self.binary == nil {
                 guard let brew = Self.brew else {
-                    message = "Нужен Homebrew (brew.sh), затем: brew install whisper-cpp"
+                    message = L("Нужен Homebrew (brew.sh), затем: brew install whisper-cpp")
                     return
                 }
-                message = "Устанавливаю whisper.cpp…"
+                message = L("Устанавливаю whisper.cpp…")
                 let status = await Self.run(brew, ["install", "whisper-cpp"])
                 guard status == 0, Self.binary != nil else {
-                    message = "Не удалось установить whisper.cpp. В Терминале: brew install whisper-cpp"
+                    message = L("Не удалось установить whisper.cpp. В Терминале: brew install whisper-cpp")
                     return
                 }
             }
@@ -119,12 +119,12 @@ package final class Whisper: ObservableObject {
                 try FileManager.default.createDirectory(at: Self.folder, withIntermediateDirectories: true)
                 if Self.vad == nil { try await download(Self.vadURL, to: Self.folder.appendingPathComponent(Self.vadName), sha256: Self.vadSHA256) }
                 if Self.model == nil {
-                    message = "Скачиваю модель…"
+                    message = L("Скачиваю модель…")
                     try await download(Self.modelURL, to: Self.folder.appendingPathComponent(Self.modelName), sha256: Self.modelSHA256)
                 }
                 message = nil
             } catch {
-                message = "Не удалось скачать модель: \(error.localizedDescription)"
+                message = L("Не удалось скачать модель: %@", error.localizedDescription)
             }
             objectWillChange.send()
         }
@@ -140,12 +140,12 @@ package final class Whisper: ObservableObject {
         defer { session.finishTasksAndInvalidate() }
         let (temporary, response) = try await session.download(from: source)
         guard (response as? HTTPURLResponse)?.statusCode == 200 else {
-            throw Transcriber.Failure(errorDescription: "Сервер вернул ошибку")
+            throw Transcriber.Failure(errorDescription: L("Сервер вернул ошибку"))
         }
         let actual = try await Task.detached(priority: .utility) { try Self.sha256(of: temporary) }.value
         guard actual == expected else {
             try? FileManager.default.removeItem(at: temporary)
-            throw Transcriber.Failure(errorDescription: "Файл модели не прошёл проверку SHA-256")
+            throw Transcriber.Failure(errorDescription: L("Файл модели не прошёл проверку SHA-256"))
         }
         try? FileManager.default.removeItem(at: target)
         try FileManager.default.moveItem(at: temporary, to: target)
@@ -169,14 +169,14 @@ package final class Whisper: ObservableObject {
     /// Дорожка → 16 кГц моно WAV → whisper-cli → реплики. progress — проценты.
     package nonisolated static func transcribe(_ url: URL, speaker: String, language: String,
                                        progress: @escaping @Sendable (Int) -> Void) async throws -> [TranscriptLine] {
-        guard let binary, let model else { throw Transcriber.Failure(errorDescription: "Whisper не установлен") }
+        guard let binary, let model else { throw Transcriber.Failure(errorDescription: L("Whisper не установлен")) }
         let work = FileManager.default.temporaryDirectory.appendingPathComponent("MacUtils-whisper-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: work, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: work) }
         let wav = work.appendingPathComponent("audio.wav")
         guard await run(URL(fileURLWithPath: "/usr/bin/afconvert"),
                         ["-f", "WAVE", "-d", "LEI16@16000", "-c", "1", url.path, wav.path]) == 0 else {
-            throw Transcriber.Failure(errorDescription: "Не удалось подготовить звук для Whisper")
+            throw Transcriber.Failure(errorDescription: L("Не удалось подготовить звук для Whisper"))
         }
         let output = work.appendingPathComponent("out")
         var arguments = ["-m", model.path, "-f", wav.path, "-l", WhisperOutput.language(language),
@@ -209,7 +209,7 @@ package final class Whisper: ObservableObject {
             do { try process.run() } catch { continuation.resume(returning: -1) }
         }
         guard status == 0, let data = try? Data(contentsOf: output.appendingPathExtension("json")) else {
-            throw Transcriber.Failure(errorDescription: "Whisper завершился с ошибкой (\(status))")
+            throw Transcriber.Failure(errorDescription: L("Whisper завершился с ошибкой (%lld)", Int(status)))
         }
         return WhisperOutput.lines(fromJSON: data, speaker: speaker)
     }

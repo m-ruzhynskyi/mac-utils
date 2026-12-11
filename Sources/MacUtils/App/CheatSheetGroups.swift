@@ -14,8 +14,8 @@ enum CheatSheetGroups {
         }
         if UserDefaults.standard.bool(forKey: Pref.windowSnap) {
             let symbols = WindowSnapModifier.current.symbols
-            items.append(CheatItem(title: "Окно влево / вправо", shortcut: "\(symbols)← / →"))
-            items.append(CheatItem(title: "На весь экран", shortcut: "\(symbols)↩"))
+            items.append(CheatItem(title: L("Окно влево / вправо"), shortcut: "\(symbols)← / →"))
+            items.append(CheatItem(title: L("На весь экран"), shortcut: "\(symbols)↩"))
         }
         return CheatGroup(title: "Mac Utils", items: items)
     }

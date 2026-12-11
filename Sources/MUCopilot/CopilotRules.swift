@@ -25,9 +25,9 @@ package enum ScreenChoice {
 
     /// Подпись под выбором: что будет, если выбранного экрана сейчас нет.
     package static func note(_ screens: [CopilotScreen], preferred: String?) -> String? {
-        if screens.count < 2 { return "Второй экран не подключён: панель встанет на основной" }
+        if screens.count < 2 { return L("Второй экран не подключён: панель встанет на основной") }
         if let preferred, !preferred.isEmpty, !screens.contains(where: { $0.id == preferred }) {
-            return "Выбранный экран не найден: панель на первом из подключённых"
+            return L("Выбранный экран не найден: панель на первом из подключённых")
         }
         return nil
     }

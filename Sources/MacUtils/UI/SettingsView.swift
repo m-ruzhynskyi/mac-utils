@@ -33,7 +33,7 @@ enum SettingsSearch {
     }
 
     private static func normalize(_ text: String) -> String {
-        text.lowercased().replacingOccurrences(of: "ё", with: "е")
+        text.lowercased().replacingOccurrences(of: "ё", with: "е")  // l10n: data — нормализация поиска
     }
 
     /// Поиск с каталогом «Функции»: разделы включённых функций и общие разделы, ниже — выключенные функции.

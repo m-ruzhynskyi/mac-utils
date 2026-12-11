@@ -45,7 +45,7 @@ enum MoonlightKeysGlue {
     }
 
     static func overlayLine(after delay: Double, key: Bool, cursor: NSPoint) -> String {
-        "снимок над Moonlight, через \(delay) с: оверлей \(key ? "ключевой" : "НЕ ключевой (Moonlight может держать мышь)"), курсор \(Int(cursor.x)),\(Int(cursor.y))"
+        "снимок над Moonlight, через \(delay) с: оверлей \(key ? "ключевой" : "НЕ ключевой (Moonlight может держать мышь)"), курсор \(Int(cursor.x)),\(Int(cursor.y))"  // l10n: data — строка лога
     }
 
     /// Перехват Moonlight пропускает клавиши как есть: открыт переключатель программ или оверлей снимка экрана.

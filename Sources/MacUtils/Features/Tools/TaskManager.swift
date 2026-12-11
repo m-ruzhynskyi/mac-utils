@@ -53,9 +53,9 @@ enum ProcessMath {
         var id: String { rawValue }
         var title: String {
             switch self {
-            case .cpu: return "Процессор"
-            case .memory: return "Память"
-            case .name: return "Имя"
+            case .cpu: return L("Процессор")
+            case .memory: return L("Память")
+            case .name: return L("Имя")
             }
         }
     }
@@ -198,26 +198,26 @@ final class TaskManagerModel: ObservableObject {
     func quit(_ row: ProcessRow, force: Bool) {
         let pid = row.pid
         guard pid > 1, pid != ProcessInfo.processInfo.processIdentifier else {
-            lastError = "Этот процесс завершать нельзя"
+            lastError = L("Этот процесс завершать нельзя")
             return
         }
         // Между списком и нажатием PID мог перейти к другой программе — её не трогаем.
         let app = NSRunningApplication(processIdentifier: pid)
         guard ProcessIdentity.isSame(expected: row.identity, actual: Self.identity(of: pid, app: app)) else {
-            lastError = "«\(row.name)» уже закрыта или PID занят другой программой — список обновлён"
+            lastError = L("«%@» уже закрыта или PID занят другой программой — список обновлён", row.name)
             sample()
             return
         }
         if let app {
             let accepted = force ? app.forceTerminate() : app.terminate()
             if !accepted {
-                lastError = "«\(row.name)» не приняла запрос на завершение"
+                lastError = L("«%@» не приняла запрос на завершение", row.name)
                 return
             }
         } else if kill(pid, force ? SIGKILL : SIGTERM) != 0 {
             lastError = errno == EPERM
-                ? "Нет прав: процесс принадлежит системе или другому пользователю"
-                : "Не удалось завершить процесс (\(String(cString: strerror(errno))))"
+                ? L("Нет прав: процесс принадлежит системе или другому пользователю")
+                : L("Не удалось завершить процесс (%@)", String(cString: strerror(errno)))
             return
         }
         lastError = nil
@@ -292,10 +292,10 @@ struct TaskManagerView: View {
         }
         .onScreen { model.viewerChanged($0) }
         .alert(item: $confirmForce) { row in
-            Alert(title: Text("Завершить «\(row.name)» принудительно?"),
-                  message: Text("Несохранённые данные будут потеряны."),
-                  primaryButton: .destructive(Text("Завершить")) { model.quit(row, force: true) },
-                  secondaryButton: .cancel(Text("Отмена")))
+            Alert(title: Text(L("Завершить «%@» принудительно?", row.name)),
+                  message: Text(L("Несохранённые данные будут потеряны.")),
+                  primaryButton: .destructive(Text(L("Завершить принудительно"))) { model.quit(row, force: true) },
+                  secondaryButton: .cancel(Text(L("Отмена"))))
         }
     }
 
@@ -306,12 +306,12 @@ struct TaskManagerView: View {
     /// Верхняя панель: поиск на всю ширину; под ним — сортировка на всю оставшуюся ширину и фильтр «только программы».
     private var toolbar: some View {
         VStack(spacing: DS.Space.s) {
-            ToolsSearchField(prompt: compact ? "Поиск" : "Поиск по имени или PID", text: $model.search)
+            ToolsSearchField(prompt: compact ? L("Поиск") : L("Поиск по имени или PID"), text: $model.search)
             HStack(spacing: DS.Space.s) {
                 ToolsSegmented(selection: $model.sort, options: sortOptions)
-                Chip(compact ? "Программы" : "Только программы", selected: model.appsOnly) { model.appsOnly.toggle() }
+                Chip(compact ? L("Программы") : L("Только программы"), selected: model.appsOnly) { model.appsOnly.toggle() }
                     .fixedSize()
-                    .help("Показывать только программы, без фоновых процессов")
+                    .help(L("Показывать только программы, без фоновых процессов"))
             }
         }
         .padding(.horizontal, compact ? DS.Space.s : 0)
@@ -333,11 +333,11 @@ struct TaskManagerView: View {
                         .accessibilityAddTraits(selected ? .isSelected : [])
                         .contextMenu {
                             if aiOn {
-                                Button("Что это за процесс?") { explain(row) }
+                                Button(L("Что это за процесс?")) { explain(row) }
                                 Divider()
                             }
-                            Button("Завершить") { model.quit(row, force: false) }
-                            Button("Завершить принудительно") { confirmForce = row }
+                            Button(L("Завершить")) { model.quit(row, force: false) }
+                            Button(L("Завершить принудительно")) { confirmForce = row }
                         }
                 }
             }
@@ -365,7 +365,7 @@ struct TaskManagerView: View {
         ToolsBar(compact: compact) {
             if aiOn {
                 if ai.categorizing { ProgressView().controlSize(.small) }
-                IconButton("ИИ: выбран процесс — объяснить, что это и можно ли закрыть; не выбран — разложить список по категориям",
+                IconButton(L("ИИ: выбран процесс — объяснить, что это и можно ли закрыть; не выбран — разложить список по категориям"),
                            systemImage: "sparkles", compact: true) {
                     if let pid = model.selection, let row = model.rows.first(where: { $0.pid == pid }) {
                         explain(row)
@@ -377,18 +377,18 @@ struct TaskManagerView: View {
                     ProcessExplanation(row: row, ai: ai)
                 }
             }
-            Text("\(model.visible.count) \(plural(model.visible.count, "процесс", "процесса", "процессов"))")
+            Text(L("%lld процессов", model.visible.count))
                 .font(DS.Font.manrope(13, .semibold, relativeTo: .callout)).foregroundStyle(.dsMute)
                 .lineLimit(1).fixedSize()
-                .help("Процессов в списке")
+                .help(L("Процессов в списке"))
             Spacer(minLength: DS.Space.s)
-            Button(compact ? "Стоп" : "Завершить") {
+            Button(compact ? L("Стоп") : L("Завершить")) {
                 if let pid = model.selection, let row = model.rows.first(where: { $0.pid == pid }) { model.quit(row, force: false) }
             }
             .buttonStyle(.graphite(.secondary, size: .compact))
-            .help("Завершить выбранный процесс")
+            .help(L("Завершить выбранный процесс"))
             .disabled(model.selection == nil)
-            Button(compact ? "Убить" : "Принудительно") {
+            Button(compact ? L("Убить") : L("Принудительно")) {
                 if let pid = model.selection { confirmForce = model.rows.first { $0.pid == pid } }
             }
             .buttonStyle(.graphite(.danger, size: .compact))
@@ -408,16 +408,16 @@ private struct ProcessExplanation: View {
                 Text(row.name).font(DS.Font.rowTitle).foregroundStyle(.dsText).lineLimit(1)
             }
             if let info = ai.infos[row.name] {
-                let tone: DS.Tone = info.safe == "да" ? .success : info.safe == "нет" ? .danger : .warning
-                Text(info.category).font(DS.Font.caption).foregroundStyle(.dsMute)
+                let tone: DS.Tone = info.safe == "да" ? .success : info.safe == "нет" ? .danger : .warning  // l10n: data — значения поля safe из ответа модели
+                Text(LT(info.category)).font(DS.Font.caption).foregroundStyle(.dsMute)
                 Text(info.what).font(DS.Font.body).foregroundStyle(.dsText).fixedSize(horizontal: false, vertical: true)
-                Pill(tone, info.safe == "да" ? "Можно завершить" : info.safe == "нет" ? "Лучше не завершать" : "Осторожно")
+                Pill(tone, info.safe == "да" ? L("Можно завершить") : info.safe == "нет" ? L("Лучше не завершать") : L("Осторожно"))  // l10n: data — значения поля safe из ответа модели
                 Text(info.why).font(DS.Font.rowSub).foregroundStyle(.dsMute).fixedSize(horizontal: false, vertical: true)
-                Text("Ответ локальной модели — может ошибаться.").font(DS.Font.rowSub).foregroundStyle(.dsMute)
+                Text(L("Ответ локальной модели — может ошибаться.")).font(DS.Font.rowSub).foregroundStyle(.dsMute)
             } else if let error = ai.error, !ai.busy.contains(row.name) {
                 Text(error).font(DS.Font.body).foregroundStyle(Color.dsRec)
             } else {
-                HStack { ProgressView().controlSize(.small); Text("Спрашиваю модель…").font(DS.Font.body).foregroundStyle(.dsMute) }
+                HStack { ProgressView().controlSize(.small); Text(L("Спрашиваю модель…")).font(DS.Font.body).foregroundStyle(.dsMute) }
             }
         }
         .padding(14)
@@ -445,16 +445,16 @@ private struct ProcessLine: View {
             }
             Spacer(minLength: 8)
             if let category {
-                Text(category).font(DS.Font.rowSub).foregroundStyle(.dsMute).lineLimit(1)
+                Text(LT(category)).font(DS.Font.rowSub).foregroundStyle(.dsMute).lineLimit(1)
                     .padding(.horizontal, 8).padding(.vertical, 2)
                     .background(Color.dsField, in: Capsule())
                     .overlay(Capsule().strokeBorder(Color.dsLine, lineWidth: 1))
             }
-            Text(row.statsKnown ? String(format: "%.1f %%", row.cpu) : "—")
+            Text(row.statsKnown ? L("%@ %%", String(format: "%.1f", row.cpu)) : "—")
                 .font(DS.Font.mono(13, relativeTo: .callout))
                 .foregroundStyle(row.cpu > 80 ? Color.dsRec : (row.statsKnown ? .dsText : .dsMute))
                 .frame(width: compact ? 58 : 72, alignment: .trailing)
-                .help(row.statsKnown ? "" : "Системный процесс: macOS не сообщает его нагрузку без прав администратора")
+                .help(row.statsKnown ? "" : L("Системный процесс: macOS не сообщает его нагрузку без прав администратора"))
             Text(row.statsKnown ? bytes(row.memory) : "—")
                 .font(DS.Font.mono(13, relativeTo: .callout))
                 .foregroundStyle(.dsMute)

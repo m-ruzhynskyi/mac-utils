@@ -91,8 +91,8 @@ enum PCStatusCenter {
 
     static func powerText(_ p: LinkPower) -> String? {
         switch p.source {
-        case .ac: return "от сети"
-        case .battery: return p.percent.map { "от батареи \($0) %" } ?? "от батареи"
+        case .ac: return L("от сети")
+        case .battery: return p.percent.map { L("от батареи %lld %%", $0) } ?? L("от батареи")
         case .unknown: return nil
         }
     }
@@ -112,10 +112,10 @@ enum PCStatusCenter {
         let tint: Color = notice.tone == .success ? .green : .orange
         if notice.offersConnect, !autoConnect {
             Toast.show(notice.title, symbol: notice.symbol, tint: tint,
-                       action: Toast.Action(title: "Подключить") { connect(monitor.selectedPreset) },
-                       detail: notice.detail, secondary: Toast.Action(title: "Позже") {}, duration: 12)
+                       action: Toast.Action(title: L("Подключить")) { connect(monitor.selectedPreset) },
+                       detail: notice.detail, secondary: Toast.Action(title: L("Позже")) {}, duration: 12)
         } else {
-            Toast.show(autoConnect && notice.offersConnect ? "\(notice.title) — подключаю Moonlight" : notice.title,
+            Toast.show(autoConnect && notice.offersConnect ? L("%@ — подключаю Moonlight", notice.title) : notice.title,
                        symbol: notice.symbol, tint: tint, detail: notice.detail, duration: 8)
         }
     }

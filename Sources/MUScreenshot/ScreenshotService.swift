@@ -243,14 +243,14 @@ package final class ScreenshotService: ObservableObject {
 
     package func copy(_ image: CGImage) {
         close()
-        complete(image, prefix: "Снимок экрана", clipboard: true, folder: false) { _, copied in  // l10n-data: имя файла
+        complete(image, prefix: "Снимок экрана", clipboard: true, folder: false) { _, copied in  // l10n: data — имя файла
             if copied { Toast.show(ScreenshotHooks.copied(image) ?? L("Снимок скопирован"), symbol: "doc.on.clipboard.fill", tint: .accentColor) }
         }
     }
 
     package func save(_ image: CGImage) {
         close()
-        complete(image, prefix: "Снимок экрана", clipboard: false, folder: true) { saved, _ in  // l10n-data: имя файла
+        complete(image, prefix: "Снимок экрана", clipboard: false, folder: true) { saved, _ in  // l10n: data — имя файла
             switch saved {
             case .success(let url)?:
                 Toast.show(L("Сохранено: %@", "\(url.lastPathComponent)"), symbol: "square.and.arrow.down.fill", tint: .green)
@@ -272,7 +272,7 @@ package final class ScreenshotService: ObservableObject {
             save(image)
         case .both:
             close()
-            deliverBoth(image, prefix: "Снимок экрана", long: false)  // l10n-data: имя файла
+            deliverBoth(image, prefix: "Снимок экрана", long: false)  // l10n: data — имя файла
         }
     }
 
@@ -281,7 +281,7 @@ package final class ScreenshotService: ObservableObject {
     /// Сохранить коллаж в папку снимков. Захват не закрывается (его нет), тостов нет: результат — в `done`,
     /// и коллаж решает сам — закрыть шаги или оставить их и положить картинку в буфер.
     package func saveCollage(_ image: CGImage, done: @escaping @MainActor (Result<URL, Error>) -> Void) {
-        complete(image, prefix: "Коллаж шагов", clipboard: false, folder: true,  // l10n-data: имя файла
+        complete(image, prefix: "Коллаж шагов", clipboard: false, folder: true,  // l10n: data — имя файла
                  encodeFailed: { done(.failure(CollageEncodingError())) }) { saved, _ in
             done(saved ?? .failure(CollageEncodingError()))
         }
@@ -290,7 +290,7 @@ package final class ScreenshotService: ObservableObject {
     /// Скопировать коллаж в буфер обмена. `done(false)` — не получилось (не закодировался, или за это время
     /// в буфер скопировали что-то новее).
     package func copyCollage(_ image: CGImage, done: @escaping @MainActor (Bool) -> Void) {
-        complete(image, prefix: "Коллаж шагов", clipboard: true, folder: false,  // l10n-data: имя файла
+        complete(image, prefix: "Коллаж шагов", clipboard: true, folder: false,  // l10n: data — имя файла
                  encodeFailed: { done(false) }) { _, copied in done(copied) }
     }
 
@@ -318,11 +318,11 @@ package final class ScreenshotService: ObservableObject {
         let size = "\(image.height) px"
         switch Pref.screenshotDestinationValue {
         case .clipboard:
-            complete(image, prefix: "Длинный снимок", clipboard: true, folder: false) { _, copied in  // l10n-data: имя файла
+            complete(image, prefix: "Длинный снимок", clipboard: true, folder: false) { _, copied in  // l10n: data — имя файла
                 if copied { Toast.show(L("Длинный снимок скопирован (%@)", "\(size)"), symbol: "scroll.fill", tint: .green) }
             }
         case .folder:
-            complete(image, prefix: "Длинный снимок", clipboard: false, folder: true) { saved, _ in  // l10n-data: имя файла
+            complete(image, prefix: "Длинный снимок", clipboard: false, folder: true) { saved, _ in  // l10n: data — имя файла
                 switch saved {
                 case .success?:
                     Toast.show(L("Длинный снимок сохранён (%@)", "\(size)"), symbol: "scroll.fill", tint: .green)
@@ -334,7 +334,7 @@ package final class ScreenshotService: ObservableObject {
                 }
             }
         case .both:
-            deliverBoth(image, prefix: "Длинный снимок", long: true)  // l10n-data: имя файла
+            deliverBoth(image, prefix: "Длинный снимок", long: true)  // l10n: data — имя файла
         }
     }
 
@@ -423,7 +423,7 @@ package final class ScreenshotService: ObservableObject {
     /// Путь для нового снимка (умная папка: день и программа). Имя с точностью до секунды, уникальность — при записи.
     private static func destinationURL(prefix: String) throws -> URL {
         let formatter = DateFormatter()
-        formatter.dateFormat = "yyyy-MM-dd 'в' HH.mm.ss"  // l10n-data: имя файла
+        formatter.dateFormat = "yyyy-MM-dd 'в' HH.mm.ss"  // l10n: data — имя файла
         let folder = Pref.screenshotDirectory
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         return ScreenshotLibrary.shared.destination(fileName: "\(prefix) \(formatter.string(from: Date())).png", root: folder)

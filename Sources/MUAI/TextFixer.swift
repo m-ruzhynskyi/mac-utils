@@ -31,17 +31,17 @@ package struct FocusSnapshot: Equatable {
     /// `original` nil — старая проверка только по программе и полю (для тестов).
     package static func decide(before: FocusSnapshot?, now: FocusSnapshot?, original: String? = nil,
                        inputSinceRequest: Bool = false) -> PasteDecision {
-        guard let before, let now else { return .clipboard(reason: "Не удалось определить, где вы сейчас") }
-        guard before.pid == now.pid else { return .clipboard(reason: "Вы перешли в другую программу") }
+        guard let before, let now else { return .clipboard(reason: L("Не удалось определить, где вы сейчас")) }
+        guard before.pid == now.pid else { return .clipboard(reason: L("Вы перешли в другую программу")) }
         if let was = before.field {
-            guard let isNow = now.field else { return .clipboard(reason: "Поле ввода изменилось") }
-            guard was == isNow else { return .clipboard(reason: "Вы перешли в другое поле") }
+            guard let isNow = now.field else { return .clipboard(reason: L("Поле ввода изменилось")) }
+            guard was == isNow else { return .clipboard(reason: L("Вы перешли в другое поле")) }
         }
         guard let original else { return .paste }
         if let selection = now.selection {
-            return selection == original ? .paste : .clipboard(reason: "Выделение изменилось")
+            return selection == original ? .paste : .clipboard(reason: L("Выделение изменилось"))
         }
-        return inputSinceRequest ? .clipboard(reason: "Вы продолжили работу, не могу проверить выделение") : .paste
+        return inputSinceRequest ? .clipboard(reason: L("Вы продолжили работу, не могу проверить выделение")) : .paste
     }
 
     /// Было ли нажатие клавиши или клик за последние `seconds` секунд.
@@ -82,7 +82,7 @@ package final class TextFixer {
     /// Номер уведомления «Исправляю…»: убираем только его, не чужое (например, прогресс GIF).
     private var fixToast: Int?
 
-    package nonisolated static let system = """
+    package nonisolated static let system = /* l10n: data — промпт ИИ */ """
     Ты корректор. Исправь орфографию, опечатки, пунктуацию и грамматику в тексте пользователя. \
     Сохрани язык, смысл, стиль, регистр, разметку и переносы строк. Ничего не добавляй и не объясняй. \
     Не переписывай удачные места и не меняй слова, в которых нет ошибки. \
@@ -116,7 +116,7 @@ package final class TextFixer {
     /// Почему ⌃⌥E сейчас не сработает (nil — можно). Secure Input включают поля паролей и некоторые терминалы:
     /// в них macOS не отдаёт выделение и не принимает вставку от других программ.
     package nonisolated static func blockedMessage(secureInput: Bool) -> String? {
-        secureInput ? "В этом поле исправление недоступно (защищённый ввод — пароль или терминал)" : nil
+        secureInput ? L("В этом поле исправление недоступно (защищённый ввод — пароль или терминал)") : nil
     }
 
     /// ⌘Z шлём, только если пользователь всё ещё в той программе, куда вставили текст: иначе отменится чужое действие.
@@ -137,25 +137,25 @@ package final class TextFixer {
             var text = SelectedText.viaAX()
             if text?.isEmpty ?? true { text = await SelectedText.viaCopy() }
             guard let text, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-                Toast.show("Выделите текст, который нужно исправить", symbol: "text.cursor", tint: .orange)
+                Toast.show(L("Выделите текст, который нужно исправить"), symbol: "text.cursor", tint: .orange)
                 return
             }
             guard text.count <= 6000 else {
-                Toast.show("Слишком длинный текст — выделите поменьше", symbol: "exclamationmark.triangle.fill", tint: .orange)
+                Toast.show(L("Слишком длинный текст — выделите поменьше"), symbol: "exclamationmark.triangle.fill", tint: .orange)
                 return
             }
             // Фокус запоминаем до запроса: ответ модели может прийти через десятки секунд.
             let before = FocusSnapshot.capture()
             let startedAt = Date()
-            let toast = Toast.show("Исправляю…", symbol: "sparkles", tint: .purple,
-                                   action: Toast.Action(title: "Отмена") { TextFixer.shared.cancel() }, sticky: true)
+            let toast = Toast.show(L("Исправляю…"), symbol: "sparkles", tint: .purple,
+                                   action: Toast.Action(title: L("Отмена")) { TextFixer.shared.cancel() }, sticky: true)
             fixToast = toast
             do {
                 let fixed = try await Self.correct(text)
                 try Task.checkCancellation()
                 guard !fixed.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { Toast.dismiss(token: toast); return }
                 if fixed == text {
-                    Toast.show("Ошибок не найдено", symbol: "checkmark.circle.fill")
+                    Toast.show(L("Ошибок не найдено"), symbol: "checkmark.circle.fill")
                     return
                 }
                 let waited = Date().timeIntervalSince(startedAt)
@@ -165,9 +165,9 @@ package final class TextFixer {
                 case .paste:
                     await Self.paste(fixed)
                     let pastedIn = NSWorkspace.shared.frontmostApplication?.processIdentifier
-                    Toast.show("Текст исправлен", symbol: "sparkles", tint: .purple, action: Toast.Action(title: "Отменить") {
+                    Toast.show(L("Текст исправлен"), symbol: "sparkles", tint: .purple, action: Toast.Action(title: L("Отменить")) {
                         guard Self.canUndo(pastedIn: pastedIn, frontmost: NSWorkspace.shared.frontmostApplication?.processIdentifier) else {
-                            Toast.show("Вы перешли в другую программу — отмените вставку там (⌘Z)",
+                            Toast.show(L("Вы перешли в другую программу — отмените вставку там (⌘Z)"),
                                        symbol: "exclamationmark.triangle.fill", tint: .orange)
                             return
                         }
@@ -176,7 +176,7 @@ package final class TextFixer {
                 case .clipboard(let reason):
                     NSPasteboard.general.clearContents()
                     NSPasteboard.general.setString(fixed, forType: .string)
-                    Toast.show("\(reason): исправленный текст в буфере (прежнее содержимое буфера заменено)", symbol: "doc.on.clipboard", tint: .purple)
+                    Toast.show(L("%@: исправленный текст в буфере (прежнее содержимое буфера заменено)", reason), symbol: "doc.on.clipboard", tint: .purple)
                 }
             } catch is CancellationError {
                 Toast.dismiss(token: toast)

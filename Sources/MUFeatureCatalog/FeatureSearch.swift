@@ -26,7 +26,7 @@ package enum FeatureSearch {
     }
 
     package static func normalize(_ text: String) -> String {
-        text.lowercased().replacingOccurrences(of: "ё", with: "е")
+        text.lowercased().replacingOccurrences(of: "ё", with: "е")  // l10n: data — нормализация поиска
     }
 
     /// `sectionText` — всё, по чему ищется раздел (название, ключевые слова, сочетания): его знает приложение.

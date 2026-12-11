@@ -1,0 +1,312 @@
+{
+  "sourceLanguage" : "ru",
+  "strings" : {
+    "%@ вернул пустой ответ" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ returned an empty response"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ повернув порожню відповідь"
+          }
+        }
+      }
+    },
+    "%@ не найден на этом Mac. %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ wasn’t found on this Mac. %@"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ не знайдено на цьому Mac. %@"
+          }
+        }
+      }
+    },
+    "%@ не ответил за %lld с" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ didn’t respond within %lld s"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ не відповів за %lld с"
+          }
+        }
+      }
+    },
+    "%@ попытался выполнить действие на Mac (%@) — остановлено, ответ не использован. Повторите запрос." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ tried to perform an action on the Mac (%@). Stopped; the response was not used. Try the request again."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ спробував виконати дію на Mac (%@) — зупинено, відповідь не використано. Повторіть запит."
+          }
+        }
+      }
+    },
+    "%@: версия устарела — обновите в Терминале: codex update" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@: this version is out of date. Update it in Terminal: codex update"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@: версія застаріла — оновіть у Терміналі: codex update"
+          }
+        }
+      }
+    },
+    "Claude: картинка %@ — не PNG, JPEG, GIF или WebP" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Claude: the image %@ is not a PNG, JPEG, GIF or WebP"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Claude: зображення %@ не є PNG, JPEG, GIF чи WebP"
+          }
+        }
+      }
+    },
+    "Войдите в %@: %@ в Терминале" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sign in to %@: run %@ in Terminal"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Увійдіть у %@: %@ у Терміналі"
+          }
+        }
+      }
+    },
+    "ИИ не выбран" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No AI selected"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ШІ не вибрано"
+          }
+        }
+      }
+    },
+    "ИИ ответил не JSON" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The AI didn’t reply with JSON"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ШІ відповів не у форматі JSON"
+          }
+        }
+      }
+    },
+    "Не удалось проверить %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn’t check %@"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не вдалося перевірити %@"
+          }
+        }
+      }
+    },
+    "Установите Claude Code: claude.ai/install" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Install Claude Code: claude.ai/install"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Встановіть Claude Code: claude.ai/install"
+          }
+        }
+      }
+    },
+    "Установите Codex CLI: npm install -g @openai/codex" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Install Codex CLI: npm install -g @openai/codex"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Встановіть Codex CLI: npm install -g @openai/codex"
+          }
+        }
+      }
+    },
+    "ошибка" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "error"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "помилка"
+          }
+        }
+      }
+    },
+    "ошибка Codex" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Codex error"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "помилка Codex"
+          }
+        }
+      }
+    },
+    "ошибка без описания" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "error with no description"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "помилка без опису"
+          }
+        }
+      }
+    },
+    "процесс Codex завершился" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "the Codex process has ended"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "процес Codex завершився"
+          }
+        }
+      }
+    },
+    "процесс Codex не запущен" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "the Codex process isn’t running"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "процес Codex не запущено"
+          }
+        }
+      }
+    },
+    "ход не удался" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "the turn failed"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "хід не вдався"
+          }
+        }
+      }
+    }
+  },
+  "version" : "1.0"
+}

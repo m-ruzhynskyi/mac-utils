@@ -102,8 +102,8 @@ package struct ShareHostNotice: Equatable {
     package let monitor: Int
     package let displays: [ShareDisplay]
 
-    package var displayName: String { name.trimmingCharacters(in: .whitespaces).isEmpty ? "Зритель" : name }
-    package var title: String { "\(displayName) переключает на монитор \(monitor)" }
+    package var displayName: String { name.trimmingCharacters(in: .whitespaces).isEmpty ? L("Зритель") : name }
+    package var title: String { L("%@ переключает на монитор %lld", displayName, monitor) }
 }
 
 @MainActor
@@ -163,7 +163,7 @@ package struct HostSwitchNotice: View {
                 .background(Color.dsField, in: Circle())
             VStack(alignment: .leading, spacing: 1) {
                 Text(notice.title).font(DS.Font.bodyStrong).foregroundStyle(.dsText)
-                Text("Зрители видят этот экран").font(DS.Font.rowSub).foregroundStyle(.dsMute)
+                Text(L("Зрители видят этот экран")).font(DS.Font.rowSub).foregroundStyle(.dsMute)
             }
             MonitorMap(displays: notice.displays, current: notice.monitor, height: 22, showsScale: false)
         }
@@ -194,7 +194,7 @@ package struct MonitorSwitcher: View {
                 }
             }
             .accessibilityElement(children: .contain)
-            .accessibilityLabel("Монитор ведущего")
+            .accessibilityLabel(L("Монитор ведущего"))
     }
 }
 

@@ -117,15 +117,15 @@ struct SystemMonitorView: View {
         ToolsPageFrame(.monitor, compact: compact) {
             ScrollView {
                 LazyVGrid(columns: columns, spacing: compact ? 10 : 14) {
-                    MonitorCard(title: "Процессор", symbol: "cpu", tint: .dsAccLine,
+                    MonitorCard(title: L("Процессор"), symbol: "cpu", tint: .dsAccLine,
                                 value: percent(model.cpu),
-                                detail: "\(model.cores) \(plural(model.cores, "ядро", "ядра", "ядер"))",
+                                detail: L("%lld ядер", model.cores),
                                 history: model.cpuHistory, maximum: 1)
-                    MonitorCard(title: "Память", symbol: "memorychip", tint: .dsBlue,
+                    MonitorCard(title: L("Память"), symbol: "memorychip", tint: .dsBlue,
                                 value: model.memory.map { percent($0.fraction) } ?? "—",
-                                detail: model.memory.map { "\(bytes($0.used)) из \(bytes($0.total)) · сжато \(bytes($0.compressed))" } ?? "",
+                                detail: model.memory.map { L("%@ из %@ · сжато %@", bytes($0.used), bytes($0.total), bytes($0.compressed)) } ?? "",
                                 history: model.memoryHistory, maximum: 1)
-                    MonitorCard(title: "Сеть", symbol: "network", tint: .dsBlue,
+                    MonitorCard(title: L("Сеть"), symbol: "network", tint: .dsBlue,
                                 value: "↓ \(speed(model.download))",
                                 detail: "↑ \(speed(model.upload))",
                                 history: model.downloadHistory, maximum: nil,
@@ -141,11 +141,11 @@ struct SystemMonitorView: View {
     }
 
     private var diskCard: some View {
-        CardShell(title: "Диск", symbol: "internaldrive") {
+        CardShell(title: L("Диск"), symbol: "internaldrive") {
             if let disk = model.disk {
                 Text(percent(disk.fraction)).font(CardShell<EmptyView>.valueFont(compact)).foregroundStyle(.dsText).monospacedDigit()
                 ProgressBar(value: disk.fraction)
-                Text("Свободно \(bytes(UInt64(disk.available))) из \(bytes(UInt64(disk.total)))")
+                Text(L("Свободно %@ из %@", bytes(UInt64(disk.available)), bytes(UInt64(disk.total))))
                     .font(DS.Font.rowSub).foregroundStyle(.dsMute)
             } else {
                 Text("—").font(DS.Font.rowTitle).foregroundStyle(.dsMute)
@@ -154,13 +154,14 @@ struct SystemMonitorView: View {
     }
 
     private var statusCard: some View {
-        CardShell(title: "Система", symbol: "gauge.with.dots.needle.33percent") {
+        CardShell(title: L("Система"), symbol: "gauge.with.dots.needle.33percent") {
             if let battery = model.battery {
-                line("Батарея \(battery.percent) %\(battery.charging ? " · заряжается" : battery.onAC ? " · от сети" : "")",
+                let power: String = battery.charging ? " · " + L("заряжается") : battery.onAC ? " · " + L("от сети") : ""
+                line(L("Батарея %lld %%", battery.percent) + power,
                      symbol: battery.charging ? "battery.100.bolt" : "battery.75")
             }
-            line("Нагрев: \(thermalText)", symbol: "thermometer.medium")
-            line("Работает \(uptime)", symbol: "clock")
+            line(L("Нагрев: %@", thermalText), symbol: "thermometer.medium")
+            line(L("Работает %@", uptime), symbol: "clock")
         }
     }
 
@@ -175,10 +176,10 @@ struct SystemMonitorView: View {
 
     private var thermalText: String {
         switch model.thermal {
-        case .nominal: return "норма"
-        case .fair: return "повышенный"
-        case .serious: return "высокий"
-        case .critical: return "критический"
+        case .nominal: return L("норма")
+        case .fair: return L("повышенный")
+        case .serious: return L("высокий")
+        case .critical: return L("критический")
         @unknown default: return "—"
         }
     }
@@ -186,7 +187,7 @@ struct SystemMonitorView: View {
     private var uptime: String {
         let seconds = Int(ProcessInfo.processInfo.systemUptime)
         let days = seconds / 86_400, hours = seconds % 86_400 / 3600, minutes = seconds % 3600 / 60
-        return days > 0 ? "\(days) д \(hours) ч" : "\(hours) ч \(minutes) мин"
+        return days > 0 ? L("%lld д %lld ч", days, hours) : L("%lld ч %lld мин", hours, minutes)
     }
 }
 
@@ -275,7 +276,7 @@ private struct MonitorCard: View {
 // MARK: - Форматирование
 
 func percent(_ fraction: Double) -> String {
-    "\(Int((fraction * 100).rounded())) %"
+    L("%lld %%", Int((fraction * 100).rounded()))
 }
 
 func bytes(_ value: UInt64) -> String {
@@ -287,5 +288,5 @@ func speed(_ bytesPerSecond: Double) -> String {
     let formatter = ByteCountFormatter()
     formatter.countStyle = .file
     formatter.allowsNonnumericFormatting = false
-    return formatter.string(fromByteCount: Int64(max(0, bytesPerSecond))) + "/с"
+    return L("%@/с", formatter.string(fromByteCount: Int64(max(0, bytesPerSecond))))
 }

@@ -21,10 +21,10 @@ enum DisplayHostError: Error, CustomStringConvertible {
 
     var description: String {
         switch self {
-        case .helperMissing: return "помощник не найден"
-        case .helperTimeout: return "помощник не ответил за 3 с"
-        case let .helper(text): return "помощник: \(text)"
-        case let .display(failure): return "дисплей: \(failure)"
+        case .helperMissing: return L("помощник не найден")
+        case .helperTimeout: return L("помощник не ответил за 3 с")
+        case let .helper(text): return L("помощник: %@", text)
+        case let .display(failure): return L("дисплей: %@", "\(failure)")
         }
     }
 }

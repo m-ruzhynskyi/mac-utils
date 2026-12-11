@@ -255,9 +255,9 @@ package enum CodexCLI {
             return .done(nil)
         case "turn.failed":
             let error = json["error"] as? [String: Any]
-            return .failure(error?["message"] as? String ?? "ход не удался")
+            return .failure(error?["message"] as? String ?? L("ход не удался"))
         case "error":
-            return .notice(json["message"] as? String ?? "ошибка")
+            return .notice(json["message"] as? String ?? L("ошибка"))
         default:
             return nil
         }
@@ -314,7 +314,7 @@ package enum ClaudeCLI {
         var content: [[String: Any]] = []
         for url in request.images {
             guard let type = mediaType(for: url) else {
-                throw AIFailure(.failed, provider: .claude, message: "Claude: картинка \(url.lastPathComponent) — не PNG, JPEG, GIF или WebP")
+                throw AIFailure(.failed, provider: .claude, message: L("Claude: картинка %@ — не PNG, JPEG, GIF или WebP", "\(url.lastPathComponent)"))
             }
             let data = try read(url)
             content.append(["type": "image", "source": ["type": "base64", "media_type": type, "data": data.base64EncodedString()]])
@@ -343,7 +343,7 @@ package enum ClaudeCLI {
             let result = json["result"] as? String
             if json["is_error"] as? Bool == true || (json["subtype"] as? String).map({ $0 != "success" }) == true {
                 let errors = (json["errors"] as? [String])?.joined(separator: "; ")
-                return .failure(result ?? errors ?? (json["subtype"] as? String) ?? "ошибка")
+                return .failure(result ?? errors ?? (json["subtype"] as? String) ?? L("ошибка"))
             }
             return .done(result)
         default:

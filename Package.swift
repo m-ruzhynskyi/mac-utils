@@ -46,8 +46,9 @@ let package = Package(
         // «Подсказчик на встрече»: расшифровка, поиск вопросов, ответы ИИ в невидимой панели. ИИ и звук — через границы-протоколы.
         .target(
             name: "MUCopilot",
-            dependencies: ["MUCore", "MUDesign"],
-            path: "Sources/MUCopilot"
+            dependencies: ["MUL10n", "MUCore", "MUDesign"],
+            path: "Sources/MUCopilot",
+            resources: [.copy("Localizable.xcstrings")]
         ),
         .target(
             name: "MUFocus",
@@ -73,8 +74,9 @@ let package = Package(
         ),
         .target(
             name: "MUMusic",
-            dependencies: ["MUCore", "MUDesign"],
-            path: "Sources/MUMusic"
+            dependencies: ["MUL10n", "MUCore", "MUDesign"],
+            path: "Sources/MUMusic",
+            resources: [.copy("Localizable.xcstrings")]
         ),
         .target(
             name: "MUWellbeing",
@@ -84,13 +86,15 @@ let package = Package(
         ),
         .target(
             name: "MUAppInputSource",
-            dependencies: ["MUCore", "MUDesign"],
-            path: "Sources/MUAppInputSource"
+            dependencies: ["MUL10n", "MUCore", "MUDesign"],
+            path: "Sources/MUAppInputSource",
+            resources: [.copy("Localizable.xcstrings")]
         ),
         .target(
             name: "MUMeetings",
-            dependencies: ["MUCore", "MUDesign", "MUAIBackend"],
-            path: "Sources/MUMeetings"
+            dependencies: ["MUL10n", "MUCore", "MUDesign", "MUAIBackend"],
+            path: "Sources/MUMeetings",
+            resources: [.copy("Localizable.xcstrings")]
         ),
         .target(
             name: "MUQR",
@@ -114,8 +118,9 @@ let package = Package(
         // ИИ: ChatGPT (Codex) или Claude через их программы на этом Mac. Общее для функций с ИИ.
         .target(
             name: "MUAIBackend",
-            dependencies: ["MUCore"],
-            path: "Sources/MUAIBackend"
+            dependencies: ["MUL10n", "MUCore"],
+            path: "Sources/MUAIBackend",
+            resources: [.copy("Localizable.xcstrings")]
         ),
         .target(
             name: "MULayoutFix",
@@ -136,8 +141,9 @@ let package = Package(
         ),
         .target(
             name: "MUAI",
-            dependencies: ["MUCore", "MUDesign", "MUAIBackend"],
-            path: "Sources/MUAI"
+            dependencies: ["MUL10n", "MUCore", "MUDesign", "MUAIBackend"],
+            path: "Sources/MUAI",
+            resources: [.copy("Localizable.xcstrings")]
         ),
         .target(
             name: "MUDownloadsSorter",
@@ -159,8 +165,9 @@ let package = Package(
         ),
         .target(
             name: "MUCheatSheet",
-            dependencies: ["MUCore", "MUDesign"],
-            path: "Sources/MUCheatSheet"
+            dependencies: ["MUL10n", "MUCore", "MUDesign"],
+            path: "Sources/MUCheatSheet",
+            resources: [.copy("Localizable.xcstrings")]
         ),
         .target(
             name: "MUAnnotate",
@@ -170,8 +177,9 @@ let package = Package(
         ),
         .target(
             name: "MUScreenShare",
-            dependencies: ["MUCore", "MUDesign", "MUAudio"],
-            path: "Sources/MUScreenShare"
+            dependencies: ["MUL10n", "MUCore", "MUDesign", "MUAudio"],
+            path: "Sources/MUScreenShare",
+            resources: [.copy("Localizable.xcstrings")]
         ),
         .target(
             name: "MUScreenshot",
@@ -216,8 +224,9 @@ let package = Package(
         ),
         .target(
             name: "MUHiddenScreen",
-            dependencies: ["MUCore", "MUDesign"],
-            path: "Sources/MUHiddenScreen"
+            dependencies: ["MUL10n", "MUCore", "MUDesign"],
+            path: "Sources/MUHiddenScreen",
+            resources: [.copy("Localizable.xcstrings")]
         ),
         .target(
             name: "MUTextEditor",
