@@ -433,7 +433,7 @@ struct AppActionInfo: Identifiable {
 extension AppAction {
     /// Вычисляется при каждом показе: названия на выбранном языке (`shortcut` — как действие «Команд» в Intents/*.lproj).
     static var catalog: [AppActionInfo] { [
-        AppActionInfo(group: L("Общее"), title: L("Настройки"), link: "macutils://settings", shortcut: L("Открыть настройки")),
+        AppActionInfo(group: L("Общее"), title: L("Настройки"), link: "macutils://settings", shortcut: L("Открыть окно настроек")),
         AppActionInfo(group: L("Общее"), title: L("Инструменты"), link: "macutils://tools", shortcut: L("Открыть инструменты")),
         AppActionInfo(group: L("Окна"), title: L("Окно к краю или в четверть"), link: "macutils://snap?left", shortcut: L("Разместить окно")),
         AppActionInfo(group: L("Окна"), title: L("Вернуть размер окна"), link: "macutils://snap?restore", shortcut: L("Разместить окно")),

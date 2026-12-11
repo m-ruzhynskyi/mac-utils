@@ -93,7 +93,7 @@ struct GeneralPage: View {
                     if needs(.automation) {
                         Row(L("Управление Finder (Автоматизация)"), subtitle: L("macOS спросит при первом использовании: %@.", who(.automation)),
                             systemImage: PermissionKind.automation.symbol) {
-                            Button(L("Открыть")) { Permissions.open(.automation) }.buttonStyle(.graphite(.secondary, size: .compact))
+                            Button(L("Открыть настройки")) { Permissions.open(.automation) }.buttonStyle(.graphite(.secondary, size: .compact))
                         }
                     }
                 }
