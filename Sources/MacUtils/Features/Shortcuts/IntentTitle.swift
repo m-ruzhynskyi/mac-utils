@@ -9,11 +9,24 @@ import MUL10n
 func LI(_ key: String) -> String {
     let language = MUL10n.language
     guard language != .ru else { return key }
-    for table in ["Localizable", "AppShortcuts"] {
-        guard let url = Bundle.main.url(forResource: table, withExtension: "strings", subdirectory: nil, localization: language.code),
-              let titles = NSDictionary(contentsOf: url) as? [String: String],
-              let title = titles[key] else { continue }
-        return title
+    return IntentTitles.table(language.code)[key] ?? key
+}
+
+/// Таблицы Intents читаются с диска один раз на язык: колонка «Команды» зовёт `LI` на каждую строку при каждой отрисовке.
+private enum IntentTitles {
+    private static let lock = NSLock()
+    nonisolated(unsafe) private static var cache: [String: [String: String]] = [:]
+
+    static func table(_ code: String) -> [String: String] {
+        lock.lock(); defer { lock.unlock() }
+        if let cached = cache[code] { return cached }
+        var titles: [String: String] = [:]
+        for name in ["AppShortcuts", "Localizable"] {
+            guard let url = Bundle.main.url(forResource: name, withExtension: "strings", subdirectory: nil, localization: code),
+                  let table = NSDictionary(contentsOf: url) as? [String: String] else { continue }
+            titles.merge(table) { _, new in new }
+        }
+        cache[code] = titles
+        return titles
     }
-    return key
 }

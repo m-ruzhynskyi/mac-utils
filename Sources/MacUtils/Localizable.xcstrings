@@ -1,6 +1,23 @@
 {
   "sourceLanguage" : "ru",
   "strings" : {
+    "%@ %%" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@%%"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ %%"
+          }
+        }
+      }
+    },
     "%@ + клавиша" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -109,7 +126,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@ isn’t connected yet"
+            "value" : "%@: not connected yet"
           }
         },
         "uk" : {
@@ -354,6 +371,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%@° по горизонталі, %@° по вертикалі"
+          }
+        }
+      }
+    },
+    "%lld %%" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld%%"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld %%"
           }
         }
       }
@@ -1019,7 +1053,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Codex starts answering in about 3–4 s. Claude takes under a second: change the service on the AI page."
+            "value" : "Codex starts answering in about 3–4 sec. Claude takes under a second: change the service on the AI page."
           }
         },
         "uk" : {
@@ -2611,7 +2645,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "No text in the clipboard"
+            "value" : "No text on the clipboard"
           }
         },
         "uk" : {
@@ -3476,7 +3510,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Turn On Winter"
+            "value" : "Winter"
           }
         },
         "uk" : {
@@ -6604,7 +6638,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Drop in on their own"
+            "value" : "Drop In on Their Own"
           }
         },
         "uk" : {
@@ -6791,7 +6825,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Winter sounds"
+            "value" : "Winter Sounds"
           }
         },
         "uk" : {
@@ -6978,7 +7012,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "AI is off: turn it on on the AI page"
+            "value" : "AI is off: turn it on in the AI section"
           }
         },
         "uk" : {
@@ -7420,7 +7454,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Fixed text is in the clipboard — paste with ⌘V"
+            "value" : "Fixed text is on the clipboard — paste with ⌘V"
           }
         },
         "uk" : {
@@ -8712,7 +8746,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Better Not Quit"
+            "value" : "Don’t Quit"
           }
         },
         "uk" : {
@@ -10140,7 +10174,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Don’t wait for the transcript to finish the sentence: after a 0.7 s pause (0.35 s after “?”) the answer starts. 1–2 s faster, sometimes catches only the start of a sentence"
+            "value" : "Don’t wait for the transcript to finish the sentence: after a 0.7 sec pause (0.35 sec after “?”) the answer starts. 1–2 sec faster, sometimes catches only the start of a sentence"
           }
         },
         "uk" : {
@@ -11330,7 +11364,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Windows on Top"
+            "value" : "Always on Top"
           }
         },
         "uk" : {
@@ -12724,7 +12758,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The PC didn’t confirm the lock within 3 s"
+            "value" : "The PC didn’t confirm the lock within 3 sec"
           }
         },
         "uk" : {
@@ -15546,7 +15580,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Drop in on their own"
+            "value" : "Drop In on Their Own"
           }
         },
         "uk" : {
@@ -18096,7 +18130,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Build a snowman"
+            "value" : "Build a Snowman"
           }
         },
         "uk" : {
@@ -19303,7 +19337,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Stop"
+            "value" : "Quit"
           }
         },
         "uk" : {
@@ -20017,7 +20051,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Kill"
+            "value" : "Force Quit"
           }
         },
         "uk" : {
@@ -20102,7 +20136,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Remove decorations"
+            "value" : "Remove Decorations"
           }
         },
         "uk" : {
@@ -22074,7 +22108,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "moved to the Trash %@ (the space frees up once it’s emptied)"
+            "value" : "moved %@ to the Trash (the space frees up once it’s emptied)"
           }
         },
         "uk" : {

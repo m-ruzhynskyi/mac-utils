@@ -276,7 +276,7 @@ private struct MonitorCard: View {
 // MARK: - Форматирование
 
 func percent(_ fraction: Double) -> String {
-    "\(Int((fraction * 100).rounded())) %"
+    L("%lld %%", Int((fraction * 100).rounded()))
 }
 
 func bytes(_ value: UInt64) -> String {

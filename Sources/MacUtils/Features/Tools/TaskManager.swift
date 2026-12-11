@@ -294,7 +294,7 @@ struct TaskManagerView: View {
         .alert(item: $confirmForce) { row in
             Alert(title: Text(L("Завершить «%@» принудительно?", row.name)),
                   message: Text(L("Несохранённые данные будут потеряны.")),
-                  primaryButton: .destructive(Text(L("Завершить"))) { model.quit(row, force: true) },
+                  primaryButton: .destructive(Text(L("Завершить принудительно"))) { model.quit(row, force: true) },
                   secondaryButton: .cancel(Text(L("Отмена"))))
         }
     }
@@ -450,7 +450,7 @@ private struct ProcessLine: View {
                     .background(Color.dsField, in: Capsule())
                     .overlay(Capsule().strokeBorder(Color.dsLine, lineWidth: 1))
             }
-            Text(row.statsKnown ? String(format: "%.1f %%", row.cpu) : "—")
+            Text(row.statsKnown ? L("%@ %%", String(format: "%.1f", row.cpu)) : "—")
                 .font(DS.Font.mono(13, relativeTo: .callout))
                 .foregroundStyle(row.cpu > 80 ? Color.dsRec : (row.statsKnown ? .dsText : .dsMute))
                 .frame(width: compact ? 58 : 72, alignment: .trailing)
