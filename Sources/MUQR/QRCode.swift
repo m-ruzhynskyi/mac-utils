@@ -272,7 +272,7 @@ package final class QRCodeService: ObservableObject {
         guard let cg = QRTools.make(text, scale: 16),
               let png = NSBitmapImageRep(cgImage: cg).representation(using: .png, properties: [:]) else { return }
         let formatter = DateFormatter()
-        formatter.dateFormat = "yyyy-MM-dd 'в' HH.mm.ss"  // l10n-data: формат имени файла
+        formatter.dateFormat = "yyyy-MM-dd 'в' HH.mm.ss"  // l10n: data — формат имени файла
         let url = Pref.screenshotDirectory.appendingPathComponent("QR \(formatter.string(from: Date())).png")
         do {
             try png.write(to: url)

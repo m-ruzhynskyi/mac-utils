@@ -57,7 +57,7 @@ enum PowerGlue {
     static func ups(_ snapshot: UPSSnapshot?, last: UPSLast? = nil, linkedPC: String?, now: Date,
                     calendar: Calendar = .autoupdatingCurrent) -> PowerUPS? {
         guard let linkedPC else { return nil }
-        let name = linkedPC.isEmpty ? "ПК" : linkedPC
+        let name = linkedPC.isEmpty ? L("ПК") : linkedPC
         guard let s = snapshot, !s.isStale(now: now) else {
             return PowerUPS(name: name, onBattery: nil, note: UPSText.offline(last, now: now, calendar: calendar))
         }
@@ -85,8 +85,8 @@ enum PowerGlue {
         // Значок и цвет VoiceOver не прочтёт — сказать словами то, что написано у значка.
         let spoken: String
         switch label.tone {
-        case .soon: spoken = "\(title), отключение \(label.text)"
-        case .unknown: spoken = "Свет: состояние неизвестно"
+        case .soon: spoken = L("%@, отключение %@", title, label.text)
+        case .unknown: spoken = L("Свет: состояние неизвестно")
         case .off, .plain: spoken = title
         }
         return PCStatusItemExtra(text: label.text, tone: tone, accessibility: spoken)
@@ -102,7 +102,7 @@ enum PowerGlue {
         case .silent: symbol = "questionmark.circle.fill"; tint = .gray
         case .summary: symbol = "bolt.fill"; tint = .orange
         }
-        Toast.show(notice.title, symbol: symbol, tint: tint, action: Toast.Action(title: "Открыть") { PCStatusCenter.showPanel() },
+        Toast.show(notice.title, symbol: symbol, tint: tint, action: Toast.Action(title: L("Открыть")) { PCStatusCenter.showPanel() },
                    detail: notice.detail.isEmpty ? nil : notice.detail, duration: 8)
     }
 }

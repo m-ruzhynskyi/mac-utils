@@ -145,7 +145,7 @@ enum FeatureList {
           // Имя приложения на ПК — PCAppName.fallback («MU Station»): описание хранит ключ, переводится при показе.
           summary: LK("Связь с MU Station на ПК через Tailscale: статус, Moonlight, буфер, файлы, ссылки."), symbol: "pc",
           category: .remote, keys: own("pc"), ownsKey: true, freshDefault: false, hotKeyIDs: ids(.pcDesktop, .openOnPC, .connectPC),
-          personal: true, keywords: "пк компьютер moonlight sunshine tailscale mu link rdp windows app"),
+          personal: true, keywords: "пк компьютер moonlight sunshine tailscale mu link rdp windows app"),  // l10n: data — слова поиска, этап 7
         F(id: "moonlightKeys", section: nil, title: LK("Клавиатура Mac в Moonlight"),
           summary: LK("⌘C, ⌘V и ⌘Tab в Moonlight работают на ПК как Ctrl и Alt."), symbol: "keyboard.badge.ellipsis",
           category: .remote, keys: [Pref.moonlightKeys], freshDefault: false, permissions: [.accessibility],
@@ -153,24 +153,24 @@ enum FeatureList {
         F(id: "remote", section: .remote, title: LK("Удалённые подключения"),
           summary: LK("AnyDesk и TeamViewer из своей таблицы: набрали имя — Enter."), symbol: "display.2",
           category: .remote, keys: own("remote"), ownsKey: true, freshDefault: false, hotKeyIDs: ids(.remoteConnections),
-          permissions: [.accessibility], personal: true, keywords: "anydesk teamviewer удалённый доступ"),
+          permissions: [.accessibility], personal: true, keywords: "anydesk teamviewer удалённый доступ"),  // l10n: data — слова поиска, этап 7
 
         // Особое
         F(id: "hiddenScreen", section: .hiddenScreen, title: LK("Скрытый экран"),
           summary: LK("Claude и ChatGPT не видны в демонстрации экрана."), symbol: "eye.slash",
           category: .special, keys: own("hiddenScreen"), ownsKey: true, freshDefault: false,
           hotKeyIDs: ids(.hiddenScreen, .hiddenScreenWindow), permissions: [.accessibility, .screenRecording], personal: true,
-          keywords: "claude chatgpt невидимый демонстрация"),
+          keywords: "claude chatgpt невидимый демонстрация"),  // l10n: data — слова поиска, этап 7
         F(id: "copilot", section: .copilot, title: LK("Подсказчик на встрече"),
           summary: LK("Слушает звонок и подсказывает ответы в невидимой панели."), symbol: "text.bubble",
           category: .special, keys: own("copilot"), ownsKey: true, freshDefault: false,
           hotKeyIDs: ids(.copilot, .copilotAnswer, .copilotScreen, .copilotPanel),
           permissions: [.microphone, .screenRecording], worksWith: ["ai", "hiddenScreen"], personal: true,
-          keywords: "собеседование подсказки"),
+          keywords: "собеседование подсказки"),  // l10n: data — слова поиска, этап 7
         F(id: "homeLight", section: .homeLight, title: LK("Свет дома"),
           summary: LK("Есть ли свет, график отключений и история — в панели значка ПК."), symbol: "lightbulb",
           category: .special, keys: own("homeLight"), ownsKey: true, freshDefault: false, serviceKeys: [PowerPrefs.enabled],
-          worksWith: ["pc"], personal: true, keywords: "электричество отключения график yasno дтек"),
+          worksWith: ["pc"], personal: true, keywords: "электричество отключения график yasno дтек"),  // l10n: data — слова поиска, этап 7
 
         // Оформление
         F(id: "winter", section: .winter, title: LK("Зима"),

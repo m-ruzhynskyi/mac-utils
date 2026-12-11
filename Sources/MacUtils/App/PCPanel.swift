@@ -27,9 +27,9 @@ struct PCPanelView: View {
             PowerSectionView(service: power, expanded: expanded, openSettings: openLightSettings)
             Rectangle().fill(Color.dsLine).frame(height: 1).accessibilityHidden(true)
             HStack {
-                GroupLabel("Подключение к ПК")
+                GroupLabel(L("Подключение к ПК"))
                 Spacer(minLength: 0)
-                Button("Настройки ПК…", action: actions.openSettings).buttonStyle(.graphite(.ghost, size: .compact))
+                Button(L("Настройки ПК…"), action: actions.openSettings).buttonStyle(.graphite(.ghost, size: .compact))
             }
             PCStatusPanel(monitor: monitor, actions: actions, showsName: false)
         }

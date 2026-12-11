@@ -492,6 +492,27 @@ final class UISnapshotTests: XCTestCase {
         bothThemes("tools-window-min-screenshot", size: NSSize(width: 760, height: 520), settle: 0.6) { ToolsView() }
     }
 
+    /// Языки, этап 6c: панель 🔧, окно «Инструменты» (Монитор) и страница «Ввод текста» на uk и en.
+    func testToolsLanguages() {
+        let saved = MUL10n.language, savedLocalize = FeatureText.localize
+        defer { MUL10n.language = saved; FeatureText.localize = savedLocalize }
+        FeatureText.localize = { MUL10n.text($0, bundle: "MacUtils_MacUtils") }
+        let popover = NSSize(width: DS.Size.popover.width, height: DS.Size.popover.height)
+        for language in [AppLanguage.uk, .en] {
+            MUL10n.language = language
+            suite.set(PanelTabs.value([.qr, .monitor, .shelf, .wellbeing]), forKey: Pref.toolsPanelTabs)
+            suite.set(SettingsSection.qr.rawValue, forKey: Pref.toolsTab)
+            bothThemes("panel-qr-\(language.code)", size: popover, settle: 0.6) {
+                ToolsView(inPopover: true).frame(width: popover.width, height: popover.height)
+            }
+            suite.set(SettingsSection.monitor.rawValue, forKey: Pref.toolsTab)
+            bothThemes("tools-window-monitor-\(language.code)", size: NSSize(width: 1000, height: 660), settle: 0.6) { ToolsView() }
+            bothThemes("page-textInput-\(language.code)", size: NSSize(width: 760, height: 1000)) {
+                SettingsSectionPage(section: .textInput)
+            }
+        }
+    }
+
     func testShotsLibraryWithDemoRecords() {
         let now = Date()
         let demo = ["Safari", "Xcode", "Terminal", "Figma", "Notes", "Mail"].enumerated().map { index, app in
