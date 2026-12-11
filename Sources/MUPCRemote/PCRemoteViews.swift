@@ -22,7 +22,7 @@ package struct PCRemoteMenuSection: View {
                 ForEach(Array(model.pcs.enumerated()), id: \.element.id) { index, pc in
                     if index > 0 { Rectangle().fill(Color.dsLine).frame(height: 1).accessibilityHidden(true) }
                     PCRemoteMenuRow(pc: pc, keys: index == 0 && pc.host != nil ? model.hotKeyKeys() : [],
-                                    preset: model.preset(for: pc.id), now: now()) { preset in
+                                    preset: model.preset(for: pc.id), now: now(), wake: { model.wake(pc.id) }) { preset in
                         willConnect()
                         model.connect(pc.id, preset)
                     }
@@ -37,6 +37,7 @@ private struct PCRemoteMenuRow: View {
     let keys: [String]
     let preset: RDPPreset
     let now: Date
+    let wake: () -> Void
     let connect: (RDPPreset?) -> Void
 
     var body: some View {
@@ -53,6 +54,7 @@ private struct PCRemoteMenuRow: View {
                     .foregroundStyle(pc.isReachable ? Color.dsAccText : Color.dsMute)
                 let detail = PCRemoteText.detail(pc, now: now)
                 if !detail.isEmpty { Text(detail).font(DS.Font.rowSub).foregroundStyle(.dsMute) }
+                if !pc.events.isEmpty { events }
             }
             .padding(.leading, 17)
             HStack(spacing: 6) {
@@ -74,9 +76,63 @@ private struct PCRemoteMenuRow: View {
             }
             .padding(.leading, 17)
             .padding(.top, 2)
+            if pc.showsWake, let state = pc.wake { wakeRow(state) }
         }
         .padding(.vertical, DS.Space.s)
         .accessibilityElement(children: .contain)
+    }
+}
+
+extension PCRemoteMenuRow {
+    /// События ПК (до трёх за сутки): «Обновление поставлено…», «ДБЖ: пропал свет…», «RDP отключился…».
+    var events: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            ForEach(Array(pc.events.enumerated()), id: \.offset) { _, e in
+                HStack(spacing: 6) {
+                    Image(systemName: Self.symbol(e.kind)).font(.system(size: 10, weight: .semibold)).frame(width: 13).accessibilityHidden(true)
+                    Text(PCRemoteText.eventText(e)).lineLimit(1).truncationMode(.tail)
+                    Spacer(minLength: 4)
+                    Text(PCRemoteText.eventTime(e.at, now: now)).monospacedDigit()
+                }
+                .font(DS.Font.rowSub)
+                .foregroundStyle(Self.warns(e.kind) ? Color(nsColor: DS.Palette.warn) : Color.dsMute)
+            }
+        }
+        .padding(.top, 2)
+    }
+
+    static func symbol(_ kind: PCRemoteInfo.Event.Kind) -> String {
+        switch kind {
+        case .updated: return "arrow.triangle.2.circlepath"
+        case .onBattery: return "bolt.slash"
+        case .backOnAC: return "bolt"
+        case .rdpDisconnected: return "display"
+        }
+    }
+
+    static func warns(_ kind: PCRemoteInfo.Event.Kind) -> Bool {
+        if case .onBattery = kind { return true }
+        return false
+    }
+
+    /// «Разбудить» и почему нельзя (другая сеть, нет MAC-адреса) — прямо в меню.
+    @ViewBuilder func wakeRow(_ state: PCRemoteInfo.Wake) -> some View {
+        HStack(spacing: 6) {
+            switch state {
+            case .ready:
+                Button(L("Разбудить")) { wake() }.buttonStyle(.graphite(.primary, size: .compact))
+            case .waking:
+                Button(L("Будим…")) {}.buttonStyle(.graphite(.secondary, size: .compact)).disabled(true)
+            case .otherNetwork:
+                Button(L("Разбудить")) {}.buttonStyle(.graphite(.secondary, size: .compact)).disabled(true)
+            case .noAddress:
+                EmptyView()
+            }
+            Text(PCRemoteText.wakeHint(state)).font(DS.Font.rowSub).foregroundStyle(.dsMute)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(.leading, 17)
+        .padding(.top, 2)
     }
 }
 
