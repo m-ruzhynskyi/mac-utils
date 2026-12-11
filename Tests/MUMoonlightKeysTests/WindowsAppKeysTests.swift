@@ -52,23 +52,24 @@ final class WindowsAppKeysTests: XCTestCase {
         ])
     }
 
-    /// ⌘Q в окне сеанса — Alt+F4 на ПК: Q → F4 с ⌥ в самом событии (как ⌘S → Ctrl+S), без своих нажатий ⌥ и ⌘ —
-    /// учёт модификаторов в Windows App не сбивается. Один раз на нажатие: автоповтор поглощается.
+    /// ⌘Q в окне сеанса — Alt+F4 на ПК: новые события F4 с ⌥ во флагах, без своих нажатий ⌥ и ⌘ — учёт модификаторов
+    /// в Windows App не сбивается. Один раз на нажатие: автоповтор и отпускание Q поглощаются.
     func testCommandQSendsAltF4OncePerPress() {
         var machine = WindowsAppKeys.machine()
-        let alt = KeyMods.option.flags
+        let f4 = WindowsAppKeys.altF4KeyOnly
+        XCTAssertEqual(f4.map(\.kind), [.down, .up])
+        XCTAssertTrue(f4.allSatisfy { $0.keyCode == KeyCode.f4 && $0.flags & KeyFlags.commandBits == 0 && KeyFlags.has($0.flags, KeyFlags.option) },
+                      "только F4 с ⌥, без ⌘ и без flagsChanged")
         XCTAssertEqual(machine.process(cmdDown, front: true, synthetic: false), .pass)
-        XCTAssertEqual(machine.process(KeyStroke(.down, KeyCode.q, cmd), front: true, synthetic: false),
-                       .modify(KeyStroke(.down, KeyCode.f4, alt)))
+        XCTAssertEqual(machine.process(KeyStroke(.down, KeyCode.q, cmd), front: true, synthetic: false), .replace(f4))
         for _ in 0..<3 {
             XCTAssertEqual(machine.process(KeyStroke(.down, KeyCode.q, cmd, isRepeat: true), front: true, synthetic: false), .replace([]),
                            "удержанный ⌘Q не закрывает программы ПК одну за другой")
         }
-        XCTAssertEqual(machine.process(KeyStroke(.up, KeyCode.q, cmd), front: true, synthetic: false),
-                       .modify(KeyStroke(.up, KeyCode.f4, alt)))
+        XCTAssertEqual(machine.process(KeyStroke(.up, KeyCode.q, cmd), front: true, synthetic: false), .replace([]))
         XCTAssertEqual(machine.process(cmdUp, front: true, synthetic: false), .pass)
         // Следующее нажатие — снова Alt+F4.
-        XCTAssertEqual(chord(KeyCode.q, cmd, machine: &machine)[1], .modify(KeyStroke(.down, KeyCode.f4, alt)))
+        XCTAssertEqual(chord(KeyCode.q, cmd, machine: &machine)[1], .replace(f4))
     }
 
     /// Другие сочетания с W и Q — как раньше: модификаторы совпадают точно.

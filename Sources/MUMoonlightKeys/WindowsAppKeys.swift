@@ -30,11 +30,17 @@ package enum WindowsAppKeys {
 
     /// ⌘Q → Alt+F4 на ПК. Не `.block` с нажатием ⌥ своими событиями (как у Moonlight): ⌘ уже ушла в Windows App
     /// (`commandMode = .pass`), и свой `flagsChanged` без ⌘ сбил бы его учёт модификаторов — Win на ПК мог бы
-    /// отпуститься (меню «Пуск») или залипнуть. Здесь, как у ⌘S → Ctrl+S, меняется только событие клавиши: Q → F4 с ⌥
-    /// в флагах; настоящие нажатие и отпускание ⌘ уходят в Windows App как есть. Один раз на нажатие (`oncePerPress`):
-    /// удержанный ⌘Q не закрывает программы Windows одну за другой.
+    /// отпуститься (меню «Пуск») или залипнуть. Здесь только нажатие и отпускание F4 с ⌥ во флагах, без `flagsChanged`;
+    /// настоящие нажатие и отпускание ⌘ уходят в Windows App как есть. События F4 — новые, от кода клавиши (как у
+    /// настоящей F4: символ F4 и fn), а не переделанное событие Q: в нём осталась бы строка «q», и Windows App, если
+    /// берёт символы, отправил бы Alt+Q (ревью #300, п. 2). Один раз на нажатие (`.strokes`): удержанный ⌘Q не
+    /// закрывает программы Windows одну за другой; отпускание Q поглощается.
     package static let quitToPC = MoonlightShortcut("quit", "⌘Q → Alt+F4", .system, key: KeyCode.q, mods: .command,
-                                                    output: .combo(keyCode: KeyCode.f4, mods: .option))
+                                                    output: .strokes(altF4KeyOnly))
+
+    /// F4 с ⌥ (и fn) в событиях клавиши, без своих нажатий модификаторов.
+    package static let altF4KeyOnly: [KeyStroke] = [KeyStroke(.down, KeyCode.f4, KeyFlags.option | KeyFlags.secondaryFn),
+                                                    KeyStroke(.up, KeyCode.f4, KeyFlags.option | KeyFlags.secondaryFn)]
 
     package static var enabled: Set<String> { Set(table.filter(\.enabledByDefault).map(\.id)) }
 

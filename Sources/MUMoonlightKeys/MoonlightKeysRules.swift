@@ -24,6 +24,8 @@ package enum KeyFlags {
     package static let shift: UInt64 = 0x2_0000
     package static let control: UInt64 = 0x4_0000
     package static let option: UInt64 = 0x8_0000
+    /// fn (`maskSecondaryFn`): у настоящих событий F1–F12 и стрелок.
+    package static let secondaryFn: UInt64 = 0x80_0000
     static let leftControl: UInt64 = 0x0001
     static let leftShift: UInt64 = 0x0002
     static let leftCommand: UInt64 = 0x0008
@@ -214,8 +216,7 @@ package struct MoonlightShortcut: Equatable, Sendable, Identifiable {
     package var oncePerPress: Bool {
         switch output {
         // ⌥Tab: ⌥ держат, каждое нажатие Tab — ровно один шаг Alt+Tab; автоповтор гнал выбор окна на ПК.
-        // ⌘Q → Alt+F4 в Windows App (`WindowsAppKeys.quitToPC`) — тоже один раз: иначе закрылись бы все программы ПК.
-        case .combo: return tapsKey || id == "quit"
+        case .combo: return tapsKey
         case .strokes: return id != "deleteLine"
         case .block, .mac: return true
         }
