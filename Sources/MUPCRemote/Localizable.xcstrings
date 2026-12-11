@@ -749,19 +749,19 @@
         }
       }
     },
-    "Пакет не отправлен — разрешите Mac Utils «Локальную сеть» в Системных настройках → Конфиденциальность" : {
+    "Пакет не отправлен — разрешите Mac Utils в Системных настройках → Конфиденциальность и безопасность → Локальная сеть" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Packet not sent — allow Local Network for Mac Utils in System Settings → Privacy"
+            "value" : "Packet not sent — allow Mac Utils in System Settings → Privacy & Security → Local Network"
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Пакет не надіслано — дозвольте Mac Utils «Локальну мережу» в Системних параметрах → Конфіденційність"
+            "value" : "Пакет не надіслано — дозвольте Mac Utils у Системних параметрах → Конфіденційність і безпека → Локальна мережа"
           }
         }
       }

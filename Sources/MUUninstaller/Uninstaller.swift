@@ -2,6 +2,7 @@ import AppKit
 import SwiftUI
 import UniformTypeIdentifiers
 import MUCore
+import MUL10n
 import MUDesign
 
 /// «Удаление программ»: приложение и все его файлы — в Корзину.
@@ -557,5 +558,5 @@ package struct UninstallerView: View {
 
 private func byteString(_ bytes: Int64?) -> String {
     guard let bytes else { return "…" }
-    return ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file)
+    return bytes.formatted(.byteCount(style: .file).locale(MUL10n.locale))
 }

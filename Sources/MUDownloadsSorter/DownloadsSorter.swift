@@ -1,6 +1,7 @@
 import AppKit
 import SwiftUI
 import MUCore
+import MUL10n
 import MUDesign
 
 /// Правила раскладки (без UI — для тестов).
@@ -17,13 +18,13 @@ package enum DownloadsRules {
         /// Старые русские названия папок (до 1.2.88) — их содержимое переносится.
         package var legacyName: String {
             switch self {
-            case .images: return "Изображения"
-            case .documents: return "Документы"
-            case .archives: return "Архивы"
-            case .installers: return "Установщики"
-            case .video: return "Видео"
-            case .audio: return "Аудио"
-            case .code: return "Код"
+            case .images: return "Изображения"  // l10n-data: имя папки на диске
+            case .documents: return "Документы"  // l10n-data: имя папки на диске
+            case .archives: return "Архивы"  // l10n-data: имя папки на диске
+            case .installers: return "Установщики"  // l10n-data: имя папки на диске
+            case .video: return "Видео"  // l10n-data: имя папки на диске
+            case .audio: return "Аудио"  // l10n-data: имя папки на диске
+            case .code: return "Код"  // l10n-data: имя папки на диске
             }
         }
     }
@@ -339,6 +340,7 @@ package final class DownloadsSorter: ObservableObject {
         }
         if moved > 0 || trashed > 0 {
             let formatter = DateFormatter()
+            formatter.locale = MUL10n.locale
             formatter.dateFormat = "HH:mm"
             lastResult = L("%@: разложено %lld, в Корзину %lld", "\(formatter.string(from: now))", moved, trashed)
         }

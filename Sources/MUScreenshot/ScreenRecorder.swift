@@ -266,9 +266,9 @@ package final class ScreenRecorder: NSObject, ObservableObject {
 
     private func deliver(_ temp: URL) async {
         let formatter = DateFormatter()
-        formatter.dateFormat = "yyyy-MM-dd 'в' HH.mm.ss"
+        formatter.dateFormat = "yyyy-MM-dd 'в' HH.mm.ss"  // l10n-data: формат и имя файла записи
         let folder = Self.writableFolder()
-        let base = "Запись экрана \(formatter.string(from: Date()))"
+        let base = "Запись экрана \(formatter.string(from: Date()))"  // l10n-data: формат и имя файла записи
         do {
             let destination: URL
             // Умная папка: видео тоже по дням и программам и видно в «Мои снимки».

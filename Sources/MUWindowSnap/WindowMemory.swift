@@ -79,7 +79,7 @@ package final class WindowMemory: ObservableObject {
     }
 
     package var monitorsDescription: String {
-        "\(NSScreen.screens.count) \(plural(NSScreen.screens.count, "монитор", "монитора", "мониторов"))"
+        L("%lld монитор", NSScreen.screens.count)
     }
 
     package static func currentSignature() -> String {

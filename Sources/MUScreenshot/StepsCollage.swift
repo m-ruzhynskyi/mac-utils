@@ -2,6 +2,7 @@ import AppKit
 import Combine
 import SwiftUI
 import MUCore
+import MUL10n
 import MUDesign
 
 /// Откуда начинается захват, куда уходит коллаж и как сообщается результат — подменяется в тестах сессии.
@@ -63,7 +64,7 @@ package final class StepsSession: ObservableObject {
         // Шаги держатся в памяти полноразмерными: на больших экранах это быстро гигабайт.
         let memory = session.model.memoryBytes
         if memoryBefore < StepsModel.memoryWarningBytes, memory >= StepsModel.memoryWarningBytes {
-            let size = ByteCountFormatter.string(fromByteCount: Int64(memory), countStyle: .memory)
+            let size = Int64(memory).formatted(.byteCount(style: .memory).locale(MUL10n.locale))
             session.env.toast(L("Шаги коллажа занимают %@ памяти — лучше сохранить коллаж и начать новый", "\(size)"),
                               "memorychip", .orange)
         }

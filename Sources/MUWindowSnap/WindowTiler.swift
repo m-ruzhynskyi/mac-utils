@@ -233,11 +233,11 @@ package final class WindowTiler: ObservableObject {
                         guard let self, self.dragGeneration == generation else { return }
                         switch result {
                         case .rejected(let reason):
-                            self.noteDown("отклонено: \(reason) \(points)")
+                            self.noteDown("отклонено: \(reason) \(points)")  // l10n-data: отладочная заметка
                         case .accepted(let window, let height):
                             self.dragWindow = window
-                            self.noteDown("принято y=\(height) окно=\(Int(window.bounds.width))x\(Int(window.bounds.height)) " +
-                                          "ws=\(ms)мс путь=ws")
+                            self.noteDown("принято y=\(height) окно=\(Int(window.bounds.width))x\(Int(window.bounds.height)) " +  // l10n-data: отладочная заметка
+                                          "ws=\(ms)мс путь=ws")  // l10n-data: отладочная заметка
                         }
                     }
                 }
@@ -270,7 +270,7 @@ package final class WindowTiler: ObservableObject {
                             guard let now, WindowDragRules.isMoveDrag(start: window.bounds, now: now) else { return }
                             self.dragMoving = true
                             let ms = Int((ProcessInfo.processInfo.systemUptime - self.dragStarted) * 1000)
-                            self.note("move", "источник=ws через=\(ms)мс проверок=\(self.probes)")
+                            self.note("move", "источник=ws через=\(ms)мс проверок=\(self.probes)")  // l10n-data: отладочная заметка
                             self.updateDragTarget()
                         }
                     }
@@ -280,11 +280,11 @@ package final class WindowTiler: ObservableObject {
             updateDragTarget()
 
         case .up:
-            if dragged, dragWindow == nil, downNote == nil { note("down", "нет ответа WindowServer") }
+            if dragged, dragWindow == nil, downNote == nil { note("down", "нет ответа WindowServer") }  // l10n-data: отладочная заметка
             if dragMoving, let window = dragWindow, let target = dragTarget, let screen = dragScreen {
                 remember(window.bounds, id: CGWindowID(window.number))
                 let frame = Self.frame(for: target, on: screen, window: window.bounds)
-                note("up", "раскладка=\(target) экран=\(NSScreen.screens.firstIndex(of: screen).map { $0 + 1 } ?? 0)")
+                note("up", "раскладка=\(target) экран=\(NSScreen.screens.firstIndex(of: screen).map { $0 + 1 } ?? 0)")  // l10n-data: отладочная заметка
                 snapGeneration += 1
                 currentSnap = snapGeneration
                 let generation = snapGeneration
@@ -297,7 +297,7 @@ package final class WindowTiler: ObservableObject {
                     Log.window.notice("Окна: ax \(result, privacy: .public)")
                 }
             } else if dragged, dragWindow != nil {
-                note("up", dragMoving ? "без зоны" : "окно не сдвинулось, проверок=\(probes)")
+                note("up", dragMoving ? "без зоны" : "окно не сдвинулось, проверок=\(probes)")  // l10n-data: отладочная заметка
             }
             endDrag()
         }
@@ -324,7 +324,7 @@ package final class WindowTiler: ObservableObject {
         dragTarget = target
         dragScreen = screen
         if let target, let start = dragWindow?.bounds {
-            note("zone", "\(target) экран=\(index + 1) из \(screens.count)")
+            note("zone", "\(target) экран=\(index + 1) из \(screens.count)")  // l10n-data: отладочная заметка
             preview.show(Self.cocoaRect(fromAX: Self.frame(for: target, on: screen, window: start)))
         } else {
             preview.hide()
@@ -469,7 +469,7 @@ package final class WindowTiler: ObservableObject {
         var result = AXUIElementCopyAttributeValue(app, kAXWindowsAttribute as CFString, &value)
         // Первый запрос к Electron-программе может не успеть (строится дерево доступности) — ещё одна попытка.
         if result == .cannotComplete { result = AXUIElementCopyAttributeValue(app, kAXWindowsAttribute as CFString, &value) }
-        guard result == .success, let elements = value as? [AXUIElement] else { return "окна=\(result.rawValue) за \(ms())мс" }
+        guard result == .success, let elements = value as? [AXUIElement] else { return "окна=\(result.rawValue) за \(ms())мс" }  // l10n-data: отладочная заметка
         let current = bounds(of: CGWindowID(window.number)) ?? window.bounds
         for element in elements { AXUIElementSetMessagingTimeout(element, axTimeout) }
         let match = elements.first { AXWindowID.of($0) == CGWindowID(window.number) }
@@ -478,9 +478,9 @@ package final class WindowTiler: ObservableObject {
                 return abs(rect.minX - current.minX) < 2 && abs(rect.minY - current.minY) < 2
                     && abs(rect.width - current.width) < 2 && abs(rect.height - current.height) < 2
             }
-        guard let match else { return "окно не найдено среди \(elements.count) за \(ms())мс" }
+        guard let match else { return "окно не найдено среди \(elements.count) за \(ms())мс" }  // l10n-data: отладочная заметка
         setFrame(frame, of: match)
-        return "рамка за \(ms())мс"
+        return "рамка за \(ms())мс"  // l10n-data: отладочная заметка
     }
 
     /// Рамка окна у WindowServer (координаты CG).
@@ -688,11 +688,11 @@ package enum WindowDragRules {
     /// Нажатие только по списку WindowServer: окно под точкой и попадание в верхние `titleBarHeight` по его рамке.
     package static func press(at point: CGPoint, windows: [ScreenWindow], ownPID: pid_t, ownWindows: Set<Int>) -> PressResult {
         guard let window = windowUnder(point, windows: windows, ownPID: ownPID, ownWindows: ownWindows) else {
-            return .rejected("не чужое обычное окно " + underNote(point, windows: windows, ownPID: ownPID, ownWindows: ownWindows))
+            return .rejected("не чужое обычное окно " + underNote(point, windows: windows, ownPID: ownPID, ownWindows: ownWindows))  // l10n-data: отладочная заметка
         }
         let height = Int((point.y - window.bounds.minY).rounded())
         guard isTitleBarPoint(point, in: window.bounds) else {
-            return .rejected("ниже заголовка y=\(height) полоса=\(Int(titleBarHeight))")
+            return .rejected("ниже заголовка y=\(height) полоса=\(Int(titleBarHeight))")  // l10n-data: отладочная заметка
         }
         return .accepted(window, height: height)
     }
@@ -700,9 +700,9 @@ package enum WindowDragRules {
     /// Для журнала при отказе: первое окно под точкой и сколько их всего. Только числа: наше ли, уровень, прозрачность, размер.
     package static func underNote(_ point: CGPoint, windows: [ScreenWindow], ownPID: pid_t, ownWindows: Set<Int>) -> String {
         let under = windows.filter { $0.bounds.contains(point) }
-        guard let first = under.first else { return "первое=- окон=0" }
-        return "первое own=\(first.pid == ownPID ? 1 : 0) inOwn=\(ownWindows.contains(first.number) ? 1 : 0) layer=\(first.layer) " +
-            "alpha=\(String(format: "%.2f", first.alpha)) \(Int(first.bounds.width))x\(Int(first.bounds.height)) окон=\(under.count)"
+        guard let first = under.first else { return "первое=- окон=0" }  // l10n-data: отладочная заметка
+        return "первое own=\(first.pid == ownPID ? 1 : 0) inOwn=\(ownWindows.contains(first.number) ? 1 : 0) layer=\(first.layer) " +  // l10n-data: отладочная заметка
+            "alpha=\(String(format: "%.2f", first.alpha)) \(Int(first.bounds.width))x\(Int(first.bounds.height)) окон=\(under.count)"  // l10n-data: отладочная заметка
     }
 
     /// Точка нажатия (CG): из события; нет её или она вне всех экранов (`screens`, CG) — положение курсора.

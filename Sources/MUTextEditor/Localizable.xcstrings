@@ -532,7 +532,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Autocorrect in “Document” (“--” → “—”, curly quotes)"
+            "value" : "Autocorrect in Document mode (“--” → “—”, curly quotes)"
           }
         },
         "uk" : {
@@ -1382,7 +1382,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Total"
+            "value" : "Pages"
           }
         },
         "uk" : {
@@ -3023,13 +3023,13 @@
               "one" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "Replace %lld match"
+                  "value" : "Replace %lld Match"
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "Replace %lld matches"
+                  "value" : "Replace %lld Matches"
                 }
               }
             }
@@ -3222,7 +3222,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%lld of %lld $ marks filled"
+            "value" : "%lld of %lld $ signs filled"
           }
         },
         "uk" : {
@@ -3324,7 +3324,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "$ Marks"
+            "value" : "$ Signs"
           }
         },
         "uk" : {
@@ -3341,7 +3341,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The $ marks are still in place"
+            "value" : "The $ signs are still in place"
           }
         },
         "uk" : {
@@ -3358,7 +3358,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Marks ¶"
+            "value" : "¶ Marks"
           }
         },
         "uk" : {
@@ -3375,7 +3375,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Marks in \\info, {\\*\\…} and RTF tables aren’t visible on the page, so they’re left alone"
+            "value" : "$ signs in \\info, {\\*\\…} and RTF tables aren’t visible on the page, so they’re left alone"
           }
         },
         "uk" : {
@@ -3392,7 +3392,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "No $ Marks"
+            "value" : "No $ Signs"
           }
         },
         "uk" : {
@@ -3426,7 +3426,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Value $"
+            "value" : "Set $ Value"
           }
         },
         "uk" : {
@@ -3443,7 +3443,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Value of the $ mark"
+            "value" : "Value of the $ sign"
           }
         },
         "uk" : {
@@ -3953,7 +3953,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Looking for $ marks…"
+            "value" : "Looking for $ signs…"
           }
         },
         "uk" : {
@@ -6537,7 +6537,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "“$ Marks” Panel"
+            "value" : "“$ Signs” Panel"
           }
         },
         "uk" : {
@@ -6554,7 +6554,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "“$ Marks” Panel (⌥⌘4)"
+            "value" : "“$ Signs” Panel (⌥⌘4)"
           }
         },
         "uk" : {
@@ -7002,7 +7002,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Highlighted $ marks with a value, out of all highlighted"
+            "value" : "Highlighted $ signs with a value, out of all highlighted"
           }
         },
         "uk" : {
@@ -7495,7 +7495,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Previous"
+            "value" : "Previous Bookmark"
           }
         },
         "uk" : {
@@ -7665,7 +7665,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Check Spelling in “Document”"
+            "value" : "Check Spelling in Document Mode"
           }
         },
         "uk" : {
@@ -7971,7 +7971,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "A section break can’t be deleted in “Document”."
+            "value" : "A section break can’t be deleted in Document mode."
           }
         },
         "uk" : {
@@ -8158,7 +8158,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Pictures and shapes can’t be edited in “Document”."
+            "value" : "Pictures and shapes can’t be edited in Document mode."
           }
         },
         "uk" : {
@@ -8583,7 +8583,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Next"
+            "value" : "Next Bookmark"
           }
         },
         "uk" : {
@@ -8872,7 +8872,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Save changes to “%@”?"
+            "value" : "Save Changes to “%@”?"
           }
         },
         "uk" : {
@@ -9025,7 +9025,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Links can’t be inserted in “Document” yet"
+            "value" : "Links can’t be inserted in Document mode yet"
           }
         },
         "uk" : {
@@ -9240,19 +9240,19 @@
         }
       }
     },
-    "Стр." : {
+    "Стр. %@ из %@" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Page"
+            "value" : "Page %@ of %@"
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Стор."
+            "value" : "Стор. %@ з %@"
           }
         }
       }
@@ -9875,7 +9875,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "For a single mark, use × in its row"
+            "value" : "For a single $ sign, use × in its row"
           }
         },
         "uk" : {
@@ -9977,7 +9977,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Clear $ Values"
+            "value" : "Remove $ Values"
           }
         },
         "uk" : {
@@ -10799,7 +10799,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Number of Pages"
+            "value" : "Page Count"
           }
         },
         "uk" : {
@@ -11310,13 +11310,13 @@
               "one" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "in %lld file?"
+                  "value" : "in %lld File?"
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "in %lld files?"
+                  "value" : "in %lld Files?"
                 }
               }
             }
@@ -11448,23 +11448,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "зМІНИТИ рЕГІСТР"
-          }
-        }
-      }
-    },
-    "из" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "of"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "з"
           }
         }
       }
@@ -11730,7 +11713,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "skipped: %lld — they can’t be edited in “Document”"
+            "value" : "skipped: %lld — they can’t be edited in Document mode"
           }
         },
         "uk" : {
@@ -11852,13 +11835,13 @@
               "one" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "%lld unbalanced bracket"
+                  "value" : "%lld unbalanced brace"
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "%lld unbalanced brackets"
+                  "value" : "%lld unbalanced braces"
                 }
               }
             }
