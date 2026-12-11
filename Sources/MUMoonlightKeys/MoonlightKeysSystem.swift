@@ -311,6 +311,7 @@ package final class MoonlightKeysTap {
     package static func sessionHotKeys(for main: MoonlightKeysTap) -> MoonlightKeysTap? {
         guard main.level == .hid else { return nil }
         var machine = MoonlightKeysMachine(enabled: main.machine.enabled, commandMode: main.machine.commandMode)
+        machine.table = main.machine.table
         machine.reservedHandling = main.machine.reservedHandling
         machine.onlyHotKeys = true
         let tap = MoonlightKeysTap(level: .session, route: main.route, machine: machine)

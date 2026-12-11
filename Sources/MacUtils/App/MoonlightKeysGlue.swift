@@ -59,3 +59,14 @@ enum MoonlightKeysGlue {
         MoonlightReturn.shared.activatePrevious()
     }
 }
+
+/// Связка клавиатуры Windows App (этап ④) с приложением.
+@MainActor
+enum WindowsAppKeysGlue {
+    /// ⌘Tab при Windows App впереди: переключатель Mac Utils; выключен — спрятать Windows App (впереди прошлая программа).
+    static func runMac(_ action: MoonlightMacAction) {
+        if AppSwitcher.shared.showHoldingCommand(reverse: action.reverse) { return }
+        Log.moonlight.info("клавиши Windows App: переключатель Mac Utils выключен — Windows App спрятан")
+        NSWorkspace.shared.frontmostApplication.flatMap { WindowsAppKeys.bundleIDs.contains($0.bundleIdentifier ?? "") ? $0 : nil }?.hide()
+    }
+}

@@ -1865,6 +1865,23 @@
         }
       }
     },
+    "Клавиатура Mac в Windows App" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mac keyboard in Windows App"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Клавіатура Mac у Windows App"
+          }
+        }
+      }
+    },
     "Клавиши Windows" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2575,6 +2592,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Нові файли самі переміщуються в папки за типом: %@ — і за вашими правилами нижче."
+          }
+        }
+      }
+    },
+    "Нужен «Универсальный доступ» для Mac Utils — тогда заработает" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mac Utils needs Accessibility access — then it will work"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Потрібен «Універсальний доступ» для Mac Utils — тоді запрацює"
           }
         }
       }
@@ -5839,6 +5873,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "⌘C, ⌘V і ⌘Tab у Moonlight працюють на ПК як Ctrl і Alt."
+          }
+        }
+      }
+    },
+    "⌘S ⌘N ⌘T → Ctrl, ⌘← ⌘→ → Home и End, ⌥← ⌥→ → по словам. ⌘C ⌘V ⌘Z Windows App переводит сам" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "⌘S ⌘N ⌘T → Ctrl, ⌘← ⌘→ → Home and End, ⌥← ⌥→ → by word. Windows App handles ⌘C ⌘V ⌘Z itself"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "⌘S ⌘N ⌘T → Ctrl, ⌘← ⌘→ → Home і End, ⌥← ⌥→ → по словах. ⌘C ⌘V ⌘Z Windows App перекладає сам"
           }
         }
       }
