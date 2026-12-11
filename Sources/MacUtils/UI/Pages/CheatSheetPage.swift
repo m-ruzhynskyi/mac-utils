@@ -13,24 +13,24 @@ struct CheatSheetPage: View {
     @ObservedObject private var permissions = PermissionsModel.shared
     @ObservedObject private var service = CheatSheet.shared
 
-    private let delays: [(value: Double, title: String)] = [(0.5, "0,5 с"), (0.8, "0,8 с"), (1.2, "1,2 с"), (2.0, "2 с")]
+    private var delays: [(value: Double, title: String)] { [(0.5, L("0,5 с")), (0.8, L("0,8 с")), (1.2, L("1,2 с")), (2.0, L("2 с"))] }
 
     var body: some View {
-        SettingsPage(.cheatSheet, isOn: $enabled, toggleLabel: "Шпаргалка сочетаний клавиш") {
+        SettingsPage(.cheatSheet, isOn: $enabled, toggleLabel: L("Шпаргалка сочетаний клавиш")) {
             VStack(alignment: .leading, spacing: DS.Space.section) {
                 if enabled { status }
-                GroupLabel("Настройка")
+                GroupLabel(L("Настройка"))
                 VStack(alignment: .leading, spacing: DS.Space.m) {
                     ListCard {
-                        Row("Держать ⌘", systemImage: "command") {
+                        Row(L("Держать ⌘"), systemImage: "command") {
                             Segmented(selection: $delay, options: delays)
                         }
-                        ToggleRow("Оставлять открытой",
-                                  subtitle: sticky ? "Подержали ⌘ — шпаргалка открылась и остаётся; нажмите ⌘ ещё раз (или Esc), чтобы закрыть."
-                                                   : "Шпаргалка видна, только пока ⌘ зажата.",
+                        ToggleRow(L("Оставлять открытой"),
+                                  subtitle: sticky ? L("Подержали ⌘ — шпаргалка открылась и остаётся; нажмите ⌘ ещё раз (или Esc), чтобы закрыть.")
+                                                   : L("Шпаргалка видна, только пока ⌘ зажата."),
                                   systemImage: "pin", isOn: $sticky)
                     }
-                    Text("Когда сочетаний много, листайте колесом мыши или трекпадом, наведя курсор на шпаргалку.")
+                    Text(L("Когда сочетаний много, листайте колесом мыши или трекпадом, наведя курсор на шпаргалку."))
                         .font(DS.Font.rowSub).foregroundStyle(.dsMute)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -44,11 +44,11 @@ struct CheatSheetPage: View {
     @ViewBuilder
     private var status: some View {
         if permissions.accessibility && service.isRunning {
-            HStack { Pill(.success, "Шпаргалка работает"); Spacer() }
+            HStack { Pill(.success, L("Шпаргалка работает")); Spacer() }
         } else {
-            Banner(.warning, title: permissions.accessibility ? "Утилита выключена" : "Нужен доступ «Универсальный доступ»") {
+            Banner(.warning, title: permissions.accessibility ? L("Утилита выключена") : L("Нужен доступ «Универсальный доступ»")) {
                 if !permissions.accessibility {
-                    Button("Открыть настройки") {
+                    Button(L("Открыть настройки")) {
                         Permissions.requestAccessibility()
                         Permissions.open(.accessibility)
                     }

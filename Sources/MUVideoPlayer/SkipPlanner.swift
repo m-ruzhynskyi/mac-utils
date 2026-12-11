@@ -24,9 +24,9 @@ package struct SkipSegment: Equatable {
     /// Подпись кнопки.
     package func title(nextEpisode: Bool) -> String {
         switch kind {
-        case .intro: return "Пропустить интро"
-        case .recap: return "Пропустить пересказ"
-        case .credits: return nextEpisode ? "Следующая серия" : "Пропустить титры"
+        case .intro: return L("Пропустить интро")
+        case .recap: return L("Пропустить пересказ")
+        case .credits: return nextEpisode ? L("Следующая серия") : L("Пропустить титры")
         }
     }
 
@@ -34,11 +34,11 @@ package struct SkipSegment: Equatable {
     package var sourceTitle: String {
         let what: String
         switch kind {
-        case .intro: what = "интро"
-        case .recap: what = "пересказ"
-        case .credits: what = "титры"
+        case .intro: what = L("интро")
+        case .recap: what = L("пересказ")
+        case .credits: what = L("титры")
         }
-        return source == .chapter && !label.isEmpty ? "\(what) · глава «\(label)»" : what
+        return source == .chapter && !label.isEmpty ? L("%@ · глава «%@»", what, label) : what
     }
 }
 

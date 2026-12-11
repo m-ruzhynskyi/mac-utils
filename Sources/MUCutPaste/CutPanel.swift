@@ -66,7 +66,7 @@ package struct CutPanelContent: View {
             HStack(spacing: DS.Space.s) {
                 Image(systemName: "scissors").font(.system(size: 14, weight: .medium)).foregroundStyle(.dsAccText)
                     .accessibilityHidden(true)
-                Text("Вырезано: \(items.count) \(plural(items.count, "объект", "объекта", "объектов"))")
+                Text(L("Вырезано объектов: %lld", items.count))
                     .font(DS.Font.rowTitle).foregroundStyle(.dsText)
                 Spacer(minLength: DS.Space.m)
                 Button(action: cancel) {
@@ -76,8 +76,8 @@ package struct CutPanelContent: View {
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .help("Отменить вырезание")
-                .accessibilityLabel("Отменить вырезание")
+                .help(L("Отменить вырезание"))
+                .accessibilityLabel(L("Отменить вырезание"))
             }
 
             ForEach(items.prefix(3), id: \.self) { url in
@@ -93,12 +93,12 @@ package struct CutPanelContent: View {
                 }
             }
             if items.count > 3 {
-                Text("и ещё \(items.count - 3)")
+                Text(L("и ещё %lld", items.count - 3))
                     .font(DS.Font.rowSub)
                     .foregroundStyle(.dsMute)
             }
 
-            Text(isBusy ? "Перемещаю…" : "⌘V — переместить в открытую папку")
+            Text(isBusy ? L("Перемещаю…") : L("⌘V — переместить в открытую папку"))
                 .font(DS.Font.rowSub)
                 .foregroundStyle(.dsMute)
         }

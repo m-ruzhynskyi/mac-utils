@@ -2,7 +2,7 @@
 "NSAppleEventsUsageDescription" = "Mac Utils controls Finder to get the selected files and the open folder when you cut and paste.";
 "NSAudioCaptureUsageDescription" = "Mac Utils changes the volume of individual apps and sends system audio to a screen share without muted apps (such as a call). Nothing is recorded.";
 "NSCameraUsageDescription" = "Eye Contact: Mac Utils takes the camera image, corrects the direction of your gaze and passes it to OBS. The camera is on only while the feature is on; the image is never sent anywhere.";
-"NSLocalNetworkUsageDescription" = "Mac Utils checks whether your Windows PC is reachable for Moonlight when its address is on your home network. It only connects to the Moonlight port and sends no data.";
+"NSLocalNetworkUsageDescription" = "Mac Utils checks whether your Windows PC is reachable for Moonlight when its address is on your home network, and wakes the PC with Wake-on-LAN when you click Wake. It only connects to the Moonlight port and sends a wake packet, no data.";
 "NSMicrophoneUsageDescription" = "Mac Utils records your voice from the microphone: in meeting recordings (for the transcript and summary) and in screen recordings if that is turned on in Settings. Audio is processed on this Mac.";
 "NSScreenCaptureUsageDescription" = "Mac Utils takes screenshots when you press a shortcut.";
 "NSSpeechRecognitionUsageDescription" = "Mac Utils transcribes meeting recordings right on this Mac.";

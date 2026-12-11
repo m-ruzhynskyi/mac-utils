@@ -1,0 +1,295 @@
+{
+  "sourceLanguage" : "ru",
+  "strings" : {
+    "Веки: Face Landmarker" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eyelids: Face Landmarker"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Повіки: Face Landmarker"
+          }
+        }
+      }
+    },
+    "Взгляд в камеру — отладка" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eye Contact — Debug"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Погляд у камеру — налагодження"
+          }
+        }
+      }
+    },
+    "Взгляд двигался, пока вы смотрели в камеру. Повторите и смотрите в одну точку." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your gaze moved while you were looking at the camera. Try again and look at a single point."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Погляд рухався, поки ви дивилися в камеру. Повторіть і дивіться в одну точку."
+          }
+        }
+      }
+    },
+    "Взгляд двигался, пока вы смотрели на экран. Повторите и смотрите в одну точку." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your gaze moved while you were looking at the screen. Try again and look at a single point."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Погляд рухався, поки ви дивилися на екран. Повторіть і дивіться в одну точку."
+          }
+        }
+      }
+    },
+    "Выключить — веки от модели Iris, как в GAZE-33 (для сравнения)" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Turn off — eyelids from the Iris model, as in GAZE-33 (for comparison)"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Вимкнути — повіки від моделі Iris, як у GAZE-33 (для порівняння)"
+          }
+        }
+      }
+    },
+    "Выключить — отрисовка по контуру Vision, как A v2 (для сравнения)" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Turn off — drawing along the Vision contour, as in A v2 (for comparison)"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Вимкнути — відмальовування за контуром Vision, як A v2 (для порівняння)"
+          }
+        }
+      }
+    },
+    "Камера не открылась" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The camera didn’t open"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Камера не відкрилася"
+          }
+        }
+      }
+    },
+    "Мало" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Low"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Мало"
+          }
+        }
+      }
+    },
+    "Много" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "High"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Багато"
+          }
+        }
+      }
+    },
+    "Не удалось разглядеть глаза, пока вы смотрели в камеру. Сядьте лицом к свету и повторите." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn’t make out your eyes while you looked at the camera. Face the light and try again."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не вдалося розгледіти очі, поки ви дивилися в камеру. Сядьте обличчям до світла й повторіть."
+          }
+        }
+      }
+    },
+    "Не удалось разглядеть глаза, пока вы смотрели на экран. Повторите." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn’t make out your eyes while you looked at the screen. Try again."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не вдалося розгледіти очі, поки ви дивилися на екран. Повторіть."
+          }
+        }
+      }
+    },
+    "Обычно" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Normal"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Звичайно"
+          }
+        }
+      }
+    },
+    "Откалибровать" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Calibrate"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Відкалібрувати"
+          }
+        }
+      }
+    },
+    "Показать в Finder" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show in Finder"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Показати у Finder"
+          }
+        }
+      }
+    },
+    "Поправка" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Correction"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Корекція"
+          }
+        }
+      }
+    },
+    "Свобода" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Freedom"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Свобода"
+          }
+        }
+      }
+    },
+    "Точные веки (MediaPipe)" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Precise Eyelids (MediaPipe)"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Точні повіки (MediaPipe)"
+          }
+        }
+      }
+    }
+  },
+  "version" : "1.0"
+}

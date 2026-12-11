@@ -124,7 +124,7 @@ package final class WarmScreen: ObservableObject {
         defaults.set(on, forKey: Pref.warmManualOn)
         sync()
         apply()
-        Toast.show(on ? "Тёплый экран включён" : "Тёплый экран выключен", symbol: on ? "sun.horizon.fill" : "sun.max",
+        Toast.show(on ? L("Тёплый экран включён") : L("Тёплый экран выключен"), symbol: on ? "sun.horizon.fill" : "sun.max",
                    tint: on ? .orange : .secondary)
     }
 

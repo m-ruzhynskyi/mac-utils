@@ -20,7 +20,7 @@ package enum LidRefiner {
         var offsets = [Double](repeating: 0, count: shape.upper.count)
         for i in 1..<(shape.upper.count - 1) {
             let p = shape.upper[i]
-            func L(_ v: Double) -> Double {
+            func lum(_ v: Double) -> Double {
                 let c = p + ey * v
                 return (image.luma(c - ex) + image.luma(c) + image.luma(c + ex)) / 3
             }
@@ -28,7 +28,7 @@ package enum LidRefiner {
             var scores: [(Double, Double)] = []
             var v = -up
             while v <= down {
-                let d = L(v - 0.75) - L(v + 0.75)           // > 0: ниже темнее
+                let d = lum(v - 0.75) - lum(v + 0.75)           // > 0: ниже темнее
                 let s = d - prior * abs(v) / scale
                 scores.append((v, s))
                 if s > best.score { best = (s, v, d) }

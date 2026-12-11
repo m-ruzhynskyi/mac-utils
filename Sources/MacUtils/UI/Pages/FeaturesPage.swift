@@ -69,12 +69,12 @@ struct FeaturesPage: View {
         ScrollViewReader { proxy in
             SettingsPage(.features) {
                 HStack(spacing: DS.Space.m) {
-                    TextField("Найти функцию", text: $query)
+                    TextField(L("Найти функцию"), text: $query)
                         .textFieldStyle(.graphite)
                         .focused($searchFocused)
                         .frame(maxWidth: 280)
-                    Segmented(selection: $filter, options: [(.all, "Все \(total)"), (.on, "Включённые \(on)"),
-                                                            (.off, "Выключенные \(total - on)")])
+                    Segmented(selection: $filter, options: [(.all, L("Все %lld", total)), (.on, L("Включённые %lld", on)),
+                                                            (.off, L("Выключенные %lld", total - on))])
                 }
                 let groups = SettingsGroup.allCases.compactMap { group -> (SettingsGroup, [FeatureDescriptor])? in
                     let all = catalog.features.filter { $0.category == group }
@@ -82,14 +82,14 @@ struct FeaturesPage: View {
                     return list.isEmpty ? nil : (group, list)
                 }
                 if groups.isEmpty {
-                    EmptyState("Ничего не найдено", systemImage: "magnifyingglass", compact: true)
+                    EmptyState(L("Ничего не найдено"), systemImage: "magnifyingglass", compact: true)
                 }
                 ForEach(groups, id: \.0) { group, list in
                     let all = catalog.features.filter { $0.category == group }
                     VStack(alignment: .leading, spacing: DS.Space.s) {
                         HStack(alignment: .firstTextBaseline, spacing: DS.Space.s) {
                             GroupLabel(group.title)
-                            Text("\(all.filter { model.isOn($0.id) }.count) из \(all.count) включено")
+                            Text(L("%lld из %lld включено", all.filter { model.isOn($0.id) }.count, all.count))
                                 .font(DS.Font.rowSub).foregroundStyle(.dsMute)
                         }
                         LazyVGrid(columns: [GridItem(.flexible(), spacing: DS.Space.m, alignment: .top),
@@ -173,29 +173,29 @@ struct FeatureCard: View {
                         Keycap(resolving: { HotKeyRegistry.combo(for: action).keys }, compact: true)
                     }
                 } else if feature.permissions.isEmpty {
-                    Text("Без разрешений").font(DS.Font.rowSub).foregroundStyle(.dsMute)
+                    Text(L("Без разрешений")).font(DS.Font.rowSub).foregroundStyle(.dsMute)
                 } else {
-                    Text("Попросит:").font(DS.Font.rowSub).foregroundStyle(.dsMute)
+                    Text(L("Попросит:")).font(DS.Font.rowSub).foregroundStyle(.dsMute)
                     ForEach(feature.permissions, id: \.self) { Pill(.warning, $0.title) }
                 }
-                if !worksWith.isEmpty { Pill(.info, "Работает с: \(worksWith)") }
+                if !worksWith.isEmpty { Pill(.info, L("Работает с: %@", worksWith)) }
             }
             HStack {
                 if on, let favorite {
                     Button { setFavorite(!favorite) } label: {
-                        Label(favorite ? "В избранном меню" : "В избранное меню", systemImage: favorite ? "star.fill" : "star")
+                        Label(favorite ? L("В избранном меню") : L("В избранное меню"), systemImage: favorite ? "star.fill" : "star")
                     }
                     .buttonStyle(.graphite(.ghost, size: .compact))
-                    .help("«★ Избранное» — вверху меню значка 🔧 (правая кнопка)")
+                    .help(L("«★ Избранное» — вверху меню значка 🔧 (правая кнопка)"))
                 }
                 Spacer()
                 if on {
                     if sectionVisible, let section = feature.settingsSection {
-                        Button("Настроить") { openSettingsSection(section) }
+                        Button(L("Настроить")) { openSettingsSection(section) }
                             .buttonStyle(.graphite(.ghost, size: .compact))
                     }
                 } else {
-                    Button(FeatureGlue.missingPermissions(feature.id).isEmpty ? "Включить" : "Включить и разрешить") { setOn(true) }
+                    Button(FeatureGlue.missingPermissions(feature.id).isEmpty ? L("Включить") : L("Включить и разрешить")) { setOn(true) }
                         .buttonStyle(.graphite(.secondary, size: .compact))
                 }
             }
@@ -214,7 +214,7 @@ struct FeatureCard: View {
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(feature.title)
-        .accessibilityValue(on ? "Включена" : "Выключена")
+        .accessibilityValue(on ? L("Включена") : L("Выключена"))
     }
 }
 
@@ -225,22 +225,22 @@ struct FeatureOffPage: View {
 
     var body: some View {
         SettingsPage(section, subtitle: feature.summary) {
-            Banner(.info, title: "Функция выключена",
-                   message: "Её нет в меню, поиске и сочетаниях, она не просит разрешений и ничего не делает в фоне. Разрешения macOS спросит, когда включите.") {
-                Button(FeatureGlue.missingPermissions(feature.id).isEmpty ? "Включить" : "Включить и разрешить") {
+            Banner(.info, title: L("Функция выключена"),
+                   message: L("Её нет в меню, поиске и сочетаниях, она не просит разрешений и ничего не делает в фоне. Разрешения macOS спросит, когда включите.")) {
+                Button(FeatureGlue.missingPermissions(feature.id).isEmpty ? L("Включить") : L("Включить и разрешить")) {
                     FeatureGlue.enable(feature.id)
                 }
                 .buttonStyle(.graphite(.primary, size: .compact))
             }
             if !feature.permissions.isEmpty {
-                GroupLabel("При включении macOS попросит")
+                GroupLabel(L("При включении macOS попросит"))
                 ListCard {
                     ForEach(feature.permissions, id: \.self) { permission in
                         Row(permission.title, systemImage: permission.symbol)
                     }
                 }
             }
-            Footnote("Все функции — в разделе «Функции».")
+            Footnote(L("Все функции — в разделе «Функции»."))
         }
     }
 }

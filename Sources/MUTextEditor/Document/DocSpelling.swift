@@ -192,7 +192,7 @@ package final class DocSpelling {
             item.representedObject = [NSValue(range: range), guess] as [Any]
             items.append(item)
         }
-        if items.isEmpty { let none = NSMenuItem(title: "Вариантов нет", action: nil, keyEquivalent: ""); none.isEnabled = false; items.append(none) }
+        if items.isEmpty { let none = NSMenuItem(title: L("Вариантов нет"), action: nil, keyEquivalent: ""); none.isEnabled = false; items.append(none) }
         return items
     }
 }

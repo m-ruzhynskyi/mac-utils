@@ -1,6 +1,7 @@
 import AppKit
 import SwiftUI
 import XCTest
+@testable import MUL10n
 @testable import MUCore
 @testable import MUDesign
 @testable import MUTextEditor
@@ -304,6 +305,10 @@ final class DocRibbonTests: XCTestCase {
     /// в снимке. В каталог из `MU_DOC_FORMAT_SNAPSHOTS`, офскрин.
     func testRibbonSnapshots() throws {
         guard let directory = ProcessInfo.processInfo.environment["MU_DOC_FORMAT_SNAPSHOTS"] else { throw XCTSkip("MU_DOC_FORMAT_SNAPSHOTS не задан") }
+        // Языки, этап 4: MU_SNAPSHOT_LANG=uk|en — те же снимки на другом языке.
+        let savedLanguage = MUL10n.language
+        defer { MUL10n.language = savedLanguage }
+        if let code = ProcessInfo.processInfo.environment["MU_SNAPSHOT_LANG"], let language = AppLanguage(rawValue: code) { MUL10n.language = language }
         var shots: [(String, CGFloat, Bool, String, String?)] = []
         for width in [1440, 1024, 760] as [CGFloat] {
             for dark in [false, true] { shots.append(("r1-home-\(Int(width))\(dark ? "-dark" : "")", width, dark, "home", nil)) }

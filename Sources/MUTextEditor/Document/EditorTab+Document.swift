@@ -11,7 +11,7 @@ extension EditorTab {
     /// Почему «Документ» недоступен (подсказка неактивного сегмента).
     package var documentUnavailableReason: String? {
         guard isRTF else { return nil }
-        return canShowDocument ? nil : "Это не RTF: файл не начинается с {\\rtf"
+        return canShowDocument ? nil : L("Это не RTF: файл не начинается с {\\rtf")
     }
 
     package func setMode(_ newMode: EditorViewMode) {

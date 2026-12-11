@@ -27,7 +27,7 @@ package enum TextSearch {
         package var errorDescription: String? {
             switch self {
             case .badPattern(let reason): return reason
-            case .cancelled: return "Поиск прерван"
+            case .cancelled: return L("Поиск прерван")
             }
         }
     }
@@ -41,7 +41,7 @@ package enum TextSearch {
         do {
             return try NSRegularExpression(pattern: pattern, options: flags)
         } catch {
-            throw Failure.badPattern("Ошибка в выражении")
+            throw Failure.badPattern(L("Ошибка в выражении"))
         }
     }
 

@@ -110,7 +110,7 @@ package final class FolderSearchModel: ObservableObject {
                     switch outcome {
                     case .success(let summary): self.summary = summary
                     case .failure(TextSearch.Failure.cancelled):
-                        self.note = "Поиск остановлен"
+                        self.note = L("Поиск остановлен")
                         self.summary = nil
                         self.searchedKey = nil
                     case .failure(let failure):
@@ -134,12 +134,12 @@ package final class FolderSearchModel: ObservableObject {
             cancel = nil
             generation += 1
             phase = .idle
-            note = "Поиск остановлен"
+            note = L("Поиск остановлен")
             summary = nil
             searchedKey = nil
         case .replacing:
             replaceCancel?.cancel()
-            note = "Останавливаю замену…"
+            note = L("Останавливаю замену…")
         }
     }
 
@@ -213,22 +213,23 @@ package final class FolderSearchModel: ObservableObject {
     }
 
     package static func describe(_ report: FolderSearch.ReplaceReport) -> String {
-        var parts = ["Заменено: \(report.replacements) в \(report.replacedFiles.count) \(plural(report.replacedFiles.count, "файле", "файлах", "файлах"))"]
-        if report.stopped { parts[0] += " из \(report.total) — остановлено" }
-        if !report.changedSinceSearch.isEmpty { parts.append("изменены после поиска, не тронуты: \(report.changedSinceSearch.count)") }
-        if !report.openWithEdits.isEmpty { parts.append("не тронуты открытые с правками: \(report.openWithEdits.count)") }
-        if !report.unrepresentable.isEmpty { parts.append("нет символов в кодировке: \(report.unrepresentable.count)") }
-        if !report.failed.isEmpty { parts.append("не удалось записать: \(report.failed.count)") }
+        var parts = [L("Заменено: %lld", report.replacements) + " " + L("в %lld файлах", report.replacedFiles.count)]
+        if report.stopped { parts[0] += " " + L("из %lld — остановлено", report.total) }
+        if !report.changedSinceSearch.isEmpty { parts.append(L("изменены после поиска, не тронуты: %lld", report.changedSinceSearch.count)) }
+        if !report.openWithEdits.isEmpty { parts.append(L("не тронуты открытые с правками: %lld", report.openWithEdits.count)) }
+        if !report.unrepresentable.isEmpty { parts.append(L("нет символов в кодировке: %lld", report.unrepresentable.count)) }
+        if !report.failed.isEmpty { parts.append(L("не удалось записать: %lld", report.failed.count)) }
         return parts.joined(separator: " · ")
     }
 
     package var status: String {
         guard let summary else { return note ?? "" }
-        var parts = ["Файлов: \(summary.scanned)", "совпадений: \(summary.matchCount)\(summary.truncated ? "+" : "") в \(summary.files.count)"]
-        if summary.skippedBinary > 0 { parts.append("двоичных пропущено: \(summary.skippedBinary)") }
-        if summary.skippedLarge > 0 { parts.append("больше 50 МБ: \(summary.skippedLarge)") }
-        if summary.unreadable > 0 { parts.append("не прочитано: \(summary.unreadable)") }
-        if summary.truncated, phase == .idle { parts.append("список неполный — сузьте поиск, чтобы заменить") }
+        var parts = [L("Файлов: %lld", summary.scanned),
+                     L("совпадений: %@ в %lld", "\(summary.matchCount)\(summary.truncated ? "+" : "")", summary.files.count)]
+        if summary.skippedBinary > 0 { parts.append(L("двоичных пропущено: %lld", summary.skippedBinary)) }
+        if summary.skippedLarge > 0 { parts.append(L("больше 50 МБ: %lld", summary.skippedLarge)) }
+        if summary.unreadable > 0 { parts.append(L("не прочитано: %lld", summary.unreadable)) }
+        if summary.truncated, phase == .idle { parts.append(L("список неполный — сузьте поиск, чтобы заменить")) }
         return parts.joined(separator: " · ")
     }
 }
@@ -243,44 +244,44 @@ package struct FolderSearchPanel: View {
     package var body: some View {
         VStack(alignment: .leading, spacing: DS.Space.s) {
             HStack(spacing: DS.Space.s) {
-                Text("Поиск в папке").font(DS.Font.manrope(14, .heavy, relativeTo: .headline)).foregroundStyle(.dsText)
+                Text(L("Поиск в папке")).font(DS.Font.manrope(14, .heavy, relativeTo: .headline)).foregroundStyle(.dsText)
                     .accessibilityAddTraits(.isHeader)
                 Button { chooseFolder() } label: {
-                    Label(model.folder.map(EditorRecent.folderTitle(ofFolder:)) ?? "Выбрать папку…", systemImage: "folder")
+                    Label(model.folder.map(EditorRecent.folderTitle(ofFolder:)) ?? L("Выбрать папку…"), systemImage: "folder")
                         .lineLimit(1).truncationMode(.middle)
                 }
                 .buttonStyle(.graphite(.secondary, size: .compact))
-                .help(model.folder?.path ?? "Папка, где искать")
-                TextField("Маска: *.frm; *.txt", text: $model.mask)
+                .help(model.folder?.path ?? L("Папка, где искать"))
+                TextField(L("Маска: *.frm; *.txt"), text: $model.mask)
                     .textFieldStyle(.graphite)
                     .frame(width: 180)
-                    .accessibilityLabel("Маска имён файлов")
+                    .accessibilityLabel(L("Маска имён файлов"))
                 Spacer(minLength: 0)
-                IconButton("Закрыть", systemImage: "xmark", compact: true, action: close)
+                IconButton(L("Закрыть"), systemImage: "xmark", compact: true, action: close)
             }
             HStack(spacing: DS.Space.s) {
-                TextField("Найти в файлах", text: $model.query)
+                TextField(L("Найти в файлах"), text: $model.query)
                     .textFieldStyle(.graphite)
                     .font(DS.Font.mono(13, relativeTo: .body))
                     .onSubmit { model.start() }
-                option("Aa", "Учитывать регистр", $model.options.caseSensitive)
-                option("ab", "Слово целиком", $model.options.wholeWord)
-                option(".*", "Регулярное выражение", $model.options.regex)
+                option("Aa", L("Учитывать регистр"), $model.options.caseSensitive)
+                option("ab", L("Слово целиком"), $model.options.wholeWord)
+                option(".*", L("Регулярное выражение"), $model.options.regex)
                 if model.running {
-                    Button(model.replacing ? "Остановить замену" : "Стоп") { model.stop() }
+                    Button(model.replacing ? L("Остановить замену") : L("Стоп")) { model.stop() }
                         .buttonStyle(.graphite(.secondary, size: .compact))
                 } else {
-                    Button("Найти") { model.start() }.buttonStyle(.graphite(.primary, size: .compact)).disabled(!model.canSearch)
+                    Button(L("Найти")) { model.start() }.buttonStyle(.graphite(.primary, size: .compact)).disabled(!model.canSearch)
                 }
             }
             HStack(spacing: DS.Space.s) {
-                TextField("Заменить на", text: $model.replacement)
+                TextField(L("Заменить на"), text: $model.replacement)
                     .textFieldStyle(.graphite)
                     .font(DS.Font.mono(13, relativeTo: .body))
-                Button("Заменить в папке…", action: confirmReplace)
+                Button(L("Заменить в папке…"), action: confirmReplace)
                     .buttonStyle(.graphite(.secondary, size: .compact))
                     .disabled(!model.canReplace)
-                    .help(model.canReplace ? "Заменить найденное во всех файлах списка" : "Сначала «Найти» с этим запросом и опциями")
+                    .help(model.canReplace ? L("Заменить найденное во всех файлах списка") : L("Сначала «Найти» с этим запросом и опциями"))
             }
             HStack(spacing: DS.Space.s) {
                 if model.running { ProgressView().controlSize(.small) }
@@ -321,7 +322,7 @@ package struct FolderSearchPanel: View {
                             .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
-                        .accessibilityLabel("\(file.url.lastPathComponent), строка \(match.line): \(match.preview)")
+                        .accessibilityLabel(L("%@, строка %lld: %@", file.url.lastPathComponent, match.line, match.preview))
                     }
                 }
             }
@@ -350,7 +351,7 @@ package struct FolderSearchPanel: View {
         panel.canChooseFiles = false
         panel.canChooseDirectories = true
         panel.allowsMultipleSelection = false
-        panel.message = "Папка, в которой искать"
+        panel.message = L("Папка, в которой искать")
         if let folder = model.folder { panel.directoryURL = folder }
         guard panel.runModal() == .OK, let url = panel.url else { return }
         model.folder = url

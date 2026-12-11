@@ -10,7 +10,7 @@ package enum DocListEdit {
         package var edits: [DocEdit] = []
         /// Место исходника, перед которым встанет курсор (в координатах ПОСЛЕ правки).
         package var caretSource = 0
-        package var actionName = "Список"
+        package var actionName = L("Список")
         package var refusal: String?
     }
 
@@ -27,7 +27,7 @@ package enum DocListEdit {
                   isEmptyItem(index, rendering: rendering) else { return nil }
             // Пустой пункт: ↩ — уровень выше, на первом уровне — выход из списка.
             if label.levelIndex > 0 { return changeLevel([index], by: -1, model: model, labels: labels, source: source) }
-            return removeNumber(index, model: model, labels: labels, source: source, resetIndent: true, name: "Конец списка")
+            return removeNumber(index, model: model, labels: labels, source: source, resetIndent: true, name: L("Конец списка"))
         case "\t":
             // В таблице Tab — по ячейкам (E-1), как в Word: уровень там не меняется.
             let paragraphs = targets(units, labels: labels, rendering: rendering).filter { model.body.paragraphs[$0].cell == nil }
@@ -37,7 +37,7 @@ package enum DocListEdit {
             // ⌫ сразу после номера: выделен только номер (или его часть) одного пункта.
             guard units.length > 0, (units.location..<NSMaxRange(units)).allSatisfy({ $0 < rendering.map.count && rendering.map.kind(at: $0) == .listText }),
                   let index = rendering.paragraph(atUnit: units.location), labels[index] != nil else { return nil }
-            return removeNumber(index, model: model, labels: labels, source: source, resetIndent: false, name: "Снять номер")
+            return removeNumber(index, model: model, labels: labels, source: source, resetIndent: false, name: L("Снять номер"))
         default:
             return nil
         }
@@ -87,10 +87,10 @@ package enum DocListEdit {
         var changes: [ParaChange] = []
         for index in paragraphs {
             guard let label = labels[index], let found = model.lists.level(list: label.list, level: label.levelIndex),
-                  let paragraph = model.body.paragraphs[safe: index] else { return Result(refusal: "Это не пункт списка") }
+                  let paragraph = model.body.paragraphs[safe: index] else { return Result(refusal: L("Это не пункт списка")) }
             let target = label.levelIndex + delta
             guard target >= 0, target < found.list.levels.count, target < DocListNumbers.levelCount else {
-                return Result(refusal: delta > 0 ? "Ниже уровня в этом списке нет" : "Это уже первый уровень списка")
+                return Result(refusal: delta > 0 ? L("Ниже уровня в этом списке нет") : L("Это уже первый уровень списка"))
             }
             var change = ParaChange(listLevel: target)
             if let next = model.lists.level(list: label.list, level: target)?.level,
@@ -101,17 +101,17 @@ package enum DocListEdit {
             changes.append(change)
         }
         guard let change = changes.first, changes.allSatisfy({ $0 == change }) else {
-            return Result(refusal: "Выделите пункты одного уровня")
+            return Result(refusal: L("Выделите пункты одного уровня"))
         }
         return paragraphCommand(change, paragraphs: paragraphs, removing: [], model: model, source: source,
-                                name: delta > 0 ? "Понизить уровень" : "Повысить уровень")
+                                name: delta > 0 ? L("Понизить уровень") : L("Повысить уровень"))
     }
 
     /// Снять номер: `\ls0` и без выступа первой строки; `resetIndent` — и без отступа уровня (выход из списка по ↩).
     /// Готовый номер `{\listtext}` вырезается.
     package static func removeNumber(_ index: Int, model: RTFDocumentModel, labels: [Int: DocListLabel], source: NSString, resetIndent: Bool,
                              name: String) -> Result {
-        guard let label = labels[index], let paragraph = model.body.paragraphs[safe: index] else { return Result(refusal: "Это не пункт списка") }
+        guard let label = labels[index], let paragraph = model.body.paragraphs[safe: index] else { return Result(refusal: L("Это не пункт списка")) }
         var change = ParaChange(list: 0)
         if paragraph.props.firstLine != 0 { change.firstLine = 0 }
         if resetIndent, paragraph.props.left != 0, label.level.left == nil || label.level.left == paragraph.props.left { change.left = 0 }
@@ -125,14 +125,14 @@ package enum DocListEdit {
                                          source: NSString, name: String) -> Result {
         let plan: FormatPlan
         switch FormatEdits.paragraph(change, paragraphs: paragraphs, source: source, model: model) {
-        case .failure(let failure): return Result(refusal: "Нельзя без потерь: \(failure.reason.lowercasedFirst). " + DocTextEditor.codeHint)
+        case .failure(let failure): return Result(refusal: L("Нельзя без потерь: %@.", failure.reason.lowercasedFirst) + " " + DocTextEditor.codeHint)
         case .success(let success): plan = success
         }
         var edits = plan.edits
         for group in removing {
             edits.append(FormatEdit(range: group, string: DocTextEditor.delimiterAfterRemoval(group, source: source) ? " " : ""))
         }
-        guard let merged = FormatCheck.merged(edits) else { return Result(refusal: "Правки пересекаются. " + DocTextEditor.codeHint) }
+        guard let merged = FormatCheck.merged(edits) else { return Result(refusal: L("Правки пересекаются.") + " " + DocTextEditor.codeHint) }
         let docEdits = merged.map { DocEdit(range: $0.range, text: $0.string) }
         let start = model.body.paragraphs[paragraphs[0]].textStart
         let caret = shifted(start, by: docEdits)

@@ -150,6 +150,6 @@ package struct Playlist: Equatable {
     /// «3 из 6».
     package var positionTitle: String? {
         guard let index = currentIndex, items.count > 1 else { return nil }
-        return "\(index + 1) из \(items.count)"
+        return L("%lld из %lld", index + 1, items.count)
     }
 }

@@ -58,7 +58,7 @@ package struct PlayerTitleBar: View {
             // Место под «светофор».
             Color.clear.frame(width: 64, height: 1)
             if model.phase == .empty {
-                Text("Видеоплеер").font(DS.Font.manrope(14, .heavy, relativeTo: .headline)).foregroundStyle(.dsText)
+                Text(L("Видеоплеер")).font(DS.Font.manrope(14, .heavy, relativeTo: .headline)).foregroundStyle(.dsText)
             } else {
                 VStack(alignment: .leading, spacing: 0) {
                     EpisodeTitle(name: model.info.title, font: DS.Font.manrope(13.5, .heavy, relativeTo: .headline))
@@ -69,7 +69,7 @@ package struct PlayerTitleBar: View {
                 if let position = model.playlist.positionTitle { Pill(.neutral, position) }
             }
             Spacer(minLength: 0)
-            IconButton("Плейлист (⌘L)", systemImage: "list.bullet", active: ui.playlistVisible, compact: true) {
+            IconButton(L("Плейлист (⌘L)"), systemImage: "list.bullet", active: ui.playlistVisible, compact: true) {
                 ui.playlistVisible.toggle()
             }
         }
@@ -81,9 +81,9 @@ package struct PlayerTitleBar: View {
 
     private var subtitle: String? {
         switch model.phase {
-        case .unsupported(let url): return "\(PlayerMedia.formatName(url)) · формат не поддерживается системой"
-        case .failed: return "не открылся"
-        case .loading: return "открывается…"
+        case .unsupported(let url): return L("%@ · формат не поддерживается системой", PlayerMedia.formatName(url))
+        case .failed: return L("не открылся")
+        case .loading: return L("открывается…")
         default: return model.info.codecs.isEmpty ? nil : model.info.codecs
         }
     }
@@ -160,7 +160,7 @@ private struct AudioOnlyView: View {
         VStack(spacing: DS.Space.s) {
             Image(systemName: "waveform").font(.system(size: 44, weight: .regular)).foregroundStyle(Color.dsAcc)
             Text(title).font(DS.Font.headline).foregroundStyle(.white).lineLimit(1).truncationMode(.middle)
-            Text("Только звук").font(DS.Font.rowSub).foregroundStyle(.white.opacity(0.6))
+            Text(L("Только звук")).font(DS.Font.rowSub).foregroundStyle(.white.opacity(0.6))
         }
         .padding(DS.Space.xl)
         .allowsHitTesting(false)
@@ -180,7 +180,7 @@ private struct FullScreenTopBar: View {
             Spacer()
             HStack(spacing: 6) {
                 Keycap(["esc"], compact: true)
-                Text("выйти из полного экрана").font(DS.Font.rowSub).opacity(0.75)
+                Text(L("выйти из полного экрана")).font(DS.Font.rowSub).opacity(0.75)
             }
         }
         .foregroundStyle(.white)
@@ -194,7 +194,7 @@ private struct FullScreenTopBar: View {
     private var line: String? {
         guard let position = model.playlist.positionTitle else { return nil }
         guard let next = model.playlist.next(automatic: false), next.id != model.playlist.current?.id else { return position }
-        return "\(position) · дальше \(next.url.lastPathComponent)"
+        return L("%@ · дальше %@", position, next.url.lastPathComponent)
     }
 }
 
@@ -305,13 +305,13 @@ package struct PlayerControls: View {
             }
             HStack(spacing: floating ? 8 : 6) {
                 if large {
-                    PlayerButton(symbol: stepSymbol(back: true), help: "Назад \(Int(seekStep)) с (←)", size: button) { controller.perform(.seekBackward) }
+                    PlayerButton(symbol: stepSymbol(back: true), help: L("Назад %lld с (←)", Int(seekStep)), size: button) { controller.perform(.seekBackward) }
                     PlayButton(playing: model.isPlaying, size: 42) { model.togglePlay() }
                 } else {
                     PlayButton(playing: model.isPlaying, size: 36) { model.togglePlay() }
-                    PlayerButton(symbol: stepSymbol(back: true), help: "Назад \(Int(seekStep)) с (←)", size: button) { controller.perform(.seekBackward) }
+                    PlayerButton(symbol: stepSymbol(back: true), help: L("Назад %lld с (←)", Int(seekStep)), size: button) { controller.perform(.seekBackward) }
                 }
-                PlayerButton(symbol: stepSymbol(back: false), help: "Вперёд \(Int(seekStep)) с (→)", size: button) { controller.perform(.seekForward) }
+                PlayerButton(symbol: stepSymbol(back: false), help: L("Вперёд %lld с (→)", Int(seekStep)), size: button) { controller.perform(.seekForward) }
                 VolumeControl(model: model, large: large)
                 Spacer(minLength: 0)
                 if let segment = skip.currentSegment, !floating {
@@ -322,18 +322,18 @@ package struct PlayerControls: View {
                     .padding(.trailing, DS.Space.s)
                 }
                 SpeedChip(rate: model.rate, open: ui.menu == .speed) { controller.toggleMenu(.speed) }
-                PlayerButton(symbol: "captions.bubble", help: "Субтитры (V)", active: subtitles.selection != .off || ui.menu == .subtitles,
+                PlayerButton(symbol: "captions.bubble", help: L("Субтитры (V)"), active: subtitles.selection != .off || ui.menu == .subtitles,
                              size: button) { controller.toggleMenu(.subtitles) }
-                PlayerButton(symbol: "waveform", help: "Аудиодорожка (A)", active: ui.menu == .audio, size: button) {
+                PlayerButton(symbol: "waveform", help: L("Аудиодорожка (A)"), active: ui.menu == .audio, size: button) {
                     controller.toggleMenu(.audio)
                 }
-                PlayerButton(symbol: "camera.viewfinder", help: "Снимок кадра (⇧S)", size: button) { controller.perform(.snapshot) }
+                PlayerButton(symbol: "camera.viewfinder", help: L("Снимок кадра (⇧S)"), size: button) { controller.perform(.snapshot) }
                     .disabled(!model.info.hasVideo)
-                PlayerButton(symbol: pictureInPicture ? "pip.exit" : "pip.enter", help: "Картинка в картинке (P)", active: pictureInPicture,
+                PlayerButton(symbol: pictureInPicture ? "pip.exit" : "pip.enter", help: L("Картинка в картинке (P)"), active: pictureInPicture,
                              size: button) { controller.perform(.pictureInPicture) }
                     .disabled(!model.info.hasVideo)
                 PlayerButton(symbol: ui.fullScreen ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right",
-                             help: ui.fullScreen ? "Выйти из полного экрана (F)" : "Полный экран (F)", size: button) {
+                             help: ui.fullScreen ? L("Выйти из полного экрана (F)") : L("Полный экран (F)"), size: button) {
                     controller.toggleFullScreen()
                 }
             }
@@ -379,7 +379,7 @@ private struct TimeLabel: View {
             .foregroundStyle(remaining ? Color.dsMute : Color.dsText)
             .monospacedDigit()
             .frame(minWidth: 44, alignment: remaining ? .trailing : .leading)
-            .accessibilityLabel(remaining ? "Осталось" : "Прошло")
+            .accessibilityLabel(remaining ? L("Осталось") : L("Прошло"))
     }
 }
 
@@ -451,7 +451,7 @@ package struct SeekBar: View {
         }
         .frame(height: 16)
         .accessibilityElement()
-        .accessibilityLabel("Шкала воспроизведения")
+        .accessibilityLabel(L("Шкала воспроизведения"))
         .accessibilityValue(PlayerFormat.time(clock.time))
         .accessibilityAdjustableAction { direction in
             model.seek(by: direction == .increment ? PlayerPrefs.seekStep : -PlayerPrefs.seekStep)
@@ -479,11 +479,11 @@ private struct VolumeControl: View {
                     .frame(width: 22, height: 22).contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .help(model.isMuted ? "Включить звук (M)" : "Без звука (M)")
-            .accessibilityLabel(model.isMuted ? "Включить звук" : "Выключить звук")
+            .help(model.isMuted ? L("Включить звук (M)") : L("Без звука (M)"))
+            .accessibilityLabel(model.isMuted ? L("Включить звук") : L("Выключить звук"))
             PlayerSlider(value: Binding(get: { Double(model.isMuted ? 0 : model.volume) },
                                         set: { model.isMuted = false; model.volume = Float($0) }),
-                         label: "Громкость")
+                         label: L("Громкость"))
                 .frame(width: large ? 90 : 74)
         }
         .padding(.leading, 6)
@@ -580,8 +580,8 @@ package struct PlayButton: View {
                 .background(Circle().fill(Color.dsAcc))
         }
         .buttonStyle(PressScaleStyle())
-        .help(playing ? "Пауза (пробел)" : "Воспроизвести (пробел)")
-        .accessibilityLabel(playing ? "Пауза" : "Воспроизвести")
+        .help(playing ? L("Пауза (пробел)") : L("Воспроизвести (пробел)"))
+        .accessibilityLabel(playing ? L("Пауза") : L("Воспроизвести"))
     }
 }
 
@@ -599,8 +599,8 @@ private struct SpeedChip: View {
                 .overlay(RoundedRectangle(cornerRadius: 7, style: .continuous).strokeBorder(open ? Color.clear : Color.dsLine, lineWidth: 1))
         }
         .buttonStyle(.plain)
-        .help("Скорость ([ и ])")
-        .accessibilityLabel("Скорость \(PlaybackRate.title(rate))")
+        .help(L("Скорость ([ и ])"))
+        .accessibilityLabel(L("Скорость %@", "\(PlaybackRate.title(rate))"))
     }
 }
 

@@ -64,8 +64,8 @@ package final class DocPlaceholderCell: NSTextAttachmentCell {
                                              withAttributes: [.font: Self.font(14, bold: true), .foregroundColor: ink])
         (placeholder.subtitle as NSString).draw(at: NSPoint(x: frame.minX + 14, y: frame.minY + 36),
                                                 withAttributes: [.font: Self.font(12, bold: false), .foregroundColor: mute])
-        drawButton("Показать в коде", in: codeButton(in: frame), filled: true)
-        drawButton("Открыть в Word", in: wordButton(in: frame), filled: false)
+        drawButton(L("Показать в коде"), in: codeButton(in: frame), filled: true)
+        drawButton(L("Открыть в Word"), in: wordButton(in: frame), filled: false)
     }
 
     private func drawButton(_ title: String, in rect: NSRect, filled: Bool) {

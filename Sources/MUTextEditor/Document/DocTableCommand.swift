@@ -9,19 +9,19 @@ package enum TableCommand: CaseIterable, Hashable {
 
     package var title: String {
         switch self {
-        case .insertTable: return "Вставить таблицу"
-        case .rowAbove: return "Вставить строку выше"
-        case .rowBelow: return "Вставить строку ниже"
-        case .columnLeft: return "Вставить столбец слева"
-        case .columnRight: return "Вставить столбец справа"
-        case .deleteRow: return "Удалить строку"
-        case .deleteColumn: return "Удалить столбец"
-        case .merge: return "Объединить ячейки"
-        case .split: return "Разбить ячейку"
-        case .bordersAll: return "Все границы"
-        case .bordersOuter: return "Внешние границы"
-        case .bordersNone: return "Без границ"
-        case .shading: return "Заливка"
+        case .insertTable: return L("Вставить таблицу")
+        case .rowAbove: return L("Вставить строку выше")
+        case .rowBelow: return L("Вставить строку ниже")
+        case .columnLeft: return L("Вставить столбец слева")
+        case .columnRight: return L("Вставить столбец справа")
+        case .deleteRow: return L("Удалить строку (таблица)")
+        case .deleteColumn: return L("Удалить столбец")
+        case .merge: return L("Объединить ячейки")
+        case .split: return L("Разбить ячейку")
+        case .bordersAll: return L("Все границы")
+        case .bordersOuter: return L("Внешние границы")
+        case .bordersNone: return L("Без границ")
+        case .shading: return L("Заливка")
         }
     }
 
@@ -65,17 +65,17 @@ package enum TableCommand: CaseIterable, Hashable {
         if context.inHeader { return .hidden }
         if self == .insertTable { return context.inTable ? .hidden : .enabled }
         guard context.inTable else { return .hidden }
-        if context.severalTables { return .disabled("Выделение захватывает несколько таблиц — выделите ячейки одной") }
+        if context.severalTables { return .disabled(L("Выделение захватывает несколько таблиц — выделите ячейки одной")) }
         switch self {
         case .insertTable: return .hidden
         case .rowAbove, .rowBelow, .deleteRow:
-            return context.rowEditable ? .enabled : .disabled("Строки вложенных таблиц и строки с вложенной таблицей пока не меняются")
+            return context.rowEditable ? .enabled : .disabled(L("Строки вложенных таблиц и строки с вложенной таблицей пока не меняются"))
         case .columnLeft, .columnRight, .split, .bordersAll, .bordersOuter, .bordersNone, .shading:
             return .enabled
         case .deleteColumn:
-            return context.columns > 1 ? .enabled : .disabled("В таблице остался один столбец: удалите таблицу целиком")
+            return context.columns > 1 ? .enabled : .disabled(L("В таблице остался один столбец: удалите таблицу целиком"))
         case .merge:
-            return context.selectedCells > 1 ? .enabled : .disabled("Выделите несколько ячеек")
+            return context.selectedCells > 1 ? .enabled : .disabled(L("Выделите несколько ячеек"))
         }
     }
 

@@ -17,7 +17,7 @@ package enum DocTextEditor {
         package var refusal: String?
     }
 
-    package static let codeHint = "Изменить это можно в режиме «Код»"
+    package static var codeHint: String { L("Изменить это можно в режиме «Код»") }
 
     /// Заменить показанные единицы `units` текстом `text` (пустой — удаление). `story` — чей это текст: основной
     /// (по умолчанию) или колонтитул (тогда `map` — его карта).
@@ -72,7 +72,7 @@ package enum DocTextEditor {
         result.insertionUnit = insertion.unit
         // Разрыв страницы в ячейке таблицы Word не ставит (E-4).
         if text.utf16.contains(0x0C), story.paragraphs[safe: FormatEdits.firstParagraph(in: story, atOrAfter: insertion.source)]?.props.inTable == true {
-            result.refusal = "В таблице разрыв страницы не ставится — поставьте курсор вне таблицы"
+            result.refusal = L("В таблице разрыв страницы не ставится — поставьте курсор вне таблицы")
             return result
         }
         if text.isEmpty {
@@ -126,12 +126,12 @@ package enum DocTextEditor {
     private static func refusalReason(_ range: NSRange, map: DocSourceMap) -> String? {
         for unit in range.location..<NSMaxRange(range) {
             switch map.kind(at: unit) {
-            case .object: return "Рисунки и фигуры не правятся в «Документе». " + codeHint
+            case .object: return L("Рисунки и фигуры не правятся в «Документе».") + " " + codeHint
             // Конец ячейки, как в Word, не удаляется и без подсказки: структура таблицы остаётся.
             case .cellEnd: continue
-            case .sectionEnd, .sectionBreak: return "Разрыв раздела не удаляется в «Документе». " + codeHint
-            case .listText: return "Номер списка не правится как текст: ⌫ после номера снимает его. " + codeHint
-            case .paragraphEnd: return "Абзацы таблицы и текста не склеиваются. " + codeHint
+            case .sectionEnd, .sectionBreak: return L("Разрыв раздела не удаляется в «Документе».") + " " + codeHint
+            case .listText: return L("Номер списка не правится как текст: ⌫ после номера снимает его.") + " " + codeHint
+            case .paragraphEnd: return L("Абзацы таблицы и текста не склеиваются.") + " " + codeHint
             default: continue
             }
         }

@@ -30,51 +30,51 @@ package enum EditorMenus {
     private static func key(_ function: Int) -> String { String(Character(UnicodeScalar(UInt16(function))!)) }
 
     package static func file() -> NSMenuItem {
-        let recent = NSMenuItem(title: "Открыть недавние", action: nil, keyEquivalent: "")
-        let recentMenu = NSMenu(title: "Открыть недавние")
+        let recent = NSMenuItem(title: L("Открыть недавние"), action: nil, keyEquivalent: "")
+        let recentMenu = NSMenu(title: L("Открыть недавние"))
         recentMenu.delegate = actions
         recent.submenu = recentMenu
-        return submenu("Файл", [
-            item("Новый документ", #selector(EditorMenuActions.newDocument), "n", target: actions),
-            item("Открыть…", #selector(EditorMenuActions.open), "o", target: actions),
+        return submenu(L("Файл"), [
+            item(L("Новый документ"), #selector(EditorMenuActions.newDocument), "n", target: actions),
+            item(L("Открыть…"), #selector(EditorMenuActions.open), "o", target: actions),
             recent,
             .separator(),
-            item("Сохранить", #selector(C.editorSave(_:)), "s"),
-            item("Сохранить как…", #selector(C.editorSaveAs(_:)), "s", [.command, .shift]),
+            item(L("Сохранить"), #selector(C.editorSave(_:)), "s"),
+            item(L("Сохранить как…"), #selector(C.editorSaveAs(_:)), "s", [.command, .shift]),
             .separator(),
-            item("Закрыть вкладку", #selector(C.editorCloseTab(_:)), "w"),
+            item(L("Закрыть вкладку"), #selector(C.editorCloseTab(_:)), "w"),
         ])
     }
 
     package static func addEditItems(to menu: NSMenu) {
         menu.addItem(.separator())
-        menu.addItem(item("Дублировать строку", #selector(C.editorDuplicateLine(_:)), "d"))
-        menu.addItem(item("Удалить строку", #selector(C.editorDeleteLine(_:)), "k", [.command, .shift]))
-        menu.addItem(item("Строку вверх", #selector(C.editorMoveLineUp(_:)), String(Character(UnicodeScalar(NSUpArrowFunctionKey)!)), .option))
-        menu.addItem(item("Строку вниз", #selector(C.editorMoveLineDown(_:)), String(Character(UnicodeScalar(NSDownArrowFunctionKey)!)), .option))
-        menu.addItem(submenu("Регистр", [
-            item("ВЕРХНИЙ РЕГИСТР", #selector(C.editorUppercase(_:)), "u", [.command, .shift]),
-            item("нижний регистр", #selector(C.editorLowercase(_:)), "u", [.command, .shift, .option]),
-            item("Как в предложении", #selector(C.editorSentenceCase(_:))),
+        menu.addItem(item(L("Дублировать строку"), #selector(C.editorDuplicateLine(_:)), "d"))
+        menu.addItem(item(L("Удалить строку"), #selector(C.editorDeleteLine(_:)), "k", [.command, .shift]))
+        menu.addItem(item(L("Строку вверх"), #selector(C.editorMoveLineUp(_:)), String(Character(UnicodeScalar(NSUpArrowFunctionKey)!)), .option))
+        menu.addItem(item(L("Строку вниз"), #selector(C.editorMoveLineDown(_:)), String(Character(UnicodeScalar(NSDownArrowFunctionKey)!)), .option))
+        menu.addItem(submenu(L("Регистр"), [
+            item(L("ВЕРХНИЙ РЕГИСТР"), #selector(C.editorUppercase(_:)), "u", [.command, .shift]),
+            item(L("нижний регистр"), #selector(C.editorLowercase(_:)), "u", [.command, .shift, .option]),
+            item(L("Как в предложении"), #selector(C.editorSentenceCase(_:))),
         ]))
-        menu.addItem(item("Удалить хвостовые пробелы", #selector(C.editorTrimTrailing(_:))))
-        menu.addItem(item("Добавить курсор выше", #selector(C.editorAddCaretAbove(_:)), String(Character(UnicodeScalar(NSUpArrowFunctionKey)!)),
+        menu.addItem(item(L("Удалить хвостовые пробелы"), #selector(C.editorTrimTrailing(_:))))
+        menu.addItem(item(L("Добавить курсор выше"), #selector(C.editorAddCaretAbove(_:)), String(Character(UnicodeScalar(NSUpArrowFunctionKey)!)),
                           [.control, .shift]))
-        menu.addItem(item("Добавить курсор ниже", #selector(C.editorAddCaretBelow(_:)), String(Character(UnicodeScalar(NSDownArrowFunctionKey)!)),
+        menu.addItem(item(L("Добавить курсор ниже"), #selector(C.editorAddCaretBelow(_:)), String(Character(UnicodeScalar(NSDownArrowFunctionKey)!)),
                           [.control, .shift]))
-        menu.addItem(submenu("Строки", [
-            item("Сортировать А → Я", #selector(C.editorSortAscending(_:))),
-            item("Сортировать Я → А", #selector(C.editorSortDescending(_:))),
-            item("Сортировать без учёта регистра", #selector(C.editorSortCaseInsensitive(_:))),
+        menu.addItem(submenu(L("Строки"), [
+            item(L("Сортировать А → Я"), #selector(C.editorSortAscending(_:))),
+            item(L("Сортировать Я → А"), #selector(C.editorSortDescending(_:))),
+            item(L("Сортировать без учёта регистра"), #selector(C.editorSortCaseInsensitive(_:))),
             .separator(),
-            item("Удалить повторы", #selector(C.editorRemoveDuplicates(_:))),
-            item("Удалить повторы без учёта регистра", #selector(C.editorRemoveDuplicatesCaseInsensitive(_:))),
+            item(L("Удалить повторы"), #selector(C.editorRemoveDuplicates(_:))),
+            item(L("Удалить повторы без учёта регистра"), #selector(C.editorRemoveDuplicatesCaseInsensitive(_:))),
             .separator(),
-            item("Табы → пробелы", #selector(C.editorTabsToSpaces(_:))),
-            item("Пробелы → табы", #selector(C.editorSpacesToTabs(_:))),
+            item(L("Табы → пробелы"), #selector(C.editorTabsToSpaces(_:))),
+            item(L("Пробелы → табы"), #selector(C.editorSpacesToTabs(_:))),
         ]))
         menu.addItem(.separator())
-        menu.addItem(item("Убрать значения $", #selector(C.editorRemoveValues(_:))))
+        menu.addItem(item(L("Убрать значения $"), #selector(C.editorRemoveValues(_:))))
     }
 
     package static func trailing() -> [NSMenuItem] {
@@ -89,51 +89,51 @@ package enum EditorMenus {
             }
         }
         return [
-            submenu("Поиск", [
-                item("Найти…", #selector(C.editorFind(_:)), "f"),
-                item("Найти и заменить…", #selector(C.editorReplace(_:)), "f", [.command, .option]),
-                item("Найти далее", #selector(C.editorFindNext(_:)), "g"),
-                item("Найти ранее", #selector(C.editorFindPrevious(_:)), "g", [.command, .shift]),
-                item("Найти в папке…", #selector(C.editorFindInFolder(_:)), "f", [.command, .shift]),
+            submenu(L("Поиск"), [
+                item(L("Найти…"), #selector(C.editorFind(_:)), "f"),
+                item(L("Найти и заменить…"), #selector(C.editorReplace(_:)), "f", [.command, .option]),
+                item(L("Найти далее"), #selector(C.editorFindNext(_:)), "g"),
+                item(L("Найти ранее"), #selector(C.editorFindPrevious(_:)), "g", [.command, .shift]),
+                item(L("Найти в папке…"), #selector(C.editorFindInFolder(_:)), "f", [.command, .shift]),
                 .separator(),
-                item("Перейти к строке…", #selector(C.editorGoToLine(_:)), "l"),
+                item(L("Перейти к строке…"), #selector(C.editorGoToLine(_:)), "l"),
                 .separator(),
-                submenu("Закладки", [
-                    item("Поставить или снять", #selector(C.editorToggleBookmark(_:)), Self.key(NSF2FunctionKey)),
-                    item("Следующая", #selector(C.editorNextBookmark(_:)), Self.key(NSF2FunctionKey), []),
-                    item("Предыдущая", #selector(C.editorPreviousBookmark(_:)), Self.key(NSF2FunctionKey), .shift),
+                submenu(L("Закладки"), [
+                    item(L("Поставить или снять"), #selector(C.editorToggleBookmark(_:)), Self.key(NSF2FunctionKey)),
+                    item(L("Следующая"), #selector(C.editorNextBookmark(_:)), Self.key(NSF2FunctionKey), []),
+                    item(L("Предыдущая"), #selector(C.editorPreviousBookmark(_:)), Self.key(NSF2FunctionKey), .shift),
                     .separator(),
-                    item("Удалить все закладки", #selector(C.editorClearBookmarks(_:))),
+                    item(L("Удалить все закладки"), #selector(C.editorClearBookmarks(_:))),
                 ]),
             ]),
-            submenu("Вид", [
-                item("Код", #selector(C.editorShowCode(_:))),
-                item("Документ", #selector(C.editorToggleDocument(_:)), "d", [.command, .shift]),
+            submenu(L("Вид"), [
+                item(L("Код"), #selector(C.editorShowCode(_:))),
+                item(L("Документ"), #selector(C.editorToggleDocument(_:)), "d", [.command, .shift]),
                 .separator(),
-                item("Перенос строк", #selector(C.editorToggleWrap(_:))),
-                item("Невидимые символы", #selector(C.editorToggleInvisibles(_:)), "i", [.command, .option]),
-                item("Парные скобки", #selector(C.editorToggleBrackets(_:))),
-                item("Проверка орфографии в «Документе»", #selector(C.editorToggleSpelling(_:))),
-                item("Автозамена в «Документе» («--» → «—», «ёлочки»)", #selector(C.editorToggleAutocorrect(_:))),
+                item(L("Перенос строк"), #selector(C.editorToggleWrap(_:))),
+                item(L("Невидимые символы"), #selector(C.editorToggleInvisibles(_:)), "i", [.command, .option]),
+                item(L("Парные скобки"), #selector(C.editorToggleBrackets(_:))),
+                item(L("Проверка орфографии в «Документе»"), #selector(C.editorToggleSpelling(_:))),
+                item(L("Автозамена в «Документе» («--» → «—», «ёлочки»)"), #selector(C.editorToggleAutocorrect(_:))),
                 .separator(),
-                item("Крупнее", #selector(C.editorZoomIn(_:)), "="),
-                item("Мельче", #selector(C.editorZoomOut(_:)), "-"),
-                item("Обычный размер", #selector(C.editorZoomReset(_:)), "0"),
+                item(L("Крупнее"), #selector(C.editorZoomIn(_:)), "="),
+                item(L("Мельче"), #selector(C.editorZoomOut(_:)), "-"),
+                item(L("Обычный размер"), #selector(C.editorZoomReset(_:)), "0"),
                 .separator(),
-                item("Панель «Знаки $»", #selector(C.editorToggleDollarPanel(_:)), "4", [.command, .option]),
+                item(L("Панель «Знаки $»"), #selector(C.editorToggleDollarPanel(_:)), "4", [.command, .option]),
                 .separator(),
-                item("Следующая вкладка", #selector(C.editorNextTab(_:)), "]", [.command, .shift]),
-                item("Предыдущая вкладка", #selector(C.editorPreviousTab(_:)), "[", [.command, .shift]),
+                item(L("Следующая вкладка"), #selector(C.editorNextTab(_:)), "]", [.command, .shift]),
+                item(L("Предыдущая вкладка"), #selector(C.editorPreviousTab(_:)), "[", [.command, .shift]),
             ]),
-            submenu("Кодировка", [
-                submenu("Открыть заново в", reopen),
-                submenu("Преобразовать в", convert),
+            submenu(L("Кодировка"), [
+                submenu(L("Открыть заново в"), reopen),
+                submenu(L("Преобразовать в"), convert),
                 .separator(),
-                NSMenuItem.sectionHeader(title: "Перевод строки"),
+                NSMenuItem.sectionHeader(title: L("Перевод строки")),
             ] + LineEnding.allCases.enumerated().map {
                 item("\($0.element.title) — \($0.element.detail)", #selector(C.editorLineEnding(_:)), tag: $0.offset)
             }),
-            submenu("Синтаксис", EditorLanguage.allCases.enumerated().map {
+            submenu(L("Синтаксис"), EditorLanguage.allCases.enumerated().map {
                 item($0.element.title, #selector(C.editorLanguage(_:)), tag: $0.offset)
             }),
         ]
@@ -174,13 +174,13 @@ private final class EditorMenuActions: NSObject, NSMenuDelegate, NSMenuItemValid
             item.representedObject = url
             item.toolTip = url.path
             if !FileManager.default.fileExists(atPath: url.path) {
-                item.attributedTitle = NSAttributedString(string: url.lastPathComponent + " — файл не найден",
+                item.attributedTitle = NSAttributedString(string: L("%@ — файл не найден", url.lastPathComponent),
                                                           attributes: [.foregroundColor: NSColor.disabledControlTextColor])
             }
             menu.addItem(item)
         }
         if !menu.items.isEmpty { menu.addItem(.separator()) }
-        let clear = NSMenuItem(title: "Очистить меню", action: #selector(clearRecent), keyEquivalent: "")
+        let clear = NSMenuItem(title: L("Очистить меню"), action: #selector(clearRecent), keyEquivalent: "")
         clear.target = self
         menu.addItem(clear)
     }

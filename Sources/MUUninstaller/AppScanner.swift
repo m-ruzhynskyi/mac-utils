@@ -23,9 +23,9 @@ package struct InstalledApp: Identifiable, Hashable {
 
     /// Почему приложение нельзя удалять (системное, Apple, сам Mac Utils).
     package var refusal: String? {
-        if url.path.hasPrefix("/System/") { return "Системное приложение macOS" }
-        if bundleID.hasPrefix("com.apple.") { return "Приложение Apple" }
-        if bundleID == Bundle.main.bundleIdentifier { return "Это сам Mac Utils" }
+        if url.path.hasPrefix("/System/") { return L("Системное приложение macOS") }
+        if bundleID.hasPrefix("com.apple.") { return L("Приложение Apple") }
+        if bundleID == Bundle.main.bundleIdentifier { return L("Это сам Mac Utils") }
         return nil
     }
 
@@ -101,30 +101,30 @@ package enum AppScanner {
     package static var locations: [Location] {
         let home = FileManager.default.homeDirectoryForCurrentUser.path
         var list: [Location] = [
-            Location(path: "\(home)/Library/Application Support", group: "Данные приложения", byName: true),
-            Location(path: "\(home)/Library/Caches", group: "Кэш", byName: true),
-            Location(path: "\(home)/Library/Preferences", group: "Настройки"),
-            Location(path: "\(home)/Library/Preferences/ByHost", group: "Настройки"),
-            Location(path: "\(home)/Library/Containers", group: "Контейнеры", protected: true),
-            Location(path: "\(home)/Library/Group Containers", group: "Контейнеры", byTeam: true, protected: true),
-            Location(path: "\(home)/Library/Saved Application State", group: "Сохранённое состояние"),
-            Location(path: "\(home)/Library/Logs", group: "Журналы", byName: true),
-            Location(path: "\(home)/Library/HTTPStorages", group: "Кэш"),
-            Location(path: "\(home)/Library/WebKit", group: "Кэш"),
+            Location(path: "\(home)/Library/Application Support", group: LK("Данные приложения"), byName: true),
+            Location(path: "\(home)/Library/Caches", group: LK("Кэш"), byName: true),
+            Location(path: "\(home)/Library/Preferences", group: LK("Настройки")),
+            Location(path: "\(home)/Library/Preferences/ByHost", group: LK("Настройки")),
+            Location(path: "\(home)/Library/Containers", group: LK("Контейнеры"), protected: true),
+            Location(path: "\(home)/Library/Group Containers", group: LK("Контейнеры"), byTeam: true, protected: true),
+            Location(path: "\(home)/Library/Saved Application State", group: LK("Сохранённое состояние")),
+            Location(path: "\(home)/Library/Logs", group: LK("Журналы"), byName: true),
+            Location(path: "\(home)/Library/HTTPStorages", group: LK("Кэш")),
+            Location(path: "\(home)/Library/WebKit", group: LK("Кэш")),
             Location(path: "\(home)/Library/Cookies", group: "Cookies"),
-            Location(path: "\(home)/Library/LaunchAgents", group: "Автозапуск"),
-            Location(path: "\(home)/Library/Application Scripts", group: "Скрипты", byTeam: true),
-            Location(path: "/Library/Application Support", group: "Данные приложения", byName: true),
-            Location(path: "/Library/Caches", group: "Кэш", byName: true),
-            Location(path: "/Library/Preferences", group: "Настройки"),
-            Location(path: "/Library/Logs", group: "Журналы", byName: true),
-            Location(path: "/Library/LaunchAgents", group: "Автозапуск"),
-            Location(path: "/Library/LaunchDaemons", group: "Автозапуск"),
-            Location(path: "/Library/PrivilegedHelperTools", group: "Служебные программы"),
-            Location(path: "/var/db/receipts", group: "Квитанции установщика (только просмотр)", receipts: true),
+            Location(path: "\(home)/Library/LaunchAgents", group: LK("Автозапуск")),
+            Location(path: "\(home)/Library/Application Scripts", group: LK("Скрипты"), byTeam: true),
+            Location(path: "/Library/Application Support", group: LK("Данные приложения"), byName: true),
+            Location(path: "/Library/Caches", group: LK("Кэш"), byName: true),
+            Location(path: "/Library/Preferences", group: LK("Настройки")),
+            Location(path: "/Library/Logs", group: LK("Журналы"), byName: true),
+            Location(path: "/Library/LaunchAgents", group: LK("Автозапуск")),
+            Location(path: "/Library/LaunchDaemons", group: LK("Автозапуск")),
+            Location(path: "/Library/PrivilegedHelperTools", group: LK("Служебные программы")),
+            Location(path: "/var/db/receipts", group: LK("Квитанции установщика (только просмотр)"), receipts: true),
         ]
         if let cache = userCacheDir() {
-            list.append(Location(path: cache, group: "Кэш"))
+            list.append(Location(path: cache, group: LK("Кэш")))
         }
         return list
     }
@@ -143,7 +143,7 @@ package enum AppScanner {
     package static func scan(_ app: InstalledApp, others: [InstalledApp], locations: [Location]? = nil) -> [Leftover] {
         let manager = FileManager.default
         var result: [Leftover] = [
-            Leftover(url: app.url, group: "Приложение", kind: .app, shared: false,
+            Leftover(url: app.url, group: LK("Приложение"), kind: .app, shared: false,
                      needsAdmin: !manager.isDeletableFile(atPath: app.url.path), sizeUnknown: false),
         ]
         let id = app.bundleID.lowercased()

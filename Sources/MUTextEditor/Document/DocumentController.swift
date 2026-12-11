@@ -595,7 +595,7 @@ package final class DocumentController: NSObject, ObservableObject, NSLayoutMana
         MainActor.assumeIsolated {
             if composing { return true }
             guard ranges.count == 1, let replacement = replacementStrings?.first else {
-                show(notice: "Правка нескольких мест сразу не поддерживается — выделите одно")
+                show(notice: L("Правка нескольких мест сразу не поддерживается — выделите одно"))
                 Feedback.beep()
                 return false
             }
@@ -630,7 +630,7 @@ package final class DocumentController: NSObject, ObservableObject, NSLayoutMana
                 // Границу ячейки, как в Word, Delete/⌫ не трогают и без подсказки (она вылезала бы на каждом ⌫ в начале ячейки);
                 // всё остальное — не тишина.
                 let onlyCellEnds = units.length > 0 && (units.location..<NSMaxRange(units)).allSatisfy { rendering.map.kind(at: $0) == .cellEnd }
-                if !onlyCellEnds { show(notice: text.isEmpty ? "Здесь нечего удалять. " + DocTextEditor.codeHint : "Здесь нельзя набирать. " + DocTextEditor.codeHint) }
+                if !onlyCellEnds { show(notice: text.isEmpty ? L("Здесь нечего удалять.") + " " + DocTextEditor.codeHint : L("Здесь нельзя набирать.") + " " + DocTextEditor.codeHint) }
                 Feedback.beep()
             }
             return false
@@ -642,13 +642,13 @@ package final class DocumentController: NSObject, ObservableObject, NSLayoutMana
         let caret = result.caretSource
         let single = result.edits.count == 1 && result.edits[0].range.length == 0 && !text.isEmpty && !text.contains(where: \.isNewline)
         // Набор подряд — один шаг отмены, как в Word: прошлый шаг отменяется и применяется вместе с новым символом.
-        if single, let burst = typingBurst, burst.revision == tab.sourceRevision, tab.undo.canUndo, tab.undo.undoActionName == "Ввод",
+        if single, let burst = typingBurst, burst.revision == tab.sourceRevision, tab.undo.canUndo, tab.undo.undoActionName == L("Ввод"),
            result.edits[0].range.location == burst.source + (burst.text as NSString).length,
            Date().timeIntervalSince(burst.time) < Self.typingBurstPause, (burst.text as NSString).length < 512 {
             let combined = burst.text + result.edits[0].text
             tab.undo.undo()
             let end = burst.source + (combined as NSString).length
-            let done = apply([DocEdit(range: NSRange(location: burst.source, length: 0), text: combined)], actionName: "Ввод") { rendering in
+            let done = apply([DocEdit(range: NSRange(location: burst.source, length: 0), text: combined)], actionName: L("Ввод")) { rendering in
                 NSRange(location: rendering.caretUnit(atSource: end), length: 0)
             }
             // Не вышло — возвращаем отменённый символ, а не теряем его.
@@ -656,7 +656,7 @@ package final class DocumentController: NSObject, ObservableObject, NSLayoutMana
             typingBurst = done ? TypingBurst(source: burst.source, text: combined, revision: tab.sourceRevision, time: Date()) : nil
             return done
         }
-        let done = apply(result.edits, actionName: text.isEmpty ? "Удаление" : "Ввод") { rendering in
+        let done = apply(result.edits, actionName: text.isEmpty ? L("Удаление") : L("Ввод")) { rendering in
             NSRange(location: rendering.caretUnit(atSource: caret), length: 0)
         }
         typingBurst = done && single

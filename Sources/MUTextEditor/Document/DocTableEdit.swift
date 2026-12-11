@@ -14,7 +14,7 @@ package enum DocTableEdit {
         package var refusal: String?
     }
 
-    package static let structureHint = "Строку этой таблицы не изменить без потерь. " + DocTextEditor.codeHint
+    package static var structureHint: String { L("Строку этой таблицы не изменить без потерь.") + " " + DocTextEditor.codeHint }
 
     // MARK: - Где строка
 

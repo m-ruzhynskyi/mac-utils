@@ -59,3 +59,4 @@ enum MoonlightKeysGlue {
         MoonlightReturn.shared.activatePrevious()
     }
 }
+

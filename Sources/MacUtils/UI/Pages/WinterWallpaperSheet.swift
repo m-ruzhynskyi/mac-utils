@@ -18,31 +18,31 @@ struct WinterWallpaperSheet: View {
                     LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12), count: 2), spacing: 12) {
                         ForEach(WinterWallpaper.allCases) { wp in tile(wp) }
                     }
-                    Footnote("Картины рисуются под размер каждого экрана и хранятся в папке Mac Utils. Прежние обои запоминаются — их можно вернуть.")
+                    Footnote(L("Картины рисуются под размер каждого экрана и хранятся в папке Mac Utils. Прежние обои запоминаются — их можно вернуть."))
                     if let result { Footnote(result) }
                 }
                 .padding(20)
             }
             Divider()
             HStack(spacing: 8) {
-                Button("Вернуть прежние") {
+                Button(L("Вернуть прежние")) {
                     let n = manager.restore()
-                    result = n > 0 ? "Прежние обои вернулись" : "Не удалось вернуть прежние обои"
+                    result = n > 0 ? L("Прежние обои вернулись") : L("Не удалось вернуть прежние обои")
                 }
                 .buttonStyle(.graphite(.secondary))
                 .disabled(!manager.canRestore || manager.busy)
                 Spacer()
                 if manager.busy { ProgressView().controlSize(.small) }
-                Button("Поставить на все экраны") {
+                Button(L("Поставить на все экраны")) {
                     let wp = selected
                     Task {
                         let n = await manager.apply(wp)
-                        result = n > 0 ? "«\(wp.title)» на \(n == 1 ? "экране" : "\(n) экранах")" : "Не удалось поменять обои"
+                        result = n == 1 ? L("«%@» на экране", wp.title) : n > 0 ? L("«%@» на %lld экранах", wp.title, n) : L("Не удалось поменять обои")
                     }
                 }
                 .buttonStyle(.graphite(.primary))
                 .disabled(manager.busy)
-                Button("Готово") { dismiss() }
+                Button(L("Готово")) { dismiss() }
                     .buttonStyle(.graphite(.secondary))
                     .keyboardShortcut(.defaultAction)
             }

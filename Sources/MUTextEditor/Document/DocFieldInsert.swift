@@ -25,13 +25,13 @@ package enum HeaderField: Equatable {
     /// Заголовок пункта списка «Поле…».
     package var title: String {
         switch self {
-        case .page: return "Номер страницы"
-        case .numPages: return "Число страниц"
-        case .sectionPages: return "Страниц в разделе"
-        case .pageOfTotal: return "Стр. X из Y"
-        case .date(let picture): return "Дата · " + DocFieldFormat.text(picture: picture, date: DocFieldFormat.sampleDate)
-        case .time(let picture): return "Время · " + DocFieldFormat.text(picture: picture, date: DocFieldFormat.sampleDate)
-        case .fileName: return "Имя файла"
+        case .page: return L("Номер страницы")
+        case .numPages: return L("Число страниц")
+        case .sectionPages: return L("Страниц в разделе")
+        case .pageOfTotal: return L("Стр. X из Y")
+        case .date(let picture): return L("Дата · %@", DocFieldFormat.text(picture: picture, date: DocFieldFormat.sampleDate))
+        case .time(let picture): return L("Время · %@", DocFieldFormat.text(picture: picture, date: DocFieldFormat.sampleDate))
+        case .fileName: return L("Имя файла")
         }
     }
 
