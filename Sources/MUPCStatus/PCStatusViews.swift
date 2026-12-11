@@ -20,17 +20,17 @@ extension PCState {
 package struct PCStatusActions {
     package var connect: (MoonlightPreset) -> Void
     package var openSettings: () -> Void
-    /// Главная кнопка: «Подключить в Moonlight» или «Рабочий стол ПК» (MOON-6) и её сочетание.
+    /// Главная кнопка: «Подключить в Moonlight» (nil в `init`) или «Рабочий стол ПК» (MOON-6) и её сочетание.
     package var connectTitle: String
     package var connectKey: String?
     /// «Пресеты…» в настройках: nil — свой лист «Пресеты Moonlight».
     package var openPresets: (() -> Void)?
 
     package init(connect: @escaping (MoonlightPreset) -> Void, openSettings: @escaping () -> Void,
-                 connectTitle: String = "Подключить в Moonlight", connectKey: String? = nil, openPresets: (() -> Void)? = nil) {
+                 connectTitle: String? = nil, connectKey: String? = nil, openPresets: (() -> Void)? = nil) {
         self.connect = connect
         self.openSettings = openSettings
-        self.connectTitle = connectTitle
+        self.connectTitle = connectTitle ?? L("Подключить в Moonlight")
         self.connectKey = connectKey
         self.openPresets = openPresets
     }
@@ -54,16 +54,16 @@ package struct PCStatusPanel: View {
 
     package var body: some View {
         if monitor.target == nil {
-            EmptyState("Адрес ПК не задан", systemImage: "pc",
-                       message: "Добавьте ПК в Moonlight или задайте адрес в настройках «Windows-ПК».",
-                       actionTitle: "Настройки Windows-ПК…", action: actions.openSettings)
+            EmptyState(L("Адрес ПК не задан"), systemImage: "pc",
+                       message: L("Добавьте ПК в Moonlight или задайте адрес в настройках «Windows-ПК»."),
+                       actionTitle: L("Настройки Windows-ПК…"), action: actions.openSettings)
         } else {
             TimelineView(.periodic(from: .now, by: 30)) { _ in content }
         }
     }
 
     @ViewBuilder private var content: some View {
-        if showsName { GroupLabel(monitor.target?.name ?? "ПК") }
+        if showsName { GroupLabel(monitor.target?.name ?? L("ПК")) }
         PCStatusCard(monitor: monitor)
         Button { actions.connect(monitor.selectedPreset) } label: {
             HStack(spacing: 8) {
@@ -77,7 +77,7 @@ package struct PCStatusPanel: View {
         }
         .buttonStyle(.graphite(.primary, size: .large))
         .disabled(!monitor.state.canConnect)
-        .help(monitor.state.canConnect ? "Moonlight с пресетом «\(monitor.selectedPreset.name)»" : monitor.headline)
+        .help(monitor.state.canConnect ? L("Moonlight с пресетом «%@»", monitor.selectedPreset.name) : monitor.headline)
         PCPresetChips(monitor: monitor, launch: actions.connect)
     }
 }
@@ -112,11 +112,11 @@ package struct PCPresetChips: View {
             ForEach(monitor.presets) { preset in
                 Chip(preset.id == selected ? "\(preset.name) · \(preset.width)×\(preset.height) · \(preset.fps)" : preset.name,
                      selected: preset.id == selected) { Self.tap(preset, monitor: monitor, launch: launch) }
-                    .help(launch == nil || !monitor.state.canConnect ? preset.summary : "\(preset.summary) — открыть рабочий стол ПК с этим пресетом")
+                    .help(launch == nil || !monitor.state.canConnect ? preset.summary : L("%@ — открыть рабочий стол ПК с этим пресетом", preset.summary))
             }
         }
         .accessibilityElement(children: .contain)
-        .accessibilityLabel("Пресет")
+        .accessibilityLabel(L("Пресет"))
     }
 
     /// Нажатие на чип: выбрать пресет; ПК на связи — сразу открыть стрим с ним, иначе только выбор.
@@ -150,25 +150,25 @@ package struct PCStatusSettingsView: View {
     }
 
     package var body: some View {
-        GroupLabel("ПК и Moonlight")
+        GroupLabel(L("ПК и Moonlight"))
         ListCard {
             if let target = monitor.target {
                 Row(target.name, subtitle: "\(monitor.headline) · \(monitor.detail)", systemImage: "pc") {
                     HStack(spacing: 8) {
                         // С MU Link имя меняется в блоке «Связь с ПК»; без него — здесь.
                         if monitor.link.host == nil {
-                            Button("Переименовать") { newName = target.name; renaming = true }
+                            Button(L("Переименовать")) { newName = target.name; renaming = true }
                                 .buttonStyle(.graphite(.secondary, size: .compact))
                         }
                         Pill(monitor.state.tone, monitor.pillText)
                     }
                 }
                 let preset = monitor.selectedPreset
-                Row(actions.connectTitle, subtitle: "Пресет «\(preset.name)» · \(preset.summary)", systemImage: "play") {
+                Row(actions.connectTitle, subtitle: L("Пресет «%@» · %@", preset.name, preset.summary), systemImage: "play") {
                     HStack(spacing: 8) {
-                        Button("Пресеты…") { if let open = actions.openPresets { open() } else { showPresets = true } }
+                        Button(L("Пресеты…")) { if let open = actions.openPresets { open() } else { showPresets = true } }
                             .buttonStyle(.graphite(.secondary, size: .compact))
-                        Button("Подключить") { actions.connect(preset) }
+                        Button(L("Подключить")) { actions.connect(preset) }
                             .buttonStyle(.graphite(.primary, size: .compact))
                             .disabled(!monitor.state.canConnect)
                     }
@@ -176,49 +176,49 @@ package struct PCStatusSettingsView: View {
             }
             addressRow
         }
-        GroupLabel("Строка меню и уведомления")
+        GroupLabel(L("Строка меню и уведомления"))
         ListCard {
-            ToggleRow("Значок ПК в строке меню", subtitle: "Зелёная точка — в сети, жёлтая — Sunshine не отвечает, серая — пропал",
+            ToggleRow(L("Значок ПК в строке меню"), subtitle: L("Зелёная точка — в сети, жёлтая — Sunshine не отвечает, серая — пропал"),
                       systemImage: "menubar.rectangle", isOn: $icon)
-            ToggleRow("ПК пропал / снова в сети",
-                      subtitle: "«Похоже, нет света» — когда молчат и ПК, и его Tailscale. Своё окно Mac Utils, без системных уведомлений",
+            ToggleRow(L("ПК пропал / снова в сети"),
+                      subtitle: L("«Похоже, нет света» — когда молчат и ПК, и его Tailscale. Своё окно Mac Utils, без системных уведомлений"),
                       systemImage: "bolt", isOn: $notify)
-            ToggleRow("Переподключать Moonlight сам", subtitle: "Когда ПК вернулся после света", systemImage: "arrow.clockwise", isOn: $autoConnect)
+            ToggleRow(L("Переподключать Moonlight сам"), subtitle: L("Когда ПК вернулся после света"), systemImage: "arrow.clockwise", isOn: $autoConnect)
         }
-        Footnote("Проверка — раз в 10 с: подключение к порту Moonlight (\(PCPorts.moonlight)) и, если он молчит, состояние ПК в Tailscale (только чтение). Sunshine, Tailscale и Moonlight Mac Utils не меняет.")
+        Footnote(L("Проверка — раз в 10 с: подключение к порту Moonlight (%@) и, если он молчит, состояние ПК в Tailscale (только чтение). Sunshine, Tailscale и Moonlight Mac Utils не меняет.", String(PCPorts.moonlight)))
             .sheet(isPresented: $showPresets) { PCPresetsSheet(monitor: monitor, done: { showPresets = false }) }
-            .alert("Имя ПК на этом Mac", isPresented: $renaming) {
-                TextField("Например, Рабочий ПК", text: $newName)
-                Button("Сохранить") { ownName = String(newName.trimmingCharacters(in: .whitespacesAndNewlines).prefix(60)); monitor.settingsChanged() }
-                Button("Как в Moonlight") { ownName = ""; monitor.settingsChanged() }
-                Button("Отмена", role: .cancel) {}
+            .alert(L("Имя ПК на этом Mac"), isPresented: $renaming) {
+                TextField(L("Например, Рабочий ПК"), text: $newName)
+                Button(L("Сохранить")) { ownName = String(newName.trimmingCharacters(in: .whitespacesAndNewlines).prefix(60)); monitor.settingsChanged() }
+                Button(L("Как в Moonlight")) { ownName = ""; monitor.settingsChanged() }
+                Button(L("Отмена"), role: .cancel) {}
             } message: {
-                Text("Видно только на этом Mac: в строке меню, окнах и настройках.")
+                Text(L("Видно только на этом Mac: в строке меню, окнах и настройках."))
             }
     }
 
     @ViewBuilder private var addressRow: some View {
         if editingAddress {
             Card {
-                Text("Адрес ПК для проверки").font(DS.Font.rowTitle).foregroundStyle(.dsText)
+                Text(L("Адрес ПК для проверки")).font(DS.Font.rowTitle).foregroundStyle(.dsText)
                 HStack(spacing: 10) {
-                    TextField("", text: $draftAddress, prompt: Text("Пусто — из Moonlight"))
+                    TextField("", text: $draftAddress, prompt: Text(L("Пусто — из Moonlight")))
                         .textFieldStyle(.graphiteMono)
                         .frame(maxWidth: 320, alignment: .leading)
-                        .accessibilityLabel("Адрес ПК")
+                        .accessibilityLabel(L("Адрес ПК"))
                         .onSubmit(saveAddress)
-                    Button("Сохранить", action: saveAddress).buttonStyle(.graphite(.primary, size: .compact))
+                    Button(L("Сохранить"), action: saveAddress).buttonStyle(.graphite(.primary, size: .compact))
                         .disabled(!draftValid)
-                    Button("Отмена") { editingAddress = false }.buttonStyle(.graphite(.secondary, size: .compact))
+                    Button(L("Отмена")) { editingAddress = false }.buttonStyle(.graphite(.secondary, size: .compact))
                 }
                 if !draftValid {
-                    Text("Только адрес или имя: буквы, цифры, точки, двоеточия и дефисы").font(DS.Font.caption).foregroundStyle(Color.dsRecInk)
+                    Text(L("Только адрес или имя: буквы, цифры, точки, двоеточия и дефисы")).font(DS.Font.caption).foregroundStyle(Color.dsRecInk)
                 }
             }
         } else {
-            Row("Адрес ПК", subtitle: monitor.target.map { "\($0.host) — \($0.source.text)" } ?? "Не задан: нет ни в Moonlight, ни в MU Link",
+            Row(L("Адрес ПК"), subtitle: monitor.target.map { "\($0.host) — \($0.source.text)" } ?? L("Не задан: нет ни в Moonlight, ни в MU Link"),
                 systemImage: "network") {
-                Button("Изменить") { draftAddress = address; editingAddress = true }.buttonStyle(.graphite(.secondary, size: .compact))
+                Button(L("Изменить")) { draftAddress = address; editingAddress = true }.buttonStyle(.graphite(.secondary, size: .compact))
             }
         }
     }
@@ -245,35 +245,35 @@ struct PCPresetsSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: DS.Space.m) {
-            Text("Пресеты Moonlight").font(DS.Font.manrope(17, .heavy, relativeTo: .title3)).foregroundStyle(.dsText)
+            Text(L("Пресеты Moonlight")).font(DS.Font.manrope(17, .heavy, relativeTo: .title3)).foregroundStyle(.dsText)
             ListCard {
                 ForEach(monitor.presets) { preset in
-                    Row(preset.name, subtitle: preset.id == MoonlightPreset.workID ? "\(preset.summary) · из настроек Moonlight" : preset.summary) {
+                    Row(preset.name, subtitle: preset.id == MoonlightPreset.workID ? preset.summary + " · " + L("из настроек Moonlight") : preset.summary) {
                         if preset.id == monitor.selectedPreset.id {
-                            Pill(.success, "Выбран")
+                            Pill(.success, L("Выбран"))
                         } else {
-                            Button("Выбрать") { monitor.select(preset) }.buttonStyle(.graphite(.secondary, size: .compact))
+                            Button(L("Выбрать")) { monitor.select(preset) }.buttonStyle(.graphite(.secondary, size: .compact))
                         }
                     }
                 }
             }
-            GroupLabel("Свой")
+            GroupLabel(L("Свой"))
             Card {
                 HStack(spacing: 10) {
-                    field("Ширина", $custom.width)
+                    field(L("Ширина"), $custom.width)
                     Text("×").foregroundStyle(.dsMute)
-                    field("Высота", $custom.height)
-                    field("К/с", $custom.fps)
-                    field("Кбит/с", $custom.bitrate, width: 90)
+                    field(L("Высота"), $custom.height)
+                    field(L("К/с"), $custom.fps)
+                    field(L("Кбит/с"), $custom.bitrate, width: 90)
                 }
-                Segmented(selection: $mode, options: [(nil, "Как в Moonlight")] + MoonlightPreset.DisplayMode.allCases.map { (Optional($0), $0.title) })
+                Segmented(selection: $mode, options: [(nil, L("Как в Moonlight"))] + MoonlightPreset.DisplayMode.allCases.map { (Optional($0), $0.title) })
                 if !custom.isValid {
-                    Text("Разрешение 320×240…16384, 10–240 к/с, 500–500 000 Кбит/с").font(DS.Font.caption).foregroundStyle(Color.dsRecInk)
+                    Text(L("Разрешение 320×240…16384, 10–240 к/с, 500–500 000 Кбит/с")).font(DS.Font.caption).foregroundStyle(Color.dsRecInk)
                 }
             }
             HStack {
                 Spacer()
-                Button("Готово") {
+                Button(L("Готово")) {
                     var preset = custom
                     preset.displayMode = mode
                     if preset.isValid { PCStatusPrefs.saveCustom(preset); monitor.objectWillChange.send() }
@@ -313,14 +313,14 @@ package enum PCNotice {
     package static func text(_ event: PCEvent, name: String, tailscaleKnown: Bool) -> Text {
         switch event {
         case .gone(let lastHeard):
-            let who = tailscaleKnown ? "Молчат и ПК, и его Tailscale" : "ПК не отвечает"
-            return Text(title: "\(name) пропал — похоже, нет света", detail: "\(who) с \(PCStatusMonitor.clock(lastHeard))",
+            let who = tailscaleKnown ? L("Молчат и ПК, и его Tailscale") : L("ПК не отвечает")
+            return Text(title: L("%@ пропал — похоже, нет света", name), detail: L("%@ с %@", who, PCStatusMonitor.clock(lastHeard)),
                         symbol: "bolt.fill", tone: .warning, offersConnect: false)
         case .sunshineDown:
-            return Text(title: "Sunshine на ПК не отвечает", detail: "ПК в сети, но Moonlight подключиться не сможет",
+            return Text(title: L("Sunshine на ПК не отвечает"), detail: L("ПК в сети, но Moonlight подключиться не сможет"),
                         symbol: "exclamationmark.triangle.fill", tone: .warning, offersConnect: false)
         case .back(let away):
-            return Text(title: "\(name) снова в сети", detail: away.map { "Не было \(pcDuration($0))" },
+            return Text(title: L("%@ снова в сети", name), detail: away.map { L("Не было %@", pcDuration($0)) },
                         symbol: "pc", tone: .success, offersConnect: true)
         }
     }

@@ -54,7 +54,7 @@ package final class PCLinkService: ObservableObject {
     @discardableResult
     package func open(_ raw: String) async -> PCLinkSendResult? {
         guard available else {
-            toast(enabled ? "Сначала свяжите ПК — «Windows-ПК» в настройках" : "Ссылки на ПК выключены в настройках", false, nil)
+            toast(enabled ? L("Сначала свяжите ПК — «Windows-ПК» в настройках") : L("Ссылки на ПК выключены в настройках"), false, nil)
             return nil
         }
         let url: String
@@ -69,15 +69,15 @@ package final class PCLinkService: ObservableObject {
         Log.moonlight.info("ссылка на ПК (\(PCLinkService.hostOf(url), privacy: .public)): \(String(describing: result), privacy: .public)")
         switch result {
         case .done:
-            toast("Открыто на ПК — \(PCLinkService.hostOf(url))", true, nil)
+            toast(L("Открыто на ПК — %@", PCLinkService.hostOf(url)), true, nil)
         case .notConnected:
-            toast("ПК не на связи", false, Toast.Action(title: "Открыть, когда вернётся") { [weak self] in self?.enqueue(url) })
+            toast(L("ПК не на связи"), false, Toast.Action(title: L("Открыть, когда вернётся")) { [weak self] in self?.enqueue(url) })
         case .unsupported:
-            toast("\(PCAppName.current) на ПК не умеет открывать ссылки — обновите его", false, nil)
+            toast(L("%@ на ПК не умеет открывать ссылки — обновите его", PCAppName.current), false, nil)
         case .noAnswer:
-            toast("ПК не подтвердил — ссылка могла не открыться", false, nil)
+            toast(L("ПК не подтвердил — ссылка могла не открыться"), false, nil)
         case .failed(let why):
-            toast(why == "bad-url" ? "ПК не принял ссылку: только http и https" : (why == "disabled" ? "Открытие ссылок выключено в \(PCAppName.current) на ПК" : "ПК не открыл ссылку (\(why))"), false, nil)
+            toast(why == "bad-url" ? L("ПК не принял ссылку: только http и https") : (why == "disabled" ? L("Открытие ссылок выключено в %@ на ПК", PCAppName.current) : L("ПК не открыл ссылку (%@)", why)), false, nil)
         }
         return result
     }
@@ -94,11 +94,11 @@ package final class PCLinkService: ObservableObject {
         guard !urls.isEmpty else { return }
         var opened = 0
         for url in urls where await send(url) == .done { opened += 1 }
-        toast(opened == urls.count ? "ПК вернулся — открыто ссылок: \(opened)" : "ПК вернулся — открыто \(opened) из \(urls.count)", opened == urls.count, nil)
+        toast(opened == urls.count ? L("ПК вернулся — открыто ссылок: %lld", opened) : L("ПК вернулся — открыто %lld из %lld", opened, urls.count), opened == urls.count, nil)
     }
 
     /// Для журнала и тоста — только хост, без пути и параметров.
-    package nonisolated static func hostOf(_ url: String) -> String { URL(string: url)?.host ?? "ссылка" }
+    package nonisolated static func hostOf(_ url: String) -> String { URL(string: url)?.host ?? L("ссылка") }
 }
 
 /// Поле «Открыть ссылку на ПК» (макет: вкладка «ПК» строки меню и страница «Windows-ПК»).
@@ -111,11 +111,11 @@ package struct PCLinkField: View {
 
     package var body: some View {
         HStack(spacing: DS.Space.s) {
-            TextField("Вставьте ссылку", text: $text)
+            TextField(L("Вставьте ссылку"), text: $text)
                 .textFieldStyle(.roundedBorder)
                 .onSubmit(open)
-                .accessibilityLabel("Ссылка для ПК")
-            Button("Открыть", action: open)
+                .accessibilityLabel(L("Ссылка для ПК"))
+            Button(L("Открыть"), action: open)
                 .buttonStyle(.graphite(.secondary))
                 .disabled(text.trimmingCharacters(in: .whitespaces).isEmpty || sending || !service.available)
         }

@@ -147,7 +147,7 @@ package final class PCClipboardService: ObservableObject {
             item = .image(png: image.png, width: image.width, height: image.height)
         }
         if let problem = item.problem {
-            Log.moonlight.info("буфер с ПК: не отправлено — \(problem, privacy: .public)")
+            Log.moonlight.info("буфер с ПК: не отправлено — \(String(describing: problem), privacy: .public)")
             return
         }
         // Пришло с ПК и записано нами — обратно не шлём, даже если тип потерялся.
@@ -167,7 +167,7 @@ package final class PCClipboardService: ObservableObject {
         }
         sending = false
         if pending == item, error != "not-connected" { pending = nil }
-        Log.moonlight.info("буфер с ПК: \(item.kindName, privacy: .public) → ПК: \(error ?? "ок", privacy: .public)")
+        Log.moonlight.info("буфер с ПК: \(item.isImage ? "картинка" : "текст", privacy: .public) → ПК: \(error ?? "ок", privacy: .public)")
         if let next = pending, next != item { await flush() }
     }
 
@@ -198,7 +198,7 @@ package final class PCClipboardService: ObservableObject {
 
     private func note(_ item: PCClipItem) {
         recent = PCClipEntry.pushed(recent, .of(item, at: Date()))
-        Log.moonlight.info("буфер с ПК: \(item.kindName, privacy: .public) с ПК — в буфере Mac")
+        Log.moonlight.info("буфер с ПК: \(item.isImage ? "картинка" : "текст", privacy: .public) с ПК — в буфере Mac")
     }
 
     /// Тесты: синхронизация включена без таймера.
@@ -219,7 +219,7 @@ package enum PCClipImage {
 }
 
 private extension PCClipItem {
-    var kindName: String { if case .text = self { return "текст" } else { return "картинка" } }
+    var isImage: Bool { if case .image = self { return true } else { return false } }
 }
 
 /// Настоящий буфер Mac.

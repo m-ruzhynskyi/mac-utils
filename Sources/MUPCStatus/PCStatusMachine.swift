@@ -161,8 +161,8 @@ package struct PCStatusMachine: Sendable {
 package func pcDuration(_ seconds: TimeInterval) -> String {
     let s = max(0, Int(seconds))
     let d = s / 86_400, h = s % 86_400 / 3600, m = s % 3600 / 60
-    if d > 0 { return "\(d) дн \(h) ч" }
-    if h > 0 { return "\(h) ч \(m) мин" }
-    if m > 0 { return "\(m) мин" }
-    return "меньше минуты"
+    if d > 0 { return L("%lld дн %lld ч", d, h) }
+    if h > 0 { return L("%lld ч %lld мин", h, m) }
+    if m > 0 { return L("%lld мин", m) }
+    return L("меньше минуты")
 }

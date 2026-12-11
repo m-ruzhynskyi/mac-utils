@@ -20,23 +20,23 @@ package struct StreamBar: View {
 
     package static func text(name: String, preset: MoonlightPreset?, pingMs: Int?) -> String {
         var parts = [name]
-        if let preset { parts.append("пресет \(preset.width)×\(preset.height)") }
-        if let pingMs { parts.append("пинг \(pingMs) мс") }
+        if let preset { parts.append(L("пресет %@", "\(preset.width)×\(preset.height)")) }
+        if let pingMs { parts.append(L("пинг %lld мс", pingMs)) }
         return parts.joined(separator: " · ")
     }
 
     package var body: some View {
         HStack(spacing: 10) {
             Circle().fill(Color(nsColor: PCStatusItem.dotColor(monitor.state))).frame(width: 8, height: 8).accessibilityHidden(true)
-            Text(Self.text(name: monitor.target?.name ?? "ПК", preset: session.activePreset, pingMs: monitor.pingMs))
+            Text(Self.text(name: monitor.target?.name ?? L("ПК"), preset: session.activePreset, pingMs: monitor.pingMs))
                 .font(DS.Font.manrope(13, .bold, relativeTo: .callout))
                 .foregroundStyle(Color(white: 0.93))
                 .monospacedDigit()
                 .lineLimit(1)
             if moveAvailable {
-                Button("На другой монитор", action: onMove).buttonStyle(StreamBarButton(destructive: false))
+                Button(L("На другой монитор"), action: onMove).buttonStyle(StreamBarButton(destructive: false))
             }
-            Button(session.disconnecting ? "Отключаюсь…" : "Отключиться", action: onDisconnect)
+            Button(session.disconnecting ? L("Отключаюсь…") : L("Отключиться"), action: onDisconnect)
                 .buttonStyle(StreamBarButton(destructive: true))
                 .disabled(session.disconnecting)
         }
@@ -49,7 +49,7 @@ package struct StreamBar: View {
         .padding(10)
         .environment(\.colorScheme, .dark)
         .accessibilityElement(children: .contain)
-        .accessibilityLabel("Плашка стрима")
+        .accessibilityLabel(L("Плашка стрима"))
     }
 }
 

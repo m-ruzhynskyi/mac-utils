@@ -1,9 +1,10 @@
 import AppKit
 import SwiftUI
 import XCTest
-import MUDesign
+@testable import MUDesign
 import MULink
 import MUPCRemote
+@testable import MUL10n
 @testable import MacUtils
 
 /// Этап ③ в приложении: сеанс от ПК → строка меню, совпадение имени Mac, и офскрин-снимки меню ПК и страницы «Windows-ПК».
@@ -142,6 +143,9 @@ final class PCRemoteStage3Tests: XCTestCase {
         guard let path = ProcessInfo.processInfo.environment["MU_STAGE3_SNAPSHOTS"] else {
             throw XCTSkip("снимки — с MU_STAGE3_SNAPSHOTS=<папка>")
         }
+        let savedLanguage = MUL10n.language
+        defer { MUL10n.language = savedLanguage }
+        if let code = ProcessInfo.processInfo.environment["MU_SNAPSHOT_LANG"], let language = AppLanguage(rawValue: code) { MUL10n.language = language }
         let folder = URL(fileURLWithPath: path, isDirectory: true)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let suiteName = "mac-utils.stage3-snapshots"
@@ -164,6 +168,55 @@ final class PCRemoteStage3Tests: XCTestCase {
         for dark in [false, true] {
             try render(page.frame(width: 760, height: 700), dark: dark, suite: suite, width: 760,
                        to: folder.appendingPathComponent("settings-pc-list-\(dark ? "dark" : "light").png"))
+        }
+    }
+
+    /// Снимки этапа ④ (.audit/rdp-server-1210/stage4-impl-png): «Разбудить ПК» и события в меню ПК, тосты, переключатель
+    /// «Клавиатура Mac в Windows App». Офскрин; MU_SNAPSHOT_LANG=uk|en — на другом языке.
+    func testStage4ImplSnapshots() throws {
+        guard let path = ProcessInfo.processInfo.environment["MU_STAGE4_SNAPSHOTS"] else {
+            throw XCTSkip("снимки — с MU_STAGE4_SNAPSHOTS=<папка>")
+        }
+        let savedLanguage = MUL10n.language
+        defer { MUL10n.language = savedLanguage }
+        if let code = ProcessInfo.processInfo.environment["MU_SNAPSHOT_LANG"], let language = AppLanguage(rawValue: code) { MUL10n.language = language }
+        let folder = URL(fileURLWithPath: path, isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let suiteName = "mac-utils.stage4-snapshots"
+        let suite = try XCTUnwrap(UserDefaults(suiteName: suiteName))
+        defer { suite.removePersistentDomain(forName: suiteName) }
+
+        let m = model(Self.demoC(), suite: suite)
+        let toasts = VStack(alignment: .leading, spacing: DS.Space.m) {
+            ToastCard(text: PCRemoteText.updatedToast("Мини-ПК", app: "MU Station", version: "1.5.0"),
+                      symbol: "arrow.triangle.2.circlepath", tint: .green)
+            ToastCard(text: PCRemoteText.wakeSent("Рабочий ПК"), symbol: "power", tint: .blue)
+            ToastCard(text: PCRemoteText.wokeUp("Рабочий ПК"), symbol: "power", tint: .green)
+            ToastCard(text: PCRemoteText.wakeNotSent, symbol: "exclamationmark.triangle.fill", tint: .orange, detail: PCRemoteText.wakeNotSentWhere)
+            ToastCard(text: PCRemoteText.didNotWake("Рабочий ПК"), symbol: "exclamationmark.triangle.fill", tint: .orange)
+        }
+        .padding(DS.Space.l)
+        .frame(width: 420, alignment: .leading)
+        .background(Color.dsBg)
+        let keys = VStack(alignment: .leading, spacing: DS.Space.m) {
+            WindowsAppKeysRow()
+            ListCard {
+                ToggleRow(MacUtils.L("Клавиатура Mac в Windows App"), subtitle: WindowsAppKeysRow.subtitle(enabled: true, running: true),
+                          systemImage: "keyboard", isOn: .constant(true))
+            }
+            ListCard {
+                ToggleRow(MacUtils.L("Клавиатура Mac в Windows App"), subtitle: WindowsAppKeysRow.subtitle(enabled: true, running: false),
+                          systemImage: "keyboard", isOn: .constant(true))
+            }
+        }
+        .padding(DS.Space.l)
+        .frame(width: 680, alignment: .leading)
+        .background(Color.dsBg)
+        for dark in [false, true] {
+            let tail = dark ? "dark" : "light"
+            try render(menu(m), dark: dark, suite: suite, width: 400, to: folder.appendingPathComponent("pc-menu-wake-events-\(tail).png"))
+            try render(toasts, dark: dark, suite: suite, width: 420, to: folder.appendingPathComponent("toasts-\(tail).png"))
+            try render(keys, dark: dark, suite: suite, width: 680, to: folder.appendingPathComponent("winapp-keys-\(tail).png"))
         }
     }
 

@@ -51,7 +51,7 @@ package struct PCFileProgressCard: View {
             }
             if let fraction = transfer.fraction {
                 ProgressBar(value: fraction).frame(height: 6)
-                    .accessibilityLabel("Отправлено")
+                    .accessibilityLabel(L("Отправлено"))
                     .accessibilityValue("\(Int((fraction * 100).rounded())) %")
             }
         }
@@ -67,12 +67,12 @@ package struct PCFileProgressCard: View {
     @ViewBuilder private var buttons: some View {
         switch transfer.phase {
         case .confirm:
-            Button("Отмена") { transfer.cancel() }.buttonStyle(.graphite(.secondary, size: .compact))
-            Button("Отправить") { transfer.confirm() }.buttonStyle(.graphite(.primary, size: .compact))
+            Button(L("Отмена")) { transfer.cancel() }.buttonStyle(.graphite(.secondary, size: .compact))
+            Button(L("Отправить")) { transfer.confirm() }.buttonStyle(.graphite(.primary, size: .compact))
         case .preparing, .sending, .waiting:
-            Button("Отменить") { transfer.cancel() }.buttonStyle(.graphite(.secondary, size: .compact))
+            Button(L("Отменить")) { transfer.cancel() }.buttonStyle(.graphite(.secondary, size: .compact))
         case .done, .failed:
-            Button("Закрыть") { transfer.dismiss() }.buttonStyle(.graphite(.secondary, size: .compact))
+            Button(L("Закрыть")) { transfer.dismiss() }.buttonStyle(.graphite(.secondary, size: .compact))
         case .idle:
             EmptyView()
         }
@@ -93,10 +93,10 @@ package struct PCFileDropZone: View {
     package var body: some View {
         let shape = RoundedRectangle(cornerRadius: DS.Radius.card, style: .continuous)
         VStack(spacing: 3) {
-            Text(available ? "Перетащите файлы сюда" : "Файлы на ПК — когда он на связи")
+            Text(available ? L("Перетащите файлы сюда") : L("Файлы на ПК — когда он на связи"))
                 .font(DS.Font.manrope(14, .heavy, relativeTo: .callout))
                 .foregroundStyle(available ? Color.dsAccText : Color.dsMute)
-            Text(available ? "уйдут на ПК в «\(folder)»" : "Нужна связь с \(PCAppName.current) на ПК")
+            Text(available ? L("уйдут на ПК в «%@»", folder) : L("Нужна связь с %@ на ПК", PCAppName.current))
                 .font(DS.Font.caption).foregroundStyle(.dsMute)
         }
         .frame(maxWidth: .infinity)
@@ -109,14 +109,16 @@ package struct PCFileDropZone: View {
             return true
         }
         .accessibilityElement(children: .combine)
-        .accessibilityHint(available ? "Перетащите файлы, чтобы отправить их на ПК" : "")
+        .accessibilityHint(available ? L("Перетащите файлы, чтобы отправить их на ПК") : "")
     }
 }
 
 /// Где файлы окажутся.
 package enum PCFilePlaces {
-    /// Папка на ПК (по ТЗ): «Рабочий стол\С Mac».
-    package static let pcFolder = "Рабочий стол\\С Mac"
+    /// Папка на ПК (по ТЗ): «Рабочий стол\С Mac»; «Рабочий стол» — по языку интерфейса, как его называет Windows.
+    package static var pcFolder: String { L("Рабочий стол\\%@", folderName) }
+    /// Имя папки, которую создаёт программа на ПК — данные, не переводится (PCFileFolderName.swift).
+    package static var folderName: String { PCFileFolderName.value }
 }
 
 /// URL из перетаскивания (все сразу, на главной очереди).
@@ -177,7 +179,7 @@ package final class PCFileProgressPanel {
             panel.setFrame(NSRect(x: screen.visibleFrame.midX - size.width / 2, y: screen.visibleFrame.maxY - size.height - 40,
                                   width: size.width, height: size.height), display: true)
         }
-        if !panel.isVisible { panel.orderFrontRegardlessOnScreen("Файлы на ПК") }
+        if !panel.isVisible { panel.orderFrontRegardlessOnScreen("PCFileProgressPanel") }
     }
 
     private func makePanel() -> NSPanel {
@@ -210,10 +212,10 @@ package struct PCFilesSettingsView: View {
 
     package var body: some View {
         ListCard {
-            ToggleRow("Файлы перетаскиванием", subtitle: "На ПК — через полку или вкладку «ПК» в строке меню. Пропадёт связь — докачаем с места обрыва",
+            ToggleRow(L("Файлы перетаскиванием"), subtitle: L("На ПК — через полку или вкладку «ПК» в строке меню. Пропадёт связь — докачаем с места обрыва"),
                       systemImage: "doc", isOn: $enabled)
             if enabled {
-                Row("Папка на ПК", systemImage: "folder") {
+                Row(L("Папка на ПК"), systemImage: "folder") {
                     Text(PCFilePlaces.pcFolder)
                         .font(DS.Font.manrope(13, .regular, relativeTo: .callout)).foregroundStyle(.dsText)
                         .padding(.vertical, 7).padding(.horizontal, DS.Space.m)

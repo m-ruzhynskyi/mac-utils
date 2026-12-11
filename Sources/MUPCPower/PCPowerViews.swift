@@ -44,7 +44,7 @@ package struct PowerOutageCard: View {
                     .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(warn))
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(UPSPhase.of(snapshot.reading) == .ac ? "Свет вернулся" : "Пропал свет")
+                    Text(UPSPhase.of(snapshot.reading) == .ac ? L("Свет вернулся") : L("Пропал свет"))
                         .font(.system(size: 19, weight: .heavy)).foregroundStyle(.dsText).accessibilityAddTraits(.isHeader)
                     Text(UPSText.outageLine(snapshot))
                         .font(DS.Font.caption).foregroundStyle(.dsMute).fixedSize(horizontal: false, vertical: true)
@@ -52,12 +52,12 @@ package struct PowerOutageCard: View {
                 Spacer(minLength: 0)
                 Button { dismiss() } label: { Image(systemName: "minus") }
                     .buttonStyle(.graphite(.ghost, size: .compact))
-                    .accessibilityLabel("Свернуть до следующей пропажи света")
-                    .help("Свернуть до следующей пропажи света")
+                    .accessibilityLabel(L("Свернуть до следующей пропажи света"))
+                    .help(L("Свернуть до следующей пропажи света"))
             }
             let charge = UPSText.chargeTile(snapshot.reading)
             HStack(spacing: 10) {
-                tile(UPSText.onBattery(snapshot, now: now).map(UPSText.clock) ?? "—", "без света", mono: true)
+                tile(UPSText.onBattery(snapshot, now: now).map(UPSText.clock) ?? "—", L("без света"), mono: true)
                 tile(charge.value, charge.caption, mono: true, accent: snapshot.reading.low)
                 if let left = UPSText.remainingTile(snapshot.reading) {
                     tile(left.value, left.caption, mono: true, accent: snapshot.reading.low)

@@ -1,0 +1,142 @@
+{
+  "sourceLanguage" : "ru",
+  "strings" : {
+    "Окна и система" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Windows and System"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Вікна і система"
+          }
+        }
+      }
+    },
+    "Скопировано на Mac и на ПК" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copied on the Mac and the PC"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Скопійовано на Mac і на ПК"
+          }
+        }
+      }
+    },
+    "Скопировано на Mac. На ПК — после связи с %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copied on the Mac. On the PC — once linked with %@"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Скопійовано на Mac. На ПК — після зв’язку з %@"
+          }
+        }
+      }
+    },
+    "Скопировано на Mac. Чтобы и на ПК — обновите %@ на ПК" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copied on the Mac. To copy on the PC too, update %@ on the PC"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Скопійовано на Mac. Щоб і на ПК — оновіть %@ на ПК"
+          }
+        }
+      }
+    },
+    "Текст и курсор" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Text and Cursor"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Текст і курсор"
+          }
+        }
+      }
+    },
+    "⌘Q → Alt+F4 (Moonlight не закрывается)" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "⌘Q → Alt+F4 (Moonlight stays open)"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "⌘Q → Alt+F4 (Moonlight не закривається)"
+          }
+        }
+      }
+    },
+    "⌘Tab → программы Mac (на ПК ничего)" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "⌘Tab → Mac apps (nothing on the PC)"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "⌘Tab → програми Mac (на ПК нічого)"
+          }
+        }
+      }
+    },
+    "⌥Tab → Alt+Tab на ПК" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "⌥Tab → Alt+Tab on the PC"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "⌥Tab → Alt+Tab на ПК"
+          }
+        }
+      }
+    }
+  },
+  "version" : "1.0"
+}

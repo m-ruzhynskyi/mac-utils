@@ -7,14 +7,6 @@ package enum MoonlightWindowMode: Equatable, Sendable {
     case windowed
     case fullScreen
 
-    package var title: String {
-        switch self {
-        case .none: return "окна нет"
-        case .windowed: return "в окне"
-        case .fullScreen: return "на весь экран"
-        }
-    }
-
     /// Одно окно процесса Moonlight (любой слой, в том числе не на текущем экране).
     package struct Window: Equatable, Sendable {
         package var layer: Int
@@ -53,11 +45,6 @@ package enum MoonlightWindowMode: Equatable, Sendable {
         let overlap = window.intersection(screen)
         return overlap.isNull ? 0 : Double(overlap.width * overlap.height / area)
     }
-
-    /// Для журнала: сколько окон у pid и их слои (без заголовков).
-    package static func summary(_ windows: [Window]) -> String {
-        windows.isEmpty ? "окон 0" : "окон \(windows.count), слои \(windows.map { String($0.layer) }.joined(separator: ","))"
-    }
 }
 
 /// Решение «Moonlight впереди» — по передней программе: bundle id и pid живого процесса Moonlight. Окно — только
@@ -66,14 +53,6 @@ package enum MoonlightFront: Equatable, Sendable {
     case front(pid_t)
     case runningNotFront
     case notRunning
-
-    package var title: String {
-        switch self {
-        case let .front(pid): return "впереди (pid \(pid))"
-        case .runningNotFront: return "запущен, не впереди"
-        case .notRunning: return "не запущен"
-        }
-    }
 
     package var pid: pid_t? {
         if case let .front(pid) = self { return pid }
@@ -171,14 +150,6 @@ package enum MoonlightPostRoute: String, Sendable, CaseIterable {
     case hid
     /// На уровне сеанса.
     case session
-
-    package var title: String {
-        switch self {
-        case .pid: return "в процесс Moonlight"
-        case .hid: return "как с клавиатуры (HID)"
-        case .session: return "на уровне сеанса"
-        }
-    }
 }
 
 /// Системная часть: Moonlight впереди, его окно, отправка событий. Только чтение, кроме отправки своих событий.
@@ -337,7 +308,7 @@ package final class MoonlightKeysTap {
         }
         tap.onDisabled = { [weak tap, weak self] in
             guard let self else { return }
-            let reason = tap?.lastDisableType == .tapDisabledByUserInput ? "пользователем или системой" : "по тайм-ауту (главный поток занят)"
+            let reason = MoonlightKeysTap.disabledReason(byUserInput: tap?.lastDisableType == .tapDisabledByUserInput)
             let released = self.releaseKeys()
             Log.moonlight.notice("клавиши Moonlight: перехват \(self.level.rawValue, privacy: .public) отключён \(reason, privacy: .public) и включён снова; отпущено замен: \(released, privacy: .public)")
             self.inFlight.removeAll()
@@ -599,7 +570,7 @@ package struct MoonlightKeysLag: Equatable, Sendable {
             worst = max(worst, lag)
         }
         guard let start = started, now - start >= Self.window else { return nil }
-        let line = "\(slow) нажатий/отпусканий дошли до перехвата с опозданием ≥ \(Int(Self.threshold * 1000)) мс, наибольшее \(Int(worst * 1000)) мс — главный поток Mac Utils был занят"
+        let line = Self.line(slow: slow, worst: worst)
         started = nil
         slow = 0
         worst = 0

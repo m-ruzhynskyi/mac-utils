@@ -15,11 +15,11 @@ package enum PCLinkRules {
 
         package var text: String {
             switch self {
-            case .empty: return "Нет ссылки — выделите её или вставьте в поле"
-            case .notALink: return "Это не ссылка"
-            case .scheme(let s): return "На ПК открываются только ссылки http и https, а не \(s):"
-            case .credentials: return "Ссылки с логином и паролем на ПК не открываются"
-            case .tooLong: return "Ссылка длиннее 8192 символов"
+            case .empty: return L("Нет ссылки — выделите её или вставьте в поле")
+            case .notALink: return L("Это не ссылка")
+            case .scheme(let s): return L("На ПК открываются только ссылки http и https, а не %@:", s)
+            case .credentials: return L("Ссылки с логином и паролем на ПК не открываются")
+            case .tooLong: return L("Ссылка длиннее 8192 символов")
             }
         }
     }

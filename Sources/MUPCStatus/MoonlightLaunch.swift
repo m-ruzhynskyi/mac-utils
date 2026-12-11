@@ -1,4 +1,5 @@
 import Foundation
+import MUL10n
 
 /// Пресет подключения Moonlight: разрешение, к/с, битрейт и (необязательно) режим окна.
 package struct MoonlightPreset: Codable, Equatable, Identifiable, Sendable {
@@ -6,9 +7,9 @@ package struct MoonlightPreset: Codable, Equatable, Identifiable, Sendable {
         case windowed, fullscreen, borderless
         package var title: String {
             switch self {
-            case .windowed: return "Окно"
-            case .fullscreen: return "Весь экран"
-            case .borderless: return "Без рамки"
+            case .windowed: return L("Окно")
+            case .fullscreen: return L("Весь экран")
+            case .borderless: return L("Без рамки")
             }
         }
     }
@@ -28,11 +29,13 @@ package struct MoonlightPreset: Codable, Equatable, Identifiable, Sendable {
         self.displayMode = displayMode
     }
 
-    /// «2560×1664 · 60 к/с · 25 Мбит/с».
+    /// «2560×1664 · 60 к/с · 25 Мбит/с»; дробная часть — по языку интерфейса.
     package var summary: String {
         let mbit = Double(bitrate) / 1000
-        let rate = mbit == mbit.rounded() ? String(Int(mbit)) : String(format: "%.1f", mbit).replacingOccurrences(of: ".", with: ",")
-        return "\(width)×\(height) · \(fps) к/с · \(rate) Мбит/с"
+        let rate = mbit == mbit.rounded() ? String(Int(mbit))
+            : String(format: "%.1f", mbit).replacingOccurrences(of: ".", with: MUL10n.locale.decimalSeparator ?? ",")
+        // Числа — строками: `%lld` по локали получил бы разделитель тысяч («2 560»).
+        return L("%@×%@ · %@ к/с · %@ Мбит/с", String(width), String(height), String(fps), rate)
     }
 
     package var isValid: Bool {
@@ -44,13 +47,13 @@ package struct MoonlightPreset: Codable, Equatable, Identifiable, Sendable {
     /// «Работа» — из текущих настроек Moonlight (иначе 2560×1664, 60, 25 000).
     package static func work(read: MoonlightPrefs.Reader = MoonlightPrefs.system) -> MoonlightPreset {
         let s = MoonlightPrefs.stream(read: read)
-        return MoonlightPreset(id: workID, name: "Работа", width: s?.width ?? 2560, height: s?.height ?? 1664,
+        return MoonlightPreset(id: workID, name: L("Работа"), width: s?.width ?? 2560, height: s?.height ?? 1664,
                                fps: s?.fps ?? 60, bitrate: s?.bitrate ?? 25_000)
     }
 
-    package static let weak = MoonlightPreset(id: weakID, name: "Слабый интернет", width: 1920, height: 1080, fps: 30, bitrate: 8000)
+    package static var weak: MoonlightPreset { MoonlightPreset(id: weakID, name: L("Слабый интернет"), width: 1920, height: 1080, fps: 30, bitrate: 8000) }
 
-    package static let customDefault = MoonlightPreset(id: customID, name: "Свой", width: 1920, height: 1080, fps: 60, bitrate: 15_000)
+    package static var customDefault: MoonlightPreset { MoonlightPreset(id: customID, name: L("Свой"), width: 1920, height: 1080, fps: 60, bitrate: 15_000) }
 }
 
 /// Команда «Подключить»: `open -a Moonlight --args stream "<хост>" "Desktop" --resolution WxH --fps N --bitrate K …`.

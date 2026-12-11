@@ -143,7 +143,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "RDP disconnected — the session keeps running without a screen"
+            "value" : "RDP disconnected — session still running"
           }
         },
         "uk" : {
@@ -749,7 +749,7 @@
         }
       }
     },
-    "Пакет не отправлен — нет доступа к «Локальной сети»" : {
+    "Пакет не отправлен — нет доступа к „Локальной сети“" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
@@ -761,7 +761,7 @@
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Пакет не надіслано — немає доступу до «Локальної мережі»"
+            "value" : "Пакет не надіслано — немає доступу до „Локальної мережі“"
           }
         }
       }
