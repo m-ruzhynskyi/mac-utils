@@ -18,16 +18,16 @@ struct SwitcherPage: View {
     private var mod: String { modifier == "command" ? "⌘" : "⌥" }
 
     var body: some View {
-        SettingsPage(.switcher, isOn: $enabled, toggleLabel: "Переключатель приложений") {
+        SettingsPage(.switcher, isOn: $enabled, toggleLabel: L("Переключатель приложений")) {
             ListCard {
-                Row("Сочетание", systemImage: "command") {
-                    Segmented(selection: $modifier, options: [("option", "⌥ Tab"), ("command", "⌘ Tab (заменить системный)")])
+                Row(L("Сочетание"), systemImage: "command") {
+                    Segmented(selection: $modifier, options: [("option", "⌥ Tab"), ("command", L("⌘ Tab (заменить системный)"))])
                 }
                 .disabled(!enabled)
-                ToggleRow("Показывать превью окон", systemImage: "rectangle.on.rectangle", isOn: $previews)
+                ToggleRow(L("Показывать превью окон"), systemImage: "rectangle.on.rectangle", isOn: $previews)
                     .disabled(!enabled)
                 if enabled && previews && !permissions.screenRecording {
-                    PermissionRow(.screenRecording, state: .needed, purpose: "Для превью нужно разрешение «Запись экрана»",
+                    PermissionRow(.screenRecording, state: .needed, purpose: L("Для превью нужно разрешение «Запись экрана»"),
                                   action: {
                                       Permissions.requestScreenRecording()
                                       Permissions.open(.screenRecording)
@@ -35,17 +35,17 @@ struct SwitcherPage: View {
                                   relaunchHint: true)
                 }
                 if enabled {
-                    AccessibilityStatusRow(running: service.isRunning, readyText: "Переключатель работает")
+                    AccessibilityStatusRow(running: service.isRunning, readyText: L("Переключатель работает"))
                 }
             }
-            CollapsibleCard("Как пользоваться") {
-                HintRow(keys: [mod, "Tab"], text: "Удерживайте \(mod) и нажимайте Tab, отпустите \(mod) — переход.")
-                HintRow(keys: ["⇧", "Tab"], text: "Назад по списку. Также работают ← и →.")
-                HintRow(keys: ["Q"], text: "Завершить выбранное приложение.")
-                HintRow(keys: ["H"], text: "Скрыть выбранное приложение.")
-                HintRow(keys: ["Esc"], text: "Закрыть без переключения.")
+            CollapsibleCard(L("Как пользоваться")) {
+                HintRow(keys: [mod, "Tab"], text: L("Удерживайте %@ и нажимайте Tab, отпустите %@ — переход.", mod, mod))
+                HintRow(keys: ["⇧", "Tab"], text: L("Назад по списку. Также работают ← и →."))
+                HintRow(keys: ["Q"], text: L("Завершить выбранное приложение."))
+                HintRow(keys: ["H"], text: L("Скрыть выбранное приложение."))
+                HintRow(keys: ["Esc"], text: L("Закрыть без переключения."))
             }
-            Footnote("Приложения идут в порядке последнего использования. Если у приложения нет окон, оно откроет новое, как при клике по Dock; свёрнутое окно разворачивается.")
+            Footnote(L("Приложения идут в порядке последнего использования. Если у приложения нет окон, оно откроет новое, как при клике по Dock; свёрнутое окно разворачивается."))
         }
     }
 }

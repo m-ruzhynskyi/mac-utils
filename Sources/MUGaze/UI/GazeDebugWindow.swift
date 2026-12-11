@@ -33,7 +33,7 @@ package final class GazeDebugWindowController: NSObject, NSWindowDelegate {
 
     private func build() {
         let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1320, height: 820), styleMask: [.titled, .closable, .resizable, .miniaturizable], backing: .buffered, defer: false)
-        w.title = "Взгляд в камеру — отладка"
+        w.title = L("Взгляд в камеру — отладка")
         w.delegate = self
         w.isReleasedWhenClosed = false
         let pair = NSStackView(views: [labeled(before, "до (камера)"), labeled(after, "после (то, что получает OBS)")])
@@ -149,15 +149,15 @@ private struct GazeDebugControls: View {
         VStack(alignment: .leading, spacing: 10) {
             Text(statusLine).font(.system(.body, design: .monospaced))
             HStack(spacing: 18) {
-                Toggle("Поправка", isOn: $correction).onChange(of: correction) { _, v in service.bypass = !v }
-                Picker("Свобода", selection: $freedom) {
-                    Text("Мало").tag(GazeFreedom.low); Text("Обычно").tag(GazeFreedom.normal); Text("Много").tag(GazeFreedom.high)
+                Toggle(L("Поправка"), isOn: $correction).onChange(of: correction) { _, v in service.bypass = !v }
+                Picker(L("Свобода"), selection: $freedom) {
+                    Text(L("Мало")).tag(GazeFreedom.low); Text(L("Обычно")).tag(GazeFreedom.normal); Text(L("Много")).tag(GazeFreedom.high)
                 }
                 .pickerStyle(.segmented).frame(width: 260).onChange(of: freedom) { _, _ in push() }
-                Toggle("Точные веки (MediaPipe)", isOn: $precise).onChange(of: precise) { _, _ in push() }
-                    .help("Выключить — отрисовка по контуру Vision, как A v2 (для сравнения)")
-                Toggle("Веки: Face Landmarker", isOn: $faceMeshLids).onChange(of: faceMeshLids) { _, _ in push() }
-                    .help("Выключить — веки от модели Iris, как в GAZE-33 (для сравнения)")
+                Toggle(L("Точные веки (MediaPipe)"), isOn: $precise).onChange(of: precise) { _, _ in push() }
+                    .help(L("Выключить — отрисовка по контуру Vision, как A v2 (для сравнения)"))
+                Toggle(L("Веки: Face Landmarker"), isOn: $faceMeshLids).onChange(of: faceMeshLids) { _, _ in push() }
+                    .help(L("Выключить — веки от модели Iris, как в GAZE-33 (для сравнения)"))
             }
             HStack(spacing: 18) {
                 slider("Экран ниже камеры", $lift, 0...0.3) { String(format: "%.2f (≈%.0f°)", $0, asin(min($0 / GazeCalibration.eyeballGain, 1)) * 180 / .pi) }
@@ -168,11 +168,11 @@ private struct GazeDebugControls: View {
                 Button(service.recording ? "Идёт запись…" : "Записать 10 с «до | после»") { service.recordDebugClip() }
                     .disabled(service.recording || service.status != .running)
                 if let url = service.lastRecording {
-                    Button("Показать в Finder") { NSWorkspace.shared.activateFileViewerSelecting([url]) }
+                    Button(L("Показать в Finder")) { NSWorkspace.shared.activateFileViewerSelecting([url]) }
                     Text(url.lastPathComponent).foregroundStyle(.secondary).lineLimit(1)
                 }
                 Spacer()
-                Button("Откалибровать") { service.startCalibration() }.disabled(service.status != .running)
+                Button(L("Откалибровать")) { service.startCalibration() }.disabled(service.status != .running)
                 Text(calibrationText).foregroundStyle(.secondary)
             }
         }

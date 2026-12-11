@@ -16,14 +16,14 @@ struct PCClipboardCard: View {
 
     var body: some View {
         ListCard {
-            ToggleRow("Общий буфер обмена",
-                      subtitle: "Скопировали на Mac — вставили на ПК, и наоборот. Текст, ссылки, картинки. Скрин Win+Shift+S сразу в буфере Mac",
+            ToggleRow(L("Общий буфер обмена"),
+                      subtitle: L("Скопировали на Mac — вставили на ПК, и наоборот. Текст, ссылки, картинки. Скрин Win+Shift+S сразу в буфере Mac"),
                       systemImage: "doc.on.clipboard", isOn: $enabled)
             if enabled {
-                Row("Когда", subtitle: PCClipboardCopy.whenSubtitle(always: always, active: service.active)) {
-                    Segmented(selection: $always, options: [(false, "Пока открыт Moonlight"), (true, "Всегда")])
+                Row(L("Когда"), subtitle: PCClipboardCopy.whenSubtitle(always: always, active: service.active)) {
+                    Segmented(selection: $always, options: [(false, L("Пока открыт Moonlight")), (true, L("Всегда"))])
                 }
-                ToggleRow("Не передавать пароли", subtitle: "Что менеджеры паролей пометили скрытым, остаётся на своём компьютере",
+                ToggleRow(L("Не передавать пароли"), subtitle: L("Что менеджеры паролей пометили скрытым, остаётся на своём компьютере"),
                           systemImage: "lock", isOn: $keepPasswords)
                 ForEach(service.recent) { entry in
                     Row(entry.preview, subtitle: PCClipboardCopy.entrySubtitle(entry, now: now), systemImage: PCClipboardCopy.symbol(entry.kind)) {
@@ -40,18 +40,18 @@ struct PCClipboardCard: View {
 
 enum PCClipboardCopy {
     static func whenSubtitle(always: Bool, active: Bool) -> String {
-        let base = always ? "Всегда, пока ПК на связи" : "Только пока запущен Moonlight: к ПК есть доступ и у других людей"
-        return active ? base + " · сейчас работает" : base
+        let base = always ? L("Всегда, пока ПК на связи") : L("Только пока запущен Moonlight: к ПК есть доступ и у других людей")
+        return active ? L("%@ · сейчас работает", base) : base
     }
 
     static func entrySubtitle(_ e: PCClipEntry, now: Date) -> String {
         let kind: String
         switch e.kind {
-        case .text: kind = "Текст с ПК"
-        case .link: kind = "Ссылка с ПК"
-        case .image: kind = "Картинка с ПК"
+        case .text: kind = L("Текст с ПК")
+        case .link: kind = L("Ссылка с ПК")
+        case .image: kind = L("Картинка с ПК")
         }
-        return "\(kind) · \(PCClipEntry.ago(e.at, now: now)) · уже в буфере Mac"
+        return L("%@ · %@ · уже в буфере Mac", kind, PCClipEntry.ago(e.at, now: now))
     }
 
     static func symbol(_ kind: PCClipEntry.Kind) -> String {

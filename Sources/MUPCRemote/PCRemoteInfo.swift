@@ -32,6 +32,36 @@ package struct PCRemoteInfo: Equatable, Identifiable, Sendable {
         case battery(percent: Int?)
     }
 
+    /// Событие ПК для строки в меню (этап ④, «Уведомления ПК»): Mac выводит его сам из `status` — обновление
+    /// поставлено, ДБЖ, RDP отключился. Хранятся сутки, только на Mac, в памяти.
+    package struct Event: Equatable, Sendable {
+        package enum Kind: Equatable, Sendable {
+            /// Приложение ПК обновилось: имя и новая версия.
+            case updated(app: String, version: String)
+            /// ДБЖ: пропал свет, ПК от батареи.
+            case onBattery(percent: Int?)
+            /// ДБЖ: свет вернулся.
+            case backOnAC
+            /// RDP отключился, сеанс живёт без экрана.
+            case rdpDisconnected
+        }
+        package var kind: Kind
+        package var at: Date
+        package init(_ kind: Kind, at: Date) { self.kind = kind; self.at = at }
+    }
+
+    /// «Разбудить» (Wake-on-LAN, §6.7) — для ПК не в сети.
+    package enum Wake: Equatable, Sendable {
+        /// Mac в той же сети, что ПК, — можно будить.
+        case ready
+        /// Mac в другой сети (или только через Tailscale) — широковещание туда не дойдёт.
+        case otherNetwork
+        /// ПК ещё не прислал MAC-адрес (приложение на ПК без «Разбудить»).
+        case noAddress
+        /// Пакет отправлен, ждём ПК.
+        case waking(since: Date)
+    }
+
     package var id: String
     package var name: String
     /// Адрес ПК (Tailscale или LAN).
@@ -51,14 +81,21 @@ package struct PCRemoteInfo: Equatable, Identifiable, Sendable {
     package var power: Power?
     /// Когда пришёл последний `status` — для «последнее, 3 ч назад» без связи.
     package var statusAt: Date?
+    /// nil — ПК не связан по MU Link: будить некого.
+    package var wake: Wake?
+    /// Последние события ПК, новые сверху (не больше трёх, за сутки).
+    package var events: [Event] = []
 
     package init(id: String, name: String, host: String? = nil, appName: String? = nil, link: Link = .notPaired, rdpPort: Bool? = nil,
                  session: Session? = nil, cpu: Int? = nil, mem: Int? = nil, updatePending: String? = nil, uptime: Int? = nil,
-                 power: Power? = nil, statusAt: Date? = nil) {
+                 power: Power? = nil, statusAt: Date? = nil, wake: Wake? = nil) {
         self.id = id; self.name = name; self.host = host; self.appName = appName; self.link = link; self.rdpPort = rdpPort
         self.session = session; self.cpu = cpu; self.mem = mem; self.updatePending = updatePending; self.uptime = uptime
-        self.power = power; self.statusAt = statusAt
+        self.power = power; self.statusAt = statusAt; self.wake = wake
     }
+
+    /// Показать «Разбудить»: ПК не в сети, а MU Link с ним связан.
+    package var showsWake: Bool { !isReachable && wake != nil && link != .notPaired }
 
     /// ПК в сети: на связи MU Link или отвечает порт RDP.
     package var isReachable: Bool { link == .online || rdpPort == true }
@@ -124,6 +161,55 @@ package enum PCRemoteText {
         }
         if pc.rdpPort == false, pc.link != .notPaired || pc.host != nil { parts.append(L("RDP недоступен")) }
         return parts.joined(separator: " · ")
+    }
+
+    /// Подпись у «Разбудить».
+    package static func wakeHint(_ wake: PCRemoteInfo.Wake) -> String {
+        switch wake {
+        case .ready: return L("Работает, только когда Mac в той же сети, что ПК")
+        case .otherNetwork: return L("Mac не в той же сети, что ПК — через Tailscale не разбудить")
+        case .noAddress: return L("ПК ещё не сообщил MAC-адрес — обновите приложение на ПК")
+        case .waking: return L("Пакет отправлен — ждём ПК до 2 мин")
+        }
+    }
+
+    /// Строка события: «Обновление поставлено: MU Station 1.5.0».
+    package static func eventText(_ e: PCRemoteInfo.Event) -> String {
+        switch e.kind {
+        case let .updated(app, version): return L("Обновление поставлено: %@ %@", app, version)
+        case .onBattery(let percent?): return L("ДБЖ: пропал свет, от батареи %lld %%", percent)
+        case .onBattery(nil): return L("ДБЖ: пропал свет, ПК от батареи")
+        case .backOnAC: return L("ДБЖ: свет вернулся")
+        case .rdpDisconnected: return L("RDP отключился — сеанс живёт без экрана")
+        }
+    }
+
+    /// Время события: «09:12» сегодня, «вчера» — вчера.
+    package static func eventTime(_ at: Date, now: Date = Date(), calendar: Calendar = .current) -> String {
+        if calendar.isDate(at, inSameDayAs: now) {
+            let f = DateFormatter()
+            f.calendar = calendar; f.timeZone = calendar.timeZone
+            f.dateFormat = "HH:mm"
+            return f.string(from: at)
+        }
+        return L("вчера")
+    }
+
+    /// Тост: «На «Мини-ПК» поставлено обновление MU Station 1.5.0».
+    package static func updatedToast(_ name: String, app: String, version: String) -> String {
+        L("На «%@» поставлено обновление %@ %@", name, app, version)
+    }
+
+    package static func wakeSent(_ name: String) -> String { L("Будим «%@» — ждём до 2 мин", name) }
+    package static func wokeUp(_ name: String) -> String { L("«%@» проснулся", name) }
+    /// Сеть с тем же адресом (192.168.1.0/24 есть почти везде) — тоже «та же»: сначала — что Mac дома, потом BIOS.
+    /// Пакет не ушёл: нет разрешения «Локальная сеть» или сеть недоступна.
+    package static var wakeNotSent: String {
+        L("Пакет не отправлен — разрешите Mac Utils «Локальную сеть» в Системных настройках → Конфиденциальность")
+    }
+
+    package static func didNotWake(_ name: String) -> String {
+        L("«%@» не проснулся — проверьте, что Mac в той же сети, что ПК, и что Wake-on-LAN включён в BIOS и в сетевой карте ПК", name)
     }
 
     static func sessionText(_ s: PCRemoteInfo.Session) -> String? {

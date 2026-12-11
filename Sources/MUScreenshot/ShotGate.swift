@@ -60,11 +60,11 @@ package enum ShotGate {
     /// Текст тоста для занятого состояния (оверлей поднимается без тоста — он и есть ответ на нажатие).
     package static func message(_ busy: Busy) -> String? {
         switch busy {
-        case .capturing: return "Снимок уже делается — подождите секунду"
+        case .capturing: return L("Снимок уже делается — подождите секунду")
         case .overlayOpen: return nil
-        case .scrollCapture: return "Идёт длинный снимок: Enter — готово, Esc — отмена"
+        case .scrollCapture: return L("Идёт длинный снимок: Enter — готово, Esc — отмена")
         }
     }
 
-    package static let timeoutMessage = "Экран не снялся за 5 с — захват отменён. Нажмите ⌘⇧X ещё раз"
+    package static var timeoutMessage: String { L("Экран не снялся за 5 с — захват отменён. Нажмите ⌘⇧X ещё раз") }
 }

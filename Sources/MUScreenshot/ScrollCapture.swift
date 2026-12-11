@@ -73,7 +73,7 @@ package final class ScrollCapture: NSObject, ObservableObject {
             guard capture.filter == nil, !capture.stopped else { return }
             Log.capture.error("Длинный снимок: SCShareableContent не ответил")
             capture.stop(reason: "sckTimeout")
-            Toast.show("Не удалось начать длинный снимок: нет ответа от системы захвата экрана",
+            Toast.show(L("Не удалось начать длинный снимок: нет ответа от системы захвата экрана"),
                        symbol: "exclamationmark.triangle.fill", tint: .orange)
         }
         Task { @MainActor in
@@ -83,7 +83,7 @@ package final class ScrollCapture: NSObject, ObservableObject {
                 guard let display = content.displays.first(where: { $0.displayID == displayID }) else {
                     Log.capture.error("Длинный снимок: дисплей \(displayID) не найден в SCShareableContent")
                     capture.stop(reason: "displayNotFound")
-                    Toast.show("Не удалось начать длинный снимок: экран не найден (монитор отключён?)",
+                    Toast.show(L("Не удалось начать длинный снимок: экран не найден (монитор отключён?)"),
                                symbol: "exclamationmark.triangle.fill", tint: .orange)
                     return
                 }
@@ -94,7 +94,7 @@ package final class ScrollCapture: NSObject, ObservableObject {
             } catch {
                 Log.capture.error("Длинный снимок: SCShareableContent: \(error.localizedDescription, privacy: .public)")
                 capture.stop(reason: "sckError \(ScrollCaptureLog.code(error))")
-                Toast.show("Не удалось начать длинный снимок: \(error.localizedDescription)",
+                Toast.show(L("Не удалось начать длинный снимок: %@", "\(error.localizedDescription)"),
                            symbol: "exclamationmark.triangle.fill", tint: .orange)
             }
         }
@@ -131,7 +131,7 @@ package final class ScrollCapture: NSObject, ObservableObject {
         Task { @MainActor in
             defer { BusyRegistry.shared.end(.screenshotSaving) }
             guard let image = await stitcher.makeImage() else {
-                Toast.show("Длинный снимок пуст: кадры не сняты", symbol: "exclamationmark.triangle.fill", tint: .orange)
+                Toast.show(L("Длинный снимок пуст: кадры не сняты"), symbol: "exclamationmark.triangle.fill", tint: .orange)
                 return
             }
             ScreenshotService.shared.deliverLongImage(image)
@@ -155,7 +155,7 @@ package final class ScrollCapture: NSObject, ObservableObject {
     package func cancel() {
         guard !stopped else { return }
         stop(reason: "cancel")
-        Toast.show("Длинный снимок отменён", symbol: "xmark.circle.fill", tint: .secondary)
+        Toast.show(L("Длинный снимок отменён"), symbol: "xmark.circle.fill", tint: .secondary)
     }
 
     private func stop(reason: String) {
@@ -234,7 +234,7 @@ package final class ScrollCapture: NSObject, ObservableObject {
             self.capturedHeight = height
             if isFull {
                 Log.capture.notice("Длинный снимок: предел высоты, \(height) px")
-                Toast.show("Достигнут предел длинного снимка: сохраняю снятое", symbol: "scroll.fill", tint: .orange)
+                Toast.show(L("Достигнут предел длинного снимка: сохраняю снятое"), symbol: "scroll.fill", tint: .orange)
                 self.finish()
             }
         }
@@ -429,18 +429,18 @@ private struct ScrollCaptureHUD: View {
                 .foregroundStyle(capture.lostTrack ? Color.orange : Color.accentColor)
             VStack(alignment: .leading, spacing: 2) {
                 // Не только «быстро»: так же выглядят повторяющиеся строки, переход на другую страницу и рывок.
-                Text(!capture.lostTrack ? "Медленно прокручивайте вниз"
-                     : capture.lostOnRepeats ? "Одинаковые строки: прокрутите назад, к последнему отличающемуся месту"
-                     : "Потерял место: прокрутите чуть назад и медленнее")
+                Text(!capture.lostTrack ? L("Медленно прокручивайте вниз")
+                     : capture.lostOnRepeats ? L("Одинаковые строки: прокрутите назад, к последнему отличающемуся месту")
+                     : L("Потерял место: прокрутите чуть назад и медленнее"))
                     .font(.system(size: 12, weight: .semibold))
-                Text("Снято: \(capture.capturedHeight) px")
+                Text(L("Снято: %lld px", capture.capturedHeight))
                     .font(.system(size: 11))
                     .foregroundStyle(.secondary)
                     .monospacedDigit()
             }
-            Button("Отмена") { capture.cancel() }
+            Button(L("Отмена")) { capture.cancel() }
                 .help("Esc")
-            Button("Готово") { capture.finish() }
+            Button(L("Готово")) { capture.finish() }
                 .help("Enter")
                 .buttonStyle(.borderedProminent)
         }

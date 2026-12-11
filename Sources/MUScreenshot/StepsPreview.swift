@@ -125,7 +125,7 @@ package final class StepsPreviewModel: ObservableObject {
             guard let self else { return }
             guard let image = await self.export() else {
                 self.delivering = nil
-                Toast.show("Не удалось собрать коллаж: не хватило памяти. Шаги на месте",
+                Toast.show(L("Не удалось собрать коллаж: не хватило памяти. Шаги на месте"),
                            symbol: "exclamationmark.triangle.fill", tint: .orange)
                 return
             }
@@ -213,7 +213,7 @@ package final class StepsPreviewWindowController: NSObject, NSWindowDelegate {
         let window = NSWindow(contentRect: NSRect(origin: .zero, size: NSSize(width: 1040, height: 680)),
                               styleMask: [.titled, .closable, .resizable, .fullSizeContentView],
                               backing: .buffered, defer: false)
-        window.title = "Коллаж шагов"
+        window.title = L("Коллаж шагов")
         window.titlebarAppearsTransparent = true
         window.titleVisibility = .hidden
         window.isReleasedWhenClosed = false
@@ -261,7 +261,7 @@ package struct StepsPreviewView: View {
                     .aspectRatio(contentMode: .fit)
                     .shadow(color: .black.opacity(0.18), radius: 12, y: 4)
                     .padding(DS.Space.xxl)
-                    .accessibilityLabel("Предпросмотр коллажа")
+                    .accessibilityLabel(L("Предпросмотр коллажа"))
             }
         }
         .padding(.top, DS.Size.titlebar - DS.Space.xl)
@@ -271,23 +271,23 @@ package struct StepsPreviewView: View {
     private var sidebar: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: DS.Space.m) {
-                Text("Коллаж шагов").font(DS.Font.headline).foregroundStyle(.dsText)
+                Text(L("Коллаж шагов")).font(DS.Font.headline).foregroundStyle(.dsText)
                     .padding(.top, DS.Space.l)
 
-                GroupLabel("Раскладка")
+                GroupLabel(L("Раскладка"))
                 Segmented(selection: $model.layout, options: StepsLayout.allCases.map { ($0, $0.shortTitle) })
 
-                GroupLabel("Оформление")
+                GroupLabel(L("Оформление"))
                 VStack(spacing: DS.Space.s) {
-                    Toggle("Одинаковый размер", isOn: $model.equalSize)
-                    Toggle("Рамка окна macOS", isOn: $model.windowFrame)
-                    Toggle("«Шаг N» в заголовке окна", isOn: $model.titles).disabled(!model.windowFrame)
-                    Toggle("Номера", isOn: $model.badges)
-                    Toggle("Стрелки между шагами", isOn: $model.arrows)
+                    Toggle(L("Одинаковый размер"), isOn: $model.equalSize)
+                    Toggle(L("Рамка окна macOS"), isOn: $model.windowFrame)
+                    Toggle(L("«Шаг N» в заголовке окна"), isOn: $model.titles).disabled(!model.windowFrame)
+                    Toggle(L("Номера"), isOn: $model.badges)
+                    Toggle(L("Стрелки между шагами"), isOn: $model.arrows)
                 }
                 .toggleStyle(.graphiteLabeled)
 
-                GroupLabel("Шаги и подписи")
+                GroupLabel(L("Шаги и подписи"))
                 ForEach(Array(model.steps.enumerated()), id: \.element.id) { index, step in
                     StepCaptionRow(number: index + 1, step: step,
                                    caption: Binding(get: { model.caption(for: step.id) },
@@ -295,7 +295,7 @@ package struct StepsPreviewView: View {
                                    moveUp: index > 0 ? { model.move(step.id, by: -1) } : nil,
                                    moveDown: index < model.steps.count - 1 ? { model.move(step.id, by: 1) } : nil)
                 }
-                Text("Подпись необязательна: короткая строка под шагом. Порядок — стрелками или перетаскиванием на панели шагов.")
+                Text(L("Подпись необязательна: короткая строка под шагом. Порядок — стрелками или перетаскиванием на панели шагов."))
                     .font(DS.Font.rowSub).foregroundStyle(.dsMute).fixedSize(horizontal: false, vertical: true)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -309,29 +309,29 @@ package struct StepsPreviewView: View {
     private var sizeText: String {
         guard model.outputSize.width > 0 else { return "" }
         let size = "\(Int(model.outputSize.width)) × \(Int(model.outputSize.height)) px"
-        return model.downscaled ? "\(size) · уменьшено до предела" : size
+        return model.downscaled ? L("%@ · уменьшено до предела", "\(size)") : size
     }
 
     private var footer: some View {
         HStack(spacing: DS.Space.s) {
             Text(sizeText).font(DS.Font.mono(12, relativeTo: .caption)).foregroundStyle(.dsMute)
-                .help(model.downscaled ? "Коллаж больше предела по размеру и уменьшен целиком, чтобы файл открывался везде." : "")
+                .help(model.downscaled ? L("Коллаж больше предела по размеру и уменьшен целиком, чтобы файл открывался везде.") : "")
             Spacer()
-            Button("Назад к шагам", action: model.back)
+            Button(L("Назад к шагам"), action: model.back)
                 .buttonStyle(.graphite(.ghost))
                 .keyboardShortcut(.cancelAction)
             Button { model.deliver(.copy) } label: {
-                busyLabel("Скопировать", busy: model.delivering == .copy)
+                busyLabel(L("Скопировать"), busy: model.delivering == .copy)
             }
             .buttonStyle(.graphite(.secondary))
             .keyboardShortcut("c", modifiers: [.command, .shift])
-            .help("В буфер обмена (⇧⌘C)")
+            .help(L("В буфер обмена (⇧⌘C)"))
             Button { model.deliver(.save) } label: {
-                busyLabel("Сохранить", busy: model.delivering == .save)
+                busyLabel(L("Сохранить"), busy: model.delivering == .save)
             }
             .buttonStyle(.graphite(.primary))
             .keyboardShortcut("s", modifiers: .command)
-            .help("В папку снимков (⌘S)")
+            .help(L("В папку снимков (⌘S)"))
         }
         .disabled(model.steps.isEmpty || model.delivering != nil)
         .padding(.horizontal, DS.Space.xl)
@@ -343,7 +343,7 @@ package struct StepsPreviewView: View {
 /// Подпись кнопки; пока идёт сборка и запись — с индикатором.
 private func busyLabel(_ title: String, busy: Bool) -> some View {
     HStack(spacing: DS.Space.s) {
-        if busy { ProgressView().controlSize(.small).accessibilityLabel("Собираю коллаж") }
+        if busy { ProgressView().controlSize(.small).accessibilityLabel(L("Собираю коллаж")) }
         Text(title)
     }
 }
@@ -371,12 +371,12 @@ private struct StepCaptionRow: View {
                     .background(Color.dsAcc, in: Circle())
                     .padding(2)
             }
-            TextField("Подпись шага \(number)", text: $caption)
+            TextField(L("Подпись шага %lld", number), text: $caption)
                 .textFieldStyle(.graphite)
-                .accessibilityLabel("Подпись шага \(number)")
+                .accessibilityLabel(L("Подпись шага %lld", number))
             VStack(spacing: 2) {
-                arrow("chevron.up", title: "Раньше", action: moveUp)
-                arrow("chevron.down", title: "Позже", action: moveDown)
+                arrow("chevron.up", title: L("Раньше"), action: moveUp)
+                arrow("chevron.down", title: L("Позже"), action: moveDown)
             }
         }
     }
@@ -393,6 +393,6 @@ private struct StepCaptionRow: View {
         .disabled(action == nil)
         .opacity(action == nil ? 0.35 : 1)
         .help(title)
-        .accessibilityLabel("Шаг \(number): \(title.lowercased())")
+        .accessibilityLabel(L("Шаг %lld: %@", number, "\(title.lowercased())"))
     }
 }

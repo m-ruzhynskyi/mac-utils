@@ -4,7 +4,7 @@ import MUDesign
 
 /// Строка «Не засыпать»: срок, переключатель и (пока включено) сколько осталось.
 package struct KeepAwakeRow: View {
-    package static let note = "Экран может гаснуть, Mac продолжает работать. При закрытой крышке без внешнего монитора Mac всё равно уснёт."
+    package static var note: String { L("Экран может гаснуть, Mac продолжает работать. При закрытой крышке без внешнего монитора Mac всё равно уснёт.") }
 
     /// Демо для снимков: не трогает систему, показывает «включено, осталось…».
     package var demoRemaining: TimeInterval?
@@ -16,13 +16,13 @@ package struct KeepAwakeRow: View {
     private var active: Bool { demoRemaining != nil || keepAwake.isActive }
 
     package var body: some View {
-        Row("Не засыпать", subtitle: subtitle, systemImage: active ? "cup.and.saucer.fill" : "cup.and.saucer",
+        Row(L("Не засыпать"), subtitle: subtitle, systemImage: active ? "cup.and.saucer.fill" : "cup.and.saucer",
             tile: active ? .accent : .neutral) {
-            Picker("Срок", selection: Binding(get: { duration }, set: setDuration)) {
+            Picker(L("Срок"), selection: Binding(get: { duration }, set: setDuration)) {
                 ForEach(KeepAwakeDuration.allCases) { Text($0.title).tag($0) }
             }
             .graphitePicker()
-            Toggle("Не засыпать", isOn: Binding(get: { active }, set: { $0 ? keepAwake.start(duration) : keepAwake.stop() }))
+            Toggle(L("Не засыпать"), isOn: Binding(get: { active }, set: { $0 ? keepAwake.start(duration) : keepAwake.stop() }))
                 .toggleStyle(.graphite)
                 .disabled(demoRemaining != nil)
         }
@@ -30,7 +30,7 @@ package struct KeepAwakeRow: View {
 
     private var subtitle: String? {
         if let demoRemaining { return KeepAwake.remainingText(demoRemaining) }
-        if keepAwake.failed { return "Система не разрешила запретить сон" }
+        if keepAwake.failed { return L("Система не разрешила запретить сон") }
         guard keepAwake.isActive else { return nil }
         // Минуты обновляются сами, пока строка на экране.
         return keepAwake.statusText()

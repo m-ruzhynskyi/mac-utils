@@ -1,0 +1,125 @@
+{
+  "sourceLanguage" : "ru",
+  "strings" : {
+    "Включить звук" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unmute"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Увімкнути звук"
+          }
+        }
+      }
+    },
+    "Выключить звук" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mute"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Вимкнути звук"
+          }
+        }
+      }
+    },
+    "Громкость приложений" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "App Volume"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Гучність програм"
+          }
+        }
+      }
+    },
+    "Громкость приложений выключена: нет разрешения на запись звука" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "App Volume is off: no permission to record audio"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Гучність програм вимкнено: немає дозволу на запис звуку"
+          }
+        }
+      }
+    },
+    "Двойной клик — 100 %" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Double-click — 100 %"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Подвійне клацання — 100 %"
+          }
+        }
+      }
+    },
+    "Нет звука из перехвата — разрешите Mac Utils «Запись системного звука» в настройках конфиденциальности." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No audio from the tap — allow Mac Utils under System Audio Recording in Privacy settings."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Немає звуку із перехоплення — дозвольте Mac Utils «Запис системного звуку» в параметрах конфіденційності."
+          }
+        }
+      }
+    },
+    "Сейчас никакое приложение не воспроизводит звук." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No app is playing sound right now."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Зараз жодна програма не відтворює звук."
+          }
+        }
+      }
+    }
+  },
+  "version" : "1.0"
+}

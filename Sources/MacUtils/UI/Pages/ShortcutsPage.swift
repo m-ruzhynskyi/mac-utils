@@ -9,10 +9,10 @@ struct ShortcutsLinksBlock: View {
 
     var body: some View {
         HStack {
-            Text("Эти же действия есть в приложении «Команды» и ссылками macutils://")
+            Text(L("Эти же действия есть в приложении «Команды» и ссылками macutils://"))
                 .font(DS.Font.body).foregroundStyle(.dsMute).fixedSize(horizontal: false, vertical: true)
             Spacer()
-            Button("Все ссылки…") { showing = true }
+            Button(L("Все ссылки…")) { showing = true }
                 .buttonStyle(.graphite(.secondary))
         }
         .sheet(isPresented: $showing) { ShortcutsLinksSheet() }
@@ -27,32 +27,32 @@ struct ShortcutsLinksSheet: View {
         VStack(spacing: 0) {
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
-                    Footnote("В «Командах» найдите «Mac Utils» среди приложений: у каждого действия свои параметры (место окна, файл, срок «Не засыпать»…). Частые действия вызываются и Siri или Spotlight: «Снимок экрана в Mac Utils». Ссылку можно вставить в «Открыть URL» или открыть из терминала: open \"macutils://snap?left\".")
+                    Footnote(L("В «Командах» найдите «Mac Utils» среди приложений: у каждого действия свои параметры (место окна, файл, срок «Не засыпать»…). Частые действия вызываются и Siri или Spotlight: «Снимок экрана в Mac Utils». Ссылку можно вставить в «Открыть URL» или открыть из терминала: open \"macutils://snap?left\"."))
                     ForEach(groups, id: \.self) { group in
                         GroupLabel(group)
                         ListCard {
                             ForEach(AppAction.catalog.filter { $0.group == group }) { item in
-                                Row(item.title, subtitle: item.shortcut.isEmpty ? item.link : "«\(item.shortcut)» · \(item.link)") {
+                                Row(item.title, subtitle: item.shortcut.isEmpty ? item.link : L("«%@» · %@", item.shortcut, item.link)) {
                                     Button {
                                         NSPasteboard.general.clearContents()
                                         NSPasteboard.general.setString(item.link, forType: .string)
-                                        Toast.show("Ссылка скопирована", symbol: "link")
-                                    } label: { Label("Копировать", systemImage: "doc.on.doc") }
+                                        Toast.show(L("Ссылка скопирована"), symbol: "link")
+                                    } label: { Label(L("Копировать"), systemImage: "doc.on.doc") }
                                         .buttonStyle(.graphite(.secondary, size: .compact))
                                         .help(item.link)
-                                        .accessibilityLabel("Копировать ссылку «\(item.title)»")
+                                        .accessibilityLabel(L("Копировать ссылку «%@»", item.title))
                                 }
                             }
                         }
                     }
-                    Footnote("Ссылки, которые меняют файлы (значения $, кодировка, переводы строк), сначала спрашивают: открыть macutils:// может любая программа или страница. Действия «Команд» не спрашивают — их настраиваете вы сами.")
+                    Footnote(L("Ссылки, которые меняют файлы (значения $, кодировка, переводы строк), сначала спрашивают: открыть macutils:// может любая программа или страница. Действия «Команд» не спрашивают — их настраиваете вы сами."))
                 }
                 .padding(20)
             }
             Divider()
             HStack {
                 Spacer()
-                Button("Готово") { dismiss() }
+                Button(L("Готово")) { dismiss() }
                     .buttonStyle(.graphite(.primary))
                     .keyboardShortcut(.defaultAction)
             }

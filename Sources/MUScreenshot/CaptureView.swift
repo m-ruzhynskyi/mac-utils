@@ -789,7 +789,7 @@ package final class CaptureView: NSView, NSTextFieldDelegate {
         field.focusRingType = .none
         field.font = NSFont.systemFont(ofSize: 22, weight: .bold)
         field.textColor = color
-        field.placeholderString = "Текст"
+        field.placeholderString = L("Текст")
         field.delegate = self
         field.frame = NSRect(x: p.x, y: p.y - 15, width: max(120, min(500, bounds.width - p.x - 8)), height: 30)
         addSubview(field)
@@ -833,7 +833,7 @@ package final class CaptureView: NSView, NSTextFieldDelegate {
                             width: half - 3, height: rect.height - 6)
         DS.Palette.acc.setFill()
         NSBezierPath(roundedRect: active, xRadius: 12, yRadius: 12).fill()
-        for (index, title) in ["Окно под курсором", "Своя область"].enumerated() {
+        for (index, title) in [L("Окно под курсором"), L("Своя область")].enumerated() {
             let isActive = (index == 0) == autoWindow
             let text = NSAttributedString(string: title, attributes: [
                 .font: CaptureFont.manrope(12, isActive ? .heavy : .semibold),
@@ -845,7 +845,7 @@ package final class CaptureView: NSView, NSTextFieldDelegate {
         }
         // Подсказка — только при наведении на переключатель.
         guard hoveringModeSwitch else { return }
-        let hint = NSAttributedString(string: "Клик или Tab — переключить режим", attributes: [
+        let hint = NSAttributedString(string: L("Клик или Tab — переключить режим"), attributes: [
             .font: CaptureFont.manrope(11, .semibold), .foregroundColor: NSColor.white.withAlphaComponent(0.9),
         ])
         hint.draw(at: NSPoint(x: rect.midX - hint.size().width / 2, y: rect.minY - 16))
@@ -923,7 +923,7 @@ package final class CaptureView: NSView, NSTextFieldDelegate {
 
     /// Подсказка коллажа вверху экрана: какой это шаг и что сделает Enter.
     private func drawStepsHint(_ hint: String) {
-        let text = NSAttributedString(string: "\(hint) · потяните, чтобы выбрать другую область", attributes: [
+        let text = NSAttributedString(string: L("%@ · потяните, чтобы выбрать другую область", "\(hint)"), attributes: [
             .font: CaptureFont.manrope(12, .semibold), .foregroundColor: DS.Palette.text,
         ])
         let size = text.size()

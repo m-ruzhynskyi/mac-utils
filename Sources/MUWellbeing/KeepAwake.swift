@@ -100,16 +100,16 @@ package final class KeepAwake: ObservableObject {
     /// «Осталось 2 ч 15 мин», «Осталось 12 мин», «Осталось меньше минуты».
     package static func remainingText(_ seconds: TimeInterval) -> String {
         let minutes = Int((seconds / 60).rounded(.up))
-        if seconds <= 0 || minutes < 1 { return "Осталось меньше минуты" }
-        if minutes < 60 { return "Осталось \(minutes) мин" }
+        if seconds <= 0 || minutes < 1 { return L("Осталось меньше минуты") }
+        if minutes < 60 { return L("Осталось %lld мин", minutes) }
         let (hours, rest) = minutes.quotientAndRemainder(dividingBy: 60)
-        return rest == 0 ? "Осталось \(hours) ч" : "Осталось \(hours) ч \(rest) мин"
+        return rest == 0 ? L("Осталось %lld ч", hours) : L("Осталось %lld ч %lld мин", hours, rest)
     }
 
     /// Строка состояния для панели и подсказки значка.
     package func statusText() -> String {
         if let remaining = remaining() { return Self.remainingText(remaining) }
-        return isActive ? "Mac не уснёт, пока вы не выключите" : "Выключено"
+        return isActive ? L("Mac не уснёт, пока вы не выключите") : L("Выключено")
     }
 
     private func scheduleTimer() {
