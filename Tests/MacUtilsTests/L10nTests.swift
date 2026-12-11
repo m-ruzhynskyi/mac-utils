@@ -172,8 +172,9 @@ enum SwiftSource {
 enum L10nFiles {
     static let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
     static let cyrillic = try! NSRegularExpression(pattern: "[А-Яа-яЁёІіЇїЄєҐґ]")
-    /// Строки журнала и проверки разработчика не переводятся (как `LOG` в scripts/l10n.py).
-    static let log = try! NSRegularExpression(pattern: #"\b(?:Log\.|log\(|Logger\(|logger\.|log\.|print\(|debugPrint\(|NSLog\(|os_log\(|fatalError\(|precondition\(|preconditionFailure\(|assert\(|assertionFailure\()"#)
+    /// Строки журнала и проверки разработчика не переводятся (как `LOG` в scripts/l10n.py). Строка с `// l10n-data: причина` —
+    /// данные, а не интерфейс (имя файла или папки на диске, слова-детекторы, отладочная заметка).
+    static let log = try! NSRegularExpression(pattern: #"\b(?:Log\.|log\(|Logger\(|logger\.|log\.|print\(|debugPrint\(|NSLog\(|os_log\(|fatalError\(|precondition\(|preconditionFailure\(|assert\(|assertionFailure\()|//\s*l10n-data\b"#)
 
     static func has(_ re: NSRegularExpression, _ text: String) -> Bool {
         re.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)) != nil
