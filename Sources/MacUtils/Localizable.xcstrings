@@ -5578,19 +5578,19 @@
         }
       }
     },
-    "Дополняет режим клавиатуры Mac в Windows App: ⌘S ⌘N ⌘T и другие → Ctrl, ⌘← ⌘→ → Home и End, ⌥← ⌥→ → по словам. Только в окне сеанса; ⌘C ⌘V ⌘Z Windows App переводит сам" : {
+    "Дополняет режим клавиатуры Mac в Windows App: ⌘S ⌘N ⌘T и другие → Ctrl, ⌘← ⌘→ → Home и End, ⌥← ⌥→ → по словам, ⌘W и ⌘Q закрывают вкладку и программу на ПК, а не Windows App. Только в окне сеанса; ⌘C ⌘V ⌘Z Windows App переводит сам" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Adds to Windows App’s Mac keyboard mode: ⌘S ⌘N ⌘T and more → Ctrl, ⌘← ⌘→ → Home and End, ⌥← ⌥→ → by word. Only in the session window; Windows App handles ⌘C ⌘V ⌘Z itself"
+            "value" : "Adds to Windows App’s Mac keyboard mode: ⌘S ⌘N ⌘T and more → Ctrl, ⌘← ⌘→ → Home and End, ⌥← ⌥→ → by word, ⌘W and ⌘Q close the tab and the app on the PC, not Windows App. Only in the session window; Windows App handles ⌘C ⌘V ⌘Z itself"
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Доповнює режим клавіатури Mac у Windows App: ⌘S ⌘N ⌘T та інші → Ctrl, ⌘← ⌘→ → Home і End, ⌥← ⌥→ → по словах. Лише у вікні сеансу; ⌘C ⌘V ⌘Z Windows App перекладає сам"
+            "value" : "Доповнює режим клавіатури Mac у Windows App: ⌘S ⌘N ⌘T та інші → Ctrl, ⌘← ⌘→ → Home і End, ⌥← ⌥→ → по словах, ⌘W і ⌘Q закривають вкладку й програму на ПК, а не Windows App. Лише у вікні сеансу; ⌘C ⌘V ⌘Z Windows App перекладає сам"
           }
         }
       }
