@@ -1,5 +1,6 @@
 import CoreGraphics
 import Foundation
+import MUL10n
 import MUPCStatus
 
 /// Где открывать стрим.
@@ -7,9 +8,9 @@ package enum DesktopScreenChoice: String, Codable, CaseIterable, Sendable {
     case cursor, builtin, external
     package var title: String {
         switch self {
-        case .cursor: return "Где курсор"
-        case .builtin: return "Встроенный"
-        case .external: return "Внешний"
+        case .cursor: return L("Где курсор")
+        case .builtin: return L("Встроенный")
+        case .external: return L("Внешний")
         }
     }
 }
@@ -49,28 +50,29 @@ package struct DesktopPreset: Codable, Equatable, Identifiable, Sendable {
     }
 
     /// Как на доске: «Работа» — по монитору, 60, 25 Мбит/с; «Слабый интернет» — 1920×1080, 30, 8, окном;
-    /// «Внешний монитор» — 1920×1080, 60, 20, на весь экран.
-    package static let defaults: [DesktopPreset] = [
-        DesktopPreset(id: "work", name: "Работа", resolution: nil, fps: 60, bitrate: 25_000),
-        DesktopPreset(id: "weak", name: "Слабый интернет", resolution: VDDResolution(width: 1920, height: 1080), fps: 30, bitrate: 8000,
+    /// «Внешний монитор» — 1920×1080, 60, 20, на весь экран. Названия — на языке интерфейса в момент чтения (пока
+    /// человек не сохранил свои пресеты).
+    package static var defaults: [DesktopPreset] { [
+        DesktopPreset(id: "work", name: L("Работа"), resolution: nil, fps: 60, bitrate: 25_000),
+        DesktopPreset(id: "weak", name: L("Слабый интернет"), resolution: VDDResolution(width: 1920, height: 1080), fps: 30, bitrate: 8000,
                       displayMode: .windowed),
-        DesktopPreset(id: "external", name: "Внешний монитор", resolution: VDDResolution(width: 1920, height: 1080), fps: 60, bitrate: 20_000,
+        DesktopPreset(id: "external", name: L("Внешний монитор"), resolution: VDDResolution(width: 1920, height: 1080), fps: 60, bitrate: 20_000,
                       displayMode: .fullscreen),
-    ]
+    ] }
 
     /// «По монитору · 60 к/с · 25 Мбит/с · на весь экран».
     package func summary(defaultMode: MoonlightPreset.DisplayMode) -> String {
-        let size = resolution?.size ?? "По монитору"
+        let size = resolution?.size ?? L("По монитору")
         let mbit = Double(bitrate) / 1000
-        let rate = mbit == mbit.rounded() ? String(Int(mbit)) : String(format: "%.1f", mbit).replacingOccurrences(of: ".", with: ",")
+        let rate = mbit == mbit.rounded() ? String(Int(mbit)) : String(format: "%.1f", mbit).replacingOccurrences(of: ".", with: MUL10n.locale.decimalSeparator ?? ",")
         let mode = displayMode ?? defaultMode
         let modeText: String
         switch mode {
-        case .fullscreen: modeText = "на весь экран"
-        case .borderless: modeText = "без рамки"
-        case .windowed: modeText = "окном"
+        case .fullscreen: modeText = L("на весь экран")
+        case .borderless: modeText = L("без рамки")
+        case .windowed: modeText = L("окном")
         }
-        return "\(size) · \(fps) к/с · \(rate) Мбит/с · \(modeText)"
+        return L("%@ · %lld к/с · %@ Мбит/с · %@", size, fps, rate, modeText)
     }
 }
 

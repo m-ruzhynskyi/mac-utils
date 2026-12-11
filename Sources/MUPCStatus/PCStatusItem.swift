@@ -90,7 +90,7 @@ package final class PCStatusItem {
         guard let button = item?.button else { return }
         dot?.color = Self.dotColor(monitor.state)
         dot?.isHidden = monitor.state == .noAddress
-        let name = monitor.target?.name ?? "ПК"
+        let name = monitor.target?.name ?? L("ПК")
         var parts = monitor.state == .noAddress ? [] : ["\(name): \(PCStatusMonitor.describe(monitor.state))"]
         if let extra { parts.append(extra.accessibility) }
         let text = parts.joined(separator: ". ")
@@ -102,7 +102,7 @@ package final class PCStatusItem {
 
     /// Значок ПК и место для точки состояния — для настоящей кнопки и для снимков.
     static func decorate(_ button: NSButton) -> StatusDot {
-        let image = NSImage(systemSymbolName: "pc", accessibilityDescription: "ПК")
+        let image = NSImage(systemSymbolName: "pc", accessibilityDescription: L("ПК"))
         image?.isTemplate = true
         button.image = image
         button.imagePosition = .imageLeading

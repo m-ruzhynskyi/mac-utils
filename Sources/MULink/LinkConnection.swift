@@ -20,7 +20,7 @@ package struct LinkPair: Codable, Equatable, Sendable {
     package var displayName: String {
         let custom = customName?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         if !custom.isEmpty { return custom }
-        return pcName.isEmpty ? "ПК" : pcName
+        return pcName.isEmpty ? L("ПК") : pcName
     }
 }
 

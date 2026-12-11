@@ -108,6 +108,9 @@ package final class LinkFileSender: @unchecked Sendable {
 
     init(client: LinkClient) { self.client = client }
 
+    /// Журнал MU Link (`LinkClient.log`).
+    private func log(_ text: String) { client.fileLog(text) }
+
     /// Идёт пакет.
     package var isBusy: Bool { client.queue.sync { batch != nil } }
 
@@ -120,7 +123,7 @@ package final class LinkFileSender: @unchecked Sendable {
             guard !items.isEmpty else { main(.finished(.done(names: [], skipped: []))); return true }
             batch = Batch(id: UUID().uuidString.lowercased(), items: items, onEvent: main)
             fileIDs = [:]
-            client.fileLog("файлы на ПК: \(items.count) шт., \(items.reduce(0) { $0 + $1.size }) байт")
+            log("файлы на ПК: \(items.count) шт., \(items.reduce(0) { $0 + $1.size }) байт")
             queue.async { self.startFile() }
             return true
         }
@@ -136,7 +139,7 @@ package final class LinkFileSender: @unchecked Sendable {
     func linkUp() {
         // Отменённое без связи — убрать недокачанное на ПК (по ключу sha256 + size).
         for c in pendingCancels { client.sendFileMessage(.fileCancel(file: c.file, reason: "cancelled", sha256: c.sha, size: c.size)) }
-        if !pendingCancels.isEmpty { client.fileLog("файлы на ПК: отменённое без связи — убрать недокачанное (\(pendingCancels.count))") }
+        if !pendingCancels.isEmpty { log("файлы на ПК: отменённое без связи — убрать недокачанное (\(pendingCancels.count))") }
         pendingCancels = []
         guard batch != nil else { return }
         current = nil
@@ -172,7 +175,7 @@ package final class LinkFileSender: @unchecked Sendable {
             cur.next = offset
             cur.acked = offset
             current = cur
-            if offset > 0 { client.fileLog("файлы на ПК: докачка «\(item.name)» с \(offset) байт") }
+            if offset > 0 { log("файлы на ПК: докачка «\(item.name)» с \(offset) байт") }
             report()
             pump()
         case let .fileAck(file, offset) where file == cur.fileID:
@@ -279,7 +282,7 @@ package final class LinkFileSender: @unchecked Sendable {
         batch = b
         report(force: true)
         if b.index >= b.items.count {
-            client.fileLog("файлы на ПК: готово, \(b.names.count) шт.")
+            log("файлы на ПК: готово, \(b.names.count) шт.")
             return finish(.done(names: b.names, skipped: b.skipped), tellPC: nil)
         }
         startFile()
@@ -316,7 +319,7 @@ package final class LinkFileSender: @unchecked Sendable {
         batch = nil
         fileIDs = [:]
         hashingIndex = nil
-        if case .failed(let why) = result { client.fileLog("файлы на ПК: не вышло (\(why))") }
+        if case .failed(let why) = result { log("файлы на ПК: не вышло (\(why))") }
         b.onEvent(.finished(result))
     }
 }

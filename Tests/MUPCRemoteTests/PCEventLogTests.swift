@@ -70,6 +70,6 @@ final class PCEventLogTests: XCTestCase {
         var cal = Calendar(identifier: .gregorian); cal.timeZone = TimeZone(identifier: "UTC")!
         XCTAssertEqual(PCRemoteText.eventTime(t0.addingTimeInterval(-86_400), now: t0, calendar: cal), "вчера")
         MUL10n.language = .en
-        XCTAssertEqual(PCRemoteText.eventText(.init(.rdpDisconnected, at: t0)), "RDP disconnected — the session keeps running without a screen")
+        XCTAssertEqual(PCRemoteText.eventText(.init(.rdpDisconnected, at: t0)), "RDP disconnected — session still running")
     }
 }

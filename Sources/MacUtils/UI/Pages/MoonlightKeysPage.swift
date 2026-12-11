@@ -83,7 +83,7 @@ struct MoonlightKeysPage: View {
                     ListCard { AccessibilityStatusRow(running: service.isRunning, readyText: L("Работает, когда впереди Moonlight")) }
                 }
                 ForEach(MoonlightShortcut.Group.allCases, id: \.self) { group in
-                    GroupLabel(group.rawValue)
+                    GroupLabel(group.title)
                     ListCard {
                         ForEach(MoonlightShortcut.all.filter { $0.group == group }) { shortcut in
                             if shortcut.id == "quit" {

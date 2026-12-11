@@ -395,6 +395,10 @@ final class UISnapshotTests: XCTestCase {
 
     /// «Windows-ПК → Клавиатура» целиком (тест 321925a): ⌘Q → Alt+F4, ⌘Tab → программы Mac, ⌥Tab → Alt+Tab на ПК.
     func testMoonlightKeysPage() {
+        // Языки, этап 6b: MU_SNAPSHOT_LANG=uk|en — та же страница на другом языке (подписи замен из MUMoonlightKeys).
+        let savedLanguage = MUL10n.language
+        defer { MUL10n.language = savedLanguage }
+        if let code = ProcessInfo.processInfo.environment["MU_SNAPSHOT_LANG"], let language = AppLanguage(rawValue: code) { MUL10n.language = language }
         bothThemes("moonlight-keys-page", size: NSSize(width: 760, height: 3400)) { MoonlightKeysPage(back: {}) }
     }
 

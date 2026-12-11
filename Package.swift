@@ -199,18 +199,21 @@ let package = Package(
         // Ссылки Mac → ПК (MOON-5): разбор и проверка ссылки, очередь «Открыть, когда вернётся», поле; MU Link — от приложения.
         .target(
             name: "MUPCLinks",
-            dependencies: ["MUCore", "MUDesign"],
-            path: "Sources/MUPCLinks"
+            dependencies: ["MUL10n", "MUCore", "MUDesign"],
+            path: "Sources/MUPCLinks",
+            resources: [.copy("Localizable.xcstrings")]
         ),
         .target(
             name: "MUPCClipboard",
-            dependencies: ["MUCore"],
-            path: "Sources/MUPCClipboard"
+            dependencies: ["MUL10n", "MUCore"],
+            path: "Sources/MUPCClipboard",
+            resources: [.copy("Localizable.xcstrings")]
         ),
         .target(
             name: "MUPCPower",
-            dependencies: ["MUCore", "MUDesign"],
-            path: "Sources/MUPCPower"
+            dependencies: ["MUL10n", "MUCore", "MUDesign"],
+            path: "Sources/MUPCPower",
+            resources: [.copy("Localizable.xcstrings")]
         ),
         .target(
             name: "MUPower",
@@ -219,8 +222,9 @@ let package = Package(
         ),
         .target(
             name: "MUMoonlightKeys",
-            dependencies: ["MUCore", "MUDesign"],
-            path: "Sources/MUMoonlightKeys"
+            dependencies: ["MUL10n", "MUCore", "MUDesign"],
+            path: "Sources/MUMoonlightKeys",
+            resources: [.copy("Localizable.xcstrings")]
         ),
         .target(
             name: "MUHiddenScreen",
@@ -238,22 +242,25 @@ let package = Package(
         // MU Link: прямой канал Mac Utils ↔ Mac Utils Share на ПК через Tailscale (docs/mu-link-protocol.md). Mac только подключается.
         .target(
             name: "MULink",
-            dependencies: ["MUCore", "MUDesign"],
-            path: "Sources/MULink"
+            dependencies: ["MUL10n", "MUCore", "MUDesign"],
+            path: "Sources/MULink",
+            resources: [.copy("Localizable.xcstrings")]
         ),
         // ПК в строке меню (MOON-3): статус ПК (порт Moonlight, Tailscale только для чтения, MU Link от приложения),
         // окна «пропал / снова в сети», «Подключить в Moonlight». От MU Link и других функций не зависит.
         .target(
             name: "MUPCStatus",
-            dependencies: ["MUDesign"],
-            path: "Sources/MUPCStatus"
+            dependencies: ["MUL10n", "MUDesign"],
+            path: "Sources/MUPCStatus",
+            resources: [.copy("Localizable.xcstrings")]
         ),
         // «Рабочий стол ПК» (MOON-6): Moonlight с пресетом на нужном мониторе, плашка стрима, «Отключиться» с блокировкой.
         // Поверх MUPCStatus (статус и адрес ПК); MU Link и клавиши Moonlight — через протоколы, связка в приложении.
         .target(
             name: "MUPCDesktop",
-            dependencies: ["MUCore", "MUDesign", "MUPCStatus"],
-            path: "Sources/MUPCDesktop"
+            dependencies: ["MUL10n", "MUCore", "MUDesign", "MUPCStatus"],
+            path: "Sources/MUPCDesktop",
+            resources: [.copy("Localizable.xcstrings")]
         ),
         // Mac как пульт RDP (этап ③): несколько ПК, «Подключиться» (.rdp в Windows App), состояние ПК в меню.
         // MU Link и проверка порта — через данные от приложения (`PCRemoteInfo`), связка в приложении.
@@ -266,8 +273,9 @@ let package = Package(
         // Файлы Mac → ПК (MOON-4): сбор пакета, прогресс, перетаскивание. Транспорт (MU Link) — через протокол, связка в приложении.
         .target(
             name: "MUPCFiles",
-            dependencies: ["MUCore", "MUDesign"],
-            path: "Sources/MUPCFiles"
+            dependencies: ["MUL10n", "MUCore", "MUDesign"],
+            path: "Sources/MUPCFiles",
+            resources: [.copy("Localizable.xcstrings")]
         ),
         .target(
             name: "MUGaze",

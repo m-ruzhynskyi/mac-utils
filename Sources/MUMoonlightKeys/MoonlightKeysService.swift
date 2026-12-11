@@ -128,32 +128,6 @@ package final class MoonlightKeysService: ObservableObject {
         }
     }
 
-    /// Строка журнала на нажатие ⌥Tab (с ⇧ — тоже), пока впереди Moonlight; nil — не ⌥Tab или его отпускание.
-    package nonisolated static func altTabLine(_ stroke: KeyStroke, _ action: MoonlightKeyAction) -> String? {
-        let mods = KeyMods(flags: stroke.flags).subtracting(.shift)
-        guard stroke.kind == .down, stroke.keyCode == KeyCode.tab, mods == .option else { return nil }
-        let name = KeyFlags.has(stroke.flags, KeyFlags.shift) ? "⇧⌥Tab" : "⌥Tab"
-        switch action {
-        case let .replace(list) where list.contains { $0.kind == .down && $0.keyCode == KeyCode.tab }:
-            return "\(name): шаг отправлен тапом"
-        case .replace:
-            return "\(name): автоповтор поглощён"
-        default:
-            return "\(name): пропущен (правило выкл)"
-        }
-    }
-
-    /// Строка журнала о запуске перехватов: основной и второй (сеанс — горячие клавиши Mac Utils и ⌘Tab из Logi).
-    package static func startLine(main: Bool, session: Bool?) -> String {
-        let sessionText = session.map { $0 ? "второй (сеанс, горячие клавиши и ⌘Tab) запущен" : "второй (сеанс) НЕ запущен" } ?? "второго нет"
-        return "перехват \(main ? "запущен" : "НЕ запущен"), \(sessionText)"
-    }
-
-    /// Итоговая комбинация для журнала: перехват, Ctrl, свои события, ⌘, скриншот.
-    package static func summary(_ options: MoonlightProbeOptions) -> String {
-        "перехват \(options.level.rawValue), Ctrl \(options.control.rawValue), свои события \(options.route.rawValue), ⌘ \(options.commandMode.rawValue), скриншот \(options.shot.rawValue)"
-    }
-
     /// Уровень перехвата, путь своих событий и режим горячих клавиш Mac Utils: внутренние настройки (`Pref.moonlightKeysTap` …),
     /// ключ запуска важнее. Значения по умолчанию (`MoonlightProbeOptions()`) — до результата проверки пользователя.
     package static func options(defaults: UserDefaults, arguments: [String]) -> MoonlightProbeOptions {
@@ -215,9 +189,9 @@ extension PCClipboardSink {
 @MainActor
 package enum MoonlightScreenshot {
     package static weak var sink: PCClipboardSink?
-    package static var notLinkedText: String { "Скопировано на Mac. На ПК — после связи с \(PCAppName.current)" }
-    package static var updateShareText: String { "Скопировано на Mac. Чтобы и на ПК — обновите \(PCAppName.current) на ПК" }
-    package static let linkedText = "Скопировано на Mac и на ПК"
+    package static var notLinkedText: String { L("Скопировано на Mac. На ПК — после связи с %@", PCAppName.current) }
+    package static var updateShareText: String { L("Скопировано на Mac. Чтобы и на ПК — обновите %@ на ПК", PCAppName.current) }
+    package static var linkedText: String { L("Скопировано на Mac и на ПК") }
 
     /// Подпись тоста: nil — снимок не для ПК (впереди был не Moonlight), обычная подпись.
     package static func delivered(_ image: CGImage, moonlightWasFront: Bool) -> String? {
