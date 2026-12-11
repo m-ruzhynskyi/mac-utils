@@ -1,4 +1,5 @@
 import Foundation
+import MUL10n
 
 /// Язык текста у курсора для строки состояния: код `\langN` (идентификатор Windows) в исходнике, действующий в этом месте.
 /// Читается точечно — от начала абзаца до курсора, с областью видимости групп `{ }` и сбросом `\plain`, — модель символов не трогаем.
@@ -31,16 +32,26 @@ package enum DocLanguage {
         return current
     }
 
-    private static let shortCountries = ["US": "США", "GB": "Великобритания", "CA": "Канада", "AU": "Австралия", "RU": "Россия", "UA": "Украина"]
+    private static func shortCountry(_ region: String) -> String? {
+        switch region {
+        case "US": return L("США")
+        case "GB": return L("Великобритания")
+        case "CA": return L("Канада")
+        case "AU": return L("Австралия")
+        case "RU": return L("Россия")
+        case "UA": return L("Украина")
+        default: return nil
+        }
+    }
 
     /// «русский», «украинский», «английский (США)»; неизвестный — nil.
-    package static func name(lcid: Int, locale: Locale = Locale(identifier: "ru_RU")) -> String? {
+    package static func name(lcid: Int, locale: Locale = MUL10n.locale) -> String? {
         guard let identifier = Locale.identifier(fromWindowsLocaleCode: lcid) else { return nil }
         let language = Locale(identifier: identifier)
         guard let code = language.language.languageCode?.identifier, let title = locale.localizedString(forLanguageCode: code) else { return nil }
         // Вариант страны — только для языков, у которых он различается в списках Word (английский, немецкий, португальский…).
         if let region = language.region?.identifier, ["en", "de", "pt", "es", "fr", "zh"].contains(code),
-           let country = shortCountries[region] ?? locale.localizedString(forRegionCode: region) {
+           let country = shortCountry(region) ?? locale.localizedString(forRegionCode: region) {
             return title + " (\(country))"
         }
         return title

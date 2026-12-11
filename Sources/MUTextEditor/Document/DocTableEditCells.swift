@@ -13,8 +13,8 @@ extension DocTableEdit {
 
     package enum BorderPreset { case all, outer, none }
 
-    package static let rectangleHint = "Выделите прямоугольник целых ячеек. " + DocTextEditor.codeHint
-    package static let nestedHint = "Таблица внутри таблицы не вставляется. " + DocTextEditor.codeHint
+    package static var rectangleHint: String { L("Выделите прямоугольник целых ячеек.") + " " + DocTextEditor.codeHint }
+    package static var nestedHint: String { L("Таблица внутри таблицы не вставляется.") + " " + DocTextEditor.codeHint }
 
     // MARK: - Геометрия строки
 
@@ -449,7 +449,7 @@ extension DocTableEdit {
         var tables = FormatTables(source: source, model: model)
         var index: Int?
         if let color {
-            guard let found = tables.colorIndex(color) else { return Result(refusal: "В файле нет таблицы цветов. " + DocTextEditor.codeHint) }
+            guard let found = tables.colorIndex(color) else { return Result(refusal: L("В файле нет таблицы цветов.") + " " + DocTextEditor.codeHint) }
             index = found
         }
         var edits = tables.edits().map { DocEdit(range: $0.range, text: $0.string) }

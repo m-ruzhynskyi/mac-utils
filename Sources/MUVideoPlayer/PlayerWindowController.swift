@@ -227,7 +227,7 @@ package final class PlayerWindowController: NSObject, NSWindowDelegate {
         panel.allowsMultipleSelection = true
         panel.canChooseDirectories = true
         panel.allowedContentTypes = [.audiovisualContent]
-        panel.message = "Видео и звук: MP4, MOV, M4V, MP3, M4A… Папка — все файлы по порядку"
+        panel.message = L("Видео и звук: MP4, MOV, M4V, MP3, M4A… Папка — все файлы по порядку")
         panel.beginSheetModal(for: window) { response in
             guard response == .OK else { return }
             let urls = panel.urls
@@ -236,7 +236,7 @@ package final class PlayerWindowController: NSObject, NSWindowDelegate {
     }
 
     private func itemChanged() {
-        window.title = model.info.title.isEmpty ? "Видеоплеер" : model.info.title
+        window.title = model.info.title.isEmpty ? L("Видеоплеер") : model.info.title
         window.representedURL = model.currentURL
         ui.reset()
         PlayerSystem.shared.update()
@@ -508,8 +508,8 @@ package final class PlayerWindowController: NSObject, NSWindowDelegate {
         let panel = NSOpenPanel()
         panel.directoryURL = URL(fileURLWithPath: "/Applications")
         panel.allowedContentTypes = [.application]
-        panel.message = "Выберите программу для «\(url.lastPathComponent)»"
-        panel.prompt = "Открыть"
+        panel.message = L("Выберите программу для «%@»", url.lastPathComponent)
+        panel.prompt = L("Открыть")
         panel.beginSheetModal(for: window) { response in
             guard response == .OK, let app = panel.url else { return }
             NSWorkspace.shared.open([url], withApplicationAt: app, configuration: NSWorkspace.OpenConfiguration())
@@ -540,7 +540,7 @@ package final class PlayerWindow: NSWindow {
         let window = PlayerWindow(contentRect: NSRect(x: 0, y: 0, width: 960, height: 600),
                                   styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
                                   backing: .buffered, defer: false)
-        window.title = "Видеоплеер"
+        window.title = L("Видеоплеер")
         window.titlebarAppearsTransparent = true
         window.titleVisibility = .hidden
         window.titlebarSeparatorStyle = .none

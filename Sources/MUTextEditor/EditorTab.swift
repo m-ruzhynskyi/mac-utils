@@ -44,7 +44,7 @@ package final class EditorTab: NSObject, ObservableObject, Identifiable, NSTextV
     /// Закладки — номера строк (этап «Правка»; рисуются в колонке номеров).
     package var bookmarks: Set<Int> = []
     /// «Без имени N» у нового документа.
-    package var untitledName = "Без имени"
+    package var untitledName = L("Без имени")
     /// Черновик в сессии: id файла в `Drafts/`.
     package var draftID: UUID?
     /// Ручной выбор языка сохраняется для вкладки.
@@ -454,7 +454,7 @@ package final class EditorTab: NSObject, ObservableObject, Identifiable, NSTextV
             lineEnding = .single(ending)
             return
         }
-        textView.replace([NSRange(location: 0, length: storage.length)], with: [converted], actionName: "Перевод строк \(ending.title)")
+        textView.replace([NSRange(location: 0, length: storage.length)], with: [converted], actionName: L("Перевод строк %@", ending.title))
         textView.lineBreak = ending.string
     }
 
@@ -482,7 +482,7 @@ package final class EditorTab: NSObject, ObservableObject, Identifiable, NSTextV
         // Не запрещаем, но предупреждаем: был баланс `{}`, а после удаления его нет — Word может не открыть файл.
         let wasBalanced = DollarMarks.unbalancedBraces(in: text) == 0
         textView.replace(ranges, with: Array(repeating: "", count: ranges.count),
-                         actionName: fresh.count == 1 ? "Убрать значение" : "Убрать значения")
+                         actionName: fresh.count == 1 ? L("Убрать значение") : L("Убрать значения"))
         let after = wasBalanced ? DollarMarks.unbalancedBraces(in: text) : 0
         dollars.removedCount = removed
         dollars.unbalancedAfterRemoval = after > 0 ? after : nil

@@ -118,45 +118,45 @@ package struct SubtitlesMenu: View {
 
     package var body: some View {
         VStack(alignment: .leading, spacing: 2) {
-            MenuHeader(title: "Субтитры", keys: ["V"])
-            PlayerMenuItem(title: "Выключены", current: subtitles.selection == .off, width: 280) { subtitles.select(.off) }
+            MenuHeader(title: L("Субтитры"), keys: ["V"])
+            PlayerMenuItem(title: L("Выключены"), current: subtitles.selection == .off, width: 280) { subtitles.select(.off) }
             ForEach(subtitles.embedded) { track in
-                PlayerMenuItem(title: track.title, subtitle: "встроенные · \(track.codec)", current: subtitles.selection == .embedded(track.id),
+                PlayerMenuItem(title: track.title, subtitle: L("встроенные · %@", "\(track.codec)"), current: subtitles.selection == .embedded(track.id),
                                width: 280) { subtitles.select(.embedded(track.id)) }
             }
             ForEach(subtitles.external) { file in
-                PlayerMenuItem(title: file.title, subtitle: file.nearby ? "рядом с видео · загружены сами" : "добавлены вручную",
+                PlayerMenuItem(title: file.title, subtitle: file.nearby ? L("рядом с видео · загружены сами") : L("добавлены вручную"),
                                current: subtitles.selection == .external(file.id), width: 280) { subtitles.select(.external(file.id)) }
             }
-            PlayerMenuItem(title: "Добавить файл… (SRT, ASS, VTT)", symbol: "plus", width: 280) { addFile() }
+            PlayerMenuItem(title: L("Добавить файл… (SRT, ASS, VTT)"), symbol: "plus", width: 280) { addFile() }
             if let error = subtitles.lastError {
                 Text(error).font(DS.Font.rowSub).foregroundStyle(DS.Tone.danger.text).fixedSize(horizontal: false, vertical: true)
                     .padding(.horizontal, 8)
             }
             MenuDivider()
-            MenuSetting(title: "Сдвиг") {
+            MenuSetting(title: L("Сдвиг")) {
                 HStack(spacing: 6) {
                     Button { subtitles.shiftDelay(-0.1) } label: { Keycap(["Z"], compact: true) }.buttonStyle(.plain)
-                        .help("Раньше на 0,1 с (Z)")
+                        .help(L("Раньше на 0,1 с (Z)"))
                     Text(delayText).font(DS.Font.mono(13, relativeTo: .body)).foregroundStyle(.dsText).frame(minWidth: 56)
                         .onTapGesture(count: 2) { subtitles.resetDelay() }
-                        .help("Двойной клик — без сдвига")
+                        .help(L("Двойной клик — без сдвига"))
                     Button { subtitles.shiftDelay(0.1) } label: { Keycap(["X"], compact: true) }.buttonStyle(.plain)
-                        .help("Позже на 0,1 с (X)")
+                        .help(L("Позже на 0,1 с (X)"))
                 }
             }
-            MenuSetting(title: "Размер") { CompactTabs(titles: ["S", "M", "L"], selected: $size).frame(width: 120) }
-            MenuSetting(title: "Подложка") { Toggle("Подложка", isOn: $background).toggleStyle(.graphite).labelsHidden() }
+            MenuSetting(title: L("Размер")) { CompactTabs(titles: ["S", "M", "L"], selected: $size).frame(width: 120) }
+            MenuSetting(title: L("Подложка")) { Toggle(L("Подложка"), isOn: $background).toggleStyle(.graphite).labelsHidden() }
             if let file = subtitles.selectedExternal {
-                MenuSetting(title: "Кодировка файла") {
-                    Picker("Кодировка файла", selection: Binding(get: { file.encoding }, set: { subtitles.reencode($0) })) {
+                MenuSetting(title: L("Кодировка файла")) {
+                    Picker(L("Кодировка файла"), selection: Binding(get: { file.encoding }, set: { subtitles.reencode($0) })) {
                         ForEach(TextEncoding.allCases, id: \.self) { Text($0.title).tag($0) }
                     }
                     .labelsHidden()
                     .graphitePicker()
                     .fixedSize()
                 }
-                Text("Кодировку определяет ядро текстового редактора").font(DS.Font.rowSub).foregroundStyle(.dsMute).padding(.top, 4)
+                Text(L("Кодировку определяет ядро текстового редактора")).font(DS.Font.rowSub).foregroundStyle(.dsMute).padding(.top, 4)
             }
         }
         .playerMenu(width: 280)
@@ -164,15 +164,15 @@ package struct SubtitlesMenu: View {
 
     private var delayText: String {
         let value = (subtitles.delay * 10).rounded() / 10
-        guard value != 0 else { return "0 с" }
-        return String(format: "%+.1f с", value).replacingOccurrences(of: ".", with: ",").replacingOccurrences(of: "-", with: "−")
+        guard value != 0 else { return L("%@ с", "0") }
+        return L("%@ с", PlayerFormat.decimal(String(format: "%+.1f", value)).replacingOccurrences(of: "-", with: "−"))
     }
 
     private func addFile() {
         let panel = NSOpenPanel()
         panel.allowsMultipleSelection = false
         panel.allowedContentTypes = ["srt", "ass", "ssa", "vtt"].compactMap { UTType(filenameExtension: $0) } + [.plainText]
-        panel.message = "Субтитры SRT, ASS или VTT"
+        panel.message = L("Субтитры SRT, ASS или VTT")
         if let folder = controller.model.currentURL?.deletingLastPathComponent() { panel.directoryURL = folder }
         panel.beginSheetModal(for: controller.window) { response in
             guard response == .OK, let url = panel.url else { return }
@@ -188,9 +188,9 @@ package struct AudioMenu: View {
 
     package var body: some View {
         VStack(alignment: .leading, spacing: 2) {
-            MenuHeader(title: "Аудиодорожка", keys: ["A"])
+            MenuHeader(title: L("Аудиодорожка"), keys: ["A"])
             if model.audioOptions.isEmpty {
-                Text(model.info.hasVideo ? "В файле нет звука" : "Одна дорожка").font(DS.Font.rowSub).foregroundStyle(.dsMute)
+                Text(model.info.hasVideo ? L("В файле нет звука") : L("Одна дорожка")).font(DS.Font.rowSub).foregroundStyle(.dsMute)
                     .padding(.horizontal, 8)
             }
             ForEach(model.audioOptions) { option in
@@ -207,27 +207,27 @@ package struct SpeedMenu: View {
 
     package var body: some View {
         VStack(alignment: .leading, spacing: 2) {
-            MenuHeader(title: "Скорость", keys: ["[", "]"])
+            MenuHeader(title: L("Скорость"), keys: ["[", "]"])
             ForEach(PlaybackRate.presets, id: \.self) { rate in
-                PlayerMenuItem(title: rate == 1 ? "1× — обычная" : PlaybackRate.title(rate), current: model.rate == rate, width: 200) {
+                PlayerMenuItem(title: rate == 1 ? L("1× — обычная") : PlaybackRate.title(rate), current: model.rate == rate, width: 200) {
                     model.setRate(rate)
                 }
             }
             MenuDivider()
             VStack(alignment: .leading, spacing: 5) {
                 HStack {
-                    Text("Своя").font(DS.Font.manrope(12.5, .semibold, relativeTo: .callout)).foregroundStyle(.dsText)
+                    Text(L("Своя")).font(DS.Font.manrope(12.5, .semibold, relativeTo: .callout)).foregroundStyle(.dsText)
                     Spacer(minLength: 0)
                     Text(PlaybackRate.title(model.rate)).font(DS.Font.mono(11.5, relativeTo: .caption))
                         .foregroundStyle(PlaybackRate.presets.contains(model.rate) ? Color.dsMute : Color.dsAccText)
                 }
                 PlayerSlider(value: Binding(get: { Double(model.rate) }, set: { model.setRate(Float($0)) }),
-                             range: Double(PlaybackRate.range.lowerBound)...Double(PlaybackRate.range.upperBound), label: "Своя скорость")
+                             range: Double(PlaybackRate.range.lowerBound)...Double(PlaybackRate.range.upperBound), label: L("Своя скорость"))
             }
             HStack {
-                Text("Сохранять тон").font(DS.Font.manrope(12.5, .semibold, relativeTo: .callout)).foregroundStyle(.dsText)
+                Text(L("Сохранять тон")).font(DS.Font.manrope(12.5, .semibold, relativeTo: .callout)).foregroundStyle(.dsText)
                 Spacer()
-                Toggle("Сохранять тон", isOn: $model.keepsPitch).toggleStyle(.graphite).labelsHidden()
+                Toggle(L("Сохранять тон"), isOn: $model.keepsPitch).toggleStyle(.graphite).labelsHidden()
             }
             .padding(.top, 6)
         }
@@ -247,7 +247,7 @@ package struct PlaylistPanel: View {
     package var body: some View {
         VStack(alignment: .leading, spacing: DS.Space.m) {
             HStack {
-                Text("Плейлист").font(DS.Font.manrope(16, .heavy, relativeTo: .headline)).foregroundStyle(.dsText)
+                Text(L("Плейлист")).font(DS.Font.manrope(16, .heavy, relativeTo: .headline)).foregroundStyle(.dsText)
                 Spacer(minLength: 0)
                 if !model.playlist.isEmpty { Pill(.neutral, summary) }
             }
@@ -259,10 +259,10 @@ package struct PlaylistPanel: View {
                         .listRowSeparator(.hidden)
                         .listRowBackground(Color.clear)
                         .contextMenu {
-                            Button("Играть") { model.play(item) }
-                            Button("Показать в Finder") { NSWorkspace.shared.activateFileViewerSelecting([item.url]) }
+                            Button(L("Играть")) { model.play(item) }
+                            Button(L("Показать в Finder")) { NSWorkspace.shared.activateFileViewerSelecting([item.url]) }
                             Divider()
-                            Button("Убрать из плейлиста") { model.remove(item) }
+                            Button(L("Убрать из плейлиста")) { model.remove(item) }
                         }
                 }
                 .onMove { model.movePlaylist(fromOffsets: $0, toOffset: $1) }
@@ -272,17 +272,17 @@ package struct PlaylistPanel: View {
             .onDeleteCommand { if let id = selection, let item = model.playlist.items.first(where: { $0.id == id }) { model.remove(item) } }
             .overlay {
                 if model.playlist.isEmpty {
-                    Text("Пусто").font(DS.Font.rowSub).foregroundStyle(.dsMute)
+                    Text(L("Пусто")).font(DS.Font.rowSub).foregroundStyle(.dsMute)
                 }
             }
             HStack(spacing: DS.Space.s) {
                 IconButton(repeatTitle, systemImage: model.playlist.repeatMode == .one ? "repeat.1" : "repeat",
                            active: model.playlist.repeatMode != .off, compact: true) { model.cycleRepeat() }
-                IconButton("Перемешать", systemImage: "shuffle", active: model.playlist.isShuffled, compact: true) { model.toggleShuffle() }
+                IconButton(L("Перемешать"), systemImage: "shuffle", active: model.playlist.isShuffled, compact: true) { model.toggleShuffle() }
                 Spacer()
-                IconButton("Добавить файлы или папку", systemImage: "plus", compact: true) { addFiles() }
+                IconButton(L("Добавить файлы или папку"), systemImage: "plus", compact: true) { addFiles() }
             }
-            Text("Перетащите файлы сюда или меняйте порядок мышью").font(DS.Font.rowSub).foregroundStyle(.dsMute)
+            Text(L("Перетащите файлы сюда или меняйте порядок мышью")).font(DS.Font.rowSub).foregroundStyle(.dsMute)
         }
         .padding(DS.Space.m)
         .frame(maxHeight: .infinity, alignment: .top)
@@ -295,9 +295,9 @@ package struct PlaylistPanel: View {
 
     private var repeatTitle: String {
         switch model.playlist.repeatMode {
-        case .off: return "Повтор выключен"
-        case .all: return "Повтор: весь список"
-        case .one: return "Повтор: один файл"
+        case .off: return L("Повтор выключен")
+        case .all: return L("Повтор: весь список")
+        case .one: return L("Повтор: один файл")
         }
     }
 
@@ -326,12 +326,12 @@ package struct PlaylistPanel: View {
                 EpisodeTitle(name: item.url.lastPathComponent, font: DS.Font.manrope(12.5, current ? .heavy : .semibold, relativeTo: .callout),
                              color: unsupported ? Color.dsMute : Color.dsText)
                 if unsupported {
-                    Text("\(PlayerMedia.formatName(item.url)) — не открывается в macOS").font(DS.Font.manrope(10.5, .semibold, relativeTo: .caption2))
+                    Text(L("%@ — не открывается в macOS", "\(PlayerMedia.formatName(item.url))")).font(DS.Font.manrope(10.5, .semibold, relativeTo: .caption2))
                         .foregroundStyle(DS.Tone.warning.text).lineLimit(1)
                 } else if current, model.duration > 0 {
                     CurrentProgress(clock: model.clock, duration: model.duration)
                 } else if let duration = info.duration(of: item.url) {
-                    Text(finished ? "\(PlayerFormat.time(duration)) · просмотрено" : PlayerFormat.time(duration))
+                    Text(finished ? L("%@ · просмотрено", PlayerFormat.time(duration)) : PlayerFormat.time(duration))
                         .font(DS.Font.manrope(10.5, .regular, relativeTo: .caption2)).foregroundStyle(.dsMute)
                 }
             }
@@ -366,7 +366,7 @@ private struct CurrentProgress: View {
     package var body: some View {
         HStack(spacing: 6) {
             ProgressBar(value: clock.time / max(duration, 1)).frame(width: 60).scaleEffect(y: 0.6)
-            Text("\(PlayerFormat.time(clock.time)) из \(PlayerFormat.time(duration))")
+            Text(L("%@ из %@", "\(PlayerFormat.time(clock.time))", "\(PlayerFormat.time(duration))"))
                 .font(DS.Font.manrope(10.5, .regular, relativeTo: .caption2)).foregroundStyle(.dsMute)
         }
     }

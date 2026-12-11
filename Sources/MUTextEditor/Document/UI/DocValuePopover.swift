@@ -77,7 +77,7 @@ extension DocumentController {
             return false
         }
         guard !result.edits.isEmpty else { return false }
-        guard apply(result.edits, actionName: "Значение $") else { return false }
+        guard apply(result.edits, actionName: L("Значение $")) else { return false }
         tab.dollars.scanNow(tab.text)
         return true
     }
@@ -115,7 +115,7 @@ package final class DollarValueEditor: ObservableObject {
     }
 
     /// Место знака для заголовка: страница («с.2») или «—».
-    package var place: String { controller?.page(ofSource: entry.mark.dollar).map { "с.\($0)" } ?? "—" }
+    package var place: String { controller?.page(ofSource: entry.mark.dollar).map { L("с.%@", "\($0)") } ?? "—" }
 
     /// ↩: записать и перейти к следующему подсвеченному; последний — закрыть.
     package func apply() {
@@ -202,14 +202,14 @@ package struct DocValuePopoverView: View {
     package var body: some View {
         VStack(alignment: .leading, spacing: DS.Space.s) {
             HStack(spacing: DS.Space.s) {
-                (Text("$").foregroundStyle(Color.dsAccText) + Text(editor.text.isEmpty ? "пусто" : editor.text))
+                (Text("$").foregroundStyle(Color.dsAccText) + Text(editor.text.isEmpty ? L("пусто") : editor.text))
                     .font(DS.Font.mono(13, relativeTo: .body).weight(.bold))
                     .lineLimit(1)
                     .truncationMode(.middle)
                 Spacer(minLength: 0)
                 Pill(.neutral, editor.place)
             }
-            TextField("Значение", text: $editor.text)
+            TextField(L("Значение"), text: $editor.text)
                 .textFieldStyle(.plain)
                 .font(DS.Font.manrope(14, .bold, relativeTo: .body))
                 .padding(.horizontal, 10)
@@ -223,17 +223,17 @@ package struct DocValuePopoverView: View {
                     return .handled
                 }
                 .onExitCommand { editor.close() }
-                .accessibilityLabel("Значение знака $")
+                .accessibilityLabel(L("Значение знака $"))
             HStack(spacing: DS.Space.s) {
-                Button("Применить ↩") { editor.apply() }
+                Button(L("Применить ↩")) { editor.apply() }
                     .buttonStyle(.graphite(.primary, size: .compact, fill: true))
-                Button("Пропустить Tab") { editor.skip(1) }
+                Button(L("Пропустить Tab")) { editor.skip(1) }
                     .buttonStyle(.graphite(.secondary, size: .compact))
             }
             let previous = DollarValueHistory.suggestions(for: editor.text).prefix(4)
             if !previous.isEmpty {
                 VStack(alignment: .leading, spacing: DS.Space.xs) {
-                    Text("Предыдущие значения").font(DS.Font.rowSub).foregroundStyle(.dsMute)
+                    Text(L("Предыдущие значения")).font(DS.Font.rowSub).foregroundStyle(.dsMute)
                     FlowChips(values: Array(previous)) { editor.text = $0 }
                 }
             }
@@ -255,7 +255,7 @@ private struct FlowChips: View {
             ForEach(values, id: \.self) { value in
                 Chip(value, selected: false) { pick(value) }
                     .lineLimit(1)
-                    .help("Подставить «\(value)»")
+                    .help(L("Подставить «%@»", "\(value)"))
             }
         }
     }

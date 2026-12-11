@@ -84,7 +84,7 @@ package struct PlayerOverlays: View {
 
     private func positionTitle(of item: Playlist.Item) -> String {
         guard let index = model.playlist.items.firstIndex(of: item) else { return "" }
-        return "\(index + 1) из \(model.playlist.count)"
+        return L("%lld из %lld", index + 1, model.playlist.count)
     }
 
     @ViewBuilder private func menuView(_ menu: PlayerUIState.Menu) -> some View {
@@ -108,9 +108,9 @@ private struct HUDView: View {
                 HStack(spacing: DS.Space.m) {
                     Keycap([","], compact: true)
                     VStack(spacing: 0) {
-                        Text("Кадр \(PlayerFormat.grouped(number))").font(DS.Font.manrope(15, .heavy, relativeTo: .headline))
+                        Text(L("Кадр %@", "\(PlayerFormat.grouped(number))")).font(DS.Font.manrope(15, .heavy, relativeTo: .headline))
                             .foregroundStyle(.dsText)
-                        Text("\(timecode) · пауза").font(DS.Font.mono(11.5, relativeTo: .caption)).foregroundStyle(.dsMute)
+                        Text(L("%@ · пауза", "\(timecode)")).font(DS.Font.mono(11.5, relativeTo: .caption)).foregroundStyle(.dsMute)
                     }
                     Keycap(["."], compact: true)
                 }
@@ -118,18 +118,18 @@ private struct HUDView: View {
                 HStack(spacing: DS.Space.s) {
                     Text("2×").font(DS.Font.manrope(14, .heavy, relativeTo: .headline))
                     Image(systemName: "forward.fill").font(.system(size: 12, weight: .bold))
-                    Text("пока держите").font(DS.Font.rowSub).foregroundStyle(.dsMute)
+                    Text(L("пока держите")).font(DS.Font.rowSub).foregroundStyle(.dsMute)
                     Keycap(["→"], compact: true)
                 }
                 .foregroundStyle(.dsText)
             case .volume(let percent, let muted):
                 HStack(spacing: DS.Space.s) {
                     Image(systemName: muted ? "speaker.slash.fill" : "speaker.wave.2.fill").font(.system(size: 13, weight: .semibold))
-                    Text(muted ? "Без звука" : "Громкость \(percent) %").font(DS.Font.bodyStrong)
+                    Text(muted ? L("Без звука") : L("Громкость %lld %%", percent)).font(DS.Font.bodyStrong)
                 }
                 .foregroundStyle(.dsText)
             case .rate(let title):
-                Text("Скорость \(title)").font(DS.Font.bodyStrong).foregroundStyle(.dsText)
+                Text(L("Скорость %@", "\(title)")).font(DS.Font.bodyStrong).foregroundStyle(.dsText)
             case .subtitleDelay(let title), .message(let title):
                 Text(title).font(DS.Font.bodyStrong).foregroundStyle(.dsText)
             }
@@ -159,7 +159,7 @@ private struct SeekHintView: View {
                                 .opacity(left ? [1, 0.7, 0.4][index] : [0.4, 0.7, 1][index])
                         }
                     }
-                    Text("\(seconds) с").font(DS.Font.manrope(15, .heavy, relativeTo: .headline))
+                    Text(L("%@ с", "\(seconds)")).font(DS.Font.manrope(15, .heavy, relativeTo: .headline))
                 }
                 .foregroundStyle(.white)
                 .shadow(color: .black.opacity(0.5), radius: 4)
@@ -196,11 +196,11 @@ private struct ResumeToast: View {
         HStack(spacing: DS.Space.m) {
             ToastTile(symbol: "clock.arrow.circlepath", tone: .success)
             VStack(alignment: .leading, spacing: 2) {
-                Text("Продолжаем с \(PlayerFormat.time(position))").font(DS.Font.headline).foregroundStyle(.dsText)
-                Text("Здесь вы остановились в прошлый раз").font(DS.Font.rowSub).foregroundStyle(.dsMute)
+                Text(L("Продолжаем с %@", "\(PlayerFormat.time(position))")).font(DS.Font.headline).foregroundStyle(.dsText)
+                Text(L("Здесь вы остановились в прошлый раз")).font(DS.Font.rowSub).foregroundStyle(.dsMute)
             }
             Spacer(minLength: DS.Space.l)
-            Button("С начала ⌥←", action: restart).buttonStyle(.graphite(.secondary, size: .compact))
+            Button(L("С начала ⌥←"), action: restart).buttonStyle(.graphite(.secondary, size: .compact))
         }
         .frame(width: 440)
         .floating()
@@ -221,11 +221,11 @@ private struct SkippedToast: View {
         HStack(spacing: DS.Space.m) {
             ToastTile(symbol: "forward.end.fill", tone: .info)
             VStack(alignment: .leading, spacing: 2) {
-                Text(segment.kind == .recap ? "Пересказ пропущен" : "Интро пропущено").font(DS.Font.headline).foregroundStyle(.dsText)
+                Text(segment.kind == .recap ? L("Пересказ пропущен") : L("Интро пропущено")).font(DS.Font.headline).foregroundStyle(.dsText)
                 Text(detail).font(DS.Font.rowSub).foregroundStyle(.dsMute)
             }
             Spacer(minLength: DS.Space.l)
-            Button("Вернуть ⌘Z", action: undo).buttonStyle(.graphite(.secondary, size: .compact))
+            Button(L("Вернуть ⌘Z"), action: undo).buttonStyle(.graphite(.secondary, size: .compact))
         }
         .frame(width: 440)
         .floating()
@@ -234,7 +234,7 @@ private struct SkippedToast: View {
 
     private var detail: String {
         let range = "\(PlayerFormat.time(segment.range.lowerBound))–\(PlayerFormat.time(segment.range.upperBound))"
-        return segment.label.isEmpty ? range : "\(range) · по главе «\(segment.label)»"
+        return segment.label.isEmpty ? range : L("%@ · по главе «%@»", range, segment.label)
     }
 }
 
@@ -250,12 +250,12 @@ private struct SnapshotToast: View {
             VStack(alignment: .leading, spacing: 6) {
                 HStack(spacing: 6) {
                     Image(systemName: "checkmark.circle.fill").foregroundStyle(DS.Tone.success.line)
-                    Text(ShotLibraryRules.libraryEnabled ? "Кадр сохранён в «Мои снимки»" : "Кадр сохранён в папку снимков")
+                    Text(ShotLibraryRules.libraryEnabled ? L("Кадр сохранён в «Мои снимки»") : L("Кадр сохранён в папку снимков"))
                         .font(DS.Font.bodyStrong).foregroundStyle(.dsText)
                 }
-                Text("\(Int(result.size.width)) × \(Int(result.size.height)) · \(PlayerFormat.time(result.time)) · скопирован в буфер")
+                Text(L("%@ × %@ · %@ · скопирован в буфер", "\(Int(result.size.width))", "\(Int(result.size.height))", "\(PlayerFormat.time(result.time))"))
                     .font(DS.Font.rowSub).foregroundStyle(.dsMute)
-                Button("Показать") { PlayerSnapshot.reveal(result.url) }.buttonStyle(.graphite(.secondary, size: .compact))
+                Button(L("Показать")) { PlayerSnapshot.reveal(result.url) }.buttonStyle(.graphite(.secondary, size: .compact))
             }
         }
         .floating()
@@ -285,9 +285,9 @@ private struct SkipButton: View {
         }
         .buttonStyle(PressScaleStyle())
         .shadow(color: .black.opacity(0.4), radius: 14, y: 6)
-        .help("\(title) (S или ↩)\(source.isEmpty ? "" : " · \(source)")")
+        .help(L("%@ (S или ↩)%@", "\(title)", "\(source.isEmpty ? "" : " · \(source)")"))
         .contextMenu {
-            Button("Не показывать в этой папке", action: hide)
+            Button(L("Не показывать в этой папке"), action: hide)
         }
     }
 }
@@ -319,7 +319,7 @@ private struct NextEpisodeCard: View {
                         .frame(width: 38, height: 38)
                     }
                 VStack(alignment: .leading, spacing: 3) {
-                    Text("Следующая серия через \(seconds)").font(DS.Font.headline).foregroundStyle(.dsText).lineLimit(1).fixedSize()
+                    Text(L("Следующая серия через %@", "\(seconds)")).font(DS.Font.headline).foregroundStyle(.dsText).lineLimit(1).fixedSize()
                     EpisodeTitle(name: next.url.lastPathComponent, font: DS.Font.rowSub, color: .dsMute)
                     Text(detail).font(DS.Font.mono(11, relativeTo: .caption)).foregroundStyle(.dsMute)
                 }
@@ -327,8 +327,8 @@ private struct NextEpisodeCard: View {
             }
             HStack(spacing: 6) {
                 Spacer(minLength: 0)
-                Button("Смотреть титры  esc", action: watchCredits).buttonStyle(.graphite(.ghost, size: .compact))
-                Button("Дальше ↩", action: play).buttonStyle(.graphite(.primary, size: .compact))
+                Button(L("Смотреть титры  esc"), action: watchCredits).buttonStyle(.graphite(.ghost, size: .compact))
+                Button(L("Дальше ↩"), action: play).buttonStyle(.graphite(.primary, size: .compact))
             }
         }
         .fixedSize()
@@ -357,10 +357,10 @@ package struct EmptyPlayerView: View {
             VStack(alignment: .leading, spacing: DS.Space.l) {
                 VStack(spacing: DS.Space.s) {
                     Image(systemName: "play.rectangle.on.rectangle").font(.system(size: 30, weight: .regular)).foregroundStyle(.dsAccText)
-                    Text("Перетащите видео или откройте файл").font(DS.Font.headline).foregroundStyle(.dsText)
-                    Text("MP4, MOV, M4V и аудио; MKV, WebM и AVI macOS не открывает")
+                    Text(L("Перетащите видео или откройте файл")).font(DS.Font.headline).foregroundStyle(.dsText)
+                    Text(L("MP4, MOV, M4V и аудио; MKV, WebM и AVI macOS не открывает"))
                         .font(DS.Font.rowSub).foregroundStyle(.dsMute).multilineTextAlignment(.center)
-                    Button("Открыть… ⌘O") { PlayerWindowController.openPanel() }
+                    Button(L("Открыть… ⌘O")) { PlayerWindowController.openPanel() }
                         .buttonStyle(.graphite(.primary, size: .compact))
                         .padding(.top, DS.Space.s)
                 }
@@ -370,7 +370,7 @@ package struct EmptyPlayerView: View {
                 .overlay(RoundedRectangle(cornerRadius: DS.Radius.card, style: .continuous)
                     .strokeBorder(Color.dsLine, style: StrokeStyle(lineWidth: 1.5, dash: [6, 5])))
                 if !recent.isEmpty {
-                    GroupLabel("Продолжить просмотр")
+                    GroupLabel(L("Продолжить просмотр"))
                     ListCard(style: .field) {
                         ForEach(recent.prefix(6), id: \.self) { url in row(url) }
                     }
@@ -398,7 +398,7 @@ package struct EmptyPlayerView: View {
                 PlayerThumbnail(url: url, width: 56, height: 32).opacity(exists ? 1 : 0.4)
             } trailing: {
                 if !exists {
-                    Image(systemName: "xmark.circle").foregroundStyle(.dsMute).help("Убрать из списка")
+                    Image(systemName: "xmark.circle").foregroundStyle(.dsMute).help(L("Убрать из списка"))
                 } else if let entry {
                     ProgressBar(value: entry.position / max(entry.duration, 1)).frame(width: 90)
                 } else if finished {
@@ -412,9 +412,9 @@ package struct EmptyPlayerView: View {
 
     private func subtitle(_ url: URL, exists: Bool, entry: PositionStore.Entry?, finished: Bool) -> String {
         let folder = EditorRecent.folderTitle(url)
-        guard exists else { return "\(folder) · файл не найден — нажмите, чтобы убрать" }
-        if let entry { return "\(folder) · остановились на \(PlayerFormat.time(entry.position)) из \(PlayerFormat.time(entry.duration))" }
-        return finished ? "\(folder) · просмотрено" : folder
+        guard exists else { return L("%@ · файл не найден — нажмите, чтобы убрать", folder) }
+        if let entry { return L("%@ · остановились на %@ из %@", folder, PlayerFormat.time(entry.position), PlayerFormat.time(entry.duration)) }
+        return finished ? L("%@ · просмотрено", folder) : folder
     }
 }
 
@@ -430,18 +430,18 @@ package struct UnsupportedCard: View {
             HStack(alignment: .top, spacing: DS.Space.m) {
                 ToastTile(symbol: "film.stack", tone: .warning)
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("\(format) не открывается встроенным плеером macOS").font(DS.Font.headline).foregroundStyle(.dsText)
-                    Text("Встроенный плеер macOS играет MP4, MOV и M4V, а MKV, WebM и AVI — нет. Файл можно открыть в другой программе.")
+                    Text(L("%@ не открывается встроенным плеером macOS", "\(format)")).font(DS.Font.headline).foregroundStyle(.dsText)
+                    Text(L("Встроенный плеер macOS играет MP4, MOV и M4V, а MKV, WebM и AVI — нет. Файл можно открыть в другой программе."))
                         .font(DS.Font.body).foregroundStyle(.dsMute).fixedSize(horizontal: false, vertical: true)
                 }
             }
             HStack {
-                Button("Показать в Finder") { NSWorkspace.shared.activateFileViewerSelecting([url]) }
+                Button(L("Показать в Finder")) { NSWorkspace.shared.activateFileViewerSelecting([url]) }
                     .buttonStyle(.graphite(.ghost))
                 Spacer()
-                Button("Отмена") { if let item = model.playlist.current { model.remove(item) } }
+                Button(L("Отмена")) { if let item = model.playlist.current { model.remove(item) } }
                     .buttonStyle(.graphite(.secondary))
-                Button("Открыть в другой программе…") { controller.openElsewhere(url) }
+                Button(L("Открыть в другой программе…")) { controller.openElsewhere(url) }
                     .buttonStyle(.graphite(.primary))
             }
         }
@@ -461,16 +461,16 @@ package struct FailedCard: View {
             HStack(alignment: .top, spacing: DS.Space.m) {
                 ToastTile(symbol: "exclamationmark.triangle.fill", tone: .danger)
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("Не удалось открыть «\(model.info.title)»").font(DS.Font.headline).foregroundStyle(.dsText)
+                    Text(L("Не удалось открыть «%@»", "\(model.info.title)")).font(DS.Font.headline).foregroundStyle(.dsText)
                     Text(message).font(DS.Font.body).foregroundStyle(.dsMute).fixedSize(horizontal: false, vertical: true)
                 }
             }
             HStack {
                 if let url = model.currentURL, FileManager.default.fileExists(atPath: url.path) {
-                    Button("Показать в Finder") { NSWorkspace.shared.activateFileViewerSelecting([url]) }.buttonStyle(.graphite(.ghost))
+                    Button(L("Показать в Finder")) { NSWorkspace.shared.activateFileViewerSelecting([url]) }.buttonStyle(.graphite(.ghost))
                 }
                 Spacer()
-                Button("Убрать из плейлиста") { if let item = model.playlist.current { model.remove(item) } }
+                Button(L("Убрать из плейлиста")) { if let item = model.playlist.current { model.remove(item) } }
                     .buttonStyle(.graphite(.secondary))
             }
         }

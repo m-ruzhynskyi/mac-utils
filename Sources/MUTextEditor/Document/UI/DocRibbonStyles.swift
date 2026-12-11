@@ -58,8 +58,8 @@ package enum DocRibbonStyles {
 
     /// Подсказка кнопки: название; у недоступной — с причиной.
     package static func tip(_ style: DocStyle, _ availability: DocStyleCommand.Availability) -> String {
-        if case .disabled(let reason) = availability { return "Стиль «\(style.displayName)» — \(reason)" }
-        return "Стиль «\(style.displayName)»"
+        if case .disabled(let reason) = availability { return L("Стиль «%@» — %@", "\(style.displayName)", "\(reason)") }
+        return L("Стиль «%@»", "\(style.displayName)")
     }
 }
 
@@ -84,16 +84,16 @@ package struct DocStylesGroup: View {
         let context = document.styleContext
         if context.isDocument, !sheet.paragraphStyles.isEmpty || !sheet.characterStyles.isEmpty {
             let current = currentParagraph
-            DS.RibbonGroup("Стили", last: last) {
+            DS.RibbonGroup(L("Стили"), last: last) {
                 let tiles = DocRibbonStyles.tiles(sheet, usage: DocRibbonStyles.usage(document.model), current: current,
                                                   count: DocRibbonStyles.tileCount(level: level))
                 if tiles.isEmpty {
-                    DS.RibbonMenuButton("Стили: применить стиль абзаца или знаков", systemImage: "textformat", glyph: "Стили", size: .large) {
+                    DS.RibbonMenuButton(L("Стили: применить стиль абзаца или знаков"), systemImage: "textformat", glyph: L("Стили"), size: .large) {
                         allStyles(sheet, context: context, current: current)
                     }
                 } else {
                     ForEach(tiles) { style in tile(style, context: context, current: current) }
-                    DS.RibbonMenuButton("Все стили", systemImage: "chevron.down") { allStyles(sheet, context: context, current: current) }
+                    DS.RibbonMenuButton(L("Все стили"), systemImage: "chevron.down") { allStyles(sheet, context: context, current: current) }
                 }
             }
         }
@@ -130,19 +130,19 @@ package struct DocStylesGroup: View {
         .disabled(!availability.isEnabled)
         .opacity(availability.isEnabled ? 1 : DS.State.disabledOpacity)
         .help(DocRibbonStyles.tip(style, availability))
-        .accessibilityLabel("Стиль «\(style.displayName)»")
+        .accessibilityLabel(L("Стиль «%@»", "\(style.displayName)"))
         .accessibilityAddTraits(isCurrent ? [.isButton, .isSelected] : .isButton)
     }
 
     @ViewBuilder
     private func allStyles(_ sheet: DocStyleSheet, context: DocStyleCommand.Context, current: Int?) -> some View {
         if !sheet.paragraphStyles.isEmpty {
-            Section("Стили абзацев") {
+            Section(L("Стили абзацев")) {
                 ForEach(sheet.paragraphStyles) { style in item(style, context: context, isCurrent: style.number == current) }
             }
         }
         if !sheet.characterStyles.isEmpty {
-            Section("Стили знаков") {
+            Section(L("Стили знаков")) {
                 ForEach(sheet.characterStyles) { style in
                     item(style, context: context, isCurrent: style.number == document.currentCharacterStyleNumber(formatter.state))
                 }

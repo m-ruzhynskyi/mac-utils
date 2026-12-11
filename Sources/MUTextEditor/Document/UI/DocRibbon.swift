@@ -13,12 +13,12 @@ package enum DocRibbonTab: String, CaseIterable {
 
     package var title: String {
         switch self {
-        case .home: return "Главная"
-        case .insert: return "Вставка"
-        case .layout: return "Макет"
-        case .view: return "Вид"
-        case .table: return "Таблица"
-        case .header: return "Колонтитулы"
+        case .home: return L("Главная")
+        case .insert: return L("Вставка (вкладка)")
+        case .layout: return L("Макет")
+        case .view: return L("Вид")
+        case .table: return L("Таблица")
+        case .header: return L("Колонтитулы")
         }
     }
 
@@ -126,8 +126,8 @@ package struct DocRibbonInsert: View {
     package var body: some View {
         // Таблица в таблице не вставляется: `TableCommand` прячет команду, пока курсор в ячейке.
         if TableCommand.insertTable.availability(in: table).isVisible {
-            DS.RibbonGroup("Таблица") {
-                DS.RibbonMenuButton("Вставить таблицу после абзаца у курсора", systemImage: "tablecells", glyph: "Таблица", size: .large) {
+            DS.RibbonGroup(L("Таблица")) {
+                DS.RibbonMenuButton(L("Вставить таблицу после абзаца у курсора"), systemImage: "tablecells", glyph: L("Таблица"), size: .large) {
                     ForEach(Array(Self.tableSizes.enumerated()), id: \.offset) { _, size in
                         Button("\(size.0) × \(size.1)") { document.perform(.insertTable, rows: size.1, columns: size.0) }
                     }
@@ -136,24 +136,24 @@ package struct DocRibbonInsert: View {
         }
         let visible = InsertCommand.visible(in: insert)
         if visible.contains(.pageBreak) {
-            DS.RibbonGroup("Разрывы") {
-                button(.pageBreak, "doc.badge.plus", "Разрыв страницы", shortcut: "⌘↩")
+            DS.RibbonGroup(L("Разрывы")) {
+                button(.pageBreak, "doc.badge.plus", L("Разрыв страницы"), shortcut: "⌘↩")
             }
         }
-        DS.RibbonGroup("Колонтитулы") {
-            DS.RibbonButton("Верхний колонтитул этой страницы", systemImage: "rectangle.topthird.inset.filled", glyph: "Верхний",
+        DS.RibbonGroup(L("Колонтитулы")) {
+            DS.RibbonButton(L("Верхний колонтитул этой страницы"), systemImage: "rectangle.topthird.inset.filled", glyph: L("Верхний"),
                             size: .large) { editHeader(true) }
-            DS.RibbonButton("Нижний колонтитул этой страницы", systemImage: "rectangle.bottomthird.inset.filled", glyph: "Нижний",
+            DS.RibbonButton(L("Нижний колонтитул этой страницы"), systemImage: "rectangle.bottomthird.inset.filled", glyph: L("Нижний"),
                             size: .large) { editHeader(false) }
         }
-        DS.RibbonGroup("Поля") {
-            if visible.contains(.pageNumber) { button(.pageNumber, "number", "Номер страницы") }
-            menu("Поле", "Вставить поле: число страниц, страниц в разделе, «Стр. X из Y»", "curlybraces", Self.fields(in: insert))
-            DS.RibbonButton("Обновить поля: номера страниц, дата, время", systemImage: "arrow.clockwise", glyph: "Обновить",
+        DS.RibbonGroup(L("Поля")) {
+            if visible.contains(.pageNumber) { button(.pageNumber, "number", L("Номер страницы")) }
+            menu(L("Поле"), L("Вставить поле: число страниц, страниц в разделе, «Стр. X из Y»"), "curlybraces", Self.fields(in: insert))
+            DS.RibbonButton(L("Обновить поля: номера страниц, дата, время"), systemImage: "arrow.clockwise", glyph: L("Обновить"),
                             size: .large, shortcut: "F9") { formatter.updateFields() }
         }
-        DS.RibbonGroup("Символы", last: true) {
-            menu("Символ", "Вставить символ: ©, №, §, тире, кавычки, неразрывный пробел…", "character", Self.symbols(in: insert))
+        DS.RibbonGroup(L("Символы"), last: true) {
+            menu(L("Символ"), L("Вставить символ: ©, №, §, тире, кавычки, неразрывный пробел…"), "character", Self.symbols(in: insert))
         }
     }
 
@@ -182,7 +182,7 @@ package struct DocRibbonInsert: View {
 
     /// Пункт меню: у символа — сам символ и его название.
     package static func menuTitle(_ command: InsertCommand) -> String {
-        if case .symbol(let text) = command { return text == "\u{00A0}" ? command.title : "\(text)  \(command.title.replacingOccurrences(of: "Символ ", with: ""))" }
+        if case .symbol(let text) = command { return text == "\u{00A0}" ? command.title : "\(text)  \(text)" }
         return command.title
     }
 
@@ -205,13 +205,13 @@ package struct DocRibbonLayout: View {
     @ObservedObject package var formatter: DocFormatter
 
     package var body: some View {
-        DS.RibbonGroup("Разрывы") {
-            DS.RibbonButton("Разрыв страницы", systemImage: "doc.badge.plus", glyph: "Страница", size: .large, shortcut: "⌘↩") {
+        DS.RibbonGroup(L("Разрывы")) {
+            DS.RibbonButton(L("Разрыв страницы"), systemImage: "doc.badge.plus", glyph: L("Страница"), size: .large, shortcut: "⌘↩") {
                 formatter.insertPageBreak()
             }
         }
         // Две строки, как у остальных групп: третья строка подняла бы ленту выше, чем на других вкладках.
-        DS.RibbonGroup("Положение на странице") {
+        DS.RibbonGroup(L("Положение на странице")) {
             let flags = DocParaFlag.allCases
             VStack(alignment: .leading, spacing: DS.Space.xxs) {
                 ForEach(Array(stride(from: 0, to: flags.count, by: 2)), id: \.self) { start in
@@ -225,13 +225,13 @@ package struct DocRibbonLayout: View {
                 }
             }
         }
-        DS.RibbonGroup("Абзац", last: true) {
+        DS.RibbonGroup(L("Абзац"), last: true) {
             VStack(alignment: .leading, spacing: DS.Space.xxs) {
                 HStack(spacing: DS.Space.xxs) {
-                    DS.RibbonButton("Уменьшить отступ", systemImage: "decrease.indent") { formatter.stepIndent(-1) }
-                    DS.RibbonButton("Увеличить отступ", systemImage: "increase.indent") { formatter.stepIndent(1) }
+                    DS.RibbonButton(L("Уменьшить отступ"), systemImage: "decrease.indent") { formatter.stepIndent(-1) }
+                    DS.RibbonButton(L("Увеличить отступ"), systemImage: "increase.indent") { formatter.stepIndent(1) }
                 }
-                DS.RibbonMenuButton("Междустрочный интервал", systemImage: "arrow.up.and.down.text.horizontal", glyph: "Интервал") {
+                DS.RibbonMenuButton(L("Междустрочный интервал"), systemImage: "arrow.up.and.down.text.horizontal", glyph: L("Интервал")) {
                     ForEach([1.0, 1.15, 1.5, 2.0], id: \.self) { multiple in
                         Button(DocRibbonLayout.title(multiple)) { formatter.setLineSpacing(multiple) }
                     }
@@ -253,22 +253,22 @@ package struct DocRibbonViewTab: View {
     @ObservedObject package var document: DocumentController
 
     package var body: some View {
-        DS.RibbonGroup("Показать") {
-            DS.RibbonButton("Невидимые символы", systemImage: "paragraphsign", glyph: "Знаки ¶", size: .large,
+        DS.RibbonGroup(L("Показать")) {
+            DS.RibbonButton(L("Невидимые символы"), systemImage: "paragraphsign", glyph: L("Знаки ¶"), size: .large,
                             isOn: document.showsInvisibles, shortcut: "⌥⌘I") {
                 EditorWindowController.shared.workspace.showsInvisibles.toggle()
             }
         }
-        DS.RibbonGroup("Масштаб", last: true) {
-            DS.RibbonButton("Уменьшить масштаб", systemImage: "minus.magnifyingglass", shortcut: "⌘−") { document.step(zoom: -1) }
-            DS.RibbonButton("Масштаб 100 %", glyph: "100 %", isOn: document.fit == .none && abs(document.zoom - 1) < 0.001, shortcut: "⌘0") {
+        DS.RibbonGroup(L("Масштаб"), last: true) {
+            DS.RibbonButton(L("Уменьшить масштаб"), systemImage: "minus.magnifyingglass", shortcut: "⌘−") { document.step(zoom: -1) }
+            DS.RibbonButton(L("Масштаб 100 %"), glyph: L("100 %"), isOn: document.fit == .none && abs(document.zoom - 1) < 0.001, shortcut: "⌘0") {
                 document.fit = .none
                 document.zoom = 1
             }
-            DS.RibbonButton("Увеличить масштаб", systemImage: "plus.magnifyingglass", shortcut: "⌘+") { document.step(zoom: 1) }
-            DS.RibbonButton("По ширине окна", systemImage: "arrow.left.and.right", glyph: "По ширине", size: .large,
+            DS.RibbonButton(L("Увеличить масштаб"), systemImage: "plus.magnifyingglass", shortcut: "⌘+") { document.step(zoom: 1) }
+            DS.RibbonButton(L("По ширине окна"), systemImage: "arrow.left.and.right", glyph: L("По ширине"), size: .large,
                             isOn: document.fit == .width) { document.fit = .width }
-            DS.RibbonButton("Страница целиком", systemImage: "doc", glyph: "Страница", size: .large, isOn: document.fit == .page) {
+            DS.RibbonButton(L("Страница целиком"), systemImage: "doc", glyph: L("Страница"), size: .large, isOn: document.fit == .page) {
                 document.fit = .page
             }
         }
@@ -284,8 +284,8 @@ package struct DocRibbonTable: View {
     package let context: TableCommand.Context
 
     package static let shades: [(String, RTFColor?)] = [
-        ("Без заливки", nil), ("Серая", RTFColor(red: 217, green: 217, blue: 217)), ("Жёлтая", RTFColor(red: 255, green: 242, blue: 204)),
-        ("Голубая", RTFColor(red: 222, green: 234, blue: 246)), ("Зелёная", RTFColor(red: 226, green: 239, blue: 217)),
+        (L("Без заливки"), nil), (L("Серая"), RTFColor(red: 217, green: 217, blue: 217)), (L("Жёлтая"), RTFColor(red: 255, green: 242, blue: 204)),
+        (L("Голубая"), RTFColor(red: 222, green: 234, blue: 246)), (L("Зелёная"), RTFColor(red: 226, green: 239, blue: 217)),
     ]
 
     /// Команды, у которых на вкладке есть кнопка или пункт меню (порядок ленты); вставка таблицы — на «Вставке».
@@ -299,37 +299,37 @@ package struct DocRibbonTable: View {
 
     package var body: some View {
         let shown = Set(Self.commands(in: context))
-        DS.RibbonGroup("Строки и столбцы") {
+        DS.RibbonGroup(L("Строки и столбцы")) {
             VStack(alignment: .leading, spacing: DS.Space.xxs) {
                 HStack(spacing: DS.Space.xxs) {
-                    button(.rowAbove, "arrow.up.to.line", "Выше", context, shown)
-                    button(.rowBelow, "arrow.down.to.line", "Ниже", context, shown)
+                    button(.rowAbove, "arrow.up.to.line", L("Выше"), context, shown)
+                    button(.rowBelow, "arrow.down.to.line", L("Ниже"), context, shown)
                 }
                 HStack(spacing: DS.Space.xxs) {
-                    button(.columnLeft, "arrow.left.to.line", "Слева", context, shown)
-                    button(.columnRight, "arrow.right.to.line", "Справа", context, shown)
+                    button(.columnLeft, "arrow.left.to.line", L("Слева"), context, shown)
+                    button(.columnRight, "arrow.right.to.line", L("Справа"), context, shown)
                 }
             }
             VStack(alignment: .leading, spacing: DS.Space.xxs) {
-                button(.deleteRow, "minus.rectangle", "Удалить строку", context, shown)
-                button(.deleteColumn, "minus.square", "Удалить столбец", context, shown)
+                button(.deleteRow, "minus.rectangle", L("Удалить строку (таблица)"), context, shown)
+                button(.deleteColumn, "minus.square", L("Удалить столбец"), context, shown)
             }
         }
-        DS.RibbonGroup("Объединение") {
-            button(.merge, "rectangle.split.2x1", "Объединить", context, shown, size: .large)
-            button(.split, "rectangle.split.3x1", "Разбить", context, shown, size: .large)
+        DS.RibbonGroup(L("Объединение")) {
+            button(.merge, "rectangle.split.2x1", L("Объединить"), context, shown, size: .large)
+            button(.split, "rectangle.split.3x1", L("Разбить"), context, shown, size: .large)
         }
-        DS.RibbonGroup("Границы и заливка", last: true) {
+        DS.RibbonGroup(L("Границы и заливка"), last: true) {
             let borders: [TableCommand] = [.bordersAll, .bordersOuter, .bordersNone].filter(shown.contains)
             if !borders.isEmpty {
-                DS.RibbonMenuButton("Границы ячеек", systemImage: "square.dashed", glyph: "Границы", size: .large) {
+                DS.RibbonMenuButton(L("Границы ячеек"), systemImage: "square.dashed", glyph: L("Границы"), size: .large) {
                     ForEach(borders, id: \.self) { command in
                         Button(command.title) { document.perform(command) }.disabled(!command.availability(in: context).isEnabled)
                     }
                 }
             }
             if shown.contains(.shading) {
-                DS.RibbonMenuButton("Заливка ячеек", systemImage: "paintbrush", glyph: "Заливка", size: .large) {
+                DS.RibbonMenuButton(L("Заливка ячеек"), systemImage: "paintbrush", glyph: L("Заливка"), size: .large) {
                     ForEach(Self.shades, id: \.0) { shade in Button(shade.0) { document.perform(.shading, color: shade.1) } }
                 }
                 .disabled(!TableCommand.shading.availability(in: context).isEnabled)

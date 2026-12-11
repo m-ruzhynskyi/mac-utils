@@ -181,8 +181,9 @@ let package = Package(
         ),
         .target(
             name: "MUVideoPlayer",
-            dependencies: ["MUCore", "MUDesign"],
-            path: "Sources/MUVideoPlayer"
+            dependencies: ["MUL10n", "MUCore", "MUDesign"],
+            path: "Sources/MUVideoPlayer",
+            resources: [.copy("Localizable.xcstrings")]
         ),
         // «Скрытый экран»: виртуальный дисплей для окон ИИ + окно-зеркало, которого нет в демонстрации экрана.
         // ДБЖ ПК (MOON-7): состояние из MU Link (даёт приложение), уведомления, окно «Пропал свет», «Выключить ПК сейчас».
@@ -220,8 +221,9 @@ let package = Package(
         ),
         .target(
             name: "MUTextEditor",
-            dependencies: ["MUCore", "MUDesign"],
-            path: "Sources/MUTextEditor"
+            dependencies: ["MUL10n", "MUCore", "MUDesign"],
+            path: "Sources/MUTextEditor",
+            resources: [.copy("Localizable.xcstrings")]
         ),
         // «Взгляд в камеру»: поправка взгляда (MediaPipe Iris в Core ML) и свой сервер Syphon для OBS.
         // MU Link: прямой канал Mac Utils ↔ Mac Utils Share на ПК через Tailscale (docs/mu-link-protocol.md). Mac только подключается.

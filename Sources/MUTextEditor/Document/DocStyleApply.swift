@@ -33,10 +33,10 @@ package enum DocStyleCommand {
 
     package static func availability(_ style: DocStyle, in context: Context) -> Availability {
         guard context.isDocument else { return .hidden }
-        if context.inHeader { return .disabled("Стиль в колонтитуле пока выбирается в режиме «Код»") }
+        if context.inHeader { return .disabled(L("Стиль в колонтитуле пока выбирается в режиме «Код»")) }
         switch style.kind {
-        case .paragraph: return context.paragraphEditable ? .enabled : .disabled("Этот абзац нельзя править в «Документе»")
-        case .character: return context.hasText ? .enabled : .disabled("Выделите текст, чтобы применить стиль знаков")
+        case .paragraph: return context.paragraphEditable ? .enabled : .disabled(L("Этот абзац нельзя править в «Документе»"))
+        case .character: return context.hasText ? .enabled : .disabled(L("Выделите текст, чтобы применить стиль знаков"))
         }
     }
 }
@@ -105,13 +105,13 @@ extension DocumentController {
         typingBurst = nil
         let sheet = styleSheet
         guard let properties = sheet.properties(of: style) else {
-            show(notice: "Стиль не читается: нет таблицы шрифтов в начале файла")
+            show(notice: L("Стиль не читается: нет таблицы шрифтов в начале файла"))
             return false
         }
         tab.undo.beginUndoGrouping()
         defer {
             tab.undo.endUndoGrouping()
-            tab.undo.setActionName("Стиль «\(style.displayName)»")
+            tab.undo.setActionName(L("Стиль «%@»", "\(style.displayName)"))
         }
         switch style.kind {
         case .paragraph: return applyParagraphStyle(style, properties: properties, sheet: sheet)
@@ -178,13 +178,13 @@ extension DocumentController {
     private func applyPlan(_ result: Result<FormatPlan, FormatFailure>) -> Bool {
         switch result {
         case .failure(let failure):
-            show(notice: "Нельзя без потерь: \(failure.reason.lowercasedFirst). Изменить это можно в режиме «Код»")
+            show(notice: L("Нельзя без потерь: %@. Изменить это можно в режиме «Код»", "\(failure.reason.lowercasedFirst)"))
             Feedback.beep()
             return false
         case .success(let plan):
             guard !plan.edits.isEmpty else { return true }
             guard let edits = FormatCheck.merged(plan.edits) else { return false }
-            return apply(edits.map { DocEdit(range: $0.range, text: $0.string) }, actionName: "Стиль")
+            return apply(edits.map { DocEdit(range: $0.range, text: $0.string) }, actionName: L("Стиль"))
         }
     }
 }

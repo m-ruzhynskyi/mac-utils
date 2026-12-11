@@ -21,12 +21,12 @@ extension DocFormatter {
     /// Разрыв страницы на месте курсора (выделение заменяется), как ⌘↩ в Word.
     package func insertPageBreak() {
         guard let controller else { return }
-        guard headerSession == nil else { return notify("В колонтитуле разрыв страницы не ставится") }
+        guard headerSession == nil else { return notify(L("В колонтитуле разрыв страницы не ставится")) }
         controller.perform(replacing: controller.selectedUnits, with: "\u{0C}")
     }
 
     package func updateFields() {
-        guard headerSession == nil else { return notify("Поля обновляются из основного текста") }
+        guard headerSession == nil else { return notify(L("Поля обновляются из основного текста")) }
         controller?.updateFields()
     }
 }
@@ -40,11 +40,11 @@ extension DocumentController {
                                            sectionPages: { sections[$0] }, now: Date())
         let result = DocFieldUpdate.edits(model: model, source: tab.text, values: values)
         guard !result.edits.isEmpty else {
-            return show(notice: result.fields == 0 ? "В документе нет полей номера страницы, даты и времени" : "Поля уже показывают верные номера")
+            return show(notice: result.fields == 0 ? L("В документе нет полей номера страницы, даты и времени") : L("Поля уже показывают верные номера"))
         }
         let selection = selectedUnits
-        if apply(result.edits, actionName: "Обновить поля", select: { _ in selection }) {
-            show(notice: "Обновлено полей: \(result.updated)")
+        if apply(result.edits, actionName: L("Обновить поля"), select: { _ in selection }) {
+            show(notice: L("Обновлено полей: %lld", result.updated))
         }
     }
 }

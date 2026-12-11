@@ -72,14 +72,14 @@ extension DocumentController {
         let disjoint = zip(sorted, sorted.dropFirst()).allSatisfy { NSMaxRange($0.range) <= $1.range.location }
         let noNewlines = !strings.contains(where: { $0.contains(where: \.isNewline) }) && !headers.contains(where: { $0.string.contains(where: \.isNewline) })
         if disjoint, noNewlines {
-            if apply(sorted, actionName: "Заменить все", select: { _ in NSRange(location: 0, length: 0) }) {
+            if apply(sorted, actionName: L("Заменить все"), select: { _ in NSRange(location: 0, length: 0) }) {
                 return (applicable.count, skipped, headerPlan.done, headerPlan.skipped)
             }
         }
         // Запасной путь: колонтитулы одной правкой, затем тело с конца к началу (показанные единицы слева остаются верными).
         tab.undo.beginUndoGrouping()
         var headerDone = headerPlan.done, headerSkipped = headerPlan.skipped
-        if !headerEdits.isEmpty, !apply(headerEdits, actionName: "Заменить все") {
+        if !headerEdits.isEmpty, !apply(headerEdits, actionName: L("Заменить все")) {
             headerSkipped += headerDone
             headerDone = 0
         }
@@ -88,7 +88,7 @@ extension DocumentController {
             if perform(replacing: range, with: string) { done += 1 } else { skipped += 1 }
         }
         tab.undo.endUndoGrouping()
-        tab.undo.setActionName("Заменить все")
+        tab.undo.setActionName(L("Заменить все"))
         return (done, skipped, headerDone, headerSkipped)
     }
 

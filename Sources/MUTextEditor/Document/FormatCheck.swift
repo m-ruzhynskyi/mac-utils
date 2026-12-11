@@ -61,36 +61,36 @@ package enum FormatCheck {
 
     /// `nil` — всё в порядке, иначе — что не так (для подсказки и журнала).
     package static func verify(_ plan: FormatPlan, source: NSString, model: RTFDocumentModel, allowing allowance: Allowance = Allowance()) -> String? {
-        guard let text = apply(plan.edits, to: source) else { return "Правки пересекаются" }
+        guard let text = apply(plan.edits, to: source) else { return L("Правки пересекаются") }
         let before = DollarMarks.unbalancedBraces(in: source)
-        guard DollarMarks.unbalancedBraces(in: text) == before else { return "Нарушен баланс скобок {}" }
+        guard DollarMarks.unbalancedBraces(in: text) == before else { return L("Нарушен баланс скобок {}") }
         let fresh = RTFReader.read(text, fallback: model.codePage)
         return compare(old: model, new: fresh, plan: plan, allowing: allowance)
     }
 
     package static func compare(old: RTFDocumentModel, new: RTFDocumentModel, plan: FormatPlan, allowing allowance: Allowance = Allowance()) -> String? {
-        guard old.isRTF == new.isRTF, old.codePage == new.codePage, old.defaultTab == new.defaultTab else { return "Изменились свойства документа" }
-        guard old.defaultFont == new.defaultFont else { return "Изменился шрифт по умолчанию" }
+        guard old.isRTF == new.isRTF, old.codePage == new.codePage, old.defaultTab == new.defaultTab else { return L("Изменились свойства документа") }
+        guard old.defaultFont == new.defaultFont else { return L("Изменился шрифт по умолчанию") }
         if let problem = compareFonts(old: old, new: new, added: plan.addedFonts) { return problem }
         if let problem = compareColors(old: old, new: new, added: plan.addedColors) { return problem }
         // Поля — как набор: новые (номер страницы) встают в середину списка.
         var fields = Dictionary(grouping: old.fields.map(\.kind) + allowance.extraFields, by: { $0 }).mapValues(\.count)
         for kind in allowance.removedFields { fields[kind, default: 0] -= 1 }
         guard fields.filter({ $0.value != 0 }) == Dictionary(grouping: new.fields.map(\.kind), by: { $0 }).mapValues(\.count) else {
-            return "Изменились поля"
+            return L("Изменились поля")
         }
         var sections = old.sections
         var facing = old.facingPages
         allowance.sections?(&sections, &facing)
-        guard facing == new.facingPages else { return "Изменился режим чётных и нечётных страниц" }
-        guard sections.count == new.sections.count else { return "Изменилось число разделов" }
+        guard facing == new.facingPages else { return L("Изменился режим чётных и нечётных страниц") }
+        guard sections.count == new.sections.count else { return L("Изменилось число разделов") }
         if let problem = check(old.body, new.body, ref: .body, plan: plan, allowance: allowance, old: old, new: new) { return problem }
         for (index, section) in sections.enumerated() {
             let fresh = new.sections[index]
-            guard section.props == fresh.props else { return "Изменились свойства раздела \(index + 1)" }
-            guard Set(section.headers.keys) == Set(fresh.headers.keys) else { return "Изменились колонтитулы раздела \(index + 1)" }
+            guard section.props == fresh.props else { return L("Изменились свойства раздела %@", "\(index + 1)") }
+            guard Set(section.headers.keys) == Set(fresh.headers.keys) else { return L("Изменились колонтитулы раздела %@", "\(index + 1)") }
             for (kind, header) in section.headers {
-                guard let other = fresh.headers[kind] else { return "Пропал колонтитул" }
+                guard let other = fresh.headers[kind] else { return L("Пропал колонтитул") }
                 let ref = DocStoryRef.header(section: index, kind: kind)
                 if let problem = check(header.story, other.story, ref: ref, plan: plan, allowance: allowance, old: old, new: new) { return problem }
             }
@@ -99,21 +99,21 @@ package enum FormatCheck {
     }
 
     private static func compareFonts(old: RTFDocumentModel, new: RTFDocumentModel, added: [RTFFont]) -> String? {
-        for (number, font) in old.fonts where new.fonts[number] != font { return "Изменилась запись таблицы шрифтов" }
-        guard new.fonts.count == old.fonts.count + added.count else { return "Лишние записи в таблице шрифтов" }
+        for (number, font) in old.fonts where new.fonts[number] != font { return L("Изменилась запись таблицы шрифтов") }
+        guard new.fonts.count == old.fonts.count + added.count else { return L("Лишние записи в таблице шрифтов") }
         for font in added {
             guard let parsed = new.fonts[font.number], parsed.name == font.name, parsed.charset == font.charset,
-                  parsed.codePage == font.codePage else { return "Новый шрифт записался не так" }
+                  parsed.codePage == font.codePage else { return L("Новый шрифт записался не так") }
         }
         return nil
     }
 
     private static func compareColors(old: RTFDocumentModel, new: RTFDocumentModel, added: [RTFColor]) -> String? {
         let base = added.isEmpty ? old.colors.count : max(old.colors.count, 1)
-        guard new.colors.count == base + added.count else { return "Лишние записи в таблице цветов" }
-        guard Array(new.colors.prefix(old.colors.count)) == old.colors else { return "Изменилась запись таблицы цветов" }
-        if !added.isEmpty, old.colors.isEmpty, new.colors.first != .some(nil) { return "Цвет «авто» записался не так" }
-        guard Array(new.colors.suffix(added.count)) == added.map(Optional.some) else { return "Новый цвет записался не так" }
+        guard new.colors.count == base + added.count else { return L("Лишние записи в таблице цветов") }
+        guard Array(new.colors.prefix(old.colors.count)) == old.colors else { return L("Изменилась запись таблицы цветов") }
+        if !added.isEmpty, old.colors.isEmpty, new.colors.first != .some(nil) { return L("Цвет «авто» записался не так") }
+        guard Array(new.colors.suffix(added.count)) == added.map(Optional.some) else { return L("Новый цвет записался не так") }
         return nil
     }
 
@@ -128,26 +128,26 @@ package enum FormatCheck {
     private static func compareStory(_ before: RTFStory, _ after: RTFStory, ref: DocStoryRef, plan: FormatPlan,
                                      old: RTFDocumentModel, new: RTFDocumentModel) -> String? {
         let isTarget = plan.story == ref
-        guard before.paragraphs.count == after.paragraphs.count else { return "Изменилось число абзацев" }
-        guard before.tables.count == after.tables.count else { return "Изменились таблицы" }
+        guard before.paragraphs.count == after.paragraphs.count else { return L("Изменилось число абзацев") }
+        guard before.tables.count == after.tables.count else { return L("Изменились таблицы") }
         for (table, fresh) in zip(before.tables, after.tables) {
-            guard table.rows.count == fresh.rows.count else { return "Изменились строки таблицы" }
+            guard table.rows.count == fresh.rows.count else { return L("Изменились строки таблицы") }
             for (row, other) in zip(table.rows, fresh.rows) {
                 guard row.cells == other.cells, row.paragraphs == other.paragraphs, row.left == other.left, row.gap == other.gap,
-                      row.height == other.height, row.header == other.header else { return "Изменились ячейки таблицы" }
+                      row.height == other.height, row.header == other.header else { return L("Изменились ячейки таблицы") }
             }
         }
         for (index, (paragraph, fresh)) in zip(before.paragraphs, after.paragraphs).enumerated() {
-            guard paragraph.end == fresh.end, paragraph.cell == fresh.cell, paragraph.section == fresh.section else { return "Изменилась структура абзацев" }
+            guard paragraph.end == fresh.end, paragraph.cell == fresh.cell, paragraph.section == fresh.section else { return L("Изменилась структура абзацев") }
             var props = paragraph.props
             if isTarget, plan.paraTargets.contains(index), let change = plan.paraChange { props = change.apply(to: props) }
             // Нет `\sN` и `\s0` — один стиль «Обычный»: возврат стиля следующим абзацам (`ParaChange.style`) пишет `\s0`.
             if (props.style ?? 0) == (fresh.props.style ?? 0) { props.style = fresh.props.style }
-            guard props == fresh.props else { return isTarget && plan.paraTargets.contains(index) ? "Свойства абзаца не применились" : "Изменились свойства другого абзаца" }
+            guard props == fresh.props else { return isTarget && plan.paraTargets.contains(index) ? L("Свойства абзаца не применились") : L("Изменились свойства другого абзаца") }
             if isTarget, let targets = plan.charTargets[index], let change = plan.charChange {
                 if let problem = compareUnits(paragraph, fresh, targets: targets, change: change, old: old, new: new) { return problem }
             } else if !sameRuns(paragraph.runs, fresh.runs, old: old, new: new) {
-                return "Изменился текст или формат вне выделения"
+                return L("Изменился текст или формат вне выделения")
             }
         }
         return nil
@@ -188,13 +188,13 @@ package enum FormatCheck {
     private static func compareUnits(_ before: RTFParagraph, _ after: RTFParagraph, targets: Set<Int>, change: CharChange,
                                      old: RTFDocumentModel, new: RTFDocumentModel) -> String? {
         let lhs = units(before, model: old), rhs = units(after, model: new)
-        guard lhs.count == rhs.count else { return "Изменился текст абзаца" }
+        guard lhs.count == rhs.count else { return L("Изменился текст абзаца") }
         for (index, (a, b)) in zip(lhs, rhs).enumerated() {
-            guard a.unit == b.unit, a.kind == b.kind, a.field == b.field else { return "Изменился текст абзаца" }
+            guard a.unit == b.unit, a.kind == b.kind, a.field == b.field else { return L("Изменился текст абзаца") }
             if targets.contains(index) {
-                guard expected(b.props, from: a.props, change: change, old: old, new: new) else { return "Формат не применился" }
+                guard expected(b.props, from: a.props, change: change, old: old, new: new) else { return L("Формат не применился") }
             } else if a.props != b.props {
-                return "Изменился формат вне выделения"
+                return L("Изменился формат вне выделения")
             }
         }
         return nil
