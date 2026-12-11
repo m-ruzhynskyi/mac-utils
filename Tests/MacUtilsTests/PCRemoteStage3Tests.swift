@@ -37,6 +37,45 @@ final class PCRemoteStage3Tests: XCTestCase {
         XCTAssertEqual(PCRemoteCenter.session(LinkSession(kind: .unknown, state: .disconnected), macNames: ["Mac"]).state, .disconnected)
     }
 
+    @MainActor
+    func testWakeStateFromSavedAddressAndNetwork() throws {
+        let suiteName = "mac-utils.stage4-wake-\(UUID().uuidString)"
+        let suite = try XCTUnwrap(UserDefaults(suiteName: suiteName))
+        let (savedDefaults, savedInterfaces) = (PCRemoteCenter.wakeDefaults, PCRemoteCenter.macInterfaces)
+        defer {
+            PCRemoteCenter.wakeDefaults = savedDefaults; PCRemoteCenter.macInterfaces = savedInterfaces
+            suite.removePersistentDomain(forName: suiteName)
+        }
+        PCRemoteCenter.wakeDefaults = suite
+        let pair = LinkPair(host: "100.64.0.9", pcKey: "k", pcName: "ПК", pairedAt: Self.t0)
+        let client = LinkClient(signer: FakeSigner(), storage: MemoryLinkPairStorage(pair), appVersion: "1.0.0", macName: "Mac")
+        XCTAssertEqual(PCRemoteCenter.wakeState(id: "pc-9", client: client), .noAddress, "ПК не прислал wol")
+        let wol = LinkWol(mac: "0A:1B:2C:3D:4E:5F", ip: "192.168.1.20", prefix: 24)
+        suite.set(try JSONEncoder().encode(wol), forKey: "pcRemote.wol.pc-9")
+        XCTAssertEqual(PCRemoteCenter.savedWol("pc-9"), wol)
+        PCRemoteCenter.macInterfaces = { [.init(address: "192.168.1.31", prefix: 24)] }
+        XCTAssertEqual(PCRemoteCenter.wakeState(id: "pc-9", client: client), .ready)
+        PCRemoteCenter.macInterfaces = { [.init(address: "10.0.0.4", prefix: 24)] }
+        XCTAssertEqual(PCRemoteCenter.wakeState(id: "pc-9", client: client), .otherNetwork)
+        let unpaired = LinkClient(signer: FakeSigner(), storage: MemoryLinkPairStorage(), appVersion: "1.0.0", macName: "Mac")
+        XCTAssertNil(PCRemoteCenter.wakeState(id: "pc-9", client: unpaired), "без связи MU Link — нечего будить")
+    }
+
+    @MainActor
+    func testUpdateNoticedAcrossLaunches() throws {
+        let suiteName = "mac-utils.stage4-events-\(UUID().uuidString)"
+        let suite = try XCTUnwrap(UserDefaults(suiteName: suiteName))
+        let savedDefaults = PCRemoteCenter.wakeDefaults
+        defer { PCRemoteCenter.wakeDefaults = savedDefaults; suite.removePersistentDomain(forName: suiteName) }
+        PCRemoteCenter.wakeDefaults = suite
+        suite.set("1.4.98", forKey: "pcRemote.version.pc-8")
+        PCRemoteCenter.note(LinkStatus(name: "ПК", os: "Windows", uptime: 1, app: "MU Station", version: "1.5.0"), of: "pc-8", at: Self.t0)
+        XCTAssertEqual(suite.string(forKey: "pcRemote.version.pc-8"), "1.5.0")
+        let client = LinkClient(signer: FakeSigner(), storage: MemoryLinkPairStorage(), appVersion: "1.0.0", macName: "Mac")
+        let events = PCRemoteCenter.info(id: "pc-8", client: client).events
+        XCTAssertEqual(events.first?.kind, .updated(app: "MU Station", version: "1.5.0"))
+    }
+
     func testInfoFromClientWithoutPairOrStatus() {
         let client = LinkClient(signer: FakeSigner(), storage: MemoryLinkPairStorage(), appVersion: "1.0.0", macName: "Mac")
         let info = PCRemoteCenter.info(id: "pc-2", client: client)
@@ -73,6 +112,23 @@ final class PCRemoteStage3Tests: XCTestCase {
                       link: .offline(since: nil), rdpPort: true, power: .battery(percent: 64), statusAt: t0.addingTimeInterval(-600))]
     }
 
+    /// Этап ④: события ПК в строке и «Разбудить» — можно, другая сеть, ждём ПК.
+    private static func demoC() -> [PCRemoteInfo] {
+        var mini = PCRemoteInfo(id: "main", name: "Мини-ПК", host: "mini-pc", appName: "MU Station", link: .online, rdpPort: true,
+                                session: .init(kind: .rdp, state: .active, fromThisMac: true), cpu: 4, mem: 38, uptime: 12 * 86_400)
+        mini.events = [.init(.updated(app: "MU Station", version: "1.5.0"), at: t0.addingTimeInterval(-6 * 3600)),
+                       .init(.rdpDisconnected, at: t0.addingTimeInterval(-30 * 3600))]
+        var work = PCRemoteInfo(id: "pc-2", name: "Рабочий ПК", host: "100.64.0.9", appName: "MU Station",
+                                link: .offline(since: t0.addingTimeInterval(-3 * 3600)), rdpPort: false, power: .battery(percent: 64),
+                                statusAt: t0.addingTimeInterval(-3 * 3600), wake: .ready)
+        work.events = [.init(.onBattery(percent: 64), at: t0.addingTimeInterval(-3 * 3600 - 300))]
+        let away = PCRemoteInfo(id: "pc-3", name: "Старый ПК", host: "100.64.0.12", appName: "Mac Utils Share",
+                                link: .offline(since: nil), rdpPort: false, wake: .otherNetwork)
+        let waking = PCRemoteInfo(id: "pc-4", name: "Офисный ПК", host: "100.64.0.15", appName: "MU Station",
+                                  link: .connecting, rdpPort: false, wake: .waking(since: t0.addingTimeInterval(-20)))
+        return [mini, work, away, waking]
+    }
+
     private func model(_ pcs: [PCRemoteInfo], suite: UserDefaults) -> PCRemoteModel {
         let model = PCRemoteModel(defaults: suite)
         model.pcs = pcs
@@ -92,7 +148,7 @@ final class PCRemoteStage3Tests: XCTestCase {
         let suite = try XCTUnwrap(UserDefaults(suiteName: suiteName))
         defer { suite.removePersistentDomain(forName: suiteName) }
 
-        for (name, pcs) in [("pc-menu-a", Self.demoA()), ("pc-menu-b", Self.demoB())] {
+        for (name, pcs) in [("pc-menu-a", Self.demoA()), ("pc-menu-b", Self.demoB()), ("pc-menu-c", Self.demoC())] {
             let m = model(pcs, suite: suite)
             for dark in [false, true] {
                 try render(menu(m), dark: dark, suite: suite, width: 400, to: folder.appendingPathComponent("\(name)-\(dark ? "dark" : "light").png"))

@@ -31,6 +31,8 @@ package enum LinkWire {
         package static let session = "session"
         /// ПК шлёт `load` в `status` (§6.6).
         package static let load = "load"
+        /// ПК шлёт `wol` в `status` — Mac из той же сети может его разбудить (§6.7).
+        package static let wol = "wol"
     }
     /// Пауза перед повтором: 1, 2, 5, 10, 30, 30… с. Сбрасывается после `ready`.
     package static let retryDelays: [TimeInterval] = [1, 2, 5, 10, 30]
@@ -140,6 +142,23 @@ package struct LinkUpdate: Equatable, Sendable {
     package init(pending: String? = nil, when: String? = nil) { self.pending = pending; self.when = when }
 }
 
+/// «Разбудить ПК» (§6.7): MAC-адрес адаптера ПК и его адрес IPv4 в своей сети с длиной префикса.
+package struct LinkWol: Equatable, Sendable, Codable {
+    /// «0A:1B:2C:3D:4E:5F» — шесть байт, заглавные, через двоеточие.
+    package var mac: String
+    package var ip: String
+    package var prefix: Int
+    package init(mac: String, ip: String, prefix: Int) { self.mac = mac; self.ip = ip; self.prefix = prefix }
+
+    /// Шесть байт MAC-адреса; nil — не адрес.
+    package var macBytes: [UInt8]? {
+        let parts = mac.split(whereSeparator: { $0 == ":" || $0 == "-" })
+        guard parts.count == 6 else { return nil }
+        let bytes = parts.compactMap { $0.count == 2 ? UInt8($0, radix: 16) : nil }
+        return bytes.count == 6 && bytes != [0, 0, 0, 0, 0, 0] ? bytes : nil
+    }
+}
+
 /// `status` от ПК.
 package struct LinkStatus: Equatable, Sendable {
     package var name: String
@@ -153,10 +172,12 @@ package struct LinkStatus: Equatable, Sendable {
     package var session: LinkSession?
     package var load: LinkLoad?
     package var update: LinkUpdate?
+    /// §6.7, добавочное: ПК без «Разбудить» его не шлёт.
+    package var wol: LinkWol?
     package init(name: String, os: String, uptime: Int, app: String, version: String, power: LinkPower = LinkPower(),
-                 session: LinkSession? = nil, load: LinkLoad? = nil, update: LinkUpdate? = nil) {
+                 session: LinkSession? = nil, load: LinkLoad? = nil, update: LinkUpdate? = nil, wol: LinkWol? = nil) {
         self.name = name; self.os = os; self.uptime = uptime; self.app = app; self.version = version; self.power = power
-        self.session = session; self.load = load; self.update = update
+        self.session = session; self.load = load; self.update = update; self.wol = wol
     }
 }
 
@@ -283,7 +304,8 @@ package enum LinkCodec {
                                          version: (o["version"] as? String) ?? "", power: power,
                                          session: (o["session"] as? [String: Any]).map(session),
                                          load: (o["load"] as? [String: Any]).map(load),
-                                         update: (o["update"] as? [String: Any]).map(update)))
+                                         update: (o["update"] as? [String: Any]).map(update),
+                                         wol: (o["wol"] as? [String: Any]).flatMap(wol)))
         case "lock": message = .lock
         case "clip-sync": message = .clipSync(on: (o["on"] as? Bool) ?? false, secrets: (o["secrets"] as? Bool) ?? false)
         case "clip-text": message = .clipText(text: try str("text"))
@@ -362,6 +384,7 @@ package enum LinkCodec {
                              "diskFreeGB": x.diskFreeGB as Any? ?? NSNull(), "uptime": x.uptime as Any? ?? NSNull()]
             }
             if let x = s.update { o["update"] = ["pending": x.pending as Any? ?? NSNull(), "when": x.when as Any? ?? NSNull()] }
+            if let x = s.wol { o["wol"] = ["mac": x.mac, "ip": x.ip, "prefix": x.prefix] }
         case let .error(code, message, attemptsLeft):
             o["code"] = code; o["message"] = message
             if let attemptsLeft { o["attemptsLeft"] = attemptsLeft }
@@ -386,6 +409,19 @@ package enum LinkCodec {
 
     private static func load(_ o: [String: Any]) -> LinkLoad {
         LinkLoad(cpu: int(o["cpu"]), mem: int(o["mem"]), diskFreeGB: int(o["diskFreeGB"]), uptime: int(o["uptime"]))
+    }
+
+    /// `wol` (§6.7): только правильный MAC, адрес IPv4 и префикс 8…30; иначе поля нет — «Разбудить» не показываем.
+    private static func wol(_ o: [String: Any]) -> LinkWol? {
+        guard let mac = o["mac"] as? String, let ip = o["ip"] as? String, let prefix = int(o["prefix"]), (8...30).contains(prefix),
+              isIPv4(ip) else { return nil }
+        let w = LinkWol(mac: mac.uppercased().replacingOccurrences(of: "-", with: ":"), ip: ip, prefix: prefix)
+        return w.macBytes == nil ? nil : w
+    }
+
+    private static func isIPv4(_ s: String) -> Bool {
+        var addr = in_addr()
+        return s.count <= 15 && inet_pton(AF_INET, s, &addr) == 1
     }
 
     private static func update(_ o: [String: Any]) -> LinkUpdate {

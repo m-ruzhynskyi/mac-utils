@@ -15,6 +15,8 @@ package final class PCRemoteModel: ObservableObject {
     /// «+ ПК»: новый ПК в конец списка; вернуть его id (nil — список полон).
     package var addPC: () -> String? = { nil }
     package var removePC: (_ id: String) -> Void = { _ in }
+    /// «Разбудить» (Wake-on-LAN) — только по нажатию.
+    package var wake: (_ id: String) -> Void = { _ in }
     package var openSettings: () -> Void = {}
     /// Клавиши ⌃⌥⌘R — как в «Горячих клавишах» (пусто — сочетание выключено).
     package var hotKeyKeys: () -> [String] = { [] }

@@ -55,6 +55,7 @@ enum PCRemoteCenter {
         model.connect = { id, preset in connect(id, preset: preset) }
         model.addPC = { addPC() }
         model.removePC = { removePC($0) }
+        model.wake = { wake($0) }
         model.canAdd = { roster.canAdd }
         model.hotKeyKeys = { HotKeyRegistry.combo(for: .connectPC).keys }
         model.openSettings = { SettingsWindowController.shared.show(section: .pc) }
@@ -96,10 +97,15 @@ enum PCRemoteCenter {
                 MainActor.assumeIsolated {
                     if case .online = state {
                         wasOnline.insert(id); offlineSince[id] = nil
+                        if wakingSince.removeValue(forKey: id) != nil, let pc = model.pcs.first(where: { $0.id == id }) {
+                            _ = Toast.show(PCRemoteText.wokeUp(pc.name), symbol: "power", tint: .green)
+                        }
                     } else if wasOnline.contains(id) {
                         wasOnline.remove(id); offlineSince[id] = Date()
                     }
                     if status != nil { statusAt[id] = Date() }
+                    remember(status?.wol, for: id)
+                    if let status { note(status, of: id) }
                     refresh()
                 }
             }
@@ -128,6 +134,8 @@ enum PCRemoteCenter {
         store.removePair(of: id)
         model.forgetPreset(of: id)
         offlineSince[id] = nil; statusAt[id] = nil; portOpen[id] = nil; wasOnline.remove(id)
+        wakingSince[id] = nil; wakeDefaults.removeObject(forKey: wolKey + id)
+        eventLog.forget(id); wakeDefaults.removeObject(forKey: versionKey + id)
         refresh()
     }
 
@@ -156,11 +164,97 @@ enum PCRemoteCenter {
             case .unknown: power = nil
             }
         }
-        return PCRemoteInfo(id: id, name: pair?.displayName ?? PCRemoteText.newPCName, host: pair?.host,
+        let info = PCRemoteInfo(id: id, name: pair?.displayName ?? PCRemoteText.newPCName, host: pair?.host,
                             appName: status.flatMap { $0.app.isEmpty ? nil : $0.app }, link: link, rdpPort: portOpen[id],
                             session: status?.session.map { session($0, macNames: macNames) }, cpu: status?.load?.cpu, mem: status?.load?.mem,
                             updatePending: status?.update?.pending, uptime: status?.load?.uptime ?? status?.uptime,
-                            power: power, statusAt: statusAt[id])
+                            power: power, statusAt: statusAt[id], wake: wakeState(id: id, client: client))
+        var pc = info
+        pc.events = eventLog.recent(id)
+        return pc
+    }
+
+    // MARK: - Уведомления ПК (события из смены status)
+
+    private static var eventLog = PCEventLog()
+    private static let versionKey = "pcRemote.version."
+
+    /// Новый `status`: события в строку ПК; «обновление поставлено» — ещё и тостом (ДБЖ тостом уже показывает
+    /// «Пропал свет», RDP закрывают сами — только строка).
+    static func note(_ status: LinkStatus, of id: String, at: Date = Date()) {
+        let snapshot = PCEventLog.Snapshot(
+            app: status.app.isEmpty ? PCAppName.fallback : status.app, version: status.version,
+            onBattery: status.power.source == .unknown ? nil : status.power.source == .battery, batteryPercent: status.power.percent,
+            rdpActive: status.session.flatMap { $0.kind == .rdp ? $0.state == .active : nil })
+        let known = wakeDefaults.string(forKey: versionKey + id)
+        let new = eventLog.observe(id, snapshot, knownVersion: known, at: at)
+        if !status.version.isEmpty, status.version != known { wakeDefaults.set(status.version, forKey: versionKey + id) }
+        for event in new {
+            guard case let .updated(app, version) = event.kind else { continue }
+            let name = model.pcs.first(where: { $0.id == id })?.name ?? PCRemoteText.newPCName
+            _ = Toast.show(PCRemoteText.updatedToast(name, app: app, version: version), symbol: "arrow.triangle.2.circlepath", tint: .green)
+        }
+    }
+
+    // MARK: - Разбудить (Wake-on-LAN, §6.7)
+
+    /// Отправка пакета и адаптеры Mac; тесты подменяют.
+    static var wakeSender: WakeSending = UDPBroadcastSender()
+    static var macInterfaces: () -> [WakeOnLAN.Interface] = { WakeOnLAN.interfaces() }
+    static var wakeDefaults: UserDefaults = .standard
+    /// Сколько ждать ПК после пакета.
+    static let wakeWait: TimeInterval = 120
+    private static let wolKey = "pcRemote.wol."
+    private static var wakingSince: [String: Date] = [:]
+
+    /// Последний `status.wol` ПК — его MAC-адрес нужен, когда ПК уже выключен.
+    static func savedWol(_ id: String) -> LinkWol? {
+        wakeDefaults.data(forKey: wolKey + id).flatMap { try? JSONDecoder().decode(LinkWol.self, from: $0) }
+    }
+
+    private static func remember(_ wol: LinkWol?, for id: String) {
+        guard let wol, wol != savedWol(id), let data = try? JSONEncoder().encode(wol) else { return }
+        wakeDefaults.set(data, forKey: wolKey + id)
+    }
+
+    static func wakeState(id: String, client: LinkClient, now: Date = Date()) -> PCRemoteInfo.Wake? {
+        guard client.pair != nil else { return nil }
+        if let since = wakingSince[id], now.timeIntervalSince(since) < wakeWait { return .waking(since: since) }
+        guard let wol = client.status?.wol ?? savedWol(id) else { return .noAddress }
+        return WakeOnLAN.broadcast(pcIP: wol.ip, pcPrefix: wol.prefix, mac: macInterfaces()) == nil ? .otherNetwork : .ready
+    }
+
+    /// Только по нажатию «Разбудить»: пакет в широковещательный адрес сети ПК и в 255.255.255.255, три раза через 1 с.
+    static func wake(_ id: String) {
+        let client = client(for: id)
+        guard let wol = client.status?.wol ?? savedWol(id), let bytes = wol.macBytes, let packet = WakeOnLAN.packet(mac: bytes),
+              let target = WakeOnLAN.broadcast(pcIP: wol.ip, pcPrefix: wol.prefix, mac: macInterfaces()) else {
+            refresh()
+            return
+        }
+        let since = Date()
+        wakingSince[id] = since
+        let name = model.pcs.first(where: { $0.id == id })?.name ?? PCRemoteText.newPCName
+        Log.link.info("Разбудить: \(id, privacy: .public) → \(target, privacy: .public)")
+        let sender = wakeSender
+        Task.detached {
+            for n in 0..<3 {
+                _ = sender.send(packet, to: target, port: WakeOnLAN.port)
+                _ = sender.send(packet, to: "255.255.255.255", port: WakeOnLAN.port)
+                if n < 2 { try? await Task.sleep(nanoseconds: 1_000_000_000) }
+            }
+        }
+        _ = Toast.show(PCRemoteText.wakeSent(name), symbol: "power", tint: .blue)
+        DispatchQueue.main.asyncAfter(deadline: .now() + wakeWait) {
+            MainActor.assumeIsolated {
+                guard wakingSince[id] == since else { return }
+                wakingSince[id] = nil
+                _ = Toast.show(PCRemoteText.didNotWake(name), symbol: "exclamationmark.triangle.fill", tint: .orange)
+                refresh()
+            }
+        }
+        client.retryNow()
+        refresh()
     }
 
     static func session(_ s: LinkSession, macNames: [String]) -> PCRemoteInfo.Session {

@@ -86,6 +86,23 @@
         }
       }
     },
+    "Mac не в той же сети, что ПК — через Tailscale не разбудить" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This Mac isn’t on the PC’s network — can’t wake it over Tailscale"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mac не в тій самій мережі, що ПК, — через Tailscale не розбудити"
+          }
+        }
+      }
+    },
     "RDP в Windows App · %@" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -116,6 +133,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "RDP недоступний"
+          }
+        }
+      }
+    },
+    "RDP отключился — сеанс живёт без экрана" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "RDP disconnected — the session keeps running without a screen"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "RDP відключився — сеанс працює без екрана"
           }
         }
       }
@@ -222,6 +256,40 @@
         }
       }
     },
+    "«%@» не проснулся — проверьте Wake-on-LAN в BIOS и в сетевой карте ПК" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%@” didn’t wake up — check Wake-on-LAN in the PC’s BIOS and network adapter"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "«%@» не прокинувся — перевірте Wake-on-LAN у BIOS і в мережевій карті ПК"
+          }
+        }
+      }
+    },
+    "«%@» проснулся" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%@” is awake"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "«%@» прокинувся"
+          }
+        }
+      }
+    },
     "Адрес ПК не подходит для RDP" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -269,6 +337,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Без звуку, близько 30 к/с — для слабкої мережі"
+          }
+        }
+      }
+    },
+    "Будим «%@» — ждём до 2 мин" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Waking “%@” — waiting up to 2 min"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Будимо «%@» — чекаємо до 2 хв"
+          }
+        }
+      }
+    },
+    "Будим…" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Waking…"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Будимо…"
           }
         }
       }
@@ -392,6 +494,57 @@
         }
       }
     },
+    "ДБЖ: пропал свет, ПК от батареи" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "UPS: power lost, PC on battery"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ДБЖ: зникло світло, ПК від батареї"
+          }
+        }
+      }
+    },
+    "ДБЖ: пропал свет, от батареи %lld %%" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "UPS: power lost, on battery %lld%%"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ДБЖ: зникло світло, від батареї %lld %%"
+          }
+        }
+      }
+    },
+    "ДБЖ: свет вернулся" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "UPS: power is back"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ДБЖ: світло повернулося"
+          }
+        }
+      }
+    },
     "Добавить ПК" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -422,6 +575,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Комп’ютери"
+          }
+        }
+      }
+    },
+    "На «%@» поставлено обновление %@ %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%@” installed an update: %@ %@"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "На «%@» встановлено оновлення %@ %@"
           }
         }
       }
@@ -473,6 +643,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Потрібен Windows App з App Store"
+          }
+        }
+      }
+    },
+    "Обновление поставлено: %@ %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Update installed: %@ %@"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Оновлення встановлено: %@ %@"
           }
         }
       }
@@ -541,6 +728,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Скасувати"
+          }
+        }
+      }
+    },
+    "ПК ещё не сообщил MAC-адрес — обновите приложение на ПК" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The PC hasn’t reported its MAC address yet — update the app on the PC"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ПК ще не повідомив MAC-адресу — оновіть застосунок на ПК"
+          }
+        }
+      }
+    },
+    "Пакет отправлен — ждём ПК до 2 мин" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Packet sent — waiting up to 2 min for the PC"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Пакет надіслано — чекаємо ПК до 2 хв"
           }
         }
       }
@@ -630,6 +851,23 @@
         }
       }
     },
+    "Разбудить" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wake"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Розбудити"
+          }
+        }
+      }
+    },
     "Связь с ПК на этом Mac забудется; вернуть — только новым кодом с ПК" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -660,6 +898,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Зв’язок із ним на цьому Mac забудеться"
+          }
+        }
+      }
+    },
+    "Только из той же сети, что ПК" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Only from the PC’s own network"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Лише з тієї самої мережі, що й ПК"
           }
         }
       }
@@ -779,6 +1034,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "вхід за самим ПК"
+          }
+        }
+      }
+    },
+    "вчера" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "yesterday"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "учора"
           }
         }
       }
