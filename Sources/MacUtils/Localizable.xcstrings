@@ -9917,23 +9917,6 @@
         }
       }
     },
-    "Открыть окно настроек" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Open Settings Window"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Відкрити вікно параметрів"
-          }
-        }
-      }
-    },
     "Открыть панель" : {
       "extractionState" : "manual",
       "localizations" : {

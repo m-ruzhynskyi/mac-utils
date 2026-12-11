@@ -490,6 +490,28 @@ final class L10nIntentsTests: XCTestCase {
             }
         }
     }
+
+    /// Колонка «Команды» на странице ссылок называет действие, которое ищут в приложении «Команды»: на каждом языке
+    /// текст должен совпадать с заголовком App Intent из таблиц Intents.
+    func testShortcutColumnMatchesIntentTitles() {
+        // Ключ «Открыть настройки» в каталоге MacUtils — системные настройки (Open System Settings), а действие
+        // «Команд» открывает окно Mac Utils (Open Settings). Развести — отдельным PR; пока исключение.
+        let known: Set<String> = ["Открыть настройки"]
+        let saved = MUL10n.language
+        defer { MUL10n.language = saved }
+        let keys = Set(AppAction.catalog.compactMap { $0.shortcut.isEmpty ? nil : $0.shortcut })
+        XCTAssertGreaterThan(keys.count, 25)
+        for language in [AppLanguage.uk, .en] {
+            let titles = table(language.code, "Localizable").merging(table(language.code, "AppShortcuts")) { a, _ in a }
+            MUL10n.language = language
+            let shown = Dictionary(uniqueKeysWithValues: AppAction.catalog.filter { !$0.shortcut.isEmpty }.map { ($0.link, $0.shortcut) })
+            MUL10n.language = .ru
+            let russian = Dictionary(uniqueKeysWithValues: AppAction.catalog.filter { !$0.shortcut.isEmpty }.map { ($0.link, $0.shortcut) })
+            for (link, key) in russian where !known.contains(key) {
+                XCTAssertEqual(shown[link], titles[key], "\(language.code): \(link) «\(key)»")
+            }
+        }
+    }
 }
 
 /// «Храповик»: русских литералов вне `L(…)` в каждом модуле не больше, чем в Tests/l10n-baseline.json. Новая строка
