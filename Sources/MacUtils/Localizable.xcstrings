@@ -1440,6 +1440,23 @@
         }
       }
     },
+    "Дополняет режим клавиатуры Mac в Windows App: ⌘S ⌘N ⌘T и другие → Ctrl, ⌘← ⌘→ → Home и End, ⌥← ⌥→ → по словам. Только в окне сеанса; ⌘C ⌘V ⌘Z Windows App переводит сам" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Adds to Windows App’s Mac keyboard mode: ⌘S ⌘N ⌘T and more → Ctrl, ⌘← ⌘→ → Home and End, ⌥← ⌥→ → by word. Only in the session window; Windows App handles ⌘C ⌘V ⌘Z itself"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Доповнює режим клавіатури Mac у Windows App: ⌘S ⌘N ⌘T та інші → Ctrl, ⌘← ⌘→ → Home і End, ⌥← ⌥→ → по словах. Лише у вікні сеансу; ⌘C ⌘V ⌘Z Windows App перекладає сам"
+          }
+        }
+      }
+    },
     "Доступна версия %@" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -5873,23 +5890,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "⌘C, ⌘V і ⌘Tab у Moonlight працюють на ПК як Ctrl і Alt."
-          }
-        }
-      }
-    },
-    "⌘S ⌘N ⌘T → Ctrl, ⌘← ⌘→ → Home и End, ⌥← ⌥→ → по словам. ⌘C ⌘V ⌘Z Windows App переводит сам" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "⌘S ⌘N ⌘T → Ctrl, ⌘← ⌘→ → Home and End, ⌥← ⌥→ → by word. Windows App handles ⌘C ⌘V ⌘Z itself"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "⌘S ⌘N ⌘T → Ctrl, ⌘← ⌘→ → Home і End, ⌥← ⌥→ → по словах. ⌘C ⌘V ⌘Z Windows App перекладає сам"
           }
         }
       }

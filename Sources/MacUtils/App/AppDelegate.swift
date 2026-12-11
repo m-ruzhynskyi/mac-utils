@@ -82,8 +82,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Пока открыт переключатель или оверлей снимка (он не активирует Mac Utils — Moonlight остаётся впереди), клавиши
         // идут к ним, а не в стрим.
         MoonlightKeysService.shared.bypass = { MoonlightKeysGlue.bypass() }
-        // Клавиатура Mac в Windows App (этап ④): ⌘Tab — программы Mac, переключатель и снимок — без замен.
-        WindowsAppKeysService.shared.runMac = { WindowsAppKeysGlue.runMac($0) }
+        // Клавиатура Mac в Windows App (этап ④): пока открыт переключатель или оверлей снимка — без замен.
         WindowsAppKeysService.shared.bypass = { MoonlightKeysGlue.bypass() }
         ScreenshotService.shared.onOverlayShown = { MoonlightKeysGlue.overlayShown() }
         // ⌥Tab при Moonlight впереди — Alt+Tab на ПК, переключатель Mac Utils его не берёт (и без исключения Moonlight).

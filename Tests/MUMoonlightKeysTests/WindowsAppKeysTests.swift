@@ -18,11 +18,11 @@ final class WindowsAppKeysTests: XCTestCase {
 
     func testTableLeavesWhatWindowsAppDoesItself() {
         let ids = Set(WindowsAppKeys.table.map(\.id))
-        for id in ["copy", "paste", "cut", "undo", "selectAll", "find", "close", "quit", "lock", "altTab", "snip"] {
+        for id in ["copy", "paste", "cut", "undo", "selectAll", "find", "close", "quit", "lock", "altTab", "appSwitch", "snip"] {
             XCTAssertFalse(ids.contains(id), id)
         }
         for id in ["save", "new", "newTab", "print", "redo", "lineStart", "lineEnd", "docStart", "docEnd", "wordLeft", "wordRight",
-                   "deleteWord", "deleteLine", "run", "showDesktop", "appSwitch"] {
+                   "deleteWord", "deleteLine", "run", "showDesktop"] {
             XCTAssertTrue(ids.contains(id), id)
         }
         XCTAssertTrue(WindowsAppKeys.untouched.isSubset(of: Set(MoonlightShortcut.all.map(\.id))), "незнакомых id нет")
@@ -31,21 +31,29 @@ final class WindowsAppKeysTests: XCTestCase {
     func testCommandCGoesToWindowsAppAsIs() {
         var machine = WindowsAppKeys.machine()
         let actions = chord(KeyCode.c, cmd, machine: &machine)
-        XCTAssertEqual(actions[0], .replace([]), "⌘ придержана до следующей клавиши")
-        XCTAssertEqual(actions[1], .replace([cmdDown, KeyStroke(.down, KeyCode.c, cmd)]), "⌘C — как есть: Windows App переведёт сам")
+        XCTAssertEqual(actions, [.pass, .pass, .pass, .pass], "⌘ не придерживается, ⌘C — как есть: Windows App переведёт сам")
+        XCTAssertEqual(chord(KeyCode.tab, cmd, machine: &machine), [.pass, .pass, .pass, .pass], "⌘Tab — системный переключатель Mac")
     }
 
     func testCommandSAndArrowsAreReplaced() {
         var machine = WindowsAppKeys.machine()
         XCTAssertEqual(chord(KeyCode.s, cmd, machine: &machine)[1], .modify(KeyStroke(.down, KeyCode.s, KeyMods.control.flags)))
         XCTAssertEqual(chord(KeyCode.left, cmd, machine: &machine)[1], .modify(KeyStroke(.down, KeyCode.home, 0)))
-        XCTAssertEqual(chord(KeyCode.left, cmd, machine: &machine)[3], .replace([]), "⌘ после замены — Win на ПК не уходит")
+        XCTAssertEqual(chord(KeyCode.left, cmd, machine: &machine)[3], .pass, "⌘ — как есть, решает Windows App")
     }
 
     func testOtherAppFrontPassesEverything() {
         var machine = WindowsAppKeys.machine()
         XCTAssertEqual(machine.process(cmdDown, front: false, synthetic: false), .pass)
         XCTAssertEqual(machine.process(KeyStroke(.down, KeyCode.s, cmd), front: false, synthetic: false), .pass)
+    }
+
+    func testOnlySessionWindow() {
+        XCTAssertTrue(WindowsAppKeys.isSessionWindow(title: "Мини-ПК", appName: "Windows App"))
+        XCTAssertFalse(WindowsAppKeys.isSessionWindow(title: "Windows App", appName: "Windows App"), "Connection Center")
+        XCTAssertFalse(WindowsAppKeys.isSessionWindow(title: "Settings", appName: "Windows App"))
+        XCTAssertFalse(WindowsAppKeys.isSessionWindow(title: nil, appName: "Windows App"), "окно не прочитать — без замен")
+        XCTAssertFalse(WindowsAppKeys.isSessionWindow(title: " ", appName: "Windows App"))
     }
 
     func testMoonlightTableUnchanged() {

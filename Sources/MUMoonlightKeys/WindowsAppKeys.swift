@@ -3,30 +3,43 @@ import MUCore
 
 /// Клавиатура Mac в Windows App (этап ④, «Решение владельца»): родные настройки Windows App плюс небольшой режим
 /// Mac Utils для сочетаний, которых Windows App не переводит. Движок — тот же, что у Moonlight (`MoonlightKeysMachine`,
-/// `MoonlightKeysTap`), таблица — урезанная. По умолчанию выключено. «Клавиши Windows» Windows App и так не трогают
-/// (он в исключениях `AppExclusions`), поэтому двойной замены нет.
+/// `MoonlightKeysTap`), таблица — урезанная, ⌘ не придерживается. Только в окне сеанса, не в Connection Center.
+/// По умолчанию выключено. «Клавиши Windows» Windows App и так не трогают (он в исключениях `AppExclusions`), поэтому
+/// двойной замены нет.
 package enum WindowsAppKeys {
-    /// Windows App (бывший Microsoft Remote Desktop) для macOS.
-    package static let bundleIDs: Set<String> = ["com.microsoft.rdc.macos"]
+    /// Windows App (бывший Microsoft Remote Desktop) для macOS — те же, что `RDPLauncher.bundleIDs` (модули не зависят
+    /// друг от друга).
+    package static let bundleIDs: Set<String> = ["com.microsoft.rdc.macos", "com.microsoft.rdc.mac"]
 
     /// Что Windows App делает сам или что должно остаться поведением Mac — не трогаем:
     /// - ⌘C ⌘V ⌘X ⌘Z ⌘A ⌘F — Windows App переводит в Ctrl сам (режим клавиатуры Mac), буфер обмена — его;
     /// - ⌘W, ⌘Q — окна и выход самого Windows App, как в любой программе Mac;
     /// - ⌃⌘Q — блокировка Mac (система забирает раньше); ⌥Tab — Windows App и так шлёт Alt+Tab;
+    /// - ⌘Tab — системный переключатель программ Mac: Windows App системные сочетания не выключает (ревью этапа ④);
     /// - ⇧⌘4 — снимок экрана Mac.
-    package static let untouched: Set<String> = ["copy", "paste", "cut", "undo", "selectAll", "find", "close", "quit", "lock", "altTab", "snip"]
+    package static let untouched: Set<String> = ["copy", "paste", "cut", "undo", "selectAll", "find", "close", "quit", "lock", "altTab",
+                                                 "appSwitch", "snip"]
 
-    /// Таблица замен для Windows App: ⌘S/⌘N/⌘T/⌘P → Ctrl, ⇧⌘Z → Ctrl+Y, ⌘←/→/↑/↓ → Home/End, ⌥←/→ → Ctrl+←/→,
-    /// ⌥⌫ и ⌘⌫, ⌥⌘R → Win+R, ⌥⌘D → Win+D, ⌘Tab — программы Mac.
+    /// Таблица замен для Windows App: ⌘S/N/T/P/R/L/B/I/U/K/D/O, ⌘/ и ⌘+/−/0 → Ctrl, ⇧⌘Z → Ctrl+Y, ⇧⌘T,
+    /// ⌘←/→/↑/↓ → Home/End, ⌥←/→ → Ctrl+←/→, ⌥⌫ и ⌘⌫, ⌥⌘R → Win+R, ⌥⌘D → Win+D.
     package static let table: [MoonlightShortcut] = MoonlightShortcut.all.filter { !untouched.contains($0.id) }
 
     package static var enabled: Set<String> { Set(table.filter(\.enabledByDefault).map(\.id)) }
 
-    /// Машина для перехвата Windows App: ⌘ придерживается, как у Moonlight (⌘ отдельно — Win на ПК; сочетание вне
-    /// таблицы — ⌘ и клавиша как есть, Windows App решит сам). Горячие клавиши Mac Utils не ловим: Windows App системные
-    /// сочетания не выключает — они срабатывают сами.
+    /// Окна самого Windows App (не сеанса) — `WindowsAppWindowTitles.own`. Там ⌘N/⌘O/⌘R — команды Windows App,
+    /// не Ctrl на ПК (ревью этапа ④). Окно сеанса называется именем ПК или подключения.
+    package static var ownWindowTitles: Set<String> { WindowsAppWindowTitles.own }
+
+    package static func isSessionWindow(title: String?, appName: String?) -> Bool {
+        guard let title = title?.trimmingCharacters(in: .whitespaces), !title.isEmpty else { return false }
+        return title != appName && !ownWindowTitles.contains(title)
+    }
+
+    /// Машина для перехвата Windows App: ⌘ не придерживается (`pass`) — нажатие ⌘ и всё вне таблицы идёт как есть,
+    /// и Windows App решает сам по своим настройкам; ⌘Tab, ⌘Space и горячие клавиши Mac Utils работают как в любой
+    /// программе Mac. Меняется только событие клавиши из таблицы (⌘S → Ctrl+S, ⌘← → Home).
     package static func machine() -> MoonlightKeysMachine {
-        var machine = MoonlightKeysMachine(enabled: enabled, commandMode: .hide)
+        var machine = MoonlightKeysMachine(enabled: enabled, commandMode: .pass)
         machine.table = table
         machine.reservedHandling = .pass
         machine.quitSendsAltF4 = false
@@ -66,10 +79,31 @@ package final class WindowsAppFront {
         }
     }
 
-    /// pid Windows App, если он впереди.
+    /// pid Windows App, если он впереди и впереди его окно сеанса (не Connection Center и не настройки).
     package var pid: pid_t? {
         guard let front, !front.isTerminated, let id = front.bundleIdentifier, WindowsAppKeys.bundleIDs.contains(id) else { return nil }
-        return front.processIdentifier
+        let pid = front.processIdentifier
+        let now = ProcessInfo.processInfo.systemUptime
+        if let cached = windowCache, cached.pid == pid, now - cached.at < Self.windowCacheTime { return cached.session ? pid : nil }
+        let session = WindowsAppKeys.isSessionWindow(title: Self.focusedWindowTitle(pid), appName: front.localizedName)
+        windowCache = (pid, now, session)
+        return session ? pid : nil
+    }
+
+    /// Окно перечитывается не чаще раза в полсекунды (не спрашивать Windows App на каждое нажатие).
+    private static let windowCacheTime: TimeInterval = 0.5
+    private var windowCache: (pid: pid_t, at: TimeInterval, session: Bool)?
+
+    /// Заголовок окна в фокусе (Accessibility; доступ у перехвата и так есть). nil — не прочитать: замен нет.
+    private static func focusedWindowTitle(_ pid: pid_t) -> String? {
+        let app = AXUIElementCreateApplication(pid)
+        AXUIElementSetMessagingTimeout(app, 0.1)
+        var window: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(app, kAXFocusedWindowAttribute as CFString, &window) == .success, let window,
+              CFGetTypeID(window) == AXUIElementGetTypeID() else { return nil }
+        var title: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(window as! AXUIElement, kAXTitleAttribute as CFString, &title) == .success else { return nil }
+        return title as? String
     }
 
     private static func running() -> Bool {
@@ -86,8 +120,6 @@ package final class WindowsAppKeysService: ObservableObject {
     /// Включено и есть «Универсальный доступ» — для строки состояния.
     @Published package private(set) var isRunning = false
     package private(set) var isTapActive = false
-    /// ⌘Tab при Windows App впереди — переключатель программ Mac; даёт приложение (как у Moonlight).
-    package var runMac: (MoonlightMacAction) -> Void = { _ in }
     /// Открыт переключатель программ Mac или оверлей снимка — клавиши им как есть; даёт приложение.
     package var bypass: () -> Bool = { false }
     @Published package private(set) var loopTripped = false
@@ -119,7 +151,6 @@ package final class WindowsAppKeysService: ObservableObject {
         if tap == nil {
             let tap = MoonlightKeysTap(level: .session, route: .pid, machine: WindowsAppKeys.machine())
             tap.frontPID = { WindowsAppFront.shared.pid }
-            tap.onMac = { [weak self] action in self?.runMac(action) }
             tap.bypass = { [weak self] in self?.bypass() ?? false }
             tap.onLoop = { [weak self] in
                 self?.loopTripped = true

@@ -45,6 +45,7 @@
     "Sources/MUCopilot/QuestionDetector.swift" : "слова-детекторы вопроса на созвоне (данные)",
     "Sources/MUDesign/ComponentsGallery.swift" : "галерея компонентов для разработки, не для пользователя",
     "Sources/MUL10n/AppLanguage.swift" : "названия языков и примеры на самих языках",
+    "Sources/MUMoonlightKeys/WindowsAppWindowTitles.swift" : "заголовки окон Windows App для сравнения (данные)",
     "Sources/MURemoteConnections/ConnectionHeaders.swift" : "синонимы заголовков таблицы подключений (данные)",
     "Sources/MURemoteConnections/KeyboardLayouts.swift" : "раскладки клавиатуры (данные)",
     "Sources/MURemoteConnections/RemoteStrings.swift" : "готовые переводы «Удалённых» (uk, en), перенос в каталог — этап 6",
