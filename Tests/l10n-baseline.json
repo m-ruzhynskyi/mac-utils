@@ -27,7 +27,7 @@
     "MUVideoPlayer" : 20,
     "MUWellbeing" : 1,
     "MUWinter" : 50,
-    "MacUtils" : 533
+    "MacUtils" : 537
   },
   "skip" : {
     "Sources/MUCopilot/QuestionDetector.swift" : "слова-детекторы вопроса на созвоне (данные)",
