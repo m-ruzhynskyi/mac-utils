@@ -17,6 +17,7 @@ const { UpdatePlanner, MODES } = require("./updates");
 const { LoadSampler } = require("./load");
 const quit = require("./quit-window");
 const autostart = require("./autostart");
+const { wolInfo } = require("./wol");
 const { applyAutostart, launchedAtLogin, AUTOSTART_ARG, LOGIN_NAME } = autostart;
 
 // rdpRules — «Правила под RDP» в каталоге «Функции»: выключены — под RDP всё как в консоли (зима как обычно, общий буфер
@@ -155,11 +156,15 @@ function init(electron, options = {}) {
     pushIfChanged();
   }
 
+  function safeWol() { try { return (options.wolInfo || wolInfo)(); } catch (_) { return null; } }
+
   function extraStatus() {
     return {
       session: rules.statusSession(session, current, idleSec()) || undefined,
       load,
       update: planner.status(),
+      // §6.7: адаптер для «Разбудить ПК»; сбой чтения адаптеров — без поля.
+      wol: safeWol() || undefined,
     };
   }
 

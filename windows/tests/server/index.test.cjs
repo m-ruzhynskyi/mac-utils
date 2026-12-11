@@ -22,7 +22,7 @@ function world(extra = {}) {
   w.mod = Server.init(electron, { userData: dir, log: (l) => w.logs.push(l), helper: "mu-audio.exe", spawn, exists: () => true,
     peers: () => w.peers, broadcasting: () => w.broadcasting, linked: () => w.linked,
     onRules: (r) => w.rules.push(r), onStatusChange: () => w.pushes++, onTrayChange: () => w.trays++,
-    install: (v) => w.installs.push(v), quitNow: (why) => w.quits.push(why), now: () => w.now,
+    wolInfo: () => w.wol, install: (v) => w.installs.push(v), quitNow: (why) => w.quits.push(why), now: () => w.now,
     loadDeps: { cpus: () => [], totalmem: () => 8e9, freemem: () => 2e9, uptime: () => 10, statfs: () => ({ bavail: 1e6, bsize: 1000 }) } });
   return w;
 }
@@ -64,6 +64,9 @@ test("сеанс → правила: RDP с этого Mac — эко и буф�
   assert.deepEqual(st.session, { kind: "rdp", state: "active", client: "MACBOOKAIR", fromLinkedMac: true, clipboardViaRdp: true, idleSec: 0 });
   assert.deepEqual(st.update, { pending: null, when: "night" });
   assert.deepEqual(Object.keys(st.load), ["cpu", "mem", "diskFreeGB", "uptime"]);
+  assert.equal(st.wol, undefined, "нет адаптера — нет поля wol (§6.7)");
+  w.wol = { mac: "0A:1B:2C:3D:4E:5F", ip: "192.168.1.20", prefix: 24 };
+  assert.deepEqual(w.mod.extraStatus().wol, w.wol);
   w.session({ state: 4 });
   assert.deepEqual([w.rules.at(-1).winter, w.rules.at(-1).broadcastBlocked], ["hide", true]);
   assert.equal(w.mod.rules.broadcastBlocked, true, "строку «Трансляция: подключите RDP» в трее рисует ui/ по rules");
