@@ -23,7 +23,7 @@
     "MUMoonlightKeys" : 102,
     "MUMusic" : 19,
     "MUPCClipboard" : 10,
-    "MUPCDesktop" : 122,
+    "MUPCDesktop" : 121,
     "MUPCFiles" : 50,
     "MUPCLinks" : 21,
     "MUPCPower" : 40,
@@ -39,7 +39,7 @@
     "MUWellbeing" : 25,
     "MUWindowSnap" : 38,
     "MUWinter" : 50,
-    "MacUtils" : 1404
+    "MacUtils" : 533
   },
   "skip" : {
     "Sources/MUCopilot/QuestionDetector.swift" : "слова-детекторы вопроса на созвоне (данные)",
