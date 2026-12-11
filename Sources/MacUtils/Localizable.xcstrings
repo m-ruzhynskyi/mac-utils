@@ -35,6 +35,40 @@
         }
       }
     },
+    "%@ · актуальная версия" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ · up to date"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ · актуальна версія"
+          }
+        }
+      }
+    },
+    "%@ · доступна версия %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ · version %@ available"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ · доступна версія %@"
+          }
+        }
+      }
+    },
     "%@ · сейчас работает" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -65,6 +99,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%@ · запитає %@"
+          }
+        }
+      }
+    },
+    "%@ ещё не подключён" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ isn’t connected yet"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ ще не підключено"
+          }
+        }
+      }
+    },
+    "%@ из %@ · сжато %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ of %@ · %@ compressed"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ із %@ · стиснуто %@"
           }
         }
       }
@@ -137,6 +205,23 @@
         }
       }
     },
+    "%@ — подключаю Moonlight" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ — connecting Moonlight"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ — підключаю Moonlight"
+          }
+        }
+      }
+    },
     "%@, выключена" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -150,6 +235,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%@, вимкнено"
+          }
+        }
+      }
+    },
+    "%@, отключение %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@, outage %@"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@, відключення %@"
+          }
+        }
+      }
+    },
+    "%@/с" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@/s"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@/с"
           }
         }
       }
@@ -235,6 +354,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%@° по горизонталі, %@° по вертикалі"
+          }
+        }
+      }
+    },
+    "%lld д %lld ч" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld d %lld h"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld д %lld год"
           }
         }
       }
@@ -439,6 +575,89 @@
         }
       }
     },
+    "%lld процессов" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld process"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld processes"
+                }
+              }
+            }
+          }
+        },
+        "ru" : {
+          "variations" : {
+            "plural" : {
+              "few" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld процесса"
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld процессов"
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld процесс"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld процесса"
+                }
+              }
+            }
+          }
+        },
+        "uk" : {
+          "variations" : {
+            "plural" : {
+              "few" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld процеси"
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld процесів"
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld процес"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld процесу"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "%lld с" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -456,6 +675,123 @@
         }
       }
     },
+    "%lld ч %lld мин" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld h %lld min"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld год %lld хв"
+          }
+        }
+      }
+    },
+    "%lld ядер" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld core"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld cores"
+                }
+              }
+            }
+          }
+        },
+        "ru" : {
+          "variations" : {
+            "plural" : {
+              "few" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld ядра"
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld ядер"
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld ядро"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld ядра"
+                }
+              }
+            }
+          }
+        },
+        "uk" : {
+          "variations" : {
+            "plural" : {
+              "few" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld ядра"
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld ядер"
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld ядро"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld ядра"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "(все с таким началом)" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "(all starting with this)"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "(усі з таким початком)"
+          }
+        }
+      }
+    },
     "+ Добавить программу" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -469,6 +805,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "+ Додати програму"
+          }
+        }
+      }
+    },
+    ".frm, .rtf, .txt, .json, .xml… или перетащите сюда" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : ".frm, .rtf, .txt, .json, .xml… or drop here"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : ".frm, .rtf, .txt, .json, .xml… або перетягніть сюди"
           }
         }
       }
@@ -537,6 +890,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "1. Один раз: OBS Studio"
+          }
+        }
+      }
+    },
+    "1–4 — инструменты, Esc — выйти" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1–4 for tools, Esc to exit"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1–4 — інструменти, Esc — вийти"
           }
         }
       }
@@ -677,6 +1047,23 @@
         }
       }
     },
+    "DerivedData и файлы поддержки устройств — пересоздаются при сборке." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "DerivedData and device support files — rebuilt on the next build."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "DerivedData і файли підтримки пристроїв — створюються заново під час збирання."
+          }
+        }
+      }
+    },
     "GIF: 15 кадров в секунду, ширина до 960 px, без звука, повтор по кругу." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -707,6 +1094,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "ID — це 10 цифр"
+          }
+        }
+      }
+    },
+    "MP4, MOV, M4V, MP3, M4A… или перетащите сюда" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "MP4, MOV, M4V, MP3, M4A… or drop here"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "MP4, MOV, M4V, MP3, M4A… або перетягніть сюди"
           }
         }
       }
@@ -949,6 +1353,40 @@
         }
       }
     },
+    "QR-код" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "QR code"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "QR-код"
+          }
+        }
+      }
+    },
+    "QR-коды" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "QR Codes"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "QR-коди"
+          }
+        }
+      }
+    },
     "QR: выделенный текст или экран" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1064,6 +1502,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Zoom, Discord, Google Meet, Teams, Telegram — скрізь, де можна вибрати камеру"
+          }
+        }
+      }
+    },
+    "ghbdtn → привет" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fixes text typed in the wrong layout"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ghbdsn → привіт"
           }
         }
       }
@@ -1370,6 +1825,40 @@
         }
       }
     },
+    "«%@» не приняла запрос на завершение" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%@” didn’t accept the quit request"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "«%@» не прийняла запит на завершення"
+          }
+        }
+      }
+    },
+    "«%@» уже закрыта или PID занят другой программой — список обновлён" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%@” has already quit or its PID now belongs to another app — the list was refreshed"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "«%@» уже закрита або PID зайняла інша програма — список оновлено"
+          }
+        }
+      }
+    },
     "«Вперёд» в Safari и Finder, сдвиг вправо в редакторах кода" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1506,6 +1995,23 @@
         }
       }
     },
+    "«Умные» кавычки" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Smart Quotes"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "«Розумні» лапки"
+          }
+        }
+      }
+    },
     "«оплата» найдёт и «счёт», и «invoice»." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1574,6 +2080,40 @@
         }
       }
     },
+    "Автозамены" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Substitutions"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Автозаміни"
+          }
+        }
+      }
+    },
+    "Автоисправление опечаток" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Correct Spelling Automatically"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Автовиправлення помилок"
+          }
+        }
+      }
+    },
     "Автоматически следующая серия — отсчёт 5 с" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1625,6 +2165,57 @@
         }
       }
     },
+    "Архивы приложений для App Store" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "App archives for the App Store"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Архіви програм для App Store"
+          }
+        }
+      }
+    },
+    "Атмосфера" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ambience"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Атмосфера"
+          }
+        }
+      }
+    },
+    "Батарея %lld %%" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Battery %lld%%"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Акумулятор %lld %%"
+          }
+        }
+      }
+    },
     "Бегущий" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1659,6 +2250,23 @@
         }
       }
     },
+    "Без выделенного текста" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "When no text is selected"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Коли текст не виділено"
+          }
+        }
+      }
+    },
     "Без разрешений" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1672,6 +2280,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Без дозволів"
+          }
+        }
+      }
+    },
+    "Безопасное" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Safe Items"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Безпечне"
           }
         }
       }
@@ -1941,7 +2566,7 @@
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "У Кошик"
+            "value" : "У Смітник"
           }
         }
       }
@@ -1976,6 +2601,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "У буфер обміну"
+          }
+        }
+      }
+    },
+    "В буфере нет текста" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No text in the clipboard"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "У буфері немає тексту"
           }
         }
       }
@@ -2607,6 +3249,23 @@
         }
       }
     },
+    "Ветер, хруст снега, камин. Молчат на созвоне и на паузе" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wind, crunching snow, a fireplace. Silent during calls and while paused"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Вітер, хрускіт снігу, камін. Мовчать під час дзвінка й на паузі"
+          }
+        }
+      }
+    },
     "Взгляд в камеру" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2688,6 +3347,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Вкладки панелі"
+          }
+        }
+      }
+    },
+    "Вкладки прошлого сеанса вернутся" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tabs from your last session come back"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Вкладки минулого сеансу повернуться"
           }
         }
       }
@@ -2790,6 +3466,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Увімкнути «%@»"
+          }
+        }
+      }
+    },
+    "Включить зиму" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Turn On Winter"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Увімкнути зиму"
           }
         }
       }
@@ -3151,6 +3844,23 @@
         }
       }
     },
+    "Восемь своих зимних картин; ставятся только кнопкой в окне обоев" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eight original winter pictures; set only with the button in the wallpaper window"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Вісім власних зимових картин; встановлюються лише кнопкою у вікні шпалер"
+          }
+        }
+      }
+    },
     "Восстанавливать вкладки" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -3232,6 +3942,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Усі %lld"
+          }
+        }
+      }
+    },
+    "Все настройки раздела" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "All Section Settings"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Усі параметри розділу"
           }
         }
       }
@@ -3661,6 +4388,23 @@
         }
       }
     },
+    "Выделите область и нажмите R" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Select an area and press R"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Виділіть область і натисніть R"
+          }
+        }
+      }
+    },
     "Выделите объекты в Finder и нажмите ⌘X." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -3912,6 +4656,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Вирізати"
+          }
+        }
+      }
+    },
+    "Вырезать и вставить" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cut and Paste"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Вирізати й вставити"
           }
         }
       }
@@ -4409,6 +5170,40 @@
         }
       }
     },
+    "Два дефиса превращаются в тире." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Two hyphens turn into a dash."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Два дефіси перетворюються на тире."
+          }
+        }
+      }
+    },
+    "Два пробела подряд превращаются в «. » — из-за этого после точки появляется лишний пробел." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Two spaces in a row turn into “. ” — which leaves an extra space after a period."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Два пробіли поспіль перетворюються на «. » — через це після крапки з’являється зайвий пробіл."
+          }
+        }
+      }
+    },
     "Две секунды смотрите в камеру, затем две — в середину экрана. Без калибровки экран считается чуть ниже камеры" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -4490,6 +5285,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Утримувати ⌘"
+          }
+        }
+      }
+    },
+    "Диск" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Disk"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Диск"
           }
         }
       }
@@ -4630,6 +5442,40 @@
         }
       }
     },
+    "Добавить запущенную программу…" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add Running App…"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Додати запущену програму…"
+          }
+        }
+      }
+    },
+    "Добавить значок «Инструменты» в «Программы»? Откроет панель Mac Utils из Launchpad и Spotlight." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add the “Tools” icon to Applications? It opens the Mac Utils panel from Launchpad and Spotlight."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Додати значок «Інструменти» в «Програми»? Він відкриватиме панель Mac Utils з Launchpad і Spotlight."
+          }
+        }
+      }
+    },
     "Добавить правило для" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -4660,6 +5506,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Додати програму"
+          }
+        }
+      }
+    },
+    "Добавить ёлку" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add a Tree"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Додати ялинку"
           }
         }
       }
@@ -4711,6 +5574,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Доступна версія %@"
+          }
+        }
+      }
+    },
+    "Драйвер" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Driver"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Драйвер"
           }
         }
       }
@@ -4834,6 +5714,40 @@
         }
       }
     },
+    "Журналы" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Logs"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Журнали"
+          }
+        }
+      }
+    },
+    "Журналы — нужны только для диагностики" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Logs — only needed for diagnostics"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Журнали — потрібні лише для діагностики"
+          }
+        }
+      }
+    },
     "Забирать и системные снимки (⌘⇧3, ⌘⇧4)" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -4902,6 +5816,40 @@
         }
       }
     },
+    "Завершить" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Quit"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Завершити"
+          }
+        }
+      }
+    },
+    "Завершить «%@» принудительно?" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Force quit “%@”?"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Примусово завершити «%@»?"
+          }
+        }
+      }
+    },
     "Завершить выбранное приложение." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -4915,6 +5863,57 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Завершити вибрану програму."
+          }
+        }
+      }
+    },
+    "Завершить выбранный процесс" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Quit the selected process"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Завершити вибраний процес"
+          }
+        }
+      }
+    },
+    "Завершить принудительно" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Force Quit"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Завершити примусово"
+          }
+        }
+      }
+    },
+    "Заглавная буква в начале предложения" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Capitalize Sentences"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Велика літера на початку речення"
           }
         }
       }
@@ -4949,6 +5948,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Завантажити"
+          }
+        }
+      }
+    },
+    "Загрузки" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Downloads"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Завантаження"
+          }
+        }
+      }
+    },
+    "Задачи" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tasks"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Завдання"
           }
         }
       }
@@ -5000,6 +6033,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Закінчити."
+          }
+        }
+      }
+    },
+    "Закрепить активное окно" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pin the active window"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Закріпити активне вікно"
           }
         }
       }
@@ -5106,6 +6156,23 @@
         }
       }
     },
+    "Закрыть — ⌘ или Esc" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Close with ⌘ or Esc"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Закрити — ⌘ або Esc"
+          }
+        }
+      }
+    },
     "Закрыть." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -5204,6 +6271,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Записати зустріч"
+          }
+        }
+      }
+    },
+    "Записать экран" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Record Screen"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Записати екран"
           }
         }
       }
@@ -5412,6 +6496,23 @@
         }
       }
     },
+    "Запомнено наборов: %lld" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Saved setups: %lld"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Запам’ятовано наборів: %lld"
+          }
+        }
+      }
+    },
     "Запомнено программ: %lld" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -5425,6 +6526,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Запам’ятовано програм: %lld"
+          }
+        }
+      }
+    },
+    "Запомнить" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remember"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Запам’ятати"
           }
         }
       }
@@ -5459,6 +6577,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Запуск…"
+          }
+        }
+      }
+    },
+    "Захват" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Capture"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Захоплення"
           }
         }
       }
@@ -5565,6 +6700,40 @@
         }
       }
     },
+    "Звук звонка остановился: %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Call audio stopped: %@"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Звук дзвінка зупинився: %@"
+          }
+        }
+      }
+    },
+    "Звук и расшифровка" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Audio and transcript"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Звук і розшифровка"
+          }
+        }
+      }
+    },
     "Звук системы" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -5611,7 +6780,7 @@
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Звук, розшифровку і звіт буде переміщено в Кошик."
+            "value" : "Звук, розшифровку і звіт буде переміщено в Смітник."
           }
         }
       }
@@ -5786,6 +6955,40 @@
         }
       }
     },
+    "ИИ (Codex / Claude)" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AI (Codex / Claude)"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ШІ (Codex / Claude)"
+          }
+        }
+      }
+    },
+    "ИИ выключен: включите его на странице «ИИ»" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AI is off: turn it on on the AI page"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ШІ вимкнено: увімкніть його на сторінці «ШІ»"
+          }
+        }
+      }
+    },
     "ИИ для всех функций" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -5816,6 +7019,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "ШІ-функції"
+          }
+        }
+      }
+    },
+    "ИИ: выбран процесс — объяснить, что это и можно ли закрыть; не выбран — разложить список по категориям" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AI: with a process selected, explain what it is and whether it can be quit; with none selected, sort the list into categories"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ШІ: вибрано процес — пояснити, що це і чи можна його закрити; не вибрано — розкласти список за категоріями"
           }
         }
       }
@@ -5854,6 +7074,23 @@
         }
       }
     },
+    "Изменения действуют в новых окнах; в уже открытых программах — после их перезапуска." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Changes apply to new windows; apps that are already open pick them up after a restart."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Зміни діють у нових вікнах; у вже відкритих програмах — після їх перезапуску."
+          }
+        }
+      }
+    },
     "Изменить" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -5888,6 +7125,23 @@
         }
       }
     },
+    "Или встряхните мышь с файлами" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Or shake the mouse while dragging files"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Або струсніть мишею з файлами"
+          }
+        }
+      }
+    },
     "Или ⌥-клик по сугробу внизу экрана" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -5901,6 +7155,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Або ⌥-клік по кучугурі внизу екрана"
+          }
+        }
+      }
+    },
+    "Или ⌥-клик по сугробу внизу экрана. Катайте ком — растёт; ком на ком — снеговик; двойной клик — разрушить" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Or ⌥-click a snowdrift at the bottom of the screen. Roll a snowball to grow it; stack two for a snowman; double-click to knock it down"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Або ⌥-клік по кучугурі внизу екрана. Котіть кулю — вона росте; куля на кулі — сніговик; подвійний клік — зруйнувати"
+          }
+        }
+      }
+    },
+    "Имя" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Name"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Назва"
           }
         }
       }
@@ -6058,6 +7346,23 @@
         }
       }
     },
+    "Исправить текст в буфере" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fix Text in Clipboard"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Виправити текст у буфері"
+          }
+        }
+      }
+    },
     "Исправить текст, умные имена, отчёты — через ChatGPT (Codex) или Claude на этом Mac." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -6105,6 +7410,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Виправлення розкладки працює"
+          }
+        }
+      }
+    },
+    "Исправленный текст в буфере — вставьте ⌘V" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fixed text is in the clipboard — paste with ⌘V"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Виправлений текст у буфері — вставте ⌘V"
+          }
+        }
+      }
+    },
+    "Исправлять раскладку" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fix Keyboard Layout"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Виправляти розкладку"
           }
         }
       }
@@ -6857,6 +8196,23 @@
         }
       }
     },
+    "Колесо обычной мыши" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Regular mouse wheel"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Коліщатко звичайної миші"
+          }
+        }
+      }
+    },
     "Колесо обычной мыши прокручивает плавно, как трекпад." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -7010,6 +8366,23 @@
         }
       }
     },
+    "Корзина" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Trash"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Смітник"
+          }
+        }
+      }
+    },
     "Крупнее" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -7078,6 +8451,125 @@
         }
       }
     },
+    "Кэш Safari — пересоздастся" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Safari cache — rebuilt automatically"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Кеш Safari — створиться заново"
+          }
+        }
+      }
+    },
+    "Кэш Yarn — скачается заново" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Yarn cache — downloaded again"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Кеш Yarn — завантажиться знову"
+          }
+        }
+      }
+    },
+    "Кэш npm — скачается заново" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "npm cache — downloaded again"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Кеш npm — завантажиться знову"
+          }
+        }
+      }
+    },
+    "Кэш pip — скачается заново" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "pip cache — downloaded again"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Кеш pip — завантажиться знову"
+          }
+        }
+      }
+    },
+    "Кэш браузера — пересоздастся" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Browser cache — rebuilt automatically"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Кеш браузера — створиться заново"
+          }
+        }
+      }
+    },
+    "Кэш приложений" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "App Caches"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Кеш програм"
+          }
+        }
+      }
+    },
+    "Кэш симулятора — пересоздастся" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Simulator cache — rebuilt automatically"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Кеш симулятора — створиться заново"
+          }
+        }
+      }
+    },
     "Кэши, корзина, старые загрузки — что занимает место." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -7090,7 +8582,7 @@
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Кеші, кошик, старі завантаження — що займає місце."
+            "value" : "Кеші, смітник, старі завантаження — що займає місце."
           }
         }
       }
@@ -7193,6 +8685,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Лисиця"
+          }
+        }
+      }
+    },
+    "Локальная модель подскажет, что безопасно удалять: зелёный — безопасно, оранжевый — осторожно, красный — лучше оставить" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A local model suggests what’s safe to delete: green — safe, orange — careful, red — better to keep"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Локальна модель підкаже, що безпечно видаляти: зелений — безпечно, помаранчевий — обережно, червоний — краще залишити"
+          }
+        }
+      }
+    },
+    "Лучше не завершать" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Better Not Quit"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Краще не завершувати"
           }
         }
       }
@@ -7571,6 +9097,23 @@
         }
       }
     },
+    "Можно завершить" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Safe to Quit"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Можна завершити"
+          }
+        }
+      }
+    },
     "Можно расшифровать и готовую запись. Ничего не уходит в интернет." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -7601,6 +9144,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Мої знімки"
+          }
+        }
+      }
+    },
+    "Монитор" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Monitor"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Монітор"
           }
         }
       }
@@ -7707,6 +9267,23 @@
         }
       }
     },
+    "На %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "To %@"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "На %@"
+          }
+        }
+      }
+    },
     "На Доке" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -7724,6 +9301,23 @@
         }
       }
     },
+    "На батарее всегда Эко" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Always Eco on Battery"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "На батареї завжди «Еко»"
+          }
+        }
+      }
+    },
     "На батарее и в энергосбережении всегда Эко" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -7737,6 +9331,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "На батареї та в режимі енергозбереження завжди «Еко»"
+          }
+        }
+      }
+    },
+    "На весь экран" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fill Screen"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "На весь екран"
           }
         }
       }
@@ -7805,6 +9416,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "На панелі вгорі — кольори й режим «зникаючі штрихи» (через 3 секунди)."
+          }
+        }
+      }
+    },
+    "На полке" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "On the Shelf"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "На полиці"
+          }
+        }
+      }
+    },
+    "На полке: %lld" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "On the Shelf: %lld"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "На полиці: %lld"
           }
         }
       }
@@ -7907,6 +9552,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Набрали «ghbdsn»? Одна комбінація — і буде «привіт»."
+          }
+        }
+      }
+    },
+    "Нагрев: %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Thermal state: %@"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Нагрівання: %@"
           }
         }
       }
@@ -8166,6 +9828,57 @@
         }
       }
     },
+    "Настройки Mac Utils (%@)" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mac Utils Settings (%@)"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Параметри Mac Utils (%@)"
+          }
+        }
+      }
+    },
+    "Настройки ПК…" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "PC Settings…"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Параметри ПК…"
+          }
+        }
+      }
+    },
+    "Настройки зимы…" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Winter Settings…"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Параметри зими…"
+          }
+        }
+      }
+    },
     "Настройки, тёплый экран и выход — в шапке панели." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -8349,6 +10062,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Не більше трьох"
+          }
+        }
+      }
+    },
+    "Не больше трёх; перетаскивается мышью" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Up to three; drag it with the mouse"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не більше трьох; перетягується мишею"
           }
         }
       }
@@ -8557,6 +10287,23 @@
         }
       }
     },
+    "Не удалось завершить процесс (%@)" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn’t quit the process (%@)"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не вдалося завершити процес (%@)"
+          }
+        }
+      }
+    },
     "Не удалось перенести" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -8587,6 +10334,108 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Не вдалося змінити шпалери"
+          }
+        }
+      }
+    },
+    "Не удалось прочитать «%@» как текст" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn’t read “%@” as text"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не вдалося прочитати «%@» як текст"
+          }
+        }
+      }
+    },
+    "Не удалось снять экран" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn’t capture the screen"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не вдалося зняти екран"
+          }
+        }
+      }
+    },
+    "Не удалось: %lld (файлы заняты или нет доступа)" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Failed: %lld (files in use or no access)"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не вдалося: %lld (файли зайняті або немає доступу)"
+          }
+        }
+      }
+    },
+    "Недавние" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recent"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Нещодавні"
+          }
+        }
+      }
+    },
+    "Неизвестно" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unknown"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Невідомо"
+          }
+        }
+      }
+    },
+    "Несохранённые данные будут потеряны." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unsaved data will be lost."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Незбережені дані буде втрачено."
           }
         }
       }
@@ -8638,6 +10487,57 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Немає доступу до камери."
+          }
+        }
+      }
+    },
+    "Нет доступа — выдайте Полный доступ к диску" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No access — grant Full Disk Access"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Немає доступу — надайте Повний доступ до диска"
+          }
+        }
+      }
+    },
+    "Нет закреплённых окон" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No Pinned Windows"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Немає закріплених вікон"
+          }
+        }
+      }
+    },
+    "Нет прав: процесс принадлежит системе или другому пользователю" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No permission: the process belongs to the system or another user"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Немає прав: процес належить системі або іншому користувачеві"
           }
         }
       }
@@ -8880,6 +10780,40 @@
         }
       }
     },
+    "Новые файлы — по папкам Images, Documents…" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "New files go to Images, Documents… folders"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Нові файли — по папках Images, Documents…"
+          }
+        }
+      }
+    },
+    "Новый документ" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "New Document"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Новий документ"
+          }
+        }
+      }
+    },
     "Номера шагов" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -9084,6 +11018,23 @@
         }
       }
     },
+    "Обновить" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Refresh"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Оновити"
+          }
+        }
+      }
+    },
     "Обновить страницу" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -9148,6 +11099,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Шпалери"
+          }
+        }
+      }
+    },
+    "Обои…" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wallpaper…"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Шпалери…"
           }
         }
       }
@@ -9322,6 +11290,23 @@
         }
       }
     },
+    "Окна и приложения" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Windows & Apps"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Вікна й програми"
+          }
+        }
+      }
+    },
     "Окна по мониторам" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -9335,6 +11320,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Вікна за моніторами"
+          }
+        }
+      }
+    },
+    "Окна поверх всех" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Windows on Top"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Вікна поверх усіх"
           }
         }
       }
@@ -9403,6 +11405,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Вікно ШІ поверх усіх вікон"
+          }
+        }
+      }
+    },
+    "Окно влево / вправо" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Window Left / Right"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Вікно ліворуч / праворуч"
           }
         }
       }
@@ -9611,6 +11630,23 @@
         }
       }
     },
+    "Остановить запись" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stop Recording"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Зупинити запис"
+          }
+        }
+      }
+    },
     "Остановить запись встречи" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -9658,6 +11694,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Залишаються на Mac"
+          }
+        }
+      }
+    },
+    "Осторожно" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Caution"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Обережно"
+          }
+        }
+      }
+    },
+    "Ответ локальной модели — может ошибаться." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Answer from a local model — it may be wrong."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Відповідь локальної моделі — вона може помилятися."
           }
         }
       }
@@ -9849,6 +11919,23 @@
         }
       }
     },
+    "Открыть видео…" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open Video…"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Відкрити відео…"
+          }
+        }
+      }
+    },
     "Открыть выделенную ссылку на ПК" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -9930,6 +12017,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Відкрити панель гучності"
+          }
+        }
+      }
+    },
+    "Открыть папку снимков" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open Screenshots Folder"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Відкрити папку знімків"
           }
         }
       }
@@ -10053,6 +12157,23 @@
         }
       }
     },
+    "Открыть файл…" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open File…"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Відкрити файл…"
+          }
+        }
+      }
+    },
     "Открыть это окно: запустите приложение ещё раз или нажмите %@. Все сочетания — в разделе «Горячие клавиши»." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -10134,6 +12255,57 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Скасувати останній штрих."
+          }
+        }
+      }
+    },
+    "Отметить безопасное" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Check Safe Items"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Позначити безпечне"
+          }
+        }
+      }
+    },
+    "Отметить только то, что ИИ считает безопасным" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Check only what AI considers safe"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Позначити лише те, що ШІ вважає безпечним"
+          }
+        }
+      }
+    },
+    "Отмеченные файлы из Корзины будут удалены навсегда." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The checked files in the Trash will be deleted forever."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Позначені файли зі Смітника буде видалено назавжди."
           }
         }
       }
@@ -10223,6 +12395,23 @@
         }
       }
     },
+    "Отчёты и логи программ." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "App reports and logs."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Звіти та журнали програм."
+          }
+        }
+      }
+    },
     "Отчёты о встречах" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -10236,6 +12425,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Звіти про зустрічі"
+          }
+        }
+      }
+    },
+    "Отчёты о сбоях — нужны только для диагностики" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Crash reports — only needed for diagnostics"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Звіти про збої — потрібні лише для діагностики"
+          }
+        }
+      }
+    },
+    "Офлайн-музыка Spotify скачается заново" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Spotify offline music downloads again"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Офлайн-музика Spotify завантажиться знову"
           }
         }
       }
@@ -10274,6 +12497,40 @@
         }
       }
     },
+    "Очистить · %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Clean Up · %@"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Очистити · %@"
+          }
+        }
+      }
+    },
+    "Очистить Корзину безвозвратно?" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Permanently empty the Trash?"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Безповоротно очистити Смітник?"
+          }
+        }
+      }
+    },
     "Очистить поиск" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -10287,6 +12544,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Очистити пошук"
+          }
+        }
+      }
+    },
+    "Очистить полку" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Clear Shelf"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Очистити полицю"
+          }
+        }
+      }
+    },
+    "Очистка" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cleanup"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Очищення"
           }
         }
       }
@@ -10308,6 +12599,23 @@
         }
       }
     },
+    "Очищается безвозвратно." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Emptied permanently."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Очищується безповоротно."
+          }
+        }
+      }
+    },
     "Очищено" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -10321,6 +12629,57 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Очищено"
+          }
+        }
+      }
+    },
+    "Ошибок не найдено" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No mistakes found"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Помилок не знайдено"
+          }
+        }
+      }
+    },
+    "ПК" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "PC"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ПК"
+          }
+        }
+      }
+    },
+    "ПК не заблокировался (%@)" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The PC didn’t lock (%@)"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ПК не заблокувався (%@)"
           }
         }
       }
@@ -10342,6 +12701,40 @@
         }
       }
     },
+    "ПК не подтвердил блокировку" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The PC didn’t confirm the lock"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ПК не підтвердив блокування"
+          }
+        }
+      }
+    },
+    "ПК не подтвердил блокировку за 3 с" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The PC didn’t confirm the lock within 3 s"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ПК не підтвердив блокування за 3 с"
+          }
+        }
+      }
+    },
     "ПК при пропаже света выключает приложение ДБЖ (ViewPower) по своим настройкам. Здесь — состояние ДБЖ и уведомления." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -10355,6 +12748,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Коли зникає світло, ПК вимикає програма ДБЖ (ViewPower) за своїми налаштуваннями. Тут — стан ДБЖ і сповіщення."
+          }
+        }
+      }
+    },
+    "Память" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Memory"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Пам’ять"
           }
         }
       }
@@ -10474,6 +12884,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Параметри…"
+          }
+        }
+      }
+    },
+    "Пауза" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pause"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Пауза"
           }
         }
       }
@@ -10750,6 +13177,23 @@
         }
       }
     },
+    "Переключатель окон" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Window Switcher"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Перемикач вікон"
+          }
+        }
+      }
+    },
     "Переключатель приложений" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -10954,6 +13398,23 @@
         }
       }
     },
+    "Переподключить" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reconnect"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Перепідключити"
+          }
+        }
+      }
+    },
     "Перерыв сейчас" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -10984,6 +13445,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Перерви й теплий екран"
+          }
+        }
+      }
+    },
+    "Пересканировать" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rescan"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сканувати знову"
+          }
+        }
+      }
+    },
+    "Пересоздаётся сам. Закройте программы перед очисткой." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rebuilt automatically. Quit apps before cleaning up."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Створюється заново автоматично. Закрийте програми перед очищенням."
           }
         }
       }
@@ -11260,6 +13755,23 @@
         }
       }
     },
+    "Плейлист, субтитры, пропуск интро" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Playlist, subtitles, intro skipping"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Плейлист, субтитри, пропуск інтро"
+          }
+        }
+      }
+    },
     "Плотность" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -11324,6 +13836,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "За розпізнаним текстом: «Рахунок за інтернет 20.15.03.png». Текст кожного нового знімка йде в %@."
+          }
+        }
+      }
+    },
+    "По умолчанию" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Restore Defaults"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "За замовчуванням"
           }
         }
       }
@@ -11515,6 +14044,23 @@
         }
       }
     },
+    "Подключение к ПК" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "PC Connection"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Підключення до ПК"
+          }
+        }
+      }
+    },
     "Подключили внешний монитор — окна сами встанут туда, где стояли при этом мониторе в прошлый раз." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -11545,6 +14091,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Підключіть камеру й увімкніть знову. Віртуальні камери (зокрема OBS) не використовуються."
+          }
+        }
+      }
+    },
+    "Подключить" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Connect"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Підключити"
           }
         }
       }
@@ -11647,6 +14210,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Детальніше"
+          }
+        }
+      }
+    },
+    "Подсказки слов в строке" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Inline Predictive Text"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Підказки слів у рядку"
+          }
+        }
+      }
+    },
+    "Подсказчик выключен: %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copilot turned off: %@"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Підказувач вимкнено: %@"
           }
         }
       }
@@ -11804,6 +14401,23 @@
         }
       }
     },
+    "Позвать гостей" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Invite Guests"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Покликати гостей"
+          }
+        }
+      }
+    },
     "Позвать сейчас" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -11817,6 +14431,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Покликати зараз"
+          }
+        }
+      }
+    },
+    "Позвать случайного" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Invite a Random One"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Покликати випадкового"
           }
         }
       }
@@ -11838,6 +14469,23 @@
         }
       }
     },
+    "Поиск" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Search"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Пошук"
+          }
+        }
+      }
+    },
     "Поиск настроек" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -11851,6 +14499,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Пошук у параметрах"
+          }
+        }
+      }
+    },
+    "Поиск по имени или PID" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Search by name or PID"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Пошук за назвою або PID"
           }
         }
       }
@@ -12076,6 +14741,23 @@
         }
       }
     },
+    "Показать полку" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show Shelf"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Показати полицю"
+          }
+        }
+      }
+    },
     "Показать свой экран по коду, без сторонних программ." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -12106,6 +14788,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Показати зараз"
+          }
+        }
+      }
+    },
+    "Показать файлы" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show Files"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Показати файли"
           }
         }
       }
@@ -12229,6 +14928,23 @@
         }
       }
     },
+    "Показывать только программы, без фоновых процессов" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show only apps, without background processes"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Показувати лише програми, без фонових процесів"
+          }
+        }
+      }
+    },
     "Полка" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -12259,6 +14975,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Полиця для файлів"
+          }
+        }
+      }
+    },
+    "Полка пуста" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Shelf Is Empty"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Полиця порожня"
           }
         }
       }
@@ -12310,6 +15043,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Повний доступ до диска: потрібен — %@"
+          }
+        }
+      }
+    },
+    "Половины, четверти, центр" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Halves, quarters, center"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Половини, чверті, центр"
           }
         }
       }
@@ -12450,6 +15200,57 @@
         }
       }
     },
+    "После точки следующее слово само начинается с большой буквы." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "After a period, the next word starts with a capital letter on its own."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Після крапки наступне слово саме починається з великої літери."
+          }
+        }
+      }
+    },
+    "После удаления в файле стало бы непарных скобок { }: %lld. Файл не изменён — уберите значения в редакторе" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Removing them would leave unmatched { } braces in the file: %lld. The file wasn’t changed — remove the values in the editor"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Після видалення у файлі було б непарних дужок { }: %lld. Файл не змінено — приберіть значення в редакторі"
+          }
+        }
+      }
+    },
+    "Последние" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recent"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Останні"
+          }
+        }
+      }
+    },
     "Посмотреть экран и подсказать" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -12586,6 +15387,23 @@
         }
       }
     },
+    "Превью каждого окна" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A preview of every window"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Мініатюра кожного вікна"
+          }
+        }
+      }
+    },
     "Прежние обои вернулись" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -12705,6 +15523,23 @@
         }
       }
     },
+    "Принудительно" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Force Quit"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Примусово"
+          }
+        }
+      }
+    },
     "Приходят сами" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -12790,6 +15625,23 @@
         }
       }
     },
+    "Проверка записи не сошлась: файл не изменён" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Write check failed: the file wasn’t changed"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Перевірка запису не збіглася: файл не змінено"
+          }
+        }
+      }
+    },
     "Проверяю…" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -12803,6 +15655,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Перевіряю…"
+          }
+        }
+      }
+    },
+    "Программа" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "App"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Програма"
           }
         }
       }
@@ -12977,6 +15846,40 @@
         }
       }
     },
+    "Процессов в списке" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Processes in the list"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Процесів у списку"
+          }
+        }
+      }
+    },
+    "Процессор" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "CPU"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Процесор"
+          }
+        }
+      }
+    },
     "Процессор, память, диск, сеть и батарея." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -13062,6 +15965,23 @@
         }
       }
     },
+    "Прямые кавычки заменяются на типографские." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Straight quotes are replaced with curly ones."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Прямі лапки замінюються на типографські."
+          }
+        }
+      }
+    },
     "Работает" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -13075,6 +15995,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Працює"
+          }
+        }
+      }
+    },
+    "Работает %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Uptime %@"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Працює %@"
           }
         }
       }
@@ -13232,6 +16169,23 @@
         }
       }
     },
+    "Разбираю %lld из %lld…" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reviewing %lld of %lld…"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Розбираю %lld з %lld…"
+          }
+        }
+      }
+    },
     "Разбор очистки диска" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -13313,6 +16267,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Розкласти «Завантаження»"
+          }
+        }
+      }
+    },
+    "Разложить сейчас" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sort Now"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Розкласти зараз"
           }
         }
       }
@@ -13415,6 +16386,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Розібрати завантаження"
+          }
+        }
+      }
+    },
+    "Разобрать с ИИ" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Review with AI"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Розібрати з ШІ"
+          }
+        }
+      }
+    },
+    "Разработка" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Development"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Розробка"
           }
         }
       }
@@ -13538,6 +16543,23 @@
         }
       }
     },
+    "Раскладка" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keyboard Layout"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Розкладка"
+          }
+        }
+      }
+    },
     "Раскладка окон" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -13640,6 +16662,23 @@
         }
       }
     },
+    "Распознавание речи на Mac остановилось — включите подсказчика ещё раз" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Speech recognition on your Mac stopped — turn Copilot on again"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Розпізнавання мовлення на Mac зупинилося — увімкніть підказувача ще раз"
+          }
+        }
+      }
+    },
     "Распознать текст" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -13721,6 +16760,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Розчистити"
+          }
+        }
+      }
+    },
+    "Расчистить снег" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Clear Snow"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Розчистити сніг"
           }
         }
       }
@@ -13912,6 +16968,23 @@
         }
       }
     },
+    "Рисование" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Drawing"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Малювання"
+          }
+        }
+      }
+    },
     "Рисование на экране" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -14014,6 +17087,40 @@
         }
       }
     },
+    "Самое частое: после точки сам ставится пробел — его даёт «Точка по двойному пробелу»." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The most common case: a space appears after a period on its own — that’s “Period with Double-Space”."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Найчастіше: після крапки сам з’являється пробіл — його додає «Крапка подвійним пробілом»."
+          }
+        }
+      }
+    },
+    "Сборки Xcode — пересоберутся" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Xcode builds — rebuilt as needed"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Збірки Xcode — зберуться заново"
+          }
+        }
+      }
+    },
     "Сбросить" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -14082,6 +17189,23 @@
         }
       }
     },
+    "Свет: состояние неизвестно" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Power: status unknown"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Світло: стан невідомий"
+          }
+        }
+      }
+    },
     "Свобода движения" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -14095,6 +17219,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Свобода руху"
+          }
+        }
+      }
+    },
+    "Свободно %@ из %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ free of %@"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Вільно %@ із %@"
           }
         }
       }
@@ -14252,6 +17393,23 @@
         }
       }
     },
+    "Сделать QR-код" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Create QR Code"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Створити QR-код"
+          }
+        }
+      }
+    },
     "Сделать QR-код из выделенного текста или прочитать QR-код с экрана." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -14337,6 +17495,23 @@
         }
       }
     },
+    "Сейчас по расписанию" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "On schedule now"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Зараз за розкладом"
+          }
+        }
+      }
+    },
     "Сейчас приложение запущено не из папки «Программы», поэтому не сможет само обновляться. Mac Utils перенесётся туда и перезапустится." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -14384,6 +17559,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Зараз у вас %@"
+          }
+        }
+      }
+    },
+    "Сейчас: %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Now: %@"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Зараз: %@"
           }
         }
       }
@@ -14439,6 +17631,40 @@
         }
       }
     },
+    "Серое продолжение слова прямо в тексте (принять — пробелом или Tab)." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gray word completions right in the text (accept with Space or Tab)."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сіре продовження слова просто в тексті (прийняти — пробілом або Tab)."
+          }
+        }
+      }
+    },
+    "Сеть" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Network"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Мережа"
+          }
+        }
+      }
+    },
     "Сила" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -14473,6 +17699,57 @@
         }
       }
     },
+    "Символов нет в выбранной кодировке: %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Characters not available in the selected encoding: %@"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Символів немає у вибраному кодуванні: %@"
+          }
+        }
+      }
+    },
+    "Система" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "System"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Система"
+          }
+        }
+      }
+    },
+    "Системный процесс: macOS не сообщает его нагрузку без прав администратора" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "System process: macOS doesn’t report its load without administrator privileges"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Системний процес: macOS не повідомляє його навантаження без прав адміністратора"
+          }
+        }
+      }
+    },
     "Сияющие" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -14486,6 +17763,57 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Сяйливі"
+          }
+        }
+      }
+    },
+    "Сияющие звери" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Glowing Animals"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сяйливі звірі"
+          }
+        }
+      }
+    },
+    "Скачается заново при подключении устройства" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Downloaded again when a device connects"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Завантажиться знову під час підключення пристрою"
+          }
+        }
+      }
+    },
+    "Скачанные пакеты Homebrew — скачаются заново" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Downloaded Homebrew packages — downloaded again"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Завантажені пакети Homebrew — завантажаться знову"
           }
         }
       }
@@ -14592,6 +17920,23 @@
         }
       }
     },
+    "Скопировать картинку" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copy Image"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Скопіювати зображення"
+          }
+        }
+      }
+    },
     "Скопировать команду" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -14605,6 +17950,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Скопіювати команду"
+          }
+        }
+      }
+    },
+    "Скопируйте текст — исправленный вернётся в буфер. В любом поле: выделить и %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copy text and the fixed version returns to the clipboard. In any field: select it and press %@"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Скопіюйте текст — виправлений повернеться в буфер. У будь-якому полі: виділіть і натисніть %@"
           }
         }
       }
@@ -14741,6 +18103,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Зліпити сніговика"
+          }
+        }
+      }
+    },
+    "Слова с ошибками заменяются при наборе." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Misspelled words are replaced as you type."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Слова з помилками замінюються під час набору."
           }
         }
       }
@@ -15136,6 +18515,23 @@
         }
       }
     },
+    "Снимок не закодировался для ПК — он только в буфере Mac" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn’t encode the screenshot for the PC — it’s only on the Mac clipboard"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Знімок не вдалося закодувати для ПК — він лише в буфері Mac"
+          }
+        }
+      }
+    },
     "Снимок области или окна" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -15255,6 +18651,23 @@
         }
       }
     },
+    "Снять область или окно" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Capture Area or Window"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Зняти область або вікно"
+          }
+        }
+      }
+    },
     "Собеседников слышно из звука программы звонка, вас — из микрофона; расшифровка идёт на самом Mac. Выключен — микрофон и звук звонка не слушаются вообще." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -15336,6 +18749,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Дзвінок із клієнтом"
+          }
+        }
+      }
+    },
+    "Сортировать «Загрузки»" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sort Downloads"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сортувати «Завантаження»"
           }
         }
       }
@@ -15544,6 +18974,40 @@
         }
       }
     },
+    "Список" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "List"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Список"
+          }
+        }
+      }
+    },
+    "Спрашиваю модель…" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Asking the model…"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Запитую модель…"
+          }
+        }
+      }
+    },
     "Спросит: %@" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -15748,6 +19212,23 @@
         }
       }
     },
+    "Старые загрузки" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Old Downloads"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Старі завантаження"
+          }
+        }
+      }
+    },
     "Старые снимки и видео из умной папки уходят в Корзину — безвозвратно ничего не удаляется." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -15760,7 +19241,7 @@
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Старі знімки й відео з розумної папки переміщуються в Кошик — безповоротно нічого не видаляється."
+            "value" : "Старі знімки й відео з розумної папки переміщуються в Смітник — безповоротно нічого не видаляється."
           }
         }
       }
@@ -15812,6 +19293,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Стерти слово"
+          }
+        }
+      }
+    },
+    "Стоп" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stop"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Стоп"
           }
         }
       }
@@ -16020,6 +19518,23 @@
         }
       }
     },
+    "Текст или ссылка" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Text or link"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Текст або посилання"
+          }
+        }
+      }
+    },
     "Текст с ПК" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -16033,6 +19548,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Текст із ПК"
+          }
+        }
+      }
+    },
+    "Текст сразу в буфер" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Text goes straight to the clipboard"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Текст одразу в буфер"
           }
         }
       }
@@ -16224,6 +19756,40 @@
         }
       }
     },
+    "Только показать" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Just Show"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Лише показати"
+          }
+        }
+      }
+    },
+    "Только программы" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apps Only"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Лише програми"
+          }
+        }
+      }
+    },
     "Только своя область" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -16254,6 +19820,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Той самий ШІ, що й у всіх функцій Mac Utils: вибір один — на сторінці «ШІ»"
+          }
+        }
+      }
+    },
+    "Точка по двойному пробелу" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Period with Double-Space"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Крапка подвійним пробілом"
           }
         }
       }
@@ -16360,6 +19943,23 @@
         }
       }
     },
+    "Тёплый экран: включить или выключить вручную" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Warm Screen: turn on or off manually"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Теплий екран: увімкнути або вимкнути вручну"
+          }
+        }
+      }
+    },
     "Тёплый экран: показать" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -16377,6 +19977,23 @@
         }
       }
     },
+    "У каждой программы — своя раскладка" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Each app keeps its own layout"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Кожна програма — зі своєю розкладкою"
+          }
+        }
+      }
+    },
     "Убирать Dock с экрана в звонке" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -16390,6 +20007,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Прибирати Dock з екрана під час дзвінка"
+          }
+        }
+      }
+    },
+    "Убить" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kill"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Вбити"
           }
         }
       }
@@ -16513,6 +20147,40 @@
         }
       }
     },
+    "Убрать из списка" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remove from List"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Прибрати зі списку"
+          }
+        }
+      }
+    },
+    "Убрать с полки" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remove from Shelf"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Прибрати з полиці"
+          }
+        }
+      }
+    },
     "Уведомления" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -16559,7 +20227,7 @@
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Видалити запис (у Кошик)"
+            "value" : "Видалити запис (у Смітник)"
           }
         }
       }
@@ -16683,6 +20351,23 @@
         }
       }
     },
+    "Удерживайте ⌘ — сочетания клавиш программы" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hold ⌘ to see the app’s shortcuts"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Утримуйте ⌘ — комбінації клавіш програми"
+          }
+        }
+      }
+    },
     "Удерживание ⌘ — шпаргалка, ⌘Tab — переключатель приложений, ⌘X/⌘V в Finder — перенос файлов. Их меняют в разделах «Шпаргалка», «Переключатель приложений» и «Вырезать и вставить»." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -16798,6 +20483,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Розумні імена знімків"
+          }
+        }
+      }
+    },
+    "Умные тире" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Smart Dashes"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Розумні тире"
           }
         }
       }
@@ -17057,6 +20759,23 @@
         }
       }
     },
+    "Файлы в «Загрузках», не менявшиеся больше 30 дней. Проверьте перед удалением." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Files in Downloads unchanged for over 30 days. Check before deleting."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Файли в «Завантаженнях», які не змінювалися понад 30 днів. Перевірте перед видаленням."
+          }
+        }
+      }
+    },
     "Файлы и система" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -17155,6 +20874,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Тло"
+          }
+        }
+      }
+    },
+    "Фоновая служба" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Background Service"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Фонова служба"
           }
         }
       }
@@ -17567,6 +21303,23 @@
         }
       }
     },
+    "Что это за процесс?" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "What Is This Process?"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Що це за процес?"
+          }
+        }
+      }
+    },
     "Чтобы ответы были от вашего лица: роль, опыт, о чём встреча" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -17648,6 +21401,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ширина табуляції"
+          }
+        }
+      }
+    },
+    "Шпаргалка" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cheat Sheet"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Шпаргалка"
           }
         }
       }
@@ -17767,6 +21537,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ці самі дії є в програмі «Команди» та як посилання macutils://"
+          }
+        }
+      }
+    },
+    "Это нужно для виртуальных машин (Parallels, VMware, UTM) и удалённых рабочих столов (Общий экран, Microsoft Remote Desktop, TeamViewer, AnyDesk): они сами передают клавиатуру в другую систему, и перехват Mac Utils им мешает. Если таких программ у вас нет, здесь ничего менять не нужно." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This is for virtual machines (Parallels, VMware, UTM) and remote desktops (Screen Sharing, Microsoft Remote Desktop, TeamViewer, AnyDesk): they pass the keyboard to another system themselves, and Mac Utils’ key handling gets in their way. If you don’t use such apps, there’s nothing to change here."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Це потрібно для віртуальних машин (Parallels, VMware, UTM) і віддалених робочих столів (Спільний екран, Microsoft Remote Desktop, TeamViewer, AnyDesk): вони самі передають клавіатуру в іншу систему, і перехоплення Mac Utils їм заважає. Якщо таких програм у вас немає, тут нічого змінювати не треба."
+          }
+        }
+      }
+    },
+    "Этот процесс завершать нельзя" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This process can’t be quit"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Цей процес не можна завершувати"
           }
         }
       }
@@ -17975,6 +21779,23 @@
         }
       }
     },
+    "высокий" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "high"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "високе"
+          }
+        }
+      }
+    },
     "выход из системы" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -18043,6 +21864,23 @@
         }
       }
     },
+    "заряжается" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "charging"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "заряджається"
+          }
+        }
+      }
+    },
     "камера" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -18060,6 +21898,57 @@
         }
       }
     },
+    "критический" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "critical"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "критичне"
+          }
+        }
+      }
+    },
+    "ничего не убрано" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "nothing removed"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "нічого не прибрано"
+          }
+        }
+      }
+    },
+    "норма" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "normal"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "норма"
+          }
+        }
+      }
+    },
     "окна программы (App Exposé)" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -18073,6 +21962,57 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "вікна програми (App Exposé)"
+          }
+        }
+      }
+    },
+    "от батареи" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "on battery"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "від батареї"
+          }
+        }
+      }
+    },
+    "от батареи %lld %%" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "on battery, %lld%%"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "від батареї %lld %%"
+          }
+        }
+      }
+    },
+    "от сети" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "on AC power"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "від мережі"
           }
         }
       }
@@ -18128,6 +22068,23 @@
         }
       }
     },
+    "перенесено в Корзину %@ (место освободится после её очистки)" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "moved to the Trash %@ (the space frees up once it’s emptied)"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "переміщено до Смітника %@ (місце звільниться після його очищення)"
+          }
+        }
+      }
+    },
     "переход между рабочими столами" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -18158,6 +22115,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "за викликом"
+          }
+        }
+      }
+    },
+    "повышенный" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "elevated"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "підвищене"
           }
         }
       }
@@ -18400,6 +22374,23 @@
         }
       }
     },
+    "удалено насовсем %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "permanently deleted %@"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "видалено назавжди %@"
+          }
+        }
+      }
+    },
     "час" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -18566,6 +22557,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "⌘Space, ⌘H, ⌘M і гарячі клавіші Mac Utils на ПК не йдуть, їхні ⌃⌥⇧ теж. %@ у стримі — сховати його й повернутися на Mac"
+          }
+        }
+      }
+    },
+    "⌘X / ⌘V в Finder перемещают файлы." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "⌘X / ⌘V move files in Finder."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "⌘X / ⌘V у Finder переміщують файли."
           }
         }
       }

@@ -40,8 +40,8 @@ enum PCDesktopCenter {
         }
         // Moonlight открыт не Mac Utils, а нажали кнопку или чип — спросить в окне Mac Utils, а не закрывать молча.
         session.ask = { q in
-            Toast.show(q.title, symbol: "play.display", tint: .accentColor, action: Toast.Action(title: "Переподключить") { q.reconnect() },
-                       detail: q.detail, secondary: Toast.Action(title: "Только показать") { q.showOnly() }, duration: 15)
+            Toast.show(q.title, symbol: "play.display", tint: .accentColor, action: Toast.Action(title: L("Переподключить")) { q.reconnect() },
+                       detail: q.detail, secondary: Toast.Action(title: L("Только показать")) { q.showOnly() }, duration: 15)
         }
         overlay.onDisconnect = { disconnect() }
         // Пункт «<имя ПК>» в ⌥Tab — рядом с программами Mac, даже когда стрим не запущен.
@@ -103,8 +103,8 @@ enum PCDesktopCenter {
               !(moonlightRunning ?? moonlight.isRunning) else { return [] }
         let icon = NSWorkspace.shared.urlForApplication(withBundleIdentifier: MoonlightApp.bundleID)
             .map { NSWorkspace.shared.icon(forFile: $0.path) }
-            ?? NSImage(systemSymbolName: "pc", accessibilityDescription: "ПК") ?? NSImage()
-        return [.action(id: "pc-desktop", title: target.name, appName: "Рабочий стол ПК", icon: icon) { open() }]
+            ?? NSImage(systemSymbolName: "pc", accessibilityDescription: L("ПК")) ?? NSImage()
+        return [.action(id: "pc-desktop", title: target.name, appName: L("Рабочий стол ПК"), icon: icon) { open() }]
     }
 
     /// ⌃⌥⌘W: стрим впереди — спрятать его и вернуть прошлую программу Mac (запасной выход, тест 321925a);
@@ -128,7 +128,7 @@ enum PCDesktopCenter {
 
     /// Действия вкладки «ПК» и настроек: главная кнопка — «Рабочий стол ПК» с сочетанием, «Пресеты…» — лист рабочего стола.
     static func statusActions(openSettings: @escaping () -> Void) -> PCStatusActions {
-        PCStatusActions(connect: { open($0) }, openSettings: openSettings, connectTitle: "Рабочий стол ПК", connectKey: hotKeyTitle,
+        PCStatusActions(connect: { open($0) }, openSettings: openSettings, connectTitle: L("Рабочий стол ПК"), connectKey: hotKeyTitle,
                         openPresets: { session.settingsShown = true })
     }
 
@@ -159,9 +159,9 @@ final class LinkLocker: PCLocking {
         switch result {
         case .done: return .confirmed
         case .notConnected, .unsupported: return nil
-        case .noAnswer: return .unconfirmed("ПК не подтвердил блокировку за 3 с")
-        case .failed(let why): return .unconfirmed("ПК не заблокировался (\(why))")
-        case .superseded: return .unconfirmed("ПК не подтвердил блокировку")
+        case .noAnswer: return .unconfirmed(L("ПК не подтвердил блокировку за 3 с"))
+        case .failed(let why): return .unconfirmed(L("ПК не заблокировался (%@)", why))
+        case .superseded: return .unconfirmed(L("ПК не подтвердил блокировку"))
         }
     }
 }

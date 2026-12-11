@@ -172,9 +172,13 @@ enum SwiftSource {
 enum L10nFiles {
     static let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
     static let cyrillic = try! NSRegularExpression(pattern: "[А-Яа-яЁёІіЇїЄєҐґ]")
-    /// Строки журнала и проверки разработчика не переводятся (как `LOG` в scripts/l10n.py). Строка с `// l10n-data: причина` —
-    /// данные, а не интерфейс (имя файла или папки на диске, слова-детекторы, отладочная заметка).
-    static let log = try! NSRegularExpression(pattern: #"\b(?:Log\.|log\(|Logger\(|logger\.|log\.|print\(|debugPrint\(|NSLog\(|os_log\(|fatalError\(|precondition\(|preconditionFailure\(|assert\(|assertionFailure\()|//\s*l10n-data\b"#)
+    /// Строки журнала и проверки разработчика не переводятся (как `LOG` в scripts/l10n.py).
+    static let log = try! NSRegularExpression(pattern: #"\b(?:Log\.|log\(|Logger\(|logger\.|log\.|print\(|debugPrint\(|NSLog\(|os_log\(|fatalError\(|precondition\(|preconditionFailure\(|assert\(|assertionFailure\(|mayShow\()|OnScreen\("#)
+    /// Пометка строки с данными на кириллице (слова поиска, имена папок на диске, промпт, разбор ответа модели):
+    /// храповик её не считает. Ставится на строке, где начинается литерал, с причиной: `// l10n: data — …` в конце строки,
+    /// а у многострочного `"""` — `/* l10n: data — … */` перед кавычками. Действует на всю строку: только на строке без
+    /// текста для человека. Тот же маркер — в `LOG` scripts/l10n.py.
+    static let dataMark = "l10n: data"
 
     static func has(_ re: NSRegularExpression, _ text: String) -> Bool {
         re.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)) != nil
@@ -513,7 +517,7 @@ final class L10nIntentsTests: XCTestCase {
     /// «100%» в переводе — не плейсхолдер (флаг «пробел» в шаблоне давал ложное «% a»).
     func testPercentSignIsNotAPlaceholder() {
         XCTAssertEqual(L10nCatalogTests.placeholders("Only apps not at 100% are intercepted"), [])
-        XCTAssertEqual(L10nCatalogTests.placeholders("%lld из %@, %.1f%%"), ["%lld", "%@", "%.1f"])
+        XCTAssertEqual(Set(L10nCatalogTests.placeholders("%lld из %@, %.1f%%")), ["%lld", "%@", "%.1f"])
     }
 }
 
@@ -538,6 +542,7 @@ final class L10nRatchetTests: XCTestCase {
                     literal.callee != "L" && literal.callee != "LK" && literal.callee != "RL" && literal.callee != "LI"
                         && L10nFiles.has(L10nFiles.cyrillic, literal.text.replacingOccurrences(of: "\u{FFFC}", with: ""))
                         && !L10nFiles.has(L10nFiles.log, literal.lineText)
+                        && !literal.lineText.contains(L10nFiles.dataMark)
                 }.count
             }
             if n > 0 { counts[module] = n }

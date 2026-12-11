@@ -1,0 +1,40 @@
+{
+  "sourceLanguage" : "ru",
+  "strings" : {
+    "Нажмите ⌘ или Esc, чтобы закрыть · колесо мыши — листать" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Press ⌘ or Esc to close · scroll with the mouse wheel"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Натисніть ⌘ або Esc, щоб закрити · коліщатко миші — гортати"
+          }
+        }
+      }
+    },
+    "Отпустите ⌘, чтобы закрыть · колесо мыши — листать" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Release ⌘ to close · scroll with the mouse wheel"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Відпустіть ⌘, щоб закрити · коліщатко миші — гортати"
+          }
+        }
+      }
+    }
+  },
+  "version" : "1.0"
+}

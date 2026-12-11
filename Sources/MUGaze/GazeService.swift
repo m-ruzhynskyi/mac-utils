@@ -8,7 +8,7 @@ import MUCore
 @MainActor
 package final class GazeService: ObservableObject {
     package static let shared = GazeService()
-    package static let syphonName = "Mac Utils · Взгляд"  // l10n-data: имя Syphon и файла отладки
+    package static let syphonName = "Mac Utils · Взгляд"  // l10n: data — имя Syphon и файла отладки
 
     package enum Status: Equatable {
         case off, starting, running
@@ -255,7 +255,7 @@ package final class GazeService: ObservableObject {
         let dir = Self.recordingsFolder
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         let f = DateFormatter(); f.dateFormat = "yyyy-MM-dd HH.mm.ss"
-        let url = dir.appendingPathComponent("Взгляд — отладка \(f.string(from: Date())).mov")  // l10n-data: имя Syphon и файла отладки
+        let url = dir.appendingPathComponent("Взгляд — отладка \(f.string(from: Date())).mov")  // l10n: data — имя Syphon и файла отладки
         recording = true
         sink.requestRecording(to: url) { [weak self] result in
             MainActor.assumeIsolated {

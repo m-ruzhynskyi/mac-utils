@@ -18,22 +18,22 @@ final class ToolsWindowController: NSObject, NSWindowDelegate {
 
         var title: String {
             switch self {
-            case .uninstaller: return "Удаление программ"
-            case .monitor: return "Монитор системы"
-            case .tasks: return "Диспетчер задач"
-            case .cleanup: return "Очистка диска"
-            case .shots: return "Мои снимки"
+            case .uninstaller: return L("Удаление программ")
+            case .monitor: return L("Монитор системы")
+            case .tasks: return L("Диспетчер задач")
+            case .cleanup: return L("Очистка диска")
+            case .shots: return L("Мои снимки")
             }
         }
 
         /// Для панели из строки меню.
         var shortTitle: String {
             switch self {
-            case .uninstaller: return "Программы"
-            case .monitor: return "Монитор"
-            case .tasks: return "Задачи"
-            case .cleanup: return "Очистка"
-            case .shots: return "Снимки"
+            case .uninstaller: return L("Программы")
+            case .monitor: return L("Монитор")
+            case .tasks: return L("Задачи")
+            case .cleanup: return L("Очистка")
+            case .shots: return L("Снимки")
             }
         }
 
@@ -79,7 +79,7 @@ final class ToolsWindowController: NSObject, NSWindowDelegate {
         let window = ToolsWindow(contentRect: NSRect(x: 0, y: 0, width: 1000, height: 660),
                               styleMask: [.titled, .closable, .miniaturizable, .resizable],
                               backing: .buffered, defer: false)
-        window.title = "Инструменты"
+        window.title = L("Инструменты")
         let controller = NSHostingController(rootView: ToolsView().followsAppLanguage())
         // Размер задаёт окно (и его minSize), а не содержимое: содержимое всегда вписывается в окно, в том числе при ресайзе.
         controller.sizingOptions = []
@@ -103,7 +103,7 @@ final class ToolsWindowController: NSObject, NSWindowDelegate {
 final class ToolsWindow: NSWindow {
     override var title: String {
         get { super.title }
-        set { super.title = "Инструменты" }
+        set { super.title = L("Инструменты") }
     }
 }
 
@@ -205,8 +205,8 @@ struct ToolsView: View {
 
     private var versionNote: String {
         switch updater.state {
-        case .upToDate: return "\(updater.displayVersion) · актуальная версия"
-        case .available(let version): return "\(updater.displayVersion) · доступна версия \(version)"
+        case .upToDate: return L("%@ · актуальная версия", updater.displayVersion)
+        case .available(let version): return L("%@ · доступна версия %@", updater.displayVersion, version)
         default: return updater.displayVersion
         }
     }
@@ -222,15 +222,15 @@ struct ToolsView: View {
                 Text(versionNote).font(DS.Font.rowSub).foregroundStyle(.dsMute).lineLimit(1)
             }
             Spacer(minLength: DS.Space.s)
-            IconButton("Тёплый экран: включить или выключить вручную", systemImage: warmOn ? "sun.horizon.fill" : "sun.horizon",
+            IconButton(L("Тёплый экран: включить или выключить вручную"), systemImage: warmOn ? "sun.horizon.fill" : "sun.horizon",
                        active: warmOn) {
                 WarmScreen.shared.toggleManual()
             }
-            IconButton("Настройки Mac Utils (\(HotKeyRegistry.combo(for: .settings).title))", systemImage: "gearshape") {
+            IconButton(L("Настройки Mac Utils (%@)", HotKeyRegistry.combo(for: .settings).title), systemImage: "gearshape") {
                 AppStatusItem.shared.closeTools()
                 SettingsWindowController.shared.show()
             }
-            IconButton("Выйти из Mac Utils", systemImage: "power") { NSApp.terminate(nil) }
+            IconButton(L("Выйти из Mac Utils"), systemImage: "power") { NSApp.terminate(nil) }
         }
         .padding(.horizontal, DS.Space.l)
     }
@@ -335,7 +335,7 @@ struct ToolsView: View {
                     AppStatusItem.shared.closeTools()
                     SettingsWindowController.shared.show(section: section)
                 } label: {
-                    Label("Все настройки раздела", systemImage: "gearshape")
+                    Label(L("Все настройки раздела"), systemImage: "gearshape")
                         .font(DS.Font.bodyStrong)
                         .foregroundStyle(.dsAccText)
                 }

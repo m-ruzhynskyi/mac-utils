@@ -13,8 +13,6 @@ struct CleanupCategory: Identifiable {
     }
 
     let kind: Kind
-    let title: String
-    let detail: String
     let symbol: String
     /// Папки, содержимое которых (первый уровень) показывается по отдельности.
     let folders: [URL]
@@ -25,30 +23,42 @@ struct CleanupCategory: Identifiable {
 
     var id: String { kind.rawValue }
 
+    /// Название и пояснение — по `kind` при показе: модель-синглтон держит категории всю жизнь приложения,
+    /// а язык интерфейса меняется на лету.
+    var title: String {
+        switch kind {
+        case .caches: return L("Кэш приложений")
+        case .logs: return L("Журналы")
+        case .xcode: return "Xcode"
+        case .downloads: return L("Старые загрузки")
+        case .trash: return L("Корзина")
+        }
+    }
+
+    var detail: String {
+        switch kind {
+        case .caches: return L("Пересоздаётся сам. Закройте программы перед очисткой.")
+        case .logs: return L("Отчёты и логи программ.")
+        case .xcode: return L("DerivedData и файлы поддержки устройств — пересоздаются при сборке.")
+        case .downloads: return L("Файлы в «Загрузках», не менявшиеся больше 30 дней. Проверьте перед удалением.")
+        case .trash: return L("Очищается безвозвратно.")
+        }
+    }
+
     static func all(home: URL = FileManager.default.homeDirectoryForCurrentUser) -> [CleanupCategory] {
         let library = home.appendingPathComponent("Library")
         return [
-            CleanupCategory(kind: .caches, title: "Кэш приложений",
-                            detail: "Пересоздаётся сам. Закройте программы перед очисткой.",
-                            symbol: "archivebox", folders: [library.appendingPathComponent("Caches")],
+            CleanupCategory(kind: .caches, symbol: "archivebox", folders: [library.appendingPathComponent("Caches")],
                             checkedByDefault: true),
-            CleanupCategory(kind: .logs, title: "Журналы",
-                            detail: "Отчёты и логи программ.",
-                            symbol: "doc.text", folders: [library.appendingPathComponent("Logs")],
+            CleanupCategory(kind: .logs, symbol: "doc.text", folders: [library.appendingPathComponent("Logs")],
                             checkedByDefault: true),
-            CleanupCategory(kind: .xcode, title: "Xcode",
-                            detail: "DerivedData и файлы поддержки устройств — пересоздаются при сборке.",
-                            symbol: "hammer",
+            CleanupCategory(kind: .xcode, symbol: "hammer",
                             folders: [library.appendingPathComponent("Developer/Xcode/DerivedData"),
                                       library.appendingPathComponent("Developer/Xcode/iOS DeviceSupport")],
                             checkedByDefault: true),
-            CleanupCategory(kind: .downloads, title: "Старые загрузки",
-                            detail: "Файлы в «Загрузках», не менявшиеся больше 30 дней. Проверьте перед удалением.",
-                            symbol: "arrow.down.circle", folders: [home.appendingPathComponent("Downloads")],
+            CleanupCategory(kind: .downloads, symbol: "arrow.down.circle", folders: [home.appendingPathComponent("Downloads")],
                             checkedByDefault: false),
-            CleanupCategory(kind: .trash, title: "Корзина",
-                            detail: "Очищается безвозвратно.",
-                            symbol: "trash", folders: [home.appendingPathComponent(".Trash")],
+            CleanupCategory(kind: .trash, symbol: "trash", folders: [home.appendingPathComponent(".Trash")],
                             checkedByDefault: false),
         ]
     }
@@ -220,12 +230,12 @@ final class DiskCleanupModel: ObservableObject {
     nonisolated static func resultText(_ outcome: Outcome) -> String {
         func size(_ bytes: Int64) -> String { ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file) }
         var parts: [String] = []
-        if outcome.deleted > 0 { parts.append("удалено насовсем \(size(outcome.deleted))") }
-        if outcome.trashed > 0 { parts.append("перенесено в Корзину \(size(outcome.trashed)) (место освободится после её очистки)") }
-        if parts.isEmpty { parts.append("ничего не убрано") }
+        if outcome.deleted > 0 { parts.append(L("удалено насовсем %@", size(outcome.deleted))) }
+        if outcome.trashed > 0 { parts.append(L("перенесено в Корзину %@ (место освободится после её очистки)", size(outcome.trashed))) }
+        if parts.isEmpty { parts.append(L("ничего не убрано")) }
         var text = parts.joined(separator: ", ")
         text = text.prefix(1).uppercased() + text.dropFirst()
-        if outcome.failed > 0 { text += ". Не удалось: \(outcome.failed) (файлы заняты или нет доступа)" }
+        if outcome.failed > 0 { text += ". " + L("Не удалось: %lld (файлы заняты или нет доступа)", outcome.failed) }
         return text
     }
 
@@ -235,10 +245,10 @@ final class DiskCleanupModel: ObservableObject {
         guard !selected.isEmpty else { return }
         if selected.contains(where: { $0.category == .trash }) {
             let alert = NSAlert()
-            alert.messageText = "Очистить Корзину безвозвратно?"
-            alert.informativeText = "Отмеченные файлы из Корзины будут удалены навсегда."
-            alert.addButton(withTitle: "Очистить")
-            alert.addButton(withTitle: "Отмена")
+            alert.messageText = L("Очистить Корзину безвозвратно?")
+            alert.informativeText = L("Отмеченные файлы из Корзины будут удалены навсегда.")
+            alert.addButton(withTitle: L("Очистить"))
+            alert.addButton(withTitle: L("Отмена"))
             alert.alertStyle = .warning
             guard alert.runModal() == .alertFirstButtonReturn else { return }
         }
@@ -271,9 +281,9 @@ struct DiskCleanupView: View {
                 ScrollView {
                     VStack(alignment: .leading, spacing: DS.Space.m) {
                         if !model.denied.isEmpty {
-                            Banner(.warning, title: "Нет доступа — выдайте Полный доступ к диску",
+                            Banner(.warning, title: L("Нет доступа — выдайте Полный доступ к диску"),
                                    message: model.categories.filter { model.denied.contains($0.kind) }.map(\.title).joined(separator: ", ")) {
-                                Button("Открыть") { Permissions.openFullDiskAccess() }
+                                Button(L("Открыть настройки")) { Permissions.openFullDiskAccess() }
                                     .buttonStyle(.graphite(.primary, size: .compact))
                             }
                         }
@@ -317,7 +327,7 @@ struct DiskCleanupView: View {
     }
 
     private var primaryAction: some View {
-        Button("Очистить · \(ByteCountFormatter.string(fromByteCount: model.checkedTotal, countStyle: .file))") {
+        Button(L("Очистить · %@", ByteCountFormatter.string(fromByteCount: model.checkedTotal, countStyle: .file))) {
             model.clean()
         }
         .buttonStyle(.graphite(.primary, size: .compact))
@@ -331,24 +341,24 @@ struct DiskCleanupView: View {
             Button {
                 advisor.review(model.items)
                 model.expanded = Set(CleanupCategory.Kind.allCases).subtracting([.trash])
-            } label: { Label(compact ? "ИИ" : "Разобрать с ИИ", systemImage: "sparkles") }
+            } label: { Label(compact ? L("ИИ") : L("Разобрать с ИИ"), systemImage: "sparkles") }
             .buttonStyle(.graphite(.secondary, size: .compact))
             .disabled(model.scanning || advisor.working || model.items.isEmpty)
-            .help("Локальная модель подскажет, что безопасно удалять: зелёный — безопасно, оранжевый — осторожно, красный — лучше оставить")
+            .help(L("Локальная модель подскажет, что безопасно удалять: зелёный — безопасно, оранжевый — осторожно, красный — лучше оставить"))
             if let progress = advisor.progress {
                 Text(progress).font(DS.Font.rowSub).foregroundStyle(.dsMute).lineLimit(1)
             } else if let error = advisor.error {
                 Text(error).font(DS.Font.rowSub).foregroundStyle(Color.dsRec).lineLimit(1)
             }
             if !advisor.advice.isEmpty {
-                Button(compact ? "Безопасное" : "Отметить безопасное") {
+                Button(compact ? L("Безопасное") : L("Отметить безопасное")) {
                     model.checked = Set(model.items.filter { advisor.advice[$0.url]?.verdict == .safe }.map(\.url))
                 }
                 .buttonStyle(.graphite(.secondary, size: .compact))
-                .help("Отметить только то, что ИИ считает безопасным")
+                .help(L("Отметить только то, что ИИ считает безопасным"))
             }
         }
-        Button(compact ? "Обновить" : "Пересканировать") { model.scan() }
+        Button(compact ? L("Обновить") : L("Пересканировать")) { model.scan() }
             .buttonStyle(.graphite(.secondary, size: .compact))
             .disabled(model.scanning || model.cleaning)
     }
@@ -361,7 +371,7 @@ struct DiskCleanupView: View {
             HStack(spacing: DS.Space.m) {
                 Text(model.scanning ? "…" : ByteCountFormatter.string(fromByteCount: model.total(category.kind), countStyle: .file))
                     .font(DS.Font.mono(13, relativeTo: .callout)).foregroundStyle(.dsMute).lineLimit(1).fixedSize()
-                IconButton("Показать файлы", systemImage: expanded ? "chevron.down" : "chevron.right", compact: true) {
+                IconButton(L("Показать файлы"), systemImage: expanded ? "chevron.down" : "chevron.right", compact: true) {
                     if expanded { model.expanded.remove(category.kind) } else { model.expanded.insert(category.kind) }
                 }
                 .disabled(items.isEmpty)
@@ -374,7 +384,8 @@ struct DiskCleanupView: View {
     }
 
     private func itemRow(_ item: CleanupItem) -> some View {
-        let sub = advisor.advice[item.url]?.reason
+        // Причина — ключ из `CleanupAdvisor.known` или ответ модели (его `LT` оставит как есть).
+        let sub = advisor.advice[item.url].map { LT($0.reason) }
         return Row(item.url.lastPathComponent, subtitle: sub) {
             HStack(spacing: DS.Space.s) {
                 if let advice = advisor.advice[item.url] {
@@ -383,7 +394,7 @@ struct DiskCleanupView: View {
                 }
                 Text(ByteCountFormatter.string(fromByteCount: item.size, countStyle: .file))
                     .font(DS.Font.mono(12, relativeTo: .caption)).foregroundStyle(.dsMute).lineLimit(1).fixedSize()
-                IconButton("Показать в Finder", systemImage: "magnifyingglass", compact: true) {
+                IconButton(L("Показать в Finder"), systemImage: "magnifyingglass", compact: true) {
                     NSWorkspace.shared.activateFileViewerSelecting([item.url])
                 }
                 Toggle(item.url.lastPathComponent, isOn: Binding(
@@ -393,6 +404,6 @@ struct DiskCleanupView: View {
             }
         }
         .padding(.leading, compact ? 14 : 28)
-        .help(advisor.advice[item.url]?.reason ?? item.url.path)
+        .help(sub ?? item.url.path)
     }
 }

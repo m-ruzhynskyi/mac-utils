@@ -27,7 +27,7 @@ CYR = re.compile(r"[А-Яа-яЁёІіЇїЄєҐґ]")
 # Начало вызова L("…"): не часть другого имени (RL, URL, LL) и не объявление `func L(`.
 L_CALL = re.compile(r'(?<![A-Za-z0-9_.])LK?\(\s*"')
 LOG = re.compile(r'\b(?:Log\.|log\(|Logger\(|logger\.|log\.|print\(|debugPrint\(|NSLog\(|os_log\(|fatalError\(|'
-                 r'precondition\(|preconditionFailure\(|assert\(|assertionFailure\()|//\s*l10n-data\b')
+                 r'precondition\(|preconditionFailure\(|assert\(|assertionFailure\()|l10n: data')
 # Места, где русская строка — почти наверняка текст интерфейса (для `wrap`).
 WRAP_BEFORE = re.compile(
     r'(?:\b(?:Text|Button|Toggle|Label|Section|Picker|Footnote|GroupLabel|Row|ToggleRow|Banner|Pill|SettingsPage|'
