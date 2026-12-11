@@ -204,9 +204,9 @@ package enum PCRemoteText {
     package static func wokeUp(_ name: String) -> String { L("«%@» проснулся", name) }
     /// Сеть с тем же адресом (192.168.1.0/24 есть почти везде) — тоже «та же»: сначала — что Mac дома, потом BIOS.
     /// Пакет не ушёл: нет разрешения «Локальная сеть» или сеть недоступна.
-    package static var wakeNotSent: String {
-        L("Пакет не отправлен — разрешите Mac Utils в Системных настройках → Конфиденциальность и безопасность → Локальная сеть")
-    }
+    package static var wakeNotSent: String { L("Пакет не отправлен — нет доступа к «Локальной сети»") }
+    /// Вторая строка тоста: где включить (в одну строку с заголовком не помещается).
+    package static var wakeNotSentWhere: String { L("Системные настройки → Конфиденциальность и безопасность → Локальная сеть → Mac Utils") }
 
     package static func didNotWake(_ name: String) -> String {
         L("«%@» не проснулся — проверьте, что Mac в той же сети, что ПК, и что Wake-on-LAN включён в BIOS и в сетевой карте ПК", name)

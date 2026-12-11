@@ -239,7 +239,8 @@ enum PCRemoteCenter {
         let sender = wakeSender
         guard sender.send(packet, to: target, port: WakeOnLAN.port) else {
             Log.link.error("Разбудить: \(id, privacy: .public) — пакет не отправлен")
-            _ = Toast.show(PCRemoteText.wakeNotSent, symbol: "exclamationmark.triangle.fill", tint: .orange)
+            _ = Toast.show(PCRemoteText.wakeNotSent, symbol: "exclamationmark.triangle.fill", tint: .orange,
+                           detail: PCRemoteText.wakeNotSentWhere, duration: 8)
             refresh()
             return
         }
