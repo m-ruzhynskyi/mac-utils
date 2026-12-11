@@ -185,7 +185,8 @@ enum PCRemoteCenter {
         let snapshot = PCEventLog.Snapshot(
             app: status.app.isEmpty ? PCAppName.fallback : status.app, version: status.version,
             onBattery: status.power.source == .unknown ? nil : status.power.source == .battery, batteryPercent: status.power.percent,
-            rdpActive: status.session.flatMap { $0.kind == .rdp ? $0.state == .active : nil })
+            rdpActive: status.session.flatMap { $0.kind == .rdp ? $0.state == .active : nil },
+            rdpFromThisMac: status.session.map { session($0, macNames: macNames).fromThisMac } ?? false)
         let known = wakeDefaults.string(forKey: versionKey + id)
         let new = eventLog.observe(id, snapshot, knownVersion: known, at: at)
         if !status.version.isEmpty, status.version != known { wakeDefaults.set(status.version, forKey: versionKey + id) }
@@ -224,7 +225,9 @@ enum PCRemoteCenter {
         return WakeOnLAN.broadcast(pcIP: wol.ip, pcPrefix: wol.prefix, mac: macInterfaces()) == nil ? .otherNetwork : .ready
     }
 
-    /// Только по нажатию «Разбудить»: пакет в широковещательный адрес сети ПК и в 255.255.255.255, три раза через 1 с.
+    /// Только по нажатию «Разбудить»: пакет в широковещательный адрес сети ПК (только туда — не в 255.255.255.255, который
+    /// ушёл бы через основной адаптер), три раза через 1 с. Первый — сразу: не ушёл (нет «Локальной сети» или sendto
+    /// упал) — тост об этом, ждать ПК нечего (ревью этапа ④, п. 1).
     static func wake(_ id: String) {
         let client = client(for: id)
         guard let wol = client.status?.wol ?? savedWol(id), let bytes = wol.macBytes, let packet = WakeOnLAN.packet(mac: bytes),
@@ -232,16 +235,21 @@ enum PCRemoteCenter {
             refresh()
             return
         }
+        let name = model.pcs.first(where: { $0.id == id })?.name ?? PCRemoteText.newPCName
+        let sender = wakeSender
+        guard sender.send(packet, to: target, port: WakeOnLAN.port) else {
+            Log.link.error("Разбудить: \(id, privacy: .public) — пакет не отправлен")
+            _ = Toast.show(PCRemoteText.wakeNotSent, symbol: "exclamationmark.triangle.fill", tint: .orange)
+            refresh()
+            return
+        }
         let since = Date()
         wakingSince[id] = since
-        let name = model.pcs.first(where: { $0.id == id })?.name ?? PCRemoteText.newPCName
         Log.link.info("Разбудить: \(id, privacy: .public) → \(target, privacy: .public)")
-        let sender = wakeSender
         Task.detached {
-            for n in 0..<3 {
+            for _ in 0..<2 {
+                try? await Task.sleep(nanoseconds: 1_000_000_000)
                 _ = sender.send(packet, to: target, port: WakeOnLAN.port)
-                _ = sender.send(packet, to: "255.255.255.255", port: WakeOnLAN.port)
-                if n < 2 { try? await Task.sleep(nanoseconds: 1_000_000_000) }
             }
         }
         _ = Toast.show(PCRemoteText.wakeSent(name), symbol: "power", tint: .blue)

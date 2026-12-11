@@ -166,7 +166,7 @@ package enum PCRemoteText {
     /// Подпись у «Разбудить».
     package static func wakeHint(_ wake: PCRemoteInfo.Wake) -> String {
         switch wake {
-        case .ready: return L("Только из той же сети, что ПК")
+        case .ready: return L("Работает, только когда Mac в той же сети, что ПК")
         case .otherNetwork: return L("Mac не в той же сети, что ПК — через Tailscale не разбудить")
         case .noAddress: return L("ПК ещё не сообщил MAC-адрес — обновите приложение на ПК")
         case .waking: return L("Пакет отправлен — ждём ПК до 2 мин")
@@ -202,8 +202,14 @@ package enum PCRemoteText {
 
     package static func wakeSent(_ name: String) -> String { L("Будим «%@» — ждём до 2 мин", name) }
     package static func wokeUp(_ name: String) -> String { L("«%@» проснулся", name) }
+    /// Сеть с тем же адресом (192.168.1.0/24 есть почти везде) — тоже «та же»: сначала — что Mac дома, потом BIOS.
+    /// Пакет не ушёл: нет разрешения «Локальная сеть» или сеть недоступна.
+    package static var wakeNotSent: String {
+        L("Пакет не отправлен — разрешите Mac Utils «Локальную сеть» в Системных настройках → Конфиденциальность")
+    }
+
     package static func didNotWake(_ name: String) -> String {
-        L("«%@» не проснулся — проверьте Wake-on-LAN в BIOS и в сетевой карте ПК", name)
+        L("«%@» не проснулся — проверьте, что Mac в той же сети, что ПК, и что Wake-on-LAN включён в BIOS и в сетевой карте ПК", name)
     }
 
     static func sessionText(_ s: PCRemoteInfo.Session) -> String? {

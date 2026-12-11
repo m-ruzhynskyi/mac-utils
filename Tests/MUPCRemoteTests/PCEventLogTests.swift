@@ -37,6 +37,23 @@ final class PCEventLogTests: XCTestCase {
         XCTAssertTrue(log.recent("main", now: t0).isEmpty)
     }
 
+    func testRDPClosedOnThisMacIsNoEvent() {
+        var log = PCEventLog()
+        log.observe("main", .init(app: "MU Station", version: "1", rdpActive: true, rdpFromThisMac: true), knownVersion: nil, at: t0)
+        XCTAssertTrue(log.observe("main", .init(app: "MU Station", version: "1", rdpActive: false), knownVersion: nil, at: t0).isEmpty,
+                      "сеанс закрыли здесь же")
+    }
+
+    func testLogDoesNotGrow() {
+        var log = PCEventLog()
+        log.observe("main", snap(battery: false), knownVersion: nil, at: t0)
+        for i in 1...40 {
+            log.observe("main", snap(battery: i % 2 == 1), knownVersion: nil, at: t0.addingTimeInterval(Double(i) * 60))
+        }
+        XCTAssertEqual(log.recent("main", now: t0.addingTimeInterval(2400)).count, PCEventLog.maxShown)
+        XCTAssertLessThanOrEqual(log.storedCount("main"), PCEventLog.keepMax)
+    }
+
     func testUnknownPowerOrConsoleMakesNoEvent() {
         var log = PCEventLog()
         log.observe("main", snap(battery: nil, rdp: nil), knownVersion: nil, at: t0)

@@ -256,19 +256,19 @@
         }
       }
     },
-    "«%@» не проснулся — проверьте Wake-on-LAN в BIOS и в сетевой карте ПК" : {
+    "«%@» не проснулся — проверьте, что Mac в той же сети, что ПК, и что Wake-on-LAN включён в BIOS и в сетевой карте ПК" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "“%@” didn’t wake up — check Wake-on-LAN in the PC’s BIOS and network adapter"
+            "value" : "“%@” didn’t wake up — check that this Mac is on the PC’s network and that Wake-on-LAN is on in the PC’s BIOS and network card"
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "«%@» не прокинувся — перевірте Wake-on-LAN у BIOS і в мережевій карті ПК"
+            "value" : "«%@» не прокинувся — перевірте, що Mac у тій самій мережі, що ПК, і що Wake-on-LAN увімкнено в BIOS і в мережевій карті ПК"
           }
         }
       }
@@ -749,6 +749,23 @@
         }
       }
     },
+    "Пакет не отправлен — разрешите Mac Utils «Локальную сеть» в Системных настройках → Конфиденциальность" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Packet not sent — allow Local Network for Mac Utils in System Settings → Privacy"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Пакет не надіслано — дозвольте Mac Utils «Локальну мережу» в Системних параметрах → Конфіденційність"
+          }
+        }
+      }
+    },
     "Пакет отправлен — ждём ПК до 2 мин" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -851,6 +868,23 @@
         }
       }
     },
+    "Работает, только когда Mac в той же сети, что ПК" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Works only when this Mac is on the PC’s network"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Працює, лише коли Mac у тій самій мережі, що ПК"
+          }
+        }
+      }
+    },
     "Разбудить" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -898,23 +932,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Зв’язок із ним на цьому Mac забудеться"
-          }
-        }
-      }
-    },
-    "Только из той же сети, что ПК" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Only from the PC’s own network"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Лише з тієї самої мережі, що й ПК"
           }
         }
       }

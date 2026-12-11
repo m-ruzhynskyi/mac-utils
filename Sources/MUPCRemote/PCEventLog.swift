@@ -12,13 +12,18 @@ package struct PCEventLog: Sendable {
         package var onBattery: Bool?
         package var batteryPercent: Int?
         package var rdpActive: Bool?
-        package init(app: String, version: String, onBattery: Bool? = nil, batteryPercent: Int? = nil, rdpActive: Bool? = nil) {
+        /// Сеанс RDP — с этого Mac: его закрыли здесь же, событие не нужно (ревью этапа ④).
+        package var rdpFromThisMac: Bool
+        package init(app: String, version: String, onBattery: Bool? = nil, batteryPercent: Int? = nil, rdpActive: Bool? = nil,
+                     rdpFromThisMac: Bool = false) {
             self.app = app; self.version = version; self.onBattery = onBattery; self.batteryPercent = batteryPercent; self.rdpActive = rdpActive
+            self.rdpFromThisMac = rdpFromThisMac
         }
     }
 
     package static let keep: TimeInterval = 24 * 3600
     package static let maxShown = 3
+    package static let keepMax = 10
 
     private var last: [String: Snapshot] = [:]
     private var events: [String: [PCRemoteInfo.Event]] = [:]
@@ -40,9 +45,13 @@ package struct PCEventLog: Sendable {
         if let before {
             if before.onBattery == false, now.onBattery == true { new.append(.init(.onBattery(percent: now.batteryPercent), at: at)) }
             if before.onBattery == true, now.onBattery == false { new.append(.init(.backOnAC, at: at)) }
-            if before.rdpActive == true, now.rdpActive == false { new.append(.init(.rdpDisconnected, at: at)) }
+            if before.rdpActive == true, now.rdpActive == false, !before.rdpFromThisMac { new.append(.init(.rdpDisconnected, at: at)) }
         }
-        if !new.isEmpty { events[id, default: []].insert(contentsOf: new.reversed(), at: 0) }
+        if !new.isEmpty {
+            // Хранится только то, что ещё можно показать: за сутки и не больше `keepMax`.
+            let list = (new.reversed() + (events[id] ?? [])).filter { at.timeIntervalSince($0.at) < Self.keep }
+            events[id] = Array(list.prefix(Self.keepMax))
+        }
         return new
     }
 
@@ -50,6 +59,9 @@ package struct PCEventLog: Sendable {
     package func recent(_ id: String, now: Date = Date()) -> [PCRemoteInfo.Event] {
         Array((events[id] ?? []).filter { now.timeIntervalSince($0.at) < Self.keep }.prefix(Self.maxShown))
     }
+
+    /// Сколько событий хранится (для теста: не растёт).
+    package func storedCount(_ id: String) -> Int { events[id]?.count ?? 0 }
 
     package mutating func forget(_ id: String) { last[id] = nil; events[id] = nil }
 
