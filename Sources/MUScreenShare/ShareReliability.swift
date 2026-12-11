@@ -77,7 +77,11 @@ package enum ShareViewerReconnect {
         if attemptsMade < delays.count {
             return .reconnect(attempt: attemptsMade + 1, delay: delays[attemptsMade])
         }
-        return .end(status == 404 ? L("Трансляция завершена") : L("Связь с ведущим потеряна — переподключиться не удалось"))
+        return .end(endMessage(status: status))
+    }
+
+    package static func endMessage(status: Int?) -> String {
+        status == 404 ? L("Трансляция завершена") : L("Связь с ведущим потеряна — переподключиться не удалось")
     }
 
     /// Сервер шлёт heartbeat каждые 30 с (и во время ожидания разрешения): тишина дольше этого — связь умерла молча
@@ -156,4 +160,15 @@ package struct ShareHeartbeatWatch: Equatable {
         failures += 1
         return failures >= Self.failureLimit ? .end : .reconnect
     }
+}
+
+/// Текст состояния трансляции или просмотра («не вышло», «завершена»). Хранит не готовую строку, а способ её получить:
+/// после смены языка в Параметрах текст в открытом окне пересчитывается при показе. Сообщение сервера и тесты —
+/// обычная строка (`ShareNote { raw }`, строковый литерал).
+package struct ShareNote: Equatable, ExpressibleByStringLiteral {
+    private let make: () -> String
+    package init(_ make: @escaping () -> String) { self.make = make }
+    package init(stringLiteral value: String) { make = { value } }
+    package var text: String { make() }
+    package static func == (a: ShareNote, b: ShareNote) -> Bool { a.text == b.text }
 }

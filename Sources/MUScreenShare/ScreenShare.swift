@@ -88,7 +88,7 @@ package final class ScreenShare: NSObject, ObservableObject {
         case idle
         case connecting
         case live(code: String, viewers: Int)
-        case failed(String)
+        case failed(ShareNote)
     }
 
     @Published package private(set) var state: State = .idle
@@ -142,11 +142,11 @@ package final class ScreenShare: NSObject, ObservableObject {
     package func start(screen: Bool = false) {
         guard state == .idle || isFailed else { return }
         guard !Self.server.isEmpty else {
-            state = .failed(L("Сервер трансляции не настроен"))
+            state = .failed(ShareNote { L("Сервер трансляции не настроен") })
             return
         }
         guard Permissions.screenRecording else {
-            state = .failed(L("Нужно разрешение «Запись экрана»"))
+            state = .failed(ShareNote { L("Нужно разрешение «Запись экрана»") })
             return
         }
         // Сначала — что показывать: системное окно выбора (экран, окно или программа).
@@ -157,7 +157,7 @@ package final class ScreenShare: NSObject, ObservableObject {
                 guard let content = try? await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true),
                       let display = content.displays.first(where: { $0.displayID == (NSScreen.withMouse ?? NSScreen.main)?.displayID })
                         ?? content.displays.first else {
-                    if attempts.isCurrent(attempt) { state = .failed(L("Не удалось начать захват экрана")) }
+                    if attempts.isCurrent(attempt) { state = .failed(ShareNote { L("Не удалось начать захват экрана") }) }
                     return
                 }
                 connect(filter: Self.displayFilter(display, content: content), attempt: attempt)
@@ -195,15 +195,17 @@ package final class ScreenShare: NSObject, ObservableObject {
             }
             switch opened {
             case .busy:
-                state = .failed(ShareErrorText.busyMessage(keychainUnavailable: keychainUnavailable))
+                let noKeys = keychainUnavailable
+                state = .failed(ShareNote { ShareErrorText.busyMessage(keychainUnavailable: noKeys) })
                 return
             case .refused(let errorCode, let message):
                 needsNewID = ShareErrorText.needsNewID(errorCode)
-                state = .failed(ShareErrorText.hostRefusal(code: errorCode, message: message))
+                state = .failed(ShareNote { ShareErrorText.hostRefusal(code: errorCode, message: message) })
                 return
             case .failed(let status):
                 // Строгий relay отвечает 426 и клиенту, который не смог показать ключ (Связка ключей недоступна): причина не в версии.
-                state = .failed(status == 426 && keychainUnavailable ? ShareIdentity.keychainUnavailableMessage : Self.connectionMessage(status))
+                let noKeys = keychainUnavailable
+                state = .failed(ShareNote { status == 426 && noKeys ? ShareIdentity.keychainUnavailableMessage : Self.connectionMessage(status) })
                 return
             case .ok(let socket, let keyed):
                 self.socket = socket
@@ -217,7 +219,7 @@ package final class ScreenShare: NSObject, ObservableObject {
                     teardownCapture()
                     socket.cancel(with: .goingAway, reason: nil)
                     self.socket = nil
-                    if attempts.isCurrent(attempt) { state = .failed(L("Не удалось начать захват экрана")) }
+                    if attempts.isCurrent(attempt) { state = .failed(ShareNote { L("Не удалось начать захват экрана") }) }
                     return
                 }
                 guard attempts.isCurrent(attempt) else {
@@ -244,7 +246,7 @@ package final class ScreenShare: NSObject, ObservableObject {
             try? await Task.sleep(nanoseconds: UInt64(ShareTimeouts.hostConnect * 1_000_000_000))
             guard attempts.isCurrent(attempt), state == .connecting else { return }
             Log.capture.error("Трансляция: сервер не ответил за \(Int(ShareTimeouts.hostConnect)) с")
-            stop(reason: ShareTimeouts.hostConnectMessage)
+            stop(reason: ShareNote { ShareTimeouts.hostConnectMessage })
         }
     }
 
@@ -807,7 +809,7 @@ package final class ScreenShare: NSObject, ObservableObject {
         if isLive, let audio = audioStream, audio === stopped { return restartFallbackAudio() }
         // Остановился не текущий поток (старый, уже заменённый) или пересборка уже идёт — ничего не делаем.
         guard isLive, !recoveringCapture, stream == nil || stream === stopped else { return }
-        guard videoDisplayID != nil else { return stop(reason: L("Захват остановлен: окно закрыто или недоступно")) }
+        guard videoDisplayID != nil else { return stop(reason: ShareNote { L("Захват остановлен: окно закрыто или недоступно") }) }
         recoverCapture(afterSleep: false)
     }
 
@@ -882,7 +884,7 @@ package final class ScreenShare: NSObject, ObservableObject {
             }
             guard let self else { return }
             self.recoveringCapture = false
-            if self.isLive { self.stop(reason: L("Захват экрана остановлен")) }
+            if self.isLive { self.stop(reason: ShareNote { L("Захват экрана остановлен") }) }
         }
     }
 
@@ -1037,7 +1039,7 @@ package final class ScreenShare: NSObject, ObservableObject {
             connectionLost(socket)
         case .end:
             Log.capture.error("Трансляция: сокет мёртв \(ShareHeartbeatWatch.failureLimit) тика подряд, переподключение не началось — эфир завершён")
-            stop(reason: L("Связь с сервером прервалась"))
+            stop(reason: ShareNote { L("Связь с сервером прервалась") })
         }
     }
 
@@ -1060,7 +1062,8 @@ package final class ScreenShare: NSObject, ObservableObject {
                             case "error":
                                 // Например replaced: этот ID занял другой экземпляр того же устройства.
                                 let code = json["code"] as? String ?? "unknown"
-                                self.stop(reason: ShareErrorText.message(code: code, relayMessage: json["message"] as? String))
+                                let relay = json["message"] as? String
+                                self.stop(reason: ShareNote { ShareErrorText.message(code: code, relayMessage: relay) })
                                 return
                             case "game":
                                 let viewer = json["from"] as? String ?? ""
@@ -1205,14 +1208,14 @@ package final class ScreenShare: NSObject, ObservableObject {
                     // ID за это время закрепили за другим устройством: повторять бессмысленно.
                     reconnecting = false
                     needsNewID = true
-                    stop(reason: message)
+                    stop(reason: ShareNote { message })
                     return
                 case .busy, .refused, .failed:
                     continue
                 }
             }
             reconnecting = false
-            stop(reason: L("Связь с сервером прервалась"))
+            stop(reason: ShareNote { L("Связь с сервером прервалась") })
         }
     }
 
@@ -1225,7 +1228,7 @@ package final class ScreenShare: NSObject, ObservableObject {
                 self.reconnectWatchdog = nil
                 guard self.isLive, self.reconnecting else { return }
                 Log.capture.error("Трансляция: переподключение не закончилось за \(Int(ShareHostReconnect.watchdogLimit)) с — эфир завершён")
-                self.stop(reason: L("Связь с сервером прервалась"))
+                self.stop(reason: ShareNote { L("Связь с сервером прервалась") })
             }
         }
         RunLoop.main.add(timer, forMode: .common)
@@ -1242,7 +1245,7 @@ package final class ScreenShare: NSObject, ObservableObject {
         socket?.cancel(with: .goingAway, reason: nil)
     }
 
-    package func stop(reason: String? = nil) {
+    package func stop(reason: ShareNote? = nil) {
         attempts.cancel()
         reconnecting = false
         disarmReconnectWatchdog()
@@ -1737,7 +1740,7 @@ package final class ShareViewer: ObservableObject {
     package static let shared = ShareViewer()
 
     package enum State: Equatable {
-        case idle, connecting, waiting, watching, ended(String)
+        case idle, connecting, waiting, watching, ended(ShareNote)
         /// Связь оборвалась во время просмотра: переподключаемся сами (SH5).
         case reconnecting(attempt: Int)
     }
@@ -1827,12 +1830,12 @@ package final class ShareViewer: ObservableObject {
 
     package func watch(code input: String) {
         guard let code = ShareCode.normalized(input) else {
-            state = .ended(L("ID — 10 цифр"))
+            state = .ended(ShareNote { L("ID — 10 цифр") })
             return
         }
         guard !ScreenShare.server.isEmpty,
               let url = ShareCode.url(server: ScreenShare.server, code: code, role: "viewer") else {
-            state = .ended(L("Сервер трансляции не настроен"))
+            state = .ended(ShareNote { L("Сервер трансляции не настроен") })
             return
         }
         disconnect()
@@ -1916,8 +1919,8 @@ package final class ShareViewer: ObservableObject {
         player.stop()
         if ShareGame.shared.peer == "host" { ShareGame.shared.peerGone("host") }
         switch decision {
-        case .end(let message):
-            state = .ended(message)
+        case .end:
+            state = .ended(ShareNote { ShareViewerReconnect.endMessage(status: status) })
             disconnect()
         case .reconnect(let attempt, let delay):
             reconnectsMade = attempt
@@ -1951,13 +1954,13 @@ package final class ShareViewer: ObservableObject {
     /// Ответ на challenge: сверяем ключ ведущего с запомненным и подписываем (комната и свой ID — наши, не из сообщения).
     private func handle(challenge json: [String: Any], on socket: URLSessionWebSocketTask) {
         guard let nonce = json["nonce"] as? String, let rid = json["rid"] as? String else {
-            state = .ended(L("Сервер прислал неверный запрос проверки"))
+            state = .ended(ShareNote { L("Сервер прислал неверный запрос проверки") })
             disconnect()
             return
         }
         // Ключ в Keychain недоступен: на challenge не отвечаем (relay не должен узнать временный ключ).
         guard ShareIdentity.shared.isPersistent else {
-            state = .ended(ShareIdentity.keychainUnavailableMessage)
+            state = .ended(ShareNote { ShareIdentity.keychainUnavailableMessage })
             disconnect()
             return
         }
@@ -1967,8 +1970,9 @@ package final class ShareViewer: ObservableObject {
                                   oldFingerprint: ShareIdentity.fingerprint(ofBase64urlKey: pinned) ?? "—",
                                   newFingerprint: announced.flatMap { ShareIdentity.fingerprint(ofBase64urlKey: $0) } ?? L("неизвестен"),
                                   newKey: announced.flatMap { ShareHistory.isPublicKey($0) ? $0 : nil })
-            state = .ended(announced == nil ? L("Ведущий больше не подтверждает ключ: проверьте и подтвердите подключение")
-                                            : L("Ключ этого компьютера изменился: проверьте и подтвердите подключение"))
+            let noAnnounce = announced == nil
+            state = .ended(ShareNote { noAnnounce ? L("Ведущий больше не подтверждает ключ: проверьте и подтвердите подключение")
+                                                  : L("Ключ этого компьютера изменился: проверьте и подтвердите подключение") })
             disconnect()
             return
         }
@@ -2108,11 +2112,12 @@ package final class ShareViewer: ObservableObject {
                             viewer.receive(socket)
                         } else if type == "error" {
                             let code = json?["code"] as? String ?? "unknown"
-                            viewer.state = .ended(ShareErrorText.message(code: code, relayMessage: json?["message"] as? String))
+                            let relay = json?["message"] as? String
+                            viewer.state = .ended(ShareNote { ShareErrorText.message(code: code, relayMessage: relay) })
                             viewer.disconnect()
                         } else if type == "accepted" {
                             guard viewer.hostSignatureIsValid(json?["hostSig"] as? String) else {
-                                viewer.state = .ended(viewer.hostSignatureFailure)
+                                viewer.state = .ended(ShareNote { [weak viewer] in viewer?.hostSignatureFailure ?? "" })
                                 viewer.disconnect()
                                 return
                             }
@@ -2133,10 +2138,10 @@ package final class ShareViewer: ObservableObject {
                             viewer.received(switchResult: json ?? [:])
                             viewer.receive(socket)
                         } else if type == "declined" {
-                            viewer.state = .ended(L("Вам не разрешили подключиться"))
+                            viewer.state = .ended(ShareNote { L("Вам не разрешили подключиться") })
                             viewer.disconnect()
                         } else if type == "ended" {
-                            viewer.state = .ended(L("Трансляция завершена"))
+                            viewer.state = .ended(ShareNote { L("Трансляция завершена") })
                             viewer.disconnect()
                         } else {
                             viewer.receive(socket)
@@ -2149,11 +2154,11 @@ package final class ShareViewer: ObservableObject {
                         if viewer.dropped(status: status) { return }
                         switch viewer.state {
                         case .connecting, .waiting:
-                            viewer.state = .ended(status == 404 ? L("Сейчас этот ID ничего не транслирует")
+                            viewer.state = .ended(ShareNote { status == 404 ? L("Сейчас этот ID ничего не транслирует")
                                                   : status == 429 ? L("Слишком много зрителей")
-                                                  : status == 403 || status == 426 ? L("Сервер не принял подключение — попробуйте ещё раз") : L("Нет связи с сервером"))
+                                                  : status == 403 || status == 426 ? L("Сервер не принял подключение — попробуйте ещё раз") : L("Нет связи с сервером") })
                         case .watching:
-                            viewer.state = .ended(L("Трансляция завершена"))
+                            viewer.state = .ended(ShareNote { L("Трансляция завершена") })
                         default:
                             break
                         }
@@ -2258,7 +2263,7 @@ package final class ShareViewer: ObservableObject {
     }
 
     /// Пользователь прервал переподключение.
-    package func endManually() { state = .ended(L("Отключено")) }
+    package func endManually() { state = .ended(ShareNote { L("Отключено") }) }
 
     /// Имя компьютера ведущего (для игры).
     package var hostName = ""
@@ -2290,7 +2295,7 @@ package final class ShareViewer: ObservableObject {
 
     /// Остановить просмотр при выходе: подключение закрывается, состояние уходит из «идёт» (окно остаётся до закрытия).
     package func stopWatching() {
-        if state.isConnected { state = .ended(L("Просмотр остановлен")) }
+        if state.isConnected { state = .ended(ShareNote { L("Просмотр остановлен") }) }
         disconnect()
     }
 
@@ -2444,7 +2449,7 @@ private struct ShareViewerView: View {
             })
         case .ended(let message):
             // Кнопки и в окне просмотра: из поповера или по macutils://watch страницы настроек перед глазами нет.
-            ViewerStatusCard(.ended(message, warning: viewer.keyChange?.warning,
+            ViewerStatusCard(.ended(message.text, warning: viewer.keyChange?.warning,
                                     accept: viewer.keyChange == nil ? nil : { viewer.acceptKeyChange() },
                                     dismiss: viewer.keyChange == nil ? nil : { viewer.dismissKeyChange() }))
         default:
@@ -2825,7 +2830,7 @@ package struct ScreenSharePage: View {
     }
 
     private var failureMessage: String? {
-        if case .failed(let message) = share.state { return message }
+        if case .failed(let message) = share.state { return message.text }
         return nil
     }
 
@@ -2943,7 +2948,7 @@ package struct ScreenSharePage: View {
                 }
             }
             if case .ended(let message) = viewer.state {
-                Footnote(message)
+                Footnote(message.text)
             }
             if let change = viewer.keyChange {
                 Banner(.warning, title: change.warning) {
