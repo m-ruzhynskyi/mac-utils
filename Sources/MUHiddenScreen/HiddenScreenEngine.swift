@@ -352,7 +352,7 @@ public final class HiddenScreenEngine {
                     self.open(host: InProcessDisplayHost())
                 } else {
                     self.host = nil
-                    self.phase = .failed("Скрытый дисплей не создан: \(error)")
+                    self.phase = .failed(L("Скрытый дисплей не создан: %@", "\(error)"))
                     self.onChange?()
                 }
             }
@@ -646,7 +646,7 @@ public final class HiddenScreenEngine {
         Log.hiddenScreen.error("дисплей пропал — прячем программы")
         runningTargets.forEach { $0.hide() }
         tearDown(hiding: true)
-        phase = .failed("Скрытый дисплей пропал, программы спрятаны")
+        phase = .failed(L("Скрытый дисплей пропал, программы спрятаны"))
         onChange?()
     }
 
@@ -1816,7 +1816,7 @@ extension HiddenScreenEngine {
         if let mirrorWindow { return mirrorWindow }
         let visible = NSScreen.screens.first?.visibleFrame.size ?? CGSize(width: 1200, height: 800)
         let size = CGSize(width: min(900, visible.width * 0.7), height: min(700, visible.height * 0.75))
-        let window = MirrorWindow(title: "Скрытый экран", size: size, titleBar: mirrorHasTitleBar, view: mirrorView)
+        let window = MirrorWindow(title: L("Скрытый экран"), size: size, titleBar: mirrorHasTitleBar, view: mirrorView)
         placeMirrorOnRealScreen(window)
         mirrorWindow = window
         applyLevel()

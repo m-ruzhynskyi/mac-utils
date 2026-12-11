@@ -25,7 +25,7 @@ package final class ShareRequestQueue: ObservableObject {
     package var timeout: TimeInterval = ShareRequestQueue.defaultTimeout
     /// Сработало автоотклонение (имя зрителя) — для пометки и тестов.
     package var onTimeout: (Item) -> Void = { item in
-        Toast.show("Запрос от \(item.request.name.isEmpty ? "зрителя" : item.request.name) отклонён: нет ответа 3 минуты",
+        Toast.show(item.request.name.isEmpty ? L("Запрос зрителя отклонён: нет ответа 3 минуты") : L("Запрос от %@ отклонён: нет ответа 3 минуты", "\(item.request.name)"),
                    symbol: "clock.badge.xmark", tint: .orange)
     }
     private var timers: [String: Task<Void, Never>] = [:]
@@ -208,9 +208,9 @@ package struct ShareRequestCard: View {
     package var moreCount = 0
     package let answer: (ShareAnswer) -> Void
 
-    private var title: String { name.isEmpty ? "Зритель" : name }
+    private var title: String { name.isEmpty ? L("Зритель") : name }
     private var confirmKey: Bool { prompt.kind == .confirmKey }
-    private var allowTitle: String { confirmKey ? "Разрешить один раз" : "Разрешить" }
+    private var allowTitle: String { confirmKey ? L("Разрешить один раз") : L("Разрешить") }
 
     package var body: some View {
         VStack(alignment: .leading, spacing: DS.Space.m) {
@@ -222,14 +222,14 @@ package struct ShareRequestCard: View {
                     .background(Color.dsField, in: Circle())
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("\(title) хочет посмотреть ваш экран")
+                    Text(L("%@ хочет посмотреть ваш экран", "\(title)"))
                         .font(DS.Font.manrope(14, .heavy, relativeTo: .headline)).foregroundStyle(.dsText)
                         .fixedSize(horizontal: false, vertical: true)
                     if !viewer.isEmpty {
                         Text("ID \(ShareCode.display(viewer))").font(DS.Font.mono(12, relativeTo: .caption)).foregroundStyle(.dsMute)
                     }
                     if let fingerprint {
-                        Text("Отпечаток \(fingerprint)").font(DS.Font.mono(12, relativeTo: .caption)).foregroundStyle(.dsMute)
+                        Text(L("Отпечаток %@", "\(fingerprint)")).font(DS.Font.mono(12, relativeTo: .caption)).foregroundStyle(.dsMute)
                     }
                 }
             }
@@ -240,11 +240,11 @@ package struct ShareRequestCard: View {
                 }
                 .font(DS.Font.caption)
             }
-            Text("Зритель только смотрит и может ставить метки — управлять вашим Mac он не может.")
+            Text(L("Зритель только смотрит и может ставить метки — управлять вашим Mac он не может."))
                 .font(DS.Font.rowSub).foregroundStyle(.dsMute).fixedSize(horizontal: false, vertical: true)
             buttons
             if moreCount > 0 {
-                Text("Ещё \(moreCount) \(ShareRequestQueueView.requests(moreCount)) в очереди")
+                Text(L("Ещё %lld в очереди", moreCount))
                     .font(DS.Font.rowSub).foregroundStyle(.dsMute)
             }
         }
@@ -257,7 +257,7 @@ package struct ShareRequestCard: View {
     }
 
     private func decline() -> some View {
-        Button { answer(.decline) } label: { Text("Отклонить").lineLimit(1) }
+        Button { answer(.decline) } label: { Text(L("Отклонить")).lineLimit(1) }
             .buttonStyle(.graphite(.secondary, fill: true))
     }
 
@@ -267,10 +267,10 @@ package struct ShareRequestCard: View {
     }
 
     private func always() -> some View {
-        Button { answer(.allowAlways) } label: { Text(confirmKey ? "Разрешить и запомнить ключ" : "Всегда").lineLimit(1) }
+        Button { answer(.allowAlways) } label: { Text(confirmKey ? L("Разрешить и запомнить ключ") : L("Всегда")).lineLimit(1) }
             .buttonStyle(.graphite(.secondary, fill: true))
-            .help(confirmKey ? "Разрешить и запомнить ключ устройства" : "Всегда разрешать этому зрителю")
-            .accessibilityLabel(confirmKey ? "Разрешить и запомнить ключ" : "Всегда разрешать")
+            .help(confirmKey ? L("Разрешить и запомнить ключ устройства") : L("Всегда разрешать этому зрителю"))
+            .accessibilityLabel(confirmKey ? L("Разрешить и запомнить ключ") : L("Всегда разрешать"))
     }
 
     @ViewBuilder private var buttons: some View {

@@ -176,7 +176,7 @@ package final class CopilotSession: ObservableObject {
             self.error = reason.message
             logError("Подсказчик: не включился — \(reason.message)")
         } catch {
-            self.error = "Не удалось начать слушать: \(error.localizedDescription)"
+            self.error = L("Не удалось начать слушать: %@", error.localizedDescription)
             logError("Подсказчик: не включился — \(error.localizedDescription)")
         }
     }
@@ -419,8 +419,8 @@ package enum CopilotPanelRules {
 
     /// Текст полоски. «Думаю…» — сразу, как ушёл вопрос, и пока не пришло первое слово: Codex молчит 5–10 с, пока рассуждает.
     package static func stripText(isOn: Bool, isAnswering: Bool, error: String?) -> String {
-        if isAnswering { return "Думаю…" }
-        return error ?? (isOn ? "Слушаю · вопросов нет" : "Выключено")
+        if isAnswering { return L("Думаю…") }
+        return error ?? (isOn ? L("Слушаю · вопросов нет") : L("Выключено"))
     }
 
     /// Мышь проходит сквозь панель, пока не держат ⌥.

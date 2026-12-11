@@ -33,8 +33,8 @@ package enum AIProvider: String, CaseIterable, Sendable {
     /// Как поставить программу — для подсказки «не найдено».
     package var installHint: String {
         switch self {
-        case .codex: return "Установите Codex CLI: npm install -g @openai/codex"
-        case .claude: return "Установите Claude Code: claude.ai/install"
+        case .codex: return L("Установите Codex CLI: npm install -g @openai/codex")
+        case .claude: return L("Установите Claude Code: claude.ai/install")
         }
     }
 
@@ -68,42 +68,46 @@ package struct AIFailure: LocalizedError, Equatable, Sendable {
     package let provider: AIProvider?
     package let kind: Kind
     package let message: String
+    /// Модель взялась за инструмент: по тексту это не узнать — он зависит от языка интерфейса.
+    package let isToolUse: Bool
 
-    package init(_ kind: Kind, provider: AIProvider?, message: String) {
+    package init(_ kind: Kind, provider: AIProvider?, message: String, isToolUse: Bool = false) {
         self.kind = kind
         self.provider = provider
         self.message = message
+        self.isToolUse = isToolUse
     }
 
     package var errorDescription: String? { message }
 
     package static func notFound(_ provider: AIProvider) -> AIFailure {
-        AIFailure(.notFound, provider: provider, message: "\(provider.title) не найден на этом Mac. \(provider.installHint)")
+        AIFailure(.notFound, provider: provider, message: L("%@ не найден на этом Mac. %@", "\(provider.title)", "\(provider.installHint)"))
     }
 
     package static func notLoggedIn(_ provider: AIProvider) -> AIFailure {
         AIFailure(.notLoggedIn, provider: provider,
-                  message: "Войдите в \(provider == .codex ? "Codex" : "Claude"): \(provider.loginCommand) в Терминале")
+                  message: L("Войдите в %@: %@ в Терминале", "\(provider == .codex ? "Codex" : "Claude")", "\(provider.loginCommand)"))
     }
 
     package static func timeout(_ provider: AIProvider, seconds: TimeInterval) -> AIFailure {
-        AIFailure(.timeout, provider: provider, message: "\(provider.title) не ответил за \(Int(seconds.rounded())) с")
+        AIFailure(.timeout, provider: provider, message: L("%@ не ответил за %lld с", "\(provider.title)", Int(seconds.rounded())))
     }
 
     package static func empty(_ provider: AIProvider) -> AIFailure {
-        AIFailure(.empty, provider: provider, message: "\(provider.title) вернул пустой ответ")
+        AIFailure(.empty, provider: provider, message: L("%@ вернул пустой ответ", "\(provider.title)"))
     }
 
     /// Модель взялась за инструмент (команду, файл), хотя ответ должен быть только текстом: процесс остановлен.
     package static func toolUse(_ provider: AIProvider, kind: String) -> AIFailure {
         AIFailure(.failed, provider: provider,
-                  message: "\(provider.title) попытался выполнить действие на Mac (\(kind)) — остановлено, ответ не использован. Повторите запрос.")
+                  message: L("%@ попытался выполнить действие на Mac (%@) — остановлено, ответ не использован. Повторите запрос.", "\(provider.title)", "\(kind)"),
+                  isToolUse: true)
     }
 
     /// Ошибки обоих сервисов (выбранного и запасного) — одним текстом, чтобы первая не терялась за второй.
     /// Вид — от первого (выбранного): по нему интерфейс решает, что подсказать.
     package static func combined(_ failures: [AIFailure]) -> AIFailure {
-        guard let first = failures.first else { return AIFailure(.failed, provider: nil, message: "ИИ не выбран") }
+        guard let first = failures.first else { return AIFailure(.failed, provider: nil, message: L("ИИ не выбран")) }
         guard failures.count > 1 else { return first }
         return AIFailure(first.kind, provider: first.provider, message: failures.map(\.message).joined(separator: " · "))
     }
@@ -113,11 +117,11 @@ package struct AIFailure: LocalizedError, Equatable, Sendable {
         if mentionsLogin(output) { return .notLoggedIn(provider) }
         // Старый codex не знает выключаемую функцию (`--disable …`): без неё инструменты не выключить — просим обновить.
         if provider == .codex, output.lowercased().contains("unknown feature flag") {
-            return AIFailure(.failed, provider: provider, message: "\(provider.title): версия устарела — обновите в Терминале: codex update")
+            return AIFailure(.failed, provider: provider, message: L("%@: версия устарела — обновите в Терминале: codex update", "\(provider.title)"))
         }
         let line = output.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }
             .last { !$0.isEmpty } ?? ""
-        let text = line.isEmpty ? "ошибка без описания" : String(line.prefix(300))
+        let text = line.isEmpty ? L("ошибка без описания") : String(line.prefix(300))
         return AIFailure(.failed, provider: provider, message: "\(provider.title): \(text)")
     }
 

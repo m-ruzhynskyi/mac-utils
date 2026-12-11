@@ -29,7 +29,7 @@ public enum DockAway {
 
     public static var isEnabled: Bool { UserDefaults.standard.object(forKey: enabledKey) as? Bool ?? true }
 
-    public static let noAutohideReason = "Dock не прячется сам — включите автоскрытие Dock (⌥⌘D)"
+    public static var noAutohideReason: String { L("Dock не прячется сам — включите автоскрытие Dock (⌥⌘D)") }
 
     /// Сработает ли: сторож края не даёт Dock выехать, но Dock без автоскрытия виден и так.
     public static func readiness(enabled: Bool, autohide: Bool?) -> Readiness {

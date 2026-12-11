@@ -156,12 +156,12 @@ package enum MeetingRecovery {
         let offer = fresh + stuck
         var lines: [String] = []
         if restored.count == 1 {
-            lines.append("Восстановлена оборванная запись встречи «\(restored[0].lastPathComponent)»")
+            lines.append(L("Восстановлена оборванная запись встречи «%@»", restored[0].lastPathComponent))
         } else if restored.count > 1 {
-            lines.append("Восстановлено оборванных записей встреч: \(restored.count)")
+            lines.append(L("Восстановлено оборванных записей встреч: %lld", restored.count))
         }
-        if !resume.isEmpty { lines.append("Продолжаю расшифровку встреч, ожидавших в очереди: \(resume.count)") }
-        if !stuck.isEmpty { lines.append("Не расшифровались автоматически (обработка обрывалась): \(stuck.count)") }
+        if !resume.isEmpty { lines.append(L("Продолжаю расшифровку встреч, ожидавших в очереди: %lld", resume.count)) }
+        if !stuck.isEmpty { lines.append(L("Не расшифровались автоматически (обработка обрывалась): %lld", stuck.count)) }
         return Plan(resume: resume, offer: offer, message: lines.isEmpty ? nil : lines.joined(separator: ". "))
     }
 }
@@ -185,7 +185,11 @@ package enum MeetingChunking {
 }
 
 package enum MeetingMerge {
-    package struct Failure: LocalizedError { package let errorDescription: String? }
+    package struct Failure: LocalizedError {
+        package let errorDescription: String?
+        /// В записи вовсе нет звука: куски не оставляем. Признак, а не текст — текст зависит от языка интерфейса.
+        var isNoAudio = false
+    }
 
     /// Склеивает куски в один M4A (в том порядке, в котором даны). Нечитаемые куски (оборванный последний) пропускаются.
     /// Возвращает, сколько кусков вошло в результат. Один кусок просто переименовывается.
@@ -198,7 +202,7 @@ package enum MeetingMerge {
                   let tracks = try? await asset.loadTracks(withMediaType: .audio), !tracks.isEmpty else { continue }
             readable.append((url, asset, duration))
         }
-        guard !readable.isEmpty else { throw Failure(errorDescription: "В записи нет читаемого звука") }
+        guard !readable.isEmpty else { throw Failure(errorDescription: L("В записи нет читаемого звука"), isNoAudio: true) }
         // Готовый файл заранее не удаляется: результат собирается рядом и встаёт на место одним переименованием.
         if readable.count == 1 {
             try install(readable[0].url, at: target)
@@ -209,7 +213,7 @@ package enum MeetingMerge {
         try? FileManager.default.removeItem(at: temporary)
         let composition = AVMutableComposition()
         guard let compositionTrack = composition.addMutableTrack(withMediaType: .audio, preferredTrackID: kCMPersistentTrackID_Invalid) else {
-            throw Failure(errorDescription: "Не удалось собрать дорожку")
+            throw Failure(errorDescription: L("Не удалось собрать дорожку"))
         }
         var cursor = CMTime.zero
         for part in readable {
@@ -228,7 +232,7 @@ package enum MeetingMerge {
                     await export.export()
                     if let error = export.error { throw error }
                 }
-                guard await isReadable(temporary) else { throw Failure(errorDescription: "Склейка нечитаема") }
+                guard await isReadable(temporary) else { throw Failure(errorDescription: L("Склейка нечитаема")) }
                 try install(temporary, at: target)
                 return readable.count
             } catch {
@@ -236,7 +240,7 @@ package enum MeetingMerge {
                 try? FileManager.default.removeItem(at: temporary)
             }
         }
-        throw Failure(errorDescription: "Не удалось склеить куски записи")
+        throw Failure(errorDescription: L("Не удалось склеить куски записи"))
     }
 
     /// Переносит `source` на место `target` одним переименованием (на том же томе — атомарно).
@@ -280,14 +284,14 @@ package enum MeetingMerge {
             do {
                 try await merge(parts: parts, to: target)
                 // Куски удаляются, только если готовый файл на месте и читается.
-                guard await isReadable(target) else { throw Failure(errorDescription: "Склеенная дорожка нечитаема") }
+                guard await isReadable(target) else { throw Failure(errorDescription: L("Склеенная дорожка нечитаема")) }
                 for part in parts { try? FileManager.default.removeItem(at: part) }
                 ready.append(track)
             } catch {
                 failed = true
                 Log.audio.error("Встреча: склейка «\(track, privacy: .public)»: \(error.localizedDescription, privacy: .public)")
                 // Звука нет вовсе (оборвалось в первые секунды): кусков не оставляем, иначе при каждом запуске всё повторится.
-                if (error as? Failure)?.errorDescription == "В записи нет читаемого звука" {
+                if (error as? Failure)?.isNoAudio == true {
                     for part in parts { try? FileManager.default.removeItem(at: part) }
                     failed = false
                 }
