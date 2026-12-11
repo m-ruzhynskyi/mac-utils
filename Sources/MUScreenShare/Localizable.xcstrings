@@ -194,7 +194,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Partner’s ID"
+            "value" : "Other person’s ID"
           }
         },
         "uk" : {
@@ -211,7 +211,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Partner’s ID, 10 digits"
+            "value" : "Other person’s ID, 10 digits"
           }
         },
         "uk" : {
@@ -347,13 +347,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The host no longer confirms the key (it used to be %@): their ID was released or is now running an old version. If you weren’t expecting this, it could be an impersonation."
+            "value" : "The host no longer confirms the key (it used to be %@): the host’s ID was released, or the host is now on an old version. If you weren’t expecting this, it could be an impersonation."
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ведучий більше не підтверджує ключ (раніше був %@): його ID звільнено або на ньому тепер стара версія. Якщо ви цього не чекали, це може бути підміна."
+            "value" : "Ведучий більше не підтверджує ключ (раніше був %@): його ID звільнено або ведучий тепер користується старою версією. Якщо ви цього не чекали, це може бути підміна."
           }
         }
       }
@@ -568,7 +568,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "For a Partner on Windows"
+            "value" : "For the Other Person on Windows"
           }
         },
         "uk" : {
@@ -702,7 +702,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Waiting for the picture…"
+            "value" : "Waiting for video…"
           }
         },
         "uk" : {
@@ -770,7 +770,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Viewers can’t hear muted apps; you still hear them. You can change this during a broadcast, too."
+            "value" : "Viewers can’t hear muted apps; you still hear them. You can change this during a screen share, too."
           }
         },
         "uk" : {
@@ -811,6 +811,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Замінити ключ і ID цього Mac"
+          }
+        }
+      }
+    },
+    "Запрос зрителя отклонён: нет ответа 3 минуты" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The viewer’s request was declined: no answer for 3 minutes"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Запит глядача відхилено: немає відповіді 3 хвилини"
           }
         }
       }
@@ -940,7 +957,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Broadcast audio — using the fallback method"
+            "value" : "Screen share audio — using the fallback method"
           }
         },
         "uk" : {
@@ -957,7 +974,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Broadcast audio — using the fallback method: viewers may hear muted apps"
+            "value" : "Screen share audio — using the fallback method: viewers may hear muted apps"
           }
         },
         "uk" : {
@@ -1025,7 +1042,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Viewers can switch my displays"
+            "value" : "Let Viewers Switch My Displays"
           }
         },
         "uk" : {
@@ -1127,7 +1144,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The game is over: %@ is no longer in the broadcast"
+            "value" : "The game is over: %@ is no longer in the screen share"
           }
         },
         "uk" : {
@@ -1161,7 +1178,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Broadcast Name"
+            "value" : "Name Shown to Viewers"
           }
         },
         "uk" : {
@@ -1229,7 +1246,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "How the broadcast runs: video through the host’s GPU, video without it (software), or pictures"
+            "value" : "How the screen share is running: video through the host’s GPU, video without it (software), or pictures"
           }
         },
         "uk" : {
@@ -1246,7 +1263,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Pictures"
+            "value" : "Images"
           }
         },
         "uk" : {
@@ -1314,7 +1331,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Code %@ copied"
+            "value" : "ID %@ copied"
           }
         },
         "uk" : {
@@ -1501,7 +1518,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "On Windows, people watch and broadcast in the %@ app. Send your partner the link to it."
+            "value" : "On Windows, people watch and share screens in the %@ app. Send the other person the link to it."
           }
         },
         "uk" : {
@@ -1535,7 +1552,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Start Broadcasting…"
+            "value" : "Start Screen Sharing…"
           }
         },
         "uk" : {
@@ -1620,7 +1637,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "No access to the broadcast key: this ID is bound to it, and the broadcast won’t start without it. If Mac Utils asked for your keychain password, allow access and try again."
+            "value" : "No access to the screen sharing key: this ID is bound to it, and sharing won’t start without it. If Mac Utils asked for your keychain password, allow access and try again."
           }
         },
         "uk" : {
@@ -1671,7 +1688,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Can’t reach the broadcast server"
+            "value" : "Can’t reach the screen sharing server"
           }
         },
         "uk" : {
@@ -1688,7 +1705,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Draw"
+            "value" : "It’s a tie"
           }
         },
         "uk" : {
@@ -1739,7 +1756,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Stop Broadcasting"
+            "value" : "Stop Screen Sharing"
           }
         },
         "uk" : {
@@ -1841,7 +1858,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Open Settings"
+            "value" : "Open System Settings"
           }
         },
         "uk" : {
@@ -2266,7 +2283,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Let In Without Asking"
+            "value" : "Always Allowed"
           }
         },
         "uk" : {
@@ -2436,7 +2453,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "A broadcast with your ID is already running (maybe in another window)"
+            "value" : "A screen share with your ID is already running (maybe in another window)"
           }
         },
         "uk" : {
@@ -2521,7 +2538,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Not broadcasting now"
+            "value" : "Not sharing now"
           }
         },
         "uk" : {
@@ -2538,7 +2555,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "This ID isn’t broadcasting anything right now"
+            "value" : "This ID isn’t sharing anything right now"
           }
         },
         "uk" : {
@@ -2589,7 +2606,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The server didn’t wait for device verification. Try again."
+            "value" : "Device verification timed out on the server. Try again."
           }
         },
         "uk" : {
@@ -2674,7 +2691,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The broadcast server isn’t set up"
+            "value" : "The screen sharing server isn’t set up"
           }
         },
         "uk" : {
@@ -2691,7 +2708,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The broadcast server didn’t respond within %lld seconds. Check your connection and try again."
+            "value" : "The screen sharing server didn’t respond within %lld seconds. Check your connection and try again."
           }
         },
         "uk" : {
@@ -2861,7 +2878,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Watch each other: both start a broadcast and connect to each other by ID."
+            "value" : "Watch each other: both start screen sharing and connect to each other by ID."
           }
         },
         "uk" : {
@@ -2895,7 +2912,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Partner"
+            "value" : "Other person"
           }
         },
         "uk" : {
@@ -3031,7 +3048,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Broadcast · %@"
+            "value" : "Screen Sharing · %@"
           }
         },
         "uk" : {
@@ -3048,7 +3065,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The broadcast has ended"
+            "value" : "The screen share has ended"
           }
         },
         "uk" : {
@@ -3065,7 +3082,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The broadcast will stop, and this Mac’s key and ID will be replaced. The old ID will stop working, so you’ll need to give your friends the new one."
+            "value" : "Screen sharing will stop, and this Mac’s key and ID will be replaced. The old ID will stop working, so you’ll need to give your friends the new one."
           }
         },
         "uk" : {
@@ -3082,7 +3099,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The broadcast with this ID continued in another window."
+            "value" : "The screen share with this ID continued in another window."
           }
         },
         "uk" : {
@@ -3337,7 +3354,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "primary"
+            "value" : "main"
           }
         },
         "uk" : {

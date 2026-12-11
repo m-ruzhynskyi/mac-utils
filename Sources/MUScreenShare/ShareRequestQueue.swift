@@ -25,7 +25,7 @@ package final class ShareRequestQueue: ObservableObject {
     package var timeout: TimeInterval = ShareRequestQueue.defaultTimeout
     /// Сработало автоотклонение (имя зрителя) — для пометки и тестов.
     package var onTimeout: (Item) -> Void = { item in
-        Toast.show(L("Запрос от %@ отклонён: нет ответа 3 минуты", "\(item.request.name.isEmpty ? "зрителя" : item.request.name)"),
+        Toast.show(item.request.name.isEmpty ? L("Запрос зрителя отклонён: нет ответа 3 минуты") : L("Запрос от %@ отклонён: нет ответа 3 минуты", "\(item.request.name)"),
                    symbol: "clock.badge.xmark", tint: .orange)
     }
     private var timers: [String: Task<Void, Never>] = [:]

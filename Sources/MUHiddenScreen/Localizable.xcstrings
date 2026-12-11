@@ -209,7 +209,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Dock Is Visible"
+            "value" : "The Dock is visible"
           }
         },
         "uk" : {
@@ -226,7 +226,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Dock Is Visible on the Call"
+            "value" : "The Dock is visible in the call"
           }
         },
         "uk" : {
@@ -243,7 +243,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Dock Slides Out at the Screen Edge"
+            "value" : "The Dock slides out at the screen edge"
           }
         },
         "uk" : {
@@ -260,7 +260,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Dock Stays Hidden on the Call"
+            "value" : "The Dock stays hidden in the call"
           }
         },
         "uk" : {
@@ -277,7 +277,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Dock doesn’t hide by itself — turn on Dock auto-hide (⌥⌘D)"
+            "value" : "The Dock doesn’t hide by itself — turn on Dock auto-hide (⌥⌘D)"
           }
         },
         "uk" : {
@@ -311,7 +311,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Share the %@ screen on the call"
+            "value" : "Share the %@ screen in the call"
           }
         },
         "uk" : {
@@ -566,7 +566,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "AI Window Above All Windows"
+            "value" : "Keep AI Window on Top"
           }
         },
         "uk" : {
@@ -804,7 +804,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "visible on the call!"
+            "value" : "visible in the call!"
           }
         },
         "uk" : {
@@ -838,7 +838,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "not visible on the call"
+            "value" : "not visible in the call"
           }
         },
         "uk" : {

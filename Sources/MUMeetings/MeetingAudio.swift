@@ -185,7 +185,11 @@ package enum MeetingChunking {
 }
 
 package enum MeetingMerge {
-    package struct Failure: LocalizedError { package let errorDescription: String? }
+    package struct Failure: LocalizedError {
+        package let errorDescription: String?
+        /// В записи вовсе нет звука: куски не оставляем. Признак, а не текст — текст зависит от языка интерфейса.
+        var isNoAudio = false
+    }
 
     /// Склеивает куски в один M4A (в том порядке, в котором даны). Нечитаемые куски (оборванный последний) пропускаются.
     /// Возвращает, сколько кусков вошло в результат. Один кусок просто переименовывается.
@@ -198,7 +202,7 @@ package enum MeetingMerge {
                   let tracks = try? await asset.loadTracks(withMediaType: .audio), !tracks.isEmpty else { continue }
             readable.append((url, asset, duration))
         }
-        guard !readable.isEmpty else { throw Failure(errorDescription: L("В записи нет читаемого звука")) }
+        guard !readable.isEmpty else { throw Failure(errorDescription: L("В записи нет читаемого звука"), isNoAudio: true) }
         // Готовый файл заранее не удаляется: результат собирается рядом и встаёт на место одним переименованием.
         if readable.count == 1 {
             try install(readable[0].url, at: target)
@@ -287,7 +291,7 @@ package enum MeetingMerge {
                 failed = true
                 Log.audio.error("Встреча: склейка «\(track, privacy: .public)»: \(error.localizedDescription, privacy: .public)")
                 // Звука нет вовсе (оборвалось в первые секунды): кусков не оставляем, иначе при каждом запуске всё повторится.
-                if (error as? Failure)?.errorDescription == L("В записи нет читаемого звука") {
+                if (error as? Failure)?.isNoAudio == true {
                     for part in parts { try? FileManager.default.removeItem(at: part) }
                     failed = false
                 }

@@ -177,7 +177,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Preparing the report…"
+            "value" : "Preparing the summary…"
           }
         },
         "uk" : {
@@ -534,7 +534,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Meeting report is ready"
+            "value" : "Meeting summary is ready"
           }
         },
         "uk" : {
