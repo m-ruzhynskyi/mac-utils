@@ -1,6 +1,7 @@
 import XCTest
 @testable import MacUtils
 @testable import MUCore
+import MUL10n
 @testable import MUScreenShare
 @testable import MUTextEditor
 
@@ -168,6 +169,21 @@ final class ShareMonitorsTests: XCTestCase {
         XCTAssertFalse(viewer.monitorKeysInstalled)
         XCTAssertFalse(viewer.isWindowOpen)
         XCTAssertEqual(viewer.state, .idle)
+    }
+
+    /// Текст «не вышло / завершена» в состоянии пересчитывается при смене языка, а не остаётся на старом.
+    @MainActor func testViewerEndedTextFollowsLanguage() {
+        let saved = MUL10n.language
+        defer { MUL10n.language = saved }
+        let viewer = ShareViewer.shared
+        defer { viewer.windowClosed() }
+        MUL10n.language = .ru
+        viewer.watch(code: "12")
+        guard case .ended(let note) = viewer.state else { return XCTFail("код короткий — состояние «завершено»") }
+        XCTAssertEqual(note.text, "ID — 10 цифр")
+        MUL10n.language = .en
+        XCTAssertNotEqual(note.text, "ID — 10 цифр")
+        XCTAssertFalse(note.text.unicodeScalars.contains { (0x400...0x4FF).contains($0.value) }, note.text)
     }
 
     // MARK: - Зритель
