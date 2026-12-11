@@ -508,7 +508,7 @@ private struct ShotThumbnail: View {
                 }
             }
             .onHover { hovering = $0 }
-            Text(record.app).font(DS.Font.caption).foregroundStyle(.dsText).lineLimit(1)
+            Text(record.app == LK("Другое") ? L("Другое") : record.app).font(DS.Font.caption).foregroundStyle(.dsText).lineLimit(1)
             Text(record.date, format: .dateTime.day().month().hour().minute().locale(MUL10n.locale))
                 .font(DS.Font.mono(11, relativeTo: .caption2)).foregroundStyle(.dsMute)
         }
