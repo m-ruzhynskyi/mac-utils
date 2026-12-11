@@ -415,6 +415,9 @@ package struct MoonlightKeysMachine: Sendable {
 
     package var enabled: Set<String>
     package var commandMode: CommandMode
+    /// Таблица замен: у Moonlight — вся (`MoonlightShortcut.all`), у Windows App — урезанная (`WindowsAppKeys.table`):
+    /// то, что Windows App делает сам, в ней не трогается.
+    package var table: [MoonlightShortcut] = MoonlightShortcut.all
     /// Горячие клавиши Mac Utils (текущие значения из настроек) — вне таблицы замен.
     package var reserved: [MoonlightReservedKey] = []
     /// ⌘Q в окне стрима: true (по умолчанию) — Alt+F4 на ПК, false — ничего. Moonlight не закрывается никогда.
@@ -518,7 +521,7 @@ package struct MoonlightKeysMachine: Sendable {
     /// С этих модификаторов (⌥ уже нажата, теперь ⌘) начинается включённая замена таблицы с ⌥⌘.
     private func startsOptionCommandShortcut(_ flags: UInt64) -> Bool {
         let mods = KeyMods(flags: flags)
-        return MoonlightShortcut.all.contains { shortcut in
+        return table.contains { shortcut in
             enabled.contains(shortcut.id) && shortcut.mods.isSuperset(of: [.command, .option]) && mods.isSubset(of: shortcut.mods)
         }
     }
@@ -588,7 +591,7 @@ package struct MoonlightKeysMachine: Sendable {
             // Автоповтор, нажатие которого не видели (перехват сбрасывали): действие не повторять.
             return stroke.isRepeat ? .replace([]) : .hotKey(key.id)
         }
-        if let shortcut = MoonlightShortcut.match(keyCode: stroke.keyCode, flags: stroke.flags, enabled: enabled),
+        if let shortcut = MoonlightShortcut.match(keyCode: stroke.keyCode, flags: stroke.flags, enabled: enabled, table: table),
            !usesCommand || commandMode == .pass || commandHeld != nil || shortcut.neverReachesMoonlight {
             // ⌘ уже ушла на ПК (⌥⌘ …) или нажатие ⌘ потерялось при сбросе перехвата: ⌘Q всё равно не в Moonlight, но и
             // Alt+F4 не шлём — на ПК может быть нажата Win.
@@ -637,7 +640,7 @@ package struct MoonlightKeysMachine: Sendable {
             capturedKeys.insert(stroke.keyCode)
             return stroke.isRepeat ? .replace([]) : .hotKey(key.id)
         }
-        if let shortcut = MoonlightShortcut.match(keyCode: stroke.keyCode, flags: stroke.flags, enabled: enabled),
+        if let shortcut = MoonlightShortcut.match(keyCode: stroke.keyCode, flags: stroke.flags, enabled: enabled, table: table),
            case let .mac(action) = shortcut.output {
             capturedKeys.insert(stroke.keyCode)
             return .mac(Self.directed(action, stroke))

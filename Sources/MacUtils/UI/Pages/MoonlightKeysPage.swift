@@ -23,6 +23,26 @@ struct MoonlightKeysRow: View {
     }
 }
 
+/// Строка «Клавиатура Mac в Windows App» (этап ④): небольшой режим поверх родных настроек Windows App, по умолчанию
+/// выключен. ⌘C ⌘V ⌘Z Windows App переводит сам — режим только добавляет недостающее (`WindowsAppKeys.table`).
+struct WindowsAppKeysRow: View {
+    @AppStorage(Pref.windowsAppKeys) private var enabled = false
+    @ObservedObject private var service = WindowsAppKeysService.shared
+
+    var body: some View {
+        ListCard {
+            ToggleRow(L("Клавиатура Mac в Windows App"), subtitle: Self.subtitle(enabled: enabled, running: service.isRunning),
+                      systemImage: "keyboard", isOn: $enabled)
+        }
+        .onChange(of: enabled) { _, _ in WindowsAppKeysService.shared.sync() }
+    }
+
+    static func subtitle(enabled: Bool, running: Bool) -> String {
+        if enabled, !running { return L("Нужен «Универсальный доступ» для Mac Utils — тогда заработает") }
+        return L("Дополняет режим клавиатуры Mac в Windows App: ⌘S ⌘N ⌘T и другие → Ctrl, ⌘← ⌘→ → Home и End, ⌥← ⌥→ → по словам. Только в окне сеанса; ⌘C ⌘V ⌘Z Windows App переводит сам")
+    }
+}
+
 /// Подстраница «Клавиатура Mac в Moonlight» (макет «Клавиатура»): каждая замена из утверждённой таблицы выключается.
 struct MoonlightKeysPage: View {
     let back: () -> Void
