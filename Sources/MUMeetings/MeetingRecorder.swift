@@ -613,7 +613,7 @@ package final class MeetingRecorder: NSObject, ObservableObject {
     }
 
     /// Язык отчёта — язык интерфейса (решение владельца); русский текст запроса не меняется, для uk и en он дополняется.
-    package static var reportSystem: String { reportSystemRU + reportLanguageNote(MUL10n.language) }
+    package nonisolated static var reportSystem: String { reportSystemRU + reportLanguageNote(MUL10n.language) }
 
     package nonisolated static func reportLanguageNote(_ language: AppLanguage) -> String {
         switch language {
@@ -625,7 +625,7 @@ package final class MeetingRecorder: NSObject, ObservableObject {
         }
     }
 
-    private static let reportSystemRU = """
+    private nonisolated static let reportSystemRU = """
     Ты опытный секретарь встреч. Тебе дают расшифровку созвона (речь может быть на украинском, русском \
     или английском; в расшифровке бывают ошибки распознавания — восстанавливай смысл по контексту).
     «Я» — владелец записи, «Собеседники» — остальные участники.
