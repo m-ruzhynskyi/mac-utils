@@ -39,7 +39,7 @@
     "MUWellbeing" : 25,
     "MUWindowSnap" : 38,
     "MUWinter" : 50,
-    "MacUtils" : 1397
+    "MacUtils" : 1404
   },
   "skip" : {
     "Sources/MUCopilot/QuestionDetector.swift" : "слова-детекторы вопроса на созвоне (данные)",
