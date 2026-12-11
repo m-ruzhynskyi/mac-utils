@@ -120,8 +120,8 @@ package final class EditorWorkspace: ObservableObject {
     package func untitledName() -> String {
         var number = 1
         let used = Set(tabs.filter { $0.document.url == nil }.map(\.untitledName))
-        while used.contains("Без имени \(number)") { number += 1 }
-        return "Без имени \(number)"
+        while used.contains(L("Без имени %lld", number)) { number += 1 }
+        return L("Без имени %lld", number)
     }
 
     package func newDocument() -> EditorTab {

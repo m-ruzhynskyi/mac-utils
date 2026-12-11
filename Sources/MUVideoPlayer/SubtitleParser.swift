@@ -129,8 +129,8 @@ package enum SubtitleParser {
 
         package var errorDescription: String? {
             switch self {
-            case .tooLarge: return "Файл субтитров больше 20 МБ"
-            case .empty: return "В файле не нашлось ни одной реплики"
+            case .tooLarge: return L("Файл субтитров больше 20 МБ")
+            case .empty: return L("В файле не нашлось ни одной реплики")
             }
         }
     }

@@ -42,44 +42,44 @@ package struct DocFormatBar: View {
     /// регистр, маркер, интервалы; 4 — как узкое окно `d06`: отмена, шрифт и размер, Ж К Ч, цвет и ¶; 5 — ещё уже.
     @ViewBuilder
     private func home(level: Int) -> some View {
-        DS.RibbonGroup("Буфер") {
+        DS.RibbonGroup(L("Буфер")) {
             VStack(spacing: DS.Space.xxs) {
-                DS.RibbonButton("Отменить", systemImage: "arrow.uturn.backward", shortcut: "⌘Z") { tab.undo.undo() }.disabled(!tab.undo.canUndo)
+                DS.RibbonButton(L("Отменить"), systemImage: "arrow.uturn.backward", shortcut: "⌘Z") { tab.undo.undo() }.disabled(!tab.undo.canUndo)
                 if level < 5 {
-                    DS.RibbonButton("Повторить", systemImage: "arrow.uturn.forward", shortcut: "⇧⌘Z") { tab.undo.redo() }.disabled(!tab.undo.canRedo)
+                    DS.RibbonButton(L("Повторить"), systemImage: "arrow.uturn.forward", shortcut: "⇧⌘Z") { tab.undo.redo() }.disabled(!tab.undo.canRedo)
                 }
             }
         }
-        DS.RibbonGroup("Шрифт") {
+        DS.RibbonGroup(L("Шрифт")) {
             VStack(alignment: .leading, spacing: DS.Space.xs) {
                 HStack(spacing: DS.Space.xs) {
                     fontButton(width: level >= 4 ? 104 : 150)
                     sizeControl
                 }
                 HStack(spacing: DS.Space.xxs) {
-                    DS.RibbonButton("Полужирный", glyph: "Ж", isOn: state.bold, shortcut: "⌘B", action: formatter.toggleBold)
-                    DS.RibbonButton("Курсив", glyph: "К", isOn: state.italic, shortcut: "⌘I", action: formatter.toggleItalic)
-                    DS.RibbonButton("Подчёркнутый", glyph: "Ч", isOn: state.underline, shortcut: "⌘U", action: formatter.toggleUnderline)
+                    DS.RibbonButton(L("Полужирный"), glyph: L("Ж"), isOn: state.bold, shortcut: "⌘B", action: formatter.toggleBold)
+                    DS.RibbonButton(L("Курсив"), glyph: L("К"), isOn: state.italic, shortcut: "⌘I", action: formatter.toggleItalic)
+                    DS.RibbonButton(L("Подчёркнутый"), glyph: L("Ч"), isOn: state.underline, shortcut: "⌘U", action: formatter.toggleUnderline)
                     if level < 3 {
-                        DS.RibbonButton("Зачёркнутый", systemImage: "strikethrough", isOn: state.strike, shortcut: "⇧⌘X", action: formatter.toggleStrike)
+                        DS.RibbonButton(L("Зачёркнутый"), systemImage: "strikethrough", isOn: state.strike, shortcut: "⇧⌘X", action: formatter.toggleStrike)
                     }
                     if level < 2 {
-                        DS.RibbonButton("Надстрочный", systemImage: "textformat.superscript", isOn: state.vertical == .superscript, shortcut: "⇧⌘=") {
+                        DS.RibbonButton(L("Надстрочный"), systemImage: "textformat.superscript", isOn: state.vertical == .superscript, shortcut: "⇧⌘=") {
                             formatter.toggleVertical(.superscript)
                         }
-                        DS.RibbonButton("Подстрочный", systemImage: "textformat.subscript", isOn: state.vertical == .subscript, shortcut: "⌘=") {
+                        DS.RibbonButton(L("Подстрочный"), systemImage: "textformat.subscript", isOn: state.vertical == .subscript, shortcut: "⌘=") {
                             formatter.toggleVertical(.subscript)
                         }
                     }
                     if level < 3 { caseMenu }
                     colorButton
                     if level < 3 { highlightButton }
-                    if level == 0 { DS.RibbonButton("Очистить формат", systemImage: "eraser", action: formatter.clearFormatting) }
+                    if level == 0 { DS.RibbonButton(L("Очистить формат"), systemImage: "eraser", action: formatter.clearFormatting) }
                 }
             }
         }
         let hasStyles = document.styleContext.isDocument && !document.styleSheet.styles.isEmpty
-        DS.RibbonGroup("Абзац", last: level >= 4 && !hasStyles) {
+        DS.RibbonGroup(L("Абзац"), last: level >= 4 && !hasStyles) {
             VStack(alignment: .leading, spacing: DS.Space.xs) {
                 if level < 4 {
                     HStack(spacing: DS.Space.xxs) {
@@ -94,10 +94,10 @@ package struct DocFormatBar: View {
                 }
                 HStack(spacing: DS.Space.xxs) {
                     if level < 2 {
-                        DS.RibbonButton("Уменьшить отступ", systemImage: "decrease.indent", shortcut: "⌘[") { formatter.stepIndent(-1) }
-                        DS.RibbonButton("Увеличить отступ", systemImage: "increase.indent", shortcut: "⌘]") { formatter.stepIndent(1) }
+                        DS.RibbonButton(L("Уменьшить отступ"), systemImage: "decrease.indent", shortcut: "⌘[") { formatter.stepIndent(-1) }
+                        DS.RibbonButton(L("Увеличить отступ"), systemImage: "increase.indent", shortcut: "⌘]") { formatter.stepIndent(1) }
                     }
-                    DS.RibbonButton("Невидимые символы", systemImage: "paragraphsign", isOn: document.showsInvisibles, shortcut: "⌥⌘I") {
+                    DS.RibbonButton(L("Невидимые символы"), systemImage: "paragraphsign", isOn: document.showsInvisibles, shortcut: "⌥⌘I") {
                         EditorWindowController.shared.workspace.showsInvisibles.toggle()
                     }
                     if level == 0 { moreFormatMenu }
@@ -106,16 +106,16 @@ package struct DocFormatBar: View {
         }
         if hasStyles { DocStylesGroup(document: document, formatter: formatter, level: level, last: level >= 4) }
         if level < 4 {
-            DS.RibbonGroup("Правка", last: level == 0) {
+            DS.RibbonGroup(L("Правка"), last: level == 0) {
                 if level == 0 {
-                    DS.RibbonButton("Найти", systemImage: "magnifyingglass", size: .large, shortcut: "⌘F") { Self.find(replace: false) }
-                    DS.RibbonButton("Найти и заменить", systemImage: "arrow.left.arrow.right", glyph: "Заменить", size: .large, shortcut: "⌥⌘F") {
+                    DS.RibbonButton(L("Найти"), systemImage: "magnifyingglass", size: .large, shortcut: "⌘F") { Self.find(replace: false) }
+                    DS.RibbonButton(L("Найти и заменить"), systemImage: "arrow.left.arrow.right", glyph: L("Заменить"), size: .large, shortcut: "⌥⌘F") {
                         Self.find(replace: true)
                     }
                 } else {
                     VStack(alignment: .leading, spacing: DS.Space.xxs) {
-                        DS.RibbonButton("Найти", systemImage: "magnifyingglass", glyph: "Найти", shortcut: "⌘F") { Self.find(replace: false) }
-                        DS.RibbonButton("Найти и заменить", systemImage: "arrow.left.arrow.right", glyph: "Заменить", shortcut: "⌥⌘F") {
+                        DS.RibbonButton(L("Найти"), systemImage: "magnifyingglass", glyph: L("Найти"), shortcut: "⌘F") { Self.find(replace: false) }
+                        DS.RibbonButton(L("Найти и заменить"), systemImage: "arrow.left.arrow.right", glyph: L("Заменить"), shortcut: "⌥⌘F") {
                             Self.find(replace: true)
                         }
                     }
@@ -130,7 +130,7 @@ package struct DocFormatBar: View {
 
     /// Регистр «Aa»: меняются сами буквы выделения (`DocCase`).
     private var caseMenu: some View {
-        DS.RibbonMenuButton("Регистр", glyph: "Aa") {
+        DS.RibbonMenuButton(L("Регистр"), glyph: "Aa") {
             ForEach(DocCase.allCases, id: \.self) { mode in Button(mode.title) { formatter.changeCase(mode) } }
         }
     }
@@ -167,10 +167,10 @@ package struct DocFormatBar: View {
 
     package static func alignment(_ alignment: RTFAlignment) -> (String, String, KeyEquivalent?) {
         switch alignment {
-        case .left: return ("По левому краю", "text.alignleft", nil)
-        case .center: return ("По центру (⌘E)", "text.aligncenter", "e")
-        case .right: return ("По правому краю (⌘R)", "text.alignright", "r")
-        case .justify: return ("По ширине (⌘J)", "text.justify", "j")
+        case .left: return (L("По левому краю"), "text.alignleft", nil)
+        case .center: return (L("По центру (⌘E)"), "text.aligncenter", "e")
+        case .right: return (L("По правому краю (⌘R)"), "text.alignright", "r")
+        case .justify: return (L("По ширине (⌘J)"), "text.justify", "j")
         }
     }
 
@@ -195,7 +195,7 @@ package struct DocFormatBar: View {
         }
         .buttonStyle(.plain)
         .help(fontHelp)
-        .accessibilityLabel("Шрифт: \(name.isEmpty ? "разные" : name)")
+        .accessibilityLabel(L("Шрифт: %@", name.isEmpty ? L("разные") : name))
         .popover(isPresented: $fontsOpen, arrowEdge: .bottom) {
             DocFontList(current: state.fontName, documentFonts: DocFonts.used(in: document.model)) { name in
                 fontsOpen = false
@@ -205,11 +205,11 @@ package struct DocFormatBar: View {
     }
 
     private var fontHelp: String {
-        guard let name = state.fontName else { return "Шрифт" }
+        guard let name = state.fontName else { return L("Шрифт") }
         if let shown = state.displayFont, FontSubstitution.baseName(name) != shown {
-            return "Шрифт «\(name)» — на Mac его нет, показан «\(shown)». В файле остаётся «\(name)»"
+            return L("Шрифт «%@» — на Mac его нет, показан «%@». В файле остаётся «%@»", "\(name)", "\(shown)", "\(name)")
         }
-        return "Шрифт «\(name)»"
+        return L("Шрифт «%@»", "\(name)")
     }
 
     package static func sizeTitle(_ halfPoints: Int?) -> String {
@@ -219,7 +219,7 @@ package struct DocFormatBar: View {
 
     private var sizeControl: some View {
         HStack(spacing: 0) {
-            icon("Уменьшить размер (⌘<)", "minus", small: true) { formatter.stepSize(-1) }
+            icon(L("Уменьшить размер (⌘<)"), "minus", small: true) { formatter.stepSize(-1) }
             HStack(spacing: 2) {
                 TextField("", text: $sizeText)
                     .textFieldStyle(.plain)
@@ -228,7 +228,7 @@ package struct DocFormatBar: View {
                     .frame(width: 34)
                     .focused($sizeFocused)
                     .onSubmit(applySizeText)
-                    .accessibilityLabel("Размер шрифта")
+                    .accessibilityLabel(L("Размер шрифта"))
                 Menu {
                     ForEach(DocFormatter.sizes, id: \.self) { size in
                         Button(Self.sizeTitle(Int(size * 2))) { formatter.setSize(points: size) }
@@ -237,13 +237,13 @@ package struct DocFormatBar: View {
                     Image(systemName: "chevron.down").font(.system(size: 9, weight: .bold))
                 }
                 .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
-                .help("Размер шрифта, пт")
-                .accessibilityLabel("Список размеров")
+                .help(L("Размер шрифта, пт"))
+                .accessibilityLabel(L("Список размеров"))
             }
             .padding(.horizontal, 6)
             .frame(height: 26)
             .background(Color.dsPanel, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
-            icon("Увеличить размер (⌘>)", "plus", small: true) { formatter.stepSize(1) }
+            icon(L("Увеличить размер (⌘>)"), "plus", small: true) { formatter.stepSize(1) }
         }
         .padding(2)
         .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous).stroke(Color.dsLine))
@@ -263,9 +263,9 @@ package struct DocFormatBar: View {
 
     private var colorButton: some View {
         let current: RTFColor? = state.color ?? nil
-        return swatchButton("Цвет текста", symbol: "character", bar: current.map(FormatPalette.color) ?? Color.dsText, open: $colorOpen)
+        return swatchButton(L("Цвет текста"), symbol: "character", bar: current.map(FormatPalette.color) ?? Color.dsText, open: $colorOpen)
             .popover(isPresented: $colorOpen, arrowEdge: .bottom) {
-                FormatColorPalette(title: "Цвет текста", noneTitle: "Авто", colors: FormatPalette.text, columns: 6,
+                FormatColorPalette(title: L("Цвет текста"), noneTitle: L("Авто"), colors: FormatPalette.text, columns: 6,
                                    documentColors: FormatPalette.used(in: document.model), current: state.color) { color in
                     colorOpen = false
                     formatter.setColor(color)
@@ -275,10 +275,10 @@ package struct DocFormatBar: View {
 
     private var highlightButton: some View {
         let current: RTFColor? = state.highlight ?? nil
-        return swatchButton("Цвет выделения (маркер)", symbol: "highlighter", bar: current.map(FormatPalette.color) ?? Color(nsColor: .systemYellow),
+        return swatchButton(L("Цвет выделения (маркер)"), symbol: "highlighter", bar: current.map(FormatPalette.color) ?? Color(nsColor: .systemYellow),
                             open: $highlightOpen)
             .popover(isPresented: $highlightOpen, arrowEdge: .bottom) {
-                FormatColorPalette(title: "Цвет выделения", noneTitle: "Нет цвета", colors: FormatPalette.highlight, columns: 5,
+                FormatColorPalette(title: L("Цвет выделения"), noneTitle: L("Нет цвета"), colors: FormatPalette.highlight, columns: 5,
                                    documentColors: [], current: state.highlight) { color in
                     highlightOpen = false
                     formatter.setHighlight(color)
@@ -308,7 +308,7 @@ package struct DocFormatBar: View {
     // MARK: - Интервалы и «»»
 
     private var spacingMenu: some View {
-        DS.RibbonMenuButton("Интервалы и отступы", systemImage: "arrow.up.and.down.text.horizontal") { spacingItems }
+        DS.RibbonMenuButton(L("Интервалы и отступы"), systemImage: "arrow.up.and.down.text.horizontal") { spacingItems }
     }
 
     @ViewBuilder
@@ -325,35 +325,35 @@ package struct DocFormatBar: View {
         }
         Divider()
         let before = state.paragraph?.spaceBefore ?? 0, after = state.paragraph?.spaceAfter ?? 0
-        Button(before > 0 ? "Удалить интервал перед абзацем" : "Добавить интервал перед абзацем") {
+        Button(before > 0 ? L("Удалить интервал перед абзацем") : L("Добавить интервал перед абзацем")) {
             formatter.setSpacing(before: before > 0 ? 0 : 240)
         }
-        Button(after > 0 ? "Удалить интервал после абзаца" : "Добавить интервал после абзаца") {
+        Button(after > 0 ? L("Удалить интервал после абзаца") : L("Добавить интервал после абзаца")) {
             formatter.setSpacing(after: after > 0 ? 0 : 240)
         }
         Divider()
-        Button("Уменьшить отступ") { formatter.stepIndent(-1) }
-        Button("Увеличить отступ") { formatter.stepIndent(1) }
+        Button(L("Уменьшить отступ")) { formatter.stepIndent(-1) }
+        Button(L("Увеличить отступ")) { formatter.stepIndent(1) }
     }
 
     /// Шрифт и абзац сверх кнопок (E-4): индексы, капитель, прописные, скрытый, флаги абзаца, разрыв страницы, поля.
     private var moreFormatMenu: some View {
-        DS.RibbonMenuButton("Ещё: индексы, капитель, скрытый, абзац, разрыв страницы, поля", systemImage: "ellipsis.circle") { moreFormatItems }
+        DS.RibbonMenuButton(L("Ещё: индексы, капитель, скрытый, абзац, разрыв страницы, поля"), systemImage: "ellipsis.circle") { moreFormatItems }
     }
 
     @ViewBuilder private var moreFormatItems: some View {
-        Toggle("Надстрочный (⇧⌘=)", isOn: binding(state.vertical == .superscript) { formatter.toggleVertical(.superscript) })
-        Toggle("Подстрочный (⌘=)", isOn: binding(state.vertical == .subscript) { formatter.toggleVertical(.subscript) })
-        Toggle("Капитель (⇧⌘K)", isOn: binding(state.smallCaps) { formatter.toggleSmallCaps() })
-        Toggle("Все прописные (⇧⌘A)", isOn: binding(state.caps) { formatter.toggleCaps() })
-        Toggle("Скрытый (⇧⌘H)", isOn: binding(state.hidden) { formatter.toggleHidden() })
+        Toggle(L("Надстрочный (⇧⌘=)"), isOn: binding(state.vertical == .superscript) { formatter.toggleVertical(.superscript) })
+        Toggle(L("Подстрочный (⌘=)"), isOn: binding(state.vertical == .subscript) { formatter.toggleVertical(.subscript) })
+        Toggle(L("Капитель (⇧⌘K)"), isOn: binding(state.smallCaps) { formatter.toggleSmallCaps() })
+        Toggle(L("Все прописные (⇧⌘A)"), isOn: binding(state.caps) { formatter.toggleCaps() })
+        Toggle(L("Скрытый (⇧⌘H)"), isOn: binding(state.hidden) { formatter.toggleHidden() })
         Divider()
         ForEach(DocParaFlag.allCases, id: \.self) { flag in
             Toggle(flag.title, isOn: binding(state.paragraph.map(flag.value) ?? false) { formatter.toggle(flag) })
         }
         Divider()
-        Button("Разрыв страницы (⌘↩)") { formatter.insertPageBreak() }
-        Button("Обновить поля (F9)") { formatter.updateFields() }
+        Button(L("Разрыв страницы (⌘↩)")) { formatter.insertPageBreak() }
+        Button(L("Обновить поля (F9)")) { formatter.updateFields() }
     }
 
     /// Флажок меню: показывает состояние, щелчок — команда.
@@ -363,44 +363,44 @@ package struct DocFormatBar: View {
 
     private func overflow(level: Int) -> some View {
         Menu {
-            if level >= 5 { Button("Повторить") { tab.undo.redo() }.disabled(!tab.undo.canRedo) }
+            if level >= 5 { Button(L("Повторить")) { tab.undo.redo() }.disabled(!tab.undo.canRedo) }
             if level >= 3 {
-                Button("Зачёркнутый") { formatter.toggleStrike() }
-                Menu("Цвет выделения") {
-                    Button("Нет цвета") { formatter.setHighlight(nil) }
+                Button(L("Зачёркнутый")) { formatter.toggleStrike() }
+                Menu(L("Цвет выделения")) {
+                    Button(L("Нет цвета")) { formatter.setHighlight(nil) }
                     ForEach(FormatPalette.highlight, id: \.self) { color in
                         Button(FormatPalette.name(color)) { formatter.setHighlight(color) }
                     }
                 }
                 if level >= 4 {
-                    Menu("Выравнивание") {
+                    Menu(L("Выравнивание")) {
                         ForEach(RTFAlignment.allCases, id: \.self) { alignment in
                             Button(Self.alignment(alignment).0) { formatter.setAlignment(alignment) }
                         }
                     }
                 }
-                Menu("Интервалы и отступы") { spacingItems }
+                Menu(L("Интервалы и отступы")) { spacingItems }
             } else {
-                Button("Уменьшить отступ") { formatter.stepIndent(-1) }
-                Button("Увеличить отступ") { formatter.stepIndent(1) }
+                Button(L("Уменьшить отступ")) { formatter.stepIndent(-1) }
+                Button(L("Увеличить отступ")) { formatter.stepIndent(1) }
             }
             if level >= 3 {
-                Menu("Регистр") { ForEach(DocCase.allCases, id: \.self) { mode in Button(mode.title) { formatter.changeCase(mode) } } }
+                Menu(L("Регистр")) { ForEach(DocCase.allCases, id: \.self) { mode in Button(mode.title) { formatter.changeCase(mode) } } }
             }
-            Button("Очистить формат") { formatter.clearFormatting() }
-            Menu("Шрифт и абзац: ещё") { moreFormatItems }
+            Button(L("Очистить формат")) { formatter.clearFormatting() }
+            Menu(L("Шрифт и абзац: ещё")) { moreFormatItems }
             if level >= 4 {
                 Divider()
-                Button("Найти (⌘F)") { Self.find(replace: false) }
-                Button("Найти и заменить (⌥⌘F)") { Self.find(replace: true) }
+                Button(L("Найти (⌘F)")) { Self.find(replace: false) }
+                Button(L("Найти и заменить (⌥⌘F)")) { Self.find(replace: true) }
             }
         } label: {
             Image(systemName: "chevron.forward.2").font(.system(size: 15, weight: .semibold))
                 .frame(width: 34, height: DS.RibbonMetrics.button)
         }
         .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
-        .help("Ещё")
-        .accessibilityLabel("Ещё команды форматирования")
+        .help(L("Ещё"))
+        .accessibilityLabel(L("Ещё команды форматирования"))
     }
 
     // MARK: - Кнопка
@@ -431,40 +431,40 @@ package struct DocHeaderFooterGroups: View {
 
     package var body: some View {
         let session = formatter.headerSession
-        DS.RibbonGroup("Колонтитул") {
+        DS.RibbonGroup(L("Колонтитул")) {
             VStack(alignment: .leading, spacing: DS.Space.xxs) {
-                DS.RibbonButton("Верхний колонтитул", systemImage: "rectangle.topthird.inset.filled", glyph: "Верхний",
+                DS.RibbonButton(L("Верхний колонтитул"), systemImage: "rectangle.topthird.inset.filled", glyph: L("Верхний"),
                                 isOn: session?.isHeader == true) { go(header: true) }
-                DS.RibbonButton("Нижний колонтитул", systemImage: "rectangle.bottomthird.inset.filled", glyph: "Нижний",
+                DS.RibbonButton(L("Нижний колонтитул"), systemImage: "rectangle.bottomthird.inset.filled", glyph: L("Нижний"),
                                 isOn: session?.isHeader == false) { go(header: false) }
             }
         }
-        DS.RibbonGroup("Вставить") {
-            DS.RibbonButton("Номер страницы", systemImage: "number", size: .large) { formatter.insertField(.page) }
-            DS.RibbonButton("Всего страниц", systemImage: "doc.on.doc", glyph: "Всего", size: .large) { formatter.insertField(.numPages) }
-            DS.RibbonButton("Дата", systemImage: "calendar", size: .large) { formatter.insertField(.date(HeaderField.datePictures[0])) }
-            DS.RibbonField("Вставить поле у курсора: «Стр. X из Y», дата, время, имя файла", value: "Поле…") { fieldMenu }
+        DS.RibbonGroup(L("Вставить")) {
+            DS.RibbonButton(L("Номер страницы"), systemImage: "number", size: .large) { formatter.insertField(.page) }
+            DS.RibbonButton(L("Всего страниц"), systemImage: "doc.on.doc", glyph: L("Всего"), size: .large) { formatter.insertField(.numPages) }
+            DS.RibbonButton(L("Дата"), systemImage: "calendar", size: .large) { formatter.insertField(.date(HeaderField.datePictures[0])) }
+            DS.RibbonField(L("Вставить поле у курсора: «Стр. X из Y», дата, время, имя файла"), value: L("Поле…")) { fieldMenu }
         }
-        DS.RibbonGroup("Параметры") {
+        DS.RibbonGroup(L("Параметры")) {
             VStack(alignment: .leading, spacing: DS.Space.xxs) {
-                DS.RibbonButton("Особый колонтитул первой страницы (\\titlepg)", glyph: "Особый первой", isOn: formatter.titlePageOn) {
+                DS.RibbonButton(L("Особый колонтитул первой страницы (\\titlepg)"), glyph: L("Особый первой"), isOn: formatter.titlePageOn) {
                     formatter.setTitlePage(!formatter.titlePageOn)
                 }
-                DS.RibbonButton("Разные колонтитулы чётных и нечётных страниц (\\facingp)", glyph: "Чётные / нечётные",
+                DS.RibbonButton(L("Разные колонтитулы чётных и нечётных страниц (\\facingp)"), glyph: L("Чётные / нечётные"),
                                 isOn: formatter.facingPagesOn) { formatter.setFacingPages(!formatter.facingPagesOn) }
             }
             if let link = formatter.headerLink {
-                DS.RibbonButton("Как в предыдущем разделе: показывать колонтитул предыдущего", systemImage: "link",
-                                glyph: "Как в предыдущем", size: .large, isOn: link == .linked) {
+                DS.RibbonButton(L("Как в предыдущем разделе: показывать колонтитул предыдущего"), systemImage: "link",
+                                glyph: L("Как в предыдущем"), size: .large, isOn: link == .linked) {
                     formatter.setLinkedToPrevious(link != .linked)
                 }
             }
         }
-        DS.RibbonGroup("Правка") {
-            DS.RibbonButton("Удалить этот колонтитул из файла", systemImage: "trash", glyph: "Удалить", size: .large) { formatter.removeHeader() }
+        DS.RibbonGroup(L("Правка")) {
+            DS.RibbonButton(L("Удалить этот колонтитул из файла"), systemImage: "trash", glyph: L("Удалить"), size: .large) { formatter.removeHeader() }
         }
-        DS.RibbonGroup("Закрыть", last: true) {
-            DS.RibbonButton("Закрыть колонтитулы", systemImage: "xmark", glyph: "Закрыть", size: .large, shortcut: "Esc") {
+        DS.RibbonGroup(L("Закрыть"), last: true) {
+            DS.RibbonButton(L("Закрыть колонтитулы"), systemImage: "xmark", glyph: L("Закрыть"), size: .large, shortcut: "Esc") {
                 formatter.endHeaderEditing()
             }
             .keyboardShortcut(.cancelAction)
@@ -480,14 +480,14 @@ package struct DocHeaderFooterGroups: View {
     @ViewBuilder private var fieldMenu: some View {
         Button(HeaderField.pageOfTotal.title) { formatter.insertField(.pageOfTotal) }
         Button(HeaderField.sectionPages.title) { formatter.insertField(.sectionPages) }
-        Section("Дата") {
+        Section(L("Дата")) {
             ForEach(HeaderField.datePictures, id: \.self) { picture in
-                Button(HeaderField.date(picture).title.replacingOccurrences(of: "Дата · ", with: "")) { formatter.insertField(.date(picture)) }
+                Button(DocFieldFormat.text(picture: picture, date: DocFieldFormat.sampleDate)) { formatter.insertField(.date(picture)) }
             }
         }
-        Section("Время") {
+        Section(L("Время")) {
             ForEach(HeaderField.timePictures, id: \.self) { picture in
-                Button(HeaderField.time(picture).title.replacingOccurrences(of: "Время · ", with: "")) { formatter.insertField(.time(picture)) }
+                Button(DocFieldFormat.text(picture: picture, date: DocFieldFormat.sampleDate)) { formatter.insertField(.time(picture)) }
             }
         }
         Button(HeaderField.fileName.title) { formatter.insertField(.fileName) }

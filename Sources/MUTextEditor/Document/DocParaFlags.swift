@@ -7,9 +7,9 @@ package enum DocParaFlag: String, CaseIterable {
 
     package var title: String {
         switch self {
-        case .keepNext: return "Не отрывать от следующего"
-        case .keepTogether: return "Не разрывать абзац"
-        case .pageBreakBefore: return "С новой страницы"
+        case .keepNext: return L("Не отрывать от следующего")
+        case .keepTogether: return L("Не разрывать абзац")
+        case .pageBreakBefore: return L("С новой страницы")
         }
     }
 
@@ -37,14 +37,14 @@ extension FormatEdits {
     /// которые наследовали бы флаг, не меняются, иначе команда отказывает.
     package static func flag(_ flag: DocParaFlag, on: Bool, paragraphs: [Int], story ref: DocStoryRef = .body, source: NSString,
                      model: RTFDocumentModel) -> Result<FormatPlan, FormatFailure> {
-        guard let story = model.story(ref) else { return .failure(FormatFailure(reason: "Нет такого колонтитула")) }
+        guard let story = model.story(ref) else { return .failure(FormatFailure(reason: L("Нет такого колонтитула"))) }
         var plan = FormatPlan(story: ref, paraChange: flag.change(on))
         plan.paraTargets = Set(paragraphs.filter { $0 >= 0 && $0 < story.paragraphs.count })
-        guard !plan.paraTargets.isEmpty else { return .failure(FormatFailure(reason: "Нет абзаца")) }
+        guard !plan.paraTargets.isEmpty else { return .failure(FormatFailure(reason: L("Нет абзаца"))) }
         let changing = plan.paraTargets.sorted().filter { flag.value(story.paragraphs[$0].props) != on }
         guard !changing.isEmpty else { return .success(plan) }
         let groups = RTFGroupIndex(source)
-        var lastFailure = FormatFailure(reason: "Нечего менять")
+        var lastFailure = FormatFailure(reason: L("Нечего менять"))
         for afterPard in on ? [true, false] : [true] {
             var edits: [FormatEdit] = []
             for index in changing {
@@ -58,7 +58,7 @@ extension FormatEdits {
                     }
                 } else {
                     guard let token = paragraph.propTokens[flag.rawValue] else {
-                        return .failure(FormatFailure(reason: "Свойство абзаца задано раньше, у предыдущего абзаца"))
+                        return .failure(FormatFailure(reason: L("Свойство абзаца задано раньше, у предыдущего абзаца")))
                     }
                     let whole = RTFLexer.controlToken(source, at: token.location).range
                     edits.append(FormatEdit(range: whole, string: DocTextEditor.delimiterAfterRemoval(whole, source: source) ? " " : ""))

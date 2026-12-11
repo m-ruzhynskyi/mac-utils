@@ -20,14 +20,14 @@ extension DocumentController {
         guard let tab, let cell = cellAtSelection else { return false }
         let result = DocTableEdit.insertRow(table: cell.table, row: cell.row, below: below, model: model, map: rendering.map,
                                             rendering: rendering, source: tab.text)
-        return applyTable(result, actionName: "Вставка строки")
+        return applyTable(result, actionName: L("Вставка строки"))
     }
 
     /// Удалить строку под курсором.
     @discardableResult
     package func deleteTableRow() -> Bool {
         guard let tab, let cell = cellAtSelection else { return false }
-        return applyTable(DocTableEdit.deleteRow(table: cell.table, row: cell.row, model: model, source: tab.text), actionName: "Удаление строки")
+        return applyTable(DocTableEdit.deleteRow(table: cell.table, row: cell.row, model: model, source: tab.text), actionName: L("Удаление строки"))
     }
 
     /// Tab в ячейке — следующая ячейка (её текст выделяется), в последней — новая строка ниже; ⇧Tab — предыдущая.
@@ -43,7 +43,7 @@ extension DocumentController {
         } else if forward {
             insertTableRow(below: true)
         } else {
-            show(notice: "Это первая ячейка таблицы")
+            show(notice: L("Это первая ячейка таблицы"))
             Feedback.beep()
         }
         return true
@@ -96,42 +96,42 @@ extension DocumentController {
 
     @discardableResult
     func insertTableColumn(right: Bool) -> Bool {
-        runTableCommand("Вставка столбца") { table, cells, source in
+        runTableCommand(L("Вставка столбца")) { table, cells, source in
             DocTableEdit.insertColumn(table: table, at: anchor(cells), right: right, model: model, source: source)
         }
     }
 
     @discardableResult
     func deleteTableColumn() -> Bool {
-        runTableCommand("Удаление столбца") { table, cells, source in
+        runTableCommand(L("Удаление столбца")) { table, cells, source in
             DocTableEdit.deleteColumn(table: table, at: anchor(cells), model: model, source: source)
         }
     }
 
     @discardableResult
     func mergeTableCells() -> Bool {
-        runTableCommand("Объединение ячеек") { table, cells, source in
+        runTableCommand(L("Объединение ячеек")) { table, cells, source in
             DocTableEdit.merge(table: table, cells: cells, model: model, source: source)
         }
     }
 
     @discardableResult
     func splitTableCell() -> Bool {
-        runTableCommand("Разбиение ячейки") { table, cells, source in
+        runTableCommand(L("Разбиение ячейки")) { table, cells, source in
             DocTableEdit.split(table: table, at: anchor(cells), model: model, source: source)
         }
     }
 
     @discardableResult
     func setTableBorders(_ preset: DocTableEdit.BorderPreset) -> Bool {
-        runTableCommand("Границы") { table, cells, source in
+        runTableCommand(L("Границы")) { table, cells, source in
             DocTableEdit.borders(table: table, cells: cells, preset: preset, model: model, source: source)
         }
     }
 
     @discardableResult
     func setTableShading(_ color: RTFColor?) -> Bool {
-        runTableCommand("Заливка") { table, cells, source in
+        runTableCommand(L("Заливка")) { table, cells, source in
             DocTableEdit.shading(table: table, cells: cells, color: color, model: model, source: source)
         }
     }
@@ -144,7 +144,7 @@ extension DocumentController {
         let props = model.sections[safe: paragraph.section]?.props ?? RTFSectionProps()
         let width = Int((DocPageView.bodyRect(props).width * 20).rounded())
         return applyTable(DocTableEdit.insertTable(rows: rows, columns: columns, after: index, textWidth: width, model: model, source: tab.text),
-                          actionName: "Вставка таблицы")
+                          actionName: L("Вставка таблицы"))
     }
 
     /// Пункты контекстного меню: в таблице — строки, столбцы, объединение, границы, заливка; вне — вставка таблицы.
@@ -165,32 +165,32 @@ extension DocumentController {
         }
         guard selectedTableCells != nil else {
             let sizes = [(2, 2), (3, 2), (3, 3), (4, 4), (5, 2)]
-            return [submenu("Вставить таблицу", sizes.map { size in
+            return [submenu(L("Вставить таблицу"), sizes.map { size in
                 item("\(size.0) × \(size.1)") { [weak self] in self?.insertTable(rows: size.1, columns: size.0) }
             })]
         }
-        let shades: [(String, RTFColor?)] = [("Без заливки", nil), ("Серая", RTFColor(red: 217, green: 217, blue: 217)),
-                                             ("Жёлтая", RTFColor(red: 255, green: 242, blue: 204)),
-                                             ("Голубая", RTFColor(red: 222, green: 234, blue: 246)),
-                                             ("Зелёная", RTFColor(red: 226, green: 239, blue: 217))]
-        return [submenu("Таблица", [
-            item("Вставить строку выше") { [weak self] in self?.insertTableRow(below: false) },
-            item("Вставить строку ниже") { [weak self] in self?.insertTableRow(below: true) },
-            item("Вставить столбец слева") { [weak self] in self?.insertTableColumn(right: false) },
-            item("Вставить столбец справа") { [weak self] in self?.insertTableColumn(right: true) },
+        let shades: [(String, RTFColor?)] = [(L("Без заливки"), nil), (L("Серая"), RTFColor(red: 217, green: 217, blue: 217)),
+                                             (L("Жёлтая"), RTFColor(red: 255, green: 242, blue: 204)),
+                                             (L("Голубая"), RTFColor(red: 222, green: 234, blue: 246)),
+                                             (L("Зелёная"), RTFColor(red: 226, green: 239, blue: 217))]
+        return [submenu(L("Таблица"), [
+            item(L("Вставить строку выше")) { [weak self] in self?.insertTableRow(below: false) },
+            item(L("Вставить строку ниже")) { [weak self] in self?.insertTableRow(below: true) },
+            item(L("Вставить столбец слева")) { [weak self] in self?.insertTableColumn(right: false) },
+            item(L("Вставить столбец справа")) { [weak self] in self?.insertTableColumn(right: true) },
             .separator(),
-            item("Удалить строку") { [weak self] in self?.deleteTableRow() },
-            item("Удалить столбец") { [weak self] in self?.deleteTableColumn() },
+            item(L("Удалить строку (таблица)")) { [weak self] in self?.deleteTableRow() },
+            item(L("Удалить столбец")) { [weak self] in self?.deleteTableColumn() },
             .separator(),
-            item("Объединить ячейки") { [weak self] in self?.mergeTableCells() },
-            item("Разбить ячейку") { [weak self] in self?.splitTableCell() },
+            item(L("Объединить ячейки")) { [weak self] in self?.mergeTableCells() },
+            item(L("Разбить ячейку")) { [weak self] in self?.splitTableCell() },
             .separator(),
-            submenu("Границы", [
-                item("Все границы") { [weak self] in self?.setTableBorders(.all) },
-                item("Внешние границы") { [weak self] in self?.setTableBorders(.outer) },
-                item("Без границ") { [weak self] in self?.setTableBorders(.none) },
+            submenu(L("Границы"), [
+                item(L("Все границы")) { [weak self] in self?.setTableBorders(.all) },
+                item(L("Внешние границы")) { [weak self] in self?.setTableBorders(.outer) },
+                item(L("Без границ")) { [weak self] in self?.setTableBorders(.none) },
             ]),
-            submenu("Заливка", shades.map { shade in item(shade.0) { [weak self] in self?.setTableShading(shade.1) } }),
+            submenu(L("Заливка"), shades.map { shade in item(shade.0) { [weak self] in self?.setTableShading(shade.1) } }),
         ])]
     }
 
@@ -249,7 +249,7 @@ extension DocumentController {
         let delta = Int(((last.x - start.x) * 20).rounded())
         guard delta != 0, let tab else { return true }
         let result = DocTableEdit.moveBoundary(table: hit.table, boundary: hit.boundary, delta: delta, model: model, source: tab.text)
-        if result.refusal != nil || !result.edits.isEmpty { _ = applyTable(result, actionName: "Ширина столбца") }
+        if result.refusal != nil || !result.edits.isEmpty { _ = applyTable(result, actionName: L("Ширина столбца")) }
         return true
     }
 }

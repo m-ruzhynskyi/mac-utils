@@ -192,7 +192,7 @@ package final class DocHeaderSession: NSObject, NSTextViewDelegate {
         let facing = controller?.model.facingPages ?? false
         var base = kind.title
         if !facing, kind.page == .even || kind.page == .odd { base = RTFHeaderKind.kind(header: isHeader, page: .all).title }
-        return formatter?.headerLink == .linked ? base + " · Как в предыдущем" : base
+        return formatter?.headerLink == .linked ? L("%@ · Как в предыдущем", base) : base
     }
 
     // MARK: - Выделение
@@ -232,7 +232,7 @@ package final class DocHeaderSession: NSObject, NSTextViewDelegate {
         let result = DocTextEditor.replace(units, with: text, model: controller.model, story: story, map: map, source: tab.text)
         if let refusal = result.refusal { return controller.show(notice: refusal) }
         guard !result.edits.isEmpty else { return }
-        guard controller.apply(result.edits, actionName: text.isEmpty ? "Удаление" : "Ввод") else { return }
+        guard controller.apply(result.edits, actionName: text.isEmpty ? L("Удаление") : L("Ввод")) else { return }
         reload(selectSource: NSRange(location: result.caretSource, length: 0))
     }
 
@@ -338,7 +338,7 @@ extension DocFormatter {
         endHeaderEditing()
         if !place.exists {
             let result = DocHeaderFooterEdits.add([place.kind], section: place.section, source: tab.text, model: controller.model)
-            perform(result, name: header ? "Добавить верхний колонтитул" : "Добавить нижний колонтитул")
+            perform(result, name: header ? L("Добавить верхний колонтитул") : L("Добавить нижний колонтитул"))
             guard controller.model.sections[safe: place.section]?.headers[place.kind] != nil else { return }
             place.exists = true
         }
@@ -369,7 +369,7 @@ extension DocFormatter {
         guard let session = headerSession, let page = session.page, let place = headerPlace(page: page, header: session.isHeader) else { return }
         guard let controller, let tab = controller.tab else { return }
         if !place.exists {
-            perform(DocHeaderFooterEdits.add([place.kind], section: place.section, source: tab.text, model: controller.model), name: "Добавить колонтитул")
+            perform(DocHeaderFooterEdits.add([place.kind], section: place.section, source: tab.text, model: controller.model), name: L("Добавить колонтитул"))
         }
         guard let fresh = headerPlace(page: page, header: session.isHeader), fresh.exists else { return endHeaderEditing() }
         session.retarget(section: fresh.section, kind: fresh.kind)
@@ -403,10 +403,10 @@ extension DocFormatter {
             guard state == .own, let provider = DocHeaderFooterEdits.provider(of: session.kind, before: page.section, model: model) else { return }
             // Сначала правка переходит на колонтитул предыдущего раздела — свой исчезнет вместе с правкой.
             session.retarget(section: provider, kind: session.kind)
-            perform(DocHeaderFooterEdits.link(session.kind, section: page.section, source: tab.text, model: model), name: "Как в предыдущем")
+            perform(DocHeaderFooterEdits.link(session.kind, section: page.section, source: tab.text, model: model), name: L("Как в предыдущем"))
         } else {
             guard state == .linked else { return }
-            perform(DocHeaderFooterEdits.unlink(session.kind, section: page.section, source: tab.text, model: model), name: "Отвязать колонтитул от предыдущего")
+            perform(DocHeaderFooterEdits.unlink(session.kind, section: page.section, source: tab.text, model: model), name: L("Отвязать колонтитул от предыдущего"))
             if controller.model.sections[safe: page.section]?.headers[session.kind] != nil { session.retarget(section: page.section, kind: session.kind) }
         }
     }
@@ -415,13 +415,13 @@ extension DocFormatter {
         guard let controller, let tab = controller.tab, let page = headerSession?.page else { return }
         let inherited: Set<RTFHeaderKind> = page.section > 0 ? Set(controller.headers(of: page.section - 1).keys) : []
         perform(DocHeaderFooterEdits.titlePage(on, section: page.section, inherited: inherited, source: tab.text, model: controller.model),
-                name: "Другой колонтитул первой страницы")
+                name: L("Другой колонтитул первой страницы"))
         retargetSession()
     }
 
     package func setFacingPages(_ on: Bool) {
         guard let controller, let tab = controller.tab else { return }
-        perform(DocHeaderFooterEdits.facingPages(on, source: tab.text, model: controller.model), name: "Чётные и нечётные колонтитулы")
+        perform(DocHeaderFooterEdits.facingPages(on, source: tab.text, model: controller.model), name: L("Чётные и нечётные колонтитулы"))
         retargetSession()
     }
 
@@ -430,7 +430,7 @@ extension DocFormatter {
         let unit = session.textView.selectedRange().location
         let result = DocHeaderFooterEdits.insertPageNumber(number, story: session.story, unit: unit, map: session.map, source: tab.text,
                                                            model: controller.model)
-        perform(result, name: "Номер страницы")
+        perform(result, name: L("Номер страницы"))
     }
 
     /// Поле у курсора: дата, время, число страниц, имя файла… (`HeaderField.catalog`).
@@ -447,6 +447,6 @@ extension DocFormatter {
         guard let controller, let tab = controller.tab, let session = headerSession else { return }
         let result = DocHeaderFooterEdits.remove(session.kind, section: session.section, source: tab.text, model: controller.model)
         endHeaderEditing()
-        perform(result, name: session.isHeader ? "Удалить верхний колонтитул" : "Удалить нижний колонтитул")
+        perform(result, name: session.isHeader ? L("Удалить верхний колонтитул") : L("Удалить нижний колонтитул"))
     }
 }

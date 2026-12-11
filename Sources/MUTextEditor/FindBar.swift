@@ -183,7 +183,7 @@ package final class EditorSearch: ObservableObject {
                 ?? (result.ranges.isEmpty ? nil : 0)
             setMatches(result.ranges, current: current, in: tab)
         case .failure(let failure):
-            error = timedOut ? "Выражение ищет слишком долго" : failure.localizedDescription
+            error = timedOut ? L("Выражение ищет слишком долго") : failure.localizedDescription
             count = 0
             current = nil
             headerMatches = []
@@ -275,9 +275,9 @@ package final class EditorSearch: ObservableObject {
         if matchList.contains(selection),
            let string = try? TextSearch.replacement(for: selection, query, template: replacement, in: haystack, options: options) {
             if let doc {
-                if !doc.perform(replacing: selection, with: string) { note = doc.notice ?? "Здесь заменить нельзя" }
+                if !doc.perform(replacing: selection, with: string) { note = doc.notice ?? L("Здесь заменить нельзя") }
             } else {
-                tab.textView.replace([selection], with: [string], actionName: "Заменить")
+                tab.textView.replace([selection], with: [string], actionName: L("Заменить"))
                 tab.textView.setSelectedRange(NSRange(location: selection.location + (string as NSString).length, length: 0))
             }
             refresh()
@@ -313,7 +313,7 @@ package final class EditorSearch: ObservableObject {
                     self.searching = false
                     self.running = nil
                     guard self.revision == version else {
-                        self.note = "Текст изменился — замените ещё раз"
+                        self.note = L("Текст изменился — замените ещё раз")
                         return
                     }
                     self.apply(outcome, timedOut: timedOut, to: tab)
@@ -338,36 +338,36 @@ package final class EditorSearch: ObservableObject {
                 }
             }
             guard !plan.ranges.isEmpty || !headerPairs.isEmpty else {
-                note = "Совпадений нет"
+                note = L("Совпадений нет")
                 return
             }
             if let doc {
                 let outcome = doc.replaceAll(plan.ranges, with: plan.strings, headers: headerPairs)
                 refresh()
                 let total = outcome.done + outcome.headerDone
-                var text = "Заменено: \(total)"
-                if outcome.headerDone > 0 { text += " (в колонтитулах: \(outcome.headerDone))" }
+                var text = L("Заменено: %lld", total)
+                if outcome.headerDone > 0 { text += " " + L("(в колонтитулах: %lld)", outcome.headerDone) }
                 let skipped = outcome.skipped + outcome.headerSkipped
-                if skipped > 0 { text += "; пропущено: \(skipped) — их нельзя править в «Документе»" }
+                if skipped > 0 { text += "; " + L("пропущено: %lld — их нельзя править в «Документе»", skipped) }
                 note = text
                 return
             }
-            tab.textView.replace(plan.ranges, with: plan.strings, actionName: "Заменить все")
+            tab.textView.replace(plan.ranges, with: plan.strings, actionName: L("Заменить все"))
             refresh()
-            note = "Заменено: \(plan.ranges.count)"
+            note = L("Заменено: %lld", plan.ranges.count)
         case .failure(let failure):
-            error = timedOut ? "Выражение ищет слишком долго" : failure.localizedDescription
+            error = timedOut ? L("Выражение ищет слишком долго") : failure.localizedDescription
         }
     }
 
     /// «1 из 4», «20 000+», «Нет совпадений».
     package var counter: String {
         if query.isEmpty { return "" }
-        if searching { return "Ищу…" }
-        if count == 0 { return "Нет совпадений" }
+        if searching { return L("Ищу…") }
+        if count == 0 { return L("Нет совпадений") }
         if truncated { return "\(Self.number(TextSearch.limit))+" }
-        let position = current.map { "\($0 + 1) из " } ?? ""
-        return position + Self.number(count)
+        if let current { return L("%lld из %@", current + 1, Self.number(count)) }
+        return Self.number(count)
     }
 
     package static func number(_ value: Int) -> String {
@@ -391,33 +391,33 @@ package struct FindBar: View {
     package var body: some View {
         VStack(spacing: DS.Space.s) {
             HStack(spacing: DS.Space.s) {
-                field(icon: "magnifyingglass", placeholder: "Найти", text: $search.query, focused: .query, trailing: trailing,
+                field(icon: "magnifyingglass", placeholder: L("Найти"), text: $search.query, focused: .query, trailing: trailing,
                       error: search.error != nil)
                     .onSubmit { search.next() }
-                option("Aa", help: "Учитывать регистр", isOn: $search.options.caseSensitive)
-                option("ab", help: "Слово целиком", isOn: $search.options.wholeWord, underline: true)
-                option(".*", help: "Регулярное выражение", isOn: $search.options.regex)
-                option("[ ]", help: "Только в выделении", isOn: $search.options.inSelection)
-                IconButton("Предыдущее (⇧⌘G)", systemImage: "chevron.up", compact: true) { search.next(backwards: true) }
+                option("Aa", help: L("Учитывать регистр"), isOn: $search.options.caseSensitive)
+                option("ab", help: L("Слово целиком"), isOn: $search.options.wholeWord, underline: true)
+                option(".*", help: L("Регулярное выражение"), isOn: $search.options.regex)
+                option("[ ]", help: L("Только в выделении"), isOn: $search.options.inSelection)
+                IconButton(L("Предыдущее (⇧⌘G)"), systemImage: "chevron.up", compact: true) { search.next(backwards: true) }
                     .disabled(search.count == 0)
-                IconButton("Следующее (⌘G)", systemImage: "chevron.down", compact: true) { search.next() }
+                IconButton(L("Следующее (⌘G)"), systemImage: "chevron.down", compact: true) { search.next() }
                     .disabled(search.count == 0)
-                IconButton("Закрыть (Esc)", systemImage: "xmark", compact: true) { EditorWindowController.shared.hideFind() }
+                IconButton(L("Закрыть (Esc)"), systemImage: "xmark", compact: true) { EditorWindowController.shared.hideFind() }
             }
             if workspace.findMode == true {
                 HStack(spacing: DS.Space.s) {
-                    field(icon: "arrow.2.squarepath", placeholder: "Заменить на", text: $search.replacement, focused: .replacement,
+                    field(icon: "arrow.2.squarepath", placeholder: L("Заменить на"), text: $search.replacement, focused: .replacement,
                           trailing: search.note, error: false)
                         .onSubmit { search.replaceOne() }
-                    Button("Заменить") { search.replaceOne() }
+                    Button(L("Заменить")) { search.replaceOne() }
                         .buttonStyle(.graphite(.secondary, size: .compact))
                         .disabled(search.count == 0)
-                    Button("Заменить все") { search.replaceAll() }
+                    Button(L("Заменить все")) { search.replaceAll() }
                         .buttonStyle(.graphite(.primary, size: .compact))
                         .disabled(search.query.isEmpty || search.error != nil)
-                    Button("В папке…") { EditorWindowController.shared.showFolderSearch() }
+                    Button(L("В папке…")) { EditorWindowController.shared.showFolderSearch() }
                         .buttonStyle(.graphite(.ghost, size: .compact))
-                        .help("Найти и заменить во всех файлах папки (⇧⌘F)")
+                        .help(L("Найти и заменить во всех файлах папки (⇧⌘F)"))
                 }
             }
         }
@@ -433,7 +433,7 @@ package struct FindBar: View {
     private var trailing: String? {
         if let error = search.error { return error }
         guard !search.query.isEmpty else { return nil }
-        if search.wrapped { return "\(search.counter) · с начала" }
+        if search.wrapped { return L("%@ · с начала", search.counter) }
         return search.counter
     }
 
@@ -494,7 +494,7 @@ package struct GoToLinePanel: View {
     package var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
-                Text("Перейти к строке").font(DS.Font.manrope(15, .heavy, relativeTo: .headline)).foregroundStyle(.dsText)
+                Text(L("Перейти к строке")).font(DS.Font.manrope(15, .heavy, relativeTo: .headline)).foregroundStyle(.dsText)
                 Spacer()
                 Keycap(["⌘", "L"], compact: true)
             }
@@ -505,15 +505,15 @@ package struct GoToLinePanel: View {
                     .foregroundStyle(.dsText)
                     .focused($focused)
                     .onSubmit(go)
-                    .accessibilityLabel("Строка")
+                    .accessibilityLabel(L("Строка"))
                     .padding(.horizontal, DS.Space.m)
                     .frame(maxWidth: .infinity, minHeight: 34, alignment: .leading)
                     .background(Color.dsField, in: RoundedRectangle(cornerRadius: DS.Radius.control, style: .continuous))
                     .overlay(RoundedRectangle(cornerRadius: DS.Radius.control, style: .continuous)
                         .strokeBorder(invalid ? DS.Tone.danger.line : Color.dsAccLine, lineWidth: 2))
-                Button("Перейти", action: go).buttonStyle(.graphite(.primary, size: .compact))
+                Button(L("Перейти"), action: go).buttonStyle(.graphite(.primary, size: .compact))
             }
-            Text(invalid ? "Введите номер строки: 15 или 15:26" : "Строка 1–\(lineCount), можно со столбцом: 15:26")
+            Text(invalid ? L("Введите номер строки: 15 или 15:26") : L("Строка 1–%lld, можно со столбцом: 15:26", lineCount))
                 .font(DS.Font.rowSub).foregroundStyle(invalid ? DS.Tone.danger.text : .dsMute)
         }
         .frame(width: 360)

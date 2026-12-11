@@ -8,3 +8,4 @@ xcuserdata/
 .claude/settings.local.json
 relay/node_modules/
 relay/.wrangler/
+*.log

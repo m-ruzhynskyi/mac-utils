@@ -62,7 +62,7 @@ package final class DocLayoutManager: NSLayoutManager {
         let glyph = glyphIndexForCharacter(at: index)
         guard let container = textContainer(forGlyphAt: glyph, effectiveRange: nil) else { return }
         let line = lineFragmentRect(forGlyphAt: glyph, effectiveRange: nil)
-        let title = kind == .sectionBreak ? "Разрыв раздела (со следующей страницы)" : "Разрыв страницы"
+        let title = kind == .sectionBreak ? L("Разрыв раздела (со следующей страницы)") : L("Разрыв страницы")
         let attributes: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: 10), .foregroundColor: Self.markColor]
         let size = (title as NSString).size(withAttributes: attributes)
         let y = origin.y + line.maxY + 8
@@ -135,7 +135,7 @@ package final class DocTextView: NSTextView {
         if let controller, DocFormatter.of(controller).pasteFormatted(in: self) { return }
         let rich = NSPasteboard.general.availableType(from: [.rtf, .rtfd, .html]) != nil
         pasteAsPlainText(sender)
-        if rich { controller?.show(notice: "Вставлено без части форматирования") }
+        if rich { controller?.show(notice: L("Вставлено без части форматирования")) }
     }
 
     // MARK: Меню и перетаскивание
@@ -162,10 +162,10 @@ package final class DocTextView: NSTextView {
             let fixes = controller.spelling.menuItems(forUnit: unit, target: self, apply: #selector(applySpelling(_:)))
             if !fixes.isEmpty, let range = controller.spelling.misspelling(atUnit: unit) {
                 for (index, fix) in fixes.enumerated() { menu.insertItem(fix, at: index) }
-                let learn = NSMenuItem(title: "Добавить в словарь", action: #selector(learnSpelling(_:)), keyEquivalent: "")
+                let learn = NSMenuItem(title: L("Добавить в словарь"), action: #selector(learnSpelling(_:)), keyEquivalent: "")
                 learn.target = self
                 learn.representedObject = NSValue(range: range)
-                let skip = NSMenuItem(title: "Пропустить", action: #selector(skipSpelling(_:)), keyEquivalent: "")
+                let skip = NSMenuItem(title: L("Пропустить"), action: #selector(skipSpelling(_:)), keyEquivalent: "")
                 skip.target = self
                 skip.representedObject = NSValue(range: range)
                 menu.insertItem(learn, at: fixes.count)
@@ -173,7 +173,7 @@ package final class DocTextView: NSTextView {
                 menu.insertItem(.separator(), at: fixes.count + 2)
             }
         }
-        let item = NSMenuItem(title: "Показать в коде", action: #selector(showInCode(_:)), keyEquivalent: "")
+        let item = NSMenuItem(title: L("Показать в коде"), action: #selector(showInCode(_:)), keyEquivalent: "")
         item.target = self
         menu.insertItem(item, at: 0)
         menu.insertItem(.separator(), at: 1)

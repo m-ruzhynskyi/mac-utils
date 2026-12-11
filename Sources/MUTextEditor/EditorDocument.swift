@@ -11,7 +11,7 @@ package enum EditorLanguage: String, CaseIterable, Codable {
         case .rtf: return "RTF"
         case .json: return "JSON"
         case .xml: return "XML / HTML"
-        case .plain: return "Обычный текст"
+        case .plain: return L("Обычный текст")
         }
     }
 
@@ -21,7 +21,7 @@ package enum EditorLanguage: String, CaseIterable, Codable {
         case .rtf: return "RTF"
         case .json: return "JSON"
         case .xml: return "XML"
-        case .plain: return "Текст"
+        case .plain: return L("Текст")
         }
     }
 
@@ -81,7 +81,7 @@ package enum LineEndingMode: Equatable {
     package var title: String {
         switch self {
         case .single(let ending): return ending.title
-        case .mixed: return "Смешанные"
+        case .mixed: return L("Смешанные")
         }
     }
 
@@ -146,7 +146,7 @@ package struct EditorDocument {
 
         package var errorDescription: String? {
             switch self {
-            case .notRegularFile(let reason): return "Открываются только обычные файлы: \(reason)."
+            case .notRegularFile(let reason): return L("Открываются только обычные файлы: %@.", reason)
             }
         }
     }
@@ -154,12 +154,12 @@ package struct EditorDocument {
     /// Читает только обычный файл: устройство (`/dev/zero`) или канал читались бы бесконечно.
     package static func open(_ url: URL) throws -> EditorDocument {
         let values = try url.resolvingSymlinksInPath().resourceValues(forKeys: [.isRegularFileKey])
-        guard values.isRegularFile == true else { throw OpenError.notRegularFile("это не обычный файл") }
+        guard values.isRegularFile == true else { throw OpenError.notRegularFile(L("это не обычный файл")) }
         let data = try Data(contentsOf: url)
         return EditorDocument(data: data, url: url)
     }
 
-    package var title: String { url?.lastPathComponent ?? "Без имени" }
+    package var title: String { url?.lastPathComponent ?? L("Без имени") }
 
     /// Сменили кодировку «Преобразовать в…» — сохранение даст другие байты.
     package var isConverted: Bool { encoding != decodedEncoding }
@@ -190,7 +190,7 @@ package struct EditorDocument {
         package var errorDescription: String? {
             switch self {
             case .unrepresentable(let characters):
-                return "Символов нет в выбранной кодировке: \(characters.map(String.init).joined(separator: " "))"
+                return L("Символов нет в выбранной кодировке: %@", characters.map(String.init).joined(separator: " "))
             }
         }
     }
