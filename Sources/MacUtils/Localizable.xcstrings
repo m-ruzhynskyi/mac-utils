@@ -1642,6 +1642,23 @@
         }
       }
     },
+    "Mac Utils на трёх языках — українська, English, русский: выберите при первом запуске или в Параметрах → «Общие» → «Язык интерфейса»" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mac Utils in three languages — Ukrainian, English and Russian: choose at first launch or in Settings → General → Interface Language"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mac Utils трьома мовами — українська, English, русский: виберіть під час першого запуску або в Параметрах → «Загальні» → «Мова інтерфейсу»"
+          }
+        }
+      }
+    },
     "Mac Utils не в «Программах»" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2688,6 +2705,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "«ПК на батареї», «ПК не на зв’язку — імовірно, вимкнувся», «Світло повернулося» — вікнами Mac Utils, без звуку"
+          }
+        }
+      }
+    },
+    "«Подключаться без окна Windows App»: открывается только окно сеанса. По умолчанию выключено — включается в Параметрах → «Windows-ПК»" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Connect without the Windows App window: only the session window opens. Off by default — turn it on in Settings → Windows PC"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "«Підключатися без вікна Windows App»: відкривається лише вікно сеансу. Типово вимкнено — вмикається в Параметрах → «Windows-ПК»"
           }
         }
       }
@@ -10865,6 +10899,23 @@
         }
       }
     },
+    "Меню значка ПК: вкладки «ПК | Свет», а на вкладке «ПК» — одна карточка на каждый ПК" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "PC icon menu: PC | Power tabs, and one card per PC on the PC tab"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Меню значка ПК: вкладки «ПК | Світло», а на вкладці «ПК» — одна картка на кожен ПК"
+          }
+        }
+      }
+    },
     "Меню, Параметры и все окна Mac Utils будут на этом языке." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -15563,7 +15614,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Password entered · Session not confirmed"
+            "value" : "Password entered · session not confirmed"
           }
         },
         "uk" : {

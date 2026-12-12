@@ -441,6 +441,23 @@
         }
       }
     },
+    "Изображение %@ в %@.png" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Image %@ at %@.png"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Зображення %@ о %@.png"
+          }
+        }
+      }
+    },
     "Наушники подключены" : {
       "extractionState" : "manual",
       "localizations" : {
