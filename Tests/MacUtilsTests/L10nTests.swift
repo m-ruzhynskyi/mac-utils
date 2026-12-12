@@ -680,6 +680,9 @@ final class L10nChangelogTests: XCTestCase {
         XCTAssert(release.dateText.hasPrefix("11 грудня 2026"), release.dateText)
         MUL10n.language = .en
         XCTAssertEqual(release.dateText, "December 11, 2026")
+        MUL10n.language = .ru
+        XCTAssertEqual(Changelog.Release(version: "0", date: "2026-10-07", through: "2026-10-10", items: []).dateText,
+                       "7–10 октября 2026")
     }
 
     func testEveryReleaseHasAReadableDate() {

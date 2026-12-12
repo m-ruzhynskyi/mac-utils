@@ -23,6 +23,10 @@ enum Changelog {
             let formatter = DateFormatter()
             MUL10n.setDateFormat(formatter, russian: "d MMMM yyyy", template: "dMMMMyyyy")
             guard let end = through.flatMap(Self.day) else { return formatter.string(from: start) }
+            // По-русски — «7–10 октября 2026», как у остальных дат; DateIntervalFormatter пишет «—» и «г.».
+            if MUL10n.language == .ru {
+                return "\(Calendar(identifier: .gregorian).component(.day, from: start))–\(formatter.string(from: end))"
+            }
             let interval = DateIntervalFormatter()
             interval.locale = MUL10n.locale
             interval.dateTemplate = "dMMMMyyyy"
@@ -37,6 +41,12 @@ enum Changelog {
     }
 
     static let releases: [Release] = [
+        // Один выпуск: выбор языка, «без окна Windows App», вкладки «ПК | Свет».
+        Release(version: "1.17", date: "2026-12-12", items: [
+            LK("Mac Utils на трёх языках — українська, English, русский: выберите при первом запуске или в Параметрах → «Общие» → «Язык интерфейса»"),
+            LK("«Подключаться без окна Windows App»: открывается только окно сеанса. По умолчанию выключено — включается в Параметрах → «Windows-ПК»"),
+            LK("Меню значка ПК: вкладки «ПК | Свет», а на вкладке «ПК» — одна карточка на каждый ПК"),
+        ]),
         // Один выпуск: Windows-ПК — «Разбудить ПК», уведомления ПК на Mac, клавиатура Mac в Windows App.
         Release(version: "1.16", date: "2026-12-11", items: [
             "«Разбудить ПК»: ПК не на связи — в его строке в меню кнопка «Разбудить» (Wake-on-LAN). Работает, когда Mac в одной сети с ПК; нужна обновлённая MU Station на ПК",
