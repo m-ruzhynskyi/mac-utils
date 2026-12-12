@@ -194,7 +194,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Could not unpack the data"
+            "value" : "Couldn’t unpack the data"
           }
         },
         "uk" : {
@@ -449,7 +449,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Program"
+            "value" : "App"
           }
         },
         "uk" : {

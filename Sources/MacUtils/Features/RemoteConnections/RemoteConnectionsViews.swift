@@ -476,7 +476,7 @@ struct RemoteFileStateView: View {
         case .unavailable:
             panel(L("Файл подключений недоступен"), "externaldrive.badge.xmark",
                   L("%@ не открывается: диск отключён или файл ещё не скачан из облака. Повторю сам, как только он появится.", "\(filePath)"),
-                  primary: (L("Выбрать файл"), center.chooseFile), secondary: (L("Повторить"), center.reload))
+                  primary: (L("Выбрать файл"), center.chooseFile), secondary: (L("Повторить попытку"), center.reload))
         case .failed(let error):
             failed(error)
         case .ready:
@@ -502,7 +502,7 @@ struct RemoteFileStateView: View {
         case .locked:
             panel(L("Файл занят"), "lock",
                   L("%@ не читается — другая программа держит его или ещё сохраняет. Повторю, когда он изменится.", "\(fileName)"),
-                  primary: (L("Повторить"), center.reload))
+                  primary: (L("Повторить попытку"), center.reload))
         case .unsupportedType:
             panel(L("Этот формат не подходит"), "doc.questionmark",
                   L("Нужна таблица .xlsx или файл .xml. Сохраните список в одном из этих форматов."),

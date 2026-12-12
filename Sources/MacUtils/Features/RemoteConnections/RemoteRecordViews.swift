@@ -468,14 +468,14 @@ struct RemoteDetailsView: View {
                     }
                     .buttonStyle(.plain)
                     .help(L("Скопировать логин"))
-                    .accessibilityLabel(L("Скопировать логин %@", "\(login)"))
+                    .accessibilityLabel(L("Скопировать логин «%@»", "\(login)"))
                 } else {
                     Text(L("не указан")).font(DS.Font.manrope(13.5, .medium, relativeTo: .body)).foregroundStyle(.dsMute)
                 }
                 Spacer(minLength: 6)
                 if let password = account.password {
                     secretValue(key: key).frame(width: 110, alignment: .leading)
-                    secretButtons(key: key, value: password, what: L("пароль %@", "\(n)"))
+                    secretButtons(key: key, value: password, what: L("пароль учётки %@", "\(n)"))
                 }
             }
             secretCaption(key: key).padding(.leading, 30)

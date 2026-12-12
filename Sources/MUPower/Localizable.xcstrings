@@ -194,7 +194,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Pi hasn’t responded for 10 min. That doesn’t mean the power is out"
+            "value" : "Pi hasn’t responded for 10 min. That doesn’t necessarily mean the power is out"
           }
         },
         "uk" : {
@@ -330,7 +330,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The bot hasn’t checked the power for 10 min. That doesn’t mean the power is out"
+            "value" : "The bot hasn’t checked the power for 10 min. That doesn’t necessarily mean the power is out"
           }
         },
         "uk" : {
@@ -585,7 +585,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "On"
+            "value" : "Power On"
           }
         },
         "uk" : {
@@ -925,7 +925,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Unclear"
+            "value" : "Unknown"
           }
         },
         "uk" : {
@@ -942,7 +942,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "New one for tomorrow, edits, emergency outages"
+            "value" : "Tomorrow’s new schedule, changes, and emergency outages"
           }
         },
         "uk" : {
@@ -1299,7 +1299,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Home Power"
+            "value" : "Power at Home"
           }
         },
         "uk" : {
@@ -1316,7 +1316,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Home Power · %@"
+            "value" : "Power at Home · %@"
           }
         },
         "uk" : {
@@ -1333,7 +1333,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Home Power Isn’t Set Up"
+            "value" : "Power at Home Isn’t Set Up"
           }
         },
         "uk" : {
@@ -1860,7 +1860,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "no power for %@ hours"
+            "value" : "no power for %@ hr"
           }
         },
         "uk" : {
@@ -1911,13 +1911,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "was out for %@"
+            "value" : "was on for %@"
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "було %@"
+            "value" : "світло було %@"
           }
         }
       }

@@ -1,5 +1,6 @@
 import SwiftUI
 import MUDesign
+import MUL10n
 
 /// Раздел «Свет дома» компактной панели (макет `power-mockup.html`).
 package struct PowerSectionView: View {
@@ -180,7 +181,7 @@ package struct PowerSectionView: View {
 
     private func lane<V: View>(_ title: String, @ViewBuilder track: () -> V) -> some View {
         HStack(spacing: 8) {
-            Text(title).font(DS.Font.manrope(11, .bold, relativeTo: .caption)).foregroundStyle(.dsMute).frame(width: 32, alignment: .leading)
+            Text(title).font(DS.Font.manrope(11, .bold, relativeTo: .caption)).foregroundStyle(.dsMute).frame(width: MUL10n.language == .en ? 40 : 32, alignment: .leading)
             track()
         }
     }

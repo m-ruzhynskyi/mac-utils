@@ -19,7 +19,7 @@ enum RemoteHUDAction: Hashable {
         case .download: return L("Скачать %@", "\(program.title)")
         case .diagnostics: return L("Диагностика")
         case .openFile: return L("Открыть файл")
-        case .retry: return L("Повторить")
+        case .retry: return L("Повторить попытку")
         case .choose(let p): return p.title
         }
     }

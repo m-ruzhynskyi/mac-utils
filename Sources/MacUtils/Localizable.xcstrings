@@ -211,7 +211,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@ closed the session"
+            "value" : "%@ Closed the Session"
           }
         },
         "uk" : {
@@ -279,7 +279,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@ didn’t start"
+            "value" : "%@ Didn’t Start"
           }
         },
         "uk" : {
@@ -296,7 +296,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@ not found"
+            "value" : "%@ Not Found"
           }
         },
         "uk" : {
@@ -313,7 +313,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@ doesn’t open aliases"
+            "value" : "%@ Doesn’t Open Aliases"
           }
         },
         "uk" : {
@@ -381,7 +381,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@ is not installed"
+            "value" : "%@ Is Not Installed"
           }
         },
         "uk" : {
@@ -432,7 +432,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@ opened"
+            "value" : "%@ Opened"
           }
         },
         "uk" : {
@@ -449,7 +449,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@ opened, password not entered"
+            "value" : "%@ Opened, Password Not Entered"
           }
         },
         "uk" : {
@@ -466,7 +466,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@ is showing its own window"
+            "value" : "%@ Is Showing Its Own Window"
           }
         },
         "uk" : {
@@ -483,7 +483,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@ s"
+            "value" : "%@ sec"
           }
         },
         "uk" : {
@@ -1529,7 +1529,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "ID or alias"
+            "value" : "ID or Alias"
           }
         },
         "uk" : {
@@ -1903,7 +1903,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "RDP, VPN and records without a connection program"
+            "value" : "RDP, VPN, and records without a connection app"
           }
         },
         "uk" : {
@@ -1954,7 +1954,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "UniTalk not found — number copied"
+            "value" : "UniTalk Not Found — Number Copied"
           }
         },
         "uk" : {
@@ -1971,7 +1971,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "UniTalk did not open — number copied"
+            "value" : "UniTalk Didn’t Open — Number Copied"
           }
         },
         "uk" : {
@@ -2056,7 +2056,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Windows App isn’t installed — address copied"
+            "value" : "Windows App Isn’t Installed — Address Copied"
           }
         },
         "uk" : {
@@ -2494,7 +2494,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Access details copied"
+            "value" : "Access Details Copied"
           }
         },
         "uk" : {
@@ -2817,7 +2817,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Address copied"
+            "value" : "Address Copied"
           }
         },
         "uk" : {
@@ -3189,7 +3189,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The clipboard clears in 30 s."
+            "value" : "The clipboard clears in 30 sec."
           }
         },
         "uk" : {
@@ -3393,7 +3393,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Add to favorites"
+            "value" : "Add to Favorites"
           }
         },
         "uk" : {
@@ -3716,7 +3716,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The row has no “Program” column and the ID fits both AnyDesk and TeamViewer. Choose the program."
+            "value" : "The row has no “App” column and the ID fits both AnyDesk and TeamViewer. Choose the app."
           }
         },
         "uk" : {
@@ -3852,7 +3852,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Type the password yourself"
+            "value" : "Type the Password Yourself"
           }
         },
         "uk" : {
@@ -3869,7 +3869,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Input stopped"
+            "value" : "Input Stopped"
           }
         },
         "uk" : {
@@ -4377,7 +4377,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Turn on VPN"
+            "value" : "Turn On VPN"
           }
         },
         "uk" : {
@@ -4394,7 +4394,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Turn on VPN · %@"
+            "value" : "Turn On VPN · %@"
           }
         },
         "uk" : {
@@ -5244,7 +5244,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Log in automatically"
+            "value" : "Log In Automatically"
           }
         },
         "uk" : {
@@ -5261,7 +5261,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Choose Console and click Connect"
+            "value" : "Choose Console and Click Connect"
           }
         },
         "uk" : {
@@ -5295,7 +5295,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Pick a computer from your table — AnyDesk or TeamViewer opens and connects, and the password is typed for you."
+            "value" : "Pick a computer from your spreadsheet — AnyDesk or TeamViewer opens and connects, and the password is typed for you."
           }
         },
         "uk" : {
@@ -5482,7 +5482,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Choose another"
+            "value" : "Choose Another"
           }
         },
         "uk" : {
@@ -5516,7 +5516,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Choose file"
+            "value" : "Choose File"
           }
         },
         "uk" : {
@@ -5533,7 +5533,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Choose connections file"
+            "value" : "Choose Connections File"
           }
         },
         "uk" : {
@@ -6043,7 +6043,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Hotkey"
+            "value" : "Keyboard Shortcut"
           }
         },
         "uk" : {
@@ -6706,7 +6706,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Add entry"
+            "value" : "Add Entry"
           }
         },
         "uk" : {
@@ -6978,7 +6978,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "When the “Program” column is empty. “Ask” lets you choose at connect time when the file has both programs"
+            "value" : "When the “App” column is empty. “Ask” lets you choose at connect time when the file has both apps"
           }
         },
         "uk" : {
@@ -7029,7 +7029,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "In the file"
+            "value" : "In the File"
           }
         },
         "uk" : {
@@ -7097,7 +7097,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Wait for password window"
+            "value" : "Wait for Password Window"
           }
         },
         "uk" : {
@@ -7114,7 +7114,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Waiting for the authentication window… %@ s"
+            "value" : "Waiting for the authentication window… %@ sec"
           }
         },
         "uk" : {
@@ -7131,7 +7131,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Waiting for the password window… %@ s"
+            "value" : "Waiting for the password window… %@ sec"
           }
         },
         "uk" : {
@@ -7420,7 +7420,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Loaded %@"
+            "value" : "Loaded: %@"
           }
         },
         "uk" : {
@@ -10531,7 +10531,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Login copied"
+            "value" : "Login Copied"
           }
         },
         "uk" : {
@@ -10633,7 +10633,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "LABELS"
+            "value" : "TAGS"
           }
         },
         "uk" : {
@@ -11466,7 +11466,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Click a login to copy it. Password: 👁 shows it for 10 s, ⧉ copies it."
+            "value" : "Click a login to copy it. Password: 👁 shows it for 10 sec, ⧉ copies it."
           }
         },
         "uk" : {
@@ -11534,7 +11534,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Back to the list"
+            "value" : "Back to List"
           }
         },
         "uk" : {
@@ -11585,7 +11585,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Name, ID, group, label…"
+            "value" : "Name, ID, group, tag…"
           }
         },
         "uk" : {
@@ -11602,7 +11602,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Found"
+            "value" : "Installed"
           }
         },
         "uk" : {
@@ -12231,7 +12231,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Not found"
+            "value" : "Not Installed"
           }
         },
         "uk" : {
@@ -12248,7 +12248,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Required columns not found"
+            "value" : "Required Columns Not Found"
           }
         },
         "uk" : {
@@ -12299,7 +12299,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Not allowed"
+            "value" : "Not Allowed"
           }
         },
         "uk" : {
@@ -12401,7 +12401,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Couldn’t connect — ID copied"
+            "value" : "Couldn’t Connect — ID Copied"
           }
         },
         "uk" : {
@@ -12418,7 +12418,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Couldn’t confirm the connection"
+            "value" : "Couldn’t Confirm the Connection"
           }
         },
         "uk" : {
@@ -12469,7 +12469,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Couldn’t read the file"
+            "value" : "Couldn’t Read the File"
           }
         },
         "uk" : {
@@ -12503,7 +12503,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Could not save the template"
+            "value" : "Couldn’t Save the Template"
           }
         },
         "uk" : {
@@ -12605,7 +12605,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "No /Applications/%@.app."
+            "value" : "/Applications/%@.app wasn’t found."
           }
         },
         "uk" : {
@@ -12724,7 +12724,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "No sheet “%@”"
+            "value" : "No Sheet “%@”"
           }
         },
         "uk" : {
@@ -12894,7 +12894,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Nothing found"
+            "value" : "Nothing Found"
           }
         },
         "uk" : {
@@ -13047,7 +13047,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Number copied"
+            "value" : "Number Copied"
           }
         },
         "uk" : {
@@ -13183,7 +13183,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "An .xlsx table or an .xml file is needed. Save the list in one of these formats."
+            "value" : "An .xlsx spreadsheet or an .xml file is needed. Save the list in one of these formats."
           }
         },
         "uk" : {
@@ -14254,7 +14254,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Open without password"
+            "value" : "Open Without Password"
           }
         },
         "uk" : {
@@ -14373,13 +14373,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Open Settings"
+            "value" : "Open System Settings"
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Відкрити налаштування"
+            "value" : "Відкрити системні параметри"
           }
         }
       }
@@ -14526,7 +14526,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Open file"
+            "value" : "Open File"
           }
         },
         "uk" : {
@@ -14560,7 +14560,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Open connections file"
+            "value" : "Open Connections File"
           }
         },
         "uk" : {
@@ -14628,7 +14628,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Cancelled"
+            "value" : "Canceled"
           }
         },
         "uk" : {
@@ -15359,7 +15359,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Passwords are stored in your file as plain text"
+            "value" : "Passwords Are Stored in Your File as Plain Text"
           }
         },
         "uk" : {
@@ -15427,7 +15427,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Password entered"
+            "value" : "Password Entered"
           }
         },
         "uk" : {
@@ -15444,7 +15444,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Password entered · session not confirmed"
+            "value" : "Password Entered · Session Not Confirmed"
           }
         },
         "uk" : {
@@ -15529,7 +15529,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Account password copied"
+            "value" : "Account Password Copied"
           }
         },
         "uk" : {
@@ -16685,7 +16685,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Retry"
+            "value" : "Redo"
           }
         },
         "uk" : {
@@ -16709,6 +16709,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Повторити калібрування"
+          }
+        }
+      }
+    },
+    "Повторить попытку" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Retry"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Повторити"
           }
         }
       }
@@ -16855,7 +16872,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Connected without password"
+            "value" : "Connected Without Password"
           }
         },
         "uk" : {
@@ -17042,7 +17059,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@ signature not verified"
+            "value" : "%@ Signature Not Verified"
           }
         },
         "uk" : {
@@ -17127,7 +17144,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "File check details"
+            "value" : "File Check Details"
           }
         },
         "uk" : {
@@ -17535,7 +17552,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Search connections"
+            "value" : "Search Connections"
           }
         },
         "uk" : {
@@ -17688,7 +17705,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Shown · hides in %@ s"
+            "value" : "Shown · hides in %@ sec"
           }
         },
         "uk" : {
@@ -17773,7 +17790,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Show all programs"
+            "value" : "Show All Apps"
           }
         },
         "uk" : {
@@ -17858,7 +17875,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Show skipped rows and duplicates"
+            "value" : "Show Skipped Rows and Duplicates"
           }
         },
         "uk" : {
@@ -18470,7 +18487,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@ permanent password"
+            "value" : "%@ Permanent Password"
           }
         },
         "uk" : {
@@ -18589,7 +18606,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Edit entry"
+            "value" : "Edit Entry"
           }
         },
         "uk" : {
@@ -18606,7 +18623,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Edit in Excel: changes to the table show up here automatically."
+            "value" : "Edit in Excel: changes to the spreadsheet show up here automatically."
           }
         },
         "uk" : {
@@ -18878,7 +18895,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "File check"
+            "value" : "File Check"
           }
         },
         "uk" : {
@@ -18895,7 +18912,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Check the name and ID"
+            "value" : "Check the Name and ID"
           }
         },
         "uk" : {
@@ -18929,7 +18946,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Check the password in the file"
+            "value" : "Check the Password in the File"
           }
         },
         "uk" : {
@@ -18980,7 +18997,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Program"
+            "value" : "App"
           }
         },
         "uk" : {
@@ -18997,7 +19014,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Program “%@” not recognized — row skipped"
+            "value" : "App “%@” not recognized — row skipped"
           }
         },
         "uk" : {
@@ -19014,7 +19031,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Program not specified"
+            "value" : "App not specified"
           }
         },
         "uk" : {
@@ -19031,7 +19048,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Default program"
+            "value" : "Default App"
           }
         },
         "uk" : {
@@ -19048,7 +19065,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Program is empty — using the default (%@)"
+            "value" : "App is empty — using the default (%@)"
           }
         },
         "uk" : {
@@ -19065,7 +19082,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Programs"
+            "value" : "Apps"
           }
         },
         "uk" : {
@@ -19354,7 +19371,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "An empty table with the right columns and an example"
+            "value" : "An empty spreadsheet with the right columns and an example"
           }
         },
         "uk" : {
@@ -20867,7 +20884,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "No session chosen in %@"
+            "value" : "No Session Chosen in %@"
           }
         },
         "uk" : {
@@ -21428,7 +21445,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Copied · clipboard clears in 30 s"
+            "value" : "Copied · clipboard clears in 30 sec"
           }
         },
         "uk" : {
@@ -21479,7 +21496,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Copy the RDP address"
+            "value" : "Copy RDP Address"
           }
         },
         "uk" : {
@@ -21513,7 +21530,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Copy the backup server"
+            "value" : "Copy Backup Server"
           }
         },
         "uk" : {
@@ -21564,7 +21581,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Copy the login"
+            "value" : "Copy Login"
           }
         },
         "uk" : {
@@ -21581,7 +21598,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Copy the %@ login"
+            "value" : "Copy %@ Login"
           }
         },
         "uk" : {
@@ -21598,7 +21615,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Copy the RDP login"
+            "value" : "Copy RDP Login"
           }
         },
         "uk" : {
@@ -21615,7 +21632,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Copy the VPN login"
+            "value" : "Copy VPN Login"
           }
         },
         "uk" : {
@@ -21626,13 +21643,30 @@
         }
       }
     },
+    "Скопировать логин «%@»" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copy Login %@"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Скопіювати логін %@"
+          }
+        }
+      }
+    },
     "Скопировать пароль учётки" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Copy account password"
+            "value" : "Copy Account Password"
           }
         },
         "uk" : {
@@ -21649,7 +21683,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Copy the server"
+            "value" : "Copy Server"
           }
         },
         "uk" : {
@@ -21666,7 +21700,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Copy phone number %@"
+            "value" : "Copy Phone Number %@"
           }
         },
         "uk" : {
@@ -22125,7 +22159,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Connect to VPN first"
+            "value" : "Connect to VPN First"
           }
         },
         "uk" : {
@@ -23077,7 +23111,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Tick “Log in automatically from now on” in the AnyDesk window"
+            "value" : "Select “Log in automatically from now on” in the AnyDesk window"
           }
         },
         "uk" : {
@@ -23383,7 +23417,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "An .xlsx or .xml table listing your computers"
+            "value" : "An .xlsx or .xml spreadsheet listing your computers"
           }
         },
         "uk" : {
@@ -23400,7 +23434,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Timeout %@ s · “Cancel” leaves the %@ window as is"
+            "value" : "Timeout %@ sec · “Cancel” leaves the %@ window as is"
           }
         },
         "uk" : {
@@ -23553,7 +23587,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Phone number copied"
+            "value" : "Phone Number Copied"
           }
         },
         "uk" : {
@@ -23859,7 +23893,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Delete for sure?"
+            "value" : "Really Delete?"
           }
         },
         "uk" : {
@@ -24199,7 +24233,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Remove from favorites"
+            "value" : "Remove from Favorites"
           }
         },
         "uk" : {
@@ -24233,7 +24267,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Remove password from the file"
+            "value" : "Remove Password from File"
           }
         },
         "uk" : {
@@ -24267,7 +24301,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Connection notice"
+            "value" : "Connection Notice"
           }
         },
         "uk" : {
@@ -24318,7 +24352,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Delete entry"
+            "value" : "Delete Entry"
           }
         },
         "uk" : {
@@ -24590,7 +24624,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Choose an .xlsx or .xml table with your computers (AnyDesk, TeamViewer) — Mac Utils only reads it."
+            "value" : "Choose an .xlsx or .xml spreadsheet with your computers (AnyDesk, TeamViewer) — Mac Utils only reads it."
           }
         },
         "uk" : {
@@ -24947,7 +24981,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Other users can read the file"
+            "value" : "Other Users Can Read the File"
           }
         },
         "uk" : {
@@ -24964,7 +24998,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "File is still downloading"
+            "value" : "File Is Still Downloading"
           }
         },
         "uk" : {
@@ -24981,7 +25015,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "File is busy"
+            "value" : "File Is Busy"
           }
         },
         "uk" : {
@@ -25032,7 +25066,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "File not written"
+            "value" : "File Not Written"
           }
         },
         "uk" : {
@@ -25066,7 +25100,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "File is damaged"
+            "value" : "File Is Damaged"
           }
         },
         "uk" : {
@@ -25083,7 +25117,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Connections file"
+            "value" : "Connections File"
           }
         },
         "uk" : {
@@ -25100,7 +25134,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "No connections file selected"
+            "value" : "No Connections File Selected"
           }
         },
         "uk" : {
@@ -25117,7 +25151,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Connections file not read"
+            "value" : "Connections File Not Read"
           }
         },
         "uk" : {
@@ -25134,7 +25168,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Connections file unavailable"
+            "value" : "Connections File Unavailable"
           }
         },
         "uk" : {
@@ -25151,7 +25185,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "File is too large"
+            "value" : "File Is Too Large"
           }
         },
         "uk" : {
@@ -25576,7 +25610,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Read first sheet"
+            "value" : "Read First Sheet"
           }
         },
         "uk" : {
@@ -25865,7 +25899,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "File template"
+            "value" : "File Template"
           }
         },
         "uk" : {
@@ -25882,7 +25916,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Connections file template"
+            "value" : "Connections File Template"
           }
         },
         "uk" : {
@@ -26154,7 +26188,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "This format isn’t supported"
+            "value" : "Unsupported Format"
           }
         },
         "uk" : {
@@ -26511,7 +26545,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "duplicates %@"
+            "value" : "duplicates: %@"
           }
         },
         "uk" : {
@@ -26579,7 +26613,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "notes %@"
+            "value" : "warnings: %@"
           }
         },
         "uk" : {
@@ -26930,6 +26964,23 @@
         }
       }
     },
+    "пароль учётки %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "password for account %@"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "пароль облікового запису %@"
+          }
+        }
+      }
+    },
     "переключение окон программы" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -27140,7 +27191,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "program"
+            "value" : "app"
           }
         },
         "uk" : {
@@ -27157,7 +27208,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "skipped %@"
+            "value" : "skipped: %@"
           }
         },
         "uk" : {
@@ -27327,7 +27378,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "lines: %@"
+            "value" : "Lines: %@"
           }
         },
         "uk" : {
