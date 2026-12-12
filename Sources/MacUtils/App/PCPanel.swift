@@ -122,16 +122,23 @@ struct PCMoonlightButton: View {
 
     var body: some View {
         let selected = monitor.selectedPreset.id
+        let canConnect = monitor.state.canConnect
         Menu {
             ForEach(monitor.presets) { preset in
-                Button(preset.id == selected ? "✓ \(preset.name) · \(preset.width)×\(preset.height) · \(preset.fps)" : preset.name) {
+                let title = "\(preset.name) · \(preset.width)×\(preset.height) · \(preset.fps)"
+                Button(preset.id == selected ? "✓ \(title)" : title) {
                     PCPresetChips.tap(preset, monitor: monitor, launch: actions.connect)
                 }
             }
         } label: {
-            Text("Moonlight")
+            // Стрелка — пресеты (как «Moonlight ▾» в макете); ПК не готов — кнопка бледная, пресет выбрать можно.
+            HStack(spacing: 4) {
+                Text("Moonlight")
+                Image(systemName: "chevron.down").font(.system(size: 9, weight: .bold)).accessibilityHidden(true)
+            }
+            .opacity(canConnect ? 1 : 0.45)
         } primaryAction: {
-            if monitor.state.canConnect { actions.connect(monitor.selectedPreset) }
+            if canConnect { actions.connect(monitor.selectedPreset) }
         }
         .menuStyle(.button)
         .buttonStyle(.graphite(.secondary, size: .compact))

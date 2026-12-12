@@ -94,7 +94,7 @@ private struct PCRemoteMenuRow: View {
                 if !keys.isEmpty { Keycap(keys, compact: true) }
             }
             VStack(alignment: .leading, spacing: 2) {
-                Text(status?.headline ?? PCRemoteText.headline(pc, now: now)).font(DS.Font.caption)
+                Text(Self.sentence(status?.headline ?? PCRemoteText.headline(pc, now: now))).font(DS.Font.caption)
                     .foregroundStyle(headlineColor)
                     .fixedSize(horizontal: false, vertical: true)
                 let detail = status?.detail ?? PCRemoteText.detail(pc, now: now)
@@ -106,7 +106,7 @@ private struct PCRemoteMenuRow: View {
             .padding(.leading, 17)
             Group {
                 if let extra {
-                    // Кнопка Moonlight — в той же строке, если влезает (на uk/en и узкой панели — строкой ниже).
+                    // Кнопка Moonlight — в той же строке, если влезает; иначе (длинный экран, узкая панель, uk) — строкой ниже.
                     ViewThatFits(in: .horizontal) {
                         HStack(spacing: 6) { rdpControls; Spacer(minLength: 4); extra }
                         VStack(alignment: .leading, spacing: 6) { HStack(spacing: 6) { rdpControls }; extra }
@@ -122,6 +122,9 @@ private struct PCRemoteMenuRow: View {
         .padding(.vertical, DS.Space.s)
         .accessibilityElement(children: .contain)
     }
+
+    /// Строка состояния с заглавной: «не в сети» рядом с «В сети» другого ПК (монитор Moonlight) — одним регистром.
+    static func sentence(_ text: String) -> String { text.prefix(1).uppercased() + text.dropFirst() }
 
     /// «Подключиться» и выбор экрана RDP (с «Без окна Windows App», если приложение дало настройку).
     @ViewBuilder private var rdpControls: some View {

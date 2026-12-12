@@ -80,7 +80,7 @@ final class PowerPanelSnapshotTests: XCTestCase {
         }
     }
 
-    /// Два ПК: «Рабочий ПК» — тот, что в Moonlight (тот же адрес), и «ptah» без связи, его можно разбудить.
+    /// Два ПК: «Рабочий ПК» — тот, что в Moonlight (тот же адрес), и «Ноутбук» без связи, его можно разбудить.
     private func remote(online: Bool, suite: UserDefaults) -> PCRemoteModel {
         let now = Self.today.addingTimeInterval(17.5 * 3600)
         let model = PCRemoteModel(defaults: suite)
@@ -89,9 +89,9 @@ final class PowerPanelSnapshotTests: XCTestCase {
                                 uptime: online ? 3 * 3600 + 720 : nil, power: online ? .ac : .battery(percent: 100),
                                 statusAt: now.addingTimeInterval(online ? 0 : -50 * 60))
         if online { work.events = [.init(.updated(app: "MU Station", version: "1.5.0"), at: now.addingTimeInterval(-40 * 60))] }
-        let ptah = PCRemoteInfo(id: "pc-2", name: "ptah", host: "192.168.1.20", appName: "MU Station",
+        let laptop = PCRemoteInfo(id: "pc-2", name: "Ноутбук", host: "192.168.1.20", appName: "MU Station",
                                 link: .offline(since: nil), rdpPort: false, wake: .ready)
-        model.pcs = [work, ptah]
+        model.pcs = [work, laptop]
         model.hotKeyKeys = { ["⌃", "⌥", "⌘", "R"] }
         return model
     }

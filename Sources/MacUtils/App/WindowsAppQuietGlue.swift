@@ -20,7 +20,7 @@ struct WindowsAppOpener: RDPOpening {
         let quiet = WindowsAppQuiet.shared
         // Заголовки окон самого Windows App — те же, что у «Клавиатуры Mac в Windows App» (модули друг от друга не зависят).
         quiet.classifier = WindowsAppWindowClassifier(ownTitles: WindowsAppKeys.ownWindowTitles)
-        quiet.open(file, appURL: appURL, bundleIDs: WindowsApp.bundleIDs)
+        quiet.open(file, appURL: appURL, bundleIDs: WindowsApp.bundleIDs) { [plain] in _ = plain.open(file) }
         return true
     }
 }

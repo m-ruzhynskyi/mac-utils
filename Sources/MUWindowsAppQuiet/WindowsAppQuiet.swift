@@ -21,15 +21,20 @@ package final class WindowsAppQuiet {
 
     private init() {}
 
-    /// Открыть `.rdp` в Windows App без его окна. `bundleIDs` — чтобы найти уже запущенный Windows App.
-    package func open(_ file: URL, appURL: URL, bundleIDs: [String]) {
+    /// Открыть `.rdp` в Windows App без его окна. `bundleIDs` — чтобы найти уже запущенный Windows App;
+    /// `fallback` — открыть как обычно, если открыть так не вышло.
+    package func open(_ file: URL, appURL: URL, bundleIDs: [String], fallback: @escaping @MainActor () -> Void) {
         let running = Self.runningApp(bundleIDs)
-        let keeps = running.map { Self.connectionCenterVisible(in: $0, classifier: classifier) } ?? false
+        let before = running.map { Self.windows(of: $0, classifier: classifier).map(\.info) } ?? []
+        let keeps = running.map { app in !app.isHidden && before.contains { $0.kind == .connectionCenter && !$0.isMinimized } } ?? false
+        let existing = before.filter(\.isSession).compactMap(\.title)
+        let expected = Self.expectedTitles(file)
         let now = ProcessInfo.processInfo.systemUptime
         if let current = machine, let app, !app.isTerminated, running?.processIdentifier == app.processIdentifier {
-            machine = current.next(keepsConnectionCenter: keeps, now: now)
+            machine = current.next(keepsConnectionCenter: keeps, existingSessions: existing, expectedTitles: expected, now: now)
         } else {
-            machine = WindowsAppQuietMachine(launchedByUs: running == nil, keepsConnectionCenter: keeps, now: now)
+            machine = WindowsAppQuietMachine(launchedByUs: running == nil, keepsConnectionCenter: keeps, existingSessions: existing,
+                                             expectedTitles: expected, now: now)
         }
         app = running
         let configuration = NSWorkspace.OpenConfiguration()
@@ -37,19 +42,43 @@ package final class WindowsAppQuiet {
         // Запускаем сами — скрытым: окна не появляются на экране, пока не закроем Connection Center. Уже работающий
         // Windows App не прячем: там могут быть другие сеансы.
         configuration.hides = running == nil
+        // Активация на macOS 14+ кооперативная: отдаём её Windows App сейчас, пока нажатие человека ещё «свежее».
+        for id in bundleIDs { NSApp.yieldActivation(toApplicationWithBundleIdentifier: id) }
         Log.window.notice("RDP без окна Windows App: открываю \(running == nil ? "с запуском" : "в запущенном", privacy: .public)")
         launch?.cancel()
         launch = Task { [weak self] in
-            let launched = try? await NSWorkspace.shared.open([file], withApplicationAt: appURL, configuration: configuration)
+            var launched: NSRunningApplication?
+            var failure: Error?
+            do { launched = try await NSWorkspace.shared.open([file], withApplicationAt: appURL, configuration: configuration) } catch { failure = error }
             guard let self, !Task.isCancelled else { return }
+            if let failure {
+                Log.window.error("RDP без окна Windows App: не открылось (\(failure.localizedDescription, privacy: .public)) — открываю как обычно")
+                self.stop()
+                fallback()
+                return
+            }
             if self.app == nil { self.app = launched ?? Self.runningApp(bundleIDs) }
             guard self.app != nil else {
-                Log.window.error("RDP без окна Windows App: Windows App не запустился")
+                Log.window.error("RDP без окна Windows App: Windows App не запустился — открываю как обычно")
                 self.stop()
+                fallback()
                 return
             }
             self.tick()
         }
+    }
+
+    /// На что похож заголовок окна сеанса: имя файла `.rdp` (имя ПК) и адрес из `full address:s:`.
+    nonisolated static func expectedTitles(_ file: URL) -> [String] {
+        var titles = [file.deletingPathExtension().lastPathComponent]
+        if let text = try? String(contentsOf: file, encoding: .utf8),
+           let line = text.split(whereSeparator: \.isNewline).first(where: { $0.hasPrefix("full address:s:") }) {
+            let address = String(line.dropFirst("full address:s:".count))
+            // «host:3390» → «host»; адрес IPv6 (несколько двоеточий) — как есть.
+            let parts = address.split(separator: ":", omittingEmptySubsequences: false)
+            titles.append(parts.count == 2 ? String(parts[0]) : address)
+        }
+        return titles.filter { !$0.isEmpty }
     }
 
     private func schedule() {
@@ -58,7 +87,7 @@ package final class WindowsAppQuiet {
         switch machine?.phase {
         case .waiting?: interval = 0.25
         case .ending?: interval = 0.5
-        case .session?: interval = 1.5
+        case .session(let since)?: interval = ProcessInfo.processInfo.systemUptime - since < WindowsAppQuietMachine.settle ? 0.25 : 1.5
         case .done?, nil: return
         }
         timer = Timer.scheduledTimer(withTimeInterval: interval, repeats: false) { [weak self] _ in
@@ -91,6 +120,7 @@ package final class WindowsAppQuiet {
                 AXUIElementSetAttributeValue(window.element, kAXMainAttribute as CFString, kCFBooleanTrue)
                 AXUIElementPerformAction(window.element, kAXRaiseAction as CFString)
             }
+            NSApp.yieldActivation(to: app)
             app.activate()
             Log.window.info("RDP без окна Windows App: показан (\(session == nil ? "без окна сеанса" : "окно сеанса", privacy: .public))")
         case .quit:
@@ -119,10 +149,6 @@ package final class WindowsAppQuiet {
         bundleIDs.lazy.compactMap { NSRunningApplication.runningApplications(withBundleIdentifier: $0).first { !$0.isTerminated } }.first
     }
 
-    private static func connectionCenterVisible(in app: NSRunningApplication, classifier: WindowsAppWindowClassifier) -> Bool {
-        !app.isHidden && windows(of: app, classifier: classifier).contains { $0.info.kind == .connectionCenter && !$0.info.isMinimized }
-    }
-
     /// Окна Windows App в фокусе Accessibility (тайм-аут 0,1 с: Windows App не должен задерживать Mac Utils).
     private static func windows(of app: NSRunningApplication, classifier: WindowsAppWindowClassifier) -> [Snapshot] {
         let element = AXUIElementCreateApplication(app.processIdentifier)
@@ -133,7 +159,7 @@ package final class WindowsAppQuiet {
         return list.enumerated().map { index, window in
             let title = string(window, kAXTitleAttribute)
             let subrole = string(window, kAXSubroleAttribute)
-            let info = WindowsAppWindow(index: index, kind: classifier.kind(title: title, appName: app.localizedName),
+            let info = WindowsAppWindow(index: index, kind: classifier.kind(title: title, appName: app.localizedName), title: title,
                                         isStandard: subrole == (kAXStandardWindowSubrole as String),
                                         hasSheet: hasSheet(window), isMinimized: bool(window, kAXMinimizedAttribute))
             return Snapshot(element: window, info: info)

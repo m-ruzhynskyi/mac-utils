@@ -49,10 +49,15 @@ struct WindowsAppSettingsGroup: View {
 /// По умолчанию выключено; без «Универсального доступа» Windows App открывается как обычно — подпись говорит почему.
 struct WindowsAppHiddenToggle: View {
     @AppStorage(Pref.windowsAppHidden) private var enabled = false
+    /// Доступ выдают в Системных настройках — проверяем снова, когда Mac Utils возвращается вперёд.
+    @State private var accessibility = Permissions.accessibility
 
     var body: some View {
-        ToggleRow(L("Подключаться без окна Windows App"), subtitle: Self.subtitle(enabled: enabled, accessibility: Permissions.accessibility),
+        ToggleRow(L("Подключаться без окна Windows App"), subtitle: Self.subtitle(enabled: enabled, accessibility: accessibility),
                   systemImage: "macwindow.badge.plus", isOn: $enabled)
+            .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+                accessibility = Permissions.accessibility
+            }
     }
 
     static func subtitle(enabled: Bool, accessibility: Bool) -> String {
