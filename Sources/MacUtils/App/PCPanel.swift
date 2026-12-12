@@ -123,28 +123,30 @@ struct PCMoonlightButton: View {
     var body: some View {
         let selected = monitor.selectedPreset.id
         let canConnect = monitor.state.canConnect
-        Menu {
-            ForEach(monitor.presets) { preset in
-                let title = "\(preset.name) · \(preset.width)×\(preset.height) · \(preset.fps)"
-                Button(preset.id == selected ? "✓ \(title)" : title) {
-                    PCPresetChips.tap(preset, monitor: monitor, launch: actions.connect)
+        // Как «Подключиться» + «Весь экран Retina ⌄»: кнопка — стрим, отдельная стрелка — пресеты (одним нажатием,
+        // а не долгим, как у Menu с primaryAction). ПК не готов — кнопка неактивна, пресет выбрать можно.
+        HStack(spacing: 2) {
+            Button("Moonlight") { actions.connect(monitor.selectedPreset) }
+                .buttonStyle(.graphite(.secondary, size: .compact))
+                .fixedSize()
+                .disabled(!canConnect)
+                .help(canConnect ? [actions.connectTitle, actions.connectKey].compactMap { $0 }.joined(separator: " — ") : monitor.headline)
+                .accessibilityLabel(actions.connectTitle)
+            Menu {
+                ForEach(monitor.presets) { preset in
+                    let title = "\(preset.name) · \(preset.width)×\(preset.height) · \(preset.fps)"
+                    Button(preset.id == selected ? "✓ \(title)" : title) {
+                        PCPresetChips.tap(preset, monitor: monitor, launch: actions.connect)
+                    }
                 }
+            } label: {
+                Image(systemName: "chevron.down")
             }
-        } label: {
-            // Стрелка — пресеты (как «Moonlight ▾» в макете); ПК не готов — кнопка бледная, пресет выбрать можно.
-            HStack(spacing: 4) {
-                Text("Moonlight")
-                Image(systemName: "chevron.down").font(.system(size: 9, weight: .bold)).accessibilityHidden(true)
-            }
-            .opacity(canConnect ? 1 : 0.45)
-        } primaryAction: {
-            if canConnect { actions.connect(monitor.selectedPreset) }
+            .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+            .font(DS.Font.rowSub)
+            .help(L("Пресет Moonlight: %@", monitor.selectedPreset.name))
+            .accessibilityLabel(L("Пресет Moonlight"))
         }
-        .menuStyle(.button)
-        .buttonStyle(.graphite(.secondary, size: .compact))
-        .fixedSize()
-        .help(monitor.state.canConnect ? [actions.connectTitle, actions.connectKey].compactMap { $0 }.joined(separator: " — ") : monitor.headline)
-        .accessibilityLabel(actions.connectTitle)
     }
 }
 

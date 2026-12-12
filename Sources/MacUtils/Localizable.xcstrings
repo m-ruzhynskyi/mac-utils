@@ -18719,6 +18719,40 @@
         }
       }
     },
+    "Пресет Moonlight" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Moonlight preset"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Пресет Moonlight"
+          }
+        }
+      }
+    },
+    "Пресет Moonlight: %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Moonlight preset: %@"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Пресет Moonlight: %@"
+          }
+        }
+      }
+    },
     "При «Уменьшить движение» в системе огни горят ровно или медленно дышат." : {
       "extractionState" : "manual",
       "localizations" : {
