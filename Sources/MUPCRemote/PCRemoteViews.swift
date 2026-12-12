@@ -1,28 +1,58 @@
 import MUDesign
 import SwiftUI
 
+/// Строка состояния ПК, которую даёт приложение (вкладка «ПК», winapp-hidden-1212): у ПК из Moonlight — монитор Moonlight
+/// (пинг, Tailscale, «похоже, нет света») вместо строк MU Link, чтобы у ПК было одно состояние, а не два раздела.
+package struct PCRemoteMenuStatus: Equatable, Sendable {
+    package enum Tone: Sendable { case ok, warn, mute }
+    package var headline: String
+    package var detail: String
+    package var tone: Tone
+    /// Точка «в сети».
+    package var reachable: Bool
+
+    package init(headline: String, detail: String, tone: Tone, reachable: Bool) {
+        self.headline = headline
+        self.detail = detail
+        self.tone = tone
+        self.reachable = reachable
+    }
+}
+
 /// Меню значка ПК (макет «f) Mac»): строка на каждый ПК — точка «в сети», имя, ⌃⌥⌘R у первого, две строки состояния,
-/// «Буфер — через RDP» и «Подключиться» с выбором экрана.
+/// «Буфер — через RDP» и «Подключиться» с выбором экрана. Вкладка «ПК» (winapp-hidden-1212): без заголовка раздела,
+/// состояние и кнопка Moonlight у ПК из Moonlight — от приложения (`status`, `extra`), в меню экрана — «Без окна Windows App».
 package struct PCRemoteMenuSection: View {
     @ObservedObject private var model: PCRemoteModel
     private let now: () -> Date
     private let willConnect: () -> Void
+    private let showsTitle: Bool
+    private let status: (PCRemoteInfo) -> PCRemoteMenuStatus?
+    private let extra: (PCRemoteInfo) -> AnyView?
+    private let hidesWindowsApp: Binding<Bool>?
 
     /// `willConnect` — перед «Подключиться» (меню закрывается, Windows App выходит вперёд).
-    package init(model: PCRemoteModel, now: @escaping () -> Date = Date.init, willConnect: @escaping () -> Void = {}) {
+    package init(model: PCRemoteModel, now: @escaping () -> Date = Date.init, willConnect: @escaping () -> Void = {},
+                 showsTitle: Bool = true, status: @escaping (PCRemoteInfo) -> PCRemoteMenuStatus? = { _ in nil },
+                 extra: @escaping (PCRemoteInfo) -> AnyView? = { _ in nil }, hidesWindowsApp: Binding<Bool>? = nil) {
         self.model = model
         self.now = now
         self.willConnect = willConnect
+        self.showsTitle = showsTitle
+        self.status = status
+        self.extra = extra
+        self.hidesWindowsApp = hidesWindowsApp
     }
 
     package var body: some View {
         VStack(alignment: .leading, spacing: DS.Space.s) {
-            GroupLabel(L("Windows-ПК"))
+            if showsTitle { GroupLabel(L("Windows-ПК")) }
             VStack(spacing: 0) {
                 ForEach(Array(model.pcs.enumerated()), id: \.element.id) { index, pc in
                     if index > 0 { Rectangle().fill(Color.dsLine).frame(height: 1).accessibilityHidden(true) }
                     PCRemoteMenuRow(pc: pc, keys: index == 0 && pc.host != nil ? model.hotKeyKeys() : [],
-                                    preset: model.preset(for: pc.id), now: now(), wake: { model.wake(pc.id) }) { preset in
+                                    preset: model.preset(for: pc.id), now: now(), status: status(pc), extra: extra(pc),
+                                    hidesWindowsApp: hidesWindowsApp, wake: { model.wake(pc.id) }) { preset in
                         willConnect()
                         model.connect(pc.id, preset)
                     }
@@ -37,42 +67,53 @@ private struct PCRemoteMenuRow: View {
     let keys: [String]
     let preset: RDPPreset
     let now: Date
+    var status: PCRemoteMenuStatus?
+    var extra: AnyView?
+    var hidesWindowsApp: Binding<Bool>?
     let wake: () -> Void
     let connect: (RDPPreset?) -> Void
+
+    private var reachable: Bool { status?.reachable ?? pc.isReachable }
+
+    private var headlineColor: Color {
+        switch status?.tone {
+        case .ok?: return .dsAccText
+        case .warn?: return Color(nsColor: DS.Palette.warn)
+        case .mute?: return .dsMute
+        case nil: return pc.isReachable ? .dsAccText : .dsMute
+        }
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: DS.Space.s) {
-                Circle().fill(pc.isReachable ? Color.dsAccLine : Color.dsOff).frame(width: 9, height: 9).accessibilityHidden(true)
+                Circle().fill(reachable ? Color.dsAccLine : Color.dsOff).frame(width: 9, height: 9).accessibilityHidden(true)
                 Text(pc.name).font(DS.Font.bodyStrong).foregroundStyle(.dsText).lineLimit(1)
                 Spacer(minLength: DS.Space.s)
                 if pc.clipboardViaRDP { Pill(.info, L("Буфер — через RDP")) }
                 if !keys.isEmpty { Keycap(keys, compact: true) }
             }
             VStack(alignment: .leading, spacing: 2) {
-                Text(PCRemoteText.headline(pc, now: now)).font(DS.Font.caption)
-                    .foregroundStyle(pc.isReachable ? Color.dsAccText : Color.dsMute)
-                let detail = PCRemoteText.detail(pc, now: now)
-                if !detail.isEmpty { Text(detail).font(DS.Font.rowSub).foregroundStyle(.dsMute) }
+                Text(status?.headline ?? PCRemoteText.headline(pc, now: now)).font(DS.Font.caption)
+                    .foregroundStyle(headlineColor)
+                    .fixedSize(horizontal: false, vertical: true)
+                let detail = status?.detail ?? PCRemoteText.detail(pc, now: now)
+                if !detail.isEmpty {
+                    Text(detail).font(DS.Font.rowSub).foregroundStyle(.dsMute).fixedSize(horizontal: false, vertical: true)
+                }
                 if !pc.events.isEmpty { events }
             }
             .padding(.leading, 17)
-            HStack(spacing: 6) {
-                Button(L("Подключиться")) { connect(nil) }
-                    .buttonStyle(.graphite(pc.isReachable ? .primary : .secondary, size: .compact))
-                    .disabled(pc.host == nil)
-                    .help(L("Открыть RDP в Windows App: %@", preset.title))
-                Menu {
-                    ForEach(RDPPreset.allCases) { p in
-                        Button(p == preset ? "✓ \(p.title)" : p.title) { connect(p) }
+            Group {
+                if let extra {
+                    // Кнопка Moonlight — в той же строке, если влезает (на uk/en и узкой панели — строкой ниже).
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: 6) { rdpControls; Spacer(minLength: 4); extra }
+                        VStack(alignment: .leading, spacing: 6) { HStack(spacing: 6) { rdpControls }; extra }
                     }
-                } label: {
-                    Text(preset.title)
+                } else {
+                    HStack(spacing: 6) { rdpControls }
                 }
-                .menuStyle(.borderlessButton).fixedSize()
-                .font(DS.Font.rowSub)
-                .disabled(pc.host == nil)
-                .accessibilityLabel(L("Экран RDP"))
             }
             .padding(.leading, 17)
             .padding(.top, 2)
@@ -80,6 +121,31 @@ private struct PCRemoteMenuRow: View {
         }
         .padding(.vertical, DS.Space.s)
         .accessibilityElement(children: .contain)
+    }
+
+    /// «Подключиться» и выбор экрана RDP (с «Без окна Windows App», если приложение дало настройку).
+    @ViewBuilder private var rdpControls: some View {
+        Button(L("Подключиться")) { connect(nil) }
+            .buttonStyle(.graphite(pc.isReachable ? .primary : .secondary, size: .compact))
+            .fixedSize()
+            .disabled(pc.host == nil)
+            .help(L("Открыть RDP в Windows App: %@", preset.title))
+        Menu {
+            ForEach(RDPPreset.allCases) { p in
+                Button(p == preset ? "✓ \(p.title)" : p.title) { connect(p) }
+            }
+            if let hidesWindowsApp {
+                Divider()
+                // Та же настройка, что в Параметрах → «Windows-ПК» → «Windows App»; меню не подключает.
+                Toggle(L("Без окна Windows App"), isOn: hidesWindowsApp)
+            }
+        } label: {
+            Text(preset.title)
+        }
+        .menuStyle(.borderlessButton).fixedSize()
+        .font(DS.Font.rowSub)
+        .disabled(pc.host == nil)
+        .accessibilityLabel(L("Экран RDP"))
     }
 }
 

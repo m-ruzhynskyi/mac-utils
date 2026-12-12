@@ -1,9 +1,11 @@
 import AppKit
 import SwiftUI
 import XCTest
+import MUCore
 import MUL10n
 @testable import MacUtils
 @testable import MUDesign
+@testable import MUPCRemote
 @testable import MUPCStatus
 @testable import MUPower
 
@@ -49,11 +51,49 @@ final class PowerPanelSnapshotTests: XCTestCase {
         ]
         for (name, service, monitor) in states {
             for dark in [false, true] {
-                let view = PCPanelView(power: service, monitor: monitor, actions: actions, openLightSettings: {}, expanded: name == "off")
+                let view = PCPanelView(power: service, monitor: monitor, actions: actions, openLightSettings: {}, expanded: name == "off",
+                                       tab: .light)
                     .background(Color.dsBg)
                 try render(view, dark: dark, suite: suite, to: folder.appendingPathComponent("panel-\(name)-\(dark ? "dark" : "light").png"))
             }
         }
+        // Вкладка «ПК» (winapp-hidden-1212): одна карточка на ПК, у ПК из Moonlight — монитор Moonlight и «Moonlight ▾».
+        let pcStates: [(String, PowerService, PCStatusMonitor, Bool)] = [
+            ("normal", states[0].1, on, true),
+            ("pc-gone", states[2].1, gone, false),
+        ]
+        for (name, service, monitor, online) in pcStates {
+            for dark in [false, true] {
+                let view = PCPanelView(power: service, monitor: monitor, actions: actions, openLightSettings: {},
+                                       remote: remote(online: online, suite: suite), tab: .pc,
+                                       clock: { Self.today.addingTimeInterval(17.5 * 3600) })
+                    .background(Color.dsBg)
+                try render(view, dark: dark, suite: suite, to: folder.appendingPathComponent("panel-tab-pc-\(name)-\(dark ? "dark" : "light").png"))
+            }
+        }
+        // Параметры → «Windows-ПК» → группа «Windows App» (настройка включена).
+        suite.set(true, forKey: Pref.windowsAppHidden)
+        for dark in [false, true] {
+            let group = VStack(alignment: .leading, spacing: DS.Space.s) { WindowsAppSettingsGroup() }
+                .padding(DS.Space.l).frame(width: 640, alignment: .leading).background(Color.dsBg)
+            try render(group, dark: dark, suite: suite, to: folder.appendingPathComponent("settings-windows-app-\(dark ? "dark" : "light").png"))
+        }
+    }
+
+    /// Два ПК: «Рабочий ПК» — тот, что в Moonlight (тот же адрес), и «ptah» без связи, его можно разбудить.
+    private func remote(online: Bool, suite: UserDefaults) -> PCRemoteModel {
+        let now = Self.today.addingTimeInterval(17.5 * 3600)
+        let model = PCRemoteModel(defaults: suite)
+        var work = PCRemoteInfo(id: "main", name: "Рабочий ПК", host: "100.101.102.103", appName: "MU Station",
+                                link: online ? .online : .offline(since: now.addingTimeInterval(-50 * 60)), rdpPort: online,
+                                uptime: online ? 3 * 3600 + 720 : nil, power: online ? .ac : .battery(percent: 100),
+                                statusAt: now.addingTimeInterval(online ? 0 : -50 * 60))
+        if online { work.events = [.init(.updated(app: "MU Station", version: "1.5.0"), at: now.addingTimeInterval(-40 * 60))] }
+        let ptah = PCRemoteInfo(id: "pc-2", name: "ptah", host: "192.168.1.20", appName: "MU Station",
+                                link: .offline(since: nil), rdpPort: false, wake: .ready)
+        model.pcs = [work, ptah]
+        model.hotKeyKeys = { ["⌃", "⌥", "⌘", "R"] }
+        return model
     }
 
     /// Часы монитора — того же дня, что и демо-свет: ПК в сети с 14:18 или пропал в 16:40, на часах 17:30.

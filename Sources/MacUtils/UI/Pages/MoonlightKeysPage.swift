@@ -26,15 +26,50 @@ struct MoonlightKeysRow: View {
 /// Строка «Клавиатура Mac в Windows App» (этап ④): небольшой режим поверх родных настроек Windows App, по умолчанию
 /// выключен. ⌘C ⌘V ⌘Z Windows App переводит сам — режим только добавляет недостающее (`WindowsAppKeys.table`).
 struct WindowsAppKeysRow: View {
+    var body: some View {
+        ListCard { WindowsAppKeysToggle() }
+    }
+
+    static func subtitle(enabled: Bool, running: Bool) -> String { WindowsAppKeysToggle.subtitle(enabled: enabled, running: running) }
+}
+
+/// Группа «Windows App» на странице «Windows-ПК» (winapp-hidden-1212): обе настройки Windows App рядом —
+/// «Подключаться без окна Windows App» и «Клавиатура Mac в Windows App».
+struct WindowsAppSettingsGroup: View {
+    var body: some View {
+        GroupLabel("Windows App")
+        ListCard {
+            WindowsAppHiddenToggle()
+            WindowsAppKeysToggle()
+        }
+    }
+}
+
+/// «Подключаться без окна Windows App»: «Подключиться» и ⌃⌥⌘R открывают только окно сеанса (`WindowsAppOpener`).
+/// По умолчанию выключено; без «Универсального доступа» Windows App открывается как обычно — подпись говорит почему.
+struct WindowsAppHiddenToggle: View {
+    @AppStorage(Pref.windowsAppHidden) private var enabled = false
+
+    var body: some View {
+        ToggleRow(L("Подключаться без окна Windows App"), subtitle: Self.subtitle(enabled: enabled, accessibility: Permissions.accessibility),
+                  systemImage: "macwindow.badge.plus", isOn: $enabled)
+    }
+
+    static func subtitle(enabled: Bool, accessibility: Bool) -> String {
+        if enabled, !accessibility { return L("Нужен «Универсальный доступ» для Mac Utils — без него Windows App откроется как обычно") }
+        return L("«Подключиться» и ⌃⌥⌘R открывают только окно сеанса: Connection Center не показывается, после сеанса Windows App закрывается сам, если его запустил Mac Utils. Значок Windows App в Dock на время сеанса остаётся")
+    }
+}
+
+/// «Клавиатура Mac в Windows App» — строка без карточки (для группы «Windows App»).
+struct WindowsAppKeysToggle: View {
     @AppStorage(Pref.windowsAppKeys) private var enabled = false
     @ObservedObject private var service = WindowsAppKeysService.shared
 
     var body: some View {
-        ListCard {
-            ToggleRow(L("Клавиатура Mac в Windows App"), subtitle: Self.subtitle(enabled: enabled, running: service.isRunning),
-                      systemImage: "keyboard", isOn: $enabled)
-        }
-        .onChange(of: enabled) { _, _ in WindowsAppKeysService.shared.sync() }
+        ToggleRow(L("Клавиатура Mac в Windows App"), subtitle: Self.subtitle(enabled: enabled, running: service.isRunning),
+                  systemImage: "keyboard", isOn: $enabled)
+            .onChange(of: enabled) { _, _ in WindowsAppKeysService.shared.sync() }
     }
 
     static func subtitle(enabled: Bool, running: Bool) -> String {

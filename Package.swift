@@ -273,6 +273,13 @@ let package = Package(
             path: "Sources/MUPCRemote",
             resources: [.copy("Localizable.xcstrings")]
         ),
+        // «Подключаться без окна Windows App» (winapp-hidden-1212): .rdp в фоне и скрытым, Connection Center закрывается через
+        // Accessibility, после сеанса Windows App выходит сам. Заголовки окон Windows App и «Подключиться» — связка в приложении.
+        .target(
+            name: "MUWindowsAppQuiet",
+            dependencies: ["MUCore"],
+            path: "Sources/MUWindowsAppQuiet"
+        ),
         // Файлы Mac → ПК (MOON-4): сбор пакета, прогресс, перетаскивание. Транспорт (MU Link) — через протокол, связка в приложении.
         .target(
             name: "MUPCFiles",
@@ -295,7 +302,7 @@ let package = Package(
         ),
         .executableTarget(
             name: "MacUtils",
-            dependencies: ["MUL10n", "MUCore", "MUDesign", "MUFeatureCatalog", "MUCutPaste", "MUWinKeys", "MUCopilot", "MUFocus", "MUSmoothScroll", "MUAppSwitcher", "MUUninstaller", "MUMusic", "MUWellbeing", "MUAppInputSource", "MUMeetings", "MUQR", "MUUpdate", "MUAudio", "MULayoutFix", "MUAppVolume", "MUWindowSnap", "MUAI", "MUDownloadsSorter", "MUDropShelf", "MURemoteConnections", "MUCheatSheet", "MUAnnotate", "MUScreenShare", "MUScreenshot", "MUVideoPlayer", "MUTextEditor", "MUGaze", "MULink", "MUAIBackend", "MUHiddenScreen", "MUMoonlightKeys", "MUPCStatus", "MUPCPower", "MUPCDesktop", "MUPCClipboard", "MUPCFiles", "MUPCLinks", "MUPCRemote", "MUPower", "MUWinter"],
+            dependencies: ["MUL10n", "MUCore", "MUDesign", "MUFeatureCatalog", "MUCutPaste", "MUWinKeys", "MUCopilot", "MUFocus", "MUSmoothScroll", "MUAppSwitcher", "MUUninstaller", "MUMusic", "MUWellbeing", "MUAppInputSource", "MUMeetings", "MUQR", "MUUpdate", "MUAudio", "MULayoutFix", "MUAppVolume", "MUWindowSnap", "MUAI", "MUDownloadsSorter", "MUDropShelf", "MURemoteConnections", "MUCheatSheet", "MUAnnotate", "MUScreenShare", "MUScreenshot", "MUVideoPlayer", "MUTextEditor", "MUGaze", "MULink", "MUAIBackend", "MUHiddenScreen", "MUMoonlightKeys", "MUPCStatus", "MUPCPower", "MUPCDesktop", "MUPCClipboard", "MUPCFiles", "MUPCLinks", "MUPCRemote", "MUWindowsAppQuiet", "MUPower", "MUWinter"],
             path: "Sources/MacUtils",
             // Каталог строк — как есть: MUL10n читает его сам (компиляция в .lproj зависит от версии SwiftPM).
             resources: [.copy("Localizable.xcstrings")]
@@ -356,6 +363,11 @@ let package = Package(
             name: "MULinkTests",
             dependencies: ["MULink", "MUCore"],
             path: "Tests/MULinkTests"
+        ),
+        .testTarget(
+            name: "MUWindowsAppQuietTests",
+            dependencies: ["MUWindowsAppQuiet"],
+            path: "Tests/MUWindowsAppQuietTests"
         ),
         .testTarget(
             name: "MUPCRemoteTests",
