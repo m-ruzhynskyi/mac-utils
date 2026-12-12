@@ -384,6 +384,37 @@ final class L10nLiveSwitchTests: XCTestCase {
     }
 }
 
+/// Общие слова каталога MacUtils стоят на многих экранах (меню «Правка», кнопки системных настроек, деинсталлятор).
+/// Перевод модуля не должен менять их под себя: другой смысл — отдельный ключ (ревью #299).
+final class L10nSharedKeysTests: XCTestCase {
+    private static let pinned: [String: (uk: String, en: String)] = [
+        "Повторить": ("Повторити", "Redo"),
+        "Отменить": ("Відмінити", "Undo"),
+        "Открыть настройки": ("Відкрити системні параметри", "Open System Settings"),
+        "Программа": ("Програма", "App"),
+        "Программы": ("Програми", "Apps"),
+        "Программа по умолчанию": ("Типова програма", "Default App"),
+        "Горячая клавиша": ("Гаряча клавіша", "Keyboard Shortcut"),
+        "%@ с": ("%@ с", "%@ sec"),
+        "Открыть файл": ("Відкрити файл", "Open File"),
+        "Ничего не найдено": ("Нічого не знайдено", "Nothing Found"),
+        "Отмена": ("Скасувати", "Cancel"),
+        "Закрыть": ("Закрити", "Close"),
+        "Сохранить": ("Зберегти", "Save"),
+    ]
+
+    func testSharedKeysKeepTheirTranslations() throws {
+        let strings = try XCTUnwrap(L10nFiles.catalog("MacUtils")?["strings"] as? [String: Any])
+        for (key, expected) in Self.pinned {
+            let localizations = (strings[key] as? [String: Any])?["localizations"] as? [String: Any]
+            for (language, value) in [("uk", expected.uk), ("en", expected.en)] {
+                let unit = (localizations?[language] as? [String: Any])?["stringUnit"] as? [String: Any]
+                XCTAssertEqual(unit?["value"] as? String, value, "«\(key)», \(language)")
+            }
+        }
+    }
+}
+
 /// Тексты macOS: описания разрешений и имя «Инструментов» на трёх языках, те же ключи, русский — как в Info.plist.
 final class L10nInfoPlistTests: XCTestCase {
     private func strings(_ path: String) -> [String: String] {

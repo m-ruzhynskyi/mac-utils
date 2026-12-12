@@ -72,7 +72,7 @@ public enum ConnectionMethod: String, Codable, CaseIterable, Sendable {
         switch self {
         case .rdp: return "RDP"
         case .vpn: return "VPN"
-        case .other: return RL("Другое")
+        case .other: return L("Другое")
         }
     }
 

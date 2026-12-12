@@ -1,5 +1,6 @@
 import SwiftUI
 import MUDesign
+import MUL10n
 
 /// Раздел «Свет дома» компактной панели (макет `power-mockup.html`).
 package struct PowerSectionView: View {
@@ -24,9 +25,9 @@ package struct PowerSectionView: View {
             header
             if phase == .unconfigured {
                 Card(style: .field) {
-                    Text("Свет дома не настроен").font(DS.Font.bodyStrong).foregroundStyle(.dsText)
-                    Text("Нужны адрес Pi с power-bot в Tailscale и токен.").font(DS.Font.rowSub).foregroundStyle(.dsMute)
-                    Button("Настроить…", action: openSettings).buttonStyle(.graphite(.primary, size: .compact))
+                    Text(L("Свет дома не настроен")).font(DS.Font.bodyStrong).foregroundStyle(.dsText)
+                    Text(L("Нужны адрес Pi с power-bot в Tailscale и токен.")).font(DS.Font.rowSub).foregroundStyle(.dsMute)
+                    Button(L("Настроить…"), action: openSettings).buttonStyle(.graphite(.primary, size: .compact))
                 }
             } else {
                 stateCard
@@ -40,27 +41,27 @@ package struct PowerSectionView: View {
 
     private var header: some View {
         HStack(spacing: 8) {
-            GroupLabel(service.schedule?.group.map { "Свет дома · \($0)" } ?? "Свет дома")
+            GroupLabel(service.schedule?.group.map { L("Свет дома · %@", $0) } ?? L("Свет дома"))
             Spacer(minLength: 0)
             if let pill { Pill(pill.0, pill.1) }
-            Button("Настройки…", action: openSettings).buttonStyle(.graphite(.ghost, size: .compact))
+            Button(L("Настройки…"), action: openSettings).buttonStyle(.graphite(.ghost, size: .compact))
         }
     }
 
     private var pill: (DS.Tone, String)? {
         switch phase {
         case .unconfigured: return nil
-        case .connecting: return (.neutral, "Проверяю")
+        case .connecting: return (.neutral, L("Проверяю"))
         case .on:
             // Не зависит от того, показывается ли подпись у значка.
             let soon = TimeInterval(PowerPrefs.notices(in: service.defaults).soonMinutes * 60)
             if let next = PowerModel.nextOutage(service.schedule, after: service.now), next.start.timeIntervalSince(service.now) <= soon {
-                return (.warning, "Через \(PowerText.duration(next.start.timeIntervalSince(service.now)))")
+                return (.warning, L("Через %@", PowerText.duration(next.start.timeIntervalSince(service.now))))
             }
-            return (.success, "Есть")
-        case .off: return (.danger, "Нет света")
-        case .unknown(.piSilent): return (.neutral, "Нет связи")
-        case .unknown: return (.neutral, "Неясно")
+            return (.success, L("Есть"))
+        case .off: return (.danger, L("Нет света"))
+        case .unknown(.piSilent): return (.neutral, L("Нет связи"))
+        case .unknown: return (.neutral, L("Неясно"))
         }
     }
 
@@ -104,21 +105,21 @@ package struct PowerSectionView: View {
         let current = PowerModel.currentOutage(service.schedule, at: now)
         let next = PowerModel.nextOutage(service.schedule, after: now)
         if phase.isOff, let end = current?.end ?? service.reading?.status.next.flatMap({ $0.type == "on" ? $0.at : nil }) {
-            items.append(("Свет будет", "через \(PowerText.duration(end.timeIntervalSince(now)))", "\(text.when(end, now: now)) по графику"))
+            items.append((L("Свет будет"), L("через %@", PowerText.duration(end.timeIntervalSince(now))), L("%@ по графику", text.when(end, now: now))))
         }
         if let next {
-            var note = next.end.map { "до \(text.clock($0))" } ?? "по графику"
-            if case .on = phase { note = "через \(PowerText.duration(next.start.timeIntervalSince(now))) · \(note)" }
-            if case .unknown = phase { note = "по сохранённому графику" }
-            items.append(("Следующее отключение", text.when(next.start, now: now).replacingOccurrences(of: "в ", with: ""), note))
+            var note = next.end.map { L("до %@", text.clock($0)) } ?? L("по графику")
+            if case .on = phase { note = L("через %@", PowerText.duration(next.start.timeIntervalSince(now))) + " · \(note)" }
+            if case .unknown = phase { note = L("по сохранённому графику") }
+            items.append((L("Следующее отключение"), text.whenCompact(next.start, now: now), note))
         }
         if items.count < 2, let history = service.history,
            let off = PowerModel.offTime(history, in: PowerModel.day(now, calendar: service.calendar),
                                         now: phaseIsUnknown ? service.reading?.receivedAt ?? now : now) {
-            var note = "по данным бота"
+            var note = L("по данным бота")
             // Без связи — это счёт на момент последнего ответа.
-            if case .unknown = phase, let heard = service.reading?.receivedAt { note = "на \(text.clock(heard))" }
-            items.append(("Сегодня без света", off < 60 ? "0 мин" : PowerText.duration(off), note))
+            if case .unknown = phase, let heard = service.reading?.receivedAt { note = L("на %@", text.clock(heard)) }
+            items.append((L("Сегодня без света"), off < 60 ? L("%lld мин", 0) : PowerText.duration(off), note))
         }
         return Array(items.prefix(2))
     }
@@ -133,20 +134,20 @@ package struct PowerSectionView: View {
         let nowAt = service.now.timeIntervalSince(interval.start) / interval.duration
         return VStack(alignment: .leading, spacing: 6) {
             HStack {
-                GroupLabel("График")
+                GroupLabel(L("График"))
                 Spacer(minLength: 0)
-                Chip("Сегодня", selected: day == 0) { day = 0 }
-                Chip("Завтра", selected: day == 1) { day = 1 }
+                Chip(L("Сегодня"), selected: day == 0) { day = 0 }
+                Chip(L("Завтра"), selected: day == 1) { day = 1 }
             }
             if schedule.emergency {
-                Text("Аварийные отключения — график не действует").font(DS.Font.rowSub).foregroundStyle(.dsText)
+                Text(L("Аварийные отключения — график не действует")).font(DS.Font.rowSub).foregroundStyle(.dsText)
             }
-            lane("план") {
+            lane(L("план")) {
                 PowerTrack(base: published ? Color.dsAcc.opacity(0.55) : Color.dsField,
                            off: PowerModel.segments(list, in: interval, now: service.now), unknown: published || !list.isEmpty ? [] : [.init(from: 0, to: 1)],
                            now: day == 0 ? nowAt : nil, height: 18)
             }
-            .accessibilityLabel(list.isEmpty ? "Отключений нет" : "Отключения: " + list.map(text.span).joined(separator: ", "))
+            .accessibilityLabel(list.isEmpty ? L("Отключений нет") : L("Отключения: %@", list.map(text.span).joined(separator: ", ")))
             if day == 0, let history = service.history { fact(history, in: interval, now: nowAt) }
             HStack {
                 ForEach(["00", "06", "12", "18", "24"], id: \.self) { hour in
@@ -156,8 +157,8 @@ package struct PowerSectionView: View {
             }
             .font(DS.Font.manrope(10, .semibold, relativeTo: .caption2)).foregroundStyle(.dsMute).padding(.leading, 40)
             .accessibilityHidden(true)
-            Text(!published && list.isEmpty ? "График ещё не опубликован"
-                 : list.isEmpty ? "Отключений по графику нет" : "Отключения: " + list.map { Self.unbroken(text.span($0)) }.joined(separator: " · "))
+            Text(!published && list.isEmpty ? L("График ещё не опубликован")
+                 : list.isEmpty ? L("Отключений по графику нет") : L("Отключения: %@", list.map { Self.unbroken(text.span($0)) }.joined(separator: " · ")))
                 .font(DS.Font.rowSub).foregroundStyle(.dsMute).fixedSize(horizontal: false, vertical: true)
         }
     }
@@ -168,7 +169,7 @@ package struct PowerSectionView: View {
         let part = { (date: Date) in max(0, min(1, date.timeIntervalSince(interval.start) / interval.duration)) }
         let unknown = PowerModel.segments(history.gaps, in: interval, now: service.now)
             + [PowerModel.Segment(from: 0, to: part(history.trackingSince)), PowerModel.Segment(from: part(until), to: 1)]
-        return lane("факт") {
+        return lane(L("факт")) {
             PowerTrack(base: Color.dsAcc.opacity(0.55), off: PowerModel.segments(history.outages, in: interval, now: until),
                        unknown: unknown, now: now, height: 8)
         }
@@ -180,7 +181,7 @@ package struct PowerSectionView: View {
 
     private func lane<V: View>(_ title: String, @ViewBuilder track: () -> V) -> some View {
         HStack(spacing: 8) {
-            Text(title).font(DS.Font.manrope(11, .bold, relativeTo: .caption)).foregroundStyle(.dsMute).frame(width: 32, alignment: .leading)
+            Text(title).font(DS.Font.manrope(11, .bold, relativeTo: .caption)).foregroundStyle(.dsMute).frame(width: MUL10n.language == .en ? 40 : 32, alignment: .leading)
             track()
         }
     }
@@ -188,7 +189,7 @@ package struct PowerSectionView: View {
     private func week(_ history: PowerHistory) -> some View {
         let days = PowerModel.week(history, now: service.now, calendar: service.calendar)
         let total = days.compactMap(\.off).reduce(0, +)
-        return disclosure("7 дней · без света \(PowerText.hours(total)) ч", open: $weekOpen) {
+        return disclosure(L("7 дней · без света %@ ч", PowerText.hours(total)), open: $weekOpen) {
             HStack(alignment: .bottom, spacing: 6) {
                 ForEach(days, id: \.date) { item in
                     VStack(spacing: 3) {
@@ -201,12 +202,12 @@ package struct PowerSectionView: View {
                         }
                         .frame(height: 44)
                         Text(item.off.map(PowerText.hours) ?? "—")
-                        Text(service.calendar.isDate(item.date, inSameDayAs: service.now) ? "сег." : text.weekday(item.date))
+                        Text(service.calendar.isDate(item.date, inSameDayAs: service.now) ? L("сег.") : text.weekday(item.date))
                     }
                     .font(DS.Font.manrope(10.5, .semibold, relativeTo: .caption2)).foregroundStyle(.dsMute)
                     .frame(maxWidth: .infinity)
                     .accessibilityElement(children: .ignore)
-                    .accessibilityLabel("\(text.weekday(item.date)): " + (item.off.map { "без света \(PowerText.hours($0)) часов" } ?? "нет данных"))
+                    .accessibilityLabel("\(text.weekday(item.date)): " + (item.off.map { L("без света %@ часов", PowerText.hours($0)) } ?? L("нет данных")))
                 }
             }
         }
@@ -217,7 +218,7 @@ package struct PowerSectionView: View {
             HStack(spacing: 10) {
                 RowTile(systemImage: ups.onBattery == nil ? "pc" : "minus.plus.batteryblock", kind: ups.onBattery == true ? .record : .neutral)
                 VStack(alignment: .leading, spacing: 1) {
-                    Text("ДБЖ · \(ups.title)").font(DS.Font.bodyStrong).foregroundStyle(.dsText)
+                    Text(L("ДБЖ · %@", ups.title)).font(DS.Font.bodyStrong).foregroundStyle(.dsText)
                     Text(ups.subtitle).font(DS.Font.rowSub).foregroundStyle(.dsMute)
                 }
                 .fixedSize(horizontal: false, vertical: true)
@@ -226,17 +227,17 @@ package struct PowerSectionView: View {
             .accessibilityElement(children: .combine)
             if let percent = ups.percent, ups.onBattery != nil { ProgressBar(value: Double(percent) / 100) }
             if !service.upsLog.events.isEmpty {
-                disclosure("События", open: $eventsOpen) {
+                disclosure(L("События"), open: $eventsOpen) {
                     VStack(alignment: .leading, spacing: 2) {
                         ForEach(service.upsLog.events, id: \.at) { event in
-                            Text("\(text.when(event.at, now: service.now).replacingOccurrences(of: "в ", with: "")) — \(event.text)")
+                            Text("\(text.whenCompact(event.at, now: service.now)) — \(event.text)")
                         }
                     }
                     .font(DS.Font.rowSub).foregroundStyle(.dsMute)
                 }
             }
             HStack {
-                Text("Роутер на ДБЖ").foregroundStyle(.dsMute)
+                Text(L("Роутер на ДБЖ")).foregroundStyle(.dsMute)
                 Spacer(minLength: 0)
                 // Только «в сети / нет»: заряда роутерного ДБЖ бот не знает.
                 Text(routerText).foregroundStyle(.dsText)
@@ -246,11 +247,11 @@ package struct PowerSectionView: View {
     }
 
     private var routerText: String {
-        if case .unknown = phase { return "неизвестно" }
+        if case .unknown = phase { return L("неизвестно") }
         switch service.reading?.status.routerOnline {
-        case .some(true): return "в сети"
-        case .some(false): return "не в сети"
-        case .none: return "неизвестно"
+        case .some(true): return L("в сети")
+        case .some(false): return L("не в сети")
+        case .none: return L("неизвестно")
         }
     }
 
@@ -266,7 +267,7 @@ package struct PowerSectionView: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .accessibilityValue(open.wrappedValue ? "раскрыто" : "свёрнуто")
+            .accessibilityValue(open.wrappedValue ? L("раскрыто") : L("свёрнуто"))
             if open.wrappedValue { content() }
         }
     }

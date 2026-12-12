@@ -1,6 +1,7 @@
 import AppKit
 import SwiftUI
 import XCTest
+import MUL10n
 @testable import MacUtils
 @testable import MUDesign
 @testable import MUPCStatus
@@ -22,6 +23,10 @@ final class PowerPanelSnapshotTests: XCTestCase {
         guard let path = ProcessInfo.processInfo.environment["MU_POWER_SNAPSHOTS"], !path.isEmpty else {
             throw XCTSkip("Задайте MU_POWER_SNAPSHOTS=<папка>")
         }
+        let savedLanguage = MUL10n.language
+        defer { MUL10n.language = savedLanguage }
+        // Языки, этап 6a: MU_SNAPSHOT_LANG=uk|en — те же снимки на другом языке.
+        if let code = ProcessInfo.processInfo.environment["MU_SNAPSHOT_LANG"], let language = AppLanguage(rawValue: code) { MUL10n.language = language }
         let folder = URL(fileURLWithPath: path, isDirectory: true)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let suiteName = "mac-utils.power-snapshots"
@@ -64,7 +69,7 @@ final class PowerPanelSnapshotTests: XCTestCase {
         m.noteLink(PCLinkSnapshot(online: true, pingMs: 18, uptime: 3 * 3600 + 720, host: "100.101.102.103"))
         await settle(m)
         if online {
-            XCTAssertEqual(m.headline, "В сети")
+            if MUL10n.language == .ru { XCTAssertEqual(m.headline, "В сети") }
         } else {
             m.noteLink(PCLinkSnapshot(online: false, host: "100.101.102.103"))
             probe.ms = nil

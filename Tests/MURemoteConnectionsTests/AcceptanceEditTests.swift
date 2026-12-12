@@ -1,5 +1,6 @@
 @testable import MURemoteConnections
 import XCTest
+import MUL10n
 
 /// Приёмка A-4 по ТЗ § 3.1, § 4, § 7: правка .xml из приложения (добавить/изменить/удалить), `.bak`, права, шаблоны.
 /// Файлы — как их правят люди: BOM, CRLF, комментарии, атрибуты, CDATA, чужие теги, всё в одну строку. Данные выдуманные.
@@ -472,9 +473,9 @@ final class AcceptanceEditTests: XCTestCase {
     // MARK: Шаблоны
 
     func testTemplatesWrittenToDiskReadBackCleanInEveryLanguageAndStayPrivate() throws {
-        defer { RemoteL10n.language = .ru }
-        for language in RemoteLanguage.allCases {
-            RemoteL10n.language = language
+        defer { MUL10n.language = .ru }
+        for language in AppLanguage.allCases {
+            MUL10n.language = language
             for (ext, data) in [("xlsx", ConnectionsTemplate.xlsx()), ("xml", ConnectionsTemplate.xml())] {
                 let url = dir.appendingPathComponent("tpl-\(language.rawValue).\(ext)")
                 try data.write(to: url)

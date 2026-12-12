@@ -65,7 +65,7 @@ final class CardV2AcceptanceAppTests: XCTestCase {
         XCTAssertEqual(plan, .copy("050 000 00 01", reason: .noUniTalk))
         XCTAssertTrue(dialer.opened.isEmpty, "без UniTalk звонка нет")
         XCTAssertEqual(copied(), ["050 000 00 01"])
-        XCTAssertEqual(huds(), [RL("UniTalk не найден — номер скопирован")])
+        XCTAssertEqual(huds(), ["UniTalk не найден — номер скопирован"])
     }
 
     /// Не номер: копирование и нейтральный HUD, даже если UniTalk установлен.
@@ -75,7 +75,7 @@ final class CardV2AcceptanceAppTests: XCTestCase {
         XCTAssertEqual(center.call("доб. 12"), .copy("доб. 12", reason: .notANumber))
         XCTAssertTrue(dialer.opened.isEmpty)
         XCTAssertEqual(copied(), ["доб. 12"])
-        XCTAssertEqual(huds(), [RL("Номер скопирован")])
+        XCTAssertEqual(huds(), ["Номер скопирован"])
     }
 
     /// Серия звонков: каждый уходит в двойник отдельным вызовом, ничего не накапливается и не звонит реально.

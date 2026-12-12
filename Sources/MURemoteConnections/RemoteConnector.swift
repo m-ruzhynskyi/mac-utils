@@ -924,9 +924,9 @@ public final class RemoteConnector {
     }
 
     /// Отмена, закрытие, отказ — такие кнопки не нажимаются никогда, даже если они «по умолчанию».
-    static let cancelTitles: Set<String> = Set(["Cancel", "Отмена", "Скасувати", "Abbrechen", "Annuler", "Cancelar", "Annulla",
-                                                "Close", "Закрыть", "Закрити", "Deny", "Отклонить", "Відхилити", "Abort",
-                                                "Прервать", "Перервати", "Disconnect", "Отключить"].map(ProviderTexts.key))
+    static let cancelTitles: Set<String> = Set(["Cancel", "Отмена", "Скасувати", "Abbrechen", "Annuler", "Cancelar", "Annulla",   // l10n: data — названия кнопок чужих окон на их языках
+                                                "Close", "Закрыть", "Закрити", "Deny", "Отклонить", "Відхилити", "Abort",   // l10n: data — названия кнопок чужих окон на их языках
+                                                "Прервать", "Перервати", "Disconnect", "Отключить"].map(ProviderTexts.key))   // l10n: data — названия кнопок чужих окон на их языках
 
     private enum Submit { case pressed, notFront, onlyCancel }
 

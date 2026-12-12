@@ -1,4 +1,5 @@
 import XCTest
+import MUL10n
 @testable import MURemoteConnections
 
 /// Правка .xml: меняются только байты нужной записи; `.bak` с теми же правами; запись атомарная.
@@ -272,9 +273,9 @@ final class XMLEditorTests: XCTestCase {
     // MARK: Шаблон и права
 
     func testTemplatesReadBackInEveryLanguage() throws {
-        defer { RemoteL10n.language = .ru }
-        for language in RemoteLanguage.allCases {
-            RemoteL10n.language = language
+        defer { MUL10n.language = .ru }
+        for language in AppLanguage.allCases {
+            MUL10n.language = language
             let fromXML = try XMLSource().load(ConnectionsTemplate.xml())
             let fromXLSX = try XLSXSource().load(ConnectionsTemplate.xlsx())
             XCTAssertEqual(Set(fromXML.diagnostics.columns.map(\.field)), Set(ConnectionField.allCases))
