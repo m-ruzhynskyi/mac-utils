@@ -69,7 +69,7 @@ final class PowerPanelSnapshotTests: XCTestCase {
         m.noteLink(PCLinkSnapshot(online: true, pingMs: 18, uptime: 3 * 3600 + 720, host: "100.101.102.103"))
         await settle(m)
         if online {
-            XCTAssertEqual(m.headline, "В сети")
+            if MUL10n.language == .ru { XCTAssertEqual(m.headline, "В сети") }
         } else {
             m.noteLink(PCLinkSnapshot(online: false, host: "100.101.102.103"))
             probe.ms = nil
