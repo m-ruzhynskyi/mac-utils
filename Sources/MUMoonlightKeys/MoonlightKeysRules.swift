@@ -24,6 +24,8 @@ package enum KeyFlags {
     package static let shift: UInt64 = 0x2_0000
     package static let control: UInt64 = 0x4_0000
     package static let option: UInt64 = 0x8_0000
+    /// fn (`maskSecondaryFn`): у настоящих событий F1–F12 и стрелок.
+    package static let secondaryFn: UInt64 = 0x80_0000
     static let leftControl: UInt64 = 0x0001
     static let leftShift: UInt64 = 0x0002
     static let leftCommand: UInt64 = 0x0008

@@ -39,7 +39,7 @@ struct WindowsAppKeysRow: View {
 
     static func subtitle(enabled: Bool, running: Bool) -> String {
         if enabled, !running { return L("Нужен «Универсальный доступ» для Mac Utils — тогда заработает") }
-        return L("Дополняет режим клавиатуры Mac в Windows App: ⌘S ⌘N ⌘T и другие → Ctrl, ⌘← ⌘→ → Home и End, ⌥← ⌥→ → по словам. Только в окне сеанса; ⌘C ⌘V ⌘Z Windows App переводит сам")
+        return L("Дополняет режим клавиатуры Mac в Windows App: ⌘S ⌘N ⌘T и другие → Ctrl, ⌘← ⌘→ → Home и End, ⌥← ⌥→ → по словам, ⌘W и ⌘Q закрывают вкладку и программу на ПК, а не Windows App. Только в окне сеанса; ⌘C ⌘V ⌘Z Windows App переводит сам")
     }
 }
 

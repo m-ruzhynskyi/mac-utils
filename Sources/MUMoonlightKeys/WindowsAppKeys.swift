@@ -13,16 +13,34 @@ package enum WindowsAppKeys {
 
     /// Что Windows App делает сам или что должно остаться поведением Mac — не трогаем:
     /// - ⌘C ⌘V ⌘X ⌘Z ⌘A ⌘F — Windows App переводит в Ctrl сам (режим клавиатуры Mac), буфер обмена — его;
-    /// - ⌘W, ⌘Q — окна и выход самого Windows App, как в любой программе Mac;
     /// - ⌃⌘Q — блокировка Mac (система забирает раньше); ⌥Tab — Windows App и так шлёт Alt+Tab;
     /// - ⌘Tab — системный переключатель программ Mac: Windows App системные сочетания не выключает (ревью этапа ④);
-    /// - ⇧⌘4 — снимок экрана Mac.
-    package static let untouched: Set<String> = ["copy", "paste", "cut", "undo", "selectAll", "find", "close", "quit", "lock", "altTab",
-                                                 "appSwitch", "snip"]
+    /// - ⇧⌘4 — снимок экрана Mac;
+    /// - строка ⌘Q из таблицы Moonlight (`.block`, Alt+F4 своими нажатиями ⌥) — у Windows App своя, `quitToPC`.
+    package static let untouched: Set<String> = ["copy", "paste", "cut", "undo", "selectAll", "find", "quit", "lock", "altTab", "appSwitch",
+                                                 "snip"]
 
-    /// Таблица замен для Windows App: ⌘S/N/T/P/R/L/B/I/U/K/D/O, ⌘/ и ⌘+/−/0 → Ctrl, ⇧⌘Z → Ctrl+Y, ⇧⌘T,
-    /// ⌘←/→/↑/↓ → Home/End, ⌥←/→ → Ctrl+←/→, ⌥⌫ и ⌘⌫, ⌥⌘R → Win+R, ⌥⌘D → Win+D.
-    package static let table: [MoonlightShortcut] = MoonlightShortcut.all.filter { !untouched.contains($0.id) }
+    /// Таблица замен для Windows App: ⌘S/N/T/W/P/R/L/B/I/U/K/D/O, ⌘/ и ⌘+/−/0 → Ctrl, ⇧⌘Z → Ctrl+Y, ⇧⌘T,
+    /// ⌘←/→/↑/↓ → Home/End, ⌥←/→ → Ctrl+←/→, ⌥⌫ и ⌘⌫, ⌥⌘R → Win+R, ⌥⌘D → Win+D, ⌘Q → Alt+F4.
+    ///
+    /// ⌘W и ⌘Q (жалоба владельца 11.12): в окне сеанса закрывают вкладку и программу на ПК, а не сам Windows App с
+    /// сеансом. ⌘W — Ctrl+W, как ⌘S → Ctrl+S; ⇧⌘W и ⌥⌘W не трогаются (модификаторы совпадают точно). Вне окна сеанса
+    /// (Connection Center, настройки) замен нет — ⌘W и ⌘Q закрывают окно и выходят из Windows App, как в любой программе.
+    package static let table: [MoonlightShortcut] = MoonlightShortcut.all.filter { !untouched.contains($0.id) } + [quitToPC]
+
+    /// ⌘Q → Alt+F4 на ПК. Не `.block` с нажатием ⌥ своими событиями (как у Moonlight): ⌘ уже ушла в Windows App
+    /// (`commandMode = .pass`), и свой `flagsChanged` без ⌘ сбил бы его учёт модификаторов — Win на ПК мог бы
+    /// отпуститься (меню «Пуск») или залипнуть. Здесь только нажатие и отпускание F4 с ⌥ во флагах, без `flagsChanged`;
+    /// настоящие нажатие и отпускание ⌘ уходят в Windows App как есть. События F4 — новые, от кода клавиши (как у
+    /// настоящей F4: символ F4 и fn), а не переделанное событие Q: в нём осталась бы строка «q», и Windows App, если
+    /// берёт символы, отправил бы Alt+Q (ревью #300, п. 2). Один раз на нажатие (`.strokes`): удержанный ⌘Q не
+    /// закрывает программы Windows одну за другой; отпускание Q поглощается.
+    package static let quitToPC = MoonlightShortcut("quit", "⌘Q → Alt+F4", .system, key: KeyCode.q, mods: .command,
+                                                    output: .strokes(altF4KeyOnly))
+
+    /// F4 с ⌥ (и fn) в событиях клавиши, без своих нажатий модификаторов.
+    package static let altF4KeyOnly: [KeyStroke] = [KeyStroke(.down, KeyCode.f4, KeyFlags.option | KeyFlags.secondaryFn),
+                                                    KeyStroke(.up, KeyCode.f4, KeyFlags.option | KeyFlags.secondaryFn)]
 
     package static var enabled: Set<String> { Set(table.filter(\.enabledByDefault).map(\.id)) }
 
