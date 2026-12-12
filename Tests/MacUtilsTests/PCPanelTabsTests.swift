@@ -1,0 +1,89 @@
+import XCTest
+import MUL10n
+@testable import MacUtils
+@testable import MUPCRemote
+@testable import MUPCStatus
+@testable import MUPower
+
+/// Панель значка ПК с вкладками «ПК | Свет» и «Подключаться без окна Windows App» (winapp-hidden-1212): правила без окон.
+@MainActor
+final class PCPanelTabsTests: XCTestCase {
+    private let now = Date(timeIntervalSince1970: 1_800_000_000)
+
+    func testStoredTabDefaultsToPC() {
+        XCTAssertEqual(PCPanelTab.stored(nil), .pc)
+        XCTAssertEqual(PCPanelTab.stored("light"), .light)
+        XCTAssertEqual(PCPanelTab.stored("мусор"), .pc)
+    }
+
+    /// «Свет»: нет света — красная; отключение в ближайшие 30 мин — жёлтая; иначе ничего.
+    func testLightDot() {
+        let off = PowerPhase.off(since: now.addingTimeInterval(-600)), on = PowerPhase.on(since: now.addingTimeInterval(-3600))
+        XCTAssertEqual(PCPanelRules.lightDot(phase: off, nextOutage: nil, now: now), .bad)
+        XCTAssertEqual(PCPanelRules.lightDot(phase: on, nextOutage: now.addingTimeInterval(29 * 60), now: now), .warn)
+        XCTAssertNil(PCPanelRules.lightDot(phase: on, nextOutage: now.addingTimeInterval(31 * 60), now: now))
+        XCTAssertNil(PCPanelRules.lightDot(phase: on, nextOutage: now.addingTimeInterval(-60), now: now), "уже прошло")
+        XCTAssertNil(PCPanelRules.lightDot(phase: on, nextOutage: nil, now: now))
+        XCTAssertNil(PCPanelRules.lightDot(phase: .connecting, nextOutage: now.addingTimeInterval(60), now: now))
+    }
+
+    /// «ПК»: от батареи ДБЖ или событие за 15 мин — жёлтая.
+    func testPCDot() {
+        var pc = PCRemoteInfo(id: "main", name: "ПК", power: .ac)
+        XCTAssertNil(PCPanelRules.pcDot([pc], now: now))
+        pc.power = .battery(percent: 64)
+        XCTAssertEqual(PCPanelRules.pcDot([pc], now: now), .warn)
+        pc.power = .ac
+        pc.events = [.init(.rdpDisconnected, at: now.addingTimeInterval(-10 * 60))]
+        XCTAssertEqual(PCPanelRules.pcDot([pc], now: now), .warn)
+        pc.events = [.init(.rdpDisconnected, at: now.addingTimeInterval(-20 * 60))]
+        XCTAssertNil(PCPanelRules.pcDot([pc], now: now), "старое событие — без точки")
+        XCTAssertNil(PCPanelRules.pcDot([], now: now))
+    }
+
+    /// ПК из Moonlight: с тем же адресом, иначе первый; Moonlight не настроен — никакой.
+    func testMoonlightPC() {
+        let pcs = [PCRemoteInfo(id: "main", name: "Мини", host: "mini-pc"), PCRemoteInfo(id: "pc-2", name: "Рабочий", host: "100.64.0.9")]
+        XCTAssertEqual(PCPanelRules.moonlightPC(pcs, targetHost: "100.64.0.9"), "pc-2")
+        XCTAssertEqual(PCPanelRules.moonlightPC(pcs, targetHost: "MINI-PC"), "main")
+        XCTAssertEqual(PCPanelRules.moonlightPC(pcs, targetHost: "10.0.0.1"), "main", "адрес не совпал — первый ПК")
+        XCTAssertNil(PCPanelRules.moonlightPC(pcs, targetHost: nil))
+        XCTAssertNil(PCPanelRules.moonlightPC([pcs[1]], targetHost: "10.0.0.1"))
+    }
+
+    /// Одна строка состояния: монитор Moonlight; ДБЖ — один раз (у ПК без связи — из MU Link с давностью); RDP недоступен.
+    func testMoonlightStatus() {
+        let saved = MUL10n.language
+        MUL10n.language = .ru
+        defer { MUL10n.language = saved }
+        var pc = PCRemoteInfo(id: "main", name: "ПК", host: "h", link: .offline(since: nil), rdpPort: false, power: .ac,
+                              statusAt: now.addingTimeInterval(-3600))
+        let gone = PCPanelRules.moonlightStatus(state: .gone, headline: "Нет 1 ч — похоже, нет света", detail: "Молчат и ПК, и его Tailscale",
+                                                pc: pc, now: now)
+        XCTAssertEqual(gone.tone, .warn)
+        XCTAssertFalse(gone.reachable)
+        XCTAssertTrue(gone.detail.hasPrefix("Молчат и ПК, и его Tailscale · ДБЖ:"), gone.detail)
+        XCTAssertTrue(gone.detail.hasSuffix("RDP недоступен"), gone.detail)
+        pc.link = .online
+        pc.rdpPort = true
+        let online = PCPanelRules.moonlightStatus(state: .online, headline: "В сети 3 ч", detail: "пинг 18 мс · ДБЖ: от сети", pc: pc, now: now)
+        XCTAssertEqual(online.detail, "пинг 18 мс · ДБЖ: от сети", "ДБЖ не повторяется")
+        XCTAssertEqual(online.tone, .ok)
+        XCTAssertTrue(online.reachable)
+        XCTAssertEqual(PCPanelRules.moonlightStatus(state: .checking, headline: "", detail: "", pc: pc, now: now).tone, .mute)
+    }
+
+    /// Без окна Windows App — только когда включено и есть «Универсальный доступ»; иначе как обычно.
+    func testOpenerHidesOnlyWithAccessibility() {
+        XCTAssertTrue(WindowsAppOpener.hidesWindow(enabled: true, accessibility: true))
+        XCTAssertFalse(WindowsAppOpener.hidesWindow(enabled: true, accessibility: false))
+        XCTAssertFalse(WindowsAppOpener.hidesWindow(enabled: false, accessibility: true))
+    }
+
+    func testHiddenToggleSubtitle() {
+        XCTAssertNotEqual(WindowsAppHiddenToggle.subtitle(enabled: true, accessibility: false),
+                          WindowsAppHiddenToggle.subtitle(enabled: true, accessibility: true), "без доступа — причина")
+        XCTAssertEqual(WindowsAppHiddenToggle.subtitle(enabled: false, accessibility: false),
+                       WindowsAppHiddenToggle.subtitle(enabled: true, accessibility: true))
+    }
+}

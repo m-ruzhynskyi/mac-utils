@@ -2624,6 +2624,23 @@
         }
       }
     },
+    "«Подключиться» и ⌃⌥⌘R открывают только окно сеанса: Connection Center не показывается, после сеанса Windows App закрывается сам, если его запустил Mac Utils. Значок Windows App в Dock на время сеанса остаётся" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“Connect” and ⌃⌥⌘R open only the session window: Connection Center stays hidden, and Windows App quits after the session if Mac Utils started it. The Windows App icon stays in the Dock during the session"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "«Підключитися» і ⌃⌥⌘R відкривають лише вікно сеансу: Connection Center не показується, після сеансу Windows App закривається сам, якщо його запустив Mac Utils. Значок Windows App у Dock на час сеансу лишається"
+          }
+        }
+      }
+    },
     "«Умные» кавычки" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -4282,6 +4299,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Віртуальні машини й віддалені робочі столи: Ctrl іде у Windows як є."
+          }
+        }
+      }
+    },
+    "Вкладки" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tabs"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Вкладки"
           }
         }
       }
@@ -13075,6 +13109,23 @@
         }
       }
     },
+    "Нужен «Универсальный доступ» для Mac Utils — без него Windows App откроется как обычно" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mac Utils needs Accessibility access — without it, Windows App opens as usual"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Потрібен «Універсальний доступ» для Mac Utils — без нього Windows App відкриється як завжди"
+          }
+        }
+      }
+    },
     "Нужен «Универсальный доступ» для Mac Utils — тогда заработает" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -16798,6 +16849,23 @@
         }
       }
     },
+    "Подключаться без окна Windows App" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Connect without the Windows App window"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Підключатися без вікна Windows App"
+          }
+        }
+      }
+    },
     "Подключение" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -16811,23 +16879,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Підключення"
-          }
-        }
-      }
-    },
-    "Подключение к ПК" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "PC Connection"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Підключення до ПК"
           }
         }
       }
@@ -18664,6 +18715,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Попередні шпалери повернуто"
+          }
+        }
+      }
+    },
+    "Пресет Moonlight" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Moonlight preset"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Пресет Moonlight"
+          }
+        }
+      }
+    },
+    "Пресет Moonlight: %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Moonlight preset: %@"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Пресет Moonlight: %@"
           }
         }
       }
@@ -20585,6 +20670,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Згори донизу — зліва направо в панелі. Перетягніть рядок або натисніть стрілки."
+          }
+        }
+      }
+    },
+    "Свет" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Power"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Світло"
           }
         }
       }
@@ -26386,6 +26488,23 @@
         }
       }
     },
+    "важное" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "important"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "важливе"
+          }
+        }
+      }
+    },
     "ввод пароля через Универсальный доступ" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -26416,6 +26535,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "власник/назва"
+          }
+        }
+      }
+    },
+    "внимание" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "attention"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "увага"
           }
         }
       }

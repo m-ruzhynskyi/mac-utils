@@ -23,6 +23,10 @@ package enum Pref {
     package static let moonlightKeysQuit = "moonlightKeysQuit"
     /// Клавиатура Mac в Windows App (этап ④): небольшой режим поверх родных настроек Windows App, по умолчанию выключен.
     package static let windowsAppKeys = "windowsAppKeysEnabled"
+    /// «Подключаться без окна Windows App» (winapp-hidden-1212): только окно сеанса, по умолчанию выключено.
+    package static let windowsAppHidden = "windowsAppHiddenConnect"
+    /// Вкладка панели значка ПК («ПК» | «Свет»): последняя выбранная — состояние, не настройка.
+    package static let pcPanelTab = "pcPanelTab"
     /// ДБЖ ПК (MOON-7): окно «Пропал свет» на Mac при пропаже света у ПК.
     package static let pcPowerPanel = "pcPowerPanel"
     /// Последние данные ДБЖ ПК — состояние, не настройка.
@@ -334,6 +338,7 @@ package enum Pref {
             moonlightKeys: true,
             moonlightKeysQuit: "altF4",
             windowsAppKeys: false,
+            windowsAppHidden: false,
             pcPowerPanel: true,
             pcClipboard: true,
             pcClipboardAlways: false,

@@ -63,7 +63,7 @@ final class PowerGlueTests: XCTestCase {
         _ = NSApplication.shared
         var heights: [CGFloat] = []
         let view = PCPanelView(power: service, monitor: PCStatusCenter.monitor,
-                               actions: PCStatusActions(connect: { _ in }, openSettings: {}), openLightSettings: {})
+                               actions: PCStatusActions(connect: { _ in }, openSettings: {}), openLightSettings: {}, tab: .light)
         let host = NSHostingView(rootView: PCPanelContainer(panel: view) { heights.append($0) })
         let window = NSWindow(contentRect: NSRect(x: -20_000, y: -20_000, width: PCPanelController.width, height: 600),
                               styleMask: [.borderless], backing: .buffered, defer: false)

@@ -19,6 +19,8 @@ package struct WindowsApp: RDPOpening {
     }
 
     package var isInstalled: Bool { appURL != nil }
+    /// Где установлен Windows App (для «Подключаться без окна Windows App» — его открывает приложение).
+    package var applicationURL: URL? { appURL }
 
     @MainActor package func open(_ file: URL) -> Bool {
         guard let appURL else { return false }

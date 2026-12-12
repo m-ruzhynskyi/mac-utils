@@ -19,7 +19,8 @@ enum PCRemoteCenter {
     static let model = PCRemoteModel()
     /// Проверка порта RDP — та же, что для Moonlight: только TCP-подключение. Тесты подменяют.
     static var probe: PCPortProbing = TCPPortProbe()
-    static var launcher = RDPLauncher()
+    /// Открывает через `WindowsAppOpener`: обычно или «без окна Windows App» (настройка).
+    static var launcher = RDPLauncher(opener: WindowsAppOpener())
     static let rdpPort: UInt16 = 3389
     /// Как часто проверять порт 3389 (и сразу — при открытии меню ПК).
     static let probeInterval: TimeInterval = 30
