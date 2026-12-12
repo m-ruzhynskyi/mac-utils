@@ -88,7 +88,7 @@ package enum PowerJSON {
         decoder.dateDecodingStrategy = .custom { decoder in
             let text = try decoder.singleValueContainer().decode(String.self)
             if let date = date(text) { return date }
-            throw DecodingError.dataCorrupted(.init(codingPath: decoder.codingPath, debugDescription: "не дата: \(text)"))
+            throw DecodingError.dataCorrupted(.init(codingPath: decoder.codingPath, debugDescription: "не дата: \(text)"))   // l10n: data — текст ошибки декодера, не интерфейс
         }
         return decoder
     }

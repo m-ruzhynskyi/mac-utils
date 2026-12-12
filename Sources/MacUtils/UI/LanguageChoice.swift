@@ -11,7 +11,7 @@ struct LanguageCards: View {
 
     var style: Style
     var selection: AppLanguage
-    var system: AppLanguage
+    var system: AppLanguage?
     var select: (AppLanguage) -> Void
 
     var body: some View {
@@ -131,7 +131,8 @@ struct LanguageSettingsSection: View {
 
 /// Окно для обновившихся, которые ещё не выбирали язык: один раз, до «Что нового». До «Продолжить» всё по-русски.
 struct LanguageChoiceView: View {
-    var system: AppLanguage
+    /// Основной язык системы, если он из наших (подпись «Как в системе»).
+    var system: AppLanguage?
     @State var selection: AppLanguage
     var keep: () -> Void
     var proceed: (AppLanguage) -> Void
@@ -183,7 +184,8 @@ final class LanguageChoiceWindowController: NSObject, NSWindowDelegate {
     func show(preselect: AppLanguage, then: @escaping @MainActor () -> Void) {
         guard window == nil else { return }
         self.then = then
-        let view = LanguageChoiceView(system: preselect, selection: preselect,
+        let view = LanguageChoiceView(system: Locale.preferredLanguages.first.flatMap(AppLanguage.init(code:)),
+                                      selection: preselect,
                                       keep: { [weak self] in self?.finish(.ru, close: true) },
                                       proceed: { [weak self] in self?.finish($0, close: true) })
         let controller = NSHostingController(rootView: view)

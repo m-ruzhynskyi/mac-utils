@@ -75,12 +75,12 @@ public final class WindowMover {
     /// Перенести окно `id` в точку: позиция; не доехало — позиция, размер и ещё раз позиция (как `WindowTiler.setFrame`:
     /// при переезде на другой дисплей macOS может подрезать размер). Успех — по фактической рамке, а не по коду AX.
     public func moveWindow(id: CGWindowID, pid: pid_t, known windows: [HiddenWindowInfo], to origin: CGPoint) -> MoveOutcome {
-        guard let info = windows.first(where: { $0.id == id }) else { return .failed("окна \(id) нет в списке") }
+        guard let info = windows.first(where: { $0.id == id }) else { return .failed("окна \(id) нет в списке") }  // l10n: data — причина для журнала
         let lookup = axCandidates(pid: pid)
         let candidates = lookup.windows
         guard let index = HiddenWindowRules.pickAXWindow(id: id, frame: info.frame, candidates: candidates.map { ($0.windowID, $0.frame) }) else {
             let list = candidates.map { "\($0.windowID.map(String.init) ?? "?")@\(Self.text($0.frame))" }.joined(separator: ", ")
-            return .failed("AX: окно не найдено (kAXWindows: \(lookup.error.rawValue), источник \(lookup.source), окон AX \(candidates.count): [\(list)], ищу \(id)@\(Self.text(info.frame)), доверие AX \(AXIsProcessTrusted() ? 1 : 0))")
+            return .failed("AX: окно не найдено (kAXWindows: \(lookup.error.rawValue), источник \(lookup.source), окон AX \(candidates.count): [\(list)], ищу \(id)@\(Self.text(info.frame)), доверие AX \(AXIsProcessTrusted() ? 1 : 0))")  // l10n: data — причина для журнала
         }
         let element = candidates[index].element
         var point = origin
@@ -93,7 +93,7 @@ public final class WindowMover {
         let second = AXUIElementSetAttributeValue(element, kAXPositionAttribute as CFString, position)
         let after = frame(of: element)
         if HiddenWindowRules.arrived(after, at: origin) { return .moved(after ?? info.frame) }
-        return .failed("AXPosition \(first.rawValue)/\(second.rawValue), AXSize \(sized.rawValue), рамка после: \(after.map(Self.text) ?? "—"), цель \(Int(origin.x)),\(Int(origin.y))")
+        return .failed("AXPosition \(first.rawValue)/\(second.rawValue), AXSize \(sized.rawValue), рамка после: \(after.map(Self.text) ?? "—"), цель \(Int(origin.x)),\(Int(origin.y))")  // l10n: data — причина для журнала
     }
 
     static func text(_ rect: CGRect) -> String {
@@ -108,7 +108,7 @@ public final class WindowMover {
         for action in actions {
             switch action {
             case let .leak(_, layer):
-                failed.append((action, "слой \(layer): меню или подсказка, AX не переносит"))
+                failed.append((action, "слой \(layer): меню или подсказка, AX не переносит"))  // l10n: data — причина для журнала
             case let .move(id, origin):
                 guard let info = windows.first(where: { $0.id == id }) else { continue }
                 switch moveWindow(id: id, pid: info.pid, known: windows, to: origin) {

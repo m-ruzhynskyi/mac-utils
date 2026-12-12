@@ -224,9 +224,9 @@ package struct ShareVideoStats: Equatable {
     package mutating func line(now: TimeInterval, fps: Int, bitrate: Int, mode: String?) -> String? {
         let seconds = now - since
         guard seconds >= Self.interval else { return nil }
-        let line = "Трансляция: видео за \(Int(seconds.rounded())) с — кадров \(frames) (\(Int((Double(frames) / seconds).rounded())) в с), "
-            + "передано \(Int((Double(bytes) * 8 / seconds / 1000).rounded())) кбит/с, кодер \(bitrate / 1000) кбит/с, режим \(fps) кадров/с \(mode ?? "-"), "
-            + "ключевых \(keys), по просьбе \(keyRequests), перегрузок \(congestion), зритель не успевает \(viewerSlow), пропущено \(skipped)"
+        let line = "Трансляция: видео за \(Int(seconds.rounded())) с — кадров \(frames) (\(Int((Double(frames) / seconds).rounded())) в с), "  // l10n: data — строка журнала
+            + "передано \(Int((Double(bytes) * 8 / seconds / 1000).rounded())) кбит/с, кодер \(bitrate / 1000) кбит/с, режим \(fps) кадров/с \(mode ?? "-"), "  // l10n: data — строка журнала
+            + "ключевых \(keys), по просьбе \(keyRequests), перегрузок \(congestion), зритель не успевает \(viewerSlow), пропущено \(skipped)"  // l10n: data — строка журнала
         self = ShareVideoStats(now: now)
         return line
     }

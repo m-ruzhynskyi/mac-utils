@@ -14,7 +14,7 @@ package enum PlayerSnapshot {
         package let thumbnail: NSImage
     }
 
-    package static let app = "Видеоплеер"
+    package static let app = "Видеоплеер"  // l10n: data — имя папки на диске
     private static let context = CIContext(options: [.workingColorSpace: CGColorSpace(name: CGColorSpace.extendedLinearSRGB)!])
 
     package static func take(from controller: PlayerWindowController) {

@@ -341,6 +341,23 @@
         }
       }
     },
+    "Без окна Windows App" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hide Windows App Window"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Без вікна Windows App"
+          }
+        }
+      }
+    },
     "Будим «%@» — ждём до 2 мин" : {
       "extractionState" : "manual",
       "localizations" : {

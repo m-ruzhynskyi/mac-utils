@@ -1,4 +1,5 @@
 import Foundation
+import MUL10n
 
 /// Что показывать о свете. Всё — чистые функции: проверяются без сети и окон.
 package enum PowerPhase: Equatable, Sendable {
@@ -138,14 +139,22 @@ package struct PowerText: Sendable {
 
     package init(calendar: Calendar = .autoupdatingCurrent) { self.calendar = calendar }
 
-    private func format(_ date: Date, _ pattern: String) -> String {
+    /// `pattern` — русский вид; `template` — набор полей, порядок которых в uk и en берётся из локали.
+    private func format(_ date: Date, _ pattern: String, template: String? = nil) -> String {
         let f = DateFormatter()
-        f.locale = Locale(identifier: "ru_RU")
         f.calendar = calendar
         f.timeZone = calendar.timeZone
-        f.dateFormat = pattern
+        if let template {
+            MUL10n.setDateFormat(f, russian: pattern, template: template)
+        } else {
+            f.locale = MUL10n.locale
+            f.dateFormat = pattern
+        }
         return f.string(from: date)
     }
+
+    /// «3 нояб.» / «Nov 3».
+    private func day(_ date: Date) -> String { format(date, "d MMM", template: "dMMM") }
 
     package func clock(_ date: Date) -> String { format(date, "HH:mm") }
     package func weekday(_ date: Date) -> String { format(date, "EEEEEE").lowercased() }
@@ -155,58 +164,69 @@ package struct PowerText: Sendable {
     package func when(_ date: Date, now: Date) -> String {
         let days = calendar.dateComponents([.day], from: calendar.startOfDay(for: now), to: calendar.startOfDay(for: date)).day ?? 0
         switch days {
-        case 0: return "в \(clock(date))"
-        case 1: return "завтра в \(clock(date))"
-        case -1: return "вчера в \(clock(date))"
-        default: return "\(format(date, "d MMM")) в \(clock(date))"
+        case 0: return L("в %@", clock(date))
+        case 1: return L("завтра в %@", clock(date))
+        case -1: return L("вчера в %@", clock(date))
+        default: return L("%@ в %@", day(date), clock(date))
+        }
+    }
+
+    /// То же без предлога: «18:00», «завтра 08:00», «3 нояб. 05:00» — для подписей в столбик.
+    package func whenCompact(_ date: Date, now: Date) -> String {
+        let days = calendar.dateComponents([.day], from: calendar.startOfDay(for: now), to: calendar.startOfDay(for: date)).day ?? 0
+        switch days {
+        case 0: return clock(date)
+        case 1: return L("завтра %@", clock(date))
+        case -1: return L("вчера %@", clock(date))
+        default: return "\(day(date)) \(clock(date))"
         }
     }
 
     package static func duration(_ seconds: TimeInterval) -> String {
         let m = max(1, Int((seconds / 60).rounded()))
         let h = m / 60
-        if h == 0 { return "\(m) мин" }
-        return m % 60 == 0 ? "\(h) ч" : "\(h) ч \(m % 60) мин"
+        if h == 0 { return L("%lld мин", m) }
+        return m % 60 == 0 ? L("%lld ч", h) : L("%lld ч %lld мин", h, m % 60)
     }
 
     /// «8,5», «6».
     package static func hours(_ seconds: TimeInterval) -> String {
         let h = (seconds / 360).rounded() / 10
-        return h == h.rounded() ? String(Int(h)) : String(format: "%.1f", h).replacingOccurrences(of: ".", with: ",")
+        return h == h.rounded() ? String(Int(h)) : String(format: "%.1f", locale: MUL10n.locale, h)
     }
 
     package func title(_ phase: PowerPhase, now: Date) -> String {
         switch phase {
-        case .unconfigured: return "Свет дома не настроен"
-        case .connecting: return "Узнаю, есть ли свет…"
-        case let .on(since): return "Свет есть \(Self.duration(now.timeIntervalSince(since)))"
-        case let .off(since): return "Света нет \(Self.duration(now.timeIntervalSince(since)))"
-        case .unknown: return "Состояние неизвестно"
+        case .unconfigured: return L("Свет дома не настроен")
+        case .connecting: return L("Узнаю, есть ли свет…")
+        case let .on(since): return L("Свет есть %@", Self.duration(now.timeIntervalSince(since)))
+        case let .off(since): return L("Света нет %@", Self.duration(now.timeIntervalSince(since)))
+        case .unknown: return L("Состояние неизвестно")
         }
     }
 
     package func subtitle(_ phase: PowerPhase, reading: PowerReading?, now: Date) -> String {
         let source = switch reading?.status.source {
-        case "router": "по роутеру · точность ниже"
-        case "ups": "по ДБЖ ПК"
-        default: "по лампочке"
+        case "router": L("по роутеру · точность ниже")
+        case "ups": L("по ДБЖ ПК")
+        default: L("по лампочке")
         }
         // «Было» — только как прошлое, со временем.
         let last: String? = reading.flatMap { r in
             guard r.status.power != .unknown else { return nil }
-            return "в \(clock(r.receivedAt)) свет \(r.status.power == .on ? "был" : "отсутствовал")"
+            return r.status.power == .on ? L("в %@ свет был", clock(r.receivedAt)) : L("в %@ свет отсутствовал", clock(r.receivedAt))
         }
         switch phase {
-        case .unconfigured: return "Задайте адрес Pi и токен в настройках"
-        case .connecting: return "Жду ответ Pi"
+        case .unconfigured: return L("Задайте адрес Pi и токен в настройках")
+        case .connecting: return L("Жду ответ Pi")
         case let .on(since), let .off(since):
-            let cloud = reading?.status.cloud == "error" ? " · облако Tapo не отвечает" : ""
-            return "с \(clock(since)) · \(source)\(cloud)"
+            let cloud = reading?.status.cloud == "error" ? " · " + L("облако Tapo не отвечает") : ""
+            return L("с %@", clock(since)) + " · \(source)\(cloud)"
         case .unknown(.piSilent):
-            return [last, "Pi не отвечает"].compactMap { $0 }.joined(separator: " · ")
-        case .unknown(.unauthorized): return "Токен не подошёл — задайте его заново"
-        case .unknown(.stale): return [last, "бот давно не проверял свет"].compactMap { $0 }.joined(separator: " · ")
-        case .unknown(.starting): return "Бот только запустился"
+            return [last, L("Pi не отвечает")].compactMap { $0 }.joined(separator: " · ")
+        case .unknown(.unauthorized): return L("Токен не подошёл — задайте его заново")
+        case .unknown(.stale): return [last, L("бот давно не проверял свет")].compactMap { $0 }.joined(separator: " · ")
+        case .unknown(.starting): return L("Бот только запустился")
         }
     }
 
@@ -215,13 +235,13 @@ package struct PowerText: Sendable {
         guard mode != .never else { return nil }
         switch phase {
         case .unconfigured, .connecting: return nil
-        case let .off(since): return PowerBarLabel(text: "нет \(Self.duration(now.timeIntervalSince(since)))", tone: .off)
+        case let .off(since): return PowerBarLabel(text: L("нет %@", Self.duration(now.timeIntervalSince(since))), tone: .off)
         case let .on(since):
             if let next = PowerModel.nextOutage(schedule, after: now), next.start.timeIntervalSince(now) <= soon {
-                return PowerBarLabel(text: "через \(Self.duration(next.start.timeIntervalSince(now)))", tone: .soon)
+                return PowerBarLabel(text: L("через %@", Self.duration(next.start.timeIntervalSince(now))), tone: .soon)
             }
             return mode == .always ? PowerBarLabel(text: Self.duration(now.timeIntervalSince(since)), tone: .plain) : nil
-        case .unknown: return PowerBarLabel(text: "свет —", tone: .unknown)
+        case .unknown: return PowerBarLabel(text: L("свет —"), tone: .unknown)
         }
     }
 }
@@ -254,15 +274,15 @@ package struct PowerUPS: Equatable, Sendable {
     package var title: String {
         switch onBattery {
         case .none: return name
-        case .some(false): return "\(name) · от сети"
-        case .some(true): return "\(name) · от батареи" + (onBatterySec.map { " \(PowerText.duration(TimeInterval($0)))" } ?? "")
+        case .some(false): return L("%@ · от сети", name)
+        case .some(true): return L("%@ · от батареи", name) + (onBatterySec.map { " \(PowerText.duration(TimeInterval($0)))" } ?? "")
         }
     }
 
     package var subtitle: String {
-        guard onBattery != nil else { return note ?? "ПК не в сети" }
-        var parts = [percent.map { "заряд \($0) %" } ?? "заряд: ДБЖ не сообщает",
-                     minutesLeft.map { "осталось \($0) мин" } ?? "осталось: —"]
+        guard onBattery != nil else { return note ?? L("ПК не в сети") }
+        var parts = [percent.map { L("заряд %lld %%", $0) } ?? L("заряд: ДБЖ не сообщает"),
+                     minutesLeft.map { L("осталось %lld мин", $0) } ?? L("осталось: —")]
         if let note { parts.append(note) }
         return parts.joined(separator: " · ")
     }
@@ -272,7 +292,7 @@ package struct PowerUPSEvent: Codable, Equatable, Sendable {
     package var at: Date
     package var onBattery: Bool
     package init(at: Date, onBattery: Bool) { self.at = at; self.onBattery = onBattery }
-    package var text: String { onBattery ? "переход на батарею" : "сеть вернулась" }
+    package var text: String { onBattery ? L("переход на батарею") : L("сеть вернулась") }
 }
 
 package struct PowerUPSLog: Codable, Equatable, Sendable {

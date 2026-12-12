@@ -3,6 +3,7 @@ import MURemoteConnections
 import SwiftUI
 import XCTest
 import MUCore
+import MUL10n
 import MUDesign
 @testable import MUTextEditor
 
@@ -189,9 +190,9 @@ final class RemoteConnectionsSnapshotTests: XCTestCase {
                    settle: 1.5)
         }
 
-        defer { RemoteL10n.language = .ru }
-        for language in [RemoteLanguage.uk, .en] {
-            RemoteL10n.language = language
+        defer { MUL10n.language = .ru }
+        for language in [AppLanguage.uk, .en] {
+            MUL10n.language = language
             await render(RemoteConnectionsPanel(center: full), size: panel, name: "rc16-panel-\(language.rawValue)")
             await render(cards(failures.map { .finished(.failed($0)) }, .anyDesk, north), size: NSSize(width: 460, height: 900),
                    name: "rc17-hud-\(language.rawValue)")

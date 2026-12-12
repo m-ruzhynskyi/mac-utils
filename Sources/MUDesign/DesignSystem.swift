@@ -2,6 +2,7 @@ import AppKit
 import CoreText
 import os
 import SwiftUI
+import MUL10n
 
 /// Дизайн-система «Graphite» (`.audit/design-spec-v2.md` §1): графит, один лаймовый акцент, Manrope и JetBrains Mono.
 /// Компоненты из `UI/Components` берут значения только отсюда. Тема — системная (светлая или тёмная).
@@ -212,17 +213,12 @@ package enum DS {
     }
 
     package enum Format {
-        /// Байты без «Zero KB»: нечисловые подписи выключены.
-        package static func bytes(_ value: Int64, style: ByteCountFormatter.CountStyle = .file) -> String {
-            let formatter = ByteCountFormatter()
-            formatter.countStyle = style
-            formatter.allowsNonnumericFormatting = false
-            return formatter.string(fromByteCount: value)
-        }
+        /// Байты на языке интерфейса, без «Zero KB».
+        package static func bytes(_ value: Int64) -> String { MUL10n.bytes(value) }
 
         /// Скорость: «12,4 МБ/с».
         package static func rate(_ bytesPerSecond: Double) -> String {
-            L("%@/с", bytes(Int64(max(0, bytesPerSecond).rounded()), style: .file))
+            L("%@/с", bytes(Int64(max(0, bytesPerSecond).rounded())))
         }
     }
 

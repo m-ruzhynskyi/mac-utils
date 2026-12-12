@@ -5,7 +5,6 @@
 #   MU_RELEASE=1 ./build.sh — релизная версия и канал release (только CI, чистое дерево)
 #   MU_TEST_BUILD=1 ./build.sh — тестовая сборка (только CI, .github/workflows/test-build.yml): версия последнего выпуска,
 #                                ключ MUTestBuild; не выпуск, тег и релиз не создаются
-#   MU_LANGUAGES=1 ./build.sh  — с выбором языка интерфейса (uk, en, ru), пока он скрыт до выпуска (у тестовой сборки — всегда)
 #
 # Подпись: SIGN_IDENTITY, иначе сертификат «Mac Utils Signing» из связки ключей,
 # иначе ad-hoc (тогда macOS может сбрасывать разрешения после пересборки).
@@ -104,28 +103,23 @@ cp Resources/ToolsIcon.icns "$TOOLS/Contents/Resources/ToolsIcon.icns"
 /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$APP/Contents/Info.plist")" "$TOOLS/Contents/Info.plist"
 /usr/libexec/PlistBuddy -c "Set :CFBundleVersion $(/usr/libexec/PlistBuddy -c "Print :CFBundleVersion" "$APP/Contents/Info.plist")" "$TOOLS/Contents/Info.plist"
 
-# Языки интерфейса скрыты до выпуска (.audit/lang-1210/plan.md, этап 7). Тексты macOS на трёх языках (разрешения, имя
-# «Инструментов»; папка остаётся Инструменты.app) и CFBundleLocalizations — только с выбором языка: иначе при английской
-# системе стандартные пункты AppKit стали бы английскими посреди русского интерфейса.
-if [[ "${MU_LANGUAGES:-}" == 1 || "$V_TEST" == 1 ]]; then
-    for lang in uk en ru; do
-        mkdir -p "$APP/Contents/Resources/$lang.lproj" "$TOOLS/Contents/Resources/$lang.lproj"
-        cp "Resources/Localization/MacUtils/$lang.lproj/InfoPlist.strings" "$APP/Contents/Resources/$lang.lproj/"
-        cp "Resources/Localization/Tools/$lang.lproj/InfoPlist.strings" "$TOOLS/Contents/Resources/$lang.lproj/"
-        # Действия в «Командах» (App Intents): тексты читает приложение «Команды» по языку системы; ru — сам ключ.
-        if [[ "$lang" != ru ]]; then
-            cp Resources/Localization/Intents/"$lang".lproj/*.strings "$APP/Contents/Resources/$lang.lproj/"
-        fi
-    done
-    for plist in "$PLIST" "$TOOLS/Contents/Info.plist"; do
-        /usr/libexec/PlistBuddy -c "Delete :CFBundleLocalizations" "$plist" 2>/dev/null || true
-        /usr/libexec/PlistBuddy -c "Add :CFBundleLocalizations array" -c "Add :CFBundleLocalizations: string uk" \
-            -c "Add :CFBundleLocalizations: string en" -c "Add :CFBundleLocalizations: string ru" "$plist"
-    done
-    /usr/libexec/PlistBuddy -c "Add :LSHasLocalizedDisplayName bool true" "$TOOLS/Contents/Info.plist"
-    /usr/libexec/PlistBuddy -c "Add :MULanguages bool true" "$PLIST"
-    echo "Языки интерфейса: выбор виден (uk, en, ru)"
-fi
+# Языки интерфейса (uk, en, ru): тексты macOS на трёх языках (разрешения, имя «Инструментов»; папка остаётся
+# Инструменты.app), действия в «Командах» и CFBundleLocalizations — по ним macOS переводит и свои пункты AppKit.
+for lang in uk en ru; do
+    mkdir -p "$APP/Contents/Resources/$lang.lproj" "$TOOLS/Contents/Resources/$lang.lproj"
+    cp "Resources/Localization/MacUtils/$lang.lproj/InfoPlist.strings" "$APP/Contents/Resources/$lang.lproj/"
+    cp "Resources/Localization/Tools/$lang.lproj/InfoPlist.strings" "$TOOLS/Contents/Resources/$lang.lproj/"
+    # Действия в «Командах» (App Intents): тексты читает приложение «Команды» по языку системы; ru — сам ключ.
+    if [[ "$lang" != ru ]]; then
+        cp Resources/Localization/Intents/"$lang".lproj/*.strings "$APP/Contents/Resources/$lang.lproj/"
+    fi
+done
+for plist in "$PLIST" "$TOOLS/Contents/Info.plist"; do
+    /usr/libexec/PlistBuddy -c "Delete :CFBundleLocalizations" "$plist" 2>/dev/null || true
+    /usr/libexec/PlistBuddy -c "Add :CFBundleLocalizations array" -c "Add :CFBundleLocalizations: string uk" \
+        -c "Add :CFBundleLocalizations: string en" -c "Add :CFBundleLocalizations: string ru" "$plist"
+done
+/usr/libexec/PlistBuddy -c "Add :LSHasLocalizedDisplayName bool true" "$TOOLS/Contents/Info.plist"
 
 # Постоянная подпись «Mac Utils Signing» (см. scripts/make-signing-cert.sh) — тогда
 # macOS не сбрасывает разрешения после пересборки и автообновления.

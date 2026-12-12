@@ -108,7 +108,7 @@ package struct DocStylesGroup: View {
             document.applyStyle(style)
         } label: {
             VStack(alignment: .leading, spacing: 2) {
-                Text("АаБбВв")
+                Text(L("АаБбВв"))
                     .font(.system(size: look.previewSize, weight: look.bold ? .bold : .regular, design: .serif))
                     .italic(look.italic)
                     .lineLimit(1)

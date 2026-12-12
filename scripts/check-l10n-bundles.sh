@@ -2,8 +2,7 @@
 # Переводы в собранном приложении (без запуска):
 #   1. у каждого модуля с каталогом Sources/<Модуль>/Localizable.xcstrings — бандл MacUtils_<Модуль>.bundle в
 #      Contents/Resources с тем же каталогом (MUL10n читает его как есть) и подписью; лишних бандлов нет;
-#   2. с выбором языка (ключ MULanguages) — InfoPlist.strings uk/en/ru у приложения и «Инструментов», CFBundleLocalizations;
-#      без него — никаких .lproj в главном бандле (иначе стандартные пункты AppKit сменили бы язык посреди русского).
+#   2. InfoPlist.strings uk/en/ru у приложения и «Инструментов», тексты «Команд», CFBundleLocalizations.
 #   scripts/check-l10n-bundles.sh ["build/Mac Utils.app"]
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -30,23 +29,18 @@ for bundle in "$RES"/MacUtils_*.bundle; do
     [[ -e "Sources/$module/Localizable.xcstrings" ]] || fail "лишний бандл $(basename "$bundle") (не модуль приложения с каталогом)"
 done
 
-if [[ "$(/usr/libexec/PlistBuddy -c "Print :MULanguages" "$APP/Contents/Info.plist" 2>/dev/null || true)" == true ]]; then
-    for lang in uk en ru; do
-        [[ -f "$RES/$lang.lproj/InfoPlist.strings" ]] || fail "нет $lang.lproj/InfoPlist.strings у приложения"
-        [[ -f "$TOOLS/Contents/Resources/$lang.lproj/InfoPlist.strings" ]] || fail "нет $lang.lproj/InfoPlist.strings у «Инструментов»"
+for lang in uk en ru; do
+    [[ -f "$RES/$lang.lproj/InfoPlist.strings" ]] || fail "нет $lang.lproj/InfoPlist.strings у приложения"
+    [[ -f "$TOOLS/Contents/Resources/$lang.lproj/InfoPlist.strings" ]] || fail "нет $lang.lproj/InfoPlist.strings у «Инструментов»"
+done
+for lang in uk en; do
+    for table in Localizable AppShortcuts; do
+        cmp -s "Resources/Localization/Intents/$lang.lproj/$table.strings" "$RES/$lang.lproj/$table.strings" \
+            || fail "нет $lang.lproj/$table.strings («Команды») или он не тот, что в Resources/Localization/Intents"
     done
-    for lang in uk en; do
-        for table in Localizable AppShortcuts; do
-            cmp -s "Resources/Localization/Intents/$lang.lproj/$table.strings" "$RES/$lang.lproj/$table.strings" \
-                || fail "нет $lang.lproj/$table.strings («Команды») или он не тот, что в Resources/Localization/Intents"
-        done
-    done
-    for plist in "$APP/Contents/Info.plist" "$TOOLS/Contents/Info.plist"; do
-        [[ "$(plutil -extract CFBundleLocalizations json -o - "$plist" 2>/dev/null || true)" == '["uk","en","ru"]' ]] \
-            || fail "CFBundleLocalizations в $plist — не [uk, en, ru]"
-    done
-    echo "переводы: бандлов модулей $count; выбор языка виден, тексты macOS и «Команд» — uk, en, ru"
-else
-    compgen -G "$RES/*.lproj" >/dev/null && fail "в главном бандле есть .lproj, а выбор языка скрыт"
-    echo "переводы: бандлов модулей $count; выбор языка скрыт (тексты macOS — как в Info.plist)"
-fi
+done
+for plist in "$APP/Contents/Info.plist" "$TOOLS/Contents/Info.plist"; do
+    [[ "$(plutil -extract CFBundleLocalizations json -o - "$plist" 2>/dev/null || true)" == '["uk","en","ru"]' ]] \
+        || fail "CFBundleLocalizations в $plist — не [uk, en, ru]"
+done
+echo "переводы: бандлов модулей $count; тексты macOS и «Команд» — uk, en, ru"

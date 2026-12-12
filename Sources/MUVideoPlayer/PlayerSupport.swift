@@ -219,8 +219,8 @@ package enum EpisodeName {
     private static let patterns: [NSRegularExpression] = [
         #"(?<![\p{L}\d])s\d{1,2}[ ._-]?e\d{1,4}(?!\d)"#,
         #"(?<![\p{L}\d])\d{1,2}x\d{2,3}(?!\d)"#,
-        #"(?<!\p{L})(?:серия|эпизод|episode|ep)[ ._-]*\d{1,4}(?!\d)"#,
-        #"(?<![\p{L}\d])\d{1,4}[ ._-]*(?:серия|эпизод)(?!\p{L})"#,
+        #"(?<!\p{L})(?:серия|эпизод|episode|ep)[ ._-]*\d{1,4}(?!\d)"#,  // l10n: data — регулярки номера серии
+        #"(?<![\p{L}\d])\d{1,4}[ ._-]*(?:серия|эпизод)(?!\p{L})"#,  // l10n: data — регулярки номера серии
         #"(?<![\p{L}\d])e\d{2,4}(?!\d)"#,
     ].map { try! NSRegularExpression(pattern: $0, options: [.caseInsensitive]) }
 

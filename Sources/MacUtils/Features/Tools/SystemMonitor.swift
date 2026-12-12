@@ -1,4 +1,5 @@
 import Charts
+import MUL10n
 import SwiftUI
 import MUCore
 import MUDesign
@@ -280,13 +281,9 @@ func percent(_ fraction: Double) -> String {
 }
 
 func bytes(_ value: UInt64) -> String {
-    ByteCountFormatter.string(fromByteCount: Int64(clamping: value), countStyle: .memory)
+    MUL10n.bytes(Int64(clamping: value), memory: true)
 }
 
 func speed(_ bytesPerSecond: Double) -> String {
-    // Без allowsNonnumericFormatting = false форматтер пишет «Zero KB» вместо «0 КБ».
-    let formatter = ByteCountFormatter()
-    formatter.countStyle = .file
-    formatter.allowsNonnumericFormatting = false
-    return L("%@/с", formatter.string(fromByteCount: Int64(max(0, bytesPerSecond))))
+    L("%@/с", MUL10n.bytes(Int64(max(0, bytesPerSecond))))
 }

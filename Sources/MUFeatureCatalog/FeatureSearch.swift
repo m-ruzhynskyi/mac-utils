@@ -1,5 +1,6 @@
 import Foundation
 import MUDesign
+import MUL10n
 
 /// Поиск в настройках: сначала включённое, ниже — «Можно включить» (выключенные функции).
 package enum FeatureSearch {
@@ -17,7 +18,7 @@ package enum FeatureSearch {
         }
     }
 
-    /// Каждое слово запроса должно встречаться в тексте (без учёта регистра, ё = е).
+    /// Каждое слово запроса должно встречаться в тексте (без учёта регистра, ё = е, апостроф не важен).
     package static func matches(_ text: String, query: String) -> Bool {
         let words = normalize(query).split(whereSeparator: \.isWhitespace)
         guard !words.isEmpty else { return true }
@@ -26,20 +27,26 @@ package enum FeatureSearch {
     }
 
     package static func normalize(_ text: String) -> String {
-        text.lowercased().replacingOccurrences(of: "ё", with: "е")  // l10n: data — нормализация поиска
+        var text = text.lowercased().replacingOccurrences(of: "ё", with: "е")  // l10n: data — нормализация поиска
+        // «комп’ютер», «комп'ютер» и «компютер» — одно слово.
+        for apostrophe in ["'", "’", "ʼ"] { text = text.replacingOccurrences(of: apostrophe, with: "") }
+        return text
     }
 
     /// `sectionText` — всё, по чему ищется раздел (название, ключевые слова, сочетания): его знает приложение.
     /// Выключенная функция ищется по тому же тексту и по своему описанию; личная — только по названию и своим словам
     /// (`keywords`), не по общим словам раздела: «запись» не предлагает ПК, а «moonlight» — предлагает.
+    /// Названия, описания и слова берутся на всех трёх языках (`MUL10n.everyLanguage`); `sectionText` — тоже.
     package static func search(_ query: String, catalog: FeatureCatalog, order: [SettingsSection],
                                sectionText: (SettingsSection) -> String) -> Result {
         let sections = order.filter { catalog.isVisible($0) && matches(sectionText($0), query: query) }
         let available = catalog.features.filter { feature in
             guard !catalog.isOn(feature) else { return false }
-            if feature.personal { return matches(feature.title + " " + feature.keywords, query: query) }
-            let text = [feature.title, feature.summary, feature.keywords, feature.section.map(sectionText) ?? ""]
-            return matches(text.joined(separator: " "), query: query)
+            if feature.personal {
+                return matches(MUL10n.everyLanguage { feature.title + " " + feature.keywords }, query: query)
+            }
+            let own = MUL10n.everyLanguage { [feature.title, feature.summary, feature.keywords].joined(separator: " ") }
+            return matches(own + " " + (feature.section.map(sectionText) ?? ""), query: query)
         }
         return Result(sections: sections, available: available.map(\.id))
     }
@@ -49,13 +56,14 @@ package enum FeatureSearch {
     /// «Горячие клавиши»…) — после функций. При равенстве — прежний порядок (боковой панели или каталога).
     package static func ranked(_ result: Result, query: String, catalog: FeatureCatalog) -> Result {
         func rank(_ feature: FeatureDescriptor, extraTitle: String = "") -> Int {
-            if matches(feature.title, query: query) || (!extraTitle.isEmpty && matches(extraTitle, query: query)) { return 0 }
-            if matches(feature.summary, query: query) { return 1 }
+            if matches(MUL10n.everyLanguage { feature.title }, query: query)
+                || (!extraTitle.isEmpty && matches(extraTitle, query: query)) { return 0 }
+            if matches(MUL10n.everyLanguage { feature.summary }, query: query) { return 1 }
             return 2
         }
         func sectionRank(_ section: SettingsSection) -> Int {
             guard let feature = catalog.features.first(where: { $0.section == section }) else { return 3 }
-            return rank(feature, extraTitle: section.title)
+            return rank(feature, extraTitle: MUL10n.everyLanguage { section.title })
         }
         func stable<T>(_ items: [T], _ key: (T) -> Int) -> [T] {
             items.enumerated().sorted { (key($0.element), $0.offset) < (key($1.element), $1.offset) }.map(\.element)

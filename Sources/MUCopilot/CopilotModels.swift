@@ -100,7 +100,7 @@ package struct CopilotSettings: Equatable {
 
     /// Названия языков — на них самих (как в списке языков macOS); только «Сам» переводится.
     package static var languages: [(code: String?, title: String)] {
-        [(nil, L("Сам")), ("ru", "Русский"), ("uk", "Українська"), ("en", "English"), ("de", "Deutsch")]
+        [(nil, L("Сам")), ("ru", "Русский"), ("uk", "Українська"), ("en", "English"), ("de", "Deutsch")]  // l10n: data — названия языков на самих языках
     }
 }
 

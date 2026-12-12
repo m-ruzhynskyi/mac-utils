@@ -1,6 +1,23 @@
 {
   "sourceLanguage" : "ru",
   "strings" : {
+    " %@ работает." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : " %@ works."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : " %@ працює."
+          }
+        }
+      }
+    },
     "%@ %%" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -86,6 +103,40 @@
         }
       }
     },
+    "%@ · правка — в Excel" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ · edit it in Excel"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ · редагування — в Excel"
+          }
+        }
+      }
+    },
+    "%@ · правки записываются сразу в файл" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ · changes are written to the file right away"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ · зміни одразу записуються у файл"
+          }
+        }
+      }
+    },
     "%@ · сейчас работает" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -120,6 +171,23 @@
         }
       }
     },
+    "%@ больше 64 МБ — это не похоже на список подключений." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ is larger than 64 MB — that doesn’t look like a connections list."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ більший за 64 МБ — це не схоже на список підключень."
+          }
+        }
+      }
+    },
     "%@ ещё не подключён" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -133,6 +201,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%@ ще не підключено"
+          }
+        }
+      }
+    },
+    "%@ закрыл сеанс" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ closed the session"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ закрив сеанс"
           }
         }
       }
@@ -188,6 +273,210 @@
         }
       }
     },
+    "%@ не запустился" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ didn’t start"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ не запустився"
+          }
+        }
+      }
+    },
+    "%@ не найден" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ not found"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ не знайдено"
+          }
+        }
+      }
+    },
+    "%@ не открывает алиасы" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ doesn’t open aliases"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ не відкриває аліаси"
+          }
+        }
+      }
+    },
+    "%@ не открывает алиасы — нужен числовой ID" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ doesn’t open aliases — a numeric ID is needed"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ не відкриває аліаси — потрібен числовий ID"
+          }
+        }
+      }
+    },
+    "%@ не открывается: диск отключён или файл ещё не скачан из облака. Повторю сам, как только он появится." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ can’t be opened: the disk is disconnected or the file isn’t downloaded yet. I’ll retry as soon as it appears."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ не відкривається: диск від’єднано або файл ще не завантажено з хмари. Повторю сам, щойно він з’явиться."
+          }
+        }
+      }
+    },
+    "%@ не показал ни окно пароля, ни открытый сеанс. Проверьте окно %@." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ showed neither a password window nor an open session. Check the %@ window."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ не показав ні вікна пароля, ні відкритого сеансу. Перевірте вікно %@."
+          }
+        }
+      }
+    },
+    "%@ не установлен" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ isn’t installed"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ не встановлено"
+          }
+        }
+      }
+    },
+    "%@ не читается — другая программа держит его или ещё сохраняет. Повторю, когда он изменится." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ can’t be read — another app holds it or is still saving. I’ll retry when it changes."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ не читається — інша програма тримає його або ще зберігає. Повторю, коли він зміниться."
+          }
+        }
+      }
+    },
+    "%@ отклонил пароль для «%@»." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ rejected the password for “%@”."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ відхилив пароль для «%@»."
+          }
+        }
+      }
+    },
+    "%@ открыт" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ opened"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ відкрито"
+          }
+        }
+      }
+    },
+    "%@ открыт, пароль не введён" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ opened, password not entered"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ відкрито, пароль не введено"
+          }
+        }
+      }
+    },
+    "%@ показал своё окно" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ is showing its own window"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ показав своє вікно"
+          }
+        }
+      }
+    },
     "%@ с" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -205,6 +494,23 @@
         }
       }
     },
+    "%@ скачивается из облака. Список появится сам, как только файл будет на диске." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ is downloading from the cloud. The list will appear once the file is on disk."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ завантажується з хмари. Список з’явиться сам, щойно файл буде на диску."
+          }
+        }
+      }
+    },
     "%@ уже у «%@» — поиск функций не работает, выберите ему другое" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -218,6 +524,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%@ уже має «%@» — пошук функцій не працює, виберіть для нього іншу комбінацію"
+          }
+        }
+      }
+    },
+    "%@ — %@ — показаны все" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ — %@ — all shown"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ — %@ — показано всі"
           }
         }
       }
@@ -269,6 +592,57 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%@, відключення %@"
+          }
+        }
+      }
+    },
+    "%@. Всё выше собрано из них; пароли скрыты" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@. Everything above comes from them; passwords are hidden"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@. Усе вище зібрано з них; паролі приховано"
+          }
+        }
+      }
+    },
+    "%@. Пароль введите в окне %@." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@. Type the password in the %@ window."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@. Пароль введіть у вікні %@."
+          }
+        }
+      }
+    },
+    "%@. Прежний список не сохранён — исправьте файл, список обновится сам." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@. The previous list is not kept — fix the file and the list will update."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@. Попередній список не збережено — виправте файл, список оновиться сам."
           }
         }
       }
@@ -1115,6 +1489,57 @@
         }
       }
     },
+    "ID «%@» — не 9–10 цифр и не алиас — пропущена" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ID “%@” is neither 9–10 digits nor an alias — skipped"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ID «%@» — не 9–10 цифр і не аліас — пропущено"
+          }
+        }
+      }
+    },
+    "ID записан как 1,23E+08 — цифры могли потеряться; сделайте ячейку текстовой" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ID is stored as 1.23E+08 — digits may be lost; make the cell text"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ID записано як 1,23E+08 — цифри могли загубитися; зробіть клітинку текстовою"
+          }
+        }
+      }
+    },
+    "ID или алиас" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ID or Alias"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ID або аліас"
+          }
+        }
+      }
+    },
     "ID — 10 цифр" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1128,6 +1553,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "ID — це 10 цифр"
+          }
+        }
+      }
+    },
+    "ID — 9–10 цифр или алиас вида имя@ad" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ID is 9–10 digits or an alias like name@ad"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ID — 9–10 цифр або аліас виду ім’я@ad"
           }
         }
       }
@@ -1179,6 +1621,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Mac Utils запускається разом із macOS"
+          }
+        }
+      }
+    },
+    "Mac Utils их не хранит и не копирует. Держите файл на зашифрованном диске (FileVault), права 600, не отправляйте его по почте." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mac Utils doesn’t store or copy them. Keep the file on an encrypted disk (FileVault) with permissions 600, and don’t email it."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mac Utils їх не зберігає й не копіює. Тримайте файл на зашифрованому диску (FileVault), права 600, не надсилайте його поштою."
+          }
+        }
+      }
+    },
+    "Mac Utils на трёх языках — українська, English, русский: выберите при первом запуске или в Параметрах → «Общие» → «Язык интерфейса»" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mac Utils in three languages — Ukrainian, English and Russian: choose at first launch or in Settings → General → Interface Language"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mac Utils трьома мовами — українська, English, русский: виберіть під час першого запуску або в Параметрах → «Загальні» → «Мова інтерфейсу»"
           }
         }
       }
@@ -1438,6 +1914,40 @@
         }
       }
     },
+    "RDP, VPN и записи без программы подключения" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "RDP, VPN, and records without a connection app"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "RDP, VPN і записи без програми підключення"
+          }
+        }
+      }
+    },
+    "RustDesk и другие" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "RustDesk and others"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "RustDesk та інші"
+          }
+        }
+      }
+    },
     "Share не нашёл ДБЖ: кабель данных USB-B → USB-A напрямую, ViewPower или NUT на ПК" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1451,6 +1961,57 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Share не знайшов ДБЖ: кабель даних USB-B → USB-A напряму, ViewPower або NUT на ПК"
+          }
+        }
+      }
+    },
+    "UniTalk не найден — номер скопирован" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "UniTalk Not Found — Number Copied"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "UniTalk не знайдено — номер скопійовано"
+          }
+        }
+      }
+    },
+    "UniTalk не открылся — номер скопирован" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "UniTalk didn’t open — number copied"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "UniTalk не відкрився — номер скопійовано"
+          }
+        }
+      }
+    },
+    "VPN, затем RDP" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "VPN, then RDP"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "VPN, потім RDP"
           }
         }
       }
@@ -1506,6 +2067,23 @@
         }
       }
     },
+    "Windows App не установлен — адрес скопирован" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Windows App isn’t installed — address copied"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Windows App не встановлено — адресу скопійовано"
+          }
+        }
+      }
+    },
     "Windows-ПК" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1536,6 +2114,57 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Zoom, Discord, Google Meet, Teams, Telegram — скрізь, де можна вибрати камеру"
+          }
+        }
+      }
+    },
+    "anydesk teamviewer удалённый доступ" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "anydesk teamviewer remote access"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "anydesk teamviewer віддалений доступ"
+          }
+        }
+      }
+    },
+    "anydesk:ID + ввод пароля через Универсальный доступ" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "anydesk:ID + password entry via Accessibility"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "anydesk:ID + введення пароля через Універсальний доступ"
+          }
+        }
+      }
+    },
+    "claude chatgpt невидимый демонстрация" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "claude chatgpt invisible screen sharing"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "claude chatgpt невидимий демонстрація"
           }
         }
       }
@@ -1725,6 +2354,23 @@
         }
       }
     },
+    "qr код ссылка распознать" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "qr code link url recognize scan"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "qr код посилання розпізнати"
+          }
+        }
+      }
+    },
     "whisper.cpp через Homebrew и модель около 550 МБ. Работает без интернета." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1738,6 +2384,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "whisper.cpp через Homebrew і модель близько 550 МБ. Працює без інтернету."
+          }
+        }
+      }
+    },
+    "windows пк компьютер moonlight tailscale mu link связать сопряжение код mac utils share аптайм пинг клавиатура ctrl win ⌘c ⌘v копировать вставить строка меню значок точка sunshine свет пропал снова в сети подключить пресет адрес переименовать" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "windows pc computer moonlight tailscale mu link connect pair pairing code mac utils share uptime ping keyboard ctrl win ⌘c ⌘v copy paste menu bar icon dot sunshine power lost back online preset address rename"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "windows пк комп’ютер moonlight tailscale mu link зв’язати сполучення код mac utils share аптайм пінг клавіатура ctrl win ⌘c ⌘v копіювати вставити рядок меню значок крапка sunshine світло зникло знову в мережі підключити пресет адреса перейменувати"
           }
         }
       }
@@ -1910,6 +2573,23 @@
         }
       }
     },
+    "«Доступ» скопирован" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Access Details Copied"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "«Доступ» скопійовано"
+          }
+        }
+      }
+    },
     "«Назад» в Safari и Finder" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2025,6 +2705,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "«ПК на батареї», «ПК не на зв’язку — імовірно, вимкнувся», «Світло повернулося» — вікнами Mac Utils, без звуку"
+          }
+        }
+      }
+    },
+    "«Подключаться без окна Windows App»: открывается только окно сеанса. По умолчанию выключено — включается в Параметрах → «Windows-ПК»" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Connect without the Windows App window: only the session window opens. Off by default — turn it on in Settings → Windows PC"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "«Підключатися без вікна Windows App»: відкривається лише вікно сеансу. Типово вимкнено — вмикається в Параметрах → «Windows-ПК»"
+          }
+        }
+      }
+    },
+    "«Подключиться» и ⌃⌥⌘R открывают только окно сеанса: Connection Center не показывается, после сеанса Windows App закрывается сам, если его запустил Mac Utils. Значок Windows App в Dock на время сеанса остаётся" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“Connect” and ⌃⌥⌘R open only the session window: Connection Center stays hidden, and Windows App quits after the session if Mac Utils started it. The Windows App icon stays in the Dock during the session"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "«Підключитися» і ⌃⌥⌘R відкривають лише вікно сеансу: Connection Center не показується, після сеансу Windows App закривається сам, якщо його запустив Mac Utils. Значок Windows App у Dock на час сеансу лишається"
           }
         }
       }
@@ -2182,6 +2896,57 @@
         }
       }
     },
+    "Адрес" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Address"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Адреса"
+          }
+        }
+      }
+    },
+    "Адрес в файле не указан." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No address in the file."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Адресу у файлі не вказано."
+          }
+        }
+      }
+    },
+    "Адрес скопирован" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Address copied"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Адресу скопійовано"
+          }
+        }
+      }
+    },
     "Адресная строка браузера" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2195,6 +2960,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Адресний рядок браузера"
+          }
+        }
+      }
+    },
+    "Алиас «%@» у TeamViewer — нужен числовой ID" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alias “%@” with TeamViewer — a numeric ID is needed"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Аліас «%@» у TeamViewer — потрібен числовий ID"
           }
         }
       }
@@ -2297,6 +3079,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Коли текст не виділено"
+          }
+        }
+      }
+    },
+    "Без группы" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No group"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Без групи"
           }
         }
       }
@@ -2503,6 +3302,23 @@
         }
       }
     },
+    "Буфер очистится через 30 с." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The clipboard clears in 30 sec."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Буфер очиститься за 30 с."
+          }
+        }
+      }
+    },
     "Быстро: кнопка ☀︎ в шапке панели 🔧 или ссылка macutils://warm-toggle." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2690,6 +3506,23 @@
         }
       }
     },
+    "В избранное" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add to Favorites"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "До обраного"
+          }
+        }
+      }
+    },
     "В избранное меню" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2754,6 +3587,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "У камеру й на середину екрана"
+          }
+        }
+      }
+    },
+    "В книге %@ нет выбранного листа. Будет прочитан первый лист." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Workbook %@ has no such sheet. The first sheet will be read."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "У книзі %@ немає вибраного аркуша. Буде прочитано перший аркуш."
           }
         }
       }
@@ -2826,6 +3676,23 @@
         }
       }
     },
+    "В окне %@ «Terminal Session» — пароль введу после" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In the %@ “Terminal Session” window — I’ll enter the password next"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "У вікні %@ «Terminal Session» — пароль введу потім"
+          }
+        }
+      }
+    },
     "В папках: %lld" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2856,6 +3723,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "У папку"
+          }
+        }
+      }
+    },
+    "В первой строке нет «Название» и «ID/Адрес». Нашёл заголовки:" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The first row has no “Name” and “ID/Address”. Found headers:"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "У першому рядку немає «Назва» та «ID/Адреса». Знайшов заголовки:"
           }
         }
       }
@@ -2945,6 +3829,23 @@
         }
       }
     },
+    "В строке нет колонки «Программа», а ID подходит и AnyDesk, и TeamViewer. Выберите программу." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The row has no “App” column and the ID fits both AnyDesk and TeamViewer. Choose the app."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "У рядку немає стовпця «Програма», а ID підходить і AnyDesk, і TeamViewer. Виберіть програму."
+          }
+        }
+      }
+    },
     "В текстовых полях (например, при переименовании) ⌘X и ⌘V работают как обычно. Если после ⌘X скопировать что-то другое, вырезание отменится." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2958,6 +3859,91 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "У текстових полях (наприклад, під час перейменування) ⌘X і ⌘V працюють як зазвичай. Якщо після ⌘X скопіювати щось інше, вирізання скасується."
+          }
+        }
+      }
+    },
+    "В файле несколько пар «Логин · Пароль» — показаны все, по порядку." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The file has several “Login · Password” pairs — all are shown, in order."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "У файлі кілька пар «Логін · Пароль» — показано всі, по порядку."
+          }
+        }
+      }
+    },
+    "В файле нет" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not in the file"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "У файлі немає"
+          }
+        }
+      }
+    },
+    "В файле нет записей" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The file has no entries"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "У файлі немає записів"
+          }
+        }
+      }
+    },
+    "В файле нет пароля %@ для «%@» — введите его в окне %@." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The file has no %@ password for “%@” — type it in the %@ window."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "У файлі немає пароля %@ для «%@» — введіть його у вікні %@."
+          }
+        }
+      }
+    },
+    "В файле нет пароля — введите вручную" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No password in the file — type it yourself"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "У файлі немає пароля — введіть вручну"
           }
         }
       }
@@ -2979,6 +3965,40 @@
         }
       }
     },
+    "Введите пароль вручную" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Type the password yourself"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Введіть пароль вручну"
+          }
+        }
+      }
+    },
+    "Ввод прерван" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Input stopped"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Введення перервано"
+          }
+        }
+      }
+    },
     "Ввод текста" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2992,6 +4012,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Введення тексту"
+          }
+        }
+      }
+    },
+    "Ввожу ID в %@…" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Entering the ID in %@…"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Вводжу ID у %@…"
           }
         }
       }
@@ -3368,6 +4405,23 @@
         }
       }
     },
+    "Вкладки" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tabs"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Вкладки"
+          }
+        }
+      }
+    },
     "Вкладки панели" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -3449,6 +4503,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Увімкнемо лише потрібне. Решту знайдете будь-коли: Параметри → «Функції» або пошук. Нічого не йде в мережу: OCR і підказки обчислюються на вашому Mac."
+          }
+        }
+      }
+    },
+    "Включите VPN" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Turn On VPN"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Увімкніть VPN"
+          }
+        }
+      }
+    },
+    "Включите VPN · %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Turn On VPN · %@"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Увімкніть VPN · %@"
           }
         }
       }
@@ -3878,6 +4966,23 @@
         }
       }
     },
+    "Войдите одной из учёток ниже." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sign in with one of the accounts below."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Увійдіть одним із облікових записів нижче."
+          }
+        }
+      }
+    },
     "Восемь своих зимних картин; ставятся только кнопкой в окне обоев" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -3959,6 +5064,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Вручну"
+          }
+        }
+      }
+    },
+    "Все %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "All %@"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Усі %@"
           }
         }
       }
@@ -4150,6 +5272,40 @@
         }
       }
     },
+    "Вставьте ID в %@ (⌘V) и нажмите «Connect»." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Paste the ID into %@ (⌘V) and click Connect."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Вставте ID у %@ (⌘V) і натисніть «Connect»."
+          }
+        }
+      }
+    },
+    "Вставьте адрес в программу удалённого рабочего стола." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Paste the address into your remote desktop app."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Вставте адресу в програму віддаленого робочого столу."
+          }
+        }
+      }
+    },
     "Встречи" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -4218,6 +5374,74 @@
         }
       }
     },
+    "Входить автоматически" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Log In Automatically"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Входити автоматично"
+          }
+        }
+      }
+    },
+    "Выберите Console и нажмите Connect" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choose Console and click Connect"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Виберіть Console і натисніть Connect"
+          }
+        }
+      }
+    },
+    "Выберите Console и нажмите Connect в окне %@." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choose Console and click Connect in the %@ window."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Виберіть Console і натисніть Connect у вікні %@."
+          }
+        }
+      }
+    },
+    "Выберите компьютер из своей таблицы — AnyDesk или TeamViewer откроется и подключится, пароль введётся сам." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pick a computer from your spreadsheet — AnyDesk or TeamViewer opens and connects, and the password is typed for you."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Виберіть комп’ютер зі своєї таблиці — AnyDesk або TeamViewer відкриється й підключиться, пароль введеться сам."
+          }
+        }
+      }
+    },
     "Выберите программу…" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -4248,6 +5472,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Виберіть мову інтерфейсу. Поки не натиснете «Продовжити», усе лишається як було."
+          }
+        }
+      }
+    },
+    "Выбираю сеанс в %@…" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choosing the session in %@…"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Вибираю сеанс у %@…"
           }
         }
       }
@@ -4371,6 +5612,23 @@
         }
       }
     },
+    "Выбрать другой" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choose Another"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Вибрати інший"
+          }
+        }
+      }
+    },
     "Выбрать самому" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -4384,6 +5642,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Вибрати самостійно"
+          }
+        }
+      }
+    },
+    "Выбрать файл" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choose File"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Вибрати файл"
+          }
+        }
+      }
+    },
+    "Выбрать файл подключений" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choose Connections File"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Вибрати файл підключень"
           }
         }
       }
@@ -5136,6 +6428,40 @@
         }
       }
     },
+    "Группа" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Group"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Група"
+          }
+        }
+      }
+    },
+    "Группа «%@»" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Group “%@”"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Група «%@»"
+          }
+        }
+      }
+    },
     "Группы на полке" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -5200,6 +6526,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "ДБЖ не знайдено"
+          }
+        }
+      }
+    },
+    "ДОСТУП · КАК В ФАЙЛЕ" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ACCESS · AS IN THE FILE"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ДОСТУП · ЯК У ФАЙЛІ"
           }
         }
       }
@@ -5319,6 +6662,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Утримувати ⌘"
+          }
+        }
+      }
+    },
+    "Диагностика" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Diagnostics"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Діагностика"
           }
         }
       }
@@ -5476,6 +6836,23 @@
         }
       }
     },
+    "Добавить запись" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add Entry"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Додати запис"
+          }
+        }
+      }
+    },
     "Добавить запущенную программу…" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -5561,6 +6938,23 @@
         }
       }
     },
+    "Добавьте строки с названием и ID — список обновится сам." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add rows with a name and an ID — the list will update."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Додайте рядки з назвою та ID — список оновиться сам."
+          }
+        }
+      }
+    },
     "Добро пожаловать в Mac Utils" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -5591,6 +6985,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Доповнює режим клавіатури Mac у Windows App: ⌘S ⌘N ⌘T та інші → Ctrl, ⌘← ⌘→ → Home і End, ⌥← ⌥→ → по словах, ⌘W і ⌘Q закривають вкладку й програму на ПК, а не Windows App. Лише у вікні сеансу; ⌘C ⌘V ⌘Z Windows App перекладає сам"
+          }
+        }
+      }
+    },
+    "Доступ" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Access"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Доступ"
           }
         }
       }
@@ -5646,6 +7057,40 @@
         }
       }
     },
+    "Другое %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Other %@"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Інше %@"
+          }
+        }
+      }
+    },
+    "Его могут прочитать другие учётные записи этого Mac. Права 600 оставят доступ только вам." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Other accounts on this Mac can read it. Permissions 600 leave access to you only."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Його можуть прочитати інші облікові записи цього Mac. Права 600 залишать доступ лише вам."
+          }
+        }
+      }
+    },
     "Если %@ не ответил за %lld с или ошибся — спросить %@." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -5663,6 +7108,40 @@
         }
       }
     },
+    "Если в колонке «Программа» пусто. «Спрашивать» — выбор при подключении, когда в файле есть обе программы" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "When the “App” column is empty. “Ask” lets you choose at connect time when the file has both apps"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Якщо у стовпці «Програма» порожньо. «Питати» — вибір під час підключення, коли у файлі є обидві програми"
+          }
+        }
+      }
+    },
+    "Если окно не появилось — считаем автологином" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "If no window appears, it’s treated as auto-login"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Якщо вікно не з’явилося — вважаємо автологіном"
+          }
+        }
+      }
+    },
     "Если посмотрено больше 30 с и меньше 95 %" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -5676,6 +7155,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Якщо переглянуто понад 30 с і менше ніж 95 %"
+          }
+        }
+      }
+    },
+    "Есть в файле" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In the File"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Є у файлі"
           }
         }
       }
@@ -5731,6 +7227,74 @@
         }
       }
     },
+    "Ждать окно пароля" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wait for Password Window"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Чекати вікно пароля"
+          }
+        }
+      }
+    },
+    "Жду окно аутентификации… %@ с" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Waiting for the authentication window… %@ sec"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Чекаю вікно автентифікації… %@ с"
+          }
+        }
+      }
+    },
+    "Жду окно пароля… %@ с" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Waiting for the password window… %@ sec"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Чекаю вікно пароля… %@ с"
+          }
+        }
+      }
+    },
+    "Жду ответа удалённого компьютера…" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Waiting for the remote computer…"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Чекаю відповіді віддаленого комп’ютера…"
+          }
+        }
+      }
+    },
     "Жирный" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -5778,6 +7342,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Журнали — потрібні лише для діагностики"
+          }
+        }
+      }
+    },
+    "ЗАМЕТКА" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "NOTE"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ПРИМІТКА"
           }
         }
       }
@@ -5969,6 +7550,23 @@
         }
       }
     },
+    "Загружено %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Loaded: %@"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Завантажено %@"
+          }
+        }
+      }
+    },
     "Загрузить" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -6139,6 +7737,23 @@
         }
       }
     },
+    "Закрыть" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Close"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Закрити"
+          }
+        }
+      }
+    },
     "Закрыть без переключения." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -6224,6 +7839,23 @@
         }
       }
     },
+    "Заметка" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Note"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Примітка"
+          }
+        }
+      }
+    },
     "Занято системой или другой программой — выберите другое" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -6254,6 +7886,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Зайняті іншою програмою: %@"
+          }
+        }
+      }
+    },
+    "Запасной" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Backup"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Запасний"
           }
         }
       }
@@ -6326,6 +7975,74 @@
         }
       }
     },
+    "Записи" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Entries"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Записи"
+          }
+        }
+      }
+    },
+    "Записи %@ (%@) приглушены." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ entries (%@) are dimmed."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Записи %@ (%@) приглушено."
+          }
+        }
+      }
+    },
+    "Записи больше нет в файле" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The entry is no longer in the file"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Запису більше немає у файлі"
+          }
+        }
+      }
+    },
+    "Записи больше нет в файле — список обновлён" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The entry is no longer in the file — list updated"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Запису більше немає у файлі — список оновлено"
+          }
+        }
+      }
+    },
     "Записи встреч" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -6373,6 +8090,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Записувати мій мікрофон"
+          }
+        }
+      }
+    },
+    "Запись" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Entry"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Запис"
           }
         }
       }
@@ -7108,6 +8842,40 @@
         }
       }
     },
+    "Из файла: «%@»" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "From the file: “%@”"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "З файлу: «%@»"
+          }
+        }
+      }
+    },
+    "Избранное" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Favorites"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Обране"
+          }
+        }
+      }
+    },
     "Изменения действуют в новых окнах; в уже открытых программах — после их перезапуска." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -7155,6 +8923,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Змінити можна в розділі «Гарячі клавіші»."
+          }
+        }
+      }
+    },
+    "Изменить…" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Edit…"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Змінити…"
           }
         }
       }
@@ -7546,6 +9331,57 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "До краю — пів екрана, до кута — чверть. Вікно поверх усіх, пам’ять розташування."
+          }
+        }
+      }
+    },
+    "КАК ПОДКЛЮЧИТЬСЯ · %@ ШАГА" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "HOW TO CONNECT · %@ STEPS"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ЯК ПІДКЛЮЧИТИСЯ · %@ КРОКИ"
+          }
+        }
+      }
+    },
+    "КАК ПОДКЛЮЧИТЬСЯ · 1 ШАГ" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "HOW TO CONNECT · 1 STEP"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ЯК ПІДКЛЮЧИТИСЯ · 1 КРОК"
+          }
+        }
+      }
+    },
+    "КОНТАКТЫ" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "CONTACTS"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "КОНТАКТИ"
           }
         }
       }
@@ -8298,6 +10134,23 @@
         }
       }
     },
+    "Колонки: %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Columns: %@"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Стовпці: %@"
+          }
+        }
+      }
+    },
     "Ком катают мышью — растёт и оставляет след. Ком на ком — снеговик до трёх ярусов. Перетаскивайте куда угодно: на землю, Док или окно. Двойной клик — разрушить. Мышь ловят только сами фигуры." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -8311,6 +10164,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Снігову кулю котять мишею — вона росте й лишає слід. Куля на кулі — сніговик до трьох ярусів. Перетягуйте куди завгодно: на землю, Док чи вікно. Подвійний клік — зруйнувати. Мишу ловлять лише самі фігури."
+          }
+        }
+      }
+    },
+    "Контакты" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Contacts"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Контакти"
           }
         }
       }
@@ -8413,6 +10283,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Смітник"
+          }
+        }
+      }
+    },
+    "Короткое сообщение после ввода пароля" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A short message after the password is entered"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Коротке повідомлення після введення пароля"
           }
         }
       }
@@ -8723,6 +10610,74 @@
         }
       }
     },
+    "Лист" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sheet"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Аркуш"
+          }
+        }
+      }
+    },
+    "Лист пуст: в первой строке нужны «Название» и «ID»." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The sheet is empty: the first row needs “Name” and “ID”."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Аркуш порожній: у першому рядку потрібні «Назва» та «ID»."
+          }
+        }
+      }
+    },
+    "Логин" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Login"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Логін"
+          }
+        }
+      }
+    },
+    "Логин скопирован" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Login copied"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Логін скопійовано"
+          }
+        }
+      }
+    },
     "Локальная модель подскажет, что безопасно удалять: зелёный — безопасно, оранжевый — осторожно, красный — лучше оставить" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -8804,6 +10759,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Легкий"
+          }
+        }
+      }
+    },
+    "МЕТКИ" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "TAGS"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "МІТКИ"
           }
         }
       }
@@ -8923,6 +10895,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Менше"
+          }
+        }
+      }
+    },
+    "Меню значка ПК: вкладки «ПК | Свет», а на вкладке «ПК» — одна карточка на каждый ПК" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "PC icon menu: PC | Power tabs, and one card per PC on the PC tab"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Меню значка ПК: вкладки «ПК | Світло», а на вкладці «ПК» — одна картка на кожен ПК"
           }
         }
       }
@@ -9624,6 +11613,40 @@
         }
       }
     },
+    "Нажатие на логин копирует его. Пароль — 👁 показать на 10 с, ⧉ скопировать." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Click a login to copy it. Password: 👁 shows it for 10 sec, ⧉ copies it."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Натискання на логін копіює його. Пароль — 👁 показати на 10 с, ⧉ скопіювати."
+          }
+        }
+      }
+    },
+    "Нажатие на номер — звонок через UniTalk; ⧉ — скопировать номер." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Click a number to call via UniTalk; ⧉ copies the number."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Натискання на номер — дзвінок через UniTalk; ⧉ — скопіювати номер."
+          }
+        }
+      }
+    },
     "Нажмите на сочетание и введите новое (нужен ⌘, ⌥ или ⌃; Esc — отмена). Сочетание, уже занятое другой функцией Mac Utils, не сохранится." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -9658,6 +11681,23 @@
         }
       }
     },
+    "Назад к списку" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Back to List"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Назад до списку"
+          }
+        }
+      }
+    },
     "Назад по списку. Также работают ← и →." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -9671,6 +11711,74 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Назад по списку. Також працюють ← і →."
+          }
+        }
+      }
+    },
+    "Название" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Name"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Назва"
+          }
+        }
+      }
+    },
+    "Название, ID, группа, метка…" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Name, ID, group, tag…"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Назва, ID, група, мітка…"
+          }
+        }
+      }
+    },
+    "Найден" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Installed"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Знайдено"
+          }
+        }
+      }
+    },
+    "Найдено" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Found"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Знайдено"
           }
         }
       }
@@ -10253,6 +12361,57 @@
         }
       }
     },
+    "Не меняется" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unchanged"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не змінюється"
+          }
+        }
+      }
+    },
+    "Не найден" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not Installed"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не знайдено"
+          }
+        }
+      }
+    },
+    "Не нашёл нужные колонки" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Required Columns Not Found"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не знайшов потрібних стовпців"
+          }
+        }
+      }
+    },
     "Не передавать пароли" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -10283,6 +12442,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Не працюють: %@"
+          }
+        }
+      }
+    },
+    "Не разрешено" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not Allowed"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не дозволено"
+          }
+        }
+      }
+    },
+    "Не распознаны колонки: " : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unrecognized columns: "
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не розпізнано стовпці: "
           }
         }
       }
@@ -10355,6 +12548,40 @@
         }
       }
     },
+    "Не удалось подключиться — ID скопирован" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn’t connect — ID copied"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не вдалося підключитися — ID скопійовано"
+          }
+        }
+      }
+    },
+    "Не удалось подтвердить подключение" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn’t confirm the connection"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не вдалося підтвердити підключення"
+          }
+        }
+      }
+    },
     "Не удалось поменять обои" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -10389,6 +12616,23 @@
         }
       }
     },
+    "Не удалось прочитать файл" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn’t read the file"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не вдалося прочитати файл"
+          }
+        }
+      }
+    },
     "Не удалось снять экран" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -10402,6 +12646,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Не вдалося зняти екран"
+          }
+        }
+      }
+    },
+    "Не удалось сохранить шаблон" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn’t save the template"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не вдалося зберегти шаблон"
           }
         }
       }
@@ -10491,6 +12752,40 @@
         }
       }
     },
+    "Нет /Applications/%@.app." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "/Applications/%@.app wasn’t found."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Немає /Applications/%@.app."
+          }
+        }
+      }
+    },
+    "Нет ID — запись пропущена" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No ID — row skipped"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Немає ID — запис пропущено"
+          }
+        }
+      }
+    },
     "Нет «Полного доступа к диску» — часть контейнеров может не удалиться." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -10504,6 +12799,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Немає «Повного доступу до диска» — частина контейнерів може не видалитися."
+          }
+        }
+      }
+    },
+    "Нет доступа «Универсальный доступ». Введите пароль вручную." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No Accessibility permission. Type the password yourself."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Немає дозволу «Універсальний доступ». Введіть пароль вручну."
           }
         }
       }
@@ -10555,6 +12867,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Немає закріплених вікон"
+          }
+        }
+      }
+    },
+    "Нет листа «%@»" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No Sheet “%@”"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Немає аркуша «%@»"
+          }
+        }
+      }
+    },
+    "Нет названия — запись пропущена" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No name — row skipped"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Немає назви — запис пропущено"
           }
         }
       }
@@ -10848,6 +13194,23 @@
         }
       }
     },
+    "Номер скопирован" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Number Copied"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Номер скопійовано"
+          }
+        }
+      }
+    },
     "Номера шагов" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -10861,6 +13224,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Номери кроків"
+          }
+        }
+      }
+    },
+    "Нужен «Универсальный доступ» для Mac Utils — без него Windows App откроется как обычно" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mac Utils needs Accessibility access — without it, Windows App opens as usual"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Потрібен «Універсальний доступ» для Mac Utils — без нього Windows App відкриється як завжди"
           }
         }
       }
@@ -10916,6 +13296,23 @@
         }
       }
     },
+    "Нужен, чтобы ввести пароль в окно программы. Без него программа откроется, пароль вводите сами." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Needed to type the password into the app’s window. Without it the app opens and you type the password."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Потрібен, щоб ввести пароль у вікно програми. Без нього програма відкриється, пароль вводите самі."
+          }
+        }
+      }
+    },
     "Нужен: %@" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -10946,6 +13343,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Потрібна macOS 14.2 або новіша."
+          }
+        }
+      }
+    },
+    "Нужна таблица .xlsx или файл .xml. Сохраните список в одном из этих форматов." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "An .xlsx spreadsheet or an .xml file is needed. Save the list in one of these formats."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Потрібна таблиця .xlsx або файл .xml. Збережіть список в одному з цих форматів."
           }
         }
       }
@@ -11184,6 +13598,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Спільний буфер обміну"
+          }
+        }
+      }
+    },
+    "Общий ключ" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Shared key"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Спільний ключ"
           }
         }
       }
@@ -11783,6 +14214,23 @@
         }
       }
     },
+    "Ответьте в окне %@ — пароль введу после" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Answer in the %@ window — I’ll enter the password next"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Дайте відповідь у вікні %@ — пароль введу потім"
+          }
+        }
+      }
+    },
     "Отвечает: %@" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -11885,6 +14333,23 @@
         }
       }
     },
+    "Открывает окно поиска из любого приложения. Работает, когда выбран файл подключений" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Opens the search window from any app. Works once a connections file is chosen"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Відкриває вікно пошуку з будь-якої програми. Працює, коли вибрано файл підключень"
+          }
+        }
+      }
+    },
     "Открывать при входе в систему" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -11898,6 +14363,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Відкривати під час входу в систему"
+          }
+        }
+      }
+    },
+    "Открываю %@…" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Opening %@…"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Відкриваю %@…"
           }
         }
       }
@@ -11932,6 +14414,57 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Відкрити «Завантаження»"
+          }
+        }
+      }
+    },
+    "Открыть без пароля" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open Without Password"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Відкрити без пароля"
+          }
+        }
+      }
+    },
+    "Открыть в Excel" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open in Excel"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Відкрити в Excel"
+          }
+        }
+      }
+    },
+    "Открыть в Windows App" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open in Windows App"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Відкрити у Windows App"
           }
         }
       }
@@ -12191,6 +14724,23 @@
         }
       }
     },
+    "Открыть файл подключений" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open Connections File"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Відкрити файл підключень"
+          }
+        }
+      }
+    },
     "Открыть файл…" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -12238,6 +14788,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Скасувати"
+          }
+        }
+      }
+    },
+    "Отменено" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Canceled"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Скасовано"
           }
         }
       }
@@ -12684,6 +15251,23 @@
         }
       }
     },
+    "ПАРОЛЬ ПОДКЛЮЧЕНИЯ · %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "CONNECTION PASSWORD · %@"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ПАРОЛЬ ПІДКЛЮЧЕННЯ · %@"
+          }
+        }
+      }
+    },
     "ПК" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -12922,6 +15506,244 @@
         }
       }
     },
+    "Пароли здесь и в журнале не показываются: только номера строк и причины." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Passwords never appear here or in the log: only row numbers and reasons."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Паролі тут і в журналі не показуються: лише номери рядків і причини."
+          }
+        }
+      }
+    },
+    "Пароли лежат в вашем файле открытым текстом" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Passwords Are Stored in Your File as Plain Text"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Паролі лежать у вашому файлі відкритим текстом"
+          }
+        }
+      }
+    },
+    "Пароль" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Password"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Пароль"
+          }
+        }
+      }
+    },
+    "Пароль введу после" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "I’ll enter the password next"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Пароль введу потім"
+          }
+        }
+      }
+    },
+    "Пароль введу, когда %@ его попросит" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "I’ll enter the password when %@ asks for it"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Пароль введу, коли %@ його попросить"
+          }
+        }
+      }
+    },
+    "Пароль введён" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Password entered"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Пароль введено"
+          }
+        }
+      }
+    },
+    "Пароль введён · сеанс не подтверждён" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Password entered · session not confirmed"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Пароль введено · сеанс не підтверджено"
+          }
+        }
+      }
+    },
+    "Пароль введён, но сеанс не открылся. Причина — в окне %@." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The password was entered, but the session didn’t open. The reason is in the %@ window."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Пароль введено, але сеанс не відкрився. Причина — у вікні %@."
+          }
+        }
+      }
+    },
+    "Пароль есть" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Has password"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Пароль є"
+          }
+        }
+      }
+    },
+    "Пароль есть в файле" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The file has a password"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Пароль є у файлі"
+          }
+        }
+      }
+    },
+    "Пароль не введён: запущенная программа подписана не разработчиком %@." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Password not entered: the running app isn’t signed by the %@ developer."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Пароль не введено: запущену програму підписав не розробник %@."
+          }
+        }
+      }
+    },
+    "Пароль учётки скопирован" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Account Password Copied"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Пароль облікового запису скопійовано"
+          }
+        }
+      }
+    },
+    "Пароль учётной записи" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Account password"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Пароль облікового запису"
+          }
+        }
+      }
+    },
+    "Пароля нет" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No password"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Пароля немає"
+          }
+        }
+      }
+    },
     "Пауза" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -13003,6 +15825,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Перший рядок — від швидкої моделі, пункти — від основної, одночасно. Два запити замість одного: швидше, але витрачає підписку вдвічі швидше"
+          }
+        }
+      }
+    },
+    "Первый" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "First"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Перший"
           }
         }
       }
@@ -13139,6 +15978,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Кінці рядків: %@"
+          }
+        }
+      }
+    },
+    "Перед записью создаётся %@.bak с теми же правами." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@.bak with the same permissions is created before writing."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Перед записом створюється %@.bak з тими самими правами."
           }
         }
       }
@@ -13602,6 +16458,23 @@
         }
       }
     },
+    "Перечитать" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reload"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Перечитати"
+          }
+        }
+      }
+    },
     "Перешёл с Windows" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -14010,6 +16883,23 @@
         }
       }
     },
+    "Повторить попытку" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Retry"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Повторити"
+          }
+        }
+      }
+    },
     "Повторное нажатие возвращает слово обратно. Клик мышью, стрелки и Enter начинают слово заново. В полях паролей не работает." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -14078,19 +16968,87 @@
         }
       }
     },
-    "Подключение к ПК" : {
+    "Подключаться без окна Windows App" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "PC Connection"
+            "value" : "Connect without the Windows App window"
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Підключення до ПК"
+            "value" : "Підключатися без вікна Windows App"
+          }
+        }
+      }
+    },
+    "Подключение" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Connection"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Підключення"
+          }
+        }
+      }
+    },
+    "Подключение через удалённый рабочий стол" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Connects over Remote Desktop"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Підключення через віддалений робочий стіл"
+          }
+        }
+      }
+    },
+    "Подключено" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Connected"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Підключено"
+          }
+        }
+      }
+    },
+    "Подключено без пароля" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Connected without a password"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Підключено без пароля"
           }
         }
       }
@@ -14129,6 +17087,23 @@
         }
       }
     },
+    "Подключитесь по RDP" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Connect via RDP"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Підключіться через RDP"
+          }
+        }
+      }
+    },
     "Подключить" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -14142,6 +17117,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Підключити"
+          }
+        }
+      }
+    },
+    "Подключиться" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Connect"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Підключитися"
+          }
+        }
+      }
+    },
+    "Подключиться к…" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Connect to…"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Підключитися до…"
           }
         }
       }
@@ -14214,6 +17223,23 @@
         }
       }
     },
+    "Подпись %@ не подтверждена" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ signature not verified"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Підпис %@ не підтверджено"
+          }
+        }
+      }
+    },
     "Подпись «Шаг N» в заголовке окна" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -14244,6 +17270,57 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Детальніше"
+          }
+        }
+      }
+    },
+    "Подробностей о VPN в файле нет." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The file has no VPN details."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Подробиць про VPN у файлі немає."
+          }
+        }
+      }
+    },
+    "Подробности" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Details"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Подробиці"
+          }
+        }
+      }
+    },
+    "Подробности проверки файла" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "File Check Details"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Подробиці перевірки файлу"
           }
         }
       }
@@ -14418,6 +17495,23 @@
         }
       }
     },
+    "Подтверждаю вход…" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Confirming sign-in…"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Підтверджую вхід…"
+          }
+        }
+      }
+    },
     "Подчёркнутый" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -14486,6 +17580,40 @@
         }
       }
     },
+    "Позвонить" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Call"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Подзвонити"
+          }
+        }
+      }
+    },
+    "Позвонить %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Call %@"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Подзвонити %@"
+          }
+        }
+      }
+    },
     "Позже" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -14520,6 +17648,40 @@
         }
       }
     },
+    "Поиск идёт по названию, ID, группе, тегам и заметке. Проверьте написание — раскладка уже учтена." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Search covers name, ID, group, tags and note. Check the spelling — keyboard layout is already handled."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Пошук іде за назвою, ID, групою, тегами та приміткою. Перевірте написання — розкладку вже враховано."
+          }
+        }
+      }
+    },
+    "Поиск идёт по названию, ID, группе, тегам и заметке. Раскладка уже учтена." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Search covers name, ID, group, tags and note. Keyboard layout is already handled."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Пошук іде за назвою, ID, групою, тегами та приміткою. Розкладку вже враховано."
+          }
+        }
+      }
+    },
     "Поиск настроек" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -14550,6 +17712,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Пошук за назвою або PID"
+          }
+        }
+      }
+    },
+    "Поиск подключений" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Search Connections"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Пошук підключень"
           }
         }
       }
@@ -14690,6 +17869,23 @@
         }
       }
     },
+    "Показан · скроется через %@ с" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Shown · hides in %@ sec"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Показано · сховається через %@ с"
+          }
+        }
+      }
+    },
     "Показана" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -14707,6 +17903,40 @@
         }
       }
     },
+    "Показать" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Показати"
+          }
+        }
+      }
+    },
+    "Показать %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show %@"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Показати %@"
+          }
+        }
+      }
+    },
     "Показать в Finder" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -14720,6 +17950,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Показати у Finder"
+          }
+        }
+      }
+    },
+    "Показать все программы" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show All Apps"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Показати всі програми"
           }
         }
       }
@@ -14788,6 +18035,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Показати полицю"
+          }
+        }
+      }
+    },
+    "Показать пропущенные строки и дубликаты" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show Skipped Rows and Duplicates"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Показати пропущені рядки й дублікати"
           }
         }
       }
@@ -14975,6 +18239,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Показувати лише програми, без фонових процесів"
+          }
+        }
+      }
+    },
+    "Поле пароля не найдено (интерфейс %@ мог измениться). Пароль не скопирован." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Password field not found (the %@ interface may have changed). The password was not copied."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Поле пароля не знайдено (інтерфейс %@ міг змінитися). Пароль не скопійовано."
           }
         }
       }
@@ -15234,6 +18515,23 @@
         }
       }
     },
+    "После правки файл не читался бы — ничего не записано" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The file wouldn’t read after this change — nothing was written"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Після змін файл би не читався — нічого не записано"
+          }
+        }
+      }
+    },
     "После точки следующее слово само начинается с большой буквы." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -15302,6 +18600,23 @@
         }
       }
     },
+    "Поставить 600" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Set 600"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Встановити 600"
+          }
+        }
+      }
+    },
     "Поставить на все экраны" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -15315,6 +18630,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Встановити на всі екрани"
+          }
+        }
+      }
+    },
+    "Поставщик подключается отдельным модулем — файл и список менять не придётся" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A provider plugs in as a separate module — no need to change the file or the list"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Постачальник підключається окремим модулем — файл і список міняти не доведеться"
+          }
+        }
+      }
+    },
+    "Постоянный пароль %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ Permanent Password"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Постійний пароль %@"
           }
         }
       }
@@ -15421,6 +18770,40 @@
         }
       }
     },
+    "Правка записи" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Edit Entry"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Редагування запису"
+          }
+        }
+      }
+    },
+    "Правка — в Excel: изменения в таблице появятся здесь сами." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Edit in Excel: changes to the spreadsheet show up here automatically."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Редагування — в Excel: зміни в таблиці з’являться тут самі."
+          }
+        }
+      }
+    },
     "Превью каждого окна" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -15451,6 +18834,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Попередні шпалери повернуто"
+          }
+        }
+      }
+    },
+    "Пресет Moonlight" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Moonlight preset"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Пресет Moonlight"
+          }
+        }
+      }
+    },
+    "Пресет Moonlight: %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Moonlight preset: %@"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Пресет Moonlight: %@"
           }
         }
       }
@@ -15676,6 +19093,91 @@
         }
       }
     },
+    "Проверка файла" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "File Check"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Перевірка файлу"
+          }
+        }
+      }
+    },
+    "Проверьте название и ID" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Check the Name and ID"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Перевірте назву та ID"
+          }
+        }
+      }
+    },
+    "Проверьте окно %@: открылся ли сеанс." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Check the %@ window to see whether the session opened."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Перевірте вікно %@: чи відкрився сеанс."
+          }
+        }
+      }
+    },
+    "Проверьте пароль в файле" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Check the password in the file"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Перевірте пароль у файлі"
+          }
+        }
+      }
+    },
+    "Проверьте, что файл на месте, и повторите." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Make sure the file is in place and retry."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Перевірте, що файл на місці, і повторіть."
+          }
+        }
+      }
+    },
     "Проверяю…" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -15710,6 +19212,40 @@
         }
       }
     },
+    "Программа «%@» не распознана — запись пропущена" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "App “%@” not recognized — row skipped"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Програму «%@» не розпізнано — запис пропущено"
+          }
+        }
+      }
+    },
+    "Программа не указана" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "App not specified"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Програму не вказано"
+          }
+        }
+      }
+    },
     "Программа по умолчанию" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -15723,6 +19259,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Типова програма"
+          }
+        }
+      }
+    },
+    "Программа пуста — взята по умолчанию (%@)" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "App is empty — using the default (%@)"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Програму не вказано — взято типову (%@)"
           }
         }
       }
@@ -16012,6 +19565,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Прямі лапки замінюються на типографські."
+          }
+        }
+      }
+    },
+    "Пустая таблица с нужными колонками и примером" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "An empty spreadsheet with the right columns and an example"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Порожня таблиця з потрібними стовпцями та прикладом"
           }
         }
       }
@@ -16471,6 +20041,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Дозволи"
+          }
+        }
+      }
+    },
+    "Разрешено" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Allowed"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Дозволено"
           }
         }
       }
@@ -17087,6 +20674,23 @@
         }
       }
     },
+    "Роутер" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Router"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Роутер"
+          }
+        }
+      }
+    },
     "Русская" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -17185,6 +20789,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Згори донизу — зліва направо в панелі. Перетягніть рядок або натисніть стрілки."
+          }
+        }
+      }
+    },
+    "Свет" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Power"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Світло"
           }
         }
       }
@@ -17478,6 +21099,57 @@
         }
       }
     },
+    "Сеанс в %@ не выбран" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No session chosen in %@"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сеанс у %@ не вибрано"
+          }
+        }
+      }
+    },
+    "Сеанс открыт — AnyDesk уже помнит этот компьютер" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Session open — AnyDesk already remembers this computer"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сеанс відкрито — AnyDesk уже пам’ятає цей комп’ютер"
+          }
+        }
+      }
+    },
+    "Сеанс открыт — TeamViewer пустил без пароля" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Session open — TeamViewer let you in without a password"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сеанс відкрито — TeamViewer пустив без пароля"
+          }
+        }
+      }
+    },
     "Сейчас включён: %lld %%" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -17644,6 +21316,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Зараз: «%@»"
+          }
+        }
+      }
+    },
+    "Сервер" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Server"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сервер"
           }
         }
       }
@@ -17852,6 +21541,40 @@
         }
       }
     },
+    "Скачать" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Download"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Завантажити"
+          }
+        }
+      }
+    },
+    "Скачать %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Download %@"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Завантажити %@"
+          }
+        }
+      }
+    },
     "Скачивать и ставить новые версии" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -17937,6 +21660,74 @@
         }
       }
     },
+    "Скопирован · буфер очистится через 30 с" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copied · clipboard clears in 30 sec"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Скопійовано · буфер очиститься через 30 с"
+          }
+        }
+      }
+    },
+    "Скопировано" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copied"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Скопійовано"
+          }
+        }
+      }
+    },
+    "Скопировать %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copy %@"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Скопіювати %@"
+          }
+        }
+      }
+    },
+    "Скопировать адрес RDP" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copy RDP Address"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Скопіювати адресу RDP"
+          }
+        }
+      }
+    },
     "Скопировать в буфер обмена." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -17950,6 +21741,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Скопіювати в буфер обміну."
+          }
+        }
+      }
+    },
+    "Скопировать запасной сервер" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copy Backup Server"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Скопіювати запасний сервер"
           }
         }
       }
@@ -17988,6 +21796,142 @@
         }
       }
     },
+    "Скопировать логин" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copy Login"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Скопіювати логін"
+          }
+        }
+      }
+    },
+    "Скопировать логин %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copy %@ Login"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Скопіювати логін %@"
+          }
+        }
+      }
+    },
+    "Скопировать логин RDP" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copy RDP Login"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Скопіювати логін RDP"
+          }
+        }
+      }
+    },
+    "Скопировать логин VPN" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copy VPN Login"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Скопіювати логін VPN"
+          }
+        }
+      }
+    },
+    "Скопировать логин «%@»" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copy Login %@"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Скопіювати логін %@"
+          }
+        }
+      }
+    },
+    "Скопировать пароль учётки" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copy Account Password"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Скопіювати пароль облікового запису"
+          }
+        }
+      }
+    },
+    "Скопировать сервер" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copy Server"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Скопіювати сервер"
+          }
+        }
+      }
+    },
+    "Скопировать телефон %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copy Phone Number %@"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Скопіювати телефон %@"
+          }
+        }
+      }
+    },
     "Скопируйте текст — исправленный вернётся в буфер. В любом поле: выделить и %@" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -18001,6 +21945,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Скопіюйте текст — виправлений повернеться в буфер. У будь-якому полі: виділіть і натисніть %@"
+          }
+        }
+      }
+    },
+    "Скоро" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Soon"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Незабаром"
           }
         }
       }
@@ -18023,6 +21984,23 @@
       }
     },
     "Скрыта" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hidden"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Приховано"
+          }
+        }
+      }
+    },
+    "Скрыто" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
@@ -18090,6 +22068,40 @@
         }
       }
     },
+    "Скрыть" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hide"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сховати"
+          }
+        }
+      }
+    },
+    "Скрыть %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hide %@"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сховати %@"
+          }
+        }
+      }
+    },
     "Скрыть выбранное приложение." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -18103,6 +22115,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Сховати вибрану програму."
+          }
+        }
+      }
+    },
+    "Скрыть подробности" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hide details"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сховати подробиці"
           }
         }
       }
@@ -18341,6 +22370,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Спершу увімкніть «Погляд у камеру»"
+          }
+        }
+      }
+    },
+    "Сначала подключите VPN" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Connect to VPN First"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Спочатку підключіть VPN"
           }
         }
       }
@@ -19025,6 +23071,23 @@
         }
       }
     },
+    "Спрашивать" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ask"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Питати"
+          }
+        }
+      }
+    },
     "Спрашиваю модель…" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -19178,6 +23241,23 @@
         }
       }
     },
+    "Ссылка подключения не открылась." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The connection link didn’t open."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Посилання підключення не відкрилося."
+          }
+        }
+      }
+    },
     "Ссылка с ПК" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -19242,6 +23322,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Посилання, що змінюють файли (значення $, кодування, кінці рядків), спершу запитують: відкрити macutils:// може будь-яка програма чи сторінка. Дії «Команд» не запитують — їх налаштовуєте ви самі."
+          }
+        }
+      }
+    },
+    "Ставить галочку «Входить автоматически» в окне AnyDesk" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Select “Log in automatically from now on” in the AnyDesk window"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ставити позначку «Входити автоматично» у вікні AnyDesk"
           }
         }
       }
@@ -19433,6 +23530,23 @@
         }
       }
     },
+    "Структура окна %@: только роли элементов" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ window structure: element roles only"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Структура вікна %@: лише ролі елементів"
+          }
+        }
+      }
+    },
     "Субтитры" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -19518,6 +23632,40 @@
         }
       }
     },
+    "Таблица .xlsx или .xml со списком компьютеров" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "An .xlsx or .xml spreadsheet listing your computers"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Таблиця .xlsx або .xml зі списком комп’ютерів"
+          }
+        }
+      }
+    },
+    "Таймаут %@ с · «Отмена» оставит окно %@ как есть" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Timeout %@ sec · “Cancel” leaves the %@ window as is"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Тайм-аут %@ с · «Скасувати» залишить вікно %@ як є"
+          }
+        }
+      }
+    },
     "Там Ctrl+C останавливает команду: Терминал, iTerm2, Ghostty, Warp, WezTerm, kitty и другие." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -19531,6 +23679,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Там Ctrl+C зупиняє команду: Термінал, iTerm2, Ghostty, Warp, WezTerm, kitty та інші."
+          }
+        }
+      }
+    },
+    "Теги" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tags"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Теги"
           }
         }
       }
@@ -19637,6 +23802,40 @@
         }
       }
     },
+    "Телефон скопирован" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Phone number copied"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Телефон скопійовано"
+          }
+        }
+      }
+    },
+    "Телефона в файле нет" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No phone number in the file"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Телефону у файлі немає"
+          }
+        }
+      }
+    },
     "Теперь она в боковой панели, поиске и сочетаниях" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -19684,6 +23883,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Термінали"
+          }
+        }
+      }
+    },
+    "Только для .xlsx" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : ".xlsx only"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Лише для .xlsx"
           }
         }
       }
@@ -19824,6 +24040,23 @@
         }
       }
     },
+    "Только путь; пароли читаются в момент подключения" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Path only; passwords are read at connect time"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Лише шлях; паролі читаються в момент підключення"
+          }
+        }
+      }
+    },
     "Только своя область" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -19871,6 +24104,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Крапка подвійним пробілом"
+          }
+        }
+      }
+    },
+    "Точно удалить?" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Really Delete?"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Точно видалити?"
           }
         }
       }
@@ -20028,6 +24278,23 @@
         }
       }
     },
+    "УЧЁТНЫЕ ЗАПИСИ · %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ACCOUNTS · %@"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ОБЛІКОВІ ЗАПИСИ · %@"
+          }
+        }
+      }
+    },
     "Убирать Dock с экрана в звонке" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -20181,6 +24448,23 @@
         }
       }
     },
+    "Убрать из избранного" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remove from Favorites"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Прибрати з обраного"
+          }
+        }
+      }
+    },
     "Убрать из списка" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -20198,6 +24482,23 @@
         }
       }
     },
+    "Убрать пароль из файла" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remove Password from File"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Прибрати пароль з файлу"
+          }
+        }
+      }
+    },
     "Убрать с полки" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -20211,6 +24512,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Прибрати з полиці"
+          }
+        }
+      }
+    },
+    "Уведомление о подключении" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Connection Notice"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сповіщення про підключення"
           }
         }
       }
@@ -20245,6 +24563,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Видалення програм"
+          }
+        }
+      }
+    },
+    "Удалить запись" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Delete Entry"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Видалити запис"
           }
         }
       }
@@ -20470,6 +24805,57 @@
         }
       }
     },
+    "Укажите в файле числовой ID для «%@»." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Put a numeric ID for “%@” in the file."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Вкажіть у файлі числовий ID для «%@»."
+          }
+        }
+      }
+    },
+    "Укажите название" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enter a name"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Вкажіть назву"
+          }
+        }
+      }
+    },
+    "Укажите таблицу .xlsx или .xml со своими компьютерами (AnyDesk, TeamViewer) — Mac Utils её только читает." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choose an .xlsx or .xml spreadsheet with your computers (AnyDesk, TeamViewer) — Mac Utils only reads it."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Вкажіть таблицю .xlsx або .xml зі своїми комп’ютерами (AnyDesk, TeamViewer) — Mac Utils її лише читає."
+          }
+        }
+      }
+    },
     "Украинская" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -20534,6 +24920,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Розумні тире"
+          }
+        }
+      }
+    },
+    "Универсальный доступ" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Accessibility"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Універсальний доступ"
           }
         }
       }
@@ -20725,6 +25128,57 @@
         }
       }
     },
+    "Учётка Windows" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Windows account"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Обліковий запис Windows"
+          }
+        }
+      }
+    },
+    "Учётная запись" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Account"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Обліковий запис"
+          }
+        }
+      }
+    },
+    "Файл" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "File"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Файл"
+          }
+        }
+      }
+    },
     "Файл «имя видео.ru.srt» подхватится сам" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -20738,6 +25192,227 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Файл «назва відео.uk.srt» підхопиться сам"
+          }
+        }
+      }
+    },
+    "Файл доступен другим пользователям" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Other Users Can Read the File"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Файл доступний іншим користувачам"
+          }
+        }
+      }
+    },
+    "Файл ещё скачивается" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "File Is Still Downloading"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Файл ще завантажується"
+          }
+        }
+      }
+    },
+    "Файл занят" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "File Is Busy"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Файл зайнятий"
+          }
+        }
+      }
+    },
+    "Файл занят другой программой — попробуйте ещё раз." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Another app is using the file — try again."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Файл зайнятий іншою програмою — спробуйте ще раз."
+          }
+        }
+      }
+    },
+    "Файл изменился — запись не найдена. Список обновлён." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The file changed — the entry wasn’t found. The list is updated."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Файл змінився — запис не знайдено. Список оновлено."
+          }
+        }
+      }
+    },
+    "Файл не записан" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "File Not Written"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Файл не записано"
+          }
+        }
+      }
+    },
+    "Файл не записан: нет прав или места. Исходный файл не тронут" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "File not written: no permission or space. The original file is untouched"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Файл не записано: немає прав або місця. Вихідний файл не змінено"
+          }
+        }
+      }
+    },
+    "Файл повреждён" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "File Is Damaged"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Файл пошкоджено"
+          }
+        }
+      }
+    },
+    "Файл подключений" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Connections File"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Файл підключень"
+          }
+        }
+      }
+    },
+    "Файл подключений не выбран" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No Connections File Selected"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Файл підключень не вибрано"
+          }
+        }
+      }
+    },
+    "Файл подключений не прочитан" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Connections file not read"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Файл підключень не прочитано"
+          }
+        }
+      }
+    },
+    "Файл подключений недоступен" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Connections File Unavailable"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Файл підключень недоступний"
+          }
+        }
+      }
+    },
+    "Файл слишком большой" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "File Is Too Large"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Файл завеликий"
           }
         }
       }
@@ -20874,6 +25549,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Фокус (розмити тло)"
+          }
+        }
+      }
+    },
+    "Фокус ушёл из %@, пароль не отправлен." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Focus left %@, the password was not sent."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Фокус пішов з %@, пароль не надіслано."
           }
         }
       }
@@ -21133,6 +25825,40 @@
         }
       }
     },
+    "Читать первый лист" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Read First Sheet"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Читати перший аркуш"
+          }
+        }
+      }
+    },
+    "Читаю файл подключений…" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reading connections file…"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Читаю файл підключень…"
+          }
+        }
+      }
+    },
     "Что ИИ знает о вас" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -21388,6 +26114,57 @@
         }
       }
     },
+    "Шаблон файла" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "File Template"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Шаблон файлу"
+          }
+        }
+      }
+    },
+    "Шаблон файла подключений" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Connections File Template"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Шаблон файлу підключень"
+          }
+        }
+      }
+    },
+    "Шаг %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Step %@"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Крок %@"
+          }
+        }
+      }
+    },
     "Шаг %lld из %lld" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -21609,6 +26386,40 @@
         }
       }
     },
+    "Этот файл нельзя править без потерь: нужен .xml в UTF-8 с корнем <connections>" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This file can’t be edited losslessly: a UTF-8 .xml with a <connections> root is needed"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Цей файл не можна редагувати без втрат: потрібен .xml в UTF-8 з коренем <connections>"
+          }
+        }
+      }
+    },
+    "Этот формат не подходит" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unsupported Format"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Цей формат не підходить"
+          }
+        }
+      }
+    },
     "Язык" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -21745,6 +26556,57 @@
         }
       }
     },
+    "автозапуск вход в систему dock значок строка меню разрешения универсальный доступ запись экрана полный доступ к диску обновления версия что нового репозиторий" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "autostart launch at login dock icon menu bar permissions accessibility screen recording full disk access updates version what's new repository"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "автозапуск вхід у систему dock значок рядок меню дозволи універсальний доступ запис екрана повний доступ до диска оновлення версія що нового репозиторій"
+          }
+        }
+      }
+    },
+    "без ID" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "no ID"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "без ID"
+          }
+        }
+      }
+    },
+    "без пароля" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "no password"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "без пароля"
+          }
+        }
+      }
+    },
     "блокировка экрана" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -21762,6 +26624,91 @@
         }
       }
     },
+    "важное" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "important"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "важливе"
+          }
+        }
+      }
+    },
+    "ввод пароля через Универсальный доступ" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "password entry via Accessibility"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "введення пароля через Універсальний доступ"
+          }
+        }
+      }
+    },
+    "ввод текста раскладка для приложения источник ввода язык" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "text input keyboard layout per app input source language"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "введення тексту розкладка для програми джерело введення мова"
+          }
+        }
+      }
+    },
+    "взгляд в камеру глаза зрачки звонок zoom discord meet teams telegram obs syphon виртуальная камера смотреть в камеру" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "eye contact camera eyes pupils gaze call zoom discord meet teams telegram obs syphon virtual camera look at camera"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "погляд у камеру очі зіниці дзвінок zoom discord meet teams telegram obs syphon віртуальна камера дивитися в камеру"
+          }
+        }
+      }
+    },
+    "видеоплеер видео плеер фильм сериал mp4 mov m4v mp3 субтитры srt ass дорожка скорость плейлист пропустить интро титры следующая серия кадр картинка в картинке pip" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "video player movie series mp4 mov m4v mp3 subtitles srt ass track speed playlist skip intro credits next episode frame picture in picture pip"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "відеоплеєр відео плеєр фільм серіал mp4 mov m4v mp3 субтитри srt ass доріжка швидкість плейлист пропустити інтро титри наступна серія кадр картинка в картинці pip"
+          }
+        }
+      }
+    },
     "владелец/имя" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -21775,6 +26722,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "власник/назва"
+          }
+        }
+      }
+    },
+    "внимание" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "attention"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "увага"
+          }
+        }
+      }
+    },
+    "выбор" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "select"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "вибір"
           }
         }
       }
@@ -21813,6 +26794,23 @@
         }
       }
     },
+    "вырезать вставить finder перенос файлов ⌘x ⌘v" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "cut paste finder move files ⌘x ⌘v"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "вирізати вставити finder перенесення файлів ⌘x ⌘v"
+          }
+        }
+      }
+    },
     "высокий" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -21847,6 +26845,125 @@
         }
       }
     },
+    "громкость приложений звук микшер" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "app volume sound audio mixer"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "гучність програм звук мікшер"
+          }
+        }
+      }
+    },
+    "диспетчер задач процессы завершить" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "task manager processes force quit kill"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "диспетчер завдань процеси завершити"
+          }
+        }
+      }
+    },
+    "для входа на компьютер" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "to sign in to the computer"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "для входу на комп’ютер"
+          }
+        }
+      }
+    },
+    "для входа на сервер" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "to sign in to the server"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "для входу на сервер"
+          }
+        }
+      }
+    },
+    "дубликатов %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "duplicates: %@"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "дублікатів %@"
+          }
+        }
+      }
+    },
+    "ещё %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ more"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ще %@"
+          }
+        }
+      }
+    },
+    "ещё одна пара из блока VPN" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "another pair from the VPN block"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ще одна пара з блоку VPN"
+          }
+        }
+      }
+    },
     "ждут ПК: %lld" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -21860,6 +26977,57 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "чекають на ПК: %lld"
+          }
+        }
+      }
+    },
+    "загрузки сортировка папки правила корзина" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "downloads sorting folders rules trash"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "завантаження сортування папки правила смітник"
+          }
+        }
+      }
+    },
+    "замечаний %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "warnings: %@"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "зауважень %@"
+          }
+        }
+      }
+    },
+    "записи встреч созвон микрофон расшифровка whisper отчёт" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "meeting recordings call microphone transcript whisper report summary"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "записи зустрічей дзвінок мікрофон розшифровка whisper звіт"
           }
         }
       }
@@ -21915,6 +27083,108 @@
         }
       }
     },
+    "зима снег снегопад сугробы гирлянда огни новый год праздник ёлка атмосфера метель декор" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "winter snow snowfall snowdrifts garland lights new year christmas holiday tree atmosphere blizzard decoration"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "зима сніг снігопад кучугури гірлянда вогні новий рік свято ялинка атмосфера хуртовина декор"
+          }
+        }
+      }
+    },
+    "из блока «Router»" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "from the “Router” block"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "з блоку «Router»"
+          }
+        }
+      }
+    },
+    "избранное" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "favorite"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "обране"
+          }
+        }
+      }
+    },
+    "ии chatgpt codex claude openai anthropic исправить текст умные имена" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ai chatgpt codex claude openai anthropic fix text smart names"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ші ai chatgpt codex claude openai anthropic виправити текст розумні назви"
+          }
+        }
+      }
+    },
+    "исключения исключённые программы виртуальная машина parallels vmware utm виртуалбокс удалённый рабочий стол общий экран remote desktop teamviewer anydesk перехват клавиш колесо мыши не работает ⌥tab" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "exclusions excluded apps virtual machine parallels vmware utm virtualbox remote desktop screen sharing teamviewer anydesk key interception mouse wheel not working ⌥tab"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "винятки виключені програми віртуальна машина parallels vmware utm virtualbox віддалений робочий стіл спільний екран remote desktop teamviewer anydesk перехоплення клавіш коліщатко миші не працює ⌥tab"
+          }
+        }
+      }
+    },
+    "их значения не читаются" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "their values are not read"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "їхні значення не читаються"
+          }
+        }
+      }
+    },
     "камера" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -21932,6 +27202,23 @@
         }
       }
     },
+    "клавиши windows ctrl c ctrl v ctrl x копировать вставить вырезать контрол" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "windows keys ctrl c ctrl v ctrl x copy paste cut control"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "клавіші windows ctrl c ctrl v ctrl x копіювати вставити вирізати контрол"
+          }
+        }
+      }
+    },
     "критический" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -21945,6 +27232,57 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "критичне"
+          }
+        }
+      }
+    },
+    "мои снимки история поиск умная папка копии снимков" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "my shots screenshots history search smart folder copies"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "мої знімки історія пошук розумна папка копії знімків"
+          }
+        }
+      }
+    },
+    "монитор системы процессор память диск сеть батарея" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "system monitor processor cpu memory ram disk network battery"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "монітор системи процесор пам’ять диск мережа акумулятор батарея"
+          }
+        }
+      }
+    },
+    "не указан" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "not specified"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "не вказано"
           }
         }
       }
@@ -21983,6 +27321,23 @@
         }
       }
     },
+    "общий ключ" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "shared key"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "спільний ключ"
+          }
+        }
+      }
+    },
     "окна программы (App Exposé)" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -21996,6 +27351,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "вікна програми (App Exposé)"
+          }
+        }
+      }
+    },
+    "окна раскладка половины четверти прилипание поверх всех закрепить мониторы" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "windows layout halves quarters snapping always on top pin monitors displays"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "вікна розташування половини чверті прилипання поверх усіх закріпити монітори"
           }
         }
       }
@@ -22068,6 +27440,125 @@
         }
       }
     },
+    "очистка диска кэш корзина загрузки место" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "disk cleanup cache trash downloads space storage"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "очищення диска кеш смітник завантаження місце"
+          }
+        }
+      }
+    },
+    "панель вкладки порядок инструменты значок 🔧" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "panel tabs order tools icon 🔧"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "панель вкладки порядок інструменти значок 🔧"
+          }
+        }
+      }
+    },
+    "пароль %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ password"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "пароль %@"
+          }
+        }
+      }
+    },
+    "пароль RDP" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "RDP password"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "пароль RDP"
+          }
+        }
+      }
+    },
+    "пароль VPN" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "VPN password"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "пароль VPN"
+          }
+        }
+      }
+    },
+    "пароль учётки %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "password for account %@"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "пароль облікового запису %@"
+          }
+        }
+      }
+    },
+    "переключатель приложений ⌘tab окна превью" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "app switcher ⌘tab windows previews thumbnails"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "перемикач програм ⌘tab вікна прев’ю"
+          }
+        }
+      }
+    },
     "переключение окон программы" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -22119,6 +27610,23 @@
         }
       }
     },
+    "перерывы глаза тёплый экран ночной режим 20-20-20 не засыпать сон caffeinate кофеин" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "breaks eyes warm screen night mode 20-20-20 keep awake sleep caffeinate caffeine"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "перерви очі теплий екран нічний режим 20-20-20 не засинати сон caffeinate кофеїн"
+          }
+        }
+      }
+    },
     "переход между рабочими столами" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -22132,6 +27640,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "перехід між робочими столами"
+          }
+        }
+      }
+    },
+    "пк компьютер moonlight sunshine tailscale mu link rdp windows app" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "pc computer moonlight sunshine tailscale mu link rdp windows app"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "пк комп’ютер moonlight sunshine tailscale mu link rdp windows app"
+          }
+        }
+      }
+    },
+    "плавная прокрутка колесо мыши скорость инерция" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "smooth scrolling mouse wheel speed inertia"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "плавне прокручування коліщатко миші швидкість інерція"
           }
         }
       }
@@ -22170,6 +27712,40 @@
         }
       }
     },
+    "подключиться" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "connect"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "підключитися"
+          }
+        }
+      }
+    },
+    "подсказчик на встрече собеседование созвон вопросы ответы ии codex claude панель невидимая демонстрация экрана расшифровка микрофон" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "meeting copilot prompter interview call questions answers ai codex claude panel invisible screen sharing transcript microphone"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "підказувач на зустрічі співбесіда дзвінок запитання відповіді ші ai codex claude панель невидима демонстрація екрана розшифровка мікрофон"
+          }
+        }
+      }
+    },
     "поиск в Finder" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -22200,6 +27776,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "показати або сховати Dock"
+          }
+        }
+      }
+    },
+    "полка файлы перетаскивание встряхнуть" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "shelf files drag and drop shake"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "полиця файли перетягування струснути"
           }
         }
       }
@@ -22255,6 +27848,40 @@
         }
       }
     },
+    "программа" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "app"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "програма"
+          }
+        }
+      }
+    },
+    "пропущено %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "skipped: %@"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "пропущено %@"
+          }
+        }
+      }
+    },
     "разрешения не нужны" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -22272,6 +27899,57 @@
         }
       }
     },
+    "раскладка ghbdtn исправить слово перевести клавиатуру" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "layout ghbdtn fix word convert keyboard"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "розкладка ghbdtn виправити слово перекласти клавіатуру"
+          }
+        }
+      }
+    },
+    "рисование на экране перо стрелка маркер презентация" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "drawing on screen annotate pen arrow marker highlighter presentation"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "малювання на екрані перо стрілка маркер презентація"
+          }
+        }
+      }
+    },
+    "свет электричество отключения график yasno дтек дбж роутер лампа pi raspberry power-bot токен tailscale уведомления" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "home power electricity outage blackout schedule yasno dtek ups router lamp light pi raspberry power-bot token tailscale notifications"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "світло електрика відключення графік yasno дтек дбж роутер лампа pi raspberry power-bot токен tailscale сповіщення"
+          }
+        }
+      }
+    },
     "сейчас" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -22285,6 +27963,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "зараз"
+          }
+        }
+      }
+    },
+    "сейчас играет музыка spotify apple music плеер обложка" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "now playing music spotify apple music player artwork"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "зараз грає музика spotify apple music плеєр обкладинка"
+          }
+        }
+      }
+    },
+    "скрытый экран claude chatgpt ии подсказка звонок демонстрация экрана zoom meet discord невидимый второй экран окно зеркало перед звонком наушники dock уведомления" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "hidden screen claude chatgpt ai hint call screen sharing zoom meet discord invisible second display window mirror before call headphones dock notifications"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "прихований екран claude chatgpt ші ai підказка дзвінок демонстрація екрана zoom meet discord невидимий другий екран вікно дзеркало перед дзвінком навушники dock сповіщення"
           }
         }
       }
@@ -22323,6 +28035,40 @@
         }
       }
     },
+    "сначала шаг 1" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "step 1 first"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "спершу крок 1"
+          }
+        }
+      }
+    },
+    "снимок скриншот разметка распознать текст ocr запись экрана видео gif длинный снимок шаги коллаж папка буфер" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "screenshot capture markup recognize text ocr screen recording video gif scrolling long screenshot steps collage folder clipboard"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "знімок скриншот розмітка розпізнати текст ocr запис екрана відео gif довгий знімок кроки колаж папка буфер"
+          }
+        }
+      }
+    },
     "снимок экрана macOS" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -22336,6 +28082,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "знімок екрана macOS"
+          }
+        }
+      }
+    },
+    "собеседование подсказки" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "interview prompts hints"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "співбесіда підказки"
+          }
+        }
+      }
+    },
+    "сочетания клавиш горячие клавиши шорткаты переназначить конфликт занято hotkey shortcut команды ссылки url macutils:// siri spotlight автоматизация действия" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "keyboard shortcuts hot keys rebind conflict taken hotkey shortcut shortcuts app links url macutils:// siri spotlight automation actions"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "сполучення клавіш гарячі клавіші шорткати перепризначити конфлікт зайнято hotkey shortcut команди посилання url macutils:// siri spotlight автоматизація дії"
           }
         }
       }
@@ -22391,6 +28171,74 @@
         }
       }
     },
+    "строк: %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lines: %@"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "рядків: %@"
+          }
+        }
+      }
+    },
+    "строка %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "row %@"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "рядок %@"
+          }
+        }
+      }
+    },
+    "строки " : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "rows "
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "рядки "
+          }
+        }
+      }
+    },
+    "текстовый редактор блокнот notepad frm rtf txt log json xml csv кодировка вкладки знаки $ доллар открыть с помощью" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "text editor notepad frm rtf txt log json xml csv encoding tabs dollar $ signs open with"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "текстовий редактор блокнот notepad frm rtf txt log json xml csv кодування вкладки знаки $ долар відкрити за допомогою"
+          }
+        }
+      }
+    },
     "только описание" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -22404,6 +28252,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "лише опис"
+          }
+        }
+      }
+    },
+    "трансляция экрана зрители id ретранслятор relay доверенные отпечаток ключ эфир" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "screen share broadcast viewers id relay trusted fingerprint key live"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "трансляція екрана глядачі id ретранслятор relay довірені відбиток ключ ефір"
+          }
+        }
+      }
+    },
+    "удаление программ остатки приложения" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "uninstall remove apps leftovers"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "видалення програм залишки застосунки"
           }
         }
       }
@@ -22425,6 +28307,57 @@
         }
       }
     },
+    "удалённые подключения anydesk teamviewer удалённый доступ компьютеры id пароль таблица xlsx xml excel ⌃⌥⌘a" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "remote connections anydesk teamviewer remote access computers id password spreadsheet table xlsx xml excel ⌃⌥⌘a"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "віддалені підключення anydesk teamviewer віддалений доступ комп’ютери id пароль таблиця xlsx xml excel ⌃⌥⌘a"
+          }
+        }
+      }
+    },
+    "фокус размытие фона затемнение" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "focus background blur dim"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "фокус розмиття фону затемнення"
+          }
+        }
+      }
+    },
+    "функции каталог включить выключить лишнее нужное скрыть показать возможности модули" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "features catalog turn on off enable disable extra needed hide show capabilities modules"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "функції каталог увімкнути вимкнути зайве потрібне приховати показати можливості модулі"
+          }
+        }
+      }
+    },
     "час" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -22438,6 +28371,57 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "година"
+          }
+        }
+      }
+    },
+    "через запятую" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "comma-separated"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "через кому"
+          }
+        }
+      }
+    },
+    "шпаргалка удерживать ⌘ сочетания меню программы" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "cheat sheet hold ⌘ shortcuts app menu"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "шпаргалка утримувати ⌘ сполучення меню програми"
+          }
+        }
+      }
+    },
+    "электричество отключения график yasno дтек" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "electricity outage schedule yasno dtek power"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "електрика відключення графік yasno дтек"
           }
         }
       }

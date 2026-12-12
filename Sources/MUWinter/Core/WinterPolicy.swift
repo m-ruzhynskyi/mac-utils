@@ -5,10 +5,10 @@ package enum WinterPauseReason: String, Equatable, Sendable {
     case user, screenLocked, appInFront, broadcast
     package var title: String {
         switch self {
-        case .user: return "Пауза"
-        case .screenLocked: return "Экран заблокирован"
-        case .appInFront: return "Пауза: программа из списка впереди"
-        case .broadcast: return "Пауза на время трансляции"
+        case .user: return L("Пауза")
+        case .screenLocked: return L("Экран заблокирован")
+        case .appInFront: return L("Пауза: программа из списка впереди")
+        case .broadcast: return L("Пауза на время трансляции")
         }
     }
 }

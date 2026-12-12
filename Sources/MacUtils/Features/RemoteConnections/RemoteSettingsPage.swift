@@ -23,15 +23,15 @@ struct RemoteSettingsPage: View {
     }
 
     var body: some View {
-        SettingsPage(.remote, subtitle: RL("Выберите компьютер из своей таблицы — AnyDesk или TeamViewer откроется и подключится, пароль введётся сам.")) {
-            Banner(.warning, title: RL("Пароли лежат в вашем файле открытым текстом"),
-                   message: RL("Mac Utils их не хранит и не копирует. Держите файл на зашифрованном диске (FileVault), права 600, не отправляйте его по почте.")) {
+        SettingsPage(.remote, subtitle: L("Выберите компьютер из своей таблицы — AnyDesk или TeamViewer откроется и подключится, пароль введётся сам.")) {
+            Banner(.warning, title: L("Пароли лежат в вашем файле открытым текстом"),
+                   message: L("Mac Utils их не хранит и не копирует. Держите файл на зашифрованном диске (FileVault), права 600, не отправляйте его по почте.")) {
                 EmptyView()
             }
             if shared, let url = center.fileURL {
-                Banner(.danger, title: RL("Файл доступен другим пользователям"),
-                       message: RL("Его могут прочитать другие учётные записи этого Mac. Права 600 оставят доступ только вам.")) {
-                    Button(RL("Поставить 600")) {
+                Banner(.danger, title: L("Файл доступен другим пользователям"),
+                       message: L("Его могут прочитать другие учётные записи этого Mac. Права 600 оставят доступ только вам.")) {
+                    Button(L("Поставить 600")) {
                         try? ConnectionsFilePermissions.restrict(url)
                         refresh()
                     }
@@ -42,15 +42,15 @@ struct RemoteSettingsPage: View {
             if center.state == .ready { fileStateGroup }
             connectionGroup
             programsGroup
-            GroupLabel(RL("Разрешения"))
+            GroupLabel(L("Разрешения"))
             ListCard {
-                Row(RL("Универсальный доступ"),
-                    subtitle: RL("Нужен, чтобы ввести пароль в окно программы. Без него программа откроется, пароль вводите сами."),
+                Row(L("Универсальный доступ"),
+                    subtitle: L("Нужен, чтобы ввести пароль в окно программы. Без него программа откроется, пароль вводите сами."),
                     systemImage: "hand.raised") {
                     HStack(spacing: DS.Space.s) {
                         Pill(Permissions.accessibility ? .success : .warning,
-                             Permissions.accessibility ? RL("Разрешено") : RL("Не разрешено"))
-                        Button(RL("Открыть настройки")) { Permissions.open(.accessibility) }
+                             Permissions.accessibility ? L("Разрешено") : L("Не разрешено"))
+                        Button(L("Открыть настройки")) { Permissions.open(.accessibility) }
                             .buttonStyle(.graphite(.secondary, size: .compact))
                     }
                 }
@@ -71,9 +71,9 @@ struct RemoteSettingsPage: View {
     // MARK: Файл
 
     @ViewBuilder private var fileGroup: some View {
-        GroupLabel(RL("Файл подключений"))
+        GroupLabel(L("Файл подключений"))
         ListCard {
-            Row(RL("Файл"), subtitle: RL("Только путь; пароли читаются в момент подключения"), systemImage: "doc") {
+            Row(L("Файл"), subtitle: L("Только путь; пароли читаются в момент подключения"), systemImage: "doc") {
                 HStack(spacing: DS.Space.s) {
                     if let url = center.fileURL {
                         Text(url.path)
@@ -84,27 +84,27 @@ struct RemoteSettingsPage: View {
                             .capsuleFill(Color.dsField, border: Color.dsLine)
                             .help(url.path)
                     }
-                    Button(RL("Выбрать…")) { center.chooseFile() }.buttonStyle(.graphite(.secondary, size: .compact))
+                    Button(L("Выбрать…")) { center.chooseFile() }.buttonStyle(.graphite(.secondary, size: .compact))
                     if let url = center.fileURL {
                         Button { center.openFile() } label: { Label("Excel", systemImage: "tablecells") }
                             .buttonStyle(.graphite(.secondary, size: .compact))
-                            .help(RL("Открыть файл подключений"))
-                        IconButton(RL("Показать в Finder"), systemImage: "folder", compact: true) {
+                            .help(L("Открыть файл подключений"))
+                        IconButton(L("Показать в Finder"), systemImage: "folder", compact: true) {
                             NSWorkspace.shared.activateFileViewerSelecting([url])
                         }
                     }
                 }
             }
-            Row(RL("Лист"), subtitle: RL("Только для .xlsx"), systemImage: "tablecells") {
-                Picker(RL("Лист"), selection: Binding(get: { center.sheetName ?? "" },
+            Row(L("Лист"), subtitle: L("Только для .xlsx"), systemImage: "tablecells") {
+                Picker(L("Лист"), selection: Binding(get: { center.sheetName ?? "" },
                                                       set: { center.setSheet($0.isEmpty ? nil : $0) })) {
-                    Text(RL("Первый")).tag("")
+                    Text(L("Первый")).tag("")
                     ForEach(sheets, id: \.self) { Text($0).tag($0) }
                 }
                 .graphitePicker()
                 .disabled(sheets.isEmpty)
             }
-            Row(RL("Шаблон файла"), subtitle: RL("Пустая таблица с нужными колонками и примером"), systemImage: "doc.badge.plus") {
+            Row(L("Шаблон файла"), subtitle: L("Пустая таблица с нужными колонками и примером"), systemImage: "doc.badge.plus") {
                 HStack(spacing: DS.Space.s) {
                     Button(".xlsx") { center.createTemplate(xlsx: true) }.buttonStyle(.graphite(.secondary, size: .compact))
                     Button(".xml") { center.createTemplate(xlsx: false) }.buttonStyle(.graphite(.secondary, size: .compact))
@@ -116,16 +116,16 @@ struct RemoteSettingsPage: View {
     // MARK: Проверка файла (перенесено из нижней строки вкладки)
 
     @ViewBuilder private var fileStateGroup: some View {
-        GroupLabel(RL("Проверка файла"))
+        GroupLabel(L("Проверка файла"))
         ListCard {
-            Row(RL("Записи"), subtitle: nil, systemImage: "checklist") {
+            Row(L("Записи"), subtitle: nil, systemImage: "checklist") {
                 HStack(spacing: DS.Space.s) {
                     RemoteDiagnosticsSummary(diagnostics: center.snapshot.diagnostics, expanded: $diagnosticsExpanded,
                                              vpn: center.snapshot.records.filter(\.needsVPN).count,
                                              rdp: center.snapshot.records.filter(\.usesRDP).count)
-                    IconButton(RL("Перечитать"), systemImage: "arrow.clockwise", compact: true) { center.reload() }
+                    IconButton(L("Перечитать"), systemImage: "arrow.clockwise", compact: true) { center.reload() }
                     if center.canEdit {
-                        IconButton(RL("Добавить запись"), systemImage: "plus", compact: true) { adding = RemoteEditTarget(record: nil) }
+                        IconButton(L("Добавить запись"), systemImage: "plus", compact: true) { adding = RemoteEditTarget(record: nil) }
                     }
                 }
             }
@@ -141,62 +141,58 @@ struct RemoteSettingsPage: View {
     // MARK: Подключение
 
     @ViewBuilder private var connectionGroup: some View {
-        GroupLabel(RL("Подключение"))
+        GroupLabel(L("Подключение"))
         ListCard {
-            Row(RL("Программа по умолчанию"),
-                subtitle: RL("Если в колонке «Программа» пусто. «Спрашивать» — выбор при подключении, когда в файле есть обе программы"),
+            Row(L("Программа по умолчанию"),
+                subtitle: L("Если в колонке «Программа» пусто. «Спрашивать» — выбор при подключении, когда в файле есть обе программы"),
                 systemImage: "app.badge") {
                 Segmented(selection: Binding(get: { center.defaultProgramSetting?.rawValue ?? "" },
                                              set: { center.defaultProgramSetting = RemoteProgram(rawValue: $0) }),
-                          options: RemoteProgram.allCases.map { ($0.rawValue, $0.title) } + [("", RL("Спрашивать"))])
+                          options: RemoteProgram.allCases.map { ($0.rawValue, $0.title) } + [("", L("Спрашивать"))])
             }
-            Row(RL("Горячая клавиша"), subtitle: RL("Открывает окно поиска из любого приложения. Работает, когда выбран файл подключений"), systemImage: "keyboard") {
+            Row(L("Горячая клавиша"), subtitle: L("Открывает окно поиска из любого приложения. Работает, когда выбран файл подключений"), systemImage: "keyboard") {
                 Keycap(action: .remoteConnections)
             }
-            Row(RL("Ждать окно пароля"), subtitle: RL("Если окно не появилось — считаем автологином"), systemImage: "timer") {
+            Row(L("Ждать окно пароля"), subtitle: L("Если окно не появилось — считаем автологином"), systemImage: "timer") {
                 Segmented(selection: Binding(get: { center.timeoutSeconds }, set: { center.timeoutSeconds = $0 }),
-                          options: [10, 20, 40].map { ($0, RL("%@ с", $0)) })
+                          options: [10, 20, 40].map { ($0, L("%@ с", "\($0)")) })
             }
-            ToggleRow(RL("Входить автоматически"), subtitle: RL("Ставить галочку «Входить автоматически» в окне AnyDesk"),
+            ToggleRow(L("Входить автоматически"), subtitle: L("Ставить галочку «Входить автоматически» в окне AnyDesk"),
                       systemImage: "arrow.triangle.2.circlepath",
                       isOn: Binding(get: { center.autologin }, set: { center.autologin = $0 }))
-            ToggleRow(RL("Уведомление о подключении"), subtitle: RL("Короткое сообщение после ввода пароля"), systemImage: "bell",
+            ToggleRow(L("Уведомление о подключении"), subtitle: L("Короткое сообщение после ввода пароля"), systemImage: "bell",
                       isOn: Binding(get: { center.notifySuccess }, set: { center.notifySuccess = $0 }))
-            Row(RL("Язык"), subtitle: RL("Список, палитра, сообщения о подключении и этот раздел"), systemImage: "globe") {
-                Segmented(selection: Binding(get: { center.language }, set: { center.language = $0 }),
-                          options: RemoteLanguage.allCases.map { ($0, $0.title) })
-            }
         }
     }
 
     // MARK: Программы
 
     @ViewBuilder private var programsGroup: some View {
-        GroupLabel(RL("Программы"))
+        GroupLabel(L("Программы"))
         ListCard {
             ForEach(RemoteProgram.allCases, id: \.self) { program in
                 let installed = center.isInstalled(program)
                 Row(program.title, subtitle: programDetails(program), systemImage: installed ? "app.badge.checkmark" : "app.dashed") {
                     HStack(spacing: DS.Space.s) {
-                        Pill(installed ? .success : .neutral, installed ? RL("Найден") : RL("Не найден"))
+                        Pill(installed ? .success : .neutral, installed ? L("Найден") : L("Не найден"))
                         if !installed {
-                            Button(RL("Скачать")) { NSWorkspace.shared.open(program.downloadURL) }
+                            Button(L("Скачать")) { NSWorkspace.shared.open(program.downloadURL) }
                                 .buttonStyle(.graphite(.secondary, size: .compact))
                         }
                     }
                 }
             }
-            Row(RL("RustDesk и другие"), subtitle: RL("Поставщик подключается отдельным модулем — файл и список менять не придётся"),
+            Row(L("RustDesk и другие"), subtitle: L("Поставщик подключается отдельным модулем — файл и список менять не придётся"),
                 systemImage: "puzzlepiece.extension") {
-                Pill(.neutral, RL("Скоро"))
+                Pill(.neutral, L("Скоро"))
             }
         }
     }
 
     private func programDetails(_ program: RemoteProgram) -> String {
         let path = center.appURL(program)?.path ?? "/Applications/\(program.title).app"
-        let how = program == .anyDesk ? RL("anydesk:ID + ввод пароля через Универсальный доступ")
-                                      : RL("ввод пароля через Универсальный доступ")
+        let how = program == .anyDesk ? L("anydesk:ID + ввод пароля через Универсальный доступ")
+                                      : L("ввод пароля через Универсальный доступ")
         return "\(path) · \(program.bundleID) · \(how)"
     }
 }

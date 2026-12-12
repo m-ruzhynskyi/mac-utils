@@ -94,7 +94,7 @@ public final class HiddenScreenEngine {
     /// Повторы показа одной программы автовыбором.
     private var mirrorRetry = MirrorRetry()
     /// Итог раскладки для Dock одной строкой (самопроверка).
-    private(set) var dockSummary = "ещё не включали"
+    private(set) var dockSummary = "ещё не включали"  // l10n: data — причина или заметка для журнала
     /// Зеркало попросили показать, пока дисплей ещё создаётся.
     private var mirrorRequested = false
     /// Только для отладки: дисплей в процессе Mac Utils, без помощника (`--hs-helper=off`).
@@ -210,8 +210,8 @@ public final class HiddenScreenEngine {
         guard edge != dockGuardEdge else { return }
         dockGuardEdge = edge
         let displays = HiddenDisplay.physicalDisplays(excluding: displayID).count
-        dockSummary = edge.map { "сторож края Dock: край \($0.rawValue), дисплеев \(displays); курсор не ближе \(Int(DockEdgeGuard.margin)) pt к краю — Dock с автоскрытием не выезжает" }
-            ?? "убирать Dock выключено"
+        dockSummary = edge.map { "сторож края Dock: край \($0.rawValue), дисплеев \(displays); курсор не ближе \(Int(DockEdgeGuard.margin)) pt к краю — Dock с автоскрытием не выезжает" }  // l10n: data — причина или заметка для журнала
+            ?? "убирать Dock выключено"  // l10n: data — причина или заметка для журнала
         Log.hiddenScreen.info("Dock: \(self.dockSummary, privacy: .public)")
     }
 
@@ -268,7 +268,7 @@ public final class HiddenScreenEngine {
         warmIdleTimer = Timer.scheduledTimer(withTimeInterval: WarmDisplayRules.idleLimit, repeats: false) { [weak self] _ in
             MainActor.assumeIsolated {
                 guard let self, WarmDisplayRules.idleExpired(parkedAt: parkedAt, now: ProcessInfo.processInfo.systemUptime) else { return }
-                self.releaseWarm(reason: "простой \(Int(WarmDisplayRules.idleLimit / 60)) мин")
+                self.releaseWarm(reason: "простой \(Int(WarmDisplayRules.idleLimit / 60)) мин")  // l10n: data — причина или заметка для журнала
             }
         }
     }
@@ -291,9 +291,9 @@ public final class HiddenScreenEngine {
         case .ignore:
             break
         case .checkWindows:
-            checkWarmWindows(reason: "дисплеи перестроены")
+            checkWarmWindows(reason: "дисплеи перестроены")  // l10n: data — причина или заметка для журнала
         case .release:
-            releaseWarm(reason: "мониторы изменились (было \(self.warmParkedLayout.count), стало \(physical.count)) — окна вернёт macOS")
+            releaseWarm(reason: "мониторы изменились (было \(self.warmParkedLayout.count), стало \(physical.count)) — окна вернёт macOS")  // l10n: data — причина или заметка для журнала
         }
     }
 
@@ -302,7 +302,7 @@ public final class HiddenScreenEngine {
         Log.hiddenScreen.info("тёплый дисплей: запущена \(app.bundleIdentifier ?? "?", privacy: .public) — проверяю её окна")
         for delay in WarmDisplayRules.launchChecks {
             DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
-                MainActor.assumeIsolated { self?.checkWarmWindows(reason: "запуск \(app.bundleIdentifier ?? "?")") }
+                MainActor.assumeIsolated { self?.checkWarmWindows(reason: "запуск \(app.bundleIdentifier ?? "?")") }  // l10n: data — причина или заметка для журнала
             }
         }
     }
@@ -312,8 +312,8 @@ public final class HiddenScreenEngine {
         guard let warm, phase != .on else { return }
         let stray = WarmDisplayRules.strayWindows(mover.allWindows(), on: CGDisplayBounds(warm.id), selfPID: getpid())
         guard !stray.isEmpty else { return }
-        let names = stray.map { "\($0.bundleID ?? "pid \($0.pid)") окно \($0.id)" }.joined(separator: ", ")
-        releaseWarm(reason: "\(reason): на нём окна (\(names)) — macOS вернёт их на экран")
+        let names = stray.map { "\($0.bundleID ?? "pid \($0.pid)") окно \($0.id)" }.joined(separator: ", ")  // l10n: data — причина или заметка для журнала
+        releaseWarm(reason: "\(reason): на нём окна (\(names)) — macOS вернёт их на экран")  // l10n: data — причина или заметка для журнала
     }
 
     /// Новый дисплей — за угол, один раз за его жизнь. Перестановка может пройти только с затемнением системы
@@ -359,7 +359,7 @@ public final class HiddenScreenEngine {
         }, onLost: { [weak self, weak host] in
             guard let self, let host else { return }
             if let warm = self.warm, warm.host === host {
-                self.releaseWarm(reason: "система сняла дисплей")
+                self.releaseWarm(reason: "система сняла дисплей")  // l10n: data — причина или заметка для журнала
                 return
             }
             guard self.host === host else { return }
@@ -434,9 +434,9 @@ public final class HiddenScreenEngine {
                                    stepsRunning: runningSteps || !steps.isEmpty, mirrorShown: mirrorShown, handoff: session.handoff) {
         case .userSwitched:
             noteActivated(app)
-            setMirrorFocused(false, reason: "активна \(app?.bundleIdentifier ?? "?")")
+            setMirrorFocused(false, reason: "активна \(app?.bundleIdentifier ?? "?")")  // l10n: data — причина или заметка для журнала
         case .reclaim:
-            checkFocus(reason: "уведомление")
+            checkFocus(reason: "уведомление")  // l10n: data — причина или заметка для журнала
         case .ignore:
             break
         }
@@ -465,7 +465,7 @@ public final class HiddenScreenEngine {
     private func scheduleFocusRechecks() {
         for delay in FocusRules.recheckDelays {
             DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
-                MainActor.assumeIsolated { self?.checkFocus(reason: "проверка через \(Int(delay * 1000)) мс") }
+                MainActor.assumeIsolated { self?.checkFocus(reason: "проверка через \(Int(delay * 1000)) мс") }  // l10n: data — причина или заметка для журнала
             }
         }
     }
@@ -557,7 +557,7 @@ public final class HiddenScreenEngine {
     /// При падении Mac Utils помощник по-прежнему просто прячет все.
     public func shutdown() {
         guard phase == .on || phase == .starting else {
-            releaseWarm(reason: "выход Mac Utils")
+            releaseWarm(reason: "выход Mac Utils")  // l10n: data — причина или заметка для журнала
             return
         }
         // Видимость запоминается при включении; выход ещё во время запуска (дисплея нет, окна не тронуты) — не трогаем.
@@ -590,15 +590,15 @@ public final class HiddenScreenEngine {
     }
 
     private func visibilityText(_ apps: [(NSRunningApplication, Bool)]) -> String {
-        apps.isEmpty ? "программ ИИ нет"
-            : apps.map { "\($0.0.localizedName ?? $0.0.bundleIdentifier ?? "?") [\($0.0.bundleIdentifier ?? "?")] \($0.1 ? "спрятана" : "видима")" }
+        apps.isEmpty ? "программ ИИ нет"  // l10n: data — причина или заметка для журнала
+            : apps.map { "\($0.0.localizedName ?? $0.0.bundleIdentifier ?? "?") [\($0.0.bundleIdentifier ?? "?")] \($0.1 ? "спрятана" : "видима")" }  // l10n: data — причина или заметка для журнала
                 .joined(separator: ", ")
     }
 
     private func tearDown(hiding: Bool, keepWarm: Bool = false) {
-        endPeek(reason: "выключение")
+        endPeek(reason: "выключение")  // l10n: data — причина или заметка для журнала
         endHandoffNow()
-        setMirrorFocused(false, reason: "выключение")
+        setMirrorFocused(false, reason: "выключение")  // l10n: data — причина или заметка для журнала
         pressTap?.stop()
         pressTap = nil
         sweepTimer?.invalidate()
@@ -708,7 +708,7 @@ public final class HiddenScreenEngine {
         rescueMirrorIfHidden()
         refitMirror()
         autoSelectMirror()
-        checkFocus(reason: "опрос")
+        checkFocus(reason: "опрос")  // l10n: data — причина или заметка для журнала
     }
 
     /// Статусы программ для интерфейса (и когда скрытый экран выключен: запущена ли, окон — 0).
@@ -751,7 +751,7 @@ public final class HiddenScreenEngine {
     private func guardCursor(ownEvent: Bool = false, location: CGPoint? = nil) {
         if let peekPoint {
             if HoverPeek.endsPeek(isOwnEvent: ownEvent, location: location ?? pointer.location, peekPoint: peekPoint) {
-                endPeek(reason: "движение")
+                endPeek(reason: "движение")  // l10n: data — причина или заметка для журнала
             }
             return
         }
@@ -783,7 +783,7 @@ public final class HiddenScreenEngine {
             Log.hiddenScreen.info("зеркало: у \(app.name, privacy: .public) нет окон на скрытом экране (окон программы \(windows.count): \(windows.map { "\($0.id) уровень \($0.layer)" }.joined(separator: ", "), privacy: .public))")
             return
         }
-        endPeek(reason: "другое окно")
+        endPeek(reason: "другое окно")  // l10n: data — причина или заметка для журнала
         await stream?.stop()
         session.cancelPress()
         let viewSize = mirrorView.bounds.size
@@ -813,7 +813,7 @@ public final class HiddenScreenEngine {
         requestAccessibility(pid)
         mirroredApp = app
         Log.hiddenScreen.info("зеркало: \(app.name, privacy: .public) окно \(target.id) фактически \(String(describing: frame), privacy: .public), просили \(requested, privacy: .public)")
-        fitMirror(to: frame.size, reason: "новое окно")
+        fitMirror(to: frame.size, reason: "новое окно")  // l10n: data — причина или заметка для журнала
         updateMirrorClickThrough()
         onChange?()
     }
@@ -884,7 +884,7 @@ public final class HiddenScreenEngine {
         let stream = self.stream
         let pixels = pixelSize(size)
         Task { await stream?.resize(pixelSize: pixels) }
-        fitMirror(to: size, reason: "окно сменило размер")
+        fitMirror(to: size, reason: "окно сменило размер")  // l10n: data — причина или заметка для журнала
     }
 
     /// Размер вида зеркала — под окно (1:1, если помещается на экране; иначе уменьшенное с теми же пропорциями).
@@ -931,7 +931,7 @@ public final class HiddenScreenEngine {
         Task { await stream?.resize(pixelSize: pixels) }
         if MirrorFit.differs(frame.size, targetSize) {
             Log.hiddenScreen.info("зеркало: окно не стало \(Int(targetSize.width))×\(Int(targetSize.height)), фактически \(Int(frame.width))×\(Int(frame.height))")
-            fitMirror(to: frame.size, reason: "окно отказалось менять размер")
+            fitMirror(to: frame.size, reason: "окно отказалось менять размер")  // l10n: data — причина или заметка для журнала
         }
     }
 
@@ -1021,7 +1021,7 @@ public final class HiddenScreenEngine {
             MainActor.assumeIsolated {
                 guard let self, let point = self.peekPoint,
                       HoverPeek.endsPeek(isOwnEvent: false, location: self.pointer.location, peekPoint: point) else { return }
-                self.endPeek(reason: "движение")
+                self.endPeek(reason: "движение")  // l10n: data — причина или заметка для журнала
             }
         }
         peekCount += 1
@@ -1062,8 +1062,8 @@ public final class HiddenScreenEngine {
             let exit = event.location.map { !(mapping?.target.contains($0) ?? true) } ?? false
             guard HoverLog.shouldLog(count: hoverCount, exit: exit) else { continue }
             let after = pointer.location
-            let local = inWindow.map { "(\(Int($0.x)), \(Int($0.y)))" } ?? "— (нет CGEventSetWindowLocation)"
-            let cursor = before == after ? "на месте" : "СДВИНУЛСЯ \(before) → \(after)"
+            let local = inWindow.map { "(\(Int($0.x)), \(Int($0.y)))" } ?? "— (нет CGEventSetWindowLocation)"  // l10n: data — причина или заметка для журнала
+            let cursor = before == after ? "на месте" : "СДВИНУЛСЯ \(before) → \(after)"  // l10n: data — причина или заметка для журнала
             Log.hiddenScreen.info("наведение: \(exit ? "уход" : "движение", privacy: .public) №\(self.hoverCount) → (\(Int(event.location?.x ?? 0)), \(Int(event.location?.y ?? 0))), в окне \(local, privacy: .public), окно \(event.windowNumber), pid \(pid); курсор \(cursor, privacy: .public)")
         }
     }
@@ -1245,7 +1245,7 @@ public final class HiddenScreenEngine {
         let ending = watch.takeEnd(at: now)
         self.watch = watch
         if ending {
-            let drag = watch.kind == .drag ? "; событий кнопки \(dragEvents), переадресовано в окно \(dragRewritten)" : ""
+            let drag = watch.kind == .drag ? "; событий кнопки \(dragEvents), переадресовано в окно \(dragRewritten)" : ""  // l10n: data — причина или заметка для журнала
             Log.hiddenScreen.info("передача закончена через \(Int((now - watch.started) * 1000)) мс\(drag, privacy: .public)")
             run(session.endHandoff(cursorNow: cursor, mapping: mapping, mirrorRect: mirrorRect))
         }
@@ -1307,7 +1307,7 @@ public final class HiddenScreenEngine {
         var location = event.location
         if peekPoint != nil, type == .leftMouseDown || type == .rightMouseDown || type == .otherMouseDown {
             // Нажатие, пока курсор «заглянул» в окно: курсор назад, а нажатие — как по зеркалу в той же точке картинки.
-            endPeek(reason: "нажатие")
+            endPeek(reason: "нажатие")  // l10n: data — причина или заметка для журнала
             if mapping.target.contains(location) { location = PointerSession.returnPoint(location, mapping: mapping, mirrorRect: rect) }
         }
         let view = CGPoint(x: location.x - rect.minX, y: location.y - rect.minY)
@@ -1325,7 +1325,7 @@ public final class HiddenScreenEngine {
         switch type {
         case .leftMouseDown, .rightMouseDown, .otherMouseDown:
             // Нажатие мимо зеркала (пока курсор не передан программе) — клавиши снова идут активной программе.
-            if !overMirror, session.handoff == nil { setMirrorFocused(false, reason: "щелчок мимо зеркала") }
+            if !overMirror, session.handoff == nil { setMirrorFocused(false, reason: "щелчок мимо зеркала") }  // l10n: data — причина или заметка для журнала
         default:
             break
         }
@@ -1334,7 +1334,7 @@ public final class HiddenScreenEngine {
             guard overMirror, session.state == .idle else { return false }
             // Правая кнопка тоже перехватывается: настоящий щелчок по зеркалу сделал бы активной Mac Utils.
             rightIntercepted = true
-            setMirrorFocused(true, reason: "правая кнопка по зеркалу")
+            setMirrorFocused(true, reason: "правая кнопка по зеркалу")  // l10n: data — причина или заметка для журнала
             raiseMirror()
             run(session.down(.right, at: view, clicks: Int(event.getIntegerValueField(.mouseEventClickState)), flags: event.flags,
                              mapping: mapping, windowNumber: target.windowID, cursor: location))
@@ -1345,7 +1345,7 @@ public final class HiddenScreenEngine {
             return true
         case .leftMouseDown:
             guard session.state == .idle, overMirror else { return false }
-            setMirrorFocused(true, reason: "щелчок по зеркалу")
+            setMirrorFocused(true, reason: "щелчок по зеркалу")  // l10n: data — причина или заметка для журнала
             raiseMirror()
             pressIntercepted = true
             upBeforeLive = false
@@ -1405,7 +1405,7 @@ public final class HiddenScreenEngine {
         let app = AXWindowSource.application(pid)
         var hit: AXUIElement?
         let error = AXUIElementCopyElementAtPosition(app, Float(point.x), Float(point.y), &hit)
-        guard error == .success, var element = hit else { return (nil, "элемента под точкой нет (код \(error.rawValue))") }
+        guard error == .success, var element = hit else { return (nil, "элемента под точкой нет (код \(error.rawValue))") }  // l10n: data — причина или заметка для журнала
         var nodes: [AXClickTarget.Node] = []
         var elements: [AXUIElement] = []
         for _ in 0..<AXClickTarget.depth {
@@ -1425,22 +1425,22 @@ public final class HiddenScreenEngine {
                 target = (field.element, field.role, .focus)
             }
         }
-        guard let target else { return (nil, "под точкой \(chain), поля рядом нет") }
+        guard let target else { return (nil, "под точкой \(chain), поля рядом нет") }  // l10n: data — причина или заметка для журнала
         switch target.action {
         case .press:
             let status = AXUIElementPerformAction(target.element, kAXPressAction as CFString)
-            guard status == .success else { return (nil, "нажать \(target.role) не вышло (код \(status.rawValue))") }
-            return ("нажать \(target.role)", chain)
+            guard status == .success else { return (nil, "нажать \(target.role) не вышло (код \(status.rawValue))") }  // l10n: data — причина или заметка для журнала
+            return ("нажать \(target.role)", chain)  // l10n: data — причина или заметка для журнала
         case .focus:
             let status = AXUIElementSetAttributeValue(target.element, kAXFocusedAttribute as CFString, kCFBooleanTrue)
-            guard status == .success else { return (nil, "фокус \(target.role) не вышел (код \(status.rawValue))") }
+            guard status == .success else { return (nil, "фокус \(target.role) не вышел (код \(status.rawValue))") }  // l10n: data — причина или заметка для журнала
             // Chromium ставит фокус не сразу (через процесс страницы) — проверка до 0,3 с.
             for delay in [0.05, 0.1, 0.15] {
-                if Self.axFocused(target.element, app: app) { return ("фокус \(target.role)", chain) }
+                if Self.axFocused(target.element, app: app) { return ("фокус \(target.role)", chain) }  // l10n: data — причина или заметка для журнала
                 try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
             }
-            return Self.axFocused(target.element, app: app) ? ("фокус \(target.role)", chain)
-                : (nil, "не дал фокус \(target.role) (цепочка \(chain))")
+            return Self.axFocused(target.element, app: app) ? ("фокус \(target.role)", chain)  // l10n: data — причина или заметка для журнала
+                : (nil, "не дал фокус \(target.role) (цепочка \(chain))")  // l10n: data — причина или заметка для журнала
         }
     }
 
@@ -1519,24 +1519,24 @@ public final class HiddenScreenEngine {
     /// Нажатие и отпускание в точке окна — тем же путём, что от мыши над зеркалом: события создаются, но никуда
     /// не отправляются — их получает только перехват нажатий. nil — нажатие принято, иначе — почему нет.
     func selfTestPress(atTarget point: CGPoint) -> String? {
-        guard let mapping, let rect = mirrorRect else { return "зеркала нет" }
+        guard let mapping, let rect = mirrorRect else { return "зеркала нет" }  // l10n: data — причина или заметка для журнала
         raiseMirror()
         let view = mapping.toView(point)
         let global = CGPoint(x: rect.minX + view.x, y: rect.minY + view.y)
         guard let down = CGEvent(mouseEventSource: nil, mouseType: .leftMouseDown, mouseCursorPosition: global, mouseButton: .left),
               let up = CGEvent(mouseEventSource: nil, mouseType: .leftMouseUp, mouseCursorPosition: global, mouseButton: .left) else {
-            return "событие не создано"
+            return "событие не создано"  // l10n: data — причина или заметка для журнала
         }
         down.setIntegerValueField(.mouseEventClickState, value: 1)
         up.setIntegerValueField(.mouseEventClickState, value: 1)
         let primaryHeight = NSScreen.screens.first?.frame.height ?? 0
         let top = NSWindow.windowNumber(at: HiddenScreenGeometry.cocoa(fromQuartz: global, primaryHeight: primaryHeight), belowWindowWithWindowNumber: 0)
         if let window = mirrorWindow, top != window.windowNumber {
-            let title = NSApp.window(withWindowNumber: top).map { "«\($0.title)» \(type(of: $0))" } ?? "чужое"
-            return "зеркало перекрыто окном \(top) (\(title)) в (\(Int(global.x)), \(Int(global.y)))"
+            let title = NSApp.window(withWindowNumber: top).map { "«\($0.title)» \(type(of: $0))" } ?? "чужое"  // l10n: data — причина или заметка для журнала
+            return "зеркало перекрыто окном \(top) (\(title)) в (\(Int(global.x)), \(Int(global.y)))"  // l10n: data — причина или заметка для журнала
         }
         guard intercept(.leftMouseDown, down) else {
-            return "нажатие в (\(Int(global.x)), \(Int(global.y))) не перехвачено — над этой точкой не картинка зеркала"
+            return "нажатие в (\(Int(global.x)), \(Int(global.y))) не перехвачено — над этой точкой не картинка зеркала"  // l10n: data — причина или заметка для журнала
         }
         _ = intercept(.leftMouseUp, up)
         return nil
@@ -1703,11 +1703,11 @@ extension HiddenScreenEngine {
     /// Показать зеркало (включив скрытый экран, если он выключен) или спрятать его.
     public func setMirrorShown(_ shown: Bool) {
         guard shown else {
-            endPeek(reason: "зеркало спрятано")
+            endPeek(reason: "зеркало спрятано")  // l10n: data — причина или заметка для журнала
             mirrorRequested = false
             mirrorWindow?.orderOut(nil)
             mirrorShown = false
-            setMirrorFocused(false, reason: "зеркало спрятано")
+            setMirrorFocused(false, reason: "зеркало спрятано")  // l10n: data — причина или заметка для журнала
             pressTap?.stop()
             pressTap = nil
             Task { await stopMirror() }
@@ -1805,7 +1805,7 @@ extension HiddenScreenEngine {
                 let ok = HiddenWindowRules.arrived(now, at: item.origin)
                 if ok { moved += 1 } else { failed += 1 }
                 if let id = candidates[item.index].windowID { remembered[id] = nil }
-                let result = ok ? "ок" : "НЕ сдвинулось, сейчас \(now.map(WindowMover.text) ?? "—")"
+                let result = ok ? "ок" : "НЕ сдвинулось, сейчас \(now.map(WindowMover.text) ?? "—")"  // l10n: data — причина или заметка для журнала
                 Log.hiddenScreen.info("возврат окна \(app.bundleIdentifier ?? "?", privacy: .public) \(candidates[item.index].windowID.map(String.init) ?? "?", privacy: .public): \(WindowMover.text(frame), privacy: .public) → \(Int(item.origin.x)),\(Int(item.origin.y)) \(Int(item.size.width))×\(Int(item.size.height)) \(result, privacy: .public)")
             }
         }

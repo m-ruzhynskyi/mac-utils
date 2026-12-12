@@ -5,15 +5,15 @@ import Foundation
 public enum ConnectionsTemplate {
     /// Заголовки на языке модуля — все три варианта распознаются при чтении.
     public static var headers: [String] {
-        [RL("Название"), "ID", RL("Пароль"), RL("Группа"), RL("Теги"), RL("Заметка"), RL("Программа"),
-         RL("Учётная запись"), RL("Пароль учётной записи"), RL("Доступ"), RL("Контакты")]
+        [L("Название"), "ID", L("Пароль"), L("Группа"), L("Теги"), L("Заметка"), L("Программа"),
+         L("Учётная запись"), L("Пароль учётной записи"), L("Доступ"), L("Контакты")]
     }
 
     public static var example: [String] {
-        [RL("Пример · Офис"), "123 456 789", "", RL("Офисы"), RL("пример"), RL("Удалите эту строку"), "AnyDesk", "", "", "", ""]
+        [L("Пример · Офис"), "123 456 789", "", L("Офисы"), L("пример"), L("Удалите эту строку"), "AnyDesk", "", "", "", ""]
     }
 
-    static var sheetName: String { RL("Подключения") }
+    static var sheetName: String { L("Подключения") }
 
     public static func xml() -> Data {
         let tags: [ConnectionField] = [.name, .id, .password, .group, .tags, .note, .program, .account, .accountPassword, .access, .contacts]

@@ -4,9 +4,9 @@ package enum WinterWind: String, Codable, CaseIterable, Sendable {
     case gusts, left, right
     package var title: String {
         switch self {
-        case .gusts: return "Порывами"
-        case .left: return "Влево"
-        case .right: return "Вправо"
+        case .gusts: return L("Порывами")
+        case .left: return L("Влево")
+        case .right: return L("Вправо")
         }
     }
 }
@@ -15,10 +15,10 @@ package enum GarlandMode: String, Codable, CaseIterable, Sendable {
     case breath, steady, chase, twinkle
     package var title: String {
         switch self {
-        case .breath: return "Дыхание"
-        case .steady: return "Статично"
-        case .chase: return "Бегущий огонь"
-        case .twinkle: return "Мерцание"
+        case .breath: return L("Дыхание")
+        case .steady: return L("Статично")
+        case .chase: return L("Бегущий огонь")
+        case .twinkle: return L("Мерцание")
         }
     }
     /// При «Уменьшить движение» остаются только статика и медленное дыхание (ТЗ 1.3).
@@ -29,9 +29,9 @@ package enum GarlandPalette: String, Codable, CaseIterable, Sendable {
     case warm, multi, cold
     package var title: String {
         switch self {
-        case .warm: return "Тёплые"
-        case .multi: return "Разноцветные"
-        case .cold: return "Холодные"
+        case .warm: return L("Тёплые")
+        case .multi: return L("Разноцветные")
+        case .cold: return L("Холодные")
         }
     }
     /// Цвета лампочек по кругу, 0xRRGGBB.
@@ -48,9 +48,9 @@ package enum GarlandBrightness: String, Codable, CaseIterable, Sendable {
     case dim, normal, bright
     package var title: String {
         switch self {
-        case .dim: return "Приглушённо"
-        case .normal: return "Обычно"
-        case .bright: return "Ярко"
+        case .dim: return L("Приглушённо")
+        case .normal: return L("Обычно")
+        case .bright: return L("Ярко")
         }
     }
     package var value: Double {
@@ -66,9 +66,9 @@ package enum WinterPerformance: String, Codable, CaseIterable, Sendable {
     case eco, balance, max
     package var title: String {
         switch self {
-        case .eco: return "Эко"
-        case .balance: return "Баланс"
-        case .max: return "Максимум"
+        case .eco: return L("Эко")
+        case .balance: return L("Баланс")
+        case .max: return L("Максимум")
         }
     }
     package var frameRate: Int {
@@ -78,7 +78,7 @@ package enum WinterPerformance: String, Codable, CaseIterable, Sendable {
         case .max: return WinterConstants.frameRates[2]
         }
     }
-    package var frameRateTitle: String { self == .max ? "до \(frameRate) к/с" : "\(frameRate) к/с" }
+    package var frameRateTitle: String { self == .max ? L("до %lld к/с", frameRate) : L("%lld к/с", frameRate) }
     /// Доля снежинок от плотности: Эко экономит и на частицах.
     package var flakeShare: Double { self == .eco ? 0.6 : 1 }
 }
@@ -88,10 +88,10 @@ package enum WinterAtmosphere: String, Codable, CaseIterable, Sendable {
     case quietEvening, blizzard, morningAfter, garlandOnly
     package var title: String {
         switch self {
-        case .quietEvening: return "Тихий вечер"
-        case .blizzard: return "Метель"
-        case .morningAfter: return "Утро после снегопада"
-        case .garlandOnly: return "Только гирлянда"
+        case .quietEvening: return L("Тихий вечер")
+        case .blizzard: return L("Метель")
+        case .morningAfter: return L("Утро после снегопада")
+        case .garlandOnly: return L("Только гирлянда")
         }
     }
 
@@ -131,10 +131,10 @@ package enum GuestKind: String, Codable, CaseIterable, Sendable {
     case penguin, bullfinches, hare, fox
     package var title: String {
         switch self {
-        case .penguin: return "Пингвинёнок"
-        case .bullfinches: return "Снегири"
-        case .hare: return "Заяц"
-        case .fox: return "Лиса"
+        case .penguin: return L("Пингвинёнок")
+        case .bullfinches: return L("Снегири")
+        case .hare: return L("Заяц")
+        case .fox: return L("Лиса")
         }
     }
 }

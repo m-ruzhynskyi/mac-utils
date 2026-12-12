@@ -146,21 +146,30 @@ package enum PCRemoteText {
             if let mem = pc.mem { parts.append(L("память %lld %%", mem)) }
             if pc.updatePending != nil { parts.append(L("ждёт обновления")) }
         }
-        if let power = pc.power {
-            var text: String
-            switch power {
-            case .ac: text = L("ДБЖ: от сети")
-            case .battery(let percent?): text = L("ДБЖ: от батареи, %lld %%", percent)
-            case .battery(nil): text = L("ДБЖ: от батареи")
-            }
-            if !online, let at = pc.statusAt {
-                text += " " + L("(последнее, %@ назад)", duration(max(60, Int(now.timeIntervalSince(at)))))
-            }
-            // «ДБЖ:» и состояние — одной строкой, без переноса после двоеточия.
-            parts.append(text.replacingOccurrences(of: ": ", with: ":\u{00A0}"))
-        }
-        if pc.rdpPort == false, pc.link != .notPaired || pc.host != nil { parts.append(L("RDP недоступен")) }
+        if let power = powerText(pc, now: now) { parts.append(power) }
+        if let rdp = rdpText(pc) { parts.append(rdp) }
         return parts.joined(separator: " · ")
+    }
+
+    /// ДБЖ ПК: «ДБЖ: от сети» / «ДБЖ: от батареи, 64 %», у ПК без связи — с давностью; nil — ДБЖ нет.
+    package static func powerText(_ pc: PCRemoteInfo, now: Date = Date()) -> String? {
+        guard let power = pc.power else { return nil }
+        var text: String
+        switch power {
+        case .ac: text = L("ДБЖ: от сети")
+        case .battery(let percent?): text = L("ДБЖ: от батареи, %lld %%", percent)
+        case .battery(nil): text = L("ДБЖ: от батареи")
+        }
+        if pc.link != .online, let at = pc.statusAt {
+            text += " " + L("(последнее, %@ назад)", duration(max(60, Int(now.timeIntervalSince(at)))))
+        }
+        // «ДБЖ:» и состояние — одной строкой, без переноса после двоеточия.
+        return text.replacingOccurrences(of: ": ", with: ":\u{00A0}")
+    }
+
+    /// «RDP недоступен» — порт 3389 не отвечает у ПК, о котором что-то известно.
+    package static func rdpText(_ pc: PCRemoteInfo) -> String? {
+        pc.rdpPort == false && (pc.link != .notPaired || pc.host != nil) ? L("RDP недоступен") : nil
     }
 
     /// Подпись у «Разбудить».

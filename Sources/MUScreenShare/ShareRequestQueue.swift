@@ -187,14 +187,6 @@ package struct ShareRequestQueueView: View {
                              prompt: item.prompt, moreCount: queue.items.count - 1) { queue.answer(item, $0) }
         }
     }
-
-    /// «1 запрос», «2 запроса», «5 запросов».
-    package static func requests(_ n: Int) -> String {
-        let last = n % 10, lastTwo = n % 100
-        if last == 1 && lastTwo != 11 { return "запрос" }
-        if (2...4).contains(last) && !(12...14).contains(lastTwo) { return "запроса" }
-        return "запросов"
-    }
 }
 
 /// Запрос зрителя (по `MacHost.dc.html`): аватар-инициал, имя, ID, предупреждения; «Отклонить / Всегда / Разрешить»

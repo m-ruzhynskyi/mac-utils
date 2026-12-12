@@ -113,7 +113,7 @@ package struct WarmFailure: LocalizedError {
 package actor ClaudeWarmHost {
     package static let recycleAfter = 6
     /// Короткий служебный запрос, чтобы прогреть сессию (ответ отбрасывается).
-    package static let primePrompt = "Ответь одним словом: ок"
+    package static let primePrompt = "Ответь одним словом: ок"  // l10n: data — промпт ИИ и ответ протокола Codex
     /// Сколько ждать ответа на прогрев.
     nonisolated(unsafe) package static var primeSeconds: TimeInterval = 20
 
@@ -205,7 +205,7 @@ package actor ClaudeWarmHost {
         var cold = true
         if let spare { self.spare = nil; next = await spare.value; cold = false }
         if next?.process.isRunning != true { next = await makeSession(); cold = true }
-        guard let next else { throw WarmFailure("Claude: процесс не запустился", category: "process-start-failed") }
+        guard let next else { throw WarmFailure(L("Claude: процесс не запустился"), category: "process-start-failed") }
         // Пока ждали, мог прийти `shutdown()` или другой вопрос завёл свою сессию: эту не теряем.
         if Task.isCancelled { next.process.terminate(); throw CancellationError() }
         current?.process.terminate()
@@ -218,7 +218,7 @@ package actor ClaudeWarmHost {
         let usesBefore = uses
         let (session, cold, startup) = try await session()
         lastInfo = Info(cold: cold, usesBefore: usesBefore, startupSeconds: startup)
-        guard let message = WarmProtocol.claudeUserMessage(prompt) else { throw WarmFailure("Claude: не удалось собрать запрос", category: "bad-request") }
+        guard let message = WarmProtocol.claudeUserMessage(prompt) else { throw WarmFailure(L("Claude: не удалось собрать запрос"), category: "bad-request") }
         busy = true
         session.process.write(message)
         var answer = AIAnswer()
@@ -229,7 +229,7 @@ package actor ClaudeWarmHost {
                 if Task.isCancelled { drop(session); throw CancellationError() }
                 let tail = session.process.stderrTail
                 drop(session)
-                throw WarmFailure(tail.isEmpty ? "Claude: процесс завершился" : "Claude: \(tail.trimmingCharacters(in: .whitespacesAndNewlines))",
+                throw WarmFailure(tail.isEmpty ? L("Claude: процесс завершился") : "Claude: \(tail.trimmingCharacters(in: .whitespacesAndNewlines))",
                                   category: "process-exited")
             }
             guard let event = ClaudeCLI.parse(line) else { continue }
@@ -323,7 +323,8 @@ package actor CodexWarmHost {
         let config = CodexCLI.userConfigURL(environment: environment)
         let redirects = (try? String(contentsOf: config, encoding: .utf8)).map(CodexCLI.configRedirects) ?? []
         guard redirects.isEmpty else {
-            throw WarmFailure("Codex: в config.toml свой адрес сервиса (\(redirects.joined(separator: ", "))) — тёплый процесс не используется, вопрос пойдёт обычным запуском",
+            throw WarmFailure(L("Codex: в config.toml свой адрес сервиса (%@) — тёплый процесс не используется, вопрос пойдёт обычным запуском",
+                              redirects.joined(separator: ", ")),
                               category: "startup-config-nonstandard")
         }
         // MCP-серверы выключаются по именам. Список — с теми же `--disable` и `-c`, что у app-server: иначе в нём серверы
@@ -337,8 +338,8 @@ package actor CodexWarmHost {
         guard epoch == startedEpoch else { throw CancellationError() }
         guard let arguments = CodexCLI.appServerArguments(mcpServers: servers) else {
             throw servers == nil
-                ? WarmFailure("Codex: не удалось получить список MCP-серверов — вопрос пойдёт обычным запуском", category: "mcp-list-failed")
-                : WarmFailure("Codex: MCP-сервер с таким именем не выключить в тёплом процессе — вопрос пойдёт обычным запуском",
+                ? WarmFailure(L("Codex: не удалось получить список MCP-серверов — вопрос пойдёт обычным запуском"), category: "mcp-list-failed")
+                : WarmFailure(L("Codex: MCP-сервер с таким именем не выключить в тёплом процессе — вопрос пойдёт обычным запуском"),
                               category: "mcp-name-unsupported")
         }
         let process = WarmProcess(executable: executable, arguments: arguments, environment: environment,
@@ -386,7 +387,7 @@ package actor CodexWarmHost {
         let tail = process?.stderrTail ?? ""
         for (_, c) in pending { c.resume(returning: Reply(error: tail.isEmpty ? L("процесс Codex завершился") : tail)) }
         pending = [:]
-        for (_, c) in turns { c.finish(throwing: WarmFailure("Codex: процесс завершился", category: "process-exited")) }
+        for (_, c) in turns { c.finish(throwing: WarmFailure(L("Codex: процесс завершился"), category: "process-exited")) }
         turns = [:]
     }
 
@@ -445,7 +446,7 @@ package actor CodexWarmHost {
         } else {
             let started = await request { WarmProtocol.codexThreadStart(id: $0, system: system, cwd: AIWorkspace.directory.path, model: model) }
             guard let id = started.threadID else {
-                throw WarmFailure("Codex: \(started.error ?? "ветка не создана")", category: started.code.map { "rpc-error(\($0))" } ?? "no-thread")
+                throw WarmFailure("Codex: \(started.error ?? L("ветка не создана"))", category: started.code.map { "rpc-error(\($0))" } ?? "no-thread")
             }
             threadID = id
         }
@@ -524,7 +525,7 @@ package enum WarmProtocol {
     }
 
     package static func codexReject(id: Any) -> Data {
-        line(["id": id, "error": ["code": -32601, "message": "не поддерживается подсказчиком"]])
+        line(["id": id, "error": ["code": -32601, "message": "не поддерживается подсказчиком"]])  // l10n: data — промпт ИИ и ответ протокола Codex
     }
 
     package enum CodexMessage: Equatable {

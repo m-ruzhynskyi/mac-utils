@@ -18,7 +18,7 @@ package protocol CopilotAIClient: Sendable {
 extension CopilotAIClient {
     package func warmUp(system: String) async {}
     package func shutdown() async {}
-    package var service: String { "ИИ" }
+    package var service: String { "ИИ" }  // l10n: data — строка журнала
 }
 
 package enum CopilotAIProfile: String, Equatable, Sendable { case main, fast }
@@ -67,10 +67,10 @@ package struct LatencyMeter: Equatable {
     /// Строка журнала по сервису. `copilot-eval.sh` и живая проверка ищут её по «конец вопроса → первое слово».
     package func logLine(service: String) -> String? {
         guard let s = seconds else { return nil }
-        var line = String(format: "Подсказчик · %@: конец вопроса → первое слово %.1f с", service, s)
-        if let speech = speechSeconds, speech > s { line += String(format: " (от конца речи %.1f с)", speech) }
-        if let full = lineCompleteSeconds { line += String(format: ", первая строка целиком %.1f с", full) }
-        if !withinTarget { line += String(format: " — дольше цели %.0f с", Self.target) }
+        var line = String(format: "Подсказчик · %@: конец вопроса → первое слово %.1f с", service, s)  // l10n: data — строка журнала
+        if let speech = speechSeconds, speech > s { line += String(format: " (от конца речи %.1f с)", speech) }  // l10n: data — строка журнала
+        if let full = lineCompleteSeconds { line += String(format: ", первая строка целиком %.1f с", full) }  // l10n: data — строка журнала
+        if !withinTarget { line += String(format: " — дольше цели %.0f с", Self.target) }  // l10n: data — строка журнала
         return line
     }
     package mutating func firstLine(at date: Date) { if firstLineAt == nil { firstLineAt = date } }
@@ -174,10 +174,10 @@ package final class CopilotSession: ObservableObject {
         } catch let reason as CopilotListenFailure {
             failure = reason
             self.error = reason.message
-            logError("Подсказчик: не включился — \(reason.message)")
+            logError("Подсказчик: не включился — \(reason.message)")  // l10n: data — строка журнала
         } catch {
             self.error = L("Не удалось начать слушать: %@", error.localizedDescription)
-            logError("Подсказчик: не включился — \(error.localizedDescription)")
+            logError("Подсказчик: не включился — \(error.localizedDescription)")  // l10n: data — строка журнала
         }
     }
 
@@ -350,7 +350,7 @@ package final class CopilotSession: ObservableObject {
                 guard let self, !Task.isCancelled else { return }
                 self.isAnswering = false
                 self.error = error.localizedDescription
-                self.logError("Подсказчик: ошибка ИИ — \(error.localizedDescription)")
+                self.logError("Подсказчик: ошибка ИИ — \(error.localizedDescription)")  // l10n: data — строка журнала
             }
         }
     }

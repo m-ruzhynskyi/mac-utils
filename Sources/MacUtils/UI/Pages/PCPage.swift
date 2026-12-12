@@ -43,10 +43,11 @@ struct PCPage: View {
                 }
                 PCStatusSettingsView(monitor: PCStatusCenter.monitor, actions: PCStatusCenter.actions)
                 PCDesktopSettingsRow(session: PCDesktopCenter.session, hotKey: PCDesktopCenter.hotKeyTitle)
+                // winapp-hidden-1212: обе настройки Windows App — в своей группе.
+                WindowsAppSettingsGroup()
                 GroupLabel(L("Между Mac и ПК"))
                 PCClipboardCard(service: PCClipboardService.shared)
                 MoonlightKeysRow(open: { showKeys = true })
-                WindowsAppKeysRow()
                 // Файлы — в «Между Mac и ПК», сразу под клавиатурой (доска «Настройки»).
                 PCFilesSettingsView()
                 PCLinksCard(service: PCLinkService.shared)

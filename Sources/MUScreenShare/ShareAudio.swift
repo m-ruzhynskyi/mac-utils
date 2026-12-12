@@ -110,8 +110,8 @@ package struct ShareTapWatchdog: Equatable {
 
     /// Строка журнала — только числа.
     package func summary(tapRate: Double, streamRate: Double, outputRate: Double) -> String {
-        "колбэков за \(Int(Self.window)) с: \(callbacks), с данными перехвата: \(withData), входных буферов: \(inputBuffers), " +
-            "частоты: перехват \(Int(tapRate)), вход агрегата \(Int(streamRate)), выход \(Int(outputRate)) Гц"
+        "колбэков за \(Int(Self.window)) с: \(callbacks), с данными перехвата: \(withData), входных буферов: \(inputBuffers), " +  // l10n: data — строка журнала и имя служебного устройства
+            "частоты: перехват \(Int(tapRate)), вход агрегата \(Int(streamRate)), выход \(Int(outputRate)) Гц"  // l10n: data — строка журнала и имя служебного устройства
     }
 }
 
@@ -355,7 +355,7 @@ package final class ShareAudioTap: @unchecked Sendable {
         description.uuid = uuid
         description.muteBehavior = .unmuted
         description.isPrivate = true
-        description.name = "Mac Utils — трансляция"
+        description.name = "Mac Utils — трансляция"  // l10n: data — строка журнала и имя служебного устройства
         return description
     }
 
@@ -376,12 +376,12 @@ package final class ShareAudioTap: @unchecked Sendable {
         let builtIn = ShareTapClock.builtInOutput()
         clockDevice = (builtInClock ? builtIn : nil) ?? ShareTapClock.choose(output: outputInfo, builtIn: builtIn) ?? outputDevice
         guard let outputUID = CoreAudioHelper.readString(clockDevice, kAudioDevicePropertyDeviceUID) else {
-            throw AppVolumeTap.TapError.status("Устройство вывода", -1)
+            throw AppVolumeTap.TapError.status(L("Устройство вывода"), -1)
         }
         tapDeviceUID = outputUID
         mode = .global
         var status = AudioHardwareCreateProcessTap(description(excluded), &tapID)
-        guard status == noErr else { throw AppVolumeTap.TapError.status("Перехват звука", status) }
+        guard status == noErr else { throw AppVolumeTap.TapError.status(L("Перехват звука"), status) }
         // Частота глобального перехвата не совпала с часами (или он уже не дал звука) — перехват потока выхода.
         let clockNominal = CoreAudioHelper.read(clockDevice, kAudioDevicePropertyNominalSampleRate, default: Float64(0))
         let chosen = ShareTapMode.choose(tapRate: Self.tapFormat(tapID).mSampleRate, clockRate: clockNominal,
@@ -397,19 +397,19 @@ package final class ShareAudioTap: @unchecked Sendable {
                 Log.capture.error("Звук трансляции: перехват потока выхода не создан (\(status, privacy: .public)) — глобальный")
                 mode = .global
                 status = AudioHardwareCreateProcessTap(description(excluded), &tapID)
-                guard status == noErr else { throw AppVolumeTap.TapError.status("Перехват звука", status) }
+                guard status == noErr else { throw AppVolumeTap.TapError.status(L("Перехват звука"), status) }
             } else {
                 Log.capture.info("Звук трансляции: перехват потока выхода (\(self.deviceAfterFailure ? "глобальный не дал звука" : "частоты разошлись", privacy: .public): глобальный \(globalRate, privacy: .public) Гц, выход \(clockNominal, privacy: .public) Гц)")
             }
         }
         let aggregate = Self.aggregateDescription(outputUID: outputUID, tapUUID: uuid.uuidString, unique: UUID().uuidString)
         status = AudioHardwareCreateAggregateDevice(aggregate as CFDictionary, &aggregateID)
-        guard status == noErr else { throw AppVolumeTap.TapError.status("Агрегатное устройство", status) }
+        guard status == noErr else { throw AppVolumeTap.TapError.status(L("Агрегатное устройство"), status) }
         // Конвертер — по фактическому формату входа агрегата; в журнал — обе частоты (только числа).
         let tapFormat = Self.tapFormat(tapID)
         var format = ShareTapFormat.chosen(tap: tapFormat, stream: Self.streamFormat(aggregateID))
         guard format.mSampleRate > 0, let input = AVAudioFormat(streamDescription: &format) else {
-            throw AppVolumeTap.TapError.status("Формат перехвата", -1)
+            throw AppVolumeTap.TapError.status(L("Формат перехвата"), -1)
         }
         convLock.lock()
         converter = Self.converter(from: input, to: output)
@@ -432,7 +432,7 @@ package final class ShareAudioTap: @unchecked Sendable {
             }
             self?.convert(inputData, inputTime: inputTime.pointee)
         }
-        guard status == noErr, let procID else { throw AppVolumeTap.TapError.status("Обработчик звука", status) }
+        guard status == noErr, let procID else { throw AppVolumeTap.TapError.status(L("Обработчик звука"), status) }
         // Входы подустройства IOProc не нужны: иначе у AirPods включается микрофон и звук становится «телефонным» (HFP).
         subdeviceInputsOff = AggregateStreams.disableSubdeviceInputs(aggregate: aggregateID, procID: procID, subdeviceInputs: subdeviceInputs)
             && subdeviceInputs > 0
@@ -444,7 +444,7 @@ package final class ShareAudioTap: @unchecked Sendable {
         let inputs = AggregateStreams.inputStreamCount(aggregateID)
         let enabled = subdeviceInputsOff ? 1 : inputs
         Log.capture.info("Звук трансляции: выход \(ShareTapClock.code(outputInfo.transport), privacy: .public), часы \(self.clockDevice == self.outputDevice ? "выход" : ShareTapClock.code(CoreAudioHelper.read(self.clockDevice, kAudioDevicePropertyTransportType, default: UInt32(0))), privacy: .public)\(self.builtInClock ? " (встроенный после 0 колбэков)" : "", privacy: .public), AudioDeviceStart \(status, privacy: .public), очередь macutils.share.tap, входных потоков \(inputs, privacy: .public), включено для IOProc \(enabled, privacy: .public)")
-        guard status == noErr else { throw AppVolumeTap.TapError.status("Запуск перехвата", status) }
+        guard status == noErr else { throw AppVolumeTap.TapError.status(L("Запуск перехвата"), status) }
     }
 
     /// Глобальный перехват не дал колбэков или данных: ещё раз — перехватом потока выхода (`ShareTapMode`).
@@ -542,7 +542,7 @@ package final class ShareAudioTap: @unchecked Sendable {
         let status = withUnsafeMutablePointer(to: &value) {
             AudioObjectSetPropertyData(tapID, &address, 0, nil, UInt32(MemoryLayout<CATapDescription>.size), $0)
         }
-        guard status == noErr else { throw AppVolumeTap.TapError.status("Список исключённых", status) }
+        guard status == noErr else { throw AppVolumeTap.TapError.status(L("Список исключённых"), status) }
         excluded = objects
         return .applied
     }

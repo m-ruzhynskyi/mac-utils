@@ -4,6 +4,7 @@ import MURemoteConnections
 import SwiftUI
 import XCTest
 import MUCore
+import MUL10n
 import MUDesign
 @testable import MUWindowSnap
 @testable import MUTextEditor
@@ -276,16 +277,15 @@ final class RemoteConnectionsAppTests: XCTestCase {
         XCTAssertFalse(center.canEdit)
     }
 
-    func testLanguageAndNotifySettings() {
+    func testNotifySettingAndHUDFollowsAppLanguage() {
         let center = RemoteConnectionsCenter(defaults: defaults)
-        defer { center.language = .ru }
-        XCTAssertEqual(center.language, .ru)
         XCTAssertTrue(center.notifySuccess)
-        center.language = .uk
+        let saved = MUL10n.language
+        defer { MUL10n.language = saved }
+        MUL10n.language = .uk
         XCTAssertEqual(RemoteHUDContent.make(.opening, program: .anyDesk,
                                              record: ConnectionRecord(sourceRow: 1, name: "a", id: "123456789")).title,
                        "Відкриваю AnyDesk…")
-        XCTAssertEqual(RemoteConnectionsCenter(defaults: defaults).language, .uk, "язык запоминается")
         center.notifySuccess = false
         XCTAssertFalse(RemoteConnectionsCenter(defaults: defaults).notifySuccess)
     }
@@ -324,13 +324,13 @@ final class RemoteConnectionsAppTests: XCTestCase {
         dialer.installed = false
         XCTAssertEqual(center.call("050 000 00 01"), .copy("050 000 00 01", reason: .noUniTalk))
         XCTAssertEqual(copied, ["050 000 00 01"])
-        XCTAssertEqual(huds, [RL("UniTalk не найден — номер скопирован")])
+        XCTAssertEqual(huds, ["UniTalk не найден — номер скопирован"])
         XCTAssertEqual(dialer.opened.count, 1, "без UniTalk ничего не открывается")
 
         dialer.installed = true
         XCTAssertEqual(center.call("каб. 12-34"), .copy("каб. 12-34", reason: .notANumber))
         XCTAssertEqual(dialer.opened.count, 1)
-        XCTAssertEqual(huds.last, RL("Номер скопирован"))
+        XCTAssertEqual(huds.last, "Номер скопирован")
 
         // UniTalk есть, но не открылся (ошибка в completion) — номер копируется, как на Windows.
         dialer.opens = false
@@ -338,7 +338,7 @@ final class RemoteConnectionsAppTests: XCTestCase {
         XCTAssertEqual(center.call("050 000 00 01"), .call(URL(string: "tel:+380500000001")!))
         XCTAssertEqual(dialer.opened.count, 2)
         XCTAssertEqual(copied, ["050 000 00 01"])
-        XCTAssertEqual(huds.last, RL("UniTalk не открылся — номер скопирован"))
+        XCTAssertEqual(huds.last, "UniTalk не открылся — номер скопирован")
     }
 
     /// Фильтр в окне — только программы: «Другое» вместо RDP и VPN, и только если такие записи есть.
@@ -349,7 +349,7 @@ final class RemoteConnectionsAppTests: XCTestCase {
         let counts: [ProgramFilter: Int] = [.all: 37, .program(.anyDesk): 17, .program(.teamViewer): 12, .other: 8]
         XCTAssertEqual(model.filters(counts), [.all, .program(.anyDesk), .program(.teamViewer), .other])
         XCTAssertEqual(model.filters(counts).map { model.chipTitle($0, counts: counts) },
-                       [RL("Все %@", 37), "AnyDesk 17", "TeamViewer 12", RL("Другое %@", 8)])
+                       ["Все 37", "AnyDesk 17", "TeamViewer 12", "Другое 8"])
         model.filter = .other
         XCTAssertEqual(model.filters([.all: 1, .other: 0]).last, .other, "выбранный чип не пропадает")
         model.cycleFilter()

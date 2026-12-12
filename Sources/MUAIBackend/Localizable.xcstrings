@@ -103,6 +103,125 @@
         }
       }
     },
+    "Claude: не удалось собрать запрос" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Claude: couldn’t build the request"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Claude: не вдалося зібрати запит"
+          }
+        }
+      }
+    },
+    "Claude: процесс завершился" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Claude: the process exited"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Claude: процес завершився"
+          }
+        }
+      }
+    },
+    "Claude: процесс не запустился" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Claude: the process didn’t start"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Claude: процес не запустився"
+          }
+        }
+      }
+    },
+    "Codex: MCP-сервер с таким именем не выключить в тёплом процессе — вопрос пойдёт обычным запуском" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Codex: an MCP server with this name can’t be turned off in the warm process — the question will use a regular launch"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Codex: MCP-сервер із такою назвою не вимкнути в теплому процесі — запитання піде звичайним запуском"
+          }
+        }
+      }
+    },
+    "Codex: в config.toml свой адрес сервиса (%@) — тёплый процесс не используется, вопрос пойдёт обычным запуском" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Codex: config.toml sets a custom service address (%@) — the warm process isn’t used, the question will use a regular launch"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Codex: у config.toml власна адреса сервісу (%@) — теплий процес не використовується, запитання піде звичайним запуском"
+          }
+        }
+      }
+    },
+    "Codex: не удалось получить список MCP-серверов — вопрос пойдёт обычным запуском" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Codex: couldn’t get the list of MCP servers — the question will use a regular launch"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Codex: не вдалося отримати список MCP-серверів — запитання піде звичайним запуском"
+          }
+        }
+      }
+    },
+    "Codex: процесс завершился" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Codex: the process exited"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Codex: процес завершився"
+          }
+        }
+      }
+    },
     "Войдите в %@: %@ в Терминале" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -201,6 +320,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Встановіть Codex CLI: npm install -g @openai/codex"
+          }
+        }
+      }
+    },
+    "ветка не создана" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "the thread wasn’t created"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "гілку не створено"
           }
         }
       }

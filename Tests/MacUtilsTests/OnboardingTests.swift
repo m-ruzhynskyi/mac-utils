@@ -47,14 +47,9 @@ final class OnboardingTests: XCTestCase {
         XCTAssertEqual(defaults.object(forKey: Pref.onboardingDone) as? Bool, true)
     }
 
-    /// Каталог «Функции», этап 2: наборы → разрешения только для выбранного (без шага «три разрешения сразу»).
-    func testOnboardingHasPresetsThenPermissions() {
-        XCTAssertEqual(OnboardingContent.Step.steps(languages: false), [.presets, .permissions])
-    }
-
-    /// Языки (этап 0): шаг «Язык» первым — только когда выбор языка не скрыт.
-    func testLanguageStepComesFirstWhenLanguagesVisible() {
-        XCTAssertEqual(OnboardingContent.Step.steps(languages: true), [.language, .presets, .permissions])
+    /// Первым — «Язык», затем наборы → разрешения только для выбранного (без шага «три разрешения сразу»).
+    func testOnboardingHasLanguagePresetsThenPermissions() {
+        XCTAssertEqual(OnboardingContent.Step.allCases, [.language, .presets, .permissions])
     }
 
     // MARK: Языки при запуске (LanguageGlue.startup)
@@ -63,7 +58,7 @@ final class OnboardingTests: XCTestCase {
     private func languageStartup(_ defaults: UserDefaults, system: [String] = ["en-US"]) -> LanguageStartup {
         let saved = MUL10n.language
         defer { MUL10n.language = saved }
-        return LanguageGlue.startup(defaults: defaults, model: LanguageModel(defaults: defaults), visible: true,
+        return LanguageGlue.startup(defaults: defaults, model: LanguageModel(defaults: defaults),
                                     perApp: nil, system: system)
     }
 
@@ -98,6 +93,6 @@ final class OnboardingTests: XCTestCase {
     func testUpdaterWithoutChoiceIsAskedOnce() {
         let defaults = defaults()
         defaults.set("1.14", forKey: Pref.lastSeenChangelog)
-        XCTAssertEqual(languageStartup(defaults, system: ["de-DE"]), .askOnce(preselect: .en))
+        XCTAssertEqual(languageStartup(defaults, system: ["de-DE"]), .askOnce(preselect: .ru))
     }
 }

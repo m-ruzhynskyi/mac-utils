@@ -121,7 +121,9 @@ public enum ClipboardExport: Equatable, Sendable {
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "en_US_POSIX")
         formatter.timeZone = timeZone
-        formatter.dateFormat = "yyyy-MM-dd 'в' HH.mm.ss"
-        return "Изображение \(formatter.string(from: date)).png"
+        formatter.dateFormat = "yyyy-MM-dd"
+        let day = formatter.string(from: date)
+        formatter.dateFormat = "HH.mm.ss"
+        return L("Изображение %@ в %@.png", day, formatter.string(from: date))
     }
 }

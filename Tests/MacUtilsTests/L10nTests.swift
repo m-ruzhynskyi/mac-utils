@@ -2,6 +2,8 @@ import XCTest
 @testable import MacUtils
 import MUL10n
 import MUCore
+import MUDesign
+import MUFeatureCatalog
 
 // Языки интерфейса (uk, en, ru): каталоги строк модулей, тексты macOS и «храповик» русских строк без перевода.
 // Правила — docs/l10n-glossary.md, план — .audit/lang-1210/plan.md §5. Исходники читаются с диска, приложение не запускается.
@@ -384,6 +386,37 @@ final class L10nLiveSwitchTests: XCTestCase {
     }
 }
 
+/// Общие слова каталога MacUtils стоят на многих экранах (меню «Правка», кнопки системных настроек, деинсталлятор).
+/// Перевод модуля не должен менять их под себя: другой смысл — отдельный ключ (ревью #299).
+final class L10nSharedKeysTests: XCTestCase {
+    private static let pinned: [String: (uk: String, en: String)] = [
+        "Повторить": ("Повторити", "Redo"),
+        "Отменить": ("Відмінити", "Undo"),
+        "Открыть настройки": ("Відкрити системні параметри", "Open System Settings"),
+        "Программа": ("Програма", "App"),
+        "Программы": ("Програми", "Apps"),
+        "Программа по умолчанию": ("Типова програма", "Default App"),
+        "Горячая клавиша": ("Гаряча клавіша", "Keyboard Shortcut"),
+        "%@ с": ("%@ с", "%@ sec"),
+        "Открыть файл": ("Відкрити файл", "Open File"),
+        "Ничего не найдено": ("Нічого не знайдено", "Nothing Found"),
+        "Отмена": ("Скасувати", "Cancel"),
+        "Закрыть": ("Закрити", "Close"),
+        "Сохранить": ("Зберегти", "Save"),
+    ]
+
+    func testSharedKeysKeepTheirTranslations() throws {
+        let strings = try XCTUnwrap(L10nFiles.catalog("MacUtils")?["strings"] as? [String: Any])
+        for (key, expected) in Self.pinned {
+            let localizations = (strings[key] as? [String: Any])?["localizations"] as? [String: Any]
+            for (language, value) in [("uk", expected.uk), ("en", expected.en)] {
+                let unit = (localizations?[language] as? [String: Any])?["stringUnit"] as? [String: Any]
+                XCTAssertEqual(unit?["value"] as? String, value, "«\(key)», \(language)")
+            }
+        }
+    }
+}
+
 /// Тексты macOS: описания разрешений и имя «Инструментов» на трёх языках, те же ключи, русский — как в Info.plist.
 final class L10nInfoPlistTests: XCTestCase {
     private func strings(_ path: String) -> [String: String] {
@@ -573,6 +606,91 @@ final class L10nRatchetTests: XCTestCase {
                 """)
             if count < limit {
                 print("l10n: \(module) — \(count) < базы \(limit); снизьте базу: MU_L10N_BASELINE=update swift test --filter L10nRatchetTests")
+            }
+        }
+    }
+}
+
+/// Поиск (⌃⌥⌘K, Параметры, каталог «Функции») находит по слову на любом из трёх языков, какой бы ни был выбран.
+final class L10nSearchTests: XCTestCase {
+    private var saved = AppLanguage.ru
+    private var savedLocalize: (String) -> String = { $0 }
+
+    override func setUp() {
+        saved = MUL10n.language
+        savedLocalize = FeatureText.localize
+        FeatureText.localize = { MUL10n.text($0, bundle: "MacUtils_MacUtils") }
+    }
+
+    override func tearDown() {
+        MUL10n.language = saved
+        FeatureText.localize = savedLocalize
+    }
+
+    func testEveryLanguageDoesNotChangeInterfaceLanguage() {
+        MUL10n.language = .uk
+        XCTAssertEqual(MUL10n.everyLanguage { MUL10n.language.code }, "uk en ru")
+        XCTAssertEqual(MUL10n.language, .uk)
+    }
+
+    func testSectionIsFoundByWordOfAnyLanguage() {
+        for language in AppLanguage.allCases {
+            MUL10n.language = language
+            let text = SettingsSection.winter.searchText
+            for word in ["снег", "сніг", "snowfall"] {
+                XCTAssert(SettingsSearch.matches(text, query: word), "\(language.code): «\(word)» не находит «Зиму»")
+            }
+        }
+    }
+
+    /// Апостроф в украинских словах набирают по-разному или не набирают вовсе.
+    func testApostropheDoesNotMatter() {
+        MUL10n.language = .ru
+        let text = SettingsSection.pc.searchText
+        for word in ["комп’ютер", "комп'ютер", "компютер"] {
+            XCTAssert(SettingsSearch.matches(text, query: word), word)
+        }
+        let action = FeaturePalette.Action(id: "a", title: "x", subtitle: "", symbol: "pc", keywords: ["комп’ютер"])
+        XCTAssertEqual(FeaturePalette.actions([action], query: "комп'ют").count, 1)
+    }
+
+    func testFeatureIsFoundByWordOfAnyLanguage() throws {
+        let remote = try XCTUnwrap(FeatureList.all.first { $0.id == "remote" })
+        for language in AppLanguage.allCases {
+            MUL10n.language = language
+            let text = MUL10n.everyLanguage { remote.title + " " + remote.keywords }
+            for word in ["удалённый доступ", "віддалений доступ", "remote access"] {
+                XCTAssert(FeatureSearch.matches(text, query: word), "\(language.code): «\(word)»")
+            }
+        }
+    }
+}
+
+/// «Что нового»: даты выпусков — на языке интерфейса; старые пункты остаются русскими.
+final class L10nChangelogTests: XCTestCase {
+    private var saved = AppLanguage.ru
+    override func setUp() { saved = MUL10n.language }
+    override func tearDown() { MUL10n.language = saved }
+
+    func testReleaseDatesFollowLanguage() {
+        let release = Changelog.Release(version: "0", date: "2026-12-11", items: [])
+        MUL10n.language = .ru
+        XCTAssertEqual(release.dateText, "11 декабря 2026")
+        MUL10n.language = .uk
+        XCTAssert(release.dateText.hasPrefix("11 грудня 2026"), release.dateText)
+        MUL10n.language = .en
+        XCTAssertEqual(release.dateText, "December 11, 2026")
+        MUL10n.language = .ru
+        XCTAssertEqual(Changelog.Release(version: "0", date: "2026-10-07", through: "2026-10-10", items: []).dateText,
+                       "7–10 октября 2026")
+    }
+
+    func testEveryReleaseHasAReadableDate() {
+        for language in AppLanguage.allCases {
+            MUL10n.language = language
+            for release in Changelog.releases {
+                XCTAssertNotEqual(release.dateText, release.date, "\(release.version): дата не гггг-мм-дд")
+                if language == .en { XCTAssertFalse(L10nFiles.has(L10nFiles.cyrillic, release.dateText), release.dateText) }
             }
         }
     }

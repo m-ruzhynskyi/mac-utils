@@ -1,4 +1,5 @@
 import AVFoundation
+import MUL10n
 import AppKit
 import ImageIO
 @preconcurrency import ScreenCaptureKit
@@ -2974,7 +2975,7 @@ private struct ShareHistoryRows: View {
             }
             ForEach(history.visitedEntries) { entry in
                 let live = history.live.contains(entry.id)
-                Row(entry.title, subtitle: "\(ShareCode.display(entry.id)) · \(entry.lastSeen.formatted(date: .abbreviated, time: .shortened))",
+                Row(entry.title, subtitle: "\(ShareCode.display(entry.id)) · \(entry.lastSeen.formatted(Date.FormatStyle(date: .abbreviated, time: .shortened).locale(MUL10n.locale)))",
                     systemImage: "person.crop.circle", tile: live ? .accent : .neutral) {
                     HStack(spacing: DS.Space.s) {
                         if live { Pill(.success, L("В эфире")) }

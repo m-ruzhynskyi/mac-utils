@@ -18,7 +18,7 @@ package enum DesktopLaunch {
     /// Строка для общего журнала: адрес ПК заменён на `<ПК>`.
     package static func redacted(_ arguments: [String], host: String?) -> String {
         let host = host?.trimmingCharacters(in: .whitespacesAndNewlines)
-        return MoonlightCommand.shellLine(arguments.map { $0 == host ? "<ПК>" : $0 })
+        return MoonlightCommand.shellLine(arguments.map { $0 == host ? "<ПК>" : $0 })  // l10n: data — заглушка адреса в журнале
     }
 
     /// Что будет по нажатию: для самопроверки и журнала.

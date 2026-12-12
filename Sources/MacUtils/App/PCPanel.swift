@@ -6,35 +6,147 @@ import MUPCRemote
 import MUPCStatus
 import MUPower
 
-/// Панель значка ПК: только «Свет дома» (с ДБЖ) и «Подключение к ПК» — без вкладок, общего меню и настроек Mac Utils.
-/// Настройки открываются кнопками внутри разделов.
+/// Панель значка ПК (winapp-hidden-1212, вариант 1): вкладки «ПК | Свет», последняя запоминается; точка на неактивной
+/// вкладке — там важное. «ПК» — одна карточка на каждый ПК: состояние (у ПК из Moonlight — монитор Moonlight), ДБЖ,
+/// «Подключиться» с экраном RDP, «Moonlight ▾», «Разбудить»; бывший раздел «Подключение к ПК» влит туда же.
+/// «Свет» — раздел «Свет дома» как был. Без общего меню и настроек Mac Utils: настройки — кнопками внутри вкладок.
 struct PCPanelView: View {
     @ObservedObject var power: PowerService
-    let monitor: PCStatusMonitor
+    @ObservedObject var monitor: PCStatusMonitor
     let actions: PCStatusActions
     let openLightSettings: () -> Void
     var expanded = false
-    /// ПК на связи MU Link (этап ③): состояние и «Подключиться» по RDP. nil — без раздела (снимки старых тестов).
+    /// ПК на связи MU Link (этап ③): состояние и «Подключиться» по RDP. nil — только Moonlight (старый блок).
     var remote: PCRemoteModel?
     var closePanel: () -> Void = {}
+    /// Вкладка для снимков и тестов; nil — последняя выбранная.
+    var tab: PCPanelTab?
+    /// Часы для снимков; nil — настоящее время.
+    var clock: (() -> Date)?
+
+    @AppStorage(Pref.pcPanelTab) private var storedTab = PCPanelTab.pc.rawValue
+    @AppStorage(Pref.windowsAppHidden) private var hidesWindowsApp = false
+
+    private var selected: PCPanelTab { tab ?? PCPanelTab.stored(storedTab) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: DS.Space.m) {
-            if let remote, !remote.pcs.isEmpty {
-                PCRemoteMenuSection(model: remote, willConnect: closePanel)
-                Rectangle().fill(Color.dsLine).frame(height: 1).accessibilityHidden(true)
+            PCPanelTabBar(selected: selected, dots: dots) { storedTab = $0.rawValue }
+            switch selected {
+            case .pc: pcTab
+            case .light: PowerSectionView(service: power, expanded: expanded, openSettings: openLightSettings)
             }
-            PowerSectionView(service: power, expanded: expanded, openSettings: openLightSettings)
-            Rectangle().fill(Color.dsLine).frame(height: 1).accessibilityHidden(true)
-            HStack {
-                GroupLabel(L("Подключение к ПК"))
-                Spacer(minLength: 0)
-                Button(L("Настройки ПК…"), action: actions.openSettings).buttonStyle(.graphite(.ghost, size: .compact))
-            }
-            PCStatusPanel(monitor: monitor, actions: actions, showsName: false)
         }
         .padding(DS.Space.l)
         .frame(width: PCPanelController.width, alignment: .leading)
+    }
+
+    private var dots: [PCPanelTab: PCPanelDot] {
+        var dots: [PCPanelTab: PCPanelDot] = [:]
+        dots[.light] = PCPanelRules.lightDot(phase: power.phase, nextOutage: PowerModel.nextOutage(power.schedule, after: power.now)?.start,
+                                             now: power.now)
+        dots[.pc] = PCPanelRules.pcDot(remote?.pcs ?? [], now: clock?() ?? Date())
+        return dots
+    }
+
+    @ViewBuilder private var pcTab: some View {
+        if let remote, !remote.pcs.isEmpty {
+            // Длительности («в сети 3 ч») — раз в 30 с, как в прежнем блоке Moonlight.
+            TimelineView(.periodic(from: .now, by: 30)) { context in
+                let date = clock?() ?? context.date
+                let moonlightID = PCPanelRules.moonlightPC(remote.pcs, targetHost: monitor.target?.host)
+                PCRemoteMenuSection(model: remote, now: { date }, willConnect: closePanel, showsTitle: false,
+                                    status: { pc in
+                                        guard pc.id == moonlightID else { return nil }
+                                        return PCPanelRules.moonlightStatus(state: monitor.state, headline: monitor.headline,
+                                                                            detail: monitor.detail, pc: pc, now: date)
+                                    },
+                                    extra: { pc in pc.id == moonlightID ? AnyView(PCMoonlightButton(monitor: monitor, actions: actions)) : nil },
+                                    hidesWindowsApp: $hidesWindowsApp)
+            }
+        } else {
+            PCStatusPanel(monitor: monitor, actions: actions, showsName: true)
+        }
+        HStack {
+            Spacer(minLength: 0)
+            Button(L("Настройки ПК…"), action: actions.openSettings).buttonStyle(.graphite(.ghost, size: .compact))
+        }
+    }
+}
+
+/// Вкладки «ПК | Свет»: сегменты во всю ширину, точка на неактивной вкладке.
+struct PCPanelTabBar: View {
+    let selected: PCPanelTab
+    let dots: [PCPanelTab: PCPanelDot]
+    let select: (PCPanelTab) -> Void
+
+    var body: some View {
+        HStack(spacing: 3) {
+            ForEach(PCPanelTab.allCases, id: \.self) { tab in
+                Button { select(tab) } label: {
+                    HStack(spacing: 6) {
+                        Text(tab.title).font(DS.Font.bodyStrong)
+                        if tab != selected, let dot = dots[tab] {
+                            Circle().fill(dot == .bad ? Color.dsRec : Color(nsColor: DS.Palette.warn))
+                                .frame(width: 7, height: 7)
+                                .accessibilityLabel(dot == .bad ? L("важное") : L("внимание"))
+                        }
+                    }
+                    .foregroundStyle(tab == selected ? Color.dsText : Color.dsMute)
+                    .frame(maxWidth: .infinity, minHeight: 26)
+                    .background {
+                        if tab == selected {
+                            RoundedRectangle(cornerRadius: 7, style: .continuous).fill(Color.dsPanel)
+                                .shadow(color: .black.opacity(0.12), radius: 1, y: 1)
+                        }
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(tab == selected ? .isSelected : [])
+            }
+        }
+        .padding(3)
+        .background(Color.dsField, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous).strokeBorder(Color.dsLine, lineWidth: 1))
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(L("Вкладки"))
+    }
+}
+
+/// «Moonlight ▾» в карточке ПК — бывшая большая кнопка и чипы пресетов «Подключения к ПК»: нажатие — стрим с выбранным
+/// пресетом (или «Рабочий стол ПК», если так настроено), стрелка — выбор пресета (как чип: ПК на связи — сразу открыть).
+struct PCMoonlightButton: View {
+    @ObservedObject var monitor: PCStatusMonitor
+    let actions: PCStatusActions
+
+    var body: some View {
+        let selected = monitor.selectedPreset.id
+        let canConnect = monitor.state.canConnect
+        // Как «Подключиться» + «Весь экран Retina ⌄»: кнопка — стрим, отдельная стрелка — пресеты (одним нажатием,
+        // а не долгим, как у Menu с primaryAction). ПК не готов — кнопка неактивна, пресет выбрать можно.
+        HStack(spacing: 2) {
+            Button("Moonlight") { actions.connect(monitor.selectedPreset) }
+                .buttonStyle(.graphite(.secondary, size: .compact))
+                .fixedSize()
+                .disabled(!canConnect)
+                .help(canConnect ? [actions.connectTitle, actions.connectKey].compactMap { $0 }.joined(separator: " — ") : monitor.headline)
+                .accessibilityLabel(actions.connectTitle)
+            Menu {
+                ForEach(monitor.presets) { preset in
+                    let title = "\(preset.name) · \(preset.width)×\(preset.height) · \(preset.fps)"
+                    Button(preset.id == selected ? "✓ \(title)" : title) {
+                        PCPresetChips.tap(preset, monitor: monitor, launch: actions.connect)
+                    }
+                }
+            } label: {
+                Image(systemName: "chevron.down")
+            }
+            .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+            .font(DS.Font.rowSub)
+            .help(L("Пресет Moonlight: %@", monitor.selectedPreset.name))
+            .accessibilityLabel(L("Пресет Moonlight"))
+        }
     }
 }
 

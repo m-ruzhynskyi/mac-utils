@@ -32,7 +32,7 @@ enum DisplayHostError: Error, CustomStringConvertible {
 /// Дисплей в процессе Mac Utils: при падении Mac Utils окна выпадут на основной экран.
 @MainActor
 final class InProcessDisplayHost: DisplayHosting {
-    let name = "в процессе Mac Utils"
+    let name = "в процессе Mac Utils"  // l10n: data — имя в журнале
     private var display: HiddenDisplay?
 
     func open(size: CGSize, apps: [String], onReady: @escaping (Result<CGDirectDisplayID, Error>) -> Void, onLost: @escaping () -> Void) {
@@ -59,7 +59,7 @@ final class InProcessDisplayHost: DisplayHosting {
 /// Процесс-помощник `HiddenScreenHelper` (рядом с исполняемым файлом Mac Utils, в бандле — Contents/MacOS).
 @MainActor
 final class HelperDisplayHost: DisplayHosting {
-    let name = "процесс-помощник"
+    let name = "процесс-помощник"  // l10n: data — имя в журнале
     private var process: Process?
     private var input: FileHandle?
     private var buffer = LineBuffer()
@@ -149,7 +149,7 @@ final class HelperDisplayHost: DisplayHosting {
 
     private func exited(status: Int32) {
         Log.hiddenScreen.info("помощник завершился, код \(status)")
-        finishReady(.failure(DisplayHostError.helper("завершился, код \(status)")))
+        finishReady(.failure(DisplayHostError.helper(L("завершился, код %@", "\(status)"))))
         if !closing { lost?() }
         process = nil
     }
