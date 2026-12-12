@@ -625,7 +625,7 @@ package enum SubtitleFinder {
     /// «rus», «Russian», «ru-RU» → «ru».
     package static func languageCode(_ tag: String) -> String {
         let lower = tag.lowercased()
-        let known: [String: String] = ["rus": "ru", "russian": "ru", "русский": "ru", "eng": "en", "english": "en",
+        let known: [String: String] = ["rus": "ru", "russian": "ru", "русский": "ru", "eng": "en", "english": "en",  // l10n: data — названия языков в именах дорожек
                                        "ukr": "uk", "ukrainian": "uk", "ger": "de", "deu": "de", "german": "de",
                                        "fre": "fr", "fra": "fr", "french": "fr", "spa": "es", "spanish": "es", "jpn": "ja", "japanese": "ja"]
         if let code = known[lower] { return code }

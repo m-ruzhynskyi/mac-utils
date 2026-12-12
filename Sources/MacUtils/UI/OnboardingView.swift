@@ -22,13 +22,10 @@ struct OnboardingView: View {
     @ObservedObject private var permissions = PermissionsModel.shared
     /// Шаг «Язык»: нажатая карточка сразу переводит экран (`preview`), выбор сохраняется на «Продолжить».
     @ObservedObject private var language = LanguageModel.shared
-    private let steps: [OnboardingContent.Step]
 
     init(onFinish: @escaping (SettingsSection) -> Void) {
         self.onFinish = onFinish
-        let steps = OnboardingContent.Step.steps(languages: LanguageModel.shared.isActive)
-        self.steps = steps
-        _step = State(initialValue: steps[0])
+        _step = State(initialValue: .language)
     }
 
     private var chosen: Set<String> { OnboardingPlan.features(FeatureList.presets, selected: selected) }
@@ -36,7 +33,6 @@ struct OnboardingView: View {
     var body: some View {
         OnboardingContent(
             step: step,
-            steps: steps,
             language: language.current,
             systemLanguage: AppLanguage.system(),
             presets: FeatureList.presets,
@@ -106,9 +102,6 @@ struct OnboardingContent: View {
     enum Step: Int, CaseIterable {
         case language, presets, permissions
 
-        /// Видимые шаги: «Язык» — только когда выбор языка не скрыт.
-        static func steps(languages: Bool) -> [Step] { languages ? allCases : [.presets, .permissions] }
-
         var label: String {
             switch self {
             case .language: return L("Язык").uppercased()
@@ -119,7 +112,6 @@ struct OnboardingContent: View {
     }
 
     var step: Step
-    var steps: [Step] = Step.steps(languages: false)
     /// Шаг «Язык»: выбранный язык (экран уже на нём) и язык системы (метка «Как в системе»).
     var language: AppLanguage = .ru
     var systemLanguage: AppLanguage = .ru
@@ -139,6 +131,7 @@ struct OnboardingContent: View {
     var next: () -> Void = {}
 
     private var chosen: Set<String> { OnboardingPlan.features(presets, selected: selected) }
+    private var steps: [Step] { Step.allCases }
     private var stepIndex: Int { steps.firstIndex(of: step) ?? 0 }
 
     var body: some View {

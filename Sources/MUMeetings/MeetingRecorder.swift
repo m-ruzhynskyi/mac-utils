@@ -63,8 +63,8 @@ package final class MeetingRecorder: NSObject, ObservableObject {
         package let folder: URL
         package var id: URL { folder }
         package var title: String { folder.lastPathComponent }
-        package var report: URL { folder.appendingPathComponent("Отчёт.md") }
-        package var transcript: URL { folder.appendingPathComponent("Расшифровка.txt") }
+        package var report: URL { folder.appendingPathComponent("Отчёт.md") }  // l10n: data — имена файлов записи на диске и промпт ИИ
+        package var transcript: URL { folder.appendingPathComponent("Расшифровка.txt") }  // l10n: data — имена файлов записи на диске и промпт ИИ
         package var hasReport: Bool { FileManager.default.fileExists(atPath: report.path) }
         package var hasTranscript: Bool { FileManager.default.fileExists(atPath: transcript.path) }
     }
@@ -124,7 +124,7 @@ package final class MeetingRecorder: NSObject, ObservableObject {
 
     package static var root: URL {
         let documents = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
-        return documents.appendingPathComponent("Встречи", isDirectory: true)
+        return documents.appendingPathComponent("Встречи", isDirectory: true)  // l10n: data — имена файлов записи на диске и промпт ИИ
     }
 
     /// Папка встречи по имени из ссылки `macutils://meeting-report?<имя>`: только одно имя внутри корня встреч — без `/`, `..` и
@@ -476,7 +476,7 @@ package final class MeetingRecorder: NSObject, ObservableObject {
                 let name = source.deletingPathExtension().lastPathComponent
                 let folder = MeetingFiles.uniqueFolder(in: Self.root, name: name)
                 try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-                try await Self.extractAudio(from: source, to: folder.appendingPathComponent("Собеседники.m4a"))
+                try await Self.extractAudio(from: source, to: folder.appendingPathComponent("Собеседники.m4a"))  // l10n: data — имена файлов записи на диске и промпт ИИ
                 reload()
                 enqueue(Job(folder: folder, reportOnly: false), waiter: nil)
             } catch {
@@ -559,7 +559,7 @@ package final class MeetingRecorder: NSObject, ObservableObject {
         }
         // Куски дорожек (после остановки или сбоя) — в обычные файлы.
         await MeetingMerge.finalize(folder: meeting.folder)
-        let tracks: [(file: String, speaker: String)] = [("Собеседники.m4a", "Собеседники"), ("Я.m4a", "Я")]
+        let tracks: [(file: String, speaker: String)] = [("Собеседники.m4a", "Собеседники"), ("Я.m4a", "Я")]  // l10n: data — имена файлов записи на диске и промпт ИИ
         do {
             var lines: [TranscriptLine] = []
             let existing = job.reportOnly ? try? String(contentsOf: meeting.transcript, encoding: .utf8) : nil
@@ -619,13 +619,13 @@ package final class MeetingRecorder: NSObject, ObservableObject {
         switch language {
         case .ru: return ""
         case .uk:
-            return " ВАЖНО: вместо русского пиши отчёт строго НА УКРАИНСКОМ и названия разделов тоже по-украински: ## Підсумок, ## Теми, ## Рішення, ## Завдання, ## Відкриті питання; пустой раздел — «немає»."
+            return " ВАЖНО: вместо русского пиши отчёт строго НА УКРАИНСКОМ и названия разделов тоже по-украински: ## Підсумок, ## Теми, ## Рішення, ## Завдання, ## Відкриті питання; пустой раздел — «немає»."  // l10n: data — имена файлов записи на диске и промпт ИИ
         case .en:
-            return " ВАЖНО: вместо русского пиши отчёт строго НА АНГЛИЙСКОМ и названия разделов тоже по-английски: ## Summary, ## Topics, ## Decisions, ## Tasks, ## Open questions; пустой раздел — «none»."
+            return " ВАЖНО: вместо русского пиши отчёт строго НА АНГЛИЙСКОМ и названия разделов тоже по-английски: ## Summary, ## Topics, ## Decisions, ## Tasks, ## Open questions; пустой раздел — «none»."  // l10n: data — имена файлов записи на диске и промпт ИИ
         }
     }
 
-    private nonisolated static let reportSystemRU = """
+    private nonisolated static let reportSystemRU = /* l10n: data — имена файлов записи на диске и промпт ИИ */ """
     Ты опытный секретарь встреч. Тебе дают расшифровку созвона (речь может быть на украинском, русском \
     или английском; в расшифровке бывают ошибки распознавания — восстанавливай смысл по контексту).
     «Я» — владелец записи, «Собеседники» — остальные участники.

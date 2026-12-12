@@ -1,6 +1,7 @@
 import SwiftUI
 import MUCore
 import MUDesign
+import MUL10n
 import MUFeatureCatalog
 
 /// Какую карточку каталога показать и подсветить (выбрали выключенную функцию в поиске боковой панели).
@@ -58,9 +59,10 @@ struct FeaturesPage: View {
         default: break
         }
         guard !query.trimmingCharacters(in: .whitespaces).isEmpty else { return true }
-        let text = [feature.title, feature.summary, feature.keywords, feature.category.title,
-                    feature.section.map(\.searchText) ?? ""].joined(separator: " ")
-        return FeatureSearch.matches(text, query: query)
+        let own = MUL10n.everyLanguage {
+            [feature.title, feature.summary, feature.keywords, feature.category.title].joined(separator: " ")
+        }
+        return FeatureSearch.matches(own + " " + (feature.section.map(\.searchText) ?? ""), query: query)
     }
 
     var body: some View {

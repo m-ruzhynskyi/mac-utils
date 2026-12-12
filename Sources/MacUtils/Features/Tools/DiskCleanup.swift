@@ -1,4 +1,5 @@
 import AppKit
+import MUL10n
 import SwiftUI
 import MUCore
 import MUDesign
@@ -228,7 +229,7 @@ final class DiskCleanupModel: ObservableObject {
 
     /// Текст итога. Перенос в Корзину не освобождает место — так и называется; безвозвратное удаление — «освобождено».
     nonisolated static func resultText(_ outcome: Outcome) -> String {
-        func size(_ bytes: Int64) -> String { ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file) }
+        func size(_ bytes: Int64) -> String { MUL10n.bytes(bytes) }
         var parts: [String] = []
         if outcome.deleted > 0 { parts.append(L("удалено насовсем %@", size(outcome.deleted))) }
         if outcome.trashed > 0 { parts.append(L("перенесено в Корзину %@ (место освободится после её очистки)", size(outcome.trashed))) }
@@ -327,7 +328,7 @@ struct DiskCleanupView: View {
     }
 
     private var primaryAction: some View {
-        Button(L("Очистить · %@", ByteCountFormatter.string(fromByteCount: model.checkedTotal, countStyle: .file))) {
+        Button(L("Очистить · %@", MUL10n.bytes(model.checkedTotal))) {
             model.clean()
         }
         .buttonStyle(.graphite(.primary, size: .compact))
@@ -369,7 +370,7 @@ struct DiskCleanupView: View {
         let expanded = model.expanded.contains(category.kind)
         return Row(category.title, subtitle: compact ? nil : category.detail, systemImage: category.symbol) {
             HStack(spacing: DS.Space.m) {
-                Text(model.scanning ? "…" : ByteCountFormatter.string(fromByteCount: model.total(category.kind), countStyle: .file))
+                Text(model.scanning ? "…" : MUL10n.bytes(model.total(category.kind)))
                     .font(DS.Font.mono(13, relativeTo: .callout)).foregroundStyle(.dsMute).lineLimit(1).fixedSize()
                 IconButton(L("Показать файлы"), systemImage: expanded ? "chevron.down" : "chevron.right", compact: true) {
                     if expanded { model.expanded.remove(category.kind) } else { model.expanded.insert(category.kind) }
@@ -392,7 +393,7 @@ struct DiskCleanupView: View {
                     Circle().fill(advice.verdict == .safe ? Color.dsAccLine : advice.verdict == .careful ? Color(nsColor: DS.Palette.warn) : .dsRec)
                         .frame(width: 8, height: 8)
                 }
-                Text(ByteCountFormatter.string(fromByteCount: item.size, countStyle: .file))
+                Text(MUL10n.bytes(item.size))
                     .font(DS.Font.mono(12, relativeTo: .caption)).foregroundStyle(.dsMute).lineLimit(1).fixedSize()
                 IconButton(L("Показать в Finder"), systemImage: "magnifyingglass", compact: true) {
                     NSWorkspace.shared.activateFileViewerSelecting([item.url])

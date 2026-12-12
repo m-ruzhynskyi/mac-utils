@@ -136,7 +136,7 @@ package enum UPSText {
     private static let hmLock = NSLock()
     private static let hmFormatter: DateFormatter = {
         let f = DateFormatter()
-        f.locale = Locale(identifier: "ru_RU")
+        f.locale = Locale(identifier: "en_US_POSIX")  // только цифры, 24 часа на всех языках
         f.dateFormat = "HH:mm"
         return f
     }()
@@ -197,13 +197,11 @@ package enum UPSText {
     /// Время в поясе Mac; не сегодняшнее — с датой.
     private static func time(_ date: Date, now: Date, calendar: Calendar) -> String {
         let f = DateFormatter()
-        f.locale = MUL10n.locale
         f.calendar = calendar
         f.timeZone = calendar.timeZone
         let sameDay = calendar.isDate(date, inSameDayAs: now)
         // ru — прежний вид («15 янв. 08:00»); uk/en — порядок и 12/24 ч по локали языка интерфейса.
-        if MUL10n.language == .ru { f.dateFormat = sameDay ? "HH:mm" : "d MMM HH:mm" }
-        else { f.setLocalizedDateFormatFromTemplate(sameDay ? "jmm" : "dMMMjmm") }
+        MUL10n.setDateFormat(f, russian: sameDay ? "HH:mm" : "d MMM HH:mm", template: sameDay ? "jmm" : "dMMMjmm")
         return f.string(from: date)
     }
 

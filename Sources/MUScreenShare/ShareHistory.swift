@@ -1,4 +1,5 @@
 import AppKit
+import MUL10n
 import SwiftUI
 import MUCore
 import MUDesign
@@ -339,7 +340,7 @@ package struct ShareHistoryList: View {
                         .help(history.live.contains(entry.id) ? L("Сейчас в эфире") : L("Сейчас не транслирует"))
                     VStack(alignment: .leading, spacing: 1) {
                         Text(entry.title).lineLimit(1)
-                        Text("\(ShareCode.display(entry.id)) · \(entry.lastSeen.formatted(date: .abbreviated, time: .shortened))")
+                        Text("\(ShareCode.display(entry.id)) · \(entry.lastSeen.formatted(Date.FormatStyle(date: .abbreviated, time: .shortened).locale(MUL10n.locale)))")
                             .font(.caption2).foregroundStyle(.secondary)
                     }
                     Spacer()

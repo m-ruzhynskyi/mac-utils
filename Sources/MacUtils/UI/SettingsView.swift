@@ -15,13 +15,8 @@ import MUFeatureCatalog
 // MARK: - Модель разрешений
 
 enum SettingsSearch {
-    /// Каждое слово запроса должно встречаться в тексте (без учёта регистра, ё = е).
-    static func matches(_ text: String, query: String) -> Bool {
-        let words = normalize(query).split(whereSeparator: \.isWhitespace)
-        guard !words.isEmpty else { return true }
-        let haystack = normalize(text)
-        return words.allSatisfy { haystack.contains($0) }
-    }
+    /// Каждое слово запроса должно встречаться в тексте — как в поиске каталога «Функции».
+    static func matches(_ text: String, query: String) -> Bool { FeatureSearch.matches(text, query: query) }
 
     static func filter(_ sections: [SettingsSection], query: String) -> [SettingsSection] {
         sections.filter { matches($0.searchText, query: query) }
@@ -30,10 +25,6 @@ enum SettingsSearch {
     /// Порядок показа в боковой панели: по группам (`SettingsGroup.sections`), а не по `allCases`.
     static func displayOrder(_ sections: [SettingsSection]) -> [SettingsSection] {
         SettingsGroup.allCases.flatMap(\.sections).filter(sections.contains)
-    }
-
-    private static func normalize(_ text: String) -> String {
-        text.lowercased().replacingOccurrences(of: "ё", with: "е")  // l10n: data — нормализация поиска
     }
 
     /// Поиск с каталогом «Функции»: разделы включённых функций и общие разделы, ниже — выключенные функции.

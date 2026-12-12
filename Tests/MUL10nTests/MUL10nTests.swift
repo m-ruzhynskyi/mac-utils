@@ -63,7 +63,7 @@ final class MUL10nTests: XCTestCase {
     }
 }
 
-/// Язык системы, решение при запуске и видимость выбора (без интерфейса).
+/// Язык системы и решение при запуске (без интерфейса).
 final class LanguageStartupTests: XCTestCase {
     func testLanguageCodes() {
         XCTAssertEqual(AppLanguage(code: "uk-UA"), .uk)
@@ -82,43 +82,42 @@ final class LanguageStartupTests: XCTestCase {
         XCTAssertEqual(AppLanguage.system(preferred: []), .en)
     }
 
-    func testHiddenUntilReleaseKeepsRussian() {
-        let s = LanguageStartup.decide(visible: false, stored: "uk", perApp: ["en"], system: ["uk"], freshInstall: true)
-        XCTAssertEqual(s, .hidden)
-        XCTAssertEqual(s.language, .ru)
-    }
-
     func testFreshInstallStartsInSystemLanguage() {
-        let s = LanguageStartup.decide(visible: true, stored: nil, perApp: nil, system: ["uk-UA", "ru-RU"], freshInstall: true)
+        let s = LanguageStartup.decide(stored: nil, perApp: nil, system: ["uk-UA", "ru-RU"], freshInstall: true)
         XCTAssertEqual(s, .onboarding(.uk))
         XCTAssertEqual(s.language, .uk)
     }
 
     /// Обновился и не выбирал: русский до выбора, окно один раз с отмеченным языком системы (решение владельца, вопрос 1).
     func testUpdaterKeepsRussianAndIsAskedOnce() {
-        let s = LanguageStartup.decide(visible: true, stored: nil, perApp: nil, system: ["en-US"], freshInstall: false)
+        let s = LanguageStartup.decide(stored: nil, perApp: nil, system: ["en-US"], freshInstall: false)
         XCTAssertEqual(s, .askOnce(preselect: .en))
         XCTAssertEqual(s.language, .ru)
     }
 
+    /// Отмечен основной язык системы, если это uk или en, иначе русский; выбор в прежних «Удалённых» сильнее.
+    func testUpdaterPreselection() {
+        func preselect(_ system: [String], earlier: String? = nil) -> LanguageStartup {
+            LanguageStartup.decide(stored: nil, perApp: nil, system: system, freshInstall: false, earlier: earlier)
+        }
+        XCTAssertEqual(preselect(["uk-UA", "ru-RU"]), .askOnce(preselect: .uk))
+        XCTAssertEqual(preselect(["de-DE", "en-US"]), .askOnce(preselect: .ru))
+        XCTAssertEqual(preselect([]), .askOnce(preselect: .ru))
+        XCTAssertEqual(preselect(["ru-RU"], earlier: "en"), .askOnce(preselect: .en))
+        XCTAssertEqual(preselect(["uk-UA"], earlier: "чужое"), .askOnce(preselect: .uk))
+    }
+
     func testStoredChoiceWins() {
-        XCTAssertEqual(LanguageStartup.decide(visible: true, stored: "en", perApp: nil, system: ["uk"], freshInstall: false), .use(.en))
-        XCTAssertEqual(LanguageStartup.decide(visible: true, stored: "en", perApp: ["en"], system: ["uk"], freshInstall: true), .use(.en))
+        XCTAssertEqual(LanguageStartup.decide(stored: "en", perApp: nil, system: ["uk"], freshInstall: false), .use(.en))
+        XCTAssertEqual(LanguageStartup.decide(stored: "en", perApp: ["en"], system: ["uk"], freshInstall: true), .use(.en))
     }
 
     /// Язык программы, выбранный в «Системных настройках → Язык и регион → Программы», побеждает свой.
     func testPerAppLanguageFromSystemSettingsWins() {
-        XCTAssertEqual(LanguageStartup.decide(visible: true, stored: "en", perApp: ["uk-UA"], system: ["en"], freshInstall: false), .use(.uk))
-        XCTAssertEqual(LanguageStartup.decide(visible: true, stored: nil, perApp: ["ru"], system: ["en"], freshInstall: false), .use(.ru))
+        XCTAssertEqual(LanguageStartup.decide(stored: "en", perApp: ["uk-UA"], system: ["en"], freshInstall: false), .use(.uk))
+        XCTAssertEqual(LanguageStartup.decide(stored: nil, perApp: ["ru"], system: ["en"], freshInstall: false), .use(.ru))
         // Чужой язык программы не в счёт.
-        XCTAssertEqual(LanguageStartup.decide(visible: true, stored: "uk", perApp: ["de"], system: ["en"], freshInstall: false), .use(.uk))
-    }
-
-    func testVisibility() {
-        XCTAssertFalse(LanguageFeature.isVisible(arguments: ["MacUtils"], info: [:]))
-        XCTAssertTrue(LanguageFeature.isVisible(arguments: ["MacUtils", "--languages"], info: [:]))
-        XCTAssertTrue(LanguageFeature.isVisible(arguments: ["MacUtils"], info: ["MULanguages": true]))
-        XCTAssertFalse(LanguageFeature.isVisible(arguments: ["MacUtils"], info: ["MULanguages": false]))
+        XCTAssertEqual(LanguageStartup.decide(stored: "uk", perApp: ["de"], system: ["en"], freshInstall: false), .use(.uk))
     }
 }
 
@@ -140,19 +139,18 @@ final class LanguageModelTests: XCTestCase {
         MUL10n.language = saved
     }
 
-    func testHiddenModelStaysRussianAndInactive() {
+    /// Выбор, сделанный в прежних «Удалённых», только отмечается в окне: до «Продолжить» всё по-русски.
+    func testEarlierRemoteChoiceIsPreselectedNotApplied() {
+        defaults.set("en", forKey: LanguageModel.remoteLanguageKey)
         let model = LanguageModel(defaults: defaults)
-        XCTAssertEqual(model.start(visible: false, freshInstall: true, perApp: nil, system: ["uk"]), .hidden)
-        XCTAssertFalse(model.isActive)
-        XCTAssertEqual(model.current, .ru)
+        XCTAssertEqual(model.start(freshInstall: false, perApp: nil, system: ["ru"]), .askOnce(preselect: .en))
         XCTAssertEqual(MUL10n.language, .ru)
-        XCTAssertNil(defaults.object(forKey: LanguageModel.storageKey))
+        XCTAssertFalse(model.hasChoice)
     }
 
     func testFreshInstallPreviewThenChoose() {
         let model = LanguageModel(defaults: defaults)
-        XCTAssertEqual(model.start(visible: true, freshInstall: true, perApp: nil, system: ["uk-UA"]), .onboarding(.uk))
-        XCTAssertTrue(model.isActive)
+        XCTAssertEqual(model.start(freshInstall: true, perApp: nil, system: ["uk-UA"]), .onboarding(.uk))
         XCTAssertEqual(MUL10n.language, .uk)
         XCTAssertFalse(model.hasChoice)
 
@@ -170,7 +168,7 @@ final class LanguageModelTests: XCTestCase {
     func testChangingLanguageInSettingsSuggestsRestartAndNotifies() {
         defaults.set("ru", forKey: LanguageModel.storageKey)
         let model = LanguageModel(defaults: defaults)
-        model.start(visible: true, freshInstall: false, perApp: ["ru"], system: ["uk"])
+        model.start(freshInstall: false, perApp: ["ru"], system: ["uk"])
         XCTAssertEqual(model.launchLanguage, .ru)
 
         let changed = expectation(forNotification: .appLanguageChanged, object: nil) { ($0.object as? AppLanguage) == .uk }
@@ -187,12 +185,12 @@ final class LanguageModelTests: XCTestCase {
     /// Обновившийся без выбора: русский, пока не ответил; выбор из «Системных настроек» сохраняется как свой.
     func testUpdaterAndPerAppOverride() {
         let updater = LanguageModel(defaults: defaults)
-        XCTAssertEqual(updater.start(visible: true, freshInstall: false, perApp: nil, system: ["en"]), .askOnce(preselect: .en))
+        XCTAssertEqual(updater.start(freshInstall: false, perApp: nil, system: ["en"]), .askOnce(preselect: .en))
         XCTAssertEqual(MUL10n.language, .ru)
         XCTAssertFalse(updater.hasChoice)
 
         let overridden = LanguageModel(defaults: defaults)
-        XCTAssertEqual(overridden.start(visible: true, freshInstall: false, perApp: ["uk"], system: ["en"]), .use(.uk))
+        XCTAssertEqual(overridden.start(freshInstall: false, perApp: ["uk"], system: ["en"]), .use(.uk))
         XCTAssertEqual(defaults.string(forKey: LanguageModel.storageKey), "uk")
         XCTAssertEqual(MUL10n.language, .uk)
     }

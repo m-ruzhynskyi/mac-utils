@@ -124,6 +124,6 @@ package final class ShareAudioResampler: @unchecked Sendable {
 /// Строки журнала о частотах (только числа).
 package enum ShareAudioRateLog {
     package static func change(path: String, outputBefore: Double, outputNow: Double, buffers: Double, sent: Double) -> String {
-        "Звук трансляции (\(path)): частоты сменились — выход \(Int(outputBefore))→\(Int(outputNow)) Гц, буферы \(Int(buffers)) Гц, отправка \(Int(sent)) Гц"
+        "Звук трансляции (\(path)): частоты сменились — выход \(Int(outputBefore))→\(Int(outputNow)) Гц, буферы \(Int(buffers)) Гц, отправка \(Int(sent)) Гц"  // l10n: data — строка журнала
     }
 }

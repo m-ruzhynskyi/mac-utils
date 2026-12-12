@@ -64,11 +64,11 @@ package enum ChapterClassifier {
     package enum Kind: Equatable { case intro, recap, credits, preview }
 
     private static let dictionary: [(Kind, [String])] = [
-        (.intro, ["intro", "opening", "op", "opening credits", "opening theme", "title sequence", "заставка", "вступление",
-                  "интро", "опенинг", "начальные титры", "オープニング"]),
-        (.recap, ["recap", "previously", "previously on", "пересказ", "ранее в сериале", "в предыдущих сериях"]),
-        (.credits, ["credits", "end credits", "ending", "ed", "outro", "титры", "финальные титры", "эндинг", "エンディング"]),
-        (.preview, ["preview", "next episode", "анонс", "следующая серия", "予告"]),
+        (.intro, ["intro", "opening", "op", "opening credits", "opening theme", "title sequence", "заставка", "вступление",  // l10n: data — названия глав для распознавания интро и титров
+                  "интро", "опенинг", "начальные титры", "オープニング"]),  // l10n: data — названия глав для распознавания интро и титров
+        (.recap, ["recap", "previously", "previously on", "пересказ", "ранее в сериале", "в предыдущих сериях"]),  // l10n: data — названия глав для распознавания интро и титров
+        (.credits, ["credits", "end credits", "ending", "ed", "outro", "титры", "финальные титры", "эндинг", "エンディング"]),  // l10n: data — названия глав для распознавания интро и титров
+        (.preview, ["preview", "next episode", "анонс", "следующая серия", "予告"]),  // l10n: data — названия глав для распознавания интро и титров
     ]
 
     /// После этих фраз может идти название («Previously on Harbor»). После остальных — только номер
@@ -82,7 +82,7 @@ package enum ChapterClassifier {
 
     /// Слова и числа по отдельности: «OP1» → [«op», «1»], «Op. 27 No. 2» → [«op», «27», «no», «2»].
     package static func tokens(_ title: String) -> [String] {
-        var text = title.lowercased().replacingOccurrences(of: "ё", with: "е")
+        var text = title.lowercased().replacingOccurrences(of: "ё", with: "е")  // l10n: data — названия глав для распознавания интро и титров
         for apostrophe in ["'", "’", "ʼ", "`", "‘"] { text = text.replacingOccurrences(of: apostrophe, with: "") }
         var tokens: [String] = []
         var current = ""

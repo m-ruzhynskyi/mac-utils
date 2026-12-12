@@ -59,7 +59,7 @@ package enum VDDSettings {
             let dims = parts.first?.split(separator: "x") ?? []
             guard dims.count == 2, let w = Int(dims[0]), let h = Int(dims[1]),
                   VDDResolution.widthRange.contains(w), VDDResolution.heightRange.contains(h) else { continue }
-            let hz = parts.count > 1 ? Int(parts[1].replacingOccurrences(of: "hz", with: "").replacingOccurrences(of: "гц", with: "")) ?? 60 : 60
+            let hz = parts.count > 1 ? Int(parts[1].replacingOccurrences(of: "hz", with: "").replacingOccurrences(of: "гц", with: "")) ?? 60 : 60  // l10n: data — разбор ввода «гц»
             let res = VDDResolution(width: w, height: h, hz: VDDResolution.hzRange.contains(hz) ? hz : 60)
             if !out.contains(res) { out.append(res) }
         }

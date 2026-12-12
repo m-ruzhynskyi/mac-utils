@@ -29,7 +29,7 @@ struct GeneralPage: View {
                 }
             }
             // Пока выбор языка скрыт до выпуска — строки нет.
-            if language.isActive { LanguageSettingsSection(model: language) }
+            LanguageSettingsSection(model: language)
             ListCard {
                 ToggleRow(L("Открывать при входе в систему"), subtitle: L("Mac Utils запускается вместе с macOS"), systemImage: "power",
                           isOn: Binding(get: { permissions.launchAtLogin }, set: { permissions.setLaunchAtLogin($0) }))
