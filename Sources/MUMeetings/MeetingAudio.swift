@@ -7,9 +7,9 @@ import MUCore
 /// M4A читается только после закрытия файла, поэтому одна длинная дорожка при ⌘Q, падении или зависании пропала бы целиком.
 /// Вместо этого каждые `MeetingChunking.seconds` секунд файл закрывается и начинается следующий: сбой стоит не больше одного куска.
 package enum MeetingFiles {
-    package static let systemTrack = "Собеседники"
-    package static let micTrack = "Я"
-    package static let markerName = "Идёт запись.json"
+    package static let systemTrack = "Собеседники"  // l10n: data — имена файлов записи на диске
+    package static let micTrack = "Я"  // l10n: data — имена файлов записи на диске
+    package static let markerName = "Идёт запись.json"  // l10n: data — имена файлов записи на диске
 
     /// «Имя», «Имя (2)», «Имя (3)»… — первое, которое не занято.
     package static func uniqueName(_ base: String, taken: (String) -> Bool) -> String {
@@ -81,7 +81,7 @@ package enum MeetingFiles {
 
     // MARK: Метка «в очереди на расшифровку»
 
-    package static let queueMarkerName = "В очереди.json"
+    package static let queueMarkerName = "В очереди.json"  // l10n: data — имена файлов записи на диске
 
     /// Задача очереди, пережившая перезапуск. `attempts` — сколько раз её начинали: если приложение падает
     /// на этой встрече, после второго раза она не запускается сама (только по кнопке) — без бесконечных повторов.

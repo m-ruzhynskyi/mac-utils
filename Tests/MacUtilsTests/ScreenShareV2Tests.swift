@@ -316,15 +316,6 @@ final class ScreenShareV2Tests: XCTestCase {
         XCTAssertEqual(signed["type"] as? String, "accept")
     }
 
-    func testQueuePluralForms() {
-        XCTAssertEqual(ShareRequestQueueView.requests(1), "запрос")
-        XCTAssertEqual(ShareRequestQueueView.requests(2), "запроса")
-        XCTAssertEqual(ShareRequestQueueView.requests(5), "запросов")
-        XCTAssertEqual(ShareRequestQueueView.requests(11), "запросов")
-        XCTAssertEqual(ShareRequestQueueView.requests(21), "запрос")
-        XCTAssertEqual(ShareRequestQueueView.requests(22), "запроса")
-    }
-
     func testQueueDeduplicatesAndRemovesByKey() {
         let queue = ShareRequestQueue()
         queue.playsSound = false

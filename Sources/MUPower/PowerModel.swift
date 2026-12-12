@@ -139,14 +139,22 @@ package struct PowerText: Sendable {
 
     package init(calendar: Calendar = .autoupdatingCurrent) { self.calendar = calendar }
 
-    private func format(_ date: Date, _ pattern: String) -> String {
+    /// `pattern` — русский вид; `template` — набор полей, порядок которых в uk и en берётся из локали.
+    private func format(_ date: Date, _ pattern: String, template: String? = nil) -> String {
         let f = DateFormatter()
-        f.locale = MUL10n.locale
         f.calendar = calendar
         f.timeZone = calendar.timeZone
-        f.dateFormat = pattern
+        if let template {
+            MUL10n.setDateFormat(f, russian: pattern, template: template)
+        } else {
+            f.locale = MUL10n.locale
+            f.dateFormat = pattern
+        }
         return f.string(from: date)
     }
+
+    /// «3 нояб.» / «Nov 3».
+    private func day(_ date: Date) -> String { format(date, "d MMM", template: "dMMM") }
 
     package func clock(_ date: Date) -> String { format(date, "HH:mm") }
     package func weekday(_ date: Date) -> String { format(date, "EEEEEE").lowercased() }
@@ -159,7 +167,7 @@ package struct PowerText: Sendable {
         case 0: return L("в %@", clock(date))
         case 1: return L("завтра в %@", clock(date))
         case -1: return L("вчера в %@", clock(date))
-        default: return L("%@ в %@", format(date, "d MMM"), clock(date))
+        default: return L("%@ в %@", day(date), clock(date))
         }
     }
 
@@ -170,7 +178,7 @@ package struct PowerText: Sendable {
         case 0: return clock(date)
         case 1: return L("завтра %@", clock(date))
         case -1: return L("вчера %@", clock(date))
-        default: return "\(format(date, "d MMM")) \(clock(date))"
+        default: return "\(day(date)) \(clock(date))"
         }
     }
 

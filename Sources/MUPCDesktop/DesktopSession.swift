@@ -148,14 +148,14 @@ package final class DesktopSession: ObservableObject {
         let source = source ?? (preset == nil ? .shortcut : .press)
         let preset = preset ?? monitor.selectedPreset
         if relaunchTask != nil || isStarting {
-            trace("Moonlight уже запускается — повтор пропускаю")
+            trace("Moonlight уже запускается — повтор пропускаю")  // l10n: data — строка журнала
             return .busy
         }
         let running = moonlight.isRunning
         if running, source == .shortcut || activePreset == preset {
             moonlight.activate()
-            trace(activePreset == preset ? "«\(preset.name)» \(preset.width)×\(preset.height) · \(preset.fps) уже открыт — вывожу Moonlight вперёд"
-                                         : "Moonlight уже открыт — вывожу вперёд (сочетание или ⌥Tab, без перезапуска)")
+            trace(activePreset == preset ? "«\(preset.name)» \(preset.width)×\(preset.height) · \(preset.fps) уже открыт — вывожу Moonlight вперёд"  // l10n: data — строка журнала
+                                         : "Moonlight уже открыт — вывожу вперёд (сочетание или ⌥Tab, без перезапуска)")  // l10n: data — строка журнала
             log("Moonlight уже открыт — вывожу вперёд")
             return .broughtToFront
         }
@@ -166,16 +166,16 @@ package final class DesktopSession: ObservableObject {
             let label = "\(preset.name) · \(preset.width)×\(preset.height) · \(preset.fps)"
             guard let ask else {
                 moonlight.activate()
-                trace("Moonlight открыт не Mac Utils, спросить негде — только вывожу вперёд")
+                trace("Moonlight открыт не Mac Utils, спросить негде — только вывожу вперёд")  // l10n: data — строка журнала
                 return .broughtToFront
             }
-            trace("Moonlight открыт не Mac Utils — спрашиваю, переподключить ли с «\(preset.name)»")
+            trace("Moonlight открыт не Mac Utils — спрашиваю, переподключить ли с «\(preset.name)»")  // l10n: data — строка журнала
             ask(ReconnectQuestion(title: L("Moonlight уже открыт"), detail: L("Переподключить с пресетом «%@»? Текущий стрим закроется.", label),
                                   reconnect: { [weak self] in self?.confirmReconnect(preset) },
                                   showOnly: { [weak self] in self?.showOnly() }))
             return .asked
         }
-        trace("Moonlight открыт Mac Utils со стримом «\(active.name)» \(active.width)×\(active.height) — переподключаю с «\(preset.name)»: \(command.shown)")
+        trace("Moonlight открыт Mac Utils со стримом «\(active.name)» \(active.width)×\(active.height) — переподключаю с «\(preset.name)»: \(command.shown)")  // l10n: data — строка журнала
         startRelaunch(command, preset: preset)
         return .relaunched(command.line)
     }
@@ -184,8 +184,8 @@ package final class DesktopSession: ObservableObject {
     package func launchPreview(_ preset: MoonlightPreset) -> (notRunning: String, running: String)? {
         guard let base = monitor.connectArguments(preset) else { return nil }
         let line = MoonlightCommand.shellLine(DesktopLaunch.arguments(base))
-        return (line, "открыт Mac Utils с «\(preset.name)» — только вперёд; с другим пресетом — закрыть (ждать ≤ \(Int(Self.relaunchTimeout)) с) → \(line); "
-                + "открыт не Mac Utils — спросить «Переподключить / Только показать»; ⌃⌥⌘W и ⌥Tab — только вперёд")
+        return (line, "открыт Mac Utils с «\(preset.name)» — только вперёд; с другим пресетом — закрыть (ждать ≤ \(Int(Self.relaunchTimeout)) с) → \(line); "  // l10n: data — строка журнала
+                + "открыт не Mac Utils — спросить «Переподключить / Только показать»; ⌃⌥⌘W и ⌥Tab — только вперёд")  // l10n: data — строка журнала
     }
 
     /// Приложение «Desktop» среди приложений ПК в Moonlight; nil — Moonlight их ещё не получил.
@@ -196,10 +196,10 @@ package final class DesktopSession: ObservableObject {
 
     /// «Переподключить» в вопросе: закрыть открытый Moonlight и открыть с пресетом (уже закрыт — просто открыть).
     package func confirmReconnect(_ preset: MoonlightPreset) {
-        guard relaunchTask == nil, !isStarting else { trace("«Переподключить»: запуск уже идёт"); return }
+        guard relaunchTask == nil, !isStarting else { trace("«Переподключить»: запуск уже идёт"); return }  // l10n: data — строка журнала
         guard let command = command(for: preset) else { _ = failure(for: preset); return }
         guard moonlight.isRunning else { _ = launchNow(command, preset: preset); return }
-        trace("«Переподключить»: закрываю открытый Moonlight и открываю «\(preset.name)»: \(command.shown)")
+        trace("«Переподключить»: закрываю открытый Moonlight и открываю «\(preset.name)»: \(command.shown)")  // l10n: data — строка журнала
         startRelaunch(command, preset: preset)
     }
 
@@ -207,7 +207,7 @@ package final class DesktopSession: ObservableObject {
     package func showOnly() {
         guard moonlight.isRunning else { return }
         moonlight.activate()
-        trace("«Только показать»: Moonlight вперёд, стрим не трогаю")
+        trace("«Только показать»: Moonlight вперёд, стрим не трогаю")  // l10n: data — строка журнала
     }
 
     /// Вопрос «Moonlight уже открыт — переподключить?» с ответами для кнопок тоста.
@@ -231,7 +231,7 @@ package final class DesktopSession: ObservableObject {
         guard moonlight.isInstalled, let host = monitor.target?.host, let base = monitor.connectArguments(preset) else { return nil }
         let args = DesktopLaunch.arguments(base)
         if DesktopLaunch.hasApp(MoonlightCommand.app, in: DesktopLaunch.appNames(read: moonlightPrefs)) == false {
-            trace("в Moonlight нет приложения «\(MoonlightCommand.app)» у ПК — Moonlight скажет «Failed to find application»")
+            trace("в Moonlight нет приложения «\(MoonlightCommand.app)» у ПК — Moonlight скажет «Failed to find application»")  // l10n: data — строка журнала
         }
         return Command(args: args, line: MoonlightCommand.shellLine(args), shown: DesktopLaunch.redacted(args, host: host))
     }
@@ -239,14 +239,14 @@ package final class DesktopSession: ObservableObject {
     /// Почему команды нет: тост и строка журнала.
     private func failure(for preset: MoonlightPreset) -> OpenResult {
         if !moonlight.isInstalled {
-            trace("Moonlight не установлен")
+            trace("Moonlight не установлен")  // l10n: data — строка журнала
             notify?(L("Moonlight не установлен"), L("Установите Moonlight и добавьте в него ПК")); return .notInstalled
         }
         if monitor.target == nil {
-            trace("адрес ПК не задан")
+            trace("адрес ПК не задан")  // l10n: data — строка журнала
             notify?(L("Адрес ПК не задан"), L("Задайте его на странице «Windows-ПК»")); return .noAddress
         }
-        trace("пресет «\(preset.name)» вне пределов — не запускаю")
+        trace("пресет «\(preset.name)» вне пределов — не запускаю")  // l10n: data — строка журнала
         notify?(L("Пресет «%@» не подходит", preset.name), L("Разрешение, к/с или битрейт вне пределов — исправьте его в «Рабочем столе ПК»"))
         return .badPreset
     }
@@ -264,7 +264,7 @@ package final class DesktopSession: ObservableObject {
         moonlight.terminate()
         for _ in 0..<Int(Self.relaunchTimeout / 0.25) where moonlight.isRunning { await sleep(0.25) }
         if moonlight.isRunning {
-            trace("Moonlight не закрылся за \(Int(Self.relaunchTimeout)) с — открываю новый экземпляр (open -n)")
+            trace("Moonlight не закрылся за \(Int(Self.relaunchTimeout)) с — открываю новый экземпляр (open -n)")  // l10n: data — строка журнала
             notify?(L("Moonlight не закрылся"), L("Открываю новый рядом с зависшим — старое окно Moonlight закройте сами"))
         }
         _ = launchNow(command, preset: preset)
@@ -272,14 +272,14 @@ package final class DesktopSession: ObservableObject {
 
     private func launchNow(_ command: Command, preset: MoonlightPreset) -> OpenResult {
         guard moonlight.launch(command.args) else {
-            trace("open не запустил Moonlight: \(command.shown)")
+            trace("open не запустил Moonlight: \(command.shown)")  // l10n: data — строка журнала
             notify?(L("Не удалось открыть Moonlight"), nil); return .failed
         }
         // Пока новый Moonlight не появился среди запущенных, повторное нажатие второй не запустит.
         startedAt = now()
         activePreset = preset
         log("рабочий стол ПК: \(command.line)")
-        trace("запуск «\(preset.name)»: \(command.shown)")
+        trace("запуск «\(preset.name)»: \(command.shown)")  // l10n: data — строка журнала
         if let screen = targetScreen {
             let mode = preset.displayMode ?? defaultMode
             Task { await self.placeWhenReady(on: screen, mode: mode) }

@@ -211,7 +211,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@ Closed the Session"
+            "value" : "%@ closed the session"
           }
         },
         "uk" : {
@@ -279,7 +279,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@ Didn’t Start"
+            "value" : "%@ didn’t start"
           }
         },
         "uk" : {
@@ -296,7 +296,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@ Not Found"
+            "value" : "%@ not found"
           }
         },
         "uk" : {
@@ -313,7 +313,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@ Doesn’t Open Aliases"
+            "value" : "%@ doesn’t open aliases"
           }
         },
         "uk" : {
@@ -381,7 +381,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@ Is Not Installed"
+            "value" : "%@ isn’t installed"
           }
         },
         "uk" : {
@@ -432,7 +432,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@ Opened"
+            "value" : "%@ opened"
           }
         },
         "uk" : {
@@ -449,7 +449,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@ Opened, Password Not Entered"
+            "value" : "%@ opened, password not entered"
           }
         },
         "uk" : {
@@ -466,7 +466,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@ Is Showing Its Own Window"
+            "value" : "%@ is showing its own window"
           }
         },
         "uk" : {
@@ -1971,7 +1971,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "UniTalk Didn’t Open — Number Copied"
+            "value" : "UniTalk didn’t open — number copied"
           }
         },
         "uk" : {
@@ -2056,7 +2056,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Windows App Isn’t Installed — Address Copied"
+            "value" : "Windows App isn’t installed — address copied"
           }
         },
         "uk" : {
@@ -2101,6 +2101,23 @@
         }
       }
     },
+    "anydesk teamviewer удалённый доступ" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "anydesk teamviewer remote access"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "anydesk teamviewer віддалений доступ"
+          }
+        }
+      }
+    },
     "anydesk:ID + ввод пароля через Универсальный доступ" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2114,6 +2131,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "anydesk:ID + введення пароля через Універсальний доступ"
+          }
+        }
+      }
+    },
+    "claude chatgpt невидимый демонстрация" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "claude chatgpt invisible screen sharing"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "claude chatgpt невидимий демонстрація"
           }
         }
       }
@@ -2303,6 +2337,23 @@
         }
       }
     },
+    "qr код ссылка распознать" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "qr code link url recognize scan"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "qr код посилання розпізнати"
+          }
+        }
+      }
+    },
     "whisper.cpp через Homebrew и модель около 550 МБ. Работает без интернета." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2316,6 +2367,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "whisper.cpp через Homebrew і модель близько 550 МБ. Працює без інтернету."
+          }
+        }
+      }
+    },
+    "windows пк компьютер moonlight tailscale mu link связать сопряжение код mac utils share аптайм пинг клавиатура ctrl win ⌘c ⌘v копировать вставить строка меню значок точка sunshine свет пропал снова в сети подключить пресет адрес переименовать" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "windows pc computer moonlight tailscale mu link connect pair pairing code mac utils share uptime ping keyboard ctrl win ⌘c ⌘v copy paste menu bar icon dot sunshine power lost back online preset address rename"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "windows пк комп’ютер moonlight tailscale mu link зв’язати сполучення код mac utils share аптайм пінг клавіатура ctrl win ⌘c ⌘v копіювати вставити рядок меню значок крапка sunshine світло зникло знову в мережі підключити пресет адреса перейменувати"
           }
         }
       }
@@ -2834,7 +2902,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Address Copied"
+            "value" : "Address copied"
           }
         },
         "uk" : {
@@ -3869,7 +3937,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Type the Password Yourself"
+            "value" : "Type the password yourself"
           }
         },
         "uk" : {
@@ -3886,7 +3954,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Input Stopped"
+            "value" : "Input stopped"
           }
         },
         "uk" : {
@@ -5295,7 +5363,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Choose Console and Click Connect"
+            "value" : "Choose Console and click Connect"
           }
         },
         "uk" : {
@@ -10565,7 +10633,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Login Copied"
+            "value" : "Login copied"
           }
         },
         "uk" : {
@@ -12435,7 +12503,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Couldn’t Connect — ID Copied"
+            "value" : "Couldn’t connect — ID copied"
           }
         },
         "uk" : {
@@ -12452,7 +12520,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Couldn’t Confirm the Connection"
+            "value" : "Couldn’t confirm the connection"
           }
         },
         "uk" : {
@@ -12503,7 +12571,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Couldn’t Read the File"
+            "value" : "Couldn’t read the file"
           }
         },
         "uk" : {
@@ -12537,7 +12605,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Couldn’t Save the Template"
+            "value" : "Couldn’t save the template"
           }
         },
         "uk" : {
@@ -15478,7 +15546,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Password Entered"
+            "value" : "Password entered"
           }
         },
         "uk" : {
@@ -15495,7 +15563,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Password Entered · Session Not Confirmed"
+            "value" : "Password entered · Session not confirmed"
           }
         },
         "uk" : {
@@ -16923,7 +16991,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Connected Without Password"
+            "value" : "Connected without a password"
           }
         },
         "uk" : {
@@ -17110,7 +17178,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@ Signature Not Verified"
+            "value" : "%@ signature not verified"
           }
         },
         "uk" : {
@@ -19031,7 +19099,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Check the Password in the File"
+            "value" : "Check the password in the file"
           }
         },
         "uk" : {
@@ -20986,7 +21054,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "No Session Chosen in %@"
+            "value" : "No session chosen in %@"
           }
         },
         "uk" : {
@@ -23689,7 +23757,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Phone Number Copied"
+            "value" : "Phone number copied"
           }
         },
         "uk" : {
@@ -25253,7 +25321,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Connections File Not Read"
+            "value" : "Connections file not read"
           }
         },
         "uk" : {
@@ -26437,6 +26505,23 @@
         }
       }
     },
+    "автозапуск вход в систему dock значок строка меню разрешения универсальный доступ запись экрана полный доступ к диску обновления версия что нового репозиторий" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "autostart launch at login dock icon menu bar permissions accessibility screen recording full disk access updates version what's new repository"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "автозапуск вхід у систему dock значок рядок меню дозволи універсальний доступ запис екрана повний доступ до диска оновлення версія що нового репозиторій"
+          }
+        }
+      }
+    },
     "без ID" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -26518,6 +26603,57 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "введення пароля через Універсальний доступ"
+          }
+        }
+      }
+    },
+    "ввод текста раскладка для приложения источник ввода язык" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "text input keyboard layout per app input source language"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "введення тексту розкладка для програми джерело введення мова"
+          }
+        }
+      }
+    },
+    "взгляд в камеру глаза зрачки звонок zoom discord meet teams telegram obs syphon виртуальная камера смотреть в камеру" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "eye contact camera eyes pupils gaze call zoom discord meet teams telegram obs syphon virtual camera look at camera"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "погляд у камеру очі зіниці дзвінок zoom discord meet teams telegram obs syphon віртуальна камера дивитися в камеру"
+          }
+        }
+      }
+    },
+    "видеоплеер видео плеер фильм сериал mp4 mov m4v mp3 субтитры srt ass дорожка скорость плейлист пропустить интро титры следующая серия кадр картинка в картинке pip" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "video player movie series mp4 mov m4v mp3 subtitles srt ass track speed playlist skip intro credits next episode frame picture in picture pip"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "відеоплеєр відео плеєр фільм серіал mp4 mov m4v mp3 субтитри srt ass доріжка швидкість плейлист пропустити інтро титри наступна серія кадр картинка в картинці pip"
           }
         }
       }
@@ -26607,6 +26743,23 @@
         }
       }
     },
+    "вырезать вставить finder перенос файлов ⌘x ⌘v" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "cut paste finder move files ⌘x ⌘v"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "вирізати вставити finder перенесення файлів ⌘x ⌘v"
+          }
+        }
+      }
+    },
     "высокий" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -26637,6 +26790,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "вихід із системи"
+          }
+        }
+      }
+    },
+    "громкость приложений звук микшер" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "app volume sound audio mixer"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "гучність програм звук мікшер"
+          }
+        }
+      }
+    },
+    "диспетчер задач процессы завершить" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "task manager processes force quit kill"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "диспетчер завдань процеси завершити"
           }
         }
       }
@@ -26743,6 +26930,23 @@
         }
       }
     },
+    "загрузки сортировка папки правила корзина" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "downloads sorting folders rules trash"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "завантаження сортування папки правила смітник"
+          }
+        }
+      }
+    },
     "замечаний %@" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -26756,6 +26960,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "зауважень %@"
+          }
+        }
+      }
+    },
+    "записи встреч созвон микрофон расшифровка whisper отчёт" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "meeting recordings call microphone transcript whisper report summary"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "записи зустрічей дзвінок мікрофон розшифровка whisper звіт"
           }
         }
       }
@@ -26811,6 +27032,23 @@
         }
       }
     },
+    "зима снег снегопад сугробы гирлянда огни новый год праздник ёлка атмосфера метель декор" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "winter snow snowfall snowdrifts garland lights new year christmas holiday tree atmosphere blizzard decoration"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "зима сніг снігопад кучугури гірлянда вогні новий рік свято ялинка атмосфера хуртовина декор"
+          }
+        }
+      }
+    },
     "из блока «Router»" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -26841,6 +27079,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "обране"
+          }
+        }
+      }
+    },
+    "ии chatgpt codex claude openai anthropic исправить текст умные имена" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ai chatgpt codex claude openai anthropic fix text smart names"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ші ai chatgpt codex claude openai anthropic виправити текст розумні назви"
+          }
+        }
+      }
+    },
+    "исключения исключённые программы виртуальная машина parallels vmware utm виртуалбокс удалённый рабочий стол общий экран remote desktop teamviewer anydesk перехват клавиш колесо мыши не работает ⌥tab" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "exclusions excluded apps virtual machine parallels vmware utm virtualbox remote desktop screen sharing teamviewer anydesk key interception mouse wheel not working ⌥tab"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "винятки виключені програми віртуальна машина parallels vmware utm virtualbox віддалений робочий стіл спільний екран remote desktop teamviewer anydesk перехоплення клавіш коліщатко миші не працює ⌥tab"
           }
         }
       }
@@ -26879,6 +27151,23 @@
         }
       }
     },
+    "клавиши windows ctrl c ctrl v ctrl x копировать вставить вырезать контрол" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "windows keys ctrl c ctrl v ctrl x copy paste cut control"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "клавіші windows ctrl c ctrl v ctrl x копіювати вставити вирізати контрол"
+          }
+        }
+      }
+    },
     "критический" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -26892,6 +27181,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "критичне"
+          }
+        }
+      }
+    },
+    "мои снимки история поиск умная папка копии снимков" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "my shots screenshots history search smart folder copies"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "мої знімки історія пошук розумна папка копії знімків"
+          }
+        }
+      }
+    },
+    "монитор системы процессор память диск сеть батарея" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "system monitor processor cpu memory ram disk network battery"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "монітор системи процесор пам’ять диск мережа акумулятор батарея"
           }
         }
       }
@@ -26981,6 +27304,23 @@
         }
       }
     },
+    "окна раскладка половины четверти прилипание поверх всех закрепить мониторы" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "windows layout halves quarters snapping always on top pin monitors displays"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "вікна розташування половини чверті прилипання поверх усіх закріпити монітори"
+          }
+        }
+      }
+    },
     "от батареи" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -27045,6 +27385,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "відкрити / увімкнути"
+          }
+        }
+      }
+    },
+    "очистка диска кэш корзина загрузки место" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "disk cleanup cache trash downloads space storage"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "очищення диска кеш смітник завантаження місце"
+          }
+        }
+      }
+    },
+    "панель вкладки порядок инструменты значок 🔧" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "panel tabs order tools icon 🔧"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "панель вкладки порядок інструменти значок 🔧"
           }
         }
       }
@@ -27117,6 +27491,23 @@
         }
       }
     },
+    "переключатель приложений ⌘tab окна превью" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "app switcher ⌘tab windows previews thumbnails"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "перемикач програм ⌘tab вікна прев’ю"
+          }
+        }
+      }
+    },
     "переключение окон программы" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -27168,6 +27559,23 @@
         }
       }
     },
+    "перерывы глаза тёплый экран ночной режим 20-20-20 не засыпать сон caffeinate кофеин" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "breaks eyes warm screen night mode 20-20-20 keep awake sleep caffeinate caffeine"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "перерви очі теплий екран нічний режим 20-20-20 не засинати сон caffeinate кофеїн"
+          }
+        }
+      }
+    },
     "переход между рабочими столами" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -27181,6 +27589,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "перехід між робочими столами"
+          }
+        }
+      }
+    },
+    "пк компьютер moonlight sunshine tailscale mu link rdp windows app" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "pc computer moonlight sunshine tailscale mu link rdp windows app"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "пк комп’ютер moonlight sunshine tailscale mu link rdp windows app"
+          }
+        }
+      }
+    },
+    "плавная прокрутка колесо мыши скорость инерция" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "smooth scrolling mouse wheel speed inertia"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "плавне прокручування коліщатко миші швидкість інерція"
           }
         }
       }
@@ -27236,6 +27678,23 @@
         }
       }
     },
+    "подсказчик на встрече собеседование созвон вопросы ответы ии codex claude панель невидимая демонстрация экрана расшифровка микрофон" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "meeting copilot prompter interview call questions answers ai codex claude panel invisible screen sharing transcript microphone"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "підказувач на зустрічі співбесіда дзвінок запитання відповіді ші ai codex claude панель невидима демонстрація екрана розшифровка мікрофон"
+          }
+        }
+      }
+    },
     "поиск в Finder" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -27266,6 +27725,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "показати або сховати Dock"
+          }
+        }
+      }
+    },
+    "полка файлы перетаскивание встряхнуть" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "shelf files drag and drop shake"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "полиця файли перетягування струснути"
           }
         }
       }
@@ -27372,6 +27848,57 @@
         }
       }
     },
+    "раскладка ghbdtn исправить слово перевести клавиатуру" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "layout ghbdtn fix word convert keyboard"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "розкладка ghbdtn виправити слово перекласти клавіатуру"
+          }
+        }
+      }
+    },
+    "рисование на экране перо стрелка маркер презентация" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "drawing on screen annotate pen arrow marker highlighter presentation"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "малювання на екрані перо стрілка маркер презентація"
+          }
+        }
+      }
+    },
+    "свет электричество отключения график yasno дтек дбж роутер лампа pi raspberry power-bot токен tailscale уведомления" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "home power electricity outage blackout schedule yasno dtek ups router lamp light pi raspberry power-bot token tailscale notifications"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "світло електрика відключення графік yasno дтек дбж роутер лампа pi raspberry power-bot токен tailscale сповіщення"
+          }
+        }
+      }
+    },
     "сейчас" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -27385,6 +27912,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "зараз"
+          }
+        }
+      }
+    },
+    "сейчас играет музыка spotify apple music плеер обложка" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "now playing music spotify apple music player artwork"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "зараз грає музика spotify apple music плеєр обкладинка"
+          }
+        }
+      }
+    },
+    "скрытый экран claude chatgpt ии подсказка звонок демонстрация экрана zoom meet discord невидимый второй экран окно зеркало перед звонком наушники dock уведомления" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "hidden screen claude chatgpt ai hint call screen sharing zoom meet discord invisible second display window mirror before call headphones dock notifications"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "прихований екран claude chatgpt ші ai підказка дзвінок демонстрація екрана zoom meet discord невидимий другий екран вікно дзеркало перед дзвінком навушники dock сповіщення"
           }
         }
       }
@@ -27440,6 +28001,23 @@
         }
       }
     },
+    "снимок скриншот разметка распознать текст ocr запись экрана видео gif длинный снимок шаги коллаж папка буфер" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "screenshot capture markup recognize text ocr screen recording video gif scrolling long screenshot steps collage folder clipboard"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "знімок скриншот розмітка розпізнати текст ocr запис екрана відео gif довгий знімок кроки колаж папка буфер"
+          }
+        }
+      }
+    },
     "снимок экрана macOS" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -27453,6 +28031,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "знімок екрана macOS"
+          }
+        }
+      }
+    },
+    "собеседование подсказки" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "interview prompts hints"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "співбесіда підказки"
+          }
+        }
+      }
+    },
+    "сочетания клавиш горячие клавиши шорткаты переназначить конфликт занято hotkey shortcut команды ссылки url macutils:// siri spotlight автоматизация действия" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "keyboard shortcuts hot keys rebind conflict taken hotkey shortcut shortcuts app links url macutils:// siri spotlight automation actions"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "сполучення клавіш гарячі клавіші шорткати перепризначити конфлікт зайнято hotkey shortcut команди посилання url macutils:// siri spotlight автоматизація дії"
           }
         }
       }
@@ -27559,6 +28171,23 @@
         }
       }
     },
+    "текстовый редактор блокнот notepad frm rtf txt log json xml csv кодировка вкладки знаки $ доллар открыть с помощью" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "text editor notepad frm rtf txt log json xml csv encoding tabs dollar $ signs open with"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "текстовий редактор блокнот notepad frm rtf txt log json xml csv кодування вкладки знаки $ долар відкрити за допомогою"
+          }
+        }
+      }
+    },
     "только описание" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -27576,6 +28205,40 @@
         }
       }
     },
+    "трансляция экрана зрители id ретранслятор relay доверенные отпечаток ключ эфир" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "screen share broadcast viewers id relay trusted fingerprint key live"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "трансляція екрана глядачі id ретранслятор relay довірені відбиток ключ ефір"
+          }
+        }
+      }
+    },
+    "удаление программ остатки приложения" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "uninstall remove apps leftovers"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "видалення програм залишки застосунки"
+          }
+        }
+      }
+    },
     "удалено насовсем %@" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -27589,6 +28252,57 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "видалено назавжди %@"
+          }
+        }
+      }
+    },
+    "удалённые подключения anydesk teamviewer удалённый доступ компьютеры id пароль таблица xlsx xml excel ⌃⌥⌘a" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "remote connections anydesk teamviewer remote access computers id password spreadsheet table xlsx xml excel ⌃⌥⌘a"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "віддалені підключення anydesk teamviewer віддалений доступ комп’ютери id пароль таблиця xlsx xml excel ⌃⌥⌘a"
+          }
+        }
+      }
+    },
+    "фокус размытие фона затемнение" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "focus background blur dim"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "фокус розмиття фону затемнення"
+          }
+        }
+      }
+    },
+    "функции каталог включить выключить лишнее нужное скрыть показать возможности модули" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "features catalog turn on off enable disable extra needed hide show capabilities modules"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "функції каталог увімкнути вимкнути зайве потрібне приховати показати можливості модулі"
           }
         }
       }
@@ -27623,6 +28337,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "через кому"
+          }
+        }
+      }
+    },
+    "шпаргалка удерживать ⌘ сочетания меню программы" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "cheat sheet hold ⌘ shortcuts app menu"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "шпаргалка утримувати ⌘ сполучення меню програми"
+          }
+        }
+      }
+    },
+    "электричество отключения график yasno дтек" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "electricity outage schedule yasno dtek power"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "електрика відключення графік yasno дтек"
           }
         }
       }

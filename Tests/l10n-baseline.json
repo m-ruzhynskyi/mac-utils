@@ -1,17 +1,11 @@
 {
   "comment" : "«Храповик» переводов (L10nRatchetTests): русских литералов вне L(…) по модулю не больше этих чисел. Новая строка интерфейса — через L(\"…\") и сразу в трёх языках; база только снижается: MU_L10N_BASELINE=update swift test --filter L10nRatchetTests. skip — файлы с данными, а не текстом интерфейса.",
   "modules" : {
-    "MUAIBackend" : 13,
-    "MUCopilot" : 35,
-    "MUHiddenScreen" : 136,
-    "MUMeetings" : 22,
-    "MUPCDesktop" : 20,
-    "MUScreenShare" : 20,
-    "MUTextEditor" : 2,
-    "MUVideoPlayer" : 20,
-    "MUWellbeing" : 1
+
   },
   "skip" : {
+    "Sources/MUCopilot/CopilotEval.swift" : "оценка качества подсказчика для разработки, вывод — в отчёт прогона",
+    "Sources/MUCopilot/CopilotPrompt.swift" : "промпты ИИ подсказчика и разбор его ответа (не переводятся)",
     "Sources/MUCopilot/QuestionDetector.swift" : "слова-детекторы вопроса на созвоне (данные)",
     "Sources/MUCore/AIParsing.swift" : "префиксы, по которым разбирается ответ модели (данные)",
     "Sources/MUCore/ShotLibraryRules.swift" : "имена папок на диске и шаблоны имён системных снимков (данные)",
@@ -19,6 +13,12 @@
     "Sources/MUDownloadsSorter/DownloadsAI.swift" : "промпт ИИ (не переводится)",
     "Sources/MUDropShelf/ShelfGrouper.swift" : "промпт ИИ (не переводится)",
     "Sources/MUGaze/UI/GazeDebugWindow.swift" : "окно отладки «Взгляда» для разработчика (диагностика), не интерфейс",
+    "Sources/MUHiddenScreen/AXWindowSource.swift" : "AX-дамп для диагностики, только в журнал",
+    "Sources/MUHiddenScreen/Activator.swift" : "итог активации окна, только в журнал",
+    "Sources/MUHiddenScreen/FocusRules.swift" : "заметки о фокусе и мигании, только в журнал",
+    "Sources/MUHiddenScreen/HiddenScreenDebugSession.swift" : "отладочный сеанс для разработчика, не для пользователя",
+    "Sources/MUHiddenScreen/HiddenScreenLayout.swift" : "описание раскладки дисплеев, только в журнал и диагностику",
+    "Sources/MUHiddenScreen/HiddenScreenSelfTest.swift" : "самопроверка по ключу запуска, вывод — в журнал",
     "Sources/MUL10n/AppLanguage.swift" : "названия языков и примеры на самих языках",
     "Sources/MULayoutFix/LayoutMap.swift" : "таблицы букв раскладок (данные)",
     "Sources/MULink/LinkSelfTest.swift" : "самопроверка --mu-link-selftest, шаги — только в журнал",

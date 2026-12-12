@@ -157,11 +157,11 @@ package struct AIRequest: Equatable, Sendable {
     }
 
     /// Системный текст по умолчанию: без него Claude Code берёт свой — для программирования.
-    package static let defaultSystem = "Ты помощник в программе Mac Utils. Отвечай по делу, без вступлений."
+    package static let defaultSystem = "Ты помощник в программе Mac Utils. Отвечай по делу, без вступлений."  // l10n: data — промпт ИИ
     /// Добавка к системному тексту: ответ — только текст, никаких действий.
-    package static let textOnly = "Отвечай только текстом. Не запускай команды, не читай и не меняй файлы."
+    package static let textOnly = "Отвечай только текстом. Не запускай команды, не читай и не меняй файлы."  // l10n: data — промпт ИИ
     /// Добавка для ответов-JSON.
-    package static let jsonOnly = "Ответь только JSON-объектом, без пояснений и без ```."
+    package static let jsonOnly = "Ответь только JSON-объектом, без пояснений и без ```."  // l10n: data — промпт ИИ
 }
 
 /// Бэкенд ИИ: одна программа (Codex или Claude).

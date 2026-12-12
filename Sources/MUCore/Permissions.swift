@@ -85,7 +85,7 @@ package enum Permissions {
     }
 
     /// Перезапуск: «Полный доступ к диску» вступает в силу только после него.
-    /// `arguments` — ключи запуска нового процесса (например, `--languages`, пока выбор языка скрыт).
+    /// `arguments` — ключи запуска нового процесса.
     package static func relaunch(arguments: [String] = []) {
         let path = Bundle.main.bundlePath
         let process = Process()

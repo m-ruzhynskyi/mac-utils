@@ -239,6 +239,23 @@
         }
       }
     },
+    "Агрегатное устройство" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aggregate device"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Агрегатний пристрій"
+          }
+        }
+      }
+    },
     "Адрес сервера" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -862,6 +879,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Запитів: %lld"
+          }
+        }
+      }
+    },
+    "Запуск перехвата" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Starting the tap"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Запуск перехоплення"
           }
         }
       }
@@ -1750,6 +1784,23 @@
         }
       }
     },
+    "Обработчик звука" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Audio handler"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Обробник звуку"
+          }
+        }
+      }
+    },
     "Остановить трансляцию" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2035,6 +2086,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Перепідключаюся…"
+          }
+        }
+      }
+    },
+    "Перехват звука" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Audio tap"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Перехоплення звуку"
           }
         }
       }
@@ -2940,6 +3008,23 @@
         }
       }
     },
+    "Список исключённых" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Exclusion list"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Список виключених"
+          }
+        }
+      }
+    },
     "Ссылка для Windows скопирована" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -3174,6 +3259,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Видалити з історії"
+          }
+        }
+      }
+    },
+    "Устройство вывода" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Output device"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Пристрій виведення"
+          }
+        }
+      }
+    },
+    "Формат перехвата" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tap format"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Формат перехоплення"
           }
         }
       }

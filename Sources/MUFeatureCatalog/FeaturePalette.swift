@@ -57,7 +57,10 @@ package enum FeaturePalette {
     }
 
     private static func fold(_ text: String) -> String {
-        text.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)  // и «ё» → «е»: диакритика снимается
+        // и «ё» → «е»: диакритика снимается; апостроф («комп’ютер») не делит слово.
+        ["'", "’", "ʼ"].reduce(text.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)) {
+            $0.replacingOccurrences(of: $1, with: "")
+        }
     }
 
     /// Выбор после ↑ (-1) / ↓ (+1): по кругу не ходит, пустой список — ничего.

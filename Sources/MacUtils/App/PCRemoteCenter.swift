@@ -3,6 +3,7 @@ import Carbon.HIToolbox
 import Combine
 import MUCore
 import MUDesign
+import MUL10n
 import MUFeatureCatalog
 import MULink
 import MUPCRemote
@@ -372,7 +373,10 @@ enum PCRemoteCenter {
         return model.pcs.filter { $0.host?.isEmpty == false }.map { pc in
             FeaturePalette.Action(id: actionPrefix + pc.id, title: PCRemoteText.paletteTitle(pc.name),
                                   subtitle: PCRemoteText.paletteSubtitle(model.preset(for: pc.id)), symbol: "pc",
-                                  keywords: PCRemoteText.paletteKeywords + [pc.name],
+                                  // Слова и заголовок — на всех трёх языках: строку находят на любом.
+                                  keywords: [MUL10n.everyLanguage {
+                                      (PCRemoteText.paletteKeywords + [PCRemoteText.paletteTitle(pc.name)]).joined(separator: " ")
+                                  }, pc.name],
                                   keys: pc.id == primary ? HotKeyRegistry.combo(for: .connectPC).keys : [])
         }
     }

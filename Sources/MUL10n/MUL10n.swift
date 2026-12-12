@@ -16,14 +16,35 @@ package enum MUL10n {
     nonisolated(unsafe) private static var current: AppLanguage = .ru
     nonisolated(unsafe) private static var catalogs: [String: Catalog?] = [:]
 
-    /// Язык строк. По умолчанию русский: так работают тесты и приложение, пока выбор языка скрыт (до этапа 7).
+    /// Язык одного вызова `everyLanguage`: только для текущей задачи, язык интерфейса не меняется.
+    @TaskLocal private static var override: AppLanguage?
+
+    /// Язык строк. По умолчанию русский: так работают тесты; приложение выбирает язык при запуске.
     package static var language: AppLanguage {
-        get { lock.withLock { current } }
+        get { override ?? lock.withLock { current } }
         set { lock.withLock { current = newValue } }
+    }
+
+    /// То, что `make` возвращает на каждом из трёх языков, одной строкой — текст для поиска: функцию или раздел
+    /// находят по слову на любом языке интерфейса, какой бы ни был выбран.
+    package static func everyLanguage(_ make: () -> String) -> String {
+        AppLanguage.allCases.map { language in $override.withValue(language) { make() } }.joined(separator: " ")
     }
 
     /// Даты и числа выбранного языка.
     package static var locale: Locale { language.locale }
+
+    /// Размер на языке интерфейса: «1,2 МБ», «1.2 MB». `ByteCountFormatter` локаль не принимает — берёт язык системы.
+    /// `memory` — двоичные единицы (память), иначе десятичные (файлы, как в Finder). Ноль — числом, не словом.
+    package static func bytes(_ value: Int64, memory: Bool = false) -> String {
+        value.formatted(.byteCount(style: memory ? .memory : .file, spellsOutZero: false).locale(locale))
+    }
+
+    /// Шаблон даты: по-русски — `russian` как есть (привычный вид), в uk и en порядок и названия — по локали из `template`.
+    package static func setDateFormat(_ formatter: DateFormatter, russian: String, template: String) {
+        formatter.locale = locale
+        if language == .ru { formatter.dateFormat = russian } else { formatter.setLocalizedDateFormatFromTemplate(template) }
+    }
 
     /// Строка `key` модуля, чей бандл ресурсов называется `bundle` (`MacUtils_MacUtils`), на выбранном языке;
     /// `args` подставляются в `%@` / `%lld` по правилам языка, форма числа — из каталога.

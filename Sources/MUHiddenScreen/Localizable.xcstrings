@@ -832,6 +832,23 @@
         }
       }
     },
+    "завершился, код %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "exited with code %@"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "завершився, код %@"
+          }
+        }
+      }
+    },
     "не видно в звонке" : {
       "extractionState" : "manual",
       "localizations" : {

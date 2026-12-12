@@ -328,8 +328,12 @@ package final class PCStatusMonitor: ObservableObject {
 
     package nonisolated static func clock(_ date: Date) -> String {
         let f = DateFormatter()
-        f.locale = MUL10n.locale
-        f.dateFormat = Calendar.current.isDateInToday(date) ? "HH:mm" : "d MMM HH:mm"
+        if Calendar.current.isDateInToday(date) {
+            f.locale = MUL10n.locale
+            f.dateFormat = "HH:mm"
+        } else {
+            MUL10n.setDateFormat(f, russian: "d MMM HH:mm", template: "dMMMjmm")
+        }
         return f.string(from: date)
     }
 

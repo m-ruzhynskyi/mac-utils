@@ -9,13 +9,14 @@ package final class LanguageModel: ObservableObject {
     package static let shared = LanguageModel(defaults: .standard)
     package static let storageKey = "appLanguage"
     package static let appleLanguagesKey = "AppleLanguages"
+    /// Свой переключатель языка «Удалённых подключений» в прежних версиях: его выбор отмечается в окне обновившегося.
+    package static let remoteLanguageKey = "remoteConnectionsLanguage"
 
     @Published package private(set) var current: AppLanguage
     /// Плашка «Перезапустить» в «Общих»: язык поменяли в Параметрах, а тексты macOS — ещё на языке запуска.
     @Published package var restartSuggested = false
-    /// Выбор языка доступен (не скрыт до выпуска).
-    package private(set) var isActive = false
-    package private(set) var startup: LanguageStartup = .hidden
+    /// Решение при запуске; `nil` — приложение не запускалось (тесты).
+    package private(set) var startup: LanguageStartup?
     /// Язык, с которым приложение запущено (на нём тексты macOS до перезапуска).
     package private(set) var launchLanguage: AppLanguage
 
@@ -32,12 +33,12 @@ package final class LanguageModel: ObservableObject {
 
     /// При запуске, до первого окна. `perApp` — `AppleLanguages` из домена приложения (без аргументов запуска).
     @discardableResult
-    package func start(visible: Bool, freshInstall: Bool, perApp: [String]?,
+    package func start(freshInstall: Bool, perApp: [String]?,
                        system: [String] = Locale.preferredLanguages) -> LanguageStartup {
-        let startup = LanguageStartup.decide(visible: visible, stored: defaults.string(forKey: Self.storageKey),
-                                             perApp: perApp, system: system, freshInstall: freshInstall)
+        let startup = LanguageStartup.decide(stored: defaults.string(forKey: Self.storageKey), perApp: perApp,
+                                             system: system, freshInstall: freshInstall,
+                                             earlier: defaults.string(forKey: Self.remoteLanguageKey))
         self.startup = startup
-        isActive = visible
         if case .use(let language) = startup, defaults.string(forKey: Self.storageKey) != language.code {
             defaults.set(language.code, forKey: Self.storageKey)
         }

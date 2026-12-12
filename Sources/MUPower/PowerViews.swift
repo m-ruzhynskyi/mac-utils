@@ -149,13 +149,16 @@ package struct PowerSectionView: View {
             }
             .accessibilityLabel(list.isEmpty ? L("Отключений нет") : L("Отключения: %@", list.map(text.span).joined(separator: ", ")))
             if day == 0, let history = service.history { fact(history, in: interval, now: nowAt) }
-            HStack {
-                ForEach(["00", "06", "12", "18", "24"], id: \.self) { hour in
-                    Text(hour)
-                    if hour != "24" { Spacer(minLength: 0) }
+            HStack(spacing: 8) {
+                laneLabel(nil)  // пустое место шириной подписей дорожек: часы — под дорожками
+                HStack {
+                    ForEach(["00", "06", "12", "18", "24"], id: \.self) { hour in
+                        Text(hour)
+                        if hour != "24" { Spacer(minLength: 0) }
+                    }
                 }
+                .font(DS.Font.manrope(10, .semibold, relativeTo: .caption2)).foregroundStyle(.dsMute)
             }
-            .font(DS.Font.manrope(10, .semibold, relativeTo: .caption2)).foregroundStyle(.dsMute).padding(.leading, 40)
             .accessibilityHidden(true)
             Text(!published && list.isEmpty ? L("График ещё не опубликован")
                  : list.isEmpty ? L("Отключений по графику нет") : L("Отключения: %@", list.map { Self.unbroken(text.span($0)) }.joined(separator: " · ")))
@@ -181,9 +184,21 @@ package struct PowerSectionView: View {
 
     private func lane<V: View>(_ title: String, @ViewBuilder track: () -> V) -> some View {
         HStack(spacing: 8) {
-            Text(title).font(DS.Font.manrope(11, .bold, relativeTo: .caption)).foregroundStyle(.dsMute).frame(width: MUL10n.language == .en ? 40 : 32, alignment: .leading)
+            laneLabel(title)
             track()
         }
+    }
+
+    /// Подпись дорожки. Ширина — по самой длинной из подписей на выбранном языке, общая для всех строк.
+    private func laneLabel(_ title: String?) -> some View {
+        ZStack(alignment: .leading) {
+            Text(L("план")).hidden()
+            Text(L("факт")).hidden()
+            if let title { Text(title) }
+        }
+        .font(DS.Font.manrope(11, .bold, relativeTo: .caption)).foregroundStyle(.dsMute)
+        .fixedSize()
+        .frame(minWidth: 32, alignment: .leading)
     }
 
     private func week(_ history: PowerHistory) -> some View {

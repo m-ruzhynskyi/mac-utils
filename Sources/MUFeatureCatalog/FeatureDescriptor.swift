@@ -56,7 +56,9 @@ package struct FeatureDescriptor: Identifiable, Sendable {
     package let worksWith: [String]
     /// Личное, узкое: в группе «Можно включить» поиска — только по названию и `keywords`, не по словам раздела.
     package let personal: Bool
-    package let keywords: String
+    /// Слова поиска: ключ перевода (`LK`), на экран не выходят.
+    package let keywordsKey: String
+    package var keywords: String { keywordsKey.isEmpty ? "" : FeatureText.localize(keywordsKey) }
 
     package init(id: String, section: SettingsSection?, title: String, summary: String, symbol: String,
                  category: SettingsGroup, keys: [String], ownsKey: Bool = false, freshDefault: Bool = true,
@@ -67,7 +69,7 @@ package struct FeatureDescriptor: Identifiable, Sendable {
         self.id = id; self.section = section; self.titleKey = title; self.summaryKey = summary; self.symbol = symbol
         self.category = category; self.keys = keys; self.ownsKey = ownsKey; self.freshDefault = freshDefault
         self.serviceKeys = serviceKeys; self.hotKeyIDs = hotKeyIDs; self.permissions = permissions
-        self.worksWith = worksWith; self.requires = requires; self.personal = personal; self.keywords = keywords
+        self.worksWith = worksWith; self.requires = requires; self.personal = personal; self.keywordsKey = keywords
     }
 
     /// Свой ключ функции, у которой прежнего выключателя не было.

@@ -441,6 +441,23 @@
         }
       }
     },
+    "АаБбВв" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AaBbCc"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "АаБбВв"
+          }
+        }
+      }
+    },
     "Абзац" : {
       "extractionState" : "manual",
       "localizations" : {

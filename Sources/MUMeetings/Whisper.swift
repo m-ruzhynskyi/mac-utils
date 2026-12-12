@@ -19,8 +19,8 @@ package enum WhisperOutput {
     /// Типичные «галлюцинации» Whisper на тишине и музыке.
     package static func isNoise(_ text: String) -> Bool {
         let lower = text.lowercased()
-        let noise = ["[музыка]", "[music]", "(музыка)", "субтитры", "продолжение следует", "дякую за перегляд",
-                     "спасибо за просмотр", "thank you for watching", "[blank_audio]", "[тишина]"]
+        let noise = ["[музыка]", "[music]", "(музыка)", "субтитры", "продолжение следует", "дякую за перегляд",  // l10n: data — шумовые фразы распознавания
+                     "спасибо за просмотр", "thank you for watching", "[blank_audio]", "[тишина]"]  // l10n: data — шумовые фразы распознавания
         return noise.contains { lower.contains($0) } || lower.allSatisfy { !$0.isLetter }
     }
 

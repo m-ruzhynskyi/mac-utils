@@ -30,7 +30,7 @@ extension Notification.Name {
 @MainActor
 package final class KeepAwake: ObservableObject {
     package static let shared = KeepAwake()
-    package static let reason = "Mac Utils: не засыпать"
+    package static let reason = "Mac Utils: не засыпать"  // l10n: data — имя удержания сна в системе
 
     /// nil — выключено; `.distantFuture` — без срока.
     @Published package private(set) var endsAt: Date?

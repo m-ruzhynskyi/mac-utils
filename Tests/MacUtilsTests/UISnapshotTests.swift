@@ -261,15 +261,14 @@ final class UISnapshotTests: XCTestCase {
         }
     }
 
-    /// Языки (этап 0, выбор скрыт до выпуска): шаг «Язык» по-украински (язык системы — uk), окно для обновившихся
+    /// Языки: шаг «Язык» по-украински (язык системы — uk), окно для обновившихся
     /// (до выбора — по-русски), «Общие» → «Язык интерфейса» после переключения на English, с плашкой перезапуска.
-    /// Остальные строки ещё не переведены — так и выглядит этап 0.
     func testLanguageChoice() throws {
         let saved = MUL10n.language
         defer { MUL10n.language = saved }
         MUL10n.language = .uk
         bothThemes("onboarding-0-language", size: DS.Size.settingsWindow) {
-            OnboardingContent(step: .language, steps: OnboardingContent.Step.steps(languages: true), language: .uk,
+            OnboardingContent(step: .language, language: .uk,
                               systemLanguage: .uk, accessibility: .needed, screenRecording: .needed, microphone: .needed)
         }
         MUL10n.language = .ru
@@ -279,14 +278,14 @@ final class UISnapshotTests: XCTestCase {
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName + ".language"))
         defer { UserDefaults.standard.removePersistentDomain(forName: suiteName + ".language") }
         let model = LanguageModel(defaults: defaults)
-        model.start(visible: true, freshInstall: false, perApp: ["ru"], system: ["uk"])
+        model.start(freshInstall: false, perApp: ["ru"], system: ["uk"])
         model.choose(.en, fromSettings: true)
         bothThemes("settings-general-language", size: NSSize(width: 760, height: 420)) {
             SettingsPage(.general) { LanguageSettingsSection(model: model) }
         }
     }
 
-    /// Языки, этап 1 «Оболочка»: меню 🔧 (текстом), окно Параметров («Общие»), палитра ⌃⌥⌘K, вводные шаги («Наборы»)
+    /// Ключевые экраны на трёх языках (этап 7). Изначально — этап 1 «Оболочка»: меню 🔧 (текстом), окно Параметров («Общие»), палитра ⌃⌥⌘K, вводные шаги («Наборы»)
     /// и «Что нового» — по-украински и по-английски. Страницы разделов переводятся на этапе 2 и пока частично русские.
     func testShellLanguages() {
         let saved = MUL10n.language, savedLocalize = FeatureText.localize
@@ -295,9 +294,11 @@ final class UISnapshotTests: XCTestCase {
         let savedGranted = FeatureGlue.isGranted
         FeatureGlue.isGranted = { _ in false }
         defer { FeatureGlue.isGranted = savedGranted }
-        let queries: [AppLanguage: String] = [.uk: "запис", .en: "record"]
-        for language in [AppLanguage.uk, .en] {
+        let queries: [AppLanguage: String] = [.uk: "запис", .en: "record", .ru: "запись"]
+        for language in AppLanguage.allCases {
             MUL10n.language = language
+            // Даты в SwiftUI берут `\.locale` из модели окна (`followsAppLanguage`).
+            LanguageModel.shared.preview(language)
             let tag = language.code
             writeMenu("menu-\(tag)")
             bothThemes("settings-window-general-\(tag)", size: DS.Size.settingsWindow, settle: 0.6) { SettingsView(selection: .general) }
@@ -311,11 +312,11 @@ final class UISnapshotTests: XCTestCase {
             bothThemes("palette-permissions-\(tag)", size: size) { FeaturePaletteView(model: asking) }
             bothThemes("palette-empty-\(tag)", size: size) { FeaturePaletteView(model: FeaturePaletteModel()) }
             bothThemes("onboarding-presets-\(tag)", size: DS.Size.settingsWindow) {
-                OnboardingContent(step: .presets, steps: OnboardingContent.Step.steps(languages: true), language: language,
+                OnboardingContent(step: .presets, language: language,
                                   systemLanguage: language, accessibility: .needed, screenRecording: .needed, microphone: .needed)
             }
             bothThemes("onboarding-permissions-\(tag)", size: DS.Size.settingsWindow) {
-                OnboardingContent(step: .permissions, steps: OnboardingContent.Step.steps(languages: true), language: language,
+                OnboardingContent(step: .permissions, language: language,
                                   systemLanguage: language, accessibility: .needed, screenRecording: .granted, microphone: .needed)
             }
             bothThemes("whats-new-\(tag)", size: NSSize(width: 520, height: 560)) { WhatsNewView() }
