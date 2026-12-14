@@ -1,6 +1,7 @@
 import AppKit
 import Carbon.HIToolbox
 import MUCore
+import MUTheme
 import MULink
 import MUDesign
 import MUCutPaste
@@ -47,6 +48,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Шрифты интерфейса (Graphite) — до первого окна; не вышло — системный шрифт.
         DSFonts.registerAll()
         Pref.register()
+        // Тема интерфейса (светлая/тёмная/как в системе) — до первого окна, чтобы оно не мигнуло другой темой.
+        ThemeController.applyStored()
         // Язык интерфейса — до первого окна и до `seedChangelog` (чистая установка не должна выглядеть обновлением).
         LanguageGlue.start()
         // Каталог «Функции»: свои умолчания, перенос настроек при обновлении, сочетания выключенных функций не регистрируются.

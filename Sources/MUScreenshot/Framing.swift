@@ -94,12 +94,9 @@ package enum ShotComposer {
         }
     }
 
-    /// Тёмная ли тема системы; без приложения (тесты, ранний запуск) — светлая.
-    @MainActor
-    package static var systemIsDark: Bool {
-        guard let app = NSApp else { return false }
-        return app.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
-    }
+    /// Тёмная ли тема системы (macOS, а не Mac Utils): в рамку вставлено снятое содержимое чужих окон, оно в системной
+    /// теме, и выбранная в настройках тема приложения рамку не меняет.
+    package static var systemIsDark: Bool { SystemAppearance.isDark() }
 
     /// Один снимок в рамке окна на фоне (кнопка «Рамка» / клавиша F).
     @MainActor
