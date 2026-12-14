@@ -300,9 +300,15 @@ let package = Package(
             path: "Sources/MUWinter",
             resources: [.copy("Localizable.xcstrings")]
         ),
+        // Тема интерфейса: «Как в системе» / «Светлая» / «Тёмная» (NSApp.appearance, выбор в UserDefaults).
+        .target(
+            name: "MUTheme",
+            dependencies: ["MUCore"],
+            path: "Sources/MUTheme"
+        ),
         .executableTarget(
             name: "MacUtils",
-            dependencies: ["MUL10n", "MUCore", "MUDesign", "MUFeatureCatalog", "MUCutPaste", "MUWinKeys", "MUCopilot", "MUFocus", "MUSmoothScroll", "MUAppSwitcher", "MUUninstaller", "MUMusic", "MUWellbeing", "MUAppInputSource", "MUMeetings", "MUQR", "MUUpdate", "MUAudio", "MULayoutFix", "MUAppVolume", "MUWindowSnap", "MUAI", "MUDownloadsSorter", "MUDropShelf", "MURemoteConnections", "MUCheatSheet", "MUAnnotate", "MUScreenShare", "MUScreenshot", "MUVideoPlayer", "MUTextEditor", "MUGaze", "MULink", "MUAIBackend", "MUHiddenScreen", "MUMoonlightKeys", "MUPCStatus", "MUPCPower", "MUPCDesktop", "MUPCClipboard", "MUPCFiles", "MUPCLinks", "MUPCRemote", "MUWindowsAppQuiet", "MUPower", "MUWinter"],
+            dependencies: ["MUL10n", "MUCore", "MUDesign", "MUFeatureCatalog", "MUCutPaste", "MUWinKeys", "MUCopilot", "MUFocus", "MUSmoothScroll", "MUAppSwitcher", "MUUninstaller", "MUMusic", "MUWellbeing", "MUAppInputSource", "MUMeetings", "MUQR", "MUUpdate", "MUAudio", "MULayoutFix", "MUAppVolume", "MUWindowSnap", "MUAI", "MUDownloadsSorter", "MUDropShelf", "MURemoteConnections", "MUCheatSheet", "MUAnnotate", "MUScreenShare", "MUScreenshot", "MUVideoPlayer", "MUTextEditor", "MUGaze", "MULink", "MUAIBackend", "MUHiddenScreen", "MUMoonlightKeys", "MUPCStatus", "MUPCPower", "MUPCDesktop", "MUPCClipboard", "MUPCFiles", "MUPCLinks", "MUPCRemote", "MUWindowsAppQuiet", "MUPower", "MUWinter", "MUTheme"],
             path: "Sources/MacUtils",
             // Каталог строк — как есть: MUL10n читает его сам (компиляция в .lproj зависит от версии SwiftPM).
             resources: [.copy("Localizable.xcstrings")]
@@ -388,6 +394,11 @@ let package = Package(
             name: "MUPCStatusTests",
             dependencies: ["MUPCStatus"],
             path: "Tests/MUPCStatusTests"
+        ),
+        .testTarget(
+            name: "MUThemeTests",
+            dependencies: ["MUTheme", "MUCore"],
+            path: "Tests/MUThemeTests"
         ),
         .testTarget(
             name: "MUWinterTests",

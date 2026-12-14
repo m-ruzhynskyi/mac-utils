@@ -323,6 +323,16 @@ final class UISnapshotTests: XCTestCase {
         }
     }
 
+    /// «Общие» с переключателем темы (строка «Тема»), по-русски, светлая и тёмная.
+    func testGeneralThemeRow() {
+        let saved = MUL10n.language
+        defer { MUL10n.language = saved }
+        MUL10n.language = .ru
+        bothThemes("page-general-theme-ru", size: NSSize(width: 760, height: 1000)) {
+            SettingsSectionPage(section: .general)
+        }
+    }
+
     /// Языки, этап 2 «Страницы Параметров»: несколько страниц целиком по-украински и по-английски.
     func testSettingsPagesLanguages() {
         let saved = MUL10n.language, savedLocalize = FeatureText.localize
