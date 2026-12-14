@@ -4,6 +4,7 @@ import MUCore
 import MUDesign
 import MUFeatureCatalog
 import MUL10n
+import MUTheme
 import MUUpdate
 import MUScreenshot
 import MUTextEditor
@@ -20,6 +21,8 @@ struct GeneralPage: View {
     @AppStorage(Pref.menuBarIcon) private var menuBarIcon = true
     @AppStorage(Pref.showInDock) private var showInDock = false
     @AppStorage(Pref.autoUpdate) private var autoUpdate = true
+    @AppStorage(Pref.themeMode) private var themeRaw = ThemeMode.default.rawValue
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         SettingsPage(.general) {
@@ -41,8 +44,14 @@ struct GeneralPage: View {
                 ToggleRow(L("Показывать в Dock"),
                           subtitle: showInDock ? L("Mac Utils показан в Dock: клик по значку открывает настройки.") : L("Mac Utils работает в фоне, без иконки в Dock."),
                           systemImage: "dock.rectangle", isOn: $showInDock)
+                Row(L("Тема"), subtitle: themeSubtitle, systemImage: "circle.lefthalf.filled") {
+                    Segmented(selection: themeBinding, options: [
+                        (.system, L("Как в системе")), (.light, L("Светлая")), (.dark, L("Тёмная")),
+                    ])
+                }
             }
             Footnote(L("Открыть это окно: запустите приложение ещё раз или нажмите %@. Все сочетания — в разделе «Горячие клавиши».", HotKeyRegistry.combo(for: .settings).title))
+            Footnote(L("Тема применяется сразу ко всем окнам Mac Utils: настройкам, панели в строке меню, редактору и плееру. Настройки macOS не меняются."))
             if menuBarIcon {
                 Footnote(L("Какие вкладки показывать в панели — в разделе «Панель в строке меню»."))
             }
@@ -119,6 +128,20 @@ struct GeneralPage: View {
     /// Кому нужно: названия включённых функций.
     private func who(_ permission: FeaturePermission) -> String {
         FeatureGlue.catalog.enabledFeatures(needing: permission).map(\.title).joined(separator: ", ")
+    }
+
+    private var themeBinding: Binding<ThemeMode> {
+        Binding(get: { ThemeMode(rawValue: themeRaw) ?? .default },
+                set: { themeRaw = $0.rawValue; ThemeController.set($0) })
+    }
+
+    /// Подпись под «Темой»: при «Как в системе» — какая тема в macOS сейчас (в этом режиме её и показывает окно).
+    private var themeSubtitle: String {
+        switch ThemeMode(rawValue: themeRaw) ?? .default {
+        case .system: return colorScheme == .dark ? L("Как в macOS (сейчас тёмная)") : L("Как в macOS (сейчас светлая)")
+        case .light: return L("Всегда светлая, независимо от macOS")
+        case .dark: return L("Всегда тёмная, независимо от macOS")
+        }
     }
 
     private var microphoneState: PermissionState {

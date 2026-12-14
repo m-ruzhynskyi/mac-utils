@@ -5221,6 +5221,40 @@
         }
       }
     },
+    "Всегда светлая, независимо от macOS" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Always light, regardless of macOS"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Завжди світла, незалежно від macOS"
+          }
+        }
+      }
+    },
+    "Всегда тёмная, независимо от macOS" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Always dark, regardless of macOS"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Завжди темна, незалежно від macOS"
+          }
+        }
+      }
+    },
     "Всегда, пока ПК на связи" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -9467,6 +9501,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Як у Windows: перетягніть вікно за заголовок до краю екрана — воно займе половину, до кута — чверть, до верхнього краю — весь екран. Або гарячими клавішами."
+          }
+        }
+      }
+    },
+    "Как в macOS (сейчас светлая)" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Same as macOS (currently light)"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Як у macOS (зараз світла)"
+          }
+        }
+      }
+    },
+    "Как в macOS (сейчас тёмная)" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Same as macOS (currently dark)"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Як у macOS (зараз темна)"
           }
         }
       }
@@ -20861,6 +20929,23 @@
         }
       }
     },
+    "Светлая" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Light"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Світла"
+          }
+        }
+      }
+    },
     "Свобода движения" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -23836,6 +23921,40 @@
         }
       }
     },
+    "Тема" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Theme"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Тема"
+          }
+        }
+      }
+    },
+    "Тема применяется сразу ко всем окнам Mac Utils: настройкам, панели в строке меню, редактору и плееру. Настройки macOS не меняются." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The theme applies immediately to all Mac Utils windows: settings, the menu bar panel, the editor and the player. macOS settings are not changed."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Тема застосовується одразу до всіх вікон Mac Utils: налаштувань, панелі в рядку меню, редактора й плеєра. Налаштування macOS не змінюються."
+          }
+        }
+      }
+    },
     "Теперь она в боковой панели, поиске и сочетаниях" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -24172,6 +24291,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Три шари снігу з різним розмиттям"
+          }
+        }
+      }
+    },
+    "Тёмная" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dark"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Темна"
           }
         }
       }

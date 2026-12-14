@@ -3,6 +3,8 @@ import Foundation
 /// Ключи UserDefaults. Значения по умолчанию регистрируются при запуске.
 package enum Pref {
     package static let didShowWelcome = "didShowWelcome"
+    /// Тема интерфейса: «system» (по умолчанию) | «light» | «dark». Только наш домен, настройки macOS не трогаем.
+    package static let themeMode = "appThemeMode"
     /// Первый запуск: `false` — вводные шаги ещё не пройдены (ставится только на чистой установке), `true` — пройдены.
     /// Нет значения — вводных шагов не было (обновление с прежней версии): настройки открываются сразу.
     package static let onboardingDone = "onboardingDone"
@@ -324,6 +326,7 @@ package enum Pref {
         forgetRemovedKeys()
         resetBackgroundAIAfterCloudMove()
         UserDefaults.standard.register(defaults: [
+            themeMode: "system",
             gazeTarget: "camera",
             gazePointYaw: 0.0,
             gazePointPitch: 0.0,
