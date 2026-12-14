@@ -46,7 +46,7 @@ struct GeneralPage: View {
                           systemImage: "dock.rectangle", isOn: $showInDock)
                 Row(L("Тема"), subtitle: themeSubtitle, systemImage: "circle.lefthalf.filled") {
                     Segmented(selection: themeBinding, options: [
-                        (.system, L("Как в системе")), (.light, L("Светлая")), (.dark, L("Тёмная")),
+                        (.system, L("Как в системе (тема)")), (.light, L("Светлая")), (.dark, L("Тёмная")),
                     ])
                 }
             }
@@ -132,7 +132,7 @@ struct GeneralPage: View {
 
     private var themeBinding: Binding<ThemeMode> {
         Binding(get: { ThemeMode(rawValue: themeRaw) ?? .default },
-                set: { themeRaw = $0.rawValue; ThemeController.set($0) })
+                set: { ThemeController.set($0) })  // пишет Pref.themeMode; @AppStorage подхватит сам
     }
 
     /// Подпись под «Темой»: при «Как в системе» — какая тема в macOS сейчас (в этом режиме её и показывает окно).

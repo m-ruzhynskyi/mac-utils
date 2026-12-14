@@ -323,7 +323,6 @@ final class UISnapshotTests: XCTestCase {
         }
     }
 
-    /// Языки, этап 2 «Страницы Параметров»: несколько страниц целиком по-украински и по-английски.
     /// «Общие» с переключателем темы (строка «Тема»), по-русски, светлая и тёмная.
     func testGeneralThemeRow() {
         let saved = MUL10n.language
@@ -334,6 +333,7 @@ final class UISnapshotTests: XCTestCase {
         }
     }
 
+    /// Языки, этап 2 «Страницы Параметров»: несколько страниц целиком по-украински и по-английски.
     func testSettingsPagesLanguages() {
         let saved = MUL10n.language, savedLocalize = FeatureText.localize
         defer { MUL10n.language = saved; FeatureText.localize = savedLocalize }

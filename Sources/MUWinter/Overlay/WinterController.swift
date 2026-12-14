@@ -107,7 +107,6 @@ package final class WinterController: ObservableObject {
     private var slowTimer: Timer?
     private var observers: [NSObjectProtocol] = []
     private var distributedObservers: [NSObjectProtocol] = []
-    private var appearanceObservation: NSKeyValueObservation?
     private var screenLocked = false
     private var screensAsleep = false
     private let start = CACurrentMediaTime()
@@ -390,7 +389,8 @@ package final class WinterController: ObservableObject {
 
     private var now: Double { CACurrentMediaTime() - start }
 
-    private var isDark: Bool { NSApp.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua }
+    /// Снег лежит на чужих окнах и рабочем столе — тема системы, а не Mac Utils (её можно выбрать в настройках).
+    private var isDark: Bool { SystemAppearance.isDark() }
 
     // MARK: Экраны
 
@@ -457,7 +457,7 @@ package final class WinterController: ObservableObject {
     /// Что-то от включённой зимы ещё живо: оверлеи, таймеры, наблюдатели, звук.
     private var hasAnythingRunning: Bool {
         !overlays.isEmpty || pollTimer != nil || slowTimer != nil || !observers.isEmpty || !distributedObservers.isEmpty
-            || appearanceObservation != nil || audioOutput.isRunning
+            || audioOutput.isRunning
     }
 
     private func stopEverything() {
@@ -471,7 +471,6 @@ package final class WinterController: ObservableObject {
         for o in distributedObservers { DistributedNotificationCenter.default().removeObserver(o) }
         observers.removeAll()
         distributedObservers.removeAll()
-        appearanceObservation = nil
         noteWindows()
     }
 
@@ -681,9 +680,9 @@ package final class WinterController: ObservableObject {
         distributedObservers.append(dnc.addObserver(forName: Notification.Name("com.apple.screenIsUnlocked"), object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { guard let self else { return }; self.screenLocked = false; self.sync() }
         })
-        appearanceObservation = NSApp.observe(\.effectiveAppearance) { [weak self] _, _ in
-            DispatchQueue.main.async { MainActor.assumeIsolated { self?.sync() } }
-        }
+        distributedObservers.append(SystemAppearance.observe { [weak self] in
+            MainActor.assumeIsolated { self?.sync() }
+        })
     }
 }
 
