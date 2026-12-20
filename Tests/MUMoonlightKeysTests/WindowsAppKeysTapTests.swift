@@ -169,7 +169,7 @@ final class WindowsAppKeysTapTests: XCTestCase {
     /// Нажатие из таблицы решается по свежему ответу об окне: ⌘Q сразу после перехода в сеанс — Alt+F4, а не выход.
     func testReplacementUsesFreshAnswer() throws {
         let world = World()
-        let tap = WindowsAppKeysTap(front: { nil }, freshFront: { 77 }, post: { world.post($0, $1) })
+        let tap = WindowsAppKeysTap(front: { nil }, look: { $0 == .fresh ? .session(77) : .unknown }, post: { world.post($0, $1) })
         XCTAssertFalse(tap.handle(type: .keyDown, event: try event(KeyCode.q, down: true, flags: cmd)))
         XCTAssertEqual(world.sent.map(\.0), WindowsAppKeys.altF4KeyOnly)
     }
@@ -285,13 +285,13 @@ final class WindowsAppKeysTapTests: XCTestCase {
 
     func testFreshAnswerWaitsButNotForever() {
         let titles = Titles()
-        let quick = WindowsAppSession(read: { _ in titles.answer }, now: { titles.time })
+        let quick = WindowsAppSession(read: { _ in titles.answer }, now: { titles.time }, waitLimit: 10)
         quick.setFront(77)
-        XCTAssertEqual(quick.freshPID, 77)
+        XCTAssertEqual(quick.answer(.fresh), .session(77))
         let silent = makeSession(titles)
         silent.setFront(77)
         let started = ProcessInfo.processInfo.systemUptime
-        XCTAssertNil(silent.freshPID, "ответа нет — последний известный")
+        XCTAssertEqual(silent.answer(.fresh), .unknown, "ответа нет — так и говорим")
         XCTAssertLessThan(ProcessInfo.processInfo.systemUptime - started, 2)
     }
 
@@ -299,11 +299,180 @@ final class WindowsAppKeysTapTests: XCTestCase {
     func testFreshAnswerIgnoresCache() {
         let titles = Titles()
         titles.answer = .title("Windows App")
-        let session = WindowsAppSession(read: { _ in titles.answer }, now: { titles.time })
+        let session = WindowsAppSession(read: { _ in titles.answer }, now: { titles.time }, waitLimit: 10)
         session.setFront(77)
-        XCTAssertNil(session.freshPID)
+        XCTAssertEqual(session.answer(.fresh), .ownWindow)
         titles.answer = .title("Мини-ПК")
-        XCTAssertEqual(session.freshPID, 77)
+        XCTAssertEqual(session.answer(.fresh), .session(77))
+    }
+
+    /// ⌘Tab из сеанса и обратно, пока медленный Windows App ещё отвечает на прошлый вопрос: «я не впереди» — не про
+    /// сейчас. Ответ отбрасывается, читаем заново.
+    func testAnswerFromBeforeSwitchIsDropped() {
+        let titles = Titles()
+        final class Slot: @unchecked Sendable { weak var session: WindowsAppSession? }
+        let slot = Slot()
+        let session = WindowsAppSession(read: { _ in
+            let answer = titles.answer
+            if answer == .title(nil) {
+                // Пока Windows App думал: ушли в другую программу и вернулись.
+                slot.session?.setFront(nil)
+                slot.session?.setFront(77)
+                titles.answer = .title("Мини-ПК")
+            }
+            return answer
+        }, schedule: { titles.add($0) }, now: { titles.time }, onChange: { titles.changed() })
+        slot.session = session
+        titles.answer = .title(nil)
+        session.setFront(77)
+        titles.run()
+        XCTAssertEqual(session.answer(.cached), .unknown, "ответ про прошлый раз не принят")
+        XCTAssertEqual(titles.pending, 1, "сразу читаем заново")
+        titles.run()
+        XCTAssertEqual(session.answer(.cached), .session(77))
+        XCTAssertEqual(titles.pending, 0)
+    }
+
+    /// Сценарий целиком на настоящей очереди: сеанс → ⌘Tab → обратно → ⌘Q, а прошлый вопрос Windows App ещё не дописал.
+    /// ⌘Q либо закрывает программу на ПК, либо никуда не уходит, но никогда не доходит до самого Windows App.
+    func testCommandTabBackThenCommandQNeverQuitsWindowsApp() throws {
+        for answersInTime in [true, false] {
+            let world = World(), titles = Titles()
+            let slow = DispatchSemaphore(value: 0), begun = DispatchSemaphore(value: 0)
+            titles.answer = .title("Мини-ПК")
+            // В тесте «успел» — с запасом на занятую машину; «не успел» — предел как в приложении.
+            let session = WindowsAppSession(read: { _ in
+                let answer = titles.answer
+                if answer == .notFrontmost {
+                    begun.signal()
+                    slow.wait()
+                    if answersInTime { titles.answer = .title("Мини-ПК") }
+                }
+                return answer
+            }, now: { titles.time }, waitLimit: answersInTime ? 10 : WindowsAppSession.waitLimit)
+            let tap = WindowsAppKeysTap(front: { session.pid }, look: { session.answer($0) }, post: { world.post($0, $1) })
+            session.setFront(77)
+            for _ in 0..<500 where session.pid == nil { Thread.sleep(forTimeInterval: 0.01) }
+            XCTAssertEqual(session.pid, 77, "в сеансе")
+
+            titles.answer = .notFrontmost
+            titles.time += 1
+            _ = session.pid
+            begun.wait()
+            session.setFront(nil)
+            session.setFront(77)
+            // Успел: прошлый ответ «я не впереди» приходит, пока ждёт ⌘Q, за ним — новый.
+            if answersInTime { DispatchQueue.global().asyncAfter(deadline: .now() + 0.05) { slow.signal() } }
+            XCTAssertFalse(tap.handle(type: .keyDown, event: try event(KeyCode.q, down: true, flags: cmd)), "⌘Q не в Windows App")
+            XCTAssertFalse(tap.handle(type: .keyDown, event: try event(KeyCode.q, down: true, flags: cmd, isRepeat: true)))
+            XCTAssertFalse(tap.handle(type: .keyUp, event: try event(KeyCode.q, down: false, flags: cmd)))
+            XCTAssertEqual(world.sent.map(\.0), answersInTime ? WindowsAppKeys.altF4KeyOnly : [])
+            titles.answer = .title(nil)
+            slow.signal()
+        }
+    }
+
+    /// Windows App молчит или ещё не считает себя передним: ⌘Q и ⌘W поглощаются целиком, остальное идёт как есть.
+    func testClosingKeysAreHeldBackWhileWindowIsUnknown() throws {
+        let world = World()
+        let tap = WindowsAppKeysTap(front: { nil }, look: { _ in .unknown }, post: { world.post($0, $1) })
+        for code in [KeyCode.q, KeyCode.w] {
+            XCTAssertFalse(tap.handle(type: .keyDown, event: try event(code, down: true, flags: cmd)))
+            XCTAssertFalse(tap.handle(type: .keyDown, event: try event(code, down: true, flags: cmd, isRepeat: true)))
+            XCTAssertFalse(tap.handle(type: .keyUp, event: try event(code, down: false, flags: cmd)))
+        }
+        let save = try event(KeyCode.s, down: true, flags: cmd)
+        XCTAssertTrue(tap.handle(type: .keyDown, event: save))
+        XCTAssertTrue(save.flags.contains(.maskCommand))
+        XCTAssertTrue(world.sent.isEmpty)
+        // Connection Center и другие программы — ⌘Q обычная.
+        let away = WindowsAppKeysTap(front: { nil }, look: { _ in .other }, post: { world.post($0, $1) })
+        XCTAssertTrue(away.handle(type: .keyDown, event: try event(KeyCode.q, down: true, flags: cmd)))
+    }
+
+    /// Держат ⌘W в Connection Center: первое нажатие — ему, автоповтор — никому (за ним может оказаться окно сеанса),
+    /// отпускание — как есть, раз нажатие так и ушло.
+    func testHeldCommandWStopsAfterOwnWindow() throws {
+        let world = World()
+        let tap = WindowsAppKeysTap(front: { nil }, look: { _ in .ownWindow }, post: { world.post($0, $1) })
+        XCTAssertTrue(tap.handle(type: .keyDown, event: try event(KeyCode.w, down: true, flags: cmd)))
+        XCTAssertFalse(tap.handle(type: .keyDown, event: try event(KeyCode.w, down: true, flags: cmd, isRepeat: true)))
+        XCTAssertTrue(tap.handle(type: .keyUp, event: try event(KeyCode.w, down: false, flags: cmd)))
+        // В другой программе Mac автоповтор не трогаем.
+        let away = WindowsAppKeysTap(front: { nil }, look: { _ in .other }, post: { world.post($0, $1) })
+        XCTAssertTrue(away.handle(type: .keyDown, event: try event(KeyCode.w, down: true, flags: cmd, isRepeat: true)))
+        XCTAssertTrue(world.sent.isEmpty)
+    }
+
+    /// Обычная замена сразу после перехода: ждёт ответа об окне, а не того, чего никто не спрашивал. Windows App ответил
+    /// «я не впереди» или промолчал — следующая клавиша спрашивает снова и не стоит весь предел.
+    func testKnownAnswerIsAlwaysAskedFor() {
+        let titles = Titles()
+        let session = WindowsAppSession(read: { _ in titles.answer }, now: { titles.time }, waitLimit: 10)
+        let began = ProcessInfo.processInfo.systemUptime
+        for inconclusive in [WindowsAppSession.Reading.notFrontmost, .noAnswer] {
+            titles.answer = inconclusive
+            session.setFront(nil)
+            session.setFront(77)
+            for _ in 0..<3 { XCTAssertEqual(session.answer(.known), .unknown) }
+            titles.answer = .title("Мини-ПК")
+            XCTAssertEqual(session.answer(.known), .session(77))
+        }
+        session.setFront(nil)
+        XCTAssertEqual(session.answer(.known), .other)
+        XCTAssertLessThan(ProcessInfo.processInfo.systemUptime - began, 9, "ни одного ожидания до предела")
+    }
+
+    /// «Не сеанс» по старому ответу, а на новый вопрос Windows App молчит — не знаем, а не «не сеанс».
+    func testOldNegativeAnswerIsNotTrustedForClosing() {
+        let titles = Titles()
+        titles.answer = .title("Windows App")
+        let session = WindowsAppSession(read: { _ in titles.answer }, now: { titles.time }, waitLimit: 10)
+        session.setFront(77)
+        XCTAssertEqual(session.answer(.fresh), .ownWindow)
+        titles.answer = .noAnswer
+        XCTAssertEqual(session.answer(.fresh), .unknown)
+        XCTAssertEqual(session.answer(.known), .ownWindow)
+        titles.answer = .title("Мини-ПК")
+        XCTAssertEqual(session.answer(.fresh), .session(77))
+        titles.answer = .noAnswer
+        XCTAssertEqual(session.answer(.fresh), .session(77), "был сеанс — ⌘Q уйдёт на ПК, а не закроет Windows App")
+        titles.answer = .notFrontmost
+        XCTAssertEqual(session.answer(.fresh), .unknown)
+    }
+
+    /// Обычные замены (⌘S, ⌘←) берут запомненный ответ: ни ожидания, ни запроса на каждое нажатие.
+    func testOrdinaryReplacementUsesCachedAnswer() throws {
+        let titles = Titles(), world = World()
+        // Ждал бы — ждал бы 10 с.
+        let session = WindowsAppSession(read: { _ in titles.answer }, schedule: { titles.add($0) }, now: { titles.time }, waitLimit: 10)
+        let tap = WindowsAppKeysTap(front: { session.pid }, look: { session.answer($0) }, post: { world.post($0, $1) })
+        session.setFront(77)
+        titles.run()
+        for _ in 0..<20 {
+            let down = try event(KeyCode.s, down: true, flags: cmd)
+            XCTAssertTrue(tap.handle(type: .keyDown, event: down))
+            XCTAssertTrue(down.flags.contains(.maskControl))
+            _ = tap.handle(type: .keyUp, event: try event(KeyCode.s, down: false, flags: cmd))
+        }
+        XCTAssertEqual(titles.pending, 0)
+        // Ответ устарел — обновляем в фоне, клавиша не ждёт.
+        titles.time += 1
+        let began = ProcessInfo.processInfo.systemUptime
+        _ = tap.handle(type: .keyDown, event: try event(KeyCode.s, down: true, flags: cmd))
+        XCTAssertLessThan(ProcessInfo.processInfo.systemUptime - began, 5)
+        XCTAssertEqual(titles.pending, 1)
+    }
+
+    /// Главный поток занят: отпускание ⌘← не обрывает удержанную рядом замену.
+    func testBusyMainReleasesOnlyThatKey() throws {
+        let world = World()
+        let tap = WindowsAppKeysTap(front: { 77 }, bypass: { nil }, post: { world.post($0, $1) })
+        _ = tap.handle(type: .keyDown, event: try event(KeyCode.s, down: true, flags: cmd))
+        _ = tap.handle(type: .keyDown, event: try event(KeyCode.left, down: true, flags: cmd))
+        XCTAssertFalse(tap.handle(type: .keyUp, event: try event(KeyCode.left, down: false, flags: cmd)))
+        XCTAssertEqual(world.sent.map(\.0.keyCode), [KeyCode.home])
+        XCTAssertTrue(tap.handle(type: .keyDown, event: try event(KeyCode.s, down: true, flags: cmd, isRepeat: true)))
     }
 
     func testLeavingWindowsAppIsImmediate() {

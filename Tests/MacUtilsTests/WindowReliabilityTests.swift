@@ -99,6 +99,56 @@ final class WindowReliabilityTests: XCTestCase {
         XCTAssertEqual(memory.layouts[WindowMemory.currentSignature()]?["com.example|Окно"]?.rect, CGRect(x: 1, y: 2, width: 300, height: 200))
     }
 
+    /// Перехват снимают: о нашем же выключении система сообщает событием — обратно он не включается.
+    func testStoppedBackgroundTapIsNotReenabled() {
+        let box = BackgroundEventTap.Box(name: "test", handler: { _, _ in true }, onDisabled: {})
+        var enabled = 0
+        XCTAssertTrue(box.reenable { enabled += 1 }, "отключила macOS — включаем")
+        box.stop { enabled -= 1 }
+        XCTAssertFalse(box.reenable { enabled += 1 })
+        XCTAssertEqual(enabled, 0)
+    }
+
+    /// Мониторы сменились дважды: пока идёт вторая расстановка, места окон не запоминаем. «Забыть» отменяет начатый сбор.
+    func testWindowMemoryWaitsForLastRestore() async throws {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("window-layouts-\(UUID().uuidString).json")
+        defer { try? FileManager.default.removeItem(at: file) }
+        let memory = WindowMemory()
+        memory.fileOverride = file
+        let window = WindowMemory.WindowRef(key: "com.example|Окно", frame: CGRect(x: 1, y: 2, width: 300, height: 200))
+        memory.collect = { _ in [window] }
+        func settle(_ done: () -> Bool) async throws { for _ in 0..<300 where !done() { try await Task.sleep(nanoseconds: 10_000_000) } }
+        memory.snapshot(force: true)
+        try await settle { !memory.layouts.isEmpty }
+        let saved = memory.layouts
+        XCTAssertFalse(saved.isEmpty)
+
+        let gate = DispatchSemaphore(value: 0)
+        let moving = WindowMemory.WindowRef(key: "com.example|Окно", frame: CGRect(x: 50, y: 60, width: 300, height: 200))
+        memory.collect = { _ in gate.wait(); return [moving] }
+        memory.restore()
+        memory.restore()
+        XCTAssertEqual(memory.restoring, 2)
+        gate.signal()
+        try await settle { memory.restoring == 1 }
+        XCTAssertEqual(memory.restoring, 1)
+        // Тишина после первой расстановки уже кончилась, вторая ещё идёт.
+        memory.quietUntil = .distantPast
+        memory.snapshot()
+        XCTAssertFalse(memory.collecting)
+        gate.signal()
+        try await settle { memory.restoring == 0 }
+        XCTAssertEqual(memory.layouts, saved, "промежуточные места не сохранены")
+
+        memory.snapshot(force: true)
+        memory.forget()
+        XCTAssertTrue(memory.collecting)
+        gate.signal()
+        try await settle { !memory.collecting }
+        XCTAssertFalse(memory.collecting)
+        XCTAssertTrue(memory.layouts.isEmpty, "собранное до «Забыть» не вернулось")
+    }
+
     // MARK: AppSwitcher
 
     func testSelectionStaysOnSameWindowAfterRefresh() {
