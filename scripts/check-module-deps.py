@@ -27,6 +27,11 @@ APP = {"MacUtils", "ToolsLauncher"}  # исполняемые: могут зав
 IMPORT = re.compile(r'^\s*(?:@\w+(?:\([^)]*\))?\s+)*import\s+(?:(?:struct|class|enum|protocol|func|var|let|typealias)\s+)?([A-Za-z_]\w*)', re.M)
 # Модули MU Stream и имена moonlight-common-c: GPL-3.0, закрытому коду их подключать нельзя.
 GPL = {"CMoonlight", "CStreamGlue", "Limelight", "MUStream", "MUStreamCore", "MUStreamEngine", "CFakeHost"}
+# Чужой GPL-код, как бы он ни попал: пакетом (`.package(url: …/moonlight-common-c)`), путём или заголовком.
+GPL_TEXT = re.compile(r'moonlight-common-c|moonlight-stream/|(^|/)MUStream(/|$)|Limelight', re.I)
+# `#include`/`#import` заголовков moonlight-common-c (Limelight.h, enet, nanors, rs.h) или папки MUStream/ в C-файлах Mac Utils.
+GPL_INCLUDE = re.compile(r'^\s*#\s*(?:include|import)\s*[<"]([^>"]*(?:Limelight|moonlight|MUStream/|enet/|nanors|\brs\.h)[^>"]*)[>"]', re.M | re.I)
+C_EXT = (".c", ".h", ".m", ".mm", ".cpp", ".cc", ".hpp")
 KINDS = (".executableTarget(", ".testTarget(", ".target(")
 
 
@@ -89,8 +94,17 @@ def check(root):
     package = open(os.path.join(root, "Package.swift"), encoding="utf-8").read()
     targets = parse(package)
     for text in re.findall(r'"([^"\n]*)"', re.sub(r'//[^\n]*', '', package)):
-        if re.search(r'(^|/)MUStream(/|$)', text) or text in GPL:
+        if GPL_TEXT.search(text) or text in GPL:
             errors.append(f'Package.swift: "{text}" — код MU Stream под GPL-3.0, в Mac Utils его подключать нельзя')
+    # C, Objective-C и заголовки вне MUStream/: никаких заголовков moonlight-common-c.
+    for base in ("Sources", "Tests", "Helpers"):
+        for r, _, fs in os.walk(os.path.join(root, base)):
+            for f in fs:
+                if not f.endswith(C_EXT):
+                    continue
+                path = os.path.join(r, f)
+                for m in GPL_INCLUDE.finditer(open(path, encoding="utf-8", errors="replace").read()):
+                    errors.append(f"{os.path.relpath(path, root)}: #include {m.group(1)} — заголовок GPL-кода MU Stream/moonlight-common-c")
     for n, t in targets.items():
         for d in t["deps"]:
             if d not in targets:
@@ -153,6 +167,14 @@ def self_test():
         text = "\n".join(check(r)[1])
         for need in ("MUCore: `import CMoonlight`", "../../MUStream/Vendor"):
             assert need in text, (need, text)
+        w("Package.swift", pkg.replace('name: "X", targets', 'name: "X", dependencies: [.package(url: "https://github.com/moonlight-stream/moonlight-common-c", branch: "master")], targets'))
+        w("Sources/MUCore/a.swift", "import Foundation\n")
+        w("Sources/MUB/glue.c", '#include "Limelight.h"\n#include <stdio.h>\n')
+        w("Helpers/x.m", '#import "../MUStream/Vendor/enet/include/enet/enet.h"\n')
+        text = "\n".join(check(r)[1])
+        for need in ("moonlight-common-c", "glue.c: #include Limelight.h", "x.m: #include ../MUStream/Vendor"):
+            assert need in text, (need, text)
+        assert "stdio.h" not in text
     print("self-test ok")
 
 

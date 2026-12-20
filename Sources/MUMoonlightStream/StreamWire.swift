@@ -29,19 +29,23 @@ package enum StreamWire {
     }
 
     package enum Command: Equatable, Sendable {
-        case connect(host: String, settings: Settings)
+        /// `id` — номер сеанса: события этого сеанса приходят с ним в поле `session`.
+        case connect(host: String, settings: Settings, id: Int)
         case disconnect
         case show
         case quit
+        /// Win+L в сеанс — запасная блокировка Windows без MU Link.
+        case lock
 
-        private struct Line: Encodable { var cmd: String; var host: String?; var settings: Settings? }
+        private struct Line: Encodable { var cmd: String; var host: String?; var id: Int?; var settings: Settings? }
 
         /// Одна строка JSON без перевода строки.
         package var line: Data {
             let wire: Line
             switch self {
-            case let .connect(host, settings): wire = Line(cmd: "connect", host: host, settings: settings)
+            case let .connect(host, settings, id): wire = Line(cmd: "connect", host: host, id: id, settings: settings)
             case .disconnect: wire = Line(cmd: "disconnect")
+            case .lock: wire = Line(cmd: "lock")
             case .show: wire = Line(cmd: "show")
             case .quit: wire = Line(cmd: "quit")
             }
@@ -91,35 +95,48 @@ package enum StreamWire {
             var version: Int?
             var state: String?, pin: String?, reason: String?, message: String?
             var stats: Stats?
+            var session: Int?
         }
 
         /// nil — испорченная строка или событие, которого эта версия Mac Utils не знает.
         package init?(line: Data) {
-            guard let wire = try? JSONDecoder().decode(Line.self, from: line) else { return nil }
+            guard let parsed = Self.parse(line) else { return nil }
+            self = parsed.event
+        }
+
+        /// Событие и номер сеанса, к которому оно относится (nil — MU Stream старше, номеров нет).
+        package static func parse(_ line: Data) -> (event: Event, session: Int?)? {
+            guard let wire = try? JSONDecoder().decode(Line.self, from: line), let event = event(wire) else { return nil }
+            return (event, wire.session)
+        }
+
+        private static func event(_ wire: Line) -> Event? {
+            let result: Event
             switch wire.event {
-            case "hello": self = .hello(version: wire.version ?? 0)
+            case "hello": result = .hello(version: wire.version ?? 0)
             case "stats":
                 guard let stats = wire.stats else { return nil }
-                self = .stats(stats)
+                result = .stats(stats)
             case "notice":
                 guard let message = wire.message, !message.isEmpty else { return nil }
-                self = .notice(message)
-            case "closed": self = .closed
-            case "disconnect-requested": self = .disconnectRequested
+                result = .notice(message)
+            case "closed": result = .closed
+            case "disconnect-requested": result = .disconnectRequested
             case "state":
                 switch wire.state {
-                case "idle": self = .state(.idle)
-                case "checking": self = .state(.checking)
-                case "pairing": self = .state(.pairing(pin: wire.pin ?? ""))
-                case "launching": self = .state(.launching)
-                case "connecting": self = .state(.connecting)
-                case "waiting-for-video": self = .state(.waitingForVideo)
-                case "streaming": self = .state(.streaming)
-                case "ended": self = .state(.ended(reason: wire.reason ?? "", message: wire.message))
+                case "idle": result = .state(.idle)
+                case "checking": result = .state(.checking)
+                case "pairing": result = .state(.pairing(pin: wire.pin ?? ""))
+                case "launching": result = .state(.launching)
+                case "connecting": result = .state(.connecting)
+                case "waiting-for-video": result = .state(.waitingForVideo)
+                case "streaming": result = .state(.streaming)
+                case "ended": result = .state(.ended(reason: wire.reason ?? "", message: wire.message))
                 default: return nil
                 }
             default: return nil
             }
+            return result
         }
     }
 

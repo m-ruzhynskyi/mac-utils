@@ -45,10 +45,10 @@ package struct DesktopScreen: Equatable, Sendable {
     /// `kDisplayModeNativeFlag` (IOGraphicsTypes.h).
     package static let nativeFlag: UInt32 = 0x0200_0000
 
-    /// Родной режим из списка; без пометки — самый большой. Пусто — nil.
+    /// Родной режим из списка. Без пометки — nil: самый большой режим бывает буфером HiDPI больше панели
+    /// (виртуальные экраны, Sidecar, AirPlay), тогда лучше пиксели экрана.
     package static func native(of modes: [Mode]) -> CGSize? {
-        guard let mode = modes.first(where: { $0.flags & nativeFlag != 0 }) ?? modes.max(by: { $0.width * $0.height < $1.width * $1.height })
-        else { return nil }
+        guard let mode = modes.first(where: { $0.flags & nativeFlag != 0 }) else { return nil }
         return CGSize(width: mode.width, height: mode.height)
     }
 }
@@ -125,12 +125,13 @@ package enum DesktopLayout {
 
     private static func area(_ r: CGRect) -> CGFloat { r.isNull ? 0 : r.width * r.height }
 
-    /// Разрешение «по монитору» (пока человек не выбрал своё в пресете): точное совпадение с родным разрешением панели; иначе ближайшее по пропорциям, из них — не больше
-    /// монитора и самое крупное (иначе самое мелкое). Пустой список — nil.
-    package static func fit(_ list: [VDDResolution], to screen: DesktopScreen?) -> VDDResolution? {
+    /// Разрешение «по монитору» (пока человек не выбрал своё в пресете): точное совпадение с пикселями монитора;
+    /// иначе ближайшее по пропорциям, из них — не больше монитора и самое крупное (иначе самое мелкое). Пустой список — nil.
+    /// `native` — встроенный стрим: вместо пикселей экрана родное разрешение панели (если известно), как у MU Stream.
+    package static func fit(_ list: [VDDResolution], to screen: DesktopScreen?, native: Bool = false) -> VDDResolution? {
         guard !list.isEmpty else { return nil }
         guard let screen else { return list.sorted().first }
-        let px = screen.streamPixels
+        let px = native ? screen.streamPixels : screen.pixels
         if let exact = list.first(where: { CGFloat($0.width) == px.width && CGFloat($0.height) == px.height }) { return exact }
         let aspect = Double(px.width / max(px.height, 1))
         let byAspect = list.min { abs($0.aspect - aspect) < abs($1.aspect - aspect) }!
@@ -142,13 +143,13 @@ package enum DesktopLayout {
     /// Пресет → параметры Moonlight. Разрешение пресета не из списка ПК — берётся подходящее монитору (без «мыла»);
     /// к/с не выше частоты этого разрешения.
     package static func resolve(_ preset: DesktopPreset, vdd: [VDDResolution], screen: DesktopScreen?,
-                                defaultMode: MoonlightPreset.DisplayMode) -> MoonlightPreset {
+                                defaultMode: MoonlightPreset.DisplayMode, native: Bool = false) -> MoonlightPreset {
         let list = vdd.isEmpty ? VDDResolution.defaults : vdd
         let res: VDDResolution
         if let wanted = preset.resolution, let inList = list.first(where: { $0.width == wanted.width && $0.height == wanted.height }) {
             res = list.filter { $0.width == wanted.width && $0.height == wanted.height }.max { $0.hz < $1.hz } ?? inList
         } else {
-            res = fit(list, to: screen) ?? list[0]
+            res = fit(list, to: screen, native: native) ?? list[0]
         }
         return MoonlightPreset(id: preset.id, name: preset.name, width: res.width, height: res.height,
                                fps: min(preset.fps, res.hz), bitrate: preset.bitrate, displayMode: preset.displayMode ?? defaultMode)

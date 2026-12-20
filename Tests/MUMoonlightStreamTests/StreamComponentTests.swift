@@ -18,12 +18,13 @@ final class StreamComponentTests: XCTestCase {
     func testCommandLines() {
         var settings = StreamWire.Settings(width: 2560, height: 1664, fps: 60, bitrateKbps: 25_000, codec: .hevc, yuv444: true, window: .space)
         settings.app = ""
-        XCTAssertEqual(String(decoding: StreamWire.Command.connect(host: "pc.local", settings: settings).line, as: UTF8.self),
-                       #"{"cmd":"connect","host":"pc.local","settings":{"app":"","bitrateKbps":25000,"codec":"hevc","fps":60,"height":1664,"#
+        XCTAssertEqual(String(decoding: StreamWire.Command.connect(host: "pc.local", settings: settings, id: 3).line, as: UTF8.self),
+                       #"{"cmd":"connect","host":"pc.local","id":3,"settings":{"app":"","bitrateKbps":25000,"codec":"hevc","fps":60,"height":1664,"#
                        + #""macKeys":true,"sound":true,"width":2560,"window":"space","yuv444":true}}"#)
         XCTAssertEqual(String(decoding: StreamWire.Command.quit.line, as: UTF8.self), #"{"cmd":"quit"}"#)
         XCTAssertEqual(String(decoding: StreamWire.Command.disconnect.line, as: UTF8.self), #"{"cmd":"disconnect"}"#)
         XCTAssertEqual(String(decoding: StreamWire.Command.show.line, as: UTF8.self), #"{"cmd":"show"}"#)
+        XCTAssertEqual(String(decoding: StreamWire.Command.lock.line, as: UTF8.self), #"{"cmd":"lock"}"#)
     }
 
     func testEvents() {
@@ -37,6 +38,8 @@ final class StreamComponentTests: XCTestCase {
         XCTAssertEqual(event(#"{"event":"notice","message":"ПК не закрив сеанс"}"#), .notice("ПК не закрив сеанс"))
         XCTAssertEqual(event(#"{"event":"closed"}"#), .closed)
         XCTAssertEqual(event(#"{"event":"disconnect-requested"}"#), .disconnectRequested)
+        XCTAssertEqual(StreamWire.Event.parse(Data(#"{"event":"closed","session":4}"#.utf8))?.session, 4)
+        XCTAssertNil(StreamWire.Event.parse(Data(#"{"event":"closed"}"#.utf8))?.session, "старая MU Stream — без номера")
         for unknown in [#"{"event":"future"}"#, #"{"event":"state","state":"future"}"#, "not json", #"{"event":"notice"}"#, "{}"] {
             XCTAssertNil(event(unknown), "незнакомое — пропустить: \(unknown)")
         }
@@ -60,61 +63,178 @@ final class StreamComponentTests: XCTestCase {
         XCTAssertNil(StreamComponent.bundled(in: folder), "в папке без MU Stream.app — нет")
     }
 
-    /// Запуск с подключением, события, `closed` → `quit` → процесс вышел: значок пропал бы из Dock.
-    func testProcessLifecycle() async throws {
-        let record = folder.appending(path: "commands.txt")
+    /// Подделка MU Stream с тем же порядком событий, что у настоящей: события — с номером сеанса (`connect.id`);
+    /// `connect` во время сеанса сначала закрывает прежний (его `ended` — со старым номером); закрытое окно — `closed`
+    /// через `closeDelay`; на `quit` выход через `quitDelay` (настоящая ждёт сеть до 5 с); `ignoreQuit` — зависла.
+    private func fakeMU(closeDelay: Double = 0, quitDelay: Double = 0, ignoreQuit: Bool = false) throws -> (URL, URL) {
+        let record = folder.appending(path: "commands-\(UUID().uuidString).txt")
         let fake = try makeFake("""
         echo '{"event":"hello","version":1}'
+        cur=""
         while IFS= read -r line; do
           printf '%s\\n' "$line" >> '\(record.path)'
+          id=$(printf '%s' "$line" | sed -n 's/.*"id":\\([0-9]*\\).*/\\1/p')
           case "$line" in
-            *'"cmd":"connect"'*) echo '{"event":"state","state":"checking"}'; echo '{"event":"future"}'; echo '{"event":"state","state":"streaming"}' ;;
-            *'"cmd":"disconnect"'*) echo '{"event":"state","reason":"user","state":"ended"}'; echo '{"event":"closed"}' ;;
-            *'"cmd":"quit"'*) exit 0 ;;
+            *'"cmd":"connect"'*)
+              if [ -n "$cur" ]; then echo "{\\"event\\":\\"state\\",\\"reason\\":\\"user\\",\\"session\\":$cur,\\"state\\":\\"ended\\"}"; fi
+              cur=$id
+              echo "{\\"event\\":\\"state\\",\\"session\\":$cur,\\"state\\":\\"checking\\"}"
+              echo '{"event":"future"}'
+              echo "{\\"event\\":\\"state\\",\\"session\\":$cur,\\"state\\":\\"streaming\\"}" ;;
+            *'"cmd":"disconnect"'*)
+              echo "{\\"event\\":\\"state\\",\\"reason\\":\\"user\\",\\"session\\":$cur,\\"state\\":\\"ended\\"}"
+              old=$cur; cur=""
+              (sleep \(closeDelay); echo "{\\"event\\":\\"closed\\",\\"session\\":$old}") & ;;
+            *'"cmd":"quit"'*) \(ignoreQuit ? ":" : "sleep \(quitDelay); exit 0") ;;
           esac
         done
         """)
+        return (fake, record)
+    }
+
+    private func commands(_ record: URL) -> [String] {
+        ((try? String(contentsOf: record, encoding: .utf8)) ?? "").split(separator: "\n").map(String.init)
+    }
+
+    private let small = StreamWire.Settings(width: 1920, height: 1080, fps: 30, bitrateKbps: 8000)
+    private let big = StreamWire.Settings(width: 2560, height: 1664, fps: 60, bitrateKbps: 25_000)
+
+    /// Запуск с подключением, события, `closed` → `quit` → процесс вышел: значок пропал бы из Dock.
+    func testProcessLifecycle() async throws {
+        let (fake, record) = try fakeMU()
         let component = StreamComponent(executable: fake)
         var events: [StreamWire.Event] = []
         component.onEvent = { events.append($0) }
         XCTAssertTrue(component.isAvailable)
-        XCTAssertTrue(component.connect(host: "pc.local", settings: StreamWire.Settings(width: 2560, height: 1664, fps: 60, bitrateKbps: 25_000)))
+        XCTAssertTrue(component.connect(host: "pc.local", settings: big))
         XCTAssertTrue(component.isRunning)
+        XCTAssertTrue(component.isSessionActive, "сразу после connect сеанс уже идёт")
         try await wait { component.state == .streaming }
-        XCTAssertEqual(events.first, .hello(version: 1))
         XCTAssertEqual(events, [.hello(version: 1), .state(.checking), .state(.streaming)], "незнакомое событие пропущено")
 
         component.disconnect()
         try await wait { !component.isRunning }
         XCTAssertEqual(component.state, .ended(reason: "user", message: nil))
-        let sent = try String(contentsOf: record, encoding: .utf8).split(separator: "\n").map(String.init)
+        XCTAssertEqual(events.filter { $0 == .closed }.count, 1, "конец — один раз")
+        let sent = commands(record)
         XCTAssertEqual(sent.count, 3, sent.joined(separator: "\n"))
-        XCTAssertTrue(sent[0].hasPrefix(#"{"cmd":"connect","host":"pc.local","#))
+        XCTAssertTrue(sent[0].hasPrefix(#"{"cmd":"connect","host":"pc.local","id":1,"#))
         XCTAssertEqual(Array(sent.dropFirst()), [#"{"cmd":"disconnect"}"#, #"{"cmd":"quit"}"#], "закрыто окно — сразу quit")
 
         // Следующее подключение запускает процесс заново.
-        XCTAssertTrue(component.connect(host: "pc.local", settings: StreamWire.Settings(width: 1920, height: 1080, fps: 30, bitrateKbps: 8000)))
+        XCTAssertTrue(component.connect(host: "pc.local", settings: small))
         try await wait { component.state == .streaming }
+        component.quit()
+        XCTAssertFalse(component.isSessionActive, "после quit сеанса нет")
+        try await wait { !component.isRunning }
+    }
+
+    /// Смена пресета: `ended` прежнего сеанса приходит после нового `connect` и не должен его «закрыть» (review13 п. 1).
+    func testReconnectKeepsTheNewSession() async throws {
+        let (fake, record) = try fakeMU()
+        let component = StreamComponent(executable: fake)
+        var events: [StreamWire.Event] = []
+        component.onEvent = { events.append($0) }
+        component.connect(host: "pc", settings: big)
+        try await wait { component.state == .streaming }
+        events = []
+        component.connect(host: "pc", settings: small)
+        try await wait { self.commands(record).count == 2 && component.state == .streaming && events.count >= 2 }
+        try await Task.sleep(for: .milliseconds(200))
+        XCTAssertEqual(events, [.state(.checking), .state(.streaming)], "ended прежнего сеанса отброшен")
+        XCTAssertTrue(component.isSessionActive)
         component.quit()
         try await wait { !component.isRunning }
     }
 
-    /// MU Stream упала посреди сеанса: состояние — конец, команда в мёртвый канал не роняет Mac Utils (SIGPIPE).
+    /// Окно закрыли, и тут же новое подключение: запоздавший `closed` прежнего сеанса не убивает новый (review13 п. 2Б).
+    func testLateClosedDoesNotQuitTheNewSession() async throws {
+        let (fake, record) = try fakeMU(closeDelay: 0.4)
+        let component = StreamComponent(executable: fake)
+        component.connect(host: "pc", settings: big)
+        try await wait { component.state == .streaming }
+        component.disconnect()
+        try await wait { component.state == .ended(reason: "user", message: nil) }
+        component.connect(host: "pc", settings: small)
+        try await wait { component.state == .streaming }
+        try await Task.sleep(for: .milliseconds(700))
+        XCTAssertTrue(component.isRunning)
+        XCTAssertEqual(component.state, .streaming)
+        XCTAssertFalse(commands(record).contains(#"{"cmd":"quit"}"#), "closed прежнего сеанса — не повод выходить")
+        component.quit()
+        try await wait { !component.isRunning }
+    }
+
+    /// Подключение, пока процесс выходит после `quit`: не теряется, уходит новому процессу (review13 п. 2А).
+    func testConnectWhileQuittingGoesToANewProcess() async throws {
+        let (fake, record) = try fakeMU(quitDelay: 0.5)
+        let component = StreamComponent(executable: fake)
+        component.connect(host: "pc", settings: big)
+        try await wait { component.state == .streaming }
+        component.quit()
+        XCTAssertTrue(component.connect(host: "pc", settings: small))
+        XCTAssertTrue(component.isSessionActive, "подключение ждёт выхода")
+        component.show()
+        XCTAssertEqual(commands(record).filter { $0.contains("show") }.count, 0, "выходящему процессу команды не идут")
+        try await wait { self.commands(record).filter { $0.contains("\"cmd\":\"connect\"") }.count == 2 && component.state == .streaming }
+        let connects = commands(record).filter { $0.contains("\"cmd\":\"connect\"") }
+        XCTAssertTrue(connects[1].contains("\"id\":2") && connects[1].contains("\"width\":1920"), connects[1])
+        XCTAssertTrue(component.isRunning)
+        component.quit()
+        try await wait { !component.isRunning }
+    }
+
+    /// Не вышла после `quit` — завершить через `quitTimeout`.
+    func testStuckProcessIsTerminated() async throws {
+        let (fake, _) = try fakeMU(ignoreQuit: true)
+        let component = StreamComponent(executable: fake)
+        component.quitTimeout = 0.3
+        component.connect(host: "pc", settings: big)
+        try await wait { component.state == .streaming }
+        component.quit()
+        try await Task.sleep(for: .milliseconds(100))
+        XCTAssertTrue(component.isRunning, "сначала ждём")
+        try await wait(seconds: 3) { !component.isRunning }
+    }
+
+    /// Процесс закрыл свой stdin и ещё жив: запись в мёртвый канал — ошибка записи, а не SIGPIPE для Mac Utils.
+    func testWritingIntoAClosedPipe() async throws {
+        let fake = try makeFake("""
+        exec 0<&-
+        echo '{"event":"hello","version":1}'
+        sleep 3
+        """)
+        let component = StreamComponent(executable: fake)
+        component.quitTimeout = 0.2
+        var hello = false
+        component.onEvent = { if case .hello = $0 { hello = true } }
+        _ = component.connect(host: "pc", settings: big)
+        try await wait { hello }
+        try await Task.sleep(for: .milliseconds(100))
+        component.show()
+        XCTAssertFalse(component.lock(), "сеанса нет")
+        component.disconnect()
+        component.quit()
+        try await wait(seconds: 3) { !component.isRunning }
+    }
+
+    /// MU Stream упала посреди сеанса: состояние — конец, `closed` — один раз.
     func testCrashedComponent() async throws {
         let fake = try makeFake("""
         read -r line
-        echo '{"event":"state","state":"streaming"}'
+        echo '{"event":"state","session":1,"state":"streaming"}'
+        sleep 0.2
         exit 3
         """)
         let component = StreamComponent(executable: fake)
         var closed = 0
         component.onEvent = { if $0 == .closed { closed += 1 } }
-        XCTAssertTrue(component.connect(host: "pc", settings: StreamWire.Settings(width: 1920, height: 1080, fps: 60, bitrateKbps: 20_000)))
+        XCTAssertTrue(component.connect(host: "pc", settings: big))
+        try await wait { component.state == .streaming }
         try await wait { !component.isRunning }
         XCTAssertEqual(component.state, .ended(reason: "exited", message: nil))
         XCTAssertEqual(closed, 1)
-        component.show()
-        component.disconnect()
+        XCTAssertFalse(component.isSessionActive)
     }
 
     private func makeFake(_ body: String) throws -> URL {
@@ -124,7 +244,7 @@ final class StreamComponentTests: XCTestCase {
         return url
     }
 
-    private func wait(_ condition: () -> Bool, seconds: Double = 10) async throws {
+    private func wait(seconds: Double = 10, _ condition: () -> Bool) async throws {
         let end = Date().addingTimeInterval(seconds)
         while !condition() {
             guard Date() < end else { return XCTFail("не дождались") }

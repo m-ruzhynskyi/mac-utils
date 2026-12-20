@@ -24,6 +24,8 @@ package protocol BuiltinStreaming: AnyObject {
     @MainActor var isAvailable: Bool { get }
     /// Идёт сеанс (от подключения до конца).
     @MainActor var isActive: Bool { get }
+    /// Процесс MU Stream запущен (сеанс мог уже закончиться, а окно — остаться).
+    @MainActor var isRunning: Bool { get }
     /// Папка с лицензиями MU Stream и её частей (GPL-3.0 требует их показать); nil — компонента нет.
     @MainActor var licensesFolder: URL? { get }
     /// Подключиться; идёт сеанс — переподключиться в том же окне. false — компонент не запустился.
@@ -32,4 +34,6 @@ package protocol BuiltinStreaming: AnyObject {
     @MainActor func show()
     /// Закрыть сеанс (программа на ПК остаётся открытой, как после выхода из Moonlight).
     @MainActor func disconnect()
+    /// Win+L в сеанс — запасная блокировка без MU Link. false — сеанса нет.
+    @MainActor func sendWinL() -> Bool
 }

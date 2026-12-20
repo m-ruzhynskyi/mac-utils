@@ -40,7 +40,10 @@ enum PCDesktopCenter {
         session.locker = locker
         session.keySender = winL
         session.builtin = builtin
-        component.onEvent = { event in builtinEvent(event) }
+        component.onEvent = { event in
+            BuiltinEvents.handle(event, disconnect: { disconnect() }, ended: { session.builtinEnded() },
+                                 notify: { Toast.show($0, symbol: "exclamationmark.triangle.fill", tint: .orange, duration: 8) })
+        }
         session.notify = { title, detail in
             Toast.show(title, symbol: "exclamationmark.triangle.fill", tint: .orange, detail: detail, duration: 8)
         }
@@ -113,16 +116,6 @@ enum PCDesktopCenter {
         return [.action(id: "pc-desktop", title: target.name, appName: L("Рабочий стол ПК"), icon: icon) { open() }]
     }
 
-    /// События MU Stream: «Отключиться» в её окне — как в Mac Utils (сначала блокировка Windows); пояснения — тостом.
-    private static func builtinEvent(_ event: StreamWire.Event) {
-        switch event {
-        case .disconnectRequested: disconnect()
-        case let .notice(text): Toast.show(text, symbol: "exclamationmark.triangle.fill", tint: .orange, duration: 8)
-        case .closed, .state(.ended): session.builtinEnded()
-        case .hello, .state, .stats: break
-        }
-    }
-
     /// ⌃⌥⌘W: стрим впереди — спрятать его и вернуть прошлую программу Mac (запасной выход, тест 321925a);
     /// спрятан этим же сочетанием — снова стрим; иначе — открыть «Рабочий стол ПК».
     static func hotKey() {
@@ -161,6 +154,20 @@ enum PCDesktopCenter {
     }
 }
 
+/// События MU Stream текущего сеанса (запоздавшие события прежнего `StreamComponent` уже отбросил):
+/// «Отключиться» в её окне — как в Mac Utils (сначала блокировка Windows); конец сеанса; пояснения — тостом.
+enum BuiltinEvents {
+    @MainActor
+    static func handle(_ event: StreamWire.Event, disconnect: () -> Void, ended: () -> Void, notify: (String) -> Void) {
+        switch event {
+        case .disconnectRequested: disconnect()
+        case let .notice(text): notify(text)
+        case .closed, .state(.ended): ended()
+        case .hello, .state, .stats: break
+        }
+    }
+}
+
 /// `BuiltinStreaming` для «Рабочего стола ПК» поверх процесса MU Stream: пресет → параметры команды `connect`.
 @MainActor
 final class BuiltinStream: BuiltinStreaming {
@@ -168,13 +175,15 @@ final class BuiltinStream: BuiltinStreaming {
     init(component: StreamComponent) { self.component = component }
 
     var isAvailable: Bool { component.isAvailable }
-    var isActive: Bool { component.isRunning && component.state.isActive }
+    var isActive: Bool { component.isSessionActive }
+    var isRunning: Bool { component.isRunning }
     var licensesFolder: URL? { component.licensesFolder }
     func connect(host: String, preset: MoonlightPreset, options: BuiltinOptions) -> Bool {
         component.connect(host: host, settings: Self.settings(preset, options: options))
     }
     func show() { component.show() }
     func disconnect() { component.disconnect() }
+    func sendWinL() -> Bool { component.lock() }
 
     /// Режимы окна Moonlight → MU Stream: весь экран — своё пространство (на экране с вырезом MU Stream сама берёт
     /// «без рамки», чтобы картинка заняла и полосу под вырезом), без рамки — поверх экрана, окно — окно.

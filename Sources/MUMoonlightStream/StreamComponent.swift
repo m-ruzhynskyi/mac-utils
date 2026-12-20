@@ -1,3 +1,4 @@
+import AppKit
 import Combine
 import Foundation
 
@@ -7,25 +8,42 @@ import Foundation
 ///
 /// Значок MU Stream в Dock и ⌘Tab есть, пока идёт сеанс: процесс запускается вместе с подключением и завершается
 /// командой `quit`, когда окно сеанса закрыто (`closed`). Канал оборвался (Mac Utils завершилась) — MU Stream выходит сама.
+///
+/// Порядок событий. Каждый `connect` несёт номер сеанса; события MU Stream приходят с номером своего сеанса.
+/// Запоздавшие события прежнего сеанса (`ended` при переподключении, `closed` закрытого окна) отбрасываются.
+/// После `quit` процесс ещё до 8 с закрывает сеанс; новый `connect` в это время ждёт выхода и запускает новый процесс.
 @MainActor
 package final class StreamComponent: ObservableObject {
     /// Путь внутри Mac Utils.app.
     package static let helperPath = "Contents/Helpers/MU Stream.app"
     package static let executableName = "MUStream"
+    package static let bundleID = "com.mruzhynskyi.mustream"
 
+    /// Состояние текущего сеанса (последнего `connect`).
     @Published package private(set) var state = StreamWire.State.idle
     @Published package private(set) var stats: StreamWire.Stats?
     /// Процесс запущен (значок в Dock есть).
     @Published package private(set) var isRunning = false
 
-    /// События для приложения: тосты (`notice`), «Отключиться» (`disconnectRequested`), конец сеанса.
+    /// События текущего сеанса для приложения: тосты (`notice`), «Отключиться» (`disconnectRequested`), конец (`closed`).
     package var onEvent: ((StreamWire.Event) -> Void)?
+
+    /// Сколько ждать выхода после `quit`, потом — завершить процесс. Тесты укорачивают.
+    package var quitTimeout: TimeInterval = 8
 
     private let executable: URL?
     private let log: (String) -> Void
     private var process: Process?
     private var input: FileHandle?
     private var lines = StreamWire.Lines()
+    /// Номер последнего `connect`.
+    private var sessionID = 0
+    /// `quit` отправлен, процесс выходит: команды ему уже не идут.
+    private var quitting = false
+    /// `connect`, пришедший во время выхода: уйдёт новому процессу.
+    private var pending: (host: String, settings: StreamWire.Settings)?
+    /// `closed` текущего сеанса уже передан приложению.
+    private var closedSent = false
 
     /// `executable` nil — компонента нет (сборка без MU Stream): встроенный вариант недоступен.
     package init(executable: URL? = StreamComponent.bundled(), log: @escaping (String) -> Void = { _ in }) {
@@ -41,36 +59,85 @@ package final class StreamComponent: ObservableObject {
 
     package var isAvailable: Bool { executable != nil }
 
+    /// Идёт сеанс: процесс жив, не выходит (или новый `connect` ждёт его выхода), а сеанс не закончился.
+    package var isSessionActive: Bool { pending != nil || (isRunning && !quitting && state.isActive) }
+
     /// Папка лицензий MU Stream и её составных частей (GPL-3.0 требует показать их).
     package var licensesFolder: URL? {
         executable.map { $0.deletingLastPathComponent().deletingLastPathComponent().appending(path: "Resources/Licenses") }
     }
 
-    /// Подключиться (идёт сеанс — MU Stream сама завершит его и подключится заново в том же окне).
+    /// Подключиться (идёт сеанс — MU Stream сама закроет его и подключится заново в том же окне).
+    /// false — компонента нет или процесс не запустился.
     @discardableResult
     package func connect(host: String, settings: StreamWire.Settings) -> Bool {
+        guard isAvailable else { return false }
+        if quitting {
+            // Процесс ещё закрывает прежний сеанс: команда потерялась бы. Запустим новый, когда он выйдет.
+            pending = (host, settings)
+            log("MU Stream ещё выходит — подключение после выхода")
+            return true
+        }
         guard ensureRunning() else { return false }
-        return send(.connect(host: host, settings: settings))
+        return start(host: host, settings: settings)
     }
 
-    package func show() { if isRunning { send(.show) } }
+    /// Вывести окно сеанса вперёд.
+    package func show() {
+        guard isRunning, !quitting else { return }
+        bringToFront()
+        send(.show)
+    }
 
-    package func disconnect() { if isRunning { send(.disconnect) } }
+    package func disconnect() {
+        pending = nil
+        guard isRunning, !quitting else { return }
+        send(.disconnect)
+    }
+
+    /// Win+L в сеанс (запасная блокировка Windows). false — сеанса нет.
+    package func lock() -> Bool {
+        guard isRunning, !quitting, state.isActive else { return false }
+        return send(.lock)
+    }
 
     /// Завершить процесс: значок пропадает из Dock. Сама MU Stream перед выходом закрывает сеанс.
     package func quit() {
-        guard isRunning else { return }
+        pending = nil
+        guard isRunning, !quitting else { return }
+        quitting = true
         send(.quit)
-        // Не вышла за 8 с (MU Stream ждёт сеть до 5 с) — завершить.
+        // Не вышла вовремя (MU Stream ждёт сеть до 5 с) — завершить.
         let mine = process
-        DispatchQueue.main.asyncAfter(deadline: .now() + 8) { [weak self] in
+        DispatchQueue.main.asyncAfter(deadline: .now() + quitTimeout) { [weak self] in
             guard let self, let mine, mine === self.process, mine.isRunning else { return }
-            self.log("MU Stream не вышла за 8 с — завершаю")
+            self.log("MU Stream не вышла за \(Int(self.quitTimeout)) с — завершаю")
             mine.terminate()
         }
     }
 
     // MARK: Процесс
+
+    private func start(host: String, settings: StreamWire.Settings) -> Bool {
+        sessionID += 1
+        closedSent = false
+        // Сразу «идёт»: до первого события нового сеанса нельзя считать его закрытым (иначе «Отключиться» пойдёт мимо).
+        state = .checking
+        stats = nil
+        bringToFront()
+        return send(.connect(host: host, settings: settings, id: sessionID))
+    }
+
+    /// Окно MU Stream вперёд. С macOS 14 активация кооперативная: Mac Utils уступает её MU Stream и просит активировать
+    /// процесс сама — одного `NSApp.activate()` внутри фоновой MU Stream система может не послушать.
+    private func bringToFront() {
+        guard let process, let app = NSRunningApplication(processIdentifier: process.processIdentifier) else {
+            NSApp?.yieldActivation(toApplicationWithBundleIdentifier: Self.bundleID)
+            return
+        }
+        NSApp?.yieldActivation(to: app)
+        app.activate(from: .current, options: [.activateAllWindows])
+    }
 
     private func ensureRunning() -> Bool {
         if isRunning { return true }
@@ -87,10 +154,10 @@ package final class StreamComponent: ObservableObject {
             let status = ended.terminationStatus
             DispatchQueue.main.async { MainActor.assumeIsolated { self?.exited(ended, status: status) } }
         }
-        fromChild.fileHandleForReading.readabilityHandler = { [weak self] handle in
+        fromChild.fileHandleForReading.readabilityHandler = { [weak self, weak process] handle in
             let data = handle.availableData
             if data.isEmpty { handle.readabilityHandler = nil }
-            DispatchQueue.main.async { MainActor.assumeIsolated { self?.received(data) } }
+            DispatchQueue.main.async { MainActor.assumeIsolated { self?.received(data, from: process) } }
         }
         do {
             try process.run()
@@ -103,6 +170,7 @@ package final class StreamComponent: ObservableObject {
         input = toChild.fileHandleForWriting
         lines = StreamWire.Lines()
         isRunning = true
+        quitting = false
         state = .idle
         stats = nil
         log("MU Stream запущена")
@@ -121,11 +189,22 @@ package final class StreamComponent: ObservableObject {
         }
     }
 
-    private func received(_ data: Data) {
-        // Хвост вывода уже завершившегося процесса не возвращает состояние назад.
-        guard isRunning else { return }
+    private func received(_ data: Data, from sender: Process?) {
+        // Хвост вывода прежнего процесса не трогает текущее состояние.
+        guard isRunning, sender === process else { return }
         for line in lines.append(data) {
-            guard let event = StreamWire.Event(line: line) else { continue }
+            guard let (event, session) = StreamWire.Event.parse(line) else { continue }
+            if case .hello = event {
+                // Процесс зарегистрировался в системе — теперь его можно вывести вперёд.
+                if sessionID > 0 { bringToFront() }
+                onEvent?(event)
+                continue
+            }
+            // Событие прежнего сеанса (его `ended` при переподключении, `closed` закрытого окна) — уже не наше.
+            if let session, session != sessionID {
+                log("событие прежнего сеанса \(session) пропущено")
+                continue
+            }
             switch event {
             case let .state(new):
                 state = new
@@ -133,6 +212,7 @@ package final class StreamComponent: ObservableObject {
             case let .stats(new): stats = new
             case .closed:
                 // Окно сеанса закрыто — значок больше не нужен.
+                closedSent = true
                 quit()
             case .hello, .notice, .disconnectRequested: break
             }
@@ -146,9 +226,23 @@ package final class StreamComponent: ObservableObject {
         try? input?.close()
         input = nil
         isRunning = false
+        quitting = false
         stats = nil
-        if case .ended = state {} else { state = .ended(reason: "exited", message: nil) }
         log("MU Stream завершилась (код \(status))")
-        onEvent?(.closed)
+        if let next = pending {
+            // Подключение, пришедшее во время выхода, — новому процессу.
+            pending = nil
+            guard ensureRunning(), start(host: next.host, settings: next.settings) else {
+                state = .ended(reason: "exited", message: nil)
+                onEvent?(.closed)
+                return
+            }
+            return
+        }
+        if case .ended = state {} else { state = .ended(reason: "exited", message: nil) }
+        if !closedSent {
+            closedSent = true
+            onEvent?(.closed)
+        }
     }
 }

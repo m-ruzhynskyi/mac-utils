@@ -32,6 +32,21 @@ final class PCDesktopCenterTests: XCTestCase {
         XCTAssertFalse(BuiltinStream(component: StreamComponent(executable: nil)).isAvailable, "без MU Stream в сборке — недоступен")
     }
 
+    /// События MU Stream → приложение: «Отключиться» в её окне — тот же путь, что в Mac Utils (блокировка, потом disconnect);
+    /// конец сеанса — `builtinEnded`; пояснение — тост; остальное не трогает сессию.
+    func testBuiltinEventsRouting() {
+        var log: [String] = []
+        func route(_ event: StreamWire.Event) {
+            BuiltinEvents.handle(event, disconnect: { log.append("disconnect") }, ended: { log.append("ended") }, notify: { log.append("тост: \($0)") })
+        }
+        route(.disconnectRequested)
+        route(.notice("ПК не закрив сеанс"))
+        route(.closed)
+        route(.state(.ended(reason: "host", message: nil)))
+        for quiet in [StreamWire.Event.hello(version: 1), .state(.streaming), .state(.pairing(pin: "1234")), .stats(StreamWire.Stats())] { route(quiet) }
+        XCTAssertEqual(log, ["disconnect", "тост: ПК не закрив сеанс", "ended", "ended"])
+    }
+
     func testSwitcherItemOnlyWithKnownPCAndRunsAction() throws {
         // Под тестами адреса ПК нет — пункта нет.
         XCTAssertEqual(PCDesktopCenter.switcherItems(moonlightRunning: false).count, 0)
