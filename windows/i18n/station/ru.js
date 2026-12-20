@@ -228,6 +228,8 @@ module.exports = {
   "station.feature.rdpRules.desc": "«Зима» под RDP — эко или пауза, в отключённом сеансе — спрятана. Выключить — «Зима» как настроена.",
   "station.feature.updates.name": "Тихие обновления",
   "station.feature.updates.desc": "Без окон «Перезапустить?»: ставятся, когда никто не работает.",
+  "station.feature.power.name": "Питание с Mac",
+  "station.feature.power.desc": "Mac может перезагрузить, выключить или усыпить этот ПК. Несохранённое программы сначала попросят сохранить.",
   "station.feature.broadcast.name": "Трансляция экрана",
   "station.feature.broadcast.desc": "Показать экран и звук ПК зрителям по ID, смотреть чужие трансляции.",
   "station.feature.remote.name": "Удалённые подключения",

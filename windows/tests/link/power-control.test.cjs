@@ -1,0 +1,72 @@
+"use strict";
+// §6.8: команды питания с Mac — аргументы shutdown.exe, коды выхода, сон. shutdown.exe и PowerShell здесь не запускаются.
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const { EventEmitter } = require("events");
+const pc = require("../../link/power-control");
+
+/** Подставной spawn: запоминает вызов и отдаёт процесс, который «выходит» с кодом. */
+function fakeRun({ code = 0, spawnEvent = true, exit = true, error = null } = {}) {
+  const calls = [];
+  const run = (file, args, opts) => {
+    calls.push({ file, args, opts });
+    const child = new EventEmitter();
+    setImmediate(() => {
+      if (error) return child.emit("error", new Error(error));
+      if (spawnEvent) child.emit("spawn");
+      if (exit) child.emit("exit", code);
+    });
+    return child;
+  };
+  return { run, calls };
+}
+
+test("аргументы: мягко без /f и без отсчёта; /f — только force: true; /s — полное выключение", () => {
+  assert.deepEqual(pc.shutdownArgs("restart"), ["/r", "/t", "0", "/d", "p:0:0"]);
+  assert.deepEqual(pc.shutdownArgs("shutdown"), ["/s", "/t", "0", "/d", "p:0:0"]);
+  assert.deepEqual(pc.shutdownArgs("shutdown", true), ["/s", "/t", "0", "/d", "p:0:0", "/f"]);
+  assert.deepEqual(pc.shutdownArgs("restart", "true"), ["/r", "/t", "0", "/d", "p:0:0"], "строка — не force");
+  assert.equal(pc.shutdownArgs("sleep"), null);
+  assert.ok(!pc.shutdownArgs("shutdown").includes("/hybrid"));
+});
+
+test("коды выхода shutdown.exe → ack", () => {
+  assert.equal(pc.exitToError(0), null);
+  assert.equal(pc.exitToError(5), "win-5");
+  assert.equal(pc.exitToError(1190), "win-1190");
+  assert.equal(pc.exitToError(null), "win-exit");
+});
+
+test("перезагрузка и выключение: shutdown.exe без окна; ответ — по коду выхода", async () => {
+  const ok = fakeRun();
+  assert.equal(await pc.perform("restart", { run: ok.run, platform: "win32" }), null);
+  assert.equal(ok.calls[0].file, "shutdown.exe");
+  assert.deepEqual(ok.calls[0].args, ["/r", "/t", "0", "/d", "p:0:0"]);
+  assert.equal(ok.calls[0].opts.windowsHide, true);
+  const denied = fakeRun({ code: 5 });
+  assert.equal(await pc.perform("shutdown", { force: true, run: denied.run, platform: "win32" }), "win-5");
+  assert.ok(denied.calls[0].args.includes("/f"));
+  const broken = fakeRun({ error: "ENOENT" });
+  assert.equal(await pc.perform("shutdown", { run: broken.run, platform: "win32" }), "ENOENT");
+});
+
+test("сон: PowerShell без окна, SetSuspendState Suspend (не гибернация); ответ — как только процесс запустился", async () => {
+  const f = fakeRun({ exit: false });
+  assert.equal(await pc.perform("sleep", { run: f.run, platform: "win32", timeoutMs: 1000 }), null, "не ждём пробуждения");
+  assert.equal(f.calls[0].file, "powershell.exe");
+  const script = f.calls[0].args.at(-1);
+  assert.match(script, /SetSuspendState\('Suspend', \$false, \$false\)/);
+  assert.ok(!/rundll32|Hibernate/i.test(f.calls[0].args.join(" ")));
+});
+
+test("не Windows и незнакомое — unsupported, ничего не запускается", async () => {
+  const f = fakeRun();
+  assert.equal(await pc.perform("restart", { run: f.run, platform: "darwin" }), "unsupported");
+  assert.equal(await pc.perform("reboot", { run: f.run, platform: "win32" }), "unsupported");
+  assert.equal(f.calls.length, 0);
+});
+
+test("shutdown.exe завис — win-timeout, а не вечное ожидание", async () => {
+  const f = fakeRun({ exit: false, spawnEvent: false });
+  assert.equal(await pc.perform("restart", { run: f.run, platform: "win32", timeoutMs: 50 }), "win-timeout");
+});

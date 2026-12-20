@@ -37,9 +37,11 @@ test("все кадры векторов разбираются; незнако�
   const future = P.decode(JSON.stringify(v.frames.future));
   assert.equal(future.type, "clipboard");
   assert.equal(future.v, 2);
-  assert.deepEqual(v.frames.helloPcWol.caps, P.CAPS, "MU Station с «Разбудить» (§6.7)");
-  assert.deepEqual(v.frames.helloPcServer.caps, P.CAPS.filter((c) => c !== "wol"), "Share со «Сервером» (§6.6)");
-  assert.deepEqual(v.frames.helloPc.caps, P.CAPS.filter((c) => !["session", "load", "wol"].includes(c)), "helloPc — прежний (двойник ПК на Mac)");
+  assert.deepEqual(v.frames.helloPcPower.caps, P.CAPS, "MU Station с «Питанием с Mac» (§6.8)");
+  assert.deepEqual(v.frames.helloPcWol.caps, P.CAPS.filter((c) => c !== "power-ctl"), "MU Station с «Разбудить» (§6.7)");
+  assert.deepEqual(v.frames.helloPcServer.caps, P.CAPS.filter((c) => !["wol", "power-ctl"].includes(c)), "Share со «Сервером» (§6.6)");
+  assert.deepEqual(v.frames.helloPc.caps, P.CAPS.filter((c) => !["session", "load", "wol", "power-ctl"].includes(c)), "helloPc — прежний (двойник ПК на Mac)");
+  assert.ok(!P.CAPS.includes("shutdown"), "\"shutdown\" ранних бет Mac не читает — выключение только по \"power-ctl\"");
   assert.equal(v.frames.ack.id, v.frames.lock.id, "ack повторяет id команды");
 });
 
@@ -80,7 +82,7 @@ test("двоичный кадр §7 (кусок картинки буфера) �
   assert.equal(P.decodeChunk(Buffer.concat([Buffer.from([0]), frame.subarray(1)])), null, "чужая подпись");
   const cf = P.decode(JSON.stringify(v.frames.clipImage));
   assert.deepEqual([cf.type, cf.size, cf.width, cf.height], ["clip-image", 1234, 1920, 1080]);
-  assert.deepEqual(P.CAPS, ["lock", "clip-image", "files", "clip-text", "open-url", "session", "load", "wol"]);
+  assert.deepEqual(P.CAPS, ["lock", "clip-image", "files", "clip-text", "open-url", "session", "load", "wol", "power-ctl"]);
 });
 
 test("§6.6: status с полями сервера и без них — оба разбираются; поля — те, что шлёт Share; старые кадры их не имеют", () => {

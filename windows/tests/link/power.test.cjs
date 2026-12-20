@@ -75,12 +75,16 @@ test("строка трея: сеть / батарея с временем и з
   assert.equal(W.describePower({ source: "battery", via: "windows", onBatterySec: 5, low: true }), "ДБЖ: на батарее 0:05 · садится");
 });
 
-test("Share ПК не выключает: нет shutdown.exe, окна выключения, автовыключения и настройки в коде", () => {
+test("ДБЖ сам ПК не выключает: shutdown.exe — только в ручных командах с Mac (power-control.js, §6.8), без автовыключения", () => {
   const fs = require("fs"), path = require("path");
   const dir = path.join(__dirname, "../../link");
   for (const f of fs.readdirSync(dir).filter((f) => /\.(js|html)$/.test(f))) {
     const src = fs.readFileSync(path.join(dir, f), "utf8").replace(/\/\/.*$/gm, "");
-    assert.ok(!/shutdown\.exe|Выключение через|requestShutdown|shutdownWindows|thresholdMin|power\.json/.test(src), f);
+    assert.ok(!/Выключение через|requestShutdown|shutdownWindows|thresholdMin|power\.json/.test(src), f);
+    if (f !== "power-control.js") assert.ok(!/shutdown\.exe/.test(src), `${f}: shutdown.exe — только в power-control.js`);
+  }
+  for (const f of ["power.js", "power-monitor.js"]) {
+    assert.ok(!/power-control/.test(fs.readFileSync(path.join(dir, f), "utf8").replace(/\/\/.*$/gm, "")), `${f}: ДБЖ не вызывает выключение`);
   }
   assert.ok(!fs.existsSync(path.join(dir, "power.html")), "окна выключения нет");
   const P = require("../../link/protocol");

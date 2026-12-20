@@ -30,6 +30,8 @@ class LinkServer extends EventEmitter {
   /**
    * identity: { publicKey, sign(message) }; store: LinkStore; version — версия Share.
    * lock(): Promise<null | string> — null: Windows заблокирована, строка — причина отказа.
+   * powerControl(action, { force }): Promise<null | string> — `restart` / `shutdown` / `sleep` (§6.8): null — Windows приняла.
+   * powerEnabled(): «Питание с Mac» включено в каталоге «Функции» (иначе `ack` `disabled`).
    * power(): объект `power` для `status` (§6.3); по умолчанию ДБЖ не найден.
    * clipText(text): Promise<null | string> — `clip-text` с Mac (§6.4): null — в буфере Windows.
    * onClipSync({ on, secrets }) — Mac включил или выключил общий буфер (§6.4).
@@ -48,6 +50,10 @@ class LinkServer extends EventEmitter {
     this.osName = o.osName || `Windows ${os.release()}`;
     this.uptime = o.uptime || (() => Math.round(os.uptime()));
     this.lockWindows = o.lock || (async () => "unsupported");
+    this.powerControl = o.powerControl || (async () => "unsupported");
+    this.powerEnabled = o.powerEnabled || (() => true);
+    // Выключение или перезагрузка уже идут (§6.8): повтор без `force` — `busy`, а не второй shutdown.exe.
+    this.powerBusyUntil = 0;
     this.powerNow = o.power || (() => ({ source: "unknown", percent: null, minutesLeft: null }));
     this.receiveClipText = o.clipText || (async () => "unsupported");
     // Ссылка с Mac (§6.5): null — передано браузеру по умолчанию, строка — код для ack.
@@ -238,11 +244,28 @@ class LinkServer extends EventEmitter {
         this.log(`link: lock от «${s.hello.name}»: ${error ? "не вышло (" + error + ")" : "Windows заблокирована"}`);
         return this.send(s, "ack", error ? { ok: false, error } : { ok: true }, f.id);
       }
-      case "shutdown": {
-        // Удалено (решение 29.11): Share ПК не выключает. Старый Mac, приславший команду, получает ack unsupported (§6.3).
+      case "restart":
+      case "shutdown":
+      case "sleep": {
+        // §6.8: перезагрузка, выключение и сон по команде человека с Mac — только связанному Mac после ready (§6.1).
+        // Решение 29.11 отменено только для таких ручных команд; выключение при пропаже света — у ViewPower.
         if (!this.remoteAllowed(s)) return this.send(s, "error", { code: "not-paired", message: "Команда только от связанного Mac" });
-        this.log(`link: shutdown от «${s.hello.name}» — не поддерживается (Share ПК не выключает)`);
-        return this.send(s, "ack", { ok: false, error: "unsupported" }, f.id);
+        const force = f.force === true;
+        const what = `${f.type}${force ? " (принудительно)" : ""} от «${s.hello.name}»`;
+        if (!this.powerEnabled()) {
+          this.log(`link: ${what} — «Питание с Mac» выключено в «Функциях»`);
+          return this.send(s, "ack", { ok: false, error: "disabled" }, f.id);
+        }
+        if (f.type !== "sleep" && !force && this.now() < this.powerBusyUntil) {
+          this.log(`link: ${what} — выключение уже идёт`);
+          return this.send(s, "ack", { ok: false, error: "busy" }, f.id);
+        }
+        let error = null;
+        try { error = await this.powerControl(f.type, { force }); } catch (e) { error = String(e && e.message || e); }
+        if (!error && f.type !== "sleep") this.powerBusyUntil = this.now() + 120000;
+        const done = { restart: "Windows перезагружается", shutdown: "Windows выключается", sleep: "ПК засыпает" }[f.type];
+        this.log(`link: ${what}: ${error ? "не вышло (" + error + ")" : done}`);
+        return this.send(s, "ack", error ? { ok: false, error } : { ok: true }, f.id);
       }
       case "open-url": {
         // Удалённая функция (§6.1): только связанный Mac после ready. Ссылку проверяет openUrl (links.js).
