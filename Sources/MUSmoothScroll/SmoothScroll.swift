@@ -31,7 +31,7 @@ package final class SmoothScroll: NSObject, ObservableObject {
         let wanted = UserDefaults.standard.bool(forKey: Pref.smoothScroll) && Permissions.accessibility
         if wanted {
             if tap == nil {
-                tap = EventTap(types: [.scrollWheel]) { [weak self] type, event in
+                tap = EventTap("scroll", types: [.scrollWheel], pausesInExcludedApps: true) { [weak self] type, event in
                     self?.handle(type: type, event: event) ?? true
                 }
             }

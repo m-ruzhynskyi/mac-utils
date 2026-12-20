@@ -92,6 +92,15 @@ package enum WinKeysRules {
 
         package init() {}
 
+        /// Есть клавиша, чьё нажатие ушло подменённым, а отпускания ещё не было.
+        package var holdsRewritten: Bool {
+            held.values.contains { if case .rewritten = $0 { return true } else { return false } }
+        }
+
+        package mutating func forgetReleased(isDown: (Int64) -> Bool) {
+            held = held.filter { isDown($0.key) }
+        }
+
         package struct Output: Equatable {
             package let keyCode: Int64
             package let flags: CGEventFlags

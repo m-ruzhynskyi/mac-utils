@@ -33,7 +33,10 @@ package final class AppSwitcher: NSObject, ObservableObject {
     private var tap: EventTap?
     /// Модификатор переключателя (⌥ или ⌘ из настроек) и тот, что держат в открытом сейчас (⌘Tab из Moonlight — ⌘).
     private var hold = SwitcherHold()
-    private var active = false
+    private var active = false {
+        // Открыт поверх Moonlight (⌘Tab) — клавиши нужны переключателю; закрыт — снова не стоим на пути ввода.
+        didSet { if active != oldValue { tap?.refreshPause() } }
+    }
     /// Впереди программа, которой Tab нужен самой (Moonlight: ⌥Tab — Alt+Tab на ПК): переключатель не открывается и
     /// событие не глотает, даже если Moonlight убрали из исключений (ревью #239, «Заодно» 4). Даёт приложение.
     package var frontKeepsTab: @MainActor () -> Bool = { false }
@@ -100,12 +103,13 @@ package final class AppSwitcher: NSObject, ObservableObject {
 
         if wanted {
             if tap == nil {
-                let tap = EventTap(types: [.keyDown, .keyUp, .flagsChanged]) { [weak self] type, event in
+                let tap = EventTap("switcher", types: [.keyDown, .keyUp, .flagsChanged], pausesInExcludedApps: true) { [weak self] type, event in
                     self?.handle(type: type, event: event) ?? true
                 }
                 // Tap отключился по таймауту: отпускание ⌥ могло потеряться, и тогда `active` остался бы true
                 // и поглощал бы все клавиши. Закрываем панель и сбрасываем состояние.
                 tap.onDisabled = { [weak self] in self?.cancel() }
+                tap.canPause = { [weak self] in !(self?.active ?? false) }
                 self.tap = tap
             }
             isRunning = tap?.start() ?? false
