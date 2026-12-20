@@ -27,7 +27,26 @@ package enum WindowLayoutRules {
 package final class WindowMemory: ObservableObject {
     package static let shared = WindowMemory()
 
-    package struct Frame: Codable, Equatable {
+    /// Программа, чьи окна опросить.
+    package struct AppRef: Sendable {
+        package let bundleID: String
+        package let pid: pid_t
+    }
+
+    /// Окно программы: ключ, рамка (координаты AX) и элемент AX (в тестах — nil).
+    package struct WindowRef: @unchecked Sendable {
+        package let key: String
+        package let frame: CGRect
+        package let element: AXUIElement?
+
+        package init(key: String, frame: CGRect, element: AXUIElement? = nil) {
+            self.key = key
+            self.frame = frame
+            self.element = element
+        }
+    }
+
+    package struct Frame: Codable, Equatable, Sendable {
         package var x, y, width, height: Double
         package var rect: CGRect { CGRect(x: x, y: y, width: width, height: height) }
         package init(_ rect: CGRect) {
@@ -43,8 +62,20 @@ package final class WindowMemory: ObservableObject {
     /// После смены мониторов система двигает окна сама — какое-то время не сохраняем.
     private var quietUntil = Date.distantPast
     private var currentSignature = ""
+    /// Опрос окон других программ (Accessibility) и запись файла — вне главного потока: программа, которая не отвечает
+    /// (Windows App переподключает сеанс), иначе останавливала бы весь Mac Utils вместе с его перехватами клавиш.
+    private let queue = DispatchQueue(label: "macutils.window-memory", qos: .utility)
+    private var collecting = false
+    /// «Запомнить сейчас» нажали во время сбора — повторить после него.
+    private var forcedAgain = false
+    /// Окна программ — подменяются в тестах. Зовётся в `queue`.
+    package nonisolated(unsafe) var collect: @Sendable ([AppRef]) -> [WindowRef] = { WindowMemory.windows(of: $0) }
+
+    /// Другой файл — в тестах (не трогать сохранённое пользователем).
+    package var fileOverride: URL?
 
     private var file: URL {
+        if let fileOverride { return fileOverride }
         let folder = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("Mac Utils", isDirectory: true)
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -97,18 +128,42 @@ package final class WindowMemory: ObservableObject {
         currentSignature = signature
         // Даём системе закончить перестановку, потом ставим окна на свои места.
         DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) {
-            MainActor.assumeIsolated { _ = WindowMemory.shared.restore() }
+            MainActor.assumeIsolated { WindowMemory.shared.restore() }
         }
     }
 
     /// Запомнить, где сейчас окна (для текущего набора мониторов).
     package func snapshot(force: Bool = false) {
         guard force || Date() > quietUntil else { return }
-        let signature = Self.currentSignature()
-        var frames: [String: Frame] = [:]
-        for (key, window) in Self.windows() {
-            if let frame = WindowTiler.frame(of: window) { frames[key] = Frame(frame) }
+        guard !collecting else {
+            if force { forcedAgain = true }
+            return
         }
+        collecting = true
+        let signature = Self.currentSignature(), started = Date()
+        let apps = Self.apps(), collect = collect
+        queue.async { [weak self] in
+            let windows = collect(apps)
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    guard let self else { return }
+                    self.collecting = false
+                    defer {
+                        if self.forcedAgain {
+                            self.forcedAgain = false
+                            self.snapshot(force: true)
+                        }
+                    }
+                    // Пока собирали, мониторы сменились — рамки уже не от того набора.
+                    guard signature == Self.currentSignature(), force || started > self.quietUntil else { return }
+                    self.store(windows, signature: signature)
+                }
+            }
+        }
+    }
+
+    private func store(_ windows: [WindowRef], signature: String) {
+        let frames = Dictionary(windows.map { ($0.key, Frame($0.frame)) }, uniquingKeysWith: { $1 })
         guard !frames.isEmpty else { return }
         // Окна закрытых программ не забываем — вдруг их откроют снова.
         let before = layouts[signature]
@@ -119,19 +174,26 @@ package final class WindowMemory: ObservableObject {
     }
 
     /// Расставить окна так, как они стояли при этом наборе мониторов.
-    @discardableResult
-    package func restore() -> Int {
-        guard let saved = layouts[Self.currentSignature()] else { return 0 }
-        var moved = 0
-        for (key, window) in Self.windows() {
-            guard let target = saved[key]?.rect, let frame = WindowTiler.frame(of: window),
-                  frame != target else { continue }
-            WindowTiler.setFrame(target, of: window)
-            moved += 1
+    package func restore() {
+        guard let saved = layouts[Self.currentSignature()] else { return }
+        let apps = Self.apps(), collect = collect
+        // Пока окна расставляются, их промежуточные места не запоминаем.
+        quietUntil = .distantFuture
+        queue.async { [weak self] in
+            var moved = 0
+            for window in collect(apps) {
+                guard let target = saved[window.key]?.rect, window.frame != target else { continue }
+                if let element = window.element { WindowTiler.setFrame(target, of: element) }
+                moved += 1
+            }
+            let count = moved
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    self?.lastRestored = count
+                    self?.quietUntil = Date().addingTimeInterval(3)
+                }
+            }
         }
-        lastRestored = moved
-        quietUntil = Date().addingTimeInterval(3)
-        return moved
     }
 
     package func forget() {
@@ -140,34 +202,44 @@ package final class WindowMemory: ObservableObject {
     }
 
     private func save() {
-        if let data = try? JSONEncoder().encode(layouts) { try? data.write(to: file, options: .atomic) }
+        let layouts = layouts, file = file
+        queue.async {
+            if let data = try? JSONEncoder().encode(layouts) { try? data.write(to: file, options: .atomic) }
+        }
     }
 
-    /// Обычные окна всех видимых программ с ключами.
-    private static func windows() -> [(String, AXUIElement)] {
-        var result: [(String, AXUIElement)] = []
+    private static func apps() -> [AppRef] {
         let ownPID = ProcessInfo.processInfo.processIdentifier
-        for app in NSWorkspace.shared.runningApplications
-            where app.activationPolicy == .regular && !app.isHidden && app.processIdentifier != ownPID {
-            guard let bundleID = app.bundleIdentifier else { continue }
-            let element = AXUIElementCreateApplication(app.processIdentifier)
+        return NSWorkspace.shared.runningApplications.compactMap { app in
+            guard app.activationPolicy == .regular, !app.isHidden, app.processIdentifier != ownPID, let id = app.bundleIdentifier else { return nil }
+            return AppRef(bundleID: id, pid: app.processIdentifier)
+        }
+    }
+
+    /// Обычные окна программ с ключами и рамками. Программа не отвечает — её окна пропускаем целиком: ждать тайм-аут на
+    /// каждом её окне незачем, в следующий раз ответит.
+    private nonisolated static func windows(of apps: [AppRef]) -> [WindowRef] {
+        apps.flatMap { app -> [WindowRef] in
+            let element = AXUIElementCreateApplication(app.pid)
             AXUIElementSetMessagingTimeout(element, 0.2)
             var value: CFTypeRef?
             guard AXUIElementCopyAttributeValue(element, kAXWindowsAttribute as CFString, &value) == .success,
-                  let windows = value as? [AXUIElement] else { continue }
-            let standard = windows.filter { window in
-                var subrole: CFTypeRef?, minimized: CFTypeRef?
-                AXUIElementCopyAttributeValue(window, kAXSubroleAttribute as CFString, &subrole)
+                  let windows = value as? [AXUIElement] else { return [] }
+            var found: [(title: String, frame: CGRect, window: AXUIElement)] = []
+            for window in windows {
+                // Тайм-аут программы на её окна не распространяется.
+                AXUIElementSetMessagingTimeout(window, 0.2)
+                var subrole: CFTypeRef?, minimized: CFTypeRef?, title: CFTypeRef?
+                if AXUIElementCopyAttributeValue(window, kAXSubroleAttribute as CFString, &subrole) == .cannotComplete { return [] }
+                guard (subrole as? String) == kAXStandardWindowSubrole as String else { continue }
                 AXUIElementCopyAttributeValue(window, kAXMinimizedAttribute as CFString, &minimized)
-                return (subrole as? String) == kAXStandardWindowSubrole as String && (minimized as? Bool) != true
+                guard (minimized as? Bool) != true else { continue }
+                if AXUIElementCopyAttributeValue(window, kAXTitleAttribute as CFString, &title) == .cannotComplete { return [] }
+                guard let frame = WindowTiler.frame(of: window) else { continue }
+                found.append((title as? String ?? "", frame, window))
             }
-            let titles = standard.map { window -> String in
-                var title: CFTypeRef?
-                AXUIElementCopyAttributeValue(window, kAXTitleAttribute as CFString, &title)
-                return title as? String ?? ""
-            }
-            result += zip(WindowLayoutRules.keys(bundleID: bundleID, titles: titles), standard).map { ($0, $1) }
+            return zip(WindowLayoutRules.keys(bundleID: app.bundleID, titles: found.map(\.title)), found)
+                .map { WindowRef(key: $0, frame: $1.frame, element: $1.window) }
         }
-        return result
     }
 }

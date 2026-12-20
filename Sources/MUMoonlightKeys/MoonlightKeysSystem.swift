@@ -193,7 +193,7 @@ package enum MoonlightSystem {
     }
 
     /// Событие клавиатуры с пометкой Mac Utils (свой tap его пропускает).
-    package static func event(_ stroke: KeyStroke, source: CGEventSource?) -> CGEvent? {
+    package nonisolated static func event(_ stroke: KeyStroke, source: CGEventSource?) -> CGEvent? {
         guard let event = CGEvent(keyboardEventSource: source, virtualKey: CGKeyCode(truncatingIfNeeded: stroke.keyCode),
                                   keyDown: stroke.kind != .up) else { return nil }
         if stroke.kind == .flags { event.type = .flagsChanged }
@@ -471,7 +471,7 @@ package final class MoonlightKeysTap {
     private var lag = MoonlightKeysLag()
 
     /// Сколько событие шло до перехвата, с; nil — метки времени нет (своё, созданное в тестах).
-    private static func lag(of event: CGEvent) -> TimeInterval? {
+    nonisolated static func lag(of event: CGEvent) -> TimeInterval? {
         var base = mach_timebase_info_data_t()
         mach_timebase_info(&base)
         return MoonlightKeysLag.lag(timestamp: event.timestamp, machNow: mach_absolute_time(),

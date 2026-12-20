@@ -467,6 +467,32 @@ package struct MoonlightKeysMachine: Sendable {
         return strokes
     }
 
+    /// Нажатие этой клавиши машина видела и заменила или поглотила (её отпускание ещё впереди).
+    package func tracks(_ keyCode: Int64) -> Bool { held[keyCode] != nil || capturedKeys.contains(keyCode) }
+
+    /// Автоповтор заменённой клавиши, а модификаторы уже другие (⌘← держат, ⌘ отпустили): ушёл бы другой клавишей, а
+    /// отпустится только первая.
+    package func repeatChangesReplacement(_ stroke: KeyStroke) -> Bool {
+        guard stroke.isRepeat, let shortcut = held[stroke.keyCode] else { return false }
+        return MoonlightShortcut.match(keyCode: stroke.keyCode, flags: stroke.flags, enabled: enabled, table: table)?.id != shortcut.id
+    }
+
+    /// Окно сеанса потеряло фокус, а клавиша замены ещё нажата: отпускания для ПК — сейчас, настоящие отпускание и
+    /// автоповтор потом поглощаются: ни ПК, ни новая программа их не ждут, а удержанный ⌘Q (на ПК он уже отпущен) не
+    /// должен закрыть программу Mac.
+    package mutating func releaseOnFocusLoss() -> [KeyStroke] {
+        held.sorted { $0.key < $1.key }.flatMap { code, shortcut -> [KeyStroke] in
+            held.removeValue(forKey: code)
+            capturedKeys.insert(code)
+            guard !shortcut.tapsKey, let out = shortcut.translated(KeyStroke(.up, code, 0)) else { return [] }
+            switch deliver(out) {
+            case let .modify(stroke): return [stroke]
+            case let .replace(list): return list
+            default: return []
+            }
+        }
+    }
+
     /// Забыть состояние нажатий (tap отключали — события могли пропасть); настройки остаются.
     package mutating func reset() {
         commandHeld = nil
