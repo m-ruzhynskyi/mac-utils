@@ -351,11 +351,21 @@ final class MoonlightKeysTests: XCTestCase {
                        "Moonlight открыт, но не прятали — как обычно")
         XCTAssertEqual(MoonlightEscape.step(moonlightFront: false, moonlightRunning: false, hiddenByEscape: true), .open)
         struct App { let bundle: String?; let pid: pid_t; let alive: Bool }
-        let recent = [App(bundle: MoonlightKeys.bundleID, pid: 10, alive: true), App(bundle: "own", pid: 1, alive: true),
+        let recent = [App(bundle: MoonlightKeys.bundleID, pid: 10, alive: true), App(bundle: StreamApps.muStream, pid: 11, alive: true), App(bundle: "own", pid: 1, alive: true),
                       App(bundle: "gone", pid: 20, alive: false), App(bundle: "com.apple.Safari", pid: 30, alive: true)]
         let previous = MoonlightEscape.previous(in: recent, bundle: \.bundle, pid: \.pid, alive: \.alive,
-                                                moonlight: MoonlightKeys.bundleID, ownPID: 1)
-        XCTAssertEqual(previous?.pid, 30, "прошлая программа: не Moonlight, не Mac Utils, живая")
+                                                streams: StreamApps.all, ownPID: 1)
+        XCTAssertEqual(previous?.pid, 30, "прошлая программа: не стрим, не Mac Utils, живая")
+    }
+
+    /// ⌃⌥⌘W прячет тот стрим, что впереди, и возвращает его же.
+    func testEscapeTargetsTheStreamInFront() {
+        let moonlight = MoonlightKeys.bundleID, mu = StreamApps.muStream
+        XCTAssertEqual(StreamApps.target(front: moonlight, moonlightFront: true, hidden: nil), moonlight)
+        XCTAssertEqual(StreamApps.target(front: mu, moonlightFront: false, hidden: nil), mu)
+        XCTAssertEqual(StreamApps.target(front: mu, moonlightFront: false, hidden: moonlight), mu, "впереди важнее спрятанного")
+        XCTAssertEqual(StreamApps.target(front: "com.apple.finder", moonlightFront: false, hidden: mu), mu)
+        XCTAssertNil(StreamApps.target(front: "com.apple.finder", moonlightFront: false, hidden: nil), "открыть «Рабочий стол ПК», как обычно")
     }
 
     func testSelfTestTableHasEveryShortcutWithoutSystem() {
