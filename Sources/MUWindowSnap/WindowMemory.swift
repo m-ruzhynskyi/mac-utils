@@ -60,14 +60,18 @@ package final class WindowMemory: ObservableObject {
     private var timer: Timer?
     private var observer: Any?
     /// После смены мониторов система двигает окна сама — какое-то время не сохраняем.
-    private var quietUntil = Date.distantPast
+    var quietUntil = Date.distantPast
     private var currentSignature = ""
     /// Опрос окон других программ (Accessibility) и запись файла — вне главного потока: программа, которая не отвечает
     /// (Windows App переподключает сеанс), иначе останавливала бы весь Mac Utils вместе с его перехватами клавиш.
     private let queue = DispatchQueue(label: "macutils.window-memory", qos: .utility)
-    private var collecting = false
+    private(set) var collecting = false
     /// «Запомнить сейчас» нажали во время сбора — повторить после него.
     private var forcedAgain = false
+    /// Расстановок в очереди: пока не закончилась последняя, промежуточные места окон не запоминаем.
+    private(set) var restoring = 0
+    /// Сколько раз «Забыть»: собранное до него не сохраняем.
+    private var forgotten = 0
     /// Окна программ — подменяются в тестах. Зовётся в `queue`.
     package nonisolated(unsafe) var collect: @Sendable ([AppRef]) -> [WindowRef] = { WindowMemory.windows(of: $0) }
 
@@ -134,13 +138,13 @@ package final class WindowMemory: ObservableObject {
 
     /// Запомнить, где сейчас окна (для текущего набора мониторов).
     package func snapshot(force: Bool = false) {
-        guard force || Date() > quietUntil else { return }
+        guard force || (restoring == 0 && Date() > quietUntil) else { return }
         guard !collecting else {
             if force { forcedAgain = true }
             return
         }
         collecting = true
-        let signature = Self.currentSignature(), started = Date()
+        let signature = Self.currentSignature(), started = Date(), forgotten = forgotten
         let apps = Self.apps(), collect = collect
         queue.async { [weak self] in
             let windows = collect(apps)
@@ -155,7 +159,8 @@ package final class WindowMemory: ObservableObject {
                         }
                     }
                     // Пока собирали, мониторы сменились — рамки уже не от того набора.
-                    guard signature == Self.currentSignature(), force || started > self.quietUntil else { return }
+                    guard signature == Self.currentSignature(), forgotten == self.forgotten,
+                          force || (self.restoring == 0 && started > self.quietUntil) else { return }
                     self.store(windows, signature: signature)
                 }
             }
@@ -177,8 +182,7 @@ package final class WindowMemory: ObservableObject {
     package func restore() {
         guard let saved = layouts[Self.currentSignature()] else { return }
         let apps = Self.apps(), collect = collect
-        // Пока окна расставляются, их промежуточные места не запоминаем.
-        quietUntil = .distantFuture
+        restoring += 1
         queue.async { [weak self] in
             var moved = 0
             for window in collect(apps) {
@@ -189,14 +193,17 @@ package final class WindowMemory: ObservableObject {
             let count = moved
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {
-                    self?.lastRestored = count
-                    self?.quietUntil = Date().addingTimeInterval(3)
+                    guard let self else { return }
+                    self.lastRestored = count
+                    self.restoring -= 1
+                    self.quietUntil = max(self.quietUntil, Date().addingTimeInterval(3))
                 }
             }
         }
     }
 
     package func forget() {
+        forgotten += 1
         layouts.removeAll()
         save()
     }

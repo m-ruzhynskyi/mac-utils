@@ -470,6 +470,9 @@ package struct MoonlightKeysMachine: Sendable {
     /// Нажатие этой клавиши машина видела и заменила или поглотила (её отпускание ещё впереди).
     package func tracks(_ keyCode: Int64) -> Bool { held[keyCode] != nil || capturedKeys.contains(keyCode) }
 
+    /// Нажатие поглотили — автоповтор и отпускание тоже никому не достанутся.
+    package mutating func capture(_ keyCode: Int64) { capturedKeys.insert(keyCode) }
+
     /// Автоповтор заменённой клавиши, а модификаторы уже другие (⌘← держат, ⌘ отпустили): ушёл бы другой клавишей, а
     /// отпустится только первая.
     package func repeatChangesReplacement(_ stroke: KeyStroke) -> Bool {

@@ -122,37 +122,71 @@ package final class WindowsAppFront {
     }
 }
 
-/// Впереди ли окно сеанса Windows App. Заголовок окна читается через Accessibility в фоне: в обработчике перехвата ждать
-/// Windows App нельзя (занят — не отвечает, а он же в это время ждёт клавишу). Обработчик берёт последний ответ и просит
-/// обновить его, если он старше `cacheTime`: нажатие ⌘ или ⌥ приходит раньше самой клавиши, к ней ответ уже свежий.
-/// Нажатие из таблицы замен (⌘Q) решается по ответу, прочитанному заново: по старому ⌘Q вышел бы из самого Windows App.
-/// Ждём его не дольше `waitLimit`.
+/// Впереди ли окно сеанса Windows App. Заголовок окна читается через Accessibility в фоне, обработчик перехвата берёт
+/// последний ответ (старше `cacheTime` — просит обновить, но не ждёт). Ждёт он только в двух случаях и не дольше `waitLimit`:
+/// - окно только что оказалось впереди и ответа о нём ещё нет (`.known`);
+/// - ⌘Q и ⌘W (`.fresh`): по старому ответу они закрыли бы сам Windows App вместе с сеансом.
+/// Ответ, прочитанный до смены передней программы, не годится: ⌘Tab туда и обратно, а медленный Windows App отвечает
+/// «я не впереди» — про прошлый раз.
 package final class WindowsAppSession: @unchecked Sendable {
     package enum Reading: Equatable, Sendable {
         case title(String?)
+        /// Windows App считает, что впереди не он, — расходится с macOS: кто-то из двоих опаздывает.
+        case notFrontmost
         /// Windows App не ответил вовремя — верим прошлому ответу.
         case noAnswer
+    }
+
+    package enum Need: Sendable { case cached, known, fresh }
+
+    package enum Answer: Equatable, Sendable {
+        case session(pid_t)
+        /// Впереди своё окно Windows App (Connection Center).
+        case ownWindow
+        /// Впереди другая программа.
+        case other
+        /// Впереди Windows App, но какое окно — он ещё не сказал.
+        case unknown
+
+        package var pid: pid_t? { if case let .session(pid) = self { return pid } else { return nil } }
     }
 
     package static let cacheTime: TimeInterval = 0.5
     package static let waitLimit: TimeInterval = 0.15
     private let lock = NSCondition()
     private var frontPID: pid_t?
-    private var isSession = false
+    /// Окно сеанса ли впереди; nil — после смены передней программы ответа ещё не было.
+    private var isSession: Bool?
     private var readAt = -TimeInterval.infinity
+    /// Растёт с каждой сменой передней программы: ответ на чтение, начатое раньше, отбрасывается.
+    private var generation = 0
+    /// Чтение поставлено в очередь или идёт; `again` — после него нужно ещё одно.
     private var reading = false
+    private var again = false
+    /// Номера чтений: последнее начатое, последнее законченное и последнее, на которое Windows App ответил.
+    private var begun = 0
+    private var begunGeneration = 0
+    private var finished = 0
+    private var answered = 0
     private let read: @Sendable (pid_t) -> Reading
     private let schedule: @Sendable (@escaping @Sendable () -> Void) -> Void
     private let now: @Sendable () -> TimeInterval
     /// Окно сеанса появилось впереди или ушло. Зовётся вне замка.
     private let onChange: @Sendable () -> Void
 
-    private static let queue = DispatchQueue(label: "macutils.windowsapp.title", qos: .userInteractive)
+    private let waitLimit: TimeInterval
+
+    /// Своя очередь у каждого сеанса наблюдения: застрявшее чтение прошлого (Windows App перезапустили) новое не держит.
+    package static func ownQueue() -> @Sendable (@escaping @Sendable () -> Void) -> Void {
+        let queue = DispatchQueue(label: "macutils.windowsapp.title", qos: .userInteractive)
+        return { queue.async(execute: $0) }
+    }
 
     package init(read: @escaping @Sendable (pid_t) -> Reading = { WindowsAppSession.focusedWindowTitle($0) },
-                 schedule: @escaping @Sendable (@escaping @Sendable () -> Void) -> Void = { work in WindowsAppSession.queue.async(execute: work) },
+                 schedule: @escaping @Sendable (@escaping @Sendable () -> Void) -> Void = WindowsAppSession.ownQueue(),
                  now: @escaping @Sendable () -> TimeInterval = { ProcessInfo.processInfo.systemUptime },
-                 onChange: @escaping @Sendable () -> Void = {}) {
+                 waitLimit: TimeInterval = WindowsAppSession.waitLimit, onChange: @escaping @Sendable () -> Void = {}) {
+        self.waitLimit = waitLimit
         self.read = read
         self.schedule = schedule
         self.now = now
@@ -162,57 +196,90 @@ package final class WindowsAppSession: @unchecked Sendable {
     /// Сменилась передняя программа: pid Windows App или nil.
     package func setFront(_ pid: pid_t?) {
         lock.lock()
-        let was = isSession
+        let was = isSession == true
         if pid != frontPID {
             frontPID = pid
-            isSession = false
+            isSession = nil
         }
+        generation += 1
         readAt = -.infinity
-        let changed = was != isSession
+        let changed = was != (isSession == true)
+        lock.broadcast()
         lock.unlock()
         if changed { onChange() }
         _ = self.pid
     }
 
     /// pid Windows App, если впереди его окно сеанса. Не ждёт ничего.
-    package var pid: pid_t? { current(maxAge: Self.cacheTime) }
+    package var pid: pid_t? { answer(.cached).pid }
 
-    private func current(maxAge: TimeInterval) -> pid_t? {
-        lock.lock()
-        let result = isSession ? frontPID : nil
-        let target = frontPID
-        let wanted = target != nil && !reading && now() - readAt >= maxAge
-        if wanted { reading = true }
-        lock.unlock()
-        if wanted, let target { schedule { [weak self] in self?.refresh(target) } }
-        return result
-    }
-
-    /// То же, но прочитать заново: ждёт его не дольше `waitLimit`, потом — последний известный. Только на потоке перехвата.
-    package var freshPID: pid_t? {
-        _ = current(maxAge: 0)
-        let deadline = Date(timeIntervalSinceNow: Self.waitLimit)
+    /// `.known` и `.fresh` ждут до `waitLimit` — только на потоке перехвата.
+    package func answer(_ need: Need) -> Answer {
         lock.lock()
         defer { lock.unlock() }
-        while reading, frontPID != nil, lock.wait(until: deadline) {}
-        return isSession ? frontPID : nil
+        guard frontPID != nil else { return .other }
+        // Чтение, которое начнётся после этого вызова; для `.known` годится и то, что уже идёт, если оно об этом окне.
+        var target = begun + 1
+        switch need {
+        case .fresh: request()
+        case .known where isSession == nil:
+            if begun > finished, begunGeneration == generation { target = begun } else if !reading { request() }
+        case .cached, .known: if now() - readAt >= Self.cacheTime, !reading { request() }
+        }
+        if need == .fresh || (need == .known && isSession == nil) {
+            let deadline = Date(timeIntervalSinceNow: waitLimit)
+            // `.known` хватит любого ответа об этом окне, `.fresh` — только на новое чтение.
+            while frontPID != nil, finished < target, need == .fresh || isSession == nil, lock.wait(until: deadline) {}
+        }
+        guard let pid = frontPID else { return .other }
+        switch isSession {
+        case true?: return .session(pid)
+        // «Не сеанс» — старый ответ, а на новый вопрос Windows App молчит.
+        case false?: return need == .fresh && answered < target ? .unknown : .ownWindow
+        case nil: return .unknown
+        }
     }
 
-    private func refresh(_ pid: pid_t) {
-        let answer = read(pid), appName = NSRunningApplication(processIdentifier: pid)?.localizedName
-        lock.lock()
-        reading = false
-        let was = isSession
-        if pid == frontPID {
-            readAt = now()
-            if case let .title(title) = answer { isSession = WindowsAppKeys.isSessionWindow(title: title, appName: appName) }
+    /// Под замком: прочитать заголовок ещё раз. Поставленное, но не начатое чтение годится и для этой просьбы.
+    private func request() {
+        guard reading else {
+            reading = true
+            return schedule { [weak self] in self?.refresh() }
         }
-        let changed = was != isSession, stale = pid != frontPID
+        if begun > finished { again = true }
+    }
+
+    private func refresh() {
+        lock.lock()
+        begun += 1
+        begunGeneration = generation
+        let number = begun, asked = generation, target = frontPID
+        lock.unlock()
+        let answer = target.map(read) ?? .noAnswer
+        let appName = target.flatMap { NSRunningApplication(processIdentifier: $0)?.localizedName }
+        lock.lock()
+        finished = number
+        let was = isSession == true
+        // Пока читали, передняя программа сменилась (хоть бы и туда-обратно) — ответ не о том, прочитать заново.
+        let stale = asked != generation
+        if !stale {
+            readAt = now()
+            switch answer {
+            case let .title(title):
+                isSession = WindowsAppKeys.isSessionWindow(title: title, appName: appName)
+                answered = number
+            case .notFrontmost: isSession = nil
+            case .noAnswer: break
+            }
+        }
+        let changed = was != (isSession == true)
+        let next = (stale || again) && frontPID != nil
+        again = false
+        reading = next
         lock.broadcast()
         lock.unlock()
         if changed { onChange() }
-        // Пока читали, впереди оказалось другое окно Windows App (перезапуск) — прочитать его.
-        if stale { _ = self.pid }
+        if next { schedule { [weak self] in self?.refresh() } }
     }
 
     /// Заголовок окна в фокусе (Accessibility; доступ у перехвата и так есть).
@@ -223,7 +290,7 @@ package final class WindowsAppSession: @unchecked Sendable {
         // занят, и сочетание для другой программы Mac ушло бы на ПК.
         var frontmost: CFTypeRef?
         switch AXUIElementCopyAttributeValue(app, kAXFrontmostAttribute as CFString, &frontmost) {
-        case .success where (frontmost as? Bool) == false: return .title(nil)
+        case .success where (frontmost as? Bool) == false: return .notFrontmost
         case .cannotComplete: return .noAnswer
         default: break
         }
@@ -261,19 +328,19 @@ package final class WindowsAppKeysTap: @unchecked Sendable {
     private var tap: BackgroundEventTap?
 
     private let front: @Sendable () -> pid_t?
-    private let freshFront: @Sendable () -> pid_t?
+    private let look: @Sendable (WindowsAppSession.Need) -> WindowsAppSession.Answer
     private let post: @Sendable ([KeyStroke], pid_t) -> Void
     /// nil — главный поток не ответил вовремя.
     private let bypass: @Sendable () -> Bool?
     private let onLoop: @Sendable () -> Void
 
     package init(machine: MoonlightKeysMachine = WindowsAppKeys.machine(), front: @escaping @Sendable () -> pid_t?,
-                 freshFront: (@Sendable () -> pid_t?)? = nil,
+                 look: (@Sendable (WindowsAppSession.Need) -> WindowsAppSession.Answer)? = nil,
                  bypass: @escaping @Sendable () -> Bool? = { false }, onLoop: @escaping @Sendable () -> Void = {},
                  post: @escaping @Sendable ([KeyStroke], pid_t) -> Void = { WindowsAppKeysTap.send($0, to: $1) }) {
         self.machine = machine
         self.front = front
-        self.freshFront = freshFront ?? front
+        self.look = look ?? { _ in front().map { .session($0) } ?? .other }
         self.bypass = bypass
         self.onLoop = onLoop
         self.post = post
@@ -342,18 +409,30 @@ package final class WindowsAppKeysTap: @unchecked Sendable {
         let stroke = KeyStroke(kind, event.getIntegerValueField(.keyboardEventKeycode), event.flags.rawValue,
                                isRepeat: kind == .down && event.getIntegerValueField(.keyboardEventAutorepeat) == 1)
         // Только о клавише, которую собираемся заменить (или уже заменили), и не под замком: главный поток в это время
-        // может ждать его (`frontChanged`). Нажатие — по свежему ответу об окне.
+        // может ждать его (`frontChanged`). Ждём Windows App, лишь если о его окне ещё ничего не известно, а для ⌘Q и
+        // ⌘W — всегда (не автоповтор): ошибка с ними стоит сеанса.
         let replaced = kind != .flags && replaces(stroke)
-        let pid = replaced && kind == .down && !stroke.isRepeat ? freshFront() : front()
+        let closes = replaced && kind == .down && closesWindow(stroke)
+        let answer = look(!replaced || kind != .down || stroke.isRepeat ? .cached : closes ? .fresh : .known)
+        // Автоповтор по старому «Connection Center»: первое ⌘W его уже закрыло, и следующее досталось бы окну сеанса за ним.
+        let pid = answer.pid, unsure = closes && (answer == .unknown || (stroke.isRepeat && answer == .ownWindow))
         // Открыт переключатель или оверлей снимка — клавиша ему, без замены; нажатое заменой раньше отпускается на ПК.
-        // Главный поток не ответил — отпускание шлём на ПК сами: достанься оно оверлею, клавиша на ПК осталась бы нажатой.
-        let overlay = replaced && pid != nil && (bypass() ?? (kind == .up))
+        let overlay = replaced && (pid != nil || unsure) ? bypass() : false
         lock.lock()
         defer { lock.unlock() }
         guard !stopped else { return true }
-        if overlay {
+        if overlay == true {
             leaveSession(now: nil)
             return machine.process(stroke, front: false, synthetic: false) == .pass
+        }
+        // Впереди Windows App, но он молчит, сеанс это или нет. Как есть ⌘Q вышел бы из него, ⌘W закрыл бы окно сеанса —
+        // поглотить до отпускания: нажать ещё раз дешевле, чем подключаться заново.
+        if unsure {
+            if !stroke.isRepeat { Log.moonlight.notice("клавиши Windows App: он не ответил, какое окно впереди, — закрытие не пропущено") }
+            leaveSession(now: nil)
+            // Нажатие автоповтора ушло раньше как есть — так же уйдёт и отпускание.
+            if !stroke.isRepeat { machine.capture(stroke.keyCode) }
+            return false
         }
         // Автоповтор клавиши, чьё нажатие ушло как есть (окно сеанса ещё не узнали, перехват отключали): заменённый, он
         // нажал бы на ПК другую клавишу, а отпустилась бы только она. Поглотить; отпускание уйдёт как есть.
@@ -368,6 +447,12 @@ package final class WindowsAppKeysTap: @unchecked Sendable {
         case .pass, .hotKey, .mac:
             return true
         case let .modify(out):
+            // Главный поток не ответил про оверлей — отпускание шлём на ПК сами: достанься оно оверлею, клавиша на ПК
+            // осталась бы нажатой.
+            if kind == .up, overlay == nil, let target = sessionPID ?? pid {
+                post([out], target)
+                return false
+            }
             if out.keyCode != stroke.keyCode { event.setIntegerValueField(.keyboardEventKeycode, value: out.keyCode) }
             event.flags = CGEventFlags(rawValue: out.flags)
             event.setIntegerValueField(.eventSourceUserData, value: MoonlightKeys.marker)
@@ -393,6 +478,13 @@ package final class WindowsAppKeysTap: @unchecked Sendable {
     private func replaces(_ stroke: KeyStroke) -> Bool {
         var probe = lock.withLock { machine }
         return probe.process(stroke, front: true, synthetic: false) != .pass
+    }
+
+    /// Как есть сочетание закрыло бы окно Windows App или его самого.
+    private func closesWindow(_ stroke: KeyStroke) -> Bool {
+        let machine = lock.withLock { machine }
+        let id = MoonlightShortcut.match(keyCode: stroke.keyCode, flags: stroke.flags, enabled: machine.enabled, table: machine.table)?.id
+        return id == "quit" || id == "close"
     }
 
     /// В очередь процесса Windows App, мимо перехватов.
@@ -460,7 +552,7 @@ package final class WindowsAppKeysService: ObservableObject {
             let link = Link()
             let session = WindowsAppSession(onChange: { link.tap?.frontChanged() })
             let tap = WindowsAppKeysTap(
-                front: { session.pid }, freshFront: { session.freshPID },
+                front: { session.pid }, look: { session.answer($0) },
                 bypass: { WindowsAppKeysTap.askMain { WindowsAppKeysService.shared.bypass() } },
                 onLoop: {
                     DispatchQueue.main.async {
