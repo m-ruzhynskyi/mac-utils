@@ -61,9 +61,6 @@ public struct HostApp: Equatable, Sendable {
     public let title: String
     public init(id: Int, title: String) { self.id = id; self.title = title }
 
-    /// Робочий стіл, а не гра.
-    public static func isDesktop(_ name: String) -> Bool { name.isEmpty || name.caseInsensitiveCompare("Desktop") == .orderedSame }
-
     /// За назвою без урахування регістру; порожня назва — «Desktop» або перша програма.
     public static func find(_ name: String, in apps: [HostApp]) -> HostApp? {
         if name.isEmpty { return find("Desktop", in: apps) ?? apps.first }

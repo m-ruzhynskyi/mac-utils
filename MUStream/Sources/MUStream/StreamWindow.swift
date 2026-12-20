@@ -12,6 +12,7 @@ class StreamWindow: NSWindow, NSWindowDelegate {
     private var translator = KeyTranslator()
     private(set) var mouse = MouseCapture()
     private var cursorGrabbed = false
+    private var watch = MouseWatch(moves: 0, received: 0, overlays: []), watchTimer: Timer?
     private var sender: any InputSink
     private(set) var mode = StreamSettings.WindowMode.window {
         didSet {
@@ -51,6 +52,11 @@ class StreamWindow: NSWindow, NSWindowDelegate {
         content.addSubview(panel)
         view.onMove = { [weak self] in self?.sender.move($0) }
         view.onMoveBy = { [weak self] in self?.sender.move(dx: $0, dy: $1) }
+        view.onReturn = { [weak self] in
+            guard let self, mouse.isSuspended, !watch.isCovered(by: dockOverlays()), mouse.resume(canCapture: canCapture) else { return false }
+            applyMouse(resuming: true)
+            return true
+        }
         view.onCapturingClick = { [weak self] in
             guard let self, mouse.click(fullScreen: mode != .window, canCapture: canCapture) else { return false }
             applyMouse()
@@ -92,7 +98,8 @@ class StreamWindow: NSWindow, NSWindowDelegate {
         title = name
         translator.macKeys = settings.macKeys
         releaseMouse()
-        mouse = MouseCapture(app: settings.app)
+        mouse = MouseCapture()
+        lastStats = ""
         view.streamSize = CGSize(width: settings.width, height: settings.height)
         if !isVisible {
             contentAspectRatio = NSSize(width: settings.width, height: settings.height)
@@ -127,8 +134,7 @@ class StreamWindow: NSWindow, NSWindowDelegate {
         overlay.show(state, name: name)
         makeFirstResponder(live ? view : nil)
         if live {
-            panel.update(name: name, stats: "")
-            showPanel()
+            refreshPanel()
             captureIfFullScreen()
         } else {
             hidePanel()
@@ -142,7 +148,7 @@ class StreamWindow: NSWindow, NSWindowDelegate {
 
     func show(_ stats: StreamStats) {
         lastStats = stats.line
-        panel.update(name: title, stats: panelText)
+        updatePanel()
         if !panel.isHidden { placePanel() }
     }
 
@@ -208,6 +214,7 @@ class StreamWindow: NSWindow, NSWindowDelegate {
         if hiddenWithApp { makeKeyAndOrderFront(nil) }
         if ended { return }  // вікно вже виходить із власного простору
         screensChanged()  // екрани могли змінитися, поки попереду була інша програма
+        captureIfFullScreen()  // вікно могло стати ключовим раніше, ніж програма — активною
     }
 
     /// Сеанс скінчився, поки вікно сховане у власному просторі, і вихід звідти ще не почався.
@@ -234,7 +241,7 @@ class StreamWindow: NSWindow, NSWindowDelegate {
 
     // MARK: Захоплення миші
 
-    private var canCapture: Bool { view.isLive && isKey && !hiddenWithApp && !leavingSpace && !closing }
+    private var canCapture: Bool { view.isLive && isKey && isAppActive && !hiddenWithApp && !leavingSpace && !closing }
 
     private func toggleMouse() {
         let full = mode != .window
@@ -246,9 +253,11 @@ class StreamWindow: NSWindow, NSWindowDelegate {
 
     private func refreshPanel() {
         showPanel()
-        panel.update(name: title, stats: panelText)
+        updatePanel()
         placePanel()
     }
+
+    private func updatePanel() { panel.update(name: title, stats: lastStats, captured: mouse.isCaptured) }
 
     private func captureIfFullScreen() {
         mouse.windowReady(fullScreen: mode != .window, canCapture: canCapture)
@@ -260,15 +269,39 @@ class StreamWindow: NSWindow, NSWindowDelegate {
         applyMouse()
     }
 
-    private func applyMouse() {
+    /// `resuming` — після Mission Control: що було на екрані до нього, уже відомо.
+    private func applyMouse(resuming: Bool = false) {
         view.isCaptured = mouse.isCaptured
         guard mouse.isCaptured != cursorGrabbed else { return }
         cursorGrabbed = mouse.isCaptured
         grabCursor(cursorGrabbed)
-        if cursorGrabbed { refreshPanel() }  // нагадати, як повернути курсор
+        watchTimer?.invalidate()
+        watchTimer = nil
+        if cursorGrabbed {
+            if !resuming { watch = MouseWatch(moves: systemMoves(), received: view.moves, overlays: dockOverlays()) }
+            let timer = Timer(timeInterval: 0.25, repeats: true) { [weak self] _ in MainActor.assumeIsolated { self?.checkMouse() } }
+            RunLoop.main.add(timer, forMode: .common)
+            watchTimer = timer
+        }
+        refreshPanel()  // захоплено — нагадати, як відпустити; відпущено — повернути кнопки
     }
 
-    private var panelText: String { mouse.isCaptured ? "⌃⌥⇧M — повернути курсор, ⌃⌥⇧Q — відключитися" : lastStats }
+    /// Рухи миші не доходять до вікна або його накрила система.
+    func checkMouse() {
+        if cursorGrabbed, watch.isLost(moves: systemMoves(), received: view.moves, overlays: dockOverlays()) { systemNeedsCursor() }
+    }
+
+    /// Mission Control, блокування екрана, заставка, інший користувач: вікно лишається ключовим, а курсор потрібен macOS.
+    func systemNeedsCursor() {
+        guard cursorGrabbed else { return }
+        releaseKeys()
+        mouse.suspend()
+        applyMouse()
+        StreamLog.shared.write("курсор віддано macOS")
+    }
+
+    /// Простір змінився. Якщо вікно на ньому, це ми самі зайшли на весь екран.
+    func spaceChanged() { if !isOnActiveSpace { systemNeedsCursor() } }
 
     private static func mods(_ event: NSEvent) -> MacMods {
         let f = event.modifierFlags
@@ -299,7 +332,7 @@ class StreamWindow: NSWindow, NSWindowDelegate {
         hideTimer = Timer.scheduledTimer(withTimeInterval: 2.5, repeats: false) { [weak self] _ in MainActor.assumeIsolated { self?.hidePanel() } }
         guard panel.isHidden else { return }
         panel.isHidden = false
-        panel.update(name: title, stats: panelText)
+        updatePanel()
         placePanel()
     }
 
@@ -311,7 +344,7 @@ class StreamWindow: NSWindow, NSWindowDelegate {
 
     func windowDidResize(_: Notification) {
         if !panel.isHidden { placePanel() }
-        if cursorGrabbed { centerCursor(); view.skipsNextMove = true }
+        if cursorGrabbed, centerCursor() { view.skipsNextMove = true }
     }
 
     // MARK: Повний екран
@@ -499,17 +532,39 @@ class StreamWindow: NSWindow, NSWindowDelegate {
     func grabCursor(_ on: Bool) {
         if on {
             NSCursor.hide()
-            centerCursor()
+            view.skipsNextMove = centerCursor()
             CGAssociateMouseAndMouseCursorPosition(0)
         } else {
             CGAssociateMouseAndMouseCursorPosition(1)
             NSCursor.unhide()
         }
     }
-    func centerCursor() {
+    /// true — курсор переставлено.
+    func centerCursor() -> Bool {
         // Екран 0 — той, від якого рахує CoreGraphics; у нього вісь Y згори вниз.
-        guard let top = NSScreen.screens.first?.frame.maxY else { return }
+        guard let top = NSScreen.screens.first?.frame.maxY, MouseCapture.needsWarp(NSEvent.mouseLocation, in: frame) else { return false }
         CGWarpMouseCursorPosition(CGPoint(x: frame.midX, y: top - frame.midY))
+        // Після перестановки macOS чверть секунди не пускає рухи миші; повторна прив’язка знімає паузу (так роблять GLFW і Wine).
+        CGAssociateMouseAndMouseCursorPosition(1)
+        if cursorGrabbed { CGAssociateMouseAndMouseCursorPosition(0) }
+        return true
+    }
+    /// Скільки рухів миші побачила macOS. Дозволів не потребує.
+    func systemMoves() -> UInt32 {
+        [CGEventType.mouseMoved, .leftMouseDragged, .rightMouseDragged, .otherMouseDragged]
+            .reduce(0) { $0 &+ CGEventSource.counterForEventType(.hidSystemState, eventType: $1) }
+    }
+    /// Вікна Dock на весь екран: так виглядає Mission Control.
+    func dockOverlays() -> Set<Int> {
+        guard let dock = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.dock").first?.processIdentifier,
+              let list = CGWindowListCopyWindowInfo(.optionOnScreenOnly, kCGNullWindowID) as? [[CFString: Any]] else { return [] }
+        let sizes = NSScreen.screens.map(\.frame.size)
+        return Set(list.compactMap { info in
+            guard info[kCGWindowOwnerPID] as? pid_t == dock, let layer = info[kCGWindowLayer] as? Int, layer >= 0,
+                  let bounds = (info[kCGWindowBounds] as? NSDictionary).flatMap({ CGRect(dictionaryRepresentation: $0) }),
+                  sizes.contains(where: { bounds.width >= $0.width && bounds.height >= $0.height }) else { return nil }
+            return info[kCGWindowNumber] as? Int
+        })
     }
     func bringToFront() { super.makeKeyAndOrderFront(nil) }
     func hideApp() { NSApp.hide(nil) }

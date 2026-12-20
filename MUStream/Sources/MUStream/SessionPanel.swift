@@ -4,6 +4,7 @@ import AppKit
 final class SessionPanel: NSView {
     private let name = NSTextField(labelWithString: "")
     private let stats = NSTextField(labelWithString: "")
+    private var buttons: [NSButton] = []
     var onFullScreen: (() -> Void)?
     var onMouse: (() -> Void)?
     var onDisconnect: (() -> Void)?
@@ -20,8 +21,9 @@ final class SessionPanel: NSView {
         stats.textColor = NSColor(white: 0.72, alpha: 1)
         let full = Self.button("Повний екран", color: NSColor(white: 0.94, alpha: 1), target: self, action: #selector(fullScreen))
         let mouse = Self.button("Захопити мишу", color: NSColor(white: 0.94, alpha: 1), target: self, action: #selector(captureMouse))
-        mouse.toolTip = "⌃⌥⇧M — увімкнути й вимкнути"
+        mouse.toolTip = "⌃⌥⇧M — захопити й відпустити"
         let off = Self.button("Відключитися", color: NSColor(srgbRed: 1, green: 0.55, blue: 0.49, alpha: 1), target: self, action: #selector(disconnect))
+        buttons = [mouse, full, off]
         let row = NSStackView(views: [name, stats, mouse, full, off])
         row.spacing = 10
         row.edgeInsets = NSEdgeInsets(top: 6, left: 16, bottom: 6, right: 8)
@@ -49,9 +51,11 @@ final class SessionPanel: NSView {
     // Клацання по панелі не йде на картинку під нею.
     override func mouseDown(with event: NSEvent) {}
 
-    func update(name: String, stats: String) {
+    /// Поки мишу захоплено, кнопки мишею не натиснути: замість них підказка.
+    func update(name: String, stats: String, captured: Bool) {
         self.name.stringValue = name
-        self.stats.stringValue = stats
+        self.stats.stringValue = captured ? [stats, "⌃⌥⇧M — відпустити мишу"].filter { !$0.isEmpty }.joined(separator: " · ") : stats
+        buttons.forEach { $0.isHidden = captured }
     }
 
     @objc private func captureMouse() { onMouse?() }

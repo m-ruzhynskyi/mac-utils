@@ -12,14 +12,18 @@ final class VideoView: NSView {
     /// Миша йде на ПК, лише поки сеанс живий.
     var isLive = false { didSet { window?.invalidateCursorRects(for: self) } }
     /// Курсор Mac захоплено, йдуть лише зсуви.
-    var isCaptured = false { didSet { if isCaptured != oldValue { (delta, skipsNextMove) = (MouseDelta(), isCaptured) } } }
+    var isCaptured = false { didSet { if isCaptured != oldValue { delta = MouseDelta() } } }
     /// Курсор щойно переставили: перший зсув від macOS містить цей стрибок, і камера смикнулася б.
     var skipsNextMove = false
+    /// Скільки рухів миші дійшло до вікна.
+    private(set) var moves = 0
     /// Ділянка панелі: над нею миша керує панеллю, а не ПК.
     var panelFrame: NSRect? { didSet { if panelFrame != oldValue { window?.invalidateCursorRects(for: self) } } }
 
     var onMove: ((PointerMapper.Position) -> Void)?
     var onMoveBy: ((Int16, Int16) -> Void)?
+    /// Рух над картинкою з вільним курсором; true — курсор знову захоплено.
+    var onReturn: (() -> Bool)?
     /// Натиснули кнопку над картинкою; true — клацання лише захопило курсор.
     var onCapturingClick: (() -> Bool)?
     var onButton: ((InputSender.Button, Bool, NSEvent) -> Void)?
@@ -74,6 +78,8 @@ final class VideoView: NSView {
     private func point(_ event: NSEvent) -> NSPoint { convert(event.locationInWindow, from: nil) }
 
     private func move(_ event: NSEvent) {
+        moves += 1
+        if !isCaptured, onReturn?() == true { return }
         if isCaptured {
             if skipsNextMove { skipsNextMove = false; return }
             let step = delta.add(dx: event.deltaX, dy: event.deltaY)

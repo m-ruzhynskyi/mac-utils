@@ -41,6 +41,16 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.willSleepNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.session?.stopBeforeSleep() }
         }
+        // Вікно за цих подій лишається ключовим, тож захоплений курсор повертаємо самі.
+        let workspace = NSWorkspace.shared.notificationCenter
+        for name in [NSWorkspace.sessionDidResignActiveNotification, NSWorkspace.screensDidSleepNotification] {
+            workspace.addObserver(self, selector: #selector(systemNeedsCursor), name: name, object: nil)
+        }
+        workspace.addObserver(self, selector: #selector(spaceChanged), name: NSWorkspace.activeSpaceDidChangeNotification, object: nil)
+        for name in ["com.apple.screenIsLocked", "com.apple.screensaver.didstart"] {
+            DistributedNotificationCenter.default().addObserver(self, selector: #selector(systemNeedsCursor), name: Notification.Name(name), object: nil,
+                                                                suspensionBehavior: .deliverImmediately)
+        }
         if controlled {
             report(.hello)
             readCommands()
@@ -50,6 +60,9 @@ class AppDelegate: NSObject, NSApplicationDelegate {
             showConnect()
         }
     }
+
+    @objc private func systemNeedsCursor() { streamWindow.systemNeedsCursor() }
+    @objc private func spaceChanged() { streamWindow.spaceChanged() }
 
     // MARK: Вікна
 

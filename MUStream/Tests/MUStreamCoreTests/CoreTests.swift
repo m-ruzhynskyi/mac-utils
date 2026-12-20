@@ -269,32 +269,61 @@ final class MediaTests: XCTestCase {
     }
 
     func testMouseCapture() {
-        for (app, game) in [("", false), ("desktop", false), ("Гра", true)] {
-            XCTAssertTrue(MouseCapture(app: app).isOn(fullScreen: true), "на весь екран — завжди")
-            XCTAssertEqual(MouseCapture(app: app).isOn(fullScreen: false), game, app)
-        }
         var mouse = MouseCapture()
+        XCTAssertTrue(mouse.isOn(fullScreen: true), "на весь екран — одразу")
+        XCTAssertFalse(mouse.isOn(fullScreen: false), "у вікні — лише за ⌃⌥⇧M")
         mouse.windowReady(fullScreen: true, canCapture: false)
         XCTAssertFalse(mouse.isCaptured, "немає фокуса чи картинки")
-        mouse.windowReady(fullScreen: false, canCapture: true)
-        XCTAssertFalse(mouse.isCaptured)
-        XCTAssertFalse(mouse.click(fullScreen: false, canCapture: true), "робочий стіл у вікні — звичайне клацання")
-        mouse.windowReady(fullScreen: true, canCapture: true)
-        XCTAssertTrue(mouse.isCaptured)
+        mouse.toggle(fullScreen: true, canCapture: true)
+        XCTAssertTrue(mouse.isCaptured, "ще не захоплено — перше ⌃⌥⇧M захоплює")
         XCTAssertFalse(mouse.click(fullScreen: true, canCapture: true), "уже захоплено — клацання йде на ПК")
         mouse.release()
-        XCTAssertFalse(mouse.isCaptured)
+        XCTAssertFalse(mouse.resume(canCapture: true), "після втрати фокуса рух миші сам не захоплює")
         mouse.windowReady(fullScreen: true, canCapture: true)
         mouse.toggle(fullScreen: true, canCapture: true)
         XCTAssertFalse(mouse.isCaptured)
         mouse.windowReady(fullScreen: true, canCapture: true)
         XCTAssertFalse(mouse.isCaptured, "вимкнули самі — після повернення не захоплює")
+
+        mouse = MouseCapture()
+        mouse.windowReady(fullScreen: false, canCapture: true)
+        XCTAssertFalse(mouse.isCaptured)
+        XCTAssertFalse(mouse.click(fullScreen: false, canCapture: true), "звичайне клацання")
         mouse.toggle(fullScreen: false, canCapture: true)
         XCTAssertTrue(mouse.isCaptured)
-        XCTAssertFalse(mouse.isOn(fullScreen: true), "вибір для вікна й повного екрана окремий")
+        mouse.release()
+        mouse.toggle(fullScreen: false, canCapture: true)
+        XCTAssertTrue(mouse.isCaptured, "після повернення ⌃⌥⇧M знову захоплює, а не вимикає")
         mouse.release()
         XCTAssertFalse(mouse.click(fullScreen: false, canCapture: false))
         XCTAssertTrue(mouse.click(fullScreen: false, canCapture: true))
+
+        mouse.suspend()
+        XCTAssertTrue(mouse.isSuspended && !mouse.isCaptured)
+        XCTAssertFalse(mouse.resume(canCapture: false))
+        XCTAssertTrue(mouse.resume(canCapture: true))
+        XCTAssertTrue(mouse.isCaptured && !mouse.isSuspended)
+        mouse.release()
+        mouse.suspend()
+        XCTAssertFalse(mouse.isSuspended, "вільний курсор віддавати нема чого")
+    }
+
+    func testMouseWatch() {
+        var watch = MouseWatch(moves: 10, received: 5, overlays: [7])
+        XCTAssertFalse(watch.isLost(moves: 10, received: 5, overlays: [7]), "миша стоїть")
+        XCTAssertFalse(watch.isLost(moves: 90, received: 6, overlays: [7]), "події зливаються, але доходять")
+        XCTAssertFalse(watch.isLost(moves: 95, received: 6, overlays: []), "одна подія ще в черзі")
+        XCTAssertFalse(watch.isLost(moves: 99, received: 7, overlays: []))
+        XCTAssertFalse(watch.isLost(moves: 110, received: 7, overlays: []))
+        XCTAssertTrue(watch.isLost(moves: 120, received: 7, overlays: []), "рухи йдуть повз вікно")
+        watch = MouseWatch(moves: .max, received: 0, overlays: [7])
+        XCTAssertTrue(watch.isLost(moves: .max, received: 0, overlays: [7, 8]), "нове вікно Dock на весь екран")
+    }
+
+    func testWarpOnlyNearTheEdges() {
+        let window = CGRect(x: 100, y: 0, width: 1600, height: 1000)
+        XCTAssertFalse(MouseCapture.needsWarp(CGPoint(x: 800, y: 400), in: window))
+        for point in [CGPoint(x: 100, y: 0), CGPoint(x: 900, y: 980), CGPoint(x: 5000, y: 500)] { XCTAssertTrue(MouseCapture.needsWarp(point, in: window)) }
     }
 
     func testMouseDelta() {
