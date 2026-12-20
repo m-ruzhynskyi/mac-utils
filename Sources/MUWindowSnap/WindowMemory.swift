@@ -144,7 +144,7 @@ package final class WindowMemory: ObservableObject {
             return
         }
         collecting = true
-        let signature = Self.currentSignature(), started = Date(), forgotten = forgotten
+        let signature = Self.currentSignature(), started = Date(), forgotten = self.forgotten
         let apps = Self.apps(), collect = collect
         queue.async { [weak self] in
             let windows = collect(apps)

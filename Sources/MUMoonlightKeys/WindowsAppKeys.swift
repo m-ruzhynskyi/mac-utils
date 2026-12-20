@@ -482,7 +482,7 @@ package final class WindowsAppKeysTap: @unchecked Sendable {
 
     /// Как есть сочетание закрыло бы окно Windows App или его самого.
     private func closesWindow(_ stroke: KeyStroke) -> Bool {
-        let machine = lock.withLock { machine }
+        let machine = lock.withLock { self.machine }
         let id = MoonlightShortcut.match(keyCode: stroke.keyCode, flags: stroke.flags, enabled: machine.enabled, table: machine.table)?.id
         return id == "quit" || id == "close"
     }
