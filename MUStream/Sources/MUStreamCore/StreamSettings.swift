@@ -1,0 +1,97 @@
+import Foundation
+
+/// Що просимо в ПК.
+public struct StreamSettings: Codable, Equatable, Sendable {
+    public enum Codec: String, Codable, CaseIterable, Sendable { case auto, hevc, h264 }
+    /// `space` — повний екран у власному просторі macOS; `cover` — вікно без рамки поверх усього екрана.
+    public enum WindowMode: String, Codable, CaseIterable, Sendable { case window, space, cover }
+
+    public var width = 1920
+    public var height = 1080
+    public var fps = 60
+    public var bitrateKbps = 25_000
+    public var codec = Codec.auto
+    /// Колір без прорідження: чіткіший кольоровий текст.
+    public var yuv444 = false
+    public var window = WindowMode.window
+    public var sound = true
+    public var macKeys = true
+    public var app = ""
+
+    public init() {}
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        let d = StreamSettings()
+        width = try c.decodeIfPresent(Int.self, forKey: .width) ?? d.width
+        height = try c.decodeIfPresent(Int.self, forKey: .height) ?? d.height
+        fps = try c.decodeIfPresent(Int.self, forKey: .fps) ?? d.fps
+        bitrateKbps = try c.decodeIfPresent(Int.self, forKey: .bitrateKbps) ?? d.bitrateKbps
+        codec = try c.decodeIfPresent(Codec.self, forKey: .codec) ?? d.codec
+        yuv444 = try c.decodeIfPresent(Bool.self, forKey: .yuv444) ?? d.yuv444
+        window = try c.decodeIfPresent(WindowMode.self, forKey: .window) ?? d.window
+        sound = try c.decodeIfPresent(Bool.self, forKey: .sound) ?? d.sound
+        macKeys = try c.decodeIfPresent(Bool.self, forKey: .macKeys) ?? d.macKeys
+        app = try c.decodeIfPresent(String.self, forKey: .app) ?? d.app
+    }
+
+    /// У межах, які витримує кодер; сторони парні.
+    public var sanitized: StreamSettings {
+        var s = self
+        s.width = min(max(width, 640), 7680) & ~1
+        s.height = min(max(height, 360), 4320) & ~1
+        s.fps = min(max(fps, 10), 240)
+        s.bitrateKbps = min(max(bitrateKbps, 500), 150_000)
+        return s
+    }
+}
+
+/// Запит `/launch` або `/resume`.
+public enum LaunchRequest {
+    /// `key` — 16 байтів, `iv` — 16 байтів (перші 4 — rikeyid, старший байт перший).
+    public static func query(appID: Int, settings: StreamSettings, surroundInfo: Int, key: Data, iv: Data, extra: String) -> String {
+        let keyID = iv.prefix(4).reduce(Int32(0)) { $0 << 8 | Int32($1) }
+        return [
+            "appid=\(appID)", "mode=\(settings.width)x\(settings.height)x\(settings.fps)", "additionalStates=1", "sops=0",
+            "rikey=" + key.map { String(format: "%02x", $0) }.joined(), "rikeyid=\(keyID)", "localAudioPlayMode=0",
+            "surroundAudioInfo=\(surroundInfo)", "remoteControllersBitmap=0", "gcmap=0", "gcpersist=0",
+        ].joined(separator: "&") + extra
+    }
+}
+
+/// Адреса, яку ввела людина або передав Mac Utils.
+public struct HostAddress: Equatable, Sendable {
+    public let host: String
+    public let port: UInt16
+    public static let defaultPort: UInt16 = 47989
+
+    /// `ім’я`, `ім’я:порт`, `1.2.3.4`, `::1`, `[::1]:порт`. Усе інше — nil (щоб у запит не потрапило зайве).
+    public init?(_ text: String) {
+        var host = text.trimmingCharacters(in: .whitespacesAndNewlines), port: UInt16?
+        if host.hasPrefix("["), let close = host.firstIndex(of: "]") {
+            let tail = host[host.index(after: close)...]
+            if !tail.isEmpty {
+                guard tail.hasPrefix(":"), let p = UInt16(tail.dropFirst()) else { return nil }
+                port = p
+            }
+            host = String(host[host.index(after: host.startIndex)..<close])
+        } else if host.filter({ $0 == ":" }).count == 1, let colon = host.firstIndex(of: ":") {
+            guard let p = UInt16(host[host.index(after: colon)...]) else { return nil }
+            port = p
+            host = String(host[..<colon])
+        }
+        let allowed = CharacterSet(charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.-_:%")
+        guard !host.isEmpty, host.count <= 253, !host.hasPrefix("-"), port != 0,
+              host.unicodeScalars.allSatisfy(allowed.contains) else { return nil }
+        self.host = host
+        self.port = port ?? Self.defaultPort
+    }
+
+    /// Адреси VPN (Tailscale: 100.64.0.0/10, fd7a:115c:a1e0::/48, *.ts.net): менші пакети, бо тунель має менший MTU.
+    public var isTailscale: Bool {
+        let h = host.lowercased()
+        if h.hasSuffix(".ts.net") || h.hasPrefix("fd7a:115c:a1e0:") { return true }
+        let p = h.split(separator: ".").compactMap { UInt8($0) }
+        return p.count == 4 && h.filter { $0 == "." }.count == 3 && p[0] == 100 && (64...127).contains(p[1])
+    }
+}

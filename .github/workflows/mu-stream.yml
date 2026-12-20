@@ -1,0 +1,35 @@
+name: MU Stream
+
+# MU Stream (папка MUStream/, GPL-3.0) собирается и проверяется отдельно от Mac Utils. Ничего не публикует.
+on:
+  pull_request:
+    paths: ["MUStream/**", ".github/workflows/mu-stream.yml"]
+  push:
+    branches: [development]
+    paths: ["MUStream/**", ".github/workflows/mu-stream.yml"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mu-stream-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  mu-stream:
+    runs-on: macos-26
+    timeout-minutes: 25
+    defaults:
+      run:
+        working-directory: MUStream
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: Dependencies
+        run: brew install --quiet openssl@3 opus
+      - name: Mac Utils code is not linked
+        run: |
+          ! grep -rnE '^\s*(@testable )?import MU[A-Z]' Sources Tests | grep -vE 'import MUStream(Core|Engine)?$'
+      - name: Test
+        run: swift test
+      - name: Build app (ad-hoc)
+        run: ./build.sh

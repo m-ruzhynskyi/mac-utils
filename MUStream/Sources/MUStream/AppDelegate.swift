@@ -1,0 +1,217 @@
+import AppKit
+import MUStreamCore
+import MUStreamEngine
+
+@MainActor
+final class AppDelegate: NSObject, NSApplicationDelegate {
+    private let arguments: [String]
+    private var controlled: Bool { arguments.contains("--control") }
+    private var session: StreamSession?
+    private lazy var connectWindow = makeConnectWindow()
+    private lazy var streamWindow = makeStreamWindow()
+    private var statusItem: NSStatusItem?
+    private var activity: (any NSObjectProtocol)?
+    private var lines = LineBuffer()
+    private var lastHost = "", lastSettings = StreamSettings()
+    /// Останні адреса й параметри прототипу.
+    private let defaults = UserDefaults.standard
+
+    init(arguments: [String]) { self.arguments = arguments }
+
+    func applicationDidFinishLaunching(_: Notification) {
+        StreamLog.shared.start()
+        NSApp.mainMenu = Self.menu()
+        lastHost = defaults.string(forKey: "host") ?? ""
+        lastSettings = defaults.data(forKey: "settings").flatMap { try? JSONDecoder().decode(StreamSettings.self, from: $0) } ?? StreamSettings()
+        do {
+            let session = StreamSession(store: try HostStore())
+            session.onState = { [weak self] in self?.changed($0) }
+            session.onStats = { [weak self] in
+                self?.streamWindow.show($0)
+                self?.report(.stats($0))
+            }
+            self.session = session
+        } catch {
+            StreamLog.shared.write("файл зв’язування не прочитано: \(error)")
+            connectWindow.title = "MU Stream: файл зв’язування пошкоджено"
+        }
+        // Mac засинає — з’єднання все одно обірветься; закриваємо чисто, щоб на ПК не лишилося натиснутих клавіш.
+        NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.willSleepNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.session?.stop(.failed(.slept)) }
+        }
+        if controlled {
+            report(.hello)
+            readCommands()
+        } else if let i = arguments.firstIndex(of: "--connect"), arguments.indices.contains(i + 1) {
+            connect(arguments[i + 1], lastSettings)
+        } else {
+            showConnect()
+        }
+    }
+
+    // MARK: Вікна
+
+    private func makeConnectWindow() -> ConnectWindow {
+        let window = ConnectWindow()
+        window.center()
+        window.onConnect = { [weak self] host, settings in self?.connect(host, settings) }
+        window.onForget = { [weak self] host in try? self?.session?.forget(host: host) }
+        return window
+    }
+
+    private func makeStreamWindow() -> StreamWindow {
+        let window = StreamWindow()
+        window.onDisconnect = { [weak self] in self?.disconnect() }
+        window.onRetry = { [weak self] in
+            guard let self else { return }
+            session?.start(host: lastHost, settings: lastSettings)
+        }
+        window.onClose = { [weak self] in
+            guard let self else { return }
+            session?.stop()
+            if !controlled { showConnect() }
+        }
+        return window
+    }
+
+    private func showConnect() {
+        connectWindow.fill(host: lastHost, settings: lastSettings)
+        connectWindow.makeKeyAndOrderFront(nil)
+        NSApp.activate()
+    }
+
+    private func connect(_ host: String, _ settings: StreamSettings) {
+        guard let session else { return }
+        (lastHost, lastSettings) = (host, settings)
+        if !controlled {
+            defaults.set(host, forKey: "host")
+            defaults.set(try? JSONEncoder().encode(settings), forKey: "settings")
+        }
+        connectWindow.orderOut(nil)
+        session.onFrame = streamWindow.frameSink
+        streamWindow.begin(name: host, settings: settings)
+        NSApp.activate()
+        session.start(host: host, settings: settings)
+    }
+
+    private func disconnect() {
+        session?.stop()
+        streamWindow.close()
+    }
+
+    func applicationShouldHandleReopen(_: NSApplication, hasVisibleWindows: Bool) -> Bool {
+        showCurrent()
+        return true
+    }
+
+    @objc private func showCurrent() {
+        NSApp.unhide(nil)
+        if session?.state.isActive == true { streamWindow.makeKeyAndOrderFront(nil); NSApp.activate() } else if !controlled { showConnect() }
+    }
+
+    // MARK: Стан
+
+    private func changed(_ state: SessionState) {
+        let name = session.map { $0.hostName.isEmpty ? lastHost : $0.hostName } ?? lastHost
+        streamWindow.show(state, name: name)
+        showStatusItem(state.isActive)
+        keepAwake(state == .streaming)
+        report(.state(state))
+    }
+
+    /// Поки триває сеанс, екран не гасне, а macOS не сповільнює програму.
+    private func keepAwake(_ on: Bool) {
+        if on, activity == nil {
+            activity = ProcessInfo.processInfo.beginActivity(options: [.userInitiated, .latencyCritical, .idleDisplaySleepDisabled], reason: "Сеанс з ПК")
+        } else if !on, let current = activity {
+            ProcessInfo.processInfo.endActivity(current)
+            activity = nil
+        }
+    }
+
+    /// Програма без значка в Dock: повернутися до прихованого вікна можна звідси.
+    private func showStatusItem(_ on: Bool) {
+        if on, statusItem == nil {
+            let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
+            item.button?.image = NSImage(systemSymbolName: "display", accessibilityDescription: "MU Stream")
+            let menu = NSMenu()
+            menu.addItem(withTitle: "Показати вікно", action: #selector(showCurrent), keyEquivalent: "").target = self
+            menu.addItem(withTitle: "Відключитися", action: #selector(disconnectPressed), keyEquivalent: "").target = self
+            item.menu = menu
+            statusItem = item
+        } else if !on, let item = statusItem {
+            NSStatusBar.system.removeStatusItem(item)
+            statusItem = nil
+        }
+    }
+
+    @objc private func disconnectPressed() { disconnect() }
+
+    // MARK: Керування від Mac Utils
+
+    private func report(_ event: ControlEvent) {
+        guard controlled else { return }
+        try? FileHandle.standardOutput.write(contentsOf: event.line + Data([0x0A]))
+    }
+
+    private func readCommands() {
+        FileHandle.standardInput.readabilityHandler = { [weak self] handle in
+            let data = handle.availableData
+            if data.isEmpty { handle.readabilityHandler = nil }
+            DispatchQueue.main.async { self?.received(data) }
+        }
+    }
+
+    private func received(_ data: Data) {
+        // Канал закрито: Mac Utils завершилася — сеанс без керування не лишаємо.
+        guard !data.isEmpty else { return NSApp.terminate(nil) }
+        lines.append(data).compactMap(ControlCommand.init(line:)).forEach(run)
+    }
+
+    private func run(_ command: ControlCommand) {
+        switch command {
+        case let .connect(host, settings): connect(host, settings)
+        case .disconnect: disconnect()
+        case .show: showCurrent()
+        case .quit: NSApp.terminate(nil)
+        }
+    }
+
+    // MARK: Вихід
+
+    func applicationShouldTerminate(_: NSApplication) -> NSApplication.TerminateReply {
+        guard let session else { return .terminateNow }
+        session.stop()
+        // Не раніше, ніж повернемо .terminateLater; бібліотека чекає на мережу, довше 5 с не тримаємо.
+        session.whenStopped { [weak self] in DispatchQueue.main.async { self?.finishTermination() } }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 5) { [weak self] in self?.finishTermination() }
+        return .terminateLater
+    }
+
+    private var terminated = false
+    private func finishTermination() {
+        guard !terminated else { return }
+        terminated = true
+        StreamLog.shared.flush()
+        NSApp.reply(toApplicationShouldTerminate: true)
+    }
+
+    func applicationShouldTerminateAfterLastWindowClosed(_: NSApplication) -> Bool { !controlled && session?.state.isActive != true && !connectWindow.isVisible }
+
+    /// Меню не видно (програма без Dock), але без нього в полі адреси не працюють ⌘V і ⌘Q.
+    private static func menu() -> NSMenu {
+        let bar = NSMenu()
+        let app = NSMenu(), edit = NSMenu(title: "Правка")
+        app.addItem(withTitle: "Вийти", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        for (title, action, key) in [("Вирізати", #selector(NSText.cut(_:)), "x"), ("Копіювати", #selector(NSText.copy(_:)), "c"),
+                                     ("Вставити", #selector(NSText.paste(_:)), "v"), ("Вибрати все", #selector(NSText.selectAll(_:)), "a")] {
+            edit.addItem(withTitle: title, action: action, keyEquivalent: key)
+        }
+        for menu in [app, edit] {
+            let item = NSMenuItem()
+            item.submenu = menu
+            bar.addItem(item)
+        }
+        return bar
+    }
+}

@@ -1,0 +1,4 @@
+module CMoonlight {
+    header "CMoonlight.h"
+    export *
+}

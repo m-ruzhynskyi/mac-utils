@@ -1,0 +1,118 @@
+import AppKit
+import AVFoundation
+import MUStreamCore
+import MUStreamEngine
+
+/// Картинка з ПК і миша над нею.
+final class VideoView: NSView {
+    let video = AVSampleBufferDisplayLayer()
+    private(set) var mapper = PointerMapper(view: .zero, stream: .zero)
+    var streamSize = CGSize(width: 1920, height: 1080) { didSet { needsLayout = true } }
+
+    /// Миша йде на ПК, лише поки сеанс живий.
+    var isLive = false { didSet { window?.invalidateCursorRects(for: self) } }
+    /// Ділянка панелі: над нею миша керує панеллю, а не ПК.
+    var panelFrame: NSRect? { didSet { if panelFrame != oldValue { window?.invalidateCursorRects(for: self) } } }
+
+    var onMove: ((PointerMapper.Position) -> Void)?
+    var onButton: ((InputSender.Button, Bool, NSEvent) -> Void)?
+    var onScroll: ((Int16, Int16, NSEvent) -> Void)?
+    var onTopEdge: ((Bool) -> Void)?
+
+    private var scroll = ScrollAccumulator()
+    private var pressed: Set<InputSender.Button> = []
+    private static let hiddenCursor = NSCursor(image: NSImage(size: NSSize(width: 16, height: 16)), hotSpot: .zero)
+
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        wantsLayer = true
+        layer?.backgroundColor = NSColor.black.cgColor
+        video.videoGravity = .resize  // прямокутник рахуємо самі, щоб миша й картинка збігалися
+        video.actions = ["bounds": NSNull(), "position": NSNull(), "contents": NSNull()]
+        layer?.addSublayer(video)
+        addTrackingArea(NSTrackingArea(rect: .zero, options: [.activeInKeyWindow, .mouseMoved, .mouseEnteredAndExited, .inVisibleRect], owner: self))
+    }
+
+    @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
+
+    override var isFlipped: Bool { true }
+    override var acceptsFirstResponder: Bool { true }
+
+    override func layout() {
+        super.layout()
+        mapper = PointerMapper(view: bounds.size, stream: streamSize)
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        video.frame = mapper.video
+        CATransaction.commit()
+        window?.invalidateCursorRects(for: self)
+    }
+
+    /// Курсор ПК уже є на картинці; свій над нею ховаємо, крім панелі.
+    override func resetCursorRects() {
+        guard isLive else { return }
+        let area = mapper.video.intersection(bounds)
+        guard let panel = panelFrame?.intersection(area), !panel.isEmpty else { return addCursorRect(area, cursor: Self.hiddenCursor) }
+        for part in [NSRect(x: area.minX, y: area.minY, width: area.width, height: panel.minY - area.minY),
+                     NSRect(x: area.minX, y: panel.maxY, width: area.width, height: area.maxY - panel.maxY),
+                     NSRect(x: area.minX, y: panel.minY, width: panel.minX - area.minX, height: panel.height),
+                     NSRect(x: panel.maxX, y: panel.minY, width: area.maxX - panel.maxX, height: panel.height)] where part.width > 0 && part.height > 0 {
+            addCursorRect(part, cursor: Self.hiddenCursor)
+        }
+        addCursorRect(panel, cursor: .arrow)
+    }
+
+    // MARK: Миша
+
+    private func point(_ event: NSEvent) -> NSPoint { convert(event.locationInWindow, from: nil) }
+
+    private func move(_ event: NSEvent) {
+        let p = point(event)
+        onTopEdge?(p.y < 6 || panelFrame.map { $0.insetBy(dx: -12, dy: -12).contains(p) } ?? false)
+        guard isLive, !pressed.isEmpty || !(panelFrame?.contains(p) ?? false), let position = mapper.position(p) else { return }
+        onMove?(position)
+    }
+
+    private func button(_ button: InputSender.Button, _ down: Bool, _ event: NSEvent) {
+        guard isLive else { return }
+        // Відпускання — лише для натиснутої тут кнопки: клацання, що активувало вікно, на ПК не йде.
+        if down {
+            guard mapper.contains(point(event)) else { return }
+            pressed.insert(button)
+        } else if pressed.remove(button) == nil { return }
+        move(event)
+        onButton?(button, down, event)
+    }
+
+    /// Відпустити кнопки миші (втрата фокуса).
+    func releaseButtons(_ send: (InputSender.Button) -> Void) {
+        pressed.forEach(send)
+        pressed = []
+    }
+
+    override func mouseMoved(with event: NSEvent) { move(event) }
+    override func mouseDragged(with event: NSEvent) { move(event) }
+    override func rightMouseDragged(with event: NSEvent) { move(event) }
+    override func otherMouseDragged(with event: NSEvent) { move(event) }
+    override func mouseDown(with event: NSEvent) { button(.left, true, event) }
+    override func mouseUp(with event: NSEvent) { button(.left, false, event) }
+    override func rightMouseDown(with event: NSEvent) { button(.right, true, event) }
+    override func rightMouseUp(with event: NSEvent) { button(.right, false, event) }
+    override func otherMouseDown(with event: NSEvent) { Self.other(event).map { button($0, true, event) } }
+    override func otherMouseUp(with event: NSEvent) { Self.other(event).map { button($0, false, event) } }
+
+    private static func other(_ event: NSEvent) -> InputSender.Button? {
+        switch event.buttonNumber {
+        case 2: .middle
+        case 3: .back
+        case 4: .forward
+        default: nil
+        }
+    }
+
+    override func scrollWheel(with event: NSEvent) {
+        guard isLive, mapper.contains(point(event)) else { return }
+        let step = scroll.add(dx: event.scrollingDeltaX, dy: event.scrollingDeltaY, precise: event.hasPreciseScrollingDeltas)
+        if step.x != 0 || step.y != 0 { onScroll?(step.x, step.y, event) }
+    }
+}

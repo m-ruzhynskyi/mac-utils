@@ -1,0 +1,184 @@
+import CFakeHost
+import Foundation
+import MUStreamCore
+import XCTest
+@testable import MUStreamEngine
+
+/// Розмова з несправжнім Sunshine на 127.0.0.1. Справжніх ПК і файлів користувача тести не торкаються.
+final class HostTests: XCTestCase {
+    private var host: OpaquePointer!
+    private var folder: URL!
+
+    override func setUpWithError() throws {
+        host = try XCTUnwrap(fake_host_start("1234"))
+        folder = FileManager.default.temporaryDirectory.appending(path: "mustream-\(UUID().uuidString)")
+    }
+
+    override func tearDown() {
+        fake_host_stop(host)
+        try? FileManager.default.removeItem(at: folder)
+    }
+
+    private static let identity = ClientIdentity.generate()!
+    private var address: HostAddress { HostAddress("127.0.0.1:\(fake_host_http_port(host))")! }
+    private var client: HostClient { HostClient(address: address, identity: Self.identity) }
+
+    private func lastRequest(_ prefix: String) -> String? {
+        guard let text = fake_host_last_request(host, prefix) else { return nil }
+        defer { free(text) }
+        return String(cString: text)
+    }
+
+    private func failure(_ work: () async throws -> Void) async -> StreamFailure? {
+        do { try await work(); return nil } catch { return error as? StreamFailure }
+    }
+
+    func testPairThenLaunch() async throws {
+        var info = try await client.serverInfo(pinned: nil)
+        XCTAssertEqual(info.name, "Тестовий ПК")
+        XCTAssertFalse(info.paired)
+        let certificate = try await client.pair(pin: "1234", deviceName: "MU-Stream", httpsPort: info.httpsPort)
+        XCTAssertTrue(fake_host_paired(host))
+        XCTAssertTrue(certificate.contains("BEGIN CERTIFICATE"))
+
+        info = try await client.serverInfo(pinned: certificate)
+        XCTAssertTrue(info.paired)
+        XCTAssertTrue(StreamConnection.supports(.hevc, server: info.codecModes))
+        let apps = try await client.apps(info, pinned: certificate)
+        let desktop = try XCTUnwrap(HostApp.find("", in: apps))
+        XCTAssertEqual(desktop.title, "Desktop")
+
+        let key = Data((0..<16).map { UInt8($0) }), iv = Data(count: 16)
+        let url = try await client.launch(desktop, info: info, settings: StreamSettings(), key: key, iv: iv, pinned: certificate)
+        XCTAssertEqual(url, "rtspenc://127.0.0.1:48010")
+        XCTAssertTrue(lastRequest("/launch")?.contains("mode=1920x1080x60") ?? false)
+
+        // Робочий стіл уже відкрито — під’єднуємося, а не запускаємо вдруге.
+        fake_host_set_running(host, Int32(desktop.id))
+        info = try await client.serverInfo(pinned: certificate)
+        _ = try await client.launch(desktop, info: info, settings: StreamSettings(), key: key, iv: iv, pinned: certificate)
+        XCTAssertNotNil(lastRequest("/resume"))
+        XCTAssertNil(lastRequest("/cancel"), "чужий сеанс не закриваємо")
+    }
+
+    func testWrongPIN() async throws {
+        let port = fake_host_https_port(host), client = client
+        let error = await failure { _ = try await client.pair(pin: "9999", deviceName: "MU-Stream", httpsPort: port) }
+        XCTAssertEqual(error, .wrongPIN)
+        XCTAssertFalse(fake_host_paired(host))
+    }
+
+    func testReplacedCertificateIsRefusedBeforeTheRequest() async throws {
+        let client = client
+        let certificate = try await client.pair(pin: "1234", deviceName: "MU-Stream", httpsPort: fake_host_https_port(host))
+        let info = try await client.serverInfo(pinned: certificate)
+        fake_host_replace_certificate(host)
+        let error = await failure { _ = try await client.apps(info, pinned: certificate) }
+        XCTAssertEqual(error, .certificateChanged)
+        XCTAssertNil(lastRequest("/applist"), "чужому серверу запит не надіслано")
+    }
+
+    func testUnknownClientIsNotPaired() async throws {
+        let certificate = try await client.pair(pin: "1234", deviceName: "MU-Stream", httpsPort: fake_host_https_port(host))
+        let stranger = HostClient(address: address, identity: try XCTUnwrap(ClientIdentity.generate()))
+        let info = try await stranger.serverInfo(pinned: certificate)
+        XCTAssertFalse(info.paired)
+        let error = await failure { _ = try await stranger.apps(info, pinned: certificate) }
+        XCTAssertEqual(error, .hostError(401, "not allowed"))
+    }
+
+    /// Людина закрила вікно, поки ПК чекав на код.
+    func testCancelWhileWaitingForPIN() async throws {
+        fake_host_hold_pairing(host, true)
+        let client = client, port = fake_host_https_port(host), started = Date()
+        let task = Task { try await client.pair(pin: "1234", deviceName: "MU-Stream", httpsPort: port) }
+        try await Task.sleep(for: .milliseconds(300))
+        task.cancel()
+        let result = await task.result
+        XCTAssertThrowsError(try result.get()) { XCTAssertTrue($0 is CancellationError, "\($0)") }
+        XCTAssertLessThan(Date().timeIntervalSince(started), 3)
+    }
+
+    func testClosedPort() async {
+        let client = HostClient(address: HostAddress("127.0.0.1:1")!, identity: Self.identity)
+        let error = await failure { _ = try await client.serverInfo(pinned: nil) }
+        XCTAssertEqual(error?.code, "unreachable")
+    }
+
+    func testStore() throws {
+        let store = try HostStore(folder: folder)
+        let identity = try store.identity()
+        try store.remember(address, certificate: "cert", name: "ПК")
+        let again = try HostStore(folder: folder)
+        XCTAssertEqual(try again.identity(), identity)
+        XCTAssertEqual(again.host(address)?.certificate, "cert")
+        try again.forget(address)
+        XCTAssertNil(try HostStore(folder: folder).host(address))
+        let file = folder.appending(path: "pairing.json")
+        XCTAssertEqual(try FileManager.default.attributesOfItem(atPath: file.path)[.posixPermissions] as? Int, 0o600)
+        try Data("{".utf8).write(to: file)
+        XCTAssertThrowsError(try HostStore(folder: folder), "зіпсований файл не стираємо мовчки")
+        XCTAssertEqual(try Data(contentsOf: file), Data("{".utf8))
+    }
+
+    /// Увесь шлях сеансу до кнопки «ПК введіть код» і скасування.
+    @MainActor func testSessionShowsPINAndStops() async throws {
+        fake_host_hold_pairing(host, true)
+        let session = StreamSession(store: try HostStore(folder: folder))
+        var seen: [String] = []
+        let pairing = expectation(description: "код показано")
+        session.onState = { state in
+            seen.append(state.name)
+            if case let .pairing(pin) = state { XCTAssertEqual(pin.count, 4); pairing.fulfill() }
+        }
+        session.start(host: "127.0.0.1:\(fake_host_http_port(host))", settings: StreamSettings())
+        await fulfillment(of: [pairing], timeout: 10)
+        session.stop()
+        XCTAssertEqual(session.state, .ended(.user))
+        try await Task.sleep(for: .milliseconds(500))
+        XCTAssertEqual(seen, ["checking", "pairing", "ended"])
+    }
+
+    /// Від адреси до moonlight-common-c: код, запуск робочого столу, і зрозуміла причина, коли порти відео закриті.
+    @MainActor func testSessionRunsUntilTheStreamPorts() async throws {
+        fake_host_hold_pairing(host, true)
+        let session = StreamSession(store: try HostStore(folder: folder)), host = host!
+        var seen: [String] = []
+        let ended = expectation(description: "завершено")
+        session.onState = { state in
+            if seen.last != state.name { seen.append(state.name) }
+            if case let .pairing(pin) = state {
+                fake_host_set_pin(host, pin)
+                fake_host_hold_pairing(host, false)
+            }
+            if case .ended = state { ended.fulfill() }
+        }
+        var settings = StreamSettings()
+        settings.sound = false
+        session.start(host: "127.0.0.1:\(fake_host_http_port(host))", settings: settings)
+        await fulfillment(of: [ended], timeout: 40)
+        XCTAssertEqual(seen, ["checking", "pairing", "checking", "launching", "connecting", "ended"])
+        guard case let .ended(.failed(failure)) = session.state else { return XCTFail("\(session.state)") }
+        XCTAssertEqual(failure.code, "stage-failed", failure.message)
+        let stopped = expectation(description: "бібліотеку зупинено")
+        session.whenStopped { stopped.fulfill() }
+        await fulfillment(of: [stopped], timeout: 20)
+    }
+
+    /// Скасовано ще в черзі: повторне підключення не чекає на тайм-аут мережі.
+    @MainActor func testStopRightAfterStart() async throws {
+        let done = expectation(description: "зупинено")
+        let connection = StreamConnection.shared
+        let info = try ServerInfo(HostReply(Data(#"<root status_code="200"><appversion>7.1.431.-1</appversion></root>"#.utf8)))
+        connection.start(host: try XCTUnwrap(HostAddress("127.0.0.1")), info: info, rtsp: nil, settings: StreamSettings(), key: Data(count: 16), iv: Data(count: 16),
+                         onFrame: { _ in XCTFail("кадр") }, onEvent: { _ in })
+        connection.stop { done.fulfill() }
+        await fulfillment(of: [done], timeout: 5)
+    }
+
+    @MainActor func testSessionBadAddress() throws {
+        let session = StreamSession(store: try HostStore(folder: folder))
+        session.start(host: "не адреса/", settings: StreamSettings())
+        XCTAssertEqual(session.state, .ended(.failed(.badAddress)))
+    }
+}
