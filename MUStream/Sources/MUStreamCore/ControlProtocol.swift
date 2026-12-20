@@ -31,6 +31,10 @@ public enum ControlEvent: Equatable, Sendable {
     case stats(StreamStats)
     /// Сказати людині (Mac Utils показує сповіщення). Додано пізніше: старий Mac Utils рядок ігнорує.
     case notice(String)
+    /// Вікно сеансу закрито: Mac Utils завершує MU Stream, і значок зникає з Dock.
+    case closed
+    /// Людина натиснула «Відключитися» у вікні. Mac Utils спершу блокує Windows, потім надсилає `disconnect`.
+    case disconnectRequested
 
     public static let version = 1
 
@@ -48,6 +52,8 @@ public enum ControlEvent: Equatable, Sendable {
         case .hello: wire = Wire(event: "hello", version: Self.version)
         case let .stats(stats): wire = Wire(event: "stats", stats: stats)
         case let .notice(text): wire = Wire(event: "notice", message: text)
+        case .closed: wire = Wire(event: "closed")
+        case .disconnectRequested: wire = Wire(event: "disconnect-requested")
         case let .state(state):
             wire = Wire(event: "state", state: state.name)
             if case let .pairing(pin) = state { wire.pin = pin }

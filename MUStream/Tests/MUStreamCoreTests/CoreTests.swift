@@ -81,6 +81,8 @@ final class ControlProtocolTests: XCTestCase {
         XCTAssertNil(json(.state(.streaming))["pin"])
         XCTAssertFalse(ControlEvent.state(.ended(.failed(.hostError(5, "a\nb")))).line.contains(0x0A), "подія — рівно один рядок")
         XCTAssertEqual(json(.notice("ПК не закрив сеанс")) as NSDictionary, ["event": "notice", "message": "ПК не закрив сеанс"])
+        XCTAssertEqual(json(.closed) as NSDictionary, ["event": "closed"])
+        XCTAssertEqual(json(.disconnectRequested) as NSDictionary, ["event": "disconnect-requested"])
     }
 
     func testLineBuffer() {
@@ -162,6 +164,17 @@ final class HostReplyTests: XCTestCase {
                     "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n7fffffffffffffff\r\nabc\r\n", "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n-5\r\nabc\r\n"] {
             XCTAssertThrowsError(try body(bad), bad)
         }
+    }
+
+    /// Уперше — рідна роздільність панелі, а не масштабована macOS.
+    func testNativeMode() {
+        let modes = [NativeMode.Mode(width: 3420, height: 2224, flags: 0), NativeMode.Mode(width: 2560, height: 1664, flags: 0x0200_0003),
+                     NativeMode.Mode(width: 1710, height: 1112, flags: 0)]
+        XCTAssertEqual(NativeMode.pick(modes)?.width, 2560)
+        XCTAssertEqual(NativeMode.pick(modes)?.height, 1664)
+        XCTAssertEqual(NativeMode.pick([NativeMode.Mode(width: 1920, height: 1080, flags: 0), NativeMode.Mode(width: 3841, height: 2161, flags: 0)])?.width, 3840,
+                       "без позначки — найбільший, сторони парні")
+        XCTAssertNil(NativeMode.pick([]))
     }
 
     func testLaunchQuery() {

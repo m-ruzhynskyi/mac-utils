@@ -14,6 +14,8 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     private var lines = LineBuffer()
     private let output = ControlOutput(.standardOutput)
     private var lastHost = "", lastSettings = StreamSettings()
+    /// Іде «Завершити сеанс на ПК»: закрите вікно ще не кінець, Mac Utils не має завершувати MU Stream.
+    private var quittingOnPC = false
     /// Останні адреса й параметри прототипу.
     private let defaults = UserDefaults.standard
 
@@ -23,7 +25,8 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         StreamLog.shared.start()
         NSApp.mainMenu = Self.menu()
         lastHost = defaults.string(forKey: "host") ?? ""
-        lastSettings = defaults.data(forKey: "settings").flatMap { try? JSONDecoder().decode(StreamSettings.self, from: $0) } ?? StreamSettings()
+        // Остання вибрана роздільність; уперше — рідна роздільність панелі.
+        lastSettings = defaults.data(forKey: "settings").flatMap { try? JSONDecoder().decode(StreamSettings.self, from: $0) } ?? Self.firstSettings()
         do {
             let session = StreamSession(store: try HostStore())
             session.onState = { [weak self] in self?.changed($0) }
@@ -79,7 +82,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func makeStreamWindow() -> StreamWindow {
         let window = newStreamWindow()
-        window.onDisconnect = { [weak self] in self?.disconnect() }
+        window.onDisconnect = { [weak self] in self?.disconnectPressed() }
         window.onRetry = { [weak self] in
             guard let self else { return }
             session?.start(host: lastHost, settings: lastSettings)
@@ -87,7 +90,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         window.onClose = { [weak self] in
             guard let self else { return }
             session?.stop()
-            if !controlled { showConnect() }
+            if !controlled { showConnect() } else if !quittingOnPC { report(.closed) }
         }
         return window
     }
@@ -176,15 +179,38 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
-    @objc private func disconnectPressed() { disconnect() }
+    /// Під керуванням Mac Utils «Відключитися» робить вона: спершу блокує Windows. Не відповіла за 5 с — відключаємося самі.
+    @objc private func disconnectPressed() {
+        guard controlled else { return disconnect() }
+        report(.disconnectRequested)
+        let mine = session?.generationToken
+        DispatchQueue.main.asyncAfter(deadline: .now() + 5) { [weak self] in
+            guard let self, self.session?.state.isActive == true, self.session?.generationToken == mine else { return }
+            StreamLog.shared.write("Mac Utils не відключила за 5 с — відключаюся сама")
+            self.disconnect()
+        }
+    }
+
+    private static func firstSettings() -> StreamSettings {
+        var s = StreamSettings()
+        if let (width, height) = ConnectWindow.nativePixels() { (s.width, s.height) = (width, height) }
+        return s
+    }
 
     /// Відключитися й закрити програму на ПК: наступне підключення запустить її з новим режимом дисплея.
     @objc func quitOnPC(_: Any?) {
         guard let session, !lastHost.isEmpty else { return }
         let open = streamWindow.isOpen
+        quittingOnPC = true
         session.quitOnHost(lastHost) { [weak self] problem in
-            guard let self, let problem else { return }
-            if controlled { report(.notice(problem)); return }
+            guard let self else { return }
+            quittingOnPC = false
+            if controlled {
+                if let problem { report(.notice(problem)) }
+                if !streamWindow.isOpen { report(.closed) }
+                return
+            }
+            guard let problem else { return }
             showConnect()
             connectWindow.title = "MU Stream: \(problem)"
         }

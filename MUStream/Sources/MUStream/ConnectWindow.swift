@@ -49,12 +49,24 @@ final class ConnectWindow: NSWindow {
 
     private static let rates = [5, 10, 15, 20, 25, 30, 40, 50, 80]
 
+    /// Рідна роздільність панелі головного екрана (як «Як цей екран» у Moonlight), а не масштабована macOS.
+    static func nativePixels(_ screen: NSScreen? = NSScreen.main) -> (Int, Int)? {
+        guard let screen, let id = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? CGDirectDisplayID else { return nil }
+        let options = [kCGDisplayShowDuplicateLowResolutionModes: kCFBooleanTrue] as CFDictionary
+        let modes = (CGDisplayCopyAllDisplayModes(id, options) as? [CGDisplayMode] ?? []).map {
+            NativeMode.Mode(width: $0.pixelWidth, height: $0.pixelHeight, flags: $0.ioFlags)
+        }
+        if let native = NativeMode.pick(modes) { return (native.width, native.height) }
+        return (Int(screen.frame.width * screen.backingScaleFactor) & ~1, Int(screen.frame.height * screen.backingScaleFactor) & ~1)
+    }
+
     func fill(host text: String, settings s: StreamSettings) {
         host.stringValue = text
         sizes = [(2560, 1664), (2560, 1440), (1920, 1200), (1920, 1080), (1280, 720)]
         var titles = sizes.map { "\($0.0)×\($0.1)" }
-        if let screen = NSScreen.main {
-            let pixels = (Int(screen.frame.width * screen.backingScaleFactor) & ~1, Int(screen.frame.height * screen.backingScaleFactor) & ~1)
+        if let pixels = Self.nativePixels() {
+            sizes.removeAll { $0 == pixels }
+            titles = sizes.map { "\($0.0)×\($0.1)" }
             sizes.insert(pixels, at: 0)
             titles.insert("Як цей екран (\(pixels.0)×\(pixels.1))", at: 0)
         }

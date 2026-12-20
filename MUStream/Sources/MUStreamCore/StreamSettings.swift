@@ -46,6 +46,24 @@ public struct StreamSettings: Codable, Equatable, Sendable {
     }
 }
 
+/// Рідна роздільність панелі: її беремо, поки людина ще нічого не вибирала (як Moonlight).
+public enum NativeMode {
+    public struct Mode: Equatable, Sendable {
+        public var width, height: Int
+        public var flags: UInt32
+        public init(width: Int, height: Int, flags: UInt32) { (self.width, self.height, self.flags) = (width, height, flags) }
+    }
+
+    /// `kDisplayModeNativeFlag` з IOGraphicsTypes.h.
+    public static let nativeFlag: UInt32 = 0x0200_0000
+
+    /// Режим із позначкою «рідний»; якщо такого немає — найбільший. Сторони парні.
+    public static func pick(_ modes: [Mode]) -> (width: Int, height: Int)? {
+        guard let best = modes.first(where: { $0.flags & nativeFlag != 0 }) ?? modes.max(by: { $0.width * $0.height < $1.width * $1.height }) else { return nil }
+        return (best.width & ~1, best.height & ~1)
+    }
+}
+
 /// З чим програму на ПК запущено. Sunshine ставить режим дисплея ПК лише на `/launch`; `/resume` бере той, що вже є.
 public struct LaunchedMode: Codable, Equatable, Sendable {
     public var appID, width, height, fps: Int

@@ -24,6 +24,8 @@ public final class StreamSession {
     private var ticks = 0
     /// Запізнілі події попереднього сеансу відкидаються.
     private var generation = 0
+    /// Мітка поточного сеансу: змінюється з кожним `start`.
+    public var generationToken: Int { generation }
     private var stopping = false
     private var afterStop: [() -> Void] = []
 
