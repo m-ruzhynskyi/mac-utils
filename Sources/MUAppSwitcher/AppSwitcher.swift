@@ -39,7 +39,8 @@ package final class AppSwitcher: NSObject, ObservableObject {
     }
     /// Впереди программа, которой Tab нужен самой (Moonlight: ⌥Tab — Alt+Tab на ПК): переключатель не открывается и
     /// событие не глотает, даже если Moonlight убрали из исключений (ревью #239, «Заодно» 4). Даёт приложение.
-    package var frontKeepsTab: @MainActor () -> Bool = { false }
+    /// `command` — нажат ⌘Tab (режим «заменить системный»), а не ⌥Tab.
+    package var frontKeepsTab: @MainActor (_ command: Bool) -> Bool = { _ in false }
     private var recent: [pid_t] = []
     private var systemSwitcherDisabled = false
     /// Режим «⌘Tab (заменить системный)».
@@ -243,7 +244,7 @@ package final class AppSwitcher: NSObject, ObservableObject {
             if !active {
                 guard hold.opens(key: key, flags: flags) else { return true }
                 // Виртуальная машина или удалённый рабочий стол сами забирают Tab (Moonlight — всегда): отдаём событие им.
-                if SwitcherHold.leavesTabToFront(excluded: AppExclusions.shared.isFrontExcluded, keepsTab: frontKeepsTab()) { return true }
+                if SwitcherHold.leavesTabToFront(excluded: AppExclusions.shared.isFrontExcluded, keepsTab: frontKeepsTab(flags.contains(.maskCommand))) { return true }
                 // Список окон не нашёлся: событие не поглощаем (в режиме ⌘ системный ⌘Tab отключён, но хотя бы не «съедаем» клавишу).
                 return !open(reverse: flags.contains(.maskShift))
             }
