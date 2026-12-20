@@ -16,6 +16,7 @@ rm -rf "$app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources/Licenses"
 cp "$binary" "$app/Contents/MacOS/MUStream"
 cp Info.plist "$app/Contents/Info.plist"
+cp Resources/AppIcon.icns "$app/Contents/Resources/"
 
 # Бібліотеки Homebrew зібрані під конкретну macOS; на старішій програма не має запускатися.
 minos="$(otool -l "$openssl/lib/libcrypto.a" | awk '/minos/ && !seen { seen = $2 } END { print seen }')"

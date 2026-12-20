@@ -25,6 +25,6 @@ MainActor.assumeIsolated {
     let app = StreamApplication.shared
     let delegate = AppDelegate(arguments: Array(CommandLine.arguments.dropFirst()))
     app.delegate = delegate
-    app.setActivationPolicy(.accessory)  // без значка в Dock
+    app.setActivationPolicy(.regular)  // значок у Dock і в ⌘Tab, поки програма запущена
     withExtendedLifetime(delegate) { app.run() }
 }

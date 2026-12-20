@@ -35,6 +35,39 @@ final class WindowTests: XCTestCase {
         XCTAssertEqual(left, 1)
     }
 
+    /// Вікно займає екран разом зі смугою вирізу, картинка — все вікно. Лише геометрія: на екран вікно не виводиться.
+    func testFullScreenCoversTheNotch() throws {
+        XCTAssertTrue(StreamWindow.needsCover(safeTop: 37.5), "власний простір macOS під виріз не заходить")
+        XCTAssertFalse(StreamWindow.needsCover(safeTop: 0))
+        guard let screen = NSScreen.main else { throw XCTSkip("немає екрана") }
+        let window = StreamWindow(), scale = screen.backingScaleFactor
+        window.fill(screen)
+        XCTAssertFalse(window.isVisible)
+        XCTAssertEqual(window.frame, screen.frame)
+        XCTAssertEqual(window.constrainFrameRect(screen.frame, to: screen), screen.frame, "macOS не зсуває вікно під рядок меню")
+        let view = try XCTUnwrap(window.contentView?.subviews.first { $0 is VideoView } as? VideoView)
+        XCTAssertEqual(view.frame.size, screen.frame.size)
+        view.streamSize = CGSize(width: screen.frame.width * scale, height: screen.frame.height * scale)
+        view.layoutSubtreeIfNeeded()
+        XCTAssertEqual(view.video.frame.minY, 0, accuracy: 0.5)
+        XCTAssertEqual(view.video.frame.height, screen.frame.height, accuracy: 0.5)
+    }
+
+    /// Значок у Dock і в ⌘Tab: програма звичайна, а не фонова; значок і меню є.
+    func testAppIsInTheDock() throws {
+        let root = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        let data = try Data(contentsOf: root.appending(path: "Info.plist"))
+        let info = try XCTUnwrap(try PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any])
+        XCTAssertNil(info["LSUIElement"])
+        XCTAssertNil(info["LSBackgroundOnly"])
+        XCTAssertEqual(info["NSPrefersDisplaySafeAreaCompatibilityMode"] as? Bool, false)
+        let icon = try XCTUnwrap(info["CFBundleIconFile"] as? String)
+        XCTAssertNotNil(NSImage(contentsOf: root.appending(path: "Resources/\(icon).icns")))
+        let main = try String(contentsOf: root.appending(path: "Sources/MUStream/main.swift"), encoding: .utf8)
+        XCTAssertTrue(main.contains("setActivationPolicy(.regular)"))
+        XCTAssertEqual(AppDelegate.menu().items.compactMap(\.submenu).count, 3)
+    }
+
     private final class Journal: @unchecked Sendable { var entries: [String] = [] }
 
     private struct Sink: InputSink {

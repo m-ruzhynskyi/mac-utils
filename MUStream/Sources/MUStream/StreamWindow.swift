@@ -26,7 +26,6 @@ final class StreamWindow: NSWindow, NSWindowDelegate {
                    backing: .buffered, defer: true)
         title = "MU Stream"
         isReleasedWhenClosed = false
-        // Вікно програми без значка в Dock уміє на весь екран лише з явним дозволом.
         collectionBehavior = [.fullScreenPrimary, .managed]
         contentMinSize = NSSize(width: 480, height: 300)
         backgroundColor = .black
@@ -56,6 +55,7 @@ final class StreamWindow: NSWindow, NSWindowDelegate {
         panel.onDisconnect = { [weak self] in self?.onDisconnect?() }
         overlay.onRetry = { [weak self] in self?.onRetry?() }
         overlay.onClose = { [weak self] in self?.close() }
+        NotificationCenter.default.addObserver(self, selector: #selector(screensChanged), name: NSApplication.didChangeScreenParametersNotification, object: nil)
     }
 
     // Вікно без рамки інакше не отримує клавіш.
@@ -143,13 +143,26 @@ final class StreamWindow: NSWindow, NSWindowDelegate {
             case let .release(key): sender.send(key, down: false)
             case .mac(.hide):
                 releaseEverything()
-                orderOut(nil)
-                NSApp.hide(nil)
+                hideWithApp()
             case .mac(.minimize):
                 releaseEverything()
-                if mode == .window { miniaturize(nil) } else { orderOut(nil); NSApp.hide(nil) }
+                if mode == .window { miniaturize(nil) } else { hideWithApp() }
             }
         }
+    }
+
+    private var hiddenWithApp = false
+    private func hideWithApp() {
+        hiddenWithApp = true
+        orderOut(nil)
+        NSApp.hide(nil)
+    }
+
+    /// ⌘Tab і значок у Dock показують програму, але не вікно, прибране через `orderOut`: повертаємо його самі.
+    func returnIfHidden() {
+        guard hiddenWithApp else { return }
+        hiddenWithApp = false
+        makeKeyAndOrderFront(nil)
     }
 
     private func releaseEverything() {
@@ -173,7 +186,7 @@ final class StreamWindow: NSWindow, NSWindowDelegate {
 
     private func placePanel() {
         let size = panel.fittingSize
-        let top = mode == .cover ? 14.0 : 10.0
+        let top = 10 + (mode == .cover ? screen?.safeAreaInsets.top ?? 0 : 0)  // нижче вирізу, інакше панель сховається за ним
         panel.frame = NSRect(x: ((content.bounds.width - size.width) / 2).rounded(), y: content.bounds.height - size.height - top, width: size.width, height: size.height)
         view.panelFrame = view.convert(panel.frame, from: content)
     }
@@ -205,20 +218,38 @@ final class StreamWindow: NSWindow, NSWindowDelegate {
 
     private func enter(_ new: StreamSettings.WindowMode) {
         fullMode = new
-        if new == .space {
-            if !styleMask.contains(.fullScreen) { toggleFullScreen(nil) }
+        guard let screen = screen ?? NSScreen.main else { return }
+        if new == .space, !Self.needsCover(safeTop: screen.safeAreaInsets.top) {
+            if !styleMask.contains(.fullScreen) { super.toggleFullScreen(nil) }
             return
         }
-        guard let screen = screen ?? NSScreen.main else { return }
         mode = .cover
         windowedFrame = frame
+        coverSystemBars(true)
+        fill(screen)
+        makeKeyAndOrderFront(nil)
+    }
+
+    /// Власний простір macOS завжди лишає смугу вирізу чорною; під виріз заходить лише вікно без рамки (так само робить Moonlight).
+    static func needsCover(safeTop: CGFloat) -> Bool { safeTop > 0 }
+
+    /// Весь екран разом зі смугою вирізу.
+    func fill(_ screen: NSScreen) {
         freeAspect()
         styleMask = [.borderless]
-        var area = screen.frame
-        area.size.height -= screen.safeAreaInsets.top  // виріз камери
-        setFrame(area, display: true)
-        coverSystemBars(true)
-        makeKeyAndOrderFront(nil)
+        setFrame(screen.frame, display: true)
+    }
+
+    /// Під’єднали чи від’єднали монітор, змінили масштаб: вікно поверх екрана займає новий екран цілком.
+    @objc private func screensChanged() {
+        guard mode == .cover, let screen = screen ?? NSScreen.main else { return }
+        setFrame(screen.frame, display: true)
+        if !panel.isHidden { placePanel() }
+    }
+
+    /// Зелена кнопка й меню «Вікно» приходять сюди напряму.
+    override func toggleFullScreen(_ sender: Any?) {
+        if styleMask.contains(.fullScreen) { super.toggleFullScreen(sender) } else if mode == .cover { leave() } else { enter(.space) }
     }
 
     private func leave() {
@@ -239,11 +270,21 @@ final class StreamWindow: NSWindow, NSWindowDelegate {
 
     private func coverSystemBars(_ on: Bool) { NSApp.presentationOptions = on ? [.hideDock, .hideMenuBar] : [] }
 
-    func windowDidEnterFullScreen(_: Notification) { mode = .space; StreamLog.shared.write("повний екран: власний простір") }
+    private var coverAfterExit = false
+    func windowDidEnterFullScreen(_: Notification) {
+        mode = .space
+        StreamLog.shared.write("повний екран: власний простір")
+        // macOS увімкнула його в обхід `toggleFullScreen` на екрані з вирізом — переходимо на весь екран самі.
+        guard !closing, let screen, Self.needsCover(safeTop: screen.safeAreaInsets.top) else { return }
+        coverAfterExit = true
+        super.toggleFullScreen(nil)
+    }
     func windowDidExitFullScreen(_: Notification) {
         mode = .window
         contentAspectRatio = view.streamSize
-        if closing { super.close() } else { makeKeyAndOrderFront(nil) }
+        let cover = coverAfterExit
+        coverAfterExit = false
+        if closing { super.close() } else if cover { enter(.space) } else { makeKeyAndOrderFront(nil) }
     }
     func windowDidFailToExitFullScreen(_: NSWindow) { if closing { super.close() } }
 
@@ -264,6 +305,7 @@ final class StreamWindow: NSWindow, NSWindowDelegate {
     func windowShouldClose(_: NSWindow) -> Bool { true }
     func windowWillClose(_: Notification) {
         closing = false
+        hiddenWithApp = false
         releaseEverything()
         if mode == .cover { coverSystemBars(false); mode = .window; styleMask = [.titled, .closable, .miniaturizable, .resizable] }
         onClose?()

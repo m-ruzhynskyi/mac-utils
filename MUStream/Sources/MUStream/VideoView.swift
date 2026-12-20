@@ -68,7 +68,8 @@ final class VideoView: NSView {
 
     private func move(_ event: NSEvent) {
         let p = point(event)
-        onTopEdge?(p.y < 6 || panelFrame.map { $0.insetBy(dx: -12, dy: -12).contains(p) } ?? false)
+        // Від верху екрана до панелі включно: на екрані з вирізом вона нижче, і дорогою до неї не має зникнути.
+        onTopEdge?(p.y < 6 || panelFrame.map { p.y < $0.maxY + 12 && p.x > $0.minX - 12 && p.x < $0.maxX + 12 } ?? false)
         guard isLive, !pressed.isEmpty || !(panelFrame?.contains(p) ?? false), let position = mapper.position(p) else { return }
         onMove?(position)
     }

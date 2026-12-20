@@ -3,7 +3,7 @@ import Foundation
 /// Що просимо в ПК.
 public struct StreamSettings: Codable, Equatable, Sendable {
     public enum Codec: String, Codable, CaseIterable, Sendable { case auto, hevc, h264 }
-    /// `space` — повний екран у власному просторі macOS; `cover` — вікно без рамки поверх усього екрана.
+    /// `space` — повний екран у власному просторі macOS (на екрані з вирізом — як `cover`); `cover` — вікно без рамки поверх усього екрана.
     public enum WindowMode: String, Codable, CaseIterable, Sendable { case window, space, cover }
 
     public var width = 1920

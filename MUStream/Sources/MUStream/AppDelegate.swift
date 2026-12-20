@@ -107,9 +107,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         return true
     }
 
+    /// Прийшли через ⌘Tab або Dock: вікно, сховане ⌘H, саме не повернеться.
+    func applicationDidBecomeActive(_: Notification) { if session != nil { streamWindow.returnIfHidden() } }
+
     @objc private func showCurrent() {
         NSApp.unhide(nil)
-        if session?.state.isActive == true { streamWindow.makeKeyAndOrderFront(nil); NSApp.activate() } else if !controlled { showConnect() }
+        // Вікно завершеного сеансу («Сеанс перервано») теж лишається поточним, поки його не закрили.
+        let current = session != nil && (session?.state.isActive == true || streamWindow.isVisible || streamWindow.isMiniaturized)
+        if current { streamWindow.makeKeyAndOrderFront(nil); NSApp.activate() } else if !controlled { showConnect() }
     }
 
     // MARK: Стан
@@ -132,7 +137,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
-    /// Програма без значка в Dock: повернутися до прихованого вікна можна звідси.
+    /// Те саме, що значок у Dock, але під рукою: показати вікно й відключитися.
     private func showStatusItem(_ on: Bool) {
         if on, statusItem == nil {
             let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
@@ -202,16 +207,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationShouldTerminateAfterLastWindowClosed(_: NSApplication) -> Bool { !controlled && session?.state.isActive != true && !connectWindow.isVisible }
 
-    /// Меню не видно (програма без Dock), але без нього в полі адреси не працюють ⌘V і ⌘Q.
-    private static func menu() -> NSMenu {
+    /// Поки йде сеанс, клавіші забирає вікно раніше за меню (StreamApplication.swift).
+    static func menu() -> NSMenu {
         let bar = NSMenu()
-        let app = NSMenu(), edit = NSMenu(title: "Правка")
-        app.addItem(withTitle: "Вийти", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        let app = NSMenu(), edit = NSMenu(title: "Правка"), window = NSMenu(title: "Вікно")
+        app.addItem(withTitle: "Сховати MU Stream", action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
+        let others = app.addItem(withTitle: "Сховати інші", action: #selector(NSApplication.hideOtherApplications(_:)), keyEquivalent: "h")
+        others.keyEquivalentModifierMask = [.command, .option]
+        app.addItem(withTitle: "Показати всі", action: #selector(NSApplication.unhideAllApplications(_:)), keyEquivalent: "")
+        app.addItem(.separator())
+        app.addItem(withTitle: "Завершити MU Stream", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         for (title, action, key) in [("Вирізати", #selector(NSText.cut(_:)), "x"), ("Копіювати", #selector(NSText.copy(_:)), "c"),
                                      ("Вставити", #selector(NSText.paste(_:)), "v"), ("Вибрати все", #selector(NSText.selectAll(_:)), "a")] {
             edit.addItem(withTitle: title, action: action, keyEquivalent: key)
         }
-        for menu in [app, edit] {
+        window.addItem(withTitle: "Згорнути", action: #selector(NSWindow.performMiniaturize(_:)), keyEquivalent: "m")
+        window.addItem(withTitle: "Закрити", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
+        window.addItem(withTitle: "Повний екран", action: #selector(NSWindow.toggleFullScreen(_:)), keyEquivalent: "")
+        for menu in [app, edit, window] {
             let item = NSMenuItem()
             item.submenu = menu
             bar.addItem(item)
