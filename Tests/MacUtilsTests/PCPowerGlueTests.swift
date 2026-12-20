@@ -4,7 +4,7 @@ import MULink
 import MUPCPower
 
 /// ДБЖ ПК (MOON-7): перенос `status.power` из MU Link в `MUPCPower`, окно только при связи, подписи страницы.
-/// Только показ: выключать ПК Mac не умеет и не предлагает.
+/// Только показ: окно ДБЖ выключить ПК не предлагает (ручное выключение из меню ПК — PCRemotePower, §6.8).
 @MainActor
 final class PCPowerGlueTests: XCTestCase {
     private let t0 = Date(timeIntervalSince1970: 1_800_000_000)

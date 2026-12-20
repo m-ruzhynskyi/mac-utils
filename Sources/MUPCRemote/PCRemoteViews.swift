@@ -52,7 +52,9 @@ package struct PCRemoteMenuSection: View {
                     if index > 0 { Rectangle().fill(Color.dsLine).frame(height: 1).accessibilityHidden(true) }
                     PCRemoteMenuRow(pc: pc, keys: index == 0 && pc.host != nil ? model.hotKeyKeys() : [],
                                     preset: model.preset(for: pc.id), now: now(), status: status(pc), extra: extra(pc),
-                                    hidesWindowsApp: hidesWindowsApp, wake: { model.wake(pc.id) }) { preset in
+                                    hidesWindowsApp: hidesWindowsApp, wake: { model.wake(pc.id) },
+                                    power: { model.power(pc.id, $0, $1) }, lock: { model.lock(pc.id) },
+                                    dismissPower: { model.dismissPower(pc.id) }) { preset in
                         willConnect()
                         model.connect(pc.id, preset)
                     }
@@ -67,15 +69,38 @@ private struct PCRemoteMenuRow: View {
     let keys: [String]
     let preset: RDPPreset
     let now: Date
-    var status: PCRemoteMenuStatus?
     var extra: AnyView?
     var hidesWindowsApp: Binding<Bool>?
     let wake: () -> Void
+    var power: (PCPowerAction, Bool) -> Void = { _, _ in }
+    var lock: () -> Void = {}
+    var dismissPower: () -> Void = {}
     let connect: (RDPPreset?) -> Void
+    /// Подтверждение «Перезагрузить / Выключить» прямо в строке (не системное окно): что и принудительно ли.
+    @State private var confirming: Confirm?
+
+    struct Confirm: Equatable { var action: PCPowerAction; var force: Bool }
+
+    /// После команды питания строка — про неё, а не от монитора Moonlight («похоже, нет света» — по нашей же команде).
+    private var status: PCRemoteMenuStatus? { pc.powerState == nil ? statusOverride : nil }
+    private var statusOverride: PCRemoteMenuStatus?
+
+    init(pc: PCRemoteInfo, keys: [String], preset: RDPPreset, now: Date, status: PCRemoteMenuStatus?, extra: AnyView?,
+         hidesWindowsApp: Binding<Bool>?, wake: @escaping () -> Void, power: @escaping (PCPowerAction, Bool) -> Void,
+         lock: @escaping () -> Void, dismissPower: @escaping () -> Void, connect: @escaping (RDPPreset?) -> Void) {
+        self.pc = pc; self.keys = keys; self.preset = preset; self.now = now; self.statusOverride = status; self.extra = extra
+        self.hidesWindowsApp = hidesWindowsApp; self.wake = wake; self.power = power; self.lock = lock
+        self.dismissPower = dismissPower; self.connect = connect
+    }
 
     private var reachable: Bool { status?.reachable ?? pc.isReachable }
 
     private var headlineColor: Color {
+        if let s = pc.powerState {
+            if PCPowerText.warns(s) { return Color(nsColor: DS.Palette.warn) }
+            if case .back = s.phase { return .dsAccText }
+            return .dsMute
+        }
         switch status?.tone {
         case .ok?: return .dsAccText
         case .warn?: return Color(nsColor: DS.Palette.warn)
@@ -90,11 +115,12 @@ private struct PCRemoteMenuRow: View {
                 Circle().fill(reachable ? Color.dsAccLine : Color.dsOff).frame(width: 9, height: 9).accessibilityHidden(true)
                 Text(pc.name).font(DS.Font.bodyStrong).foregroundStyle(.dsText).lineLimit(1)
                 Spacer(minLength: DS.Space.s)
+                if let s = pc.powerState, let pill = PCPowerText.pill(s) { Pill(PCPowerText.warns(s) ? .warning : .neutral, pill) }
                 if pc.clipboardViaRDP { Pill(.info, L("Буфер — через RDP")) }
                 if !keys.isEmpty { Keycap(keys, compact: true) }
             }
             VStack(alignment: .leading, spacing: 2) {
-                Text(Self.sentence(status?.headline ?? PCRemoteText.headline(pc, now: now))).font(DS.Font.caption)
+                Text(Self.sentence(headline)).font(DS.Font.caption)
                     .foregroundStyle(headlineColor)
                     .fixedSize(horizontal: false, vertical: true)
                 let detail = status?.detail ?? PCRemoteText.detail(pc, now: now)
@@ -117,10 +143,20 @@ private struct PCRemoteMenuRow: View {
             }
             .padding(.leading, 17)
             .padding(.top, 2)
+            if let s = pc.powerState, case .stuck = s.phase, s.action != .sleep, confirming == nil { stuckRow(s) }
+            if let confirming { confirmBox(confirming) }
             if pc.showsWake, let state = pc.wake { wakeRow(state) }
         }
         .padding(.vertical, DS.Space.s)
         .accessibilityElement(children: .contain)
+        // ПК пропал или команда ушла — открытое подтверждение уже ни к чему.
+        .onChange(of: pc.powerSupport) { _, support in if support == nil { confirming = nil } }
+    }
+
+    /// Первая строка: после команды питания — про неё; иначе — монитор Moonlight или MU Link.
+    private var headline: String {
+        if let s = pc.powerState { return PCPowerText.line(s, appName: pc.appName) }
+        return status?.headline ?? PCRemoteText.headline(pc, now: now)
     }
 
     /// Строка состояния с заглавной: «не в сети» рядом с «В сети» другого ПК (монитор Moonlight) — одним регистром.
@@ -149,6 +185,31 @@ private struct PCRemoteMenuRow: View {
         .font(DS.Font.rowSub)
         .disabled(pc.host == nil)
         .accessibilityLabel(L("Экран RDP"))
+        if pc.powerSupport != nil { powerMenu }
+    }
+
+    /// ⏻: «Перезагрузить…», «Выключить…», «Сон», «Заблокировать». Старое приложение на ПК — серые с подсказкой.
+    @ViewBuilder private var powerMenu: some View {
+        let supported = pc.powerSupport == .supported
+        Menu {
+            ForEach(PCPowerAction.allCases, id: \.self) { action in
+                Button(PCPowerText.menuTitle(action)) {
+                    if PCPowerText.needsConfirmation(action) { confirming = Confirm(action: action, force: false) } else { power(action, false) }
+                }
+                .disabled(!supported)
+            }
+            if !supported { Text(PCPowerText.needsUpdate(pc.appName)) }
+            if pc.canLock {
+                Divider()
+                Button(PCPowerText.lockTitle) { lock() }
+            }
+        } label: {
+            Image(systemName: "power")
+        }
+        .menuStyle(.borderlessButton).fixedSize()
+        .disabled(!supported && !pc.canLock)
+        .help(PCPowerText.menuLabel)
+        .accessibilityLabel(PCPowerText.menuLabel)
     }
 }
 
@@ -182,6 +243,55 @@ extension PCRemoteMenuRow {
     static func warns(_ kind: PCRemoteInfo.Event.Kind) -> Bool {
         if case .onBattery = kind { return true }
         return false
+    }
+
+    /// Подтверждение в строке ПК: последствия, главная кнопка (красная) и «Отмена». Return ничего не подтверждает, Esc — отмена.
+    @ViewBuilder func confirmBox(_ c: Confirm) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 6) {
+                Image(systemName: c.action == .restart ? "arrow.counterclockwise" : c.force ? "exclamationmark.triangle" : "power")
+                    .foregroundStyle(Color(nsColor: DS.Palette.warn)).accessibilityHidden(true)
+                Text(PCPowerText.confirmTitle(c.action, force: c.force, name: pc.name)).font(DS.Font.bodyStrong).foregroundStyle(.dsText)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            ForEach(Array(PCPowerText.consequences(c.action, force: c.force, pc: pc).enumerated()), id: \.offset) { _, line in
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    Image(systemName: line.symbol).font(.system(size: 10, weight: .semibold)).frame(width: 13).accessibilityHidden(true)
+                    Text(line.text).fixedSize(horizontal: false, vertical: true)
+                }
+                .font(DS.Font.rowSub)
+                .foregroundStyle(line.warns ? Color(nsColor: DS.Palette.warn) : Color.dsMute)
+            }
+            HStack(spacing: 6) {
+                Button(PCPowerText.confirmButton(c.action, force: c.force)) {
+                    confirming = nil
+                    power(c.action, c.force)
+                }
+                .buttonStyle(.graphite(.danger, size: .compact))
+                Button(PCPowerText.cancel) { confirming = nil }
+                    .buttonStyle(.graphite(.secondary, size: .compact))
+                    .keyboardShortcut(.cancelAction)
+            }
+            .padding(.top, 2)
+        }
+        .padding(10)
+        .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous)
+            .strokeBorder(Color(nsColor: DS.Palette.warn).opacity(0.45), lineWidth: 1))
+        .padding(.leading, 17)
+        .padding(.top, 4)
+        .accessibilityElement(children: .contain)
+    }
+
+    /// «Не выключился»: «Выключить принудительно…» (с ещё одним подтверждением) и «Оставить».
+    @ViewBuilder func stuckRow(_ s: PCPowerState) -> some View {
+        HStack(spacing: 6) {
+            Button(PCPowerText.forceButton(s.action)) { confirming = Confirm(action: s.action, force: true) }
+                .buttonStyle(.graphite(.danger, size: .compact))
+            Button(PCPowerText.keep) { dismissPower() }
+                .buttonStyle(.graphite(.secondary, size: .compact))
+        }
+        .padding(.leading, 17)
+        .padding(.top, 2)
     }
 
     /// «Разбудить» и почему нельзя (другая сеть, нет MAC-адреса) — прямо в меню.

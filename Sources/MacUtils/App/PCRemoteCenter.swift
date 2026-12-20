@@ -6,6 +6,7 @@ import MUDesign
 import MUL10n
 import MUFeatureCatalog
 import MULink
+import MUPCPower
 import MUPCRemote
 import MUPCStatus
 import SystemConfiguration
@@ -58,6 +59,14 @@ enum PCRemoteCenter {
         model.addPC = { addPC() }
         model.removePC = { removePC($0) }
         model.wake = { wake($0) }
+        model.power = { id, action, force in PCRemotePower.send(id, action, force: force, client: client(for: id)) }
+        model.lock = { PCRemotePower.lock($0, client: client(for: $0)) }
+        model.dismissPower = { PCRemotePower.dismiss($0) }
+        PCRemotePower.refresh = { refresh() }
+        PCRemotePower.name = { id in model.pcs.first(where: { $0.id == id })?.name ?? PCRemoteText.newPCName }
+        PCRemotePower.connect = { connect($0, preset: nil) }
+        PCRemotePower.load(roster.ids)
+        PCPowerService.shared.expectsOffline = { PCRemotePower.expectsOffline }
         model.canAdd = { roster.canAdd }
         model.hotKeyKeys = { HotKeyRegistry.combo(for: .connectPC).keys }
         model.openSettings = { SettingsWindowController.shared.show(section: .pc) }
@@ -97,6 +106,7 @@ enum PCRemoteCenter {
             .receive(on: DispatchQueue.main)
             .sink { state, status, _ in
                 MainActor.assumeIsolated {
+                    if case .online = state { PCRemotePower.link(id, online: true) } else { PCRemotePower.link(id, online: false) }
                     if case .online = state {
                         wasOnline.insert(id); offlineSince[id] = nil
                         if wakingSince.removeValue(forKey: id) != nil, let pc = model.pcs.first(where: { $0.id == id }) {
@@ -137,6 +147,7 @@ enum PCRemoteCenter {
         model.forgetPreset(of: id)
         offlineSince[id] = nil; statusAt[id] = nil; portOpen[id] = nil; wasOnline.remove(id)
         wakingSince[id] = nil; wakeDefaults.removeObject(forKey: wolKey + id)
+        PCRemotePower.forget(id)
         eventLog.forget(id); wakeDefaults.removeObject(forKey: versionKey + id)
         refresh()
     }
@@ -173,6 +184,9 @@ enum PCRemoteCenter {
                             power: power, statusAt: statusAt[id], wake: wakeState(id: id, client: client))
         var pc = info
         pc.events = eventLog.recent(id)
+        pc.powerSupport = PCRemotePower.support(client)
+        pc.canLock = PCRemotePower.canLock(client)
+        pc.powerState = PCRemotePower.state(id)
         return pc
     }
 
@@ -280,7 +294,8 @@ enum PCRemoteCenter {
         // `fromLinkedMac` и `clipboardViaRdp` у ПК одни на всех Mac на связи, а не на соединение: при двух Mac второй
         // получил бы те же значения. Поэтому «с этого Mac» — только по имени клиента RDP (Windows App передаёт до 15 символов).
         let fromThisMac = s.fromLinkedMac && macNames.contains { sameComputer(s.client, $0) }
-        return .init(kind: kind, state: state, fromThisMac: fromThisMac, client: s.client, clipboardViaRDP: s.clipboardViaRdp)
+        return .init(kind: kind, state: state, fromThisMac: fromThisMac, client: s.client, clipboardViaRDP: s.clipboardViaRdp,
+                     idleSec: s.idleSec)
     }
 
     /// Имена этого Mac, которые Windows App может передать как имя клиента RDP: «Имя компьютера» и LocalHostName.

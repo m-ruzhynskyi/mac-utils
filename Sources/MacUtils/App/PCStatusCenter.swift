@@ -108,6 +108,12 @@ enum PCStatusCenter {
             connect(monitor.selectedPreset)
         }
         guard PCStatusPrefs.bool(PCStatusPrefs.notify, default: true) else { return }
+        // ПК выключили, усыпили или перезагрузили с этого Mac (§6.8): «пропал» и «вернулся» — по нашей же команде,
+        // о них говорит строка ПК и свой тост «снова в сети».
+        if PCRemotePower.expectsOffline {
+            Log.pcStatus.info("ПК: \(String(describing: event), privacy: .public) после команды питания с Mac — без тоста")
+            return
+        }
         let notice = PCNotice.text(event, name: target.name, tailscaleKnown: monitor.lastProbe?.tailscale != nil || TailscaleCLI().isInstalled)
         let tint: Color = notice.tone == .success ? .green : .orange
         if notice.offersConnect, !autoConnect {

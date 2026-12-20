@@ -22,6 +22,9 @@ package final class PCPowerService: ObservableObject {
         _ = Toast.show(notice.text, symbol: PCPowerService.symbol(for: notice), tint: PCPowerService.tint(for: notice))
     }
 
+    /// ПК выключили или перезагрузили с этого Mac (MU Link §6.8): обрыв связи — не «вероятно, выключился» от ДБЖ.
+    package var expectsOffline: () -> Bool = { false }
+
     private var notifier = UPSNotifier()
     private var freshness = UPSFreshness()
     /// Последний кадр от приложения; на экран (`snapshot`) — только свежий.
@@ -68,6 +71,13 @@ package final class PCPowerService: ObservableObject {
         raw = snapshot
         now = Date()
         guard let snapshot else {
+            if expectsOffline() {
+                // Выключили с Mac: ни «вероятно, выключился», ни «ПК выключился в …» в последних данных ДБЖ.
+                Log.moonlight.info("ДБЖ: связь пропала после команды питания с Mac — без уведомления")
+                notifier.linkLost(at: now)
+                self.snapshot = nil
+                stopTicker(); panel.close(); return
+            }
             // Связь пропала: окна нет. Был свежий кадр «на батарее» — один раз «вероятно, выключился».
             if let notice = notifier.linkDropped(last: self.snapshot, at: now) {
                 Log.moonlight.info("ДБЖ: уведомление «\(notice.title, privacy: .public)»")

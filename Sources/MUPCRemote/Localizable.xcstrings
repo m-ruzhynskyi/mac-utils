@@ -35,6 +35,40 @@
         }
       }
     },
+    "%lld мин %lld с" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld min %lld s"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld хв %lld с"
+          }
+        }
+      }
+    },
+    "%lld с" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld s"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld с"
+          }
+        }
+      }
+    },
     "%lld ч" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -205,6 +239,23 @@
         }
       }
     },
+    "RDP-сеанс с этого Mac оборвётся" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The RDP session from this Mac will end"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "RDP-сеанс з цього Mac обірветься"
+          }
+        }
+      }
+    },
     "Windows App с выбранным экраном. Ещё — %@, меню ПК и «Поиск функций»" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -239,6 +290,74 @@
         }
       }
     },
+    "Windows не выполнила команду" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Windows didn’t run the command"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Windows не виконала команду"
+          }
+        }
+      }
+    },
+    "Windows не выполнила команду (код %lld)" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Windows didn’t run the command (code %lld)"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Windows не виконала команду (код %lld)"
+          }
+        }
+      }
+    },
+    "Windows не дала: нет прав (код 5)" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Windows refused: no permission (code 5)"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Windows не дозволила: немає прав (код 5)"
+          }
+        }
+      }
+    },
+    "Windows уже выключается — закончите на самом ПК" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Windows is already shutting down — finish on the PC itself"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Windows уже вимикається — завершіть на самому ПК"
+          }
+        }
+      }
+    },
     "Windows-ПК" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -252,6 +371,91 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Windows-ПК"
+          }
+        }
+      }
+    },
+    "«%@» заблокирован" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%@” is locked"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "«%@» заблоковано"
+          }
+        }
+      }
+    },
+    "«%@» не вернулся после перезагрузки" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%@” didn’t come back after restarting"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "«%@» не повернувся після перезавантаження"
+          }
+        }
+      }
+    },
+    "«%@» не выключился — программа на ПК не даёт закрыть сеанс" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%@” didn’t shut down — an app on the PC is blocking it"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "«%@» не вимкнувся — програма на ПК не дає закрити сеанс"
+          }
+        }
+      }
+    },
+    "«%@» не заснул" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%@” didn’t go to sleep"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "«%@» не заснув"
+          }
+        }
+      }
+    },
+    "«%@» не перезагрузился — программа на ПК не даёт закрыть сеанс" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%@” didn’t restart — an app on the PC is blocking it"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "«%@» не перезавантажився — програма на ПК не дає закрити сеанс"
           }
         }
       }
@@ -286,6 +490,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "«%@» прокинувся"
+          }
+        }
+      }
+    },
+    "«%@» снова в сети" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%@” is back online"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "«%@» знову в мережі"
           }
         }
       }
@@ -443,6 +664,57 @@
         }
       }
     },
+    "Включить отсюда не выйдет — Mac не в сети ПК" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You can’t turn it back on from here — this Mac isn’t on the PC’s network"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Увімкнути звідси не вийде — Mac не в мережі ПК"
+          }
+        }
+      }
+    },
+    "Включить отсюда не выйдет — ПК не сообщил MAC-адрес" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You can’t turn it back on from here — the PC hasn’t reported its MAC address"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Увімкнути звідси не вийде — ПК не повідомив MAC-адресу"
+          }
+        }
+      }
+    },
+    "Включить снова: «Разбудить» из этой сети" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "To turn it back on: “Wake” from this network"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Увімкнути знову: «Розбудити» з цієї мережі"
+          }
+        }
+      }
+    },
     "Во весь экран Mac, чёткий текст, звук на Mac" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -456,6 +728,159 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "На весь екран Mac, чіткий текст, звук на Mac"
+          }
+        }
+      }
+    },
+    "Выключается… · команда в %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Shutting down… · command at %@"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Вимикається… · команда о %@"
+          }
+        }
+      }
+    },
+    "Выключен с этого Mac в %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Shut down from this Mac at %@"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Вимкнено з цього Mac о %@"
+          }
+        }
+      }
+    },
+    "Выключение уже идёт — вторая команда не нужна" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Already shutting down — no need to send it again"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Вимкнення вже триває — друга команда не потрібна"
+          }
+        }
+      }
+    },
+    "Выключить" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Shut Down"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Вимкнути"
+          }
+        }
+      }
+    },
+    "Выключить «%@»?" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Shut down “%@”?"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Вимкнути «%@»?"
+          }
+        }
+      }
+    },
+    "Выключить принудительно" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Force Shut Down"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Вимкнути примусово"
+          }
+        }
+      }
+    },
+    "Выключить принудительно?" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Force shut down?"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Вимкнути примусово?"
+          }
+        }
+      }
+    },
+    "Выключить принудительно…" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Force Shut Down…"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Вимкнути примусово…"
+          }
+        }
+      }
+    },
+    "Выключить…" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Shut Down…"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Вимкнути…"
           }
         }
       }
@@ -579,6 +1004,57 @@
         }
       }
     },
+    "Заблокировать" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lock"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Заблокувати"
+          }
+        }
+      }
+    },
+    "Засыпает… · команда в %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Going to sleep… · command at %@"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Засинає… · команда о %@"
+          }
+        }
+      }
+    },
+    "Команда отправлена — ждём ответ ПК" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Command sent — waiting for the PC"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Команду надіслано — чекаємо відповіді ПК"
+          }
+        }
+      }
+    },
     "Компьютеры" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -609,6 +1085,108 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "На «%@» встановлено оновлення %@ %@"
+          }
+        }
+      }
+    },
+    "На ПК кто-то работает: ввод %@ назад" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Someone is using the PC: last input %@ ago"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "На ПК хтось працює: введення %@ тому"
+          }
+        }
+      }
+    },
+    "Не вернулся после перезагрузки (5 мин)" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Didn’t come back after restarting (5 min)"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не повернувся після перезавантаження (5 хв)"
+          }
+        }
+      }
+    },
+    "Не выключился: программа на ПК не даёт закрыть сеанс — наверное, просит сохранить изменения" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Didn’t shut down: an app on the PC is blocking it — probably asking to save changes"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не вимкнувся: програма на ПК не дає закрити сеанс — мабуть, просить зберегти зміни"
+          }
+        }
+      }
+    },
+    "Не выполнено: на ПК выключено «Питание с Mac» (%@ → Функции)" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not done: “Power from Mac” is off on the PC (%@ → Features)"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не виконано: на ПК вимкнено «Живлення з Mac» (%@ → Функції)"
+          }
+        }
+      }
+    },
+    "Не заснул за минуту" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Didn’t go to sleep within a minute"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не заснув за хвилину"
+          }
+        }
+      }
+    },
+    "Не перезагрузился: программа на ПК не даёт закрыть сеанс — наверное, просит сохранить изменения" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Didn’t restart: an app on the PC is blocking it — probably asking to save changes"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не перезавантажився: програма на ПК не дає закрити сеанс — мабуть, просить зберегти зміни"
           }
         }
       }
@@ -664,6 +1242,23 @@
         }
       }
     },
+    "Обновите %@ на ПК — эта версия не умеет выключать ПК с Mac" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Update %@ on the PC — this version can’t be shut down from the Mac"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Оновіть %@ на ПК — ця версія не вміє вимикати ПК з Mac"
+          }
+        }
+      }
+    },
     "Обновление поставлено: %@ %@" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -711,6 +1306,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Вікно поруч із програмами Mac"
+          }
+        }
+      }
+    },
+    "Оставить" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Leave On"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Залишити"
           }
         }
       }
@@ -766,6 +1378,40 @@
         }
       }
     },
+    "ПК не выполнил команду (%@)" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The PC didn’t run the command (%@)"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ПК не виконав команду (%@)"
+          }
+        }
+      }
+    },
+    "ПК не подтвердил команду — похоже, ничего не произошло" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The PC didn’t confirm the command — probably nothing happened"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ПК не підтвердив команду — схоже, нічого не сталося"
+          }
+        }
+      }
+    },
     "Пакет не отправлен — нет доступа к «Локальной сети»" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -796,6 +1442,193 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Пакет надіслано — чекаємо ПК до 2 хв"
+          }
+        }
+      }
+    },
+    "Перезагружается… · ждём ПК до 5 мин" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Restarting… · waiting up to 5 min"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Перезавантажується… · чекаємо ПК до 5 хв"
+          }
+        }
+      }
+    },
+    "Перезагружается… · команда в %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Restarting… · command at %@"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Перезавантажується… · команда о %@"
+          }
+        }
+      }
+    },
+    "Перезагружен за %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Restarted in %@"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Перезавантажено за %@"
+          }
+        }
+      }
+    },
+    "Перезагружен за %@ · можно подключаться" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Restarted in %@ · ready to connect"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Перезавантажено за %@ · можна підключатися"
+          }
+        }
+      }
+    },
+    "Перезагрузить" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Restart"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Перезавантажити"
+          }
+        }
+      }
+    },
+    "Перезагрузить «%@»?" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Restart “%@”?"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Перезавантажити «%@»?"
+          }
+        }
+      }
+    },
+    "Перезагрузить принудительно" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Force Restart"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Перезавантажити примусово"
+          }
+        }
+      }
+    },
+    "Перезагрузить принудительно?" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Force restart?"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Перезавантажити примусово?"
+          }
+        }
+      }
+    },
+    "Перезагрузить принудительно…" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Force Restart…"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Перезавантажити примусово…"
+          }
+        }
+      }
+    },
+    "Перезагрузить…" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Restart…"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Перезавантажити…"
+          }
+        }
+      }
+    },
+    "Питание ПК" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "PC Power"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Живлення ПК"
           }
         }
       }
@@ -868,6 +1701,40 @@
         }
       }
     },
+    "Программы закроются без сохранения — несохранённое пропадёт" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apps will close without saving — unsaved work will be lost"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Програми закриються без збереження — незбережене пропаде"
+          }
+        }
+      }
+    },
+    "Программы с несохранёнными изменениями попросят сохранить — на самом ПК" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apps with unsaved changes will ask to save — on the PC itself"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Програми з незбереженими змінами попросять зберегти — на самому ПК"
+          }
+        }
+      }
+    },
     "Процессор %lld %%" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -919,6 +1786,23 @@
         }
       }
     },
+    "Связь оборвалась — неизвестно, выполнил ли ПК команду" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Connection lost — unknown whether the PC ran the command"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Зв’язок обірвався — невідомо, чи виконав ПК команду"
+          }
+        }
+      }
+    },
     "Связь с ПК на этом Mac забудется; вернуть — только новым кодом с ПК" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -966,6 +1850,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Системні параметри → Конфіденційність і безпека → Локальна мережа → Mac Utils"
+          }
+        }
+      }
+    },
+    "Сон" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sleep"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сон"
+          }
+        }
+      }
+    },
+    "Спит с %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Asleep since %@"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Спить з %@"
           }
         }
       }
@@ -1106,6 +2024,40 @@
         }
       }
     },
+    "выключается…" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "shutting down…"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "вимикається…"
+          }
+        }
+      }
+    },
+    "выключен" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "off"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "вимкнено"
+          }
+        }
+      }
+    },
     "ждёт обновления" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1136,6 +2088,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "заблоковано"
+          }
+        }
+      }
+    },
+    "засыпает…" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "going to sleep…"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "засинає…"
+          }
+        }
+      }
+    },
+    "меньше минуты" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "under a minute"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "менше хвилини"
           }
         }
       }
@@ -1174,6 +2160,57 @@
         }
       }
     },
+    "не выключился" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "didn’t shut down"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "не вимкнувся"
+          }
+        }
+      }
+    },
+    "не заснул" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "didn’t sleep"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "не заснув"
+          }
+        }
+      }
+    },
+    "не перезагрузился" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "didn’t restart"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "не перезавантажився"
+          }
+        }
+      }
+    },
     "не связан" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1208,6 +2245,23 @@
         }
       }
     },
+    "перезагружается…" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "restarting…"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "перезавантажується…"
+          }
+        }
+      }
+    },
     "подключаюсь…" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1221,6 +2275,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "підключаюся…"
+          }
+        }
+      }
+    },
+    "приложение" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "the app"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "застосунок"
           }
         }
       }
@@ -1272,6 +2343,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "сеанс від’єднано"
+          }
+        }
+      }
+    },
+    "спит" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "asleep"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "спить"
           }
         }
       }
