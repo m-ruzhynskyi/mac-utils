@@ -191,6 +191,76 @@ final class WindowTests: XCTestCase {
         XCTAssertFalse(window.isOpen)
     }
 
+    /// macOS увімкнула власний простір сама (меню зеленої кнопки), а в параметрах — «Поверх усього екрана».
+    func testSpaceEnteredByTheSystemStays() {
+        let window = Offscreen()
+        window.at = 1
+        window.begin(name: "ПК", settings: settings(.cover))
+        window.show(.streaming, name: "ПК")
+        _ = window.handleKey(toggleChord())
+        window.toggleSpace()
+        XCTAssertEqual(window.mode, .space)
+        window.appBecameActive()  // ⌘Tab назад
+        window.screensChanged()
+        XCTAssertEqual(window.mode, .space)
+        XCTAssertEqual(window.spaceToggles, 1)
+    }
+
+    func testMinimizeWithoutASession() throws {
+        let window = Offscreen()
+        window.begin(name: "ПК", settings: settings(.cover))
+        window.show(.ended(.host), name: "ПК")
+        let item = try XCTUnwrap(AppDelegate.menu().items.last?.submenu?.items.first { $0.keyEquivalent == "m" })
+        XCTAssertTrue(window.validateMenuItem(item))
+        window.performMiniaturize(nil)
+        XCTAssertFalse(window.active, "програму сховано")
+        XCTAssertEqual(window.mode, .window)
+        XCTAssertFalse(window.bars)
+        let shown = window.shown
+        window.active = true
+        window.appBecameActive()
+        XCTAssertEqual(window.shown, shown + 1)
+    }
+
+    private final class App: AppDelegate {
+        var connects = 0
+        override func newStreamWindow() -> StreamWindow { Offscreen() }
+        override func unhideApp() {}
+        override func activateApp() {}
+        override func showConnect() { connects += 1 }
+    }
+
+    /// Dock, рядок меню, команда `show`: поточне вікно сеансу або вікно підключення, але не обидва.
+    func testShowCurrent() throws {
+        let app = App(arguments: []), window = try XCTUnwrap(app.streamWindow as? Offscreen)
+        app.showCurrent()
+        XCTAssertEqual(app.connects, 1)
+        XCTAssertEqual(window.shown, 0)
+        // Сеанс скінчився під ⌘H у власному просторі; показ приходить раніше, ніж програма стає активною, або пізніше.
+        window.at = 1
+        for showFirst in [true, false] {
+            window.begin(name: "ПК", settings: settings(.space))
+            XCTAssertEqual(window.mode, .space)
+            window.show(.streaming, name: "ПК")
+            _ = window.handleKey(key(.keyDown, 4, .command))
+            window.show(.ended(.host), name: "ПК")
+            let shown = window.shown
+            window.active = true
+            if showFirst { app.showCurrent(); window.appBecameActive() } else { window.appBecameActive(); app.showCurrent() }
+            XCTAssertGreaterThan(window.shown, shown)
+            XCTAssertEqual(window.mode, .window)
+            XCTAssertEqual(app.connects, 1, "вікно підключення не вискакує поверх")
+        }
+        window.close()
+        XCTAssertEqual(app.connects, 2, "закрили — назад до підключення")
+        app.showCurrent()
+        XCTAssertEqual(app.connects, 3)
+
+        let controlled = App(arguments: ["--control"])
+        controlled.showCurrent()
+        XCTAssertEqual(controlled.connects, 0, "керує Mac Utils — свого вікна підключення немає")
+    }
+
     func testShowingTheWindowClearsHidden() {
         let window = Offscreen()
         window.begin(name: "ПК", settings: settings(.cover))

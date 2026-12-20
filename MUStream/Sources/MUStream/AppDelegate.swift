@@ -3,12 +3,12 @@ import MUStreamCore
 import MUStreamEngine
 
 @MainActor
-final class AppDelegate: NSObject, NSApplicationDelegate {
+class AppDelegate: NSObject, NSApplicationDelegate {
     private let arguments: [String]
     private var controlled: Bool { arguments.contains("--control") }
     private var session: StreamSession?
     private lazy var connectWindow = makeConnectWindow()
-    private lazy var streamWindow = makeStreamWindow()
+    private(set) lazy var streamWindow = makeStreamWindow()
     private var statusItem: NSStatusItem?
     private var activity: (any NSObjectProtocol)?
     private var lines = LineBuffer()
@@ -62,7 +62,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func makeStreamWindow() -> StreamWindow {
-        let window = StreamWindow()
+        let window = newStreamWindow()
         window.onDisconnect = { [weak self] in self?.disconnect() }
         window.onRetry = { [weak self] in
             guard let self else { return }
@@ -76,7 +76,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         return window
     }
 
-    private func showConnect() {
+    // Тести підміняють, щоб нічого не показувати.
+    func newStreamWindow() -> StreamWindow { StreamWindow() }
+    func unhideApp() { NSApp.unhide(nil) }
+    func activateApp() { NSApp.activate() }
+
+    func showConnect() {
         connectWindow.fill(host: lastHost, settings: lastSettings)
         connectWindow.makeKeyAndOrderFront(nil)
         NSApp.activate()
@@ -110,10 +115,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Прийшли через ⌘Tab або Dock: вікно, сховане ⌘H, саме не повернеться.
     func applicationDidBecomeActive(_: Notification) { if streamWindow.isOpen { streamWindow.appBecameActive() } }
 
-    @objc private func showCurrent() {
-        NSApp.unhide(nil)
+    @objc func showCurrent() {
+        unhideApp()
         // Вікно завершеного сеансу («Сеанс перервано») теж лишається поточним, поки його не закрили, навіть сховане.
-        if streamWindow.isOpen { streamWindow.makeKeyAndOrderFront(nil); NSApp.activate() } else if !controlled { showConnect() }
+        if streamWindow.isOpen { streamWindow.makeKeyAndOrderFront(nil); activateApp() } else if !controlled { showConnect() }
     }
 
     // MARK: Стан

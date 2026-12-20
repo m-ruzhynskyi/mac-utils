@@ -73,6 +73,7 @@ class StreamWindow: NSWindow, NSWindowDelegate {
 
     func begin(name: String, settings: StreamSettings) {
         isOpen = true
+        isActive = true
         title = name
         translator.macKeys = settings.macKeys
         view.streamSize = CGSize(width: settings.width, height: settings.height)
@@ -173,22 +174,24 @@ class StreamWindow: NSWindow, NSWindowDelegate {
     private func hideWithApp() {
         hiddenWithApp = true
         orderOut(nil)
+        if mode == .cover, !isActive { uncover() }  // сеансу вже немає: повернеться звичайним
         hideApp()
     }
 
     /// ⌘Tab і значок у Dock показують програму, але не вікно, прибране через `orderOut`: повертаємо його самі.
     func appBecameActive() {
-        if hiddenWithApp {
-            makeKeyAndOrderFront(nil)
-            if mode == .space, !isActive { leave(); return }
-        }
+        let ended = hiddenWithApp && mode == .space && !isActive
+        if hiddenWithApp { makeKeyAndOrderFront(nil) }
+        if ended { return }  // вікно вже виходить із власного простору
         screensChanged()  // екрани могли змінитися, поки попереду була інша програма
     }
 
-    /// Будь-який показ скасовує «приховано», хоч би звідки він прийшов.
+    /// Будь-який показ скасовує «приховано», хоч би звідки він прийшов. Якщо сеанс тим часом скінчився, вікно повертається звичайним.
     override func makeKeyAndOrderFront(_: Any?) {
+        let ended = hiddenWithApp && mode == .space && !isActive
         hiddenWithApp = false
         bringToFront()
+        if ended { leave() }
     }
 
     private func releaseEverything() {
@@ -335,10 +338,10 @@ class StreamWindow: NSWindow, NSWindowDelegate {
     private var coverAfterExit = false, leavingSpace = false
     func windowDidEnterFullScreen(_: Notification) {
         mode = .space
+        wanted = .space  // хоч би як увійшли: інакше наступна перевірка екрана перевела б вікно в режим без рамки
         StreamLog.shared.write("повний екран: власний простір")
         // macOS увімкнула його в обхід `toggleFullScreen` на екрані з вирізом — переходимо на весь екран самі.
         guard !closing, let area = currentScreen, Self.needsCover(.space, safeTop: area.safeTop) else { return }
-        wanted = .space
         coverAfterExit = true
         toggleSpace()
     }
@@ -372,12 +375,15 @@ class StreamWindow: NSWindow, NSWindowDelegate {
         enter(.cover)
     }
 
-    /// Вікну без рамки macOS сама не дозволяє ні ⌘W, ні вихід із повного екрана.
+    /// Вікну без рамки macOS сама не дозволяє ні ⌘W, ні ⌘M, ні вихід із повного екрана. ⌘M ховає програму, як і під час сеансу.
     override func performClose(_ sender: Any?) {
         if mode == .cover { close() } else { super.performClose(sender) }
     }
+    override func performMiniaturize(_ sender: Any?) {
+        if mode == .cover { hideWithApp() } else { super.performMiniaturize(sender) }
+    }
     override func validateMenuItem(_ item: NSMenuItem) -> Bool {
-        if mode == .cover, item.action == #selector(performClose(_:)) || item.action == #selector(toggleFullScreen(_:)) { return true }
+        if mode == .cover, [#selector(performClose(_:)), #selector(performMiniaturize(_:)), #selector(toggleFullScreen(_:))].contains(item.action) { return true }
         return super.validateMenuItem(item)
     }
 
