@@ -309,15 +309,38 @@ final class MediaTests: XCTestCase {
     }
 
     func testMouseWatch() {
-        var watch = MouseWatch(moves: 10, received: 5, overlays: [7])
+        var watch = MouseWatch(moves: 10, received: 5)
+        XCTAssertFalse(watch.isLost(moves: 10, received: 5, overlays: [9]), "список ще не прочитано")
+        watch.saw([7])
+        watch.saw([7, 8])
         XCTAssertFalse(watch.isLost(moves: 10, received: 5, overlays: [7]), "миша стоїть")
         XCTAssertFalse(watch.isLost(moves: 90, received: 6, overlays: [7]), "події зливаються, але доходять")
         XCTAssertFalse(watch.isLost(moves: 95, received: 6, overlays: []), "одна подія ще в черзі")
         XCTAssertFalse(watch.isLost(moves: 99, received: 7, overlays: []))
         XCTAssertFalse(watch.isLost(moves: 110, received: 7, overlays: []))
         XCTAssertTrue(watch.isLost(moves: 120, received: 7, overlays: []), "рухи йдуть повз вікно")
-        watch = MouseWatch(moves: .max, received: 0, overlays: [7])
-        XCTAssertTrue(watch.isLost(moves: .max, received: 0, overlays: [7, 8]), "нове вікно Dock на весь екран")
+        watch.resumed(moves: 130, received: 8)
+        XCTAssertFalse(watch.isLost(moves: 140, received: 8, overlays: []))
+        XCTAssertTrue(watch.isCovered(by: [7, 8]), "нове вікно поверх нашого")
+        XCTAssertFalse(watch.isCovered(by: [7]))
+    }
+
+    func testSystemOverlays() {
+        let frame = CGRect(x: 0, y: 0, width: 1710, height: 1112), dock: Int32 = 50, other: Int32 = 60
+        func w(_ n: Int, _ owner: Int32, _ bounds: CGRect, layer: Int = 20, alpha: Double = 1) -> MouseWatch.Window {
+            MouseWatch.Window(number: n, owner: owner, layer: layer, alpha: alpha, bounds: bounds)
+        }
+        let windows = [
+            w(1, dock, frame),                                                     // Mission Control
+            w(2, dock, CGRect(x: 1310, y: 0, width: 400, height: 1112)),          // Центр сповіщень
+            w(3, dock, frame, alpha: 0),                                           // прозоре, лишилося після Mission Control
+            w(4, dock, CGRect(x: 300, y: 1030, width: 1100, height: 80)),         // смуга Dock
+            w(5, dock, CGRect(x: 1310, y: 40, width: 380, height: 90)),           // банер сповіщення
+            w(6, dock, CGRect(x: 1710, y: 0, width: 2560, height: 1440)),         // інший монітор
+            w(7, dock, frame, layer: -2147483624),                                 // шпалери
+            w(8, other, frame),                                                    // чужа програма
+        ]
+        XCTAssertEqual(MouseWatch.overlays(windows, owners: [dock], over: frame), [1, 2])
     }
 
     func testWarpOnlyNearTheEdges() {

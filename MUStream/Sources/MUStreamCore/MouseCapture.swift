@@ -9,7 +9,8 @@ public struct MouseCapture: Equatable, Sendable {
     private var inFullScreen = true, inWindow = false
     /// Курсор зараз захоплено.
     public private(set) var isCaptured = false
-    /// Курсор тимчасово віддано macOS (Mission Control, блокування екрана): повернеться з першим рухом над картинкою.
+    /// Курсор тимчасово віддано macOS (Mission Control, блокування екрана). На весь екран повертає перший рух над
+    /// картинкою, у вікні — клацання або ⌃⌥⇧M.
     public private(set) var isSuspended = false
 
     public init() {}
@@ -25,8 +26,9 @@ public struct MouseCapture: Equatable, Sendable {
 
     /// Вікно стало ключовим, змінилося чи з’явилася картинка. На весь екран захоплюємо одразу; у звичайному вікні — лише
     /// клацанням по картинці, щоб можна було взятися за заголовок і кнопки.
+    /// Курсор, відданий macOS, так не повертається: вікно може лишатися ключовим і під екраном блокування.
     public mutating func windowReady(fullScreen: Bool, canCapture: Bool) {
-        if fullScreen, inFullScreen, canCapture { (isCaptured, isSuspended) = (true, false) }
+        if fullScreen, inFullScreen, canCapture, !isSuspended { (isCaptured, isSuspended) = (true, false) }
     }
 
     /// Клацання по картинці. true — воно лише захопило курсор, на ПК не йде.
@@ -55,23 +57,47 @@ public struct MouseCapture: Equatable, Sendable {
     }
 }
 
-/// Помічає, що миша пішла повз вікно: Mission Control, екран блокування, заставка, панель поверх картинки. Про Mission Control
-/// macOS не повідомляє, а наше вікно лишається ключовим.
+/// Помічає, що миша пішла повз вікно: Mission Control, Центр сповіщень, екран блокування, заставка, панель поверх
+/// картинки. Про Mission Control macOS не повідомляє, а наше вікно лишається ключовим.
 public struct MouseWatch: Sendable {
     private var moves: UInt32, received: Int, missed = 0
-    private let overlays: Set<Int>
+    /// Системні вікна над нашим на момент захоплення; nil — ще не прочитано.
+    private var known: Set<Int>?
 
-    /// `moves` — рухи миші в системі, `received` — у вікні, `overlays` — вікна Dock на весь екран до захоплення.
-    public init(moves: UInt32, received: Int, overlays: Set<Int>) { (self.moves, self.received, self.overlays) = (moves, received, overlays) }
+    /// `moves` — рухи миші в системі, `received` — у вікні.
+    public init(moves: UInt32, received: Int) { (self.moves, self.received) = (moves, received) }
 
-    /// Вікно Dock на весь екран, якого до захоплення не було.
-    public func isCovered(by now: Set<Int>) -> Bool { !now.isSubset(of: overlays) }
+    /// Список вікон читається не на головному потоці; перший після захоплення — точка відліку.
+    public mutating func saw(_ overlays: Set<Int>) { if known == nil { known = overlays } }
+
+    /// Системне вікно над нашим, якого до захоплення не було.
+    public func isCovered(by now: Set<Int>) -> Bool { known.map { !now.isSubset(of: $0) } ?? false }
 
     /// true — курсор треба віддати. Один пропуск не рахується: подія могла ще чекати в черзі.
     public mutating func isLost(moves: UInt32, received: Int, overlays: Set<Int>) -> Bool {
         missed = moves != self.moves && received == self.received ? missed + 1 : 0
         (self.moves, self.received) = (moves, received)
         return missed >= 2 || isCovered(by: overlays)
+    }
+
+    /// Курсор захоплено знову: рахуємо пропуски від цієї миті, точка відліку для вікон та сама.
+    public mutating func resumed(moves: UInt32, received: Int) { (self.moves, self.received, missed) = (moves, received, 0) }
+
+    /// Вікно системи поверх нашого.
+    public struct Window: Sendable {
+        public var number: Int, owner: Int32, layer: Int, alpha: Double, bounds: CGRect
+        public init(number: Int, owner: Int32, layer: Int, alpha: Double, bounds: CGRect) {
+            (self.number, self.owner, self.layer, self.alpha, self.bounds) = (number, owner, layer, alpha, bounds)
+        }
+    }
+
+    /// Mission Control (вікна Dock) і Центр сповіщень: видимі, на нашому вікні й майже на всю його висоту. Смуга Dock,
+    /// банери сповіщень і вікна на іншому моніторі не рахуються.
+    public static func overlays(_ windows: [Window], owners: Set<Int32>, over frame: CGRect) -> Set<Int> {
+        Set(windows.filter { w in
+            let part = w.bounds.intersection(frame)
+            return owners.contains(w.owner) && w.layer >= 0 && w.alpha > 0.01 && part.width > 1 && part.height >= frame.height * 0.9
+        }.map(\.number))
     }
 }
 

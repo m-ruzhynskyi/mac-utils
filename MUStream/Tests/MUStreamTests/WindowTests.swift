@@ -80,7 +80,7 @@ final class WindowTests: XCTestCase {
         override func centerCursor() -> Bool { true }
         var moves: UInt32 = 0, overlays: Set<Int> = [], visibleSpace = true
         override func systemMoves() -> UInt32 { moves }
-        override func dockOverlays() -> Set<Int> { overlays }
+        override func systemOverlays(_ done: @escaping (Set<Int>) -> Void) { done(overlays) }
         override var isOnActiveSpace: Bool { visibleSpace }
         override func hideApp() { active = false }
         override func orderOut(_: Any?) {}
@@ -345,7 +345,7 @@ final class WindowTests: XCTestCase {
         let view = try XCTUnwrap(window.contentView?.subviews.first { $0 is VideoView })
         view.layoutSubtreeIfNeeded()
         func move() throws { view.mouseMoved(with: try mouseEvent(.mouseMoved, window, dx: 1, dy: 1)) }
-        _ = window.handleKey(key(.flagsChanged, 56, .shift))
+        _ = window.handleKey(key(.keyDown, 13))  // W у грі
         journal.entries = []
         window.moves = 10
         window.checkMouse()
@@ -353,16 +353,24 @@ final class WindowTests: XCTestCase {
         window.moves = 20
         window.checkMouse()
         XCTAssertFalse(window.grabbed, "рухи йдуть повз вікно")
-        XCTAssertEqual(journal.entries, ["-\(PCKey.shift.vk)"], "Shift не залип")
+        XCTAssertEqual(journal.entries, [], "сторож міг помилитися: W на ПК лишається натиснутою")
         try move()
         XCTAssertTrue(window.grabbed)
+        window.moves = 30
+        window.checkMouse()
+        XCTAssertTrue(window.grabbed, "після повернення пропуски рахуються заново")
 
         window.overlays = [1]
         window.checkMouse()
-        XCTAssertFalse(window.grabbed, "Mission Control")
+        window.checkMouse()
+        XCTAssertFalse(window.grabbed, "Mission Control або Центр сповіщень")
         try move()
         XCTAssertFalse(window.grabbed, "ще відкритий")
         window.overlays = []
+        try move()
+        XCTAssertFalse(window.grabbed, "список вікон ще не перечитано")
+        window.checkMouse()
+        window.checkMouse()
         try move()
         XCTAssertTrue(window.grabbed)
 
@@ -374,13 +382,40 @@ final class WindowTests: XCTestCase {
         _ = window.handleKey(mouseChord())
         XCTAssertTrue(window.grabbed, "⌃⌥⇧M теж повертає")
 
+        _ = window.handleKey(key(.keyDown, 13))  // ⌃⌥⇧M відпустив клавіші; знову W
+        journal.entries = []
         window.systemNeedsCursor()
         XCTAssertFalse(window.grabbed, "екран заблоковано")
+        XCTAssertEqual(journal.entries, ["-87"], "відпускання W прийде вже не до нас")
+        window.screensChanged()
+        window.windowDidBecomeKey(Notification(name: Notification.Name("тест")))
+        XCTAssertFalse(window.grabbed, "під екраном блокування — лише рухом")
         window.key = false
         window.windowDidResignKey(Notification(name: Notification.Name("тест")))
         window.key = true
         try move()
         XCTAssertFalse(window.grabbed, "фокус забрали — чекаємо на нього, а не на рух")
+    }
+
+    /// У звичайному вікні курсор, відданий macOS, повертає клацання, а не рух: інакше його «засмоктує» дорогою до Dock.
+    func testWindowedReturnNeedsAClick() throws {
+        let journal = Journal(), window = Offscreen(sender: Sink(journal: journal))
+        window.begin(name: "ПК", settings: settings(.window))
+        window.show(.streaming, name: "ПК")
+        _ = window.handleKey(mouseChord())
+        window.systemNeedsCursor()
+        let view = try XCTUnwrap(window.contentView?.subviews.first { $0 is VideoView })
+        view.layoutSubtreeIfNeeded()
+        let center = NSPoint(x: view.bounds.midX, y: view.bounds.midY)
+        func event(_ type: NSEvent.EventType) throws -> NSEvent {
+            try XCTUnwrap(NSEvent.mouseEvent(with: type, location: center, modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
+        }
+        view.mouseMoved(with: try event(.mouseMoved))
+        XCTAssertFalse(window.grabbed)
+        journal.entries = []
+        view.mouseDown(with: try event(.leftMouseDown))
+        XCTAssertTrue(window.grabbed)
+        XCTAssertEqual(journal.entries, [], "клацання, що захопило, на ПК не йде")
     }
 
     /// Поки мишу захоплено, кнопки панелі недосяжні: замість них підказка. ⌃⌥⇧M повертає їх.

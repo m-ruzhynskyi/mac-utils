@@ -12,7 +12,9 @@ class StreamWindow: NSWindow, NSWindowDelegate {
     private var translator = KeyTranslator()
     private(set) var mouse = MouseCapture()
     private var cursorGrabbed = false
-    private var watch = MouseWatch(moves: 0, received: 0, overlays: []), watchTimer: Timer?
+    private var watch = MouseWatch(moves: 0, received: 0), watchTimer: Timer?, ticks = 0
+    /// Останній прочитаний список системних вікон над нашим і номер захоплення, для якого його читали.
+    private var overlays: Set<Int> = [], captureNumber = 0
     private var sender: any InputSink
     private(set) var mode = StreamSettings.WindowMode.window {
         didSet {
@@ -53,7 +55,9 @@ class StreamWindow: NSWindow, NSWindowDelegate {
         view.onMove = { [weak self] in self?.sender.move($0) }
         view.onMoveBy = { [weak self] in self?.sender.move(dx: $0, dy: $1) }
         view.onReturn = { [weak self] in
-            guard let self, mouse.isSuspended, !watch.isCovered(by: dockOverlays()), mouse.resume(canCapture: canCapture) else { return false }
+            // У звичайному вікні рух не захоплює: курсор може просто йти до заголовка чи Dock.
+            guard let self, mode != .window, mouse.isSuspended, !watch.isCovered(by: overlays), mouse.resume(canCapture: canCapture) else { return false }
+            watch.resumed(moves: systemMoves(), received: view.moves)
             applyMouse(resuming: true)
             return true
         }
@@ -275,29 +279,56 @@ class StreamWindow: NSWindow, NSWindowDelegate {
         guard mouse.isCaptured != cursorGrabbed else { return }
         cursorGrabbed = mouse.isCaptured
         grabCursor(cursorGrabbed)
-        watchTimer?.invalidate()
-        watchTimer = nil
-        if cursorGrabbed {
-            if !resuming { watch = MouseWatch(moves: systemMoves(), received: view.moves, overlays: dockOverlays()) }
+        if cursorGrabbed, !resuming {
+            watch = MouseWatch(moves: systemMoves(), received: view.moves)
+            (overlays, captureNumber) = ([], captureNumber + 1)
+            readOverlays()
+        }
+        // І поки курсор у macOS: інакше не дізнатися, що Mission Control закрито.
+        let watching = mouse.isCaptured || mouse.isSuspended
+        if watching, watchTimer == nil {
             let timer = Timer(timeInterval: 0.25, repeats: true) { [weak self] _ in MainActor.assumeIsolated { self?.checkMouse() } }
             RunLoop.main.add(timer, forMode: .common)
             watchTimer = timer
+        } else if !watching {
+            watchTimer?.invalidate()
+            watchTimer = nil
         }
         refreshPanel()  // захоплено — нагадати, як відпустити; відпущено — повернути кнопки
     }
 
     /// Рухи миші не доходять до вікна або його накрила система.
     func checkMouse() {
-        if cursorGrabbed, watch.isLost(moves: systemMoves(), received: view.moves, overlays: dockOverlays()) { systemNeedsCursor() }
+        ticks += 1
+        if ticks % 2 == 0 { readOverlays() }  // двічі на секунду досить
+        if cursorGrabbed, watch.isLost(moves: systemMoves(), received: view.moves, overlays: overlays) { suspendMouse() }
     }
 
-    /// Mission Control, блокування екрана, заставка, інший користувач: вікно лишається ключовим, а курсор потрібен macOS.
-    func systemNeedsCursor() {
+    private func readOverlays() {
+        let number = captureNumber
+        systemOverlays { [weak self] found in
+            guard let self, number == captureNumber else { return }
+            overlays = found
+            watch.saw(found)
+        }
+    }
+
+    /// Сторож: курсор віддати, клавіші лишити. Якщо він помилився, затиснута в грі клавіша не має відпуститися на ПК.
+    /// Кнопки миші відпускаються: їх відпускання однаково прийде не до нас.
+    private func suspendMouse() {
         guard cursorGrabbed else { return }
-        releaseKeys()
+        view.releaseButtons { sender.button($0, down: false) }
         mouse.suspend()
         applyMouse()
         StreamLog.shared.write("курсор віддано macOS")
+    }
+
+    /// Блокування екрана, заставка, сон екрана, інший користувач чи простір: macOS повідомила сама, і відпускання клавіш
+    /// до нас уже не дійде.
+    func systemNeedsCursor() {
+        guard cursorGrabbed else { return }
+        releaseKeys()
+        suspendMouse()
     }
 
     /// Простір змінився. Якщо вікно на ньому, це ми самі зайшли на весь екран.
@@ -554,17 +585,28 @@ class StreamWindow: NSWindow, NSWindowDelegate {
         [CGEventType.mouseMoved, .leftMouseDragged, .rightMouseDragged, .otherMouseDragged]
             .reduce(0) { $0 &+ CGEventSource.counterForEventType(.hidSystemState, eventType: $1) }
     }
-    /// Вікна Dock на весь екран: так виглядає Mission Control.
-    func dockOverlays() -> Set<Int> {
-        guard let dock = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.dock").first?.processIdentifier,
-              let list = CGWindowListCopyWindowInfo(.optionOnScreenOnly, kCGNullWindowID) as? [[CFString: Any]] else { return [] }
-        let sizes = NSScreen.screens.map(\.frame.size)
-        return Set(list.compactMap { info in
-            guard info[kCGWindowOwnerPID] as? pid_t == dock, let layer = info[kCGWindowLayer] as? Int, layer >= 0,
-                  let bounds = (info[kCGWindowBounds] as? NSDictionary).flatMap({ CGRect(dictionaryRepresentation: $0) }),
-                  sizes.contains(where: { bounds.width >= $0.width && bounds.height >= $0.height }) else { return nil }
-            return info[kCGWindowNumber] as? Int
+    /// Вікна Dock і Центру сповіщень над нашим (`MouseWatch.overlays`). Читаються у фоні, відповідь — на головному потоці.
+    func systemOverlays(_ done: @escaping (Set<Int>) -> Void) {
+        guard let top = NSScreen.screens.first?.frame.maxY, windowNumber > 0 else { return done([]) }
+        let number = CGWindowID(windowNumber), area = CGRect(x: frame.minX, y: top - frame.maxY, width: frame.width, height: frame.height)
+        Self.overlayQueue.async {
+            let found = Self.readOverlays(above: number, area: area)
+            DispatchQueue.main.async { done(found) }
+        }
+    }
+    private static let overlayQueue = DispatchQueue(label: "MU Stream: вікна системи", qos: .utility)
+    private nonisolated static func readOverlays(above number: CGWindowID, area: CGRect) -> Set<Int> {
+        let owners = Set(["com.apple.dock", "com.apple.notificationcenterui"].flatMap {
+            NSRunningApplication.runningApplications(withBundleIdentifier: $0).map(\.processIdentifier)
         })
+        guard !owners.isEmpty, let list = CGWindowListCopyWindowInfo(.optionOnScreenAboveWindow, number) as? [[CFString: Any]] else { return [] }
+        let windows = list.compactMap { info -> MouseWatch.Window? in
+            guard let number = info[kCGWindowNumber] as? Int, let owner = info[kCGWindowOwnerPID] as? Int32,
+                  let bounds = (info[kCGWindowBounds] as? NSDictionary).flatMap({ CGRect(dictionaryRepresentation: $0) }) else { return nil }
+            return MouseWatch.Window(number: number, owner: owner, layer: info[kCGWindowLayer] as? Int ?? 0,
+                                     alpha: info[kCGWindowAlpha] as? Double ?? 1, bounds: bounds)
+        }
+        return MouseWatch.overlays(windows, owners: owners, over: area)
     }
     func bringToFront() { super.makeKeyAndOrderFront(nil) }
     func hideApp() { NSApp.hide(nil) }
