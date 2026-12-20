@@ -127,6 +127,22 @@ public struct KeyTranslator: Sendable {
         return out + setMods([])
     }
 
+    /// Курсор у macOS (Mission Control), і відпускання клавіш могли піти не до нас: відпустити на ПК те, чого фізично вже
+    /// не тримають. Модифікатори — лише коли не тримають жодного: інакше їх вирівняє наступна подія.
+    public mutating func releaseLifted(isDown: (UInt16) -> Bool, mods: MacMods) -> [Output] {
+        var out: [Output] = []
+        for (code, item) in held.sorted(by: { $0.key < $1.key }) where !isDown(code) {
+            held[code] = nil
+            out.append(.release(item.key))
+        }
+        reconcile(with: mods)
+        if mods.isEmpty {
+            tap = nil
+            out += setMods([])
+        }
+        return out
+    }
+
     // MARK: Внутрішнє
 
     /// Модифікатор міг бути відпущений, поки вікно не бачило подій.

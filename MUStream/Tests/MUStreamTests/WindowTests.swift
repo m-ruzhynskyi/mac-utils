@@ -82,6 +82,10 @@ final class WindowTests: XCTestCase {
         override func systemMoves() -> UInt32 { moves }
         override func systemOverlays(_ done: @escaping (Set<Int>) -> Void) { done(overlays) }
         override var isOnActiveSpace: Bool { visibleSpace }
+        /// Клавіші, які фізично тримають; nil — `keyState` нічого не бачить (немає дозволу).
+        var down: Set<UInt16>? = []
+        override func keyIsDown(_ code: UInt16) -> Bool { down?.contains(code) ?? false }
+        override func heldMods() -> MacMods { [] }
         override func hideApp() { active = false }
         override func orderOut(_: Any?) {}
     }
@@ -395,6 +399,77 @@ final class WindowTests: XCTestCase {
         window.key = true
         try move()
         XCTAssertFalse(window.grabbed, "фокус забрали — чекаємо на нього, а не на рух")
+    }
+
+    /// Відданий курсор: таймер сторожа живе, поки курсор не відпустили зовсім.
+    func testWatchStopsAfterRelease() {
+        let window = Offscreen(), note = Notification(name: Notification.Name("тест"))
+        window.begin(name: "ПК", settings: settings(.cover))
+        window.show(.streaming, name: "ПК")
+        XCTAssertTrue(window.isWatching)
+        window.moves = 10
+        window.checkMouse()
+        window.moves = 20
+        window.checkMouse()
+        XCTAssertFalse(window.grabbed)
+        XCTAssertTrue(window.isWatching, "чекаємо, коли закриють Mission Control")
+        window.key = false
+        window.windowDidResignKey(note)
+        XCTAssertFalse(window.isWatching, "вибрали іншу програму")
+        window.key = true
+        window.windowDidBecomeKey(note)
+        XCTAssertTrue(window.grabbed && window.isWatching)
+        window.show(.ended(.host), name: "ПК")
+        XCTAssertFalse(window.isWatching)
+    }
+
+    /// Клавішу відпустили в Mission Control: `keyUp` до нас не прийде, на ПК вона не має лишитися натиснутою.
+    func testKeysLiftedWhileTheSystemHasTheCursor() {
+        for keyStateWorks in [true, false] {
+            let journal = Journal(), window = Offscreen(sender: Sink(journal: journal))
+            window.down = keyStateWorks ? [13] : nil
+            window.begin(name: "ПК", settings: settings(.cover))
+            window.show(.streaming, name: "ПК")
+            _ = window.handleKey(key(.keyDown, 13))
+            journal.entries = []
+            window.moves = 10
+            window.checkMouse()
+            window.moves = 20
+            window.checkMouse()
+            XCTAssertFalse(window.grabbed)
+            window.checkMouse()
+            XCTAssertEqual(journal.entries, [], "W ще тримають (або цього не видно)")
+            window.down = keyStateWorks ? [] : nil
+            window.checkMouse()
+            XCTAssertEqual(journal.entries, keyStateWorks ? ["-87"] : [], "keyState без дозволу мовчить — нічого не відпускаємо")
+            if !keyStateWorks {
+                window.overlays = [1]
+                window.checkMouse()
+                window.checkMouse()
+                XCTAssertEqual(journal.entries, ["-87"], "вікно накрите Mission Control — клавіатура однаково не в нас")
+            }
+        }
+    }
+
+    /// Кришку закрили з монітором, поки курсор під екраном блокування: спосіб показу не змінюється й мишу не захоплює.
+    /// Перший рух над картинкою після розблокування — змінює й захоплює.
+    func testScreensChangeWhileLocked() throws {
+        let window = Offscreen()
+        window.begin(name: "ПК", settings: settings(.space))
+        window.show(.streaming, name: "ПК")
+        XCTAssertEqual(window.mode, .cover, "екран із вирізом")
+        XCTAssertTrue(window.grabbed)
+        window.systemNeedsCursor()
+        let grabs = window.grabs
+        (window.areas, window.at) = ([Offscreen.external], 0)
+        window.screensChanged()
+        XCTAssertEqual(window.mode, .cover, "поки курсор у macOS — не перемикаємо")
+        XCTAssertFalse(window.grabbed)
+        XCTAssertEqual(window.grabs, grabs, "курсор не ховали ні на мить")
+        let view = try XCTUnwrap(window.contentView?.subviews.first { $0 is VideoView })
+        view.mouseMoved(with: try mouseEvent(.mouseMoved, window, dx: 1, dy: 1))
+        XCTAssertEqual(window.mode, .space, "монітор без вирізу — власний простір")
+        XCTAssertTrue(window.grabbed)
     }
 
     /// У звичайному вікні курсор, відданий macOS, повертає клацання, а не рух: інакше його «засмоктує» дорогою до Dock.

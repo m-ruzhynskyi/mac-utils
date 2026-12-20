@@ -14,7 +14,9 @@ class StreamWindow: NSWindow, NSWindowDelegate {
     private var cursorGrabbed = false
     private var watch = MouseWatch(moves: 0, received: 0), watchTimer: Timer?, ticks = 0
     /// Останній прочитаний список системних вікон над нашим і номер захоплення, для якого його читали.
-    private var overlays: Set<Int> = [], captureNumber = 0
+    private var overlays: Set<Int> = [], captureNumber = 0, rereadOnReturn = false
+    /// `keyState` бачить клавіші: без дозволу «Моніторинг введення» він може завжди казати «відпущена».
+    private var keyStateWorks = false
     private var sender: any InputSink
     private(set) var mode = StreamSettings.WindowMode.window {
         didSet {
@@ -56,10 +58,16 @@ class StreamWindow: NSWindow, NSWindowDelegate {
         view.onMoveBy = { [weak self] in self?.sender.move(dx: $0, dy: $1) }
         view.onReturn = { [weak self] in
             // У звичайному вікні рух не захоплює: курсор може просто йти до заголовка чи Dock.
-            guard let self, mode != .window, mouse.isSuspended, !watch.isCovered(by: overlays), mouse.resume(canCapture: canCapture) else { return false }
-            watch.resumed(moves: systemMoves(), received: view.moves)
-            applyMouse(resuming: true)
-            return true
+            guard let self, mode != .window, mouse.isSuspended, canCapture else { return false }
+            if watch.isCovered(by: overlays) {
+                // Можливо, вже закрили: перечитати, не чекаючи таймера.
+                if !rereadOnReturn { rereadOnReturn = true; readOverlays() }
+                return false
+            }
+            mouse.release()
+            screensChanged()  // поки курсор був у macOS, спосіб показу не мінявся
+            captureIfFullScreen()
+            return mouse.isCaptured
         }
         view.onCapturingClick = { [weak self] in
             guard let self, mouse.click(fullScreen: mode != .window, canCapture: canCapture) else { return false }
@@ -180,6 +188,7 @@ class StreamWindow: NSWindow, NSWindowDelegate {
             if event.keyCode == 12 { onDisconnect?() } else { toggleMode() }
             return true
         }
+        if !keyStateWorks, event.type == .keyDown, !event.isARepeat, keyIsDown(event.keyCode) { keyStateWorks = true }
         switch event.type {
         case .keyDown: send(translator.keyDown(event.keyCode, mods: mods, isRepeat: event.isARepeat))
         case .keyUp: send(translator.keyUp(event.keyCode))
@@ -273,18 +282,23 @@ class StreamWindow: NSWindow, NSWindowDelegate {
         applyMouse()
     }
 
-    /// `resuming` — після Mission Control: що було на екрані до нього, уже відомо.
-    private func applyMouse(resuming: Bool = false) {
+    private func applyMouse() {
         view.isCaptured = mouse.isCaptured
+        watchWhileNeeded()
         guard mouse.isCaptured != cursorGrabbed else { return }
         cursorGrabbed = mouse.isCaptured
         grabCursor(cursorGrabbed)
-        if cursorGrabbed, !resuming {
+        if cursorGrabbed {
             watch = MouseWatch(moves: systemMoves(), received: view.moves)
             (overlays, captureNumber) = ([], captureNumber + 1)
             readOverlays()
         }
-        // І поки курсор у macOS: інакше не дізнатися, що Mission Control закрито.
+        refreshPanel()  // захоплено — нагадати, як відпустити; відпущено — повернути кнопки
+    }
+
+    /// Сторож працює, поки курсор захоплено або віддано macOS: інакше не дізнатися, що Mission Control закрито.
+    /// Відпустили з будь-якого стану — зупиняється.
+    private func watchWhileNeeded() {
         let watching = mouse.isCaptured || mouse.isSuspended
         if watching, watchTimer == nil {
             let timer = Timer(timeInterval: 0.25, repeats: true) { [weak self] _ in MainActor.assumeIsolated { self?.checkMouse() } }
@@ -294,21 +308,32 @@ class StreamWindow: NSWindow, NSWindowDelegate {
             watchTimer?.invalidate()
             watchTimer = nil
         }
-        refreshPanel()  // захоплено — нагадати, як відпустити; відпущено — повернути кнопки
     }
+    var isWatching: Bool { watchTimer != nil }
 
     /// Рухи миші не доходять до вікна або його накрила система.
     func checkMouse() {
         ticks += 1
         if ticks % 2 == 0 { readOverlays() }  // двічі на секунду досить
         if cursorGrabbed, watch.isLost(moves: systemMoves(), received: view.moves, overlays: overlays) { suspendMouse() }
+        if mouse.isSuspended { releaseLiftedKeys() }
+    }
+
+    /// Поки курсор у macOS, клавіші можуть відпустити там, де нас не чути (Mission Control забирає клавіатуру).
+    private func releaseLiftedKeys() {
+        if keyStateWorks {
+            send(translator.releaseLifted(isDown: keyIsDown, mods: heldMods()))
+        } else if watch.isCovered(by: overlays) {
+            // Перевірити нема чим, але вікно точно накрите: клавіатура однаково не в нас.
+            send(translator.releaseAll())
+        }
     }
 
     private func readOverlays() {
         let number = captureNumber
         systemOverlays { [weak self] found in
             guard let self, number == captureNumber else { return }
-            overlays = found
+            (overlays, rereadOnReturn) = (found, false)
             watch.saw(found)
         }
     }
@@ -422,7 +447,8 @@ class StreamWindow: NSWindow, NSWindowDelegate {
             setFrame(area.frame, display: true)
             if !panel.isHidden { placePanel() }
         }
-        guard cover != (mode == .cover), isAppActive, !hiddenWithApp, !closing, !leavingSpace else { return }
+        // Курсор у macOS (екран блокування): зміна способу захопила б його знову. Повернеться — перевіримо.
+        guard cover != (mode == .cover), isAppActive, !hiddenWithApp, !closing, !leavingSpace, !mouse.isSuspended else { return }
         if cover {
             coverAfterExit = true
             toggleSpace()
@@ -579,6 +605,16 @@ class StreamWindow: NSWindow, NSWindowDelegate {
         CGAssociateMouseAndMouseCursorPosition(1)
         if cursorGrabbed { CGAssociateMouseAndMouseCursorPosition(0) }
         return true
+    }
+    func keyIsDown(_ code: UInt16) -> Bool { CGEventSource.keyState(.combinedSessionState, key: CGKeyCode(code)) }
+    func heldMods() -> MacMods {
+        let flags = CGEventSource.flagsState(.combinedSessionState)
+        var mods: MacMods = []
+        if flags.contains(.maskCommand) { mods.insert(.command) }
+        if flags.contains(.maskShift) { mods.insert(.shift) }
+        if flags.contains(.maskControl) { mods.insert(.control) }
+        if flags.contains(.maskAlternate) { mods.insert(.option) }
+        return mods
     }
     /// Скільки рухів миші побачила macOS. Дозволів не потребує.
     func systemMoves() -> UInt32 {

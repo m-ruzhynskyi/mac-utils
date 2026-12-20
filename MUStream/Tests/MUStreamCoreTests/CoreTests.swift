@@ -278,7 +278,6 @@ final class MediaTests: XCTestCase {
         XCTAssertTrue(mouse.isCaptured, "ще не захоплено — перше ⌃⌥⇧M захоплює")
         XCTAssertFalse(mouse.click(fullScreen: true, canCapture: true), "уже захоплено — клацання йде на ПК")
         mouse.release()
-        XCTAssertFalse(mouse.resume(canCapture: true), "після втрати фокуса рух миші сам не захоплює")
         mouse.windowReady(fullScreen: true, canCapture: true)
         mouse.toggle(fullScreen: true, canCapture: true)
         XCTAssertFalse(mouse.isCaptured)
@@ -300,8 +299,10 @@ final class MediaTests: XCTestCase {
 
         mouse.suspend()
         XCTAssertTrue(mouse.isSuspended && !mouse.isCaptured)
-        XCTAssertFalse(mouse.resume(canCapture: false))
-        XCTAssertTrue(mouse.resume(canCapture: true))
+        mouse.windowReady(fullScreen: true, canCapture: true)
+        XCTAssertFalse(mouse.isCaptured, "курсор у macOS: фокус і зміна вікна його не забирають")
+        mouse.release()
+        mouse.windowReady(fullScreen: true, canCapture: true)
         XCTAssertTrue(mouse.isCaptured && !mouse.isSuspended)
         mouse.release()
         mouse.suspend()
@@ -319,10 +320,19 @@ final class MediaTests: XCTestCase {
         XCTAssertFalse(watch.isLost(moves: 99, received: 7, overlays: []))
         XCTAssertFalse(watch.isLost(moves: 110, received: 7, overlays: []))
         XCTAssertTrue(watch.isLost(moves: 120, received: 7, overlays: []), "рухи йдуть повз вікно")
-        watch.resumed(moves: 130, received: 8)
-        XCTAssertFalse(watch.isLost(moves: 140, received: 8, overlays: []))
         XCTAssertTrue(watch.isCovered(by: [7, 8]), "нове вікно поверх нашого")
         XCTAssertFalse(watch.isCovered(by: [7]))
+    }
+
+    func testReleaseLiftedKeys() {
+        var keys = KeyTranslator()
+        _ = keys.keyDown(13, mods: [])            // W
+        _ = keys.keyDown(0, mods: [])             // A
+        _ = keys.flagsChanged(56, mods: .shift, time: 0)
+        XCTAssertEqual(keys.releaseLifted(isDown: { $0 == 13 }, mods: .shift), [.release(PCKey(0x41))], "A відпустили, W і ⇧ тримають")
+        XCTAssertEqual(keys.releaseLifted(isDown: { $0 == 13 }, mods: .shift), [])
+        XCTAssertEqual(keys.releaseLifted(isDown: { _ in false }, mods: []), [.release(PCKey(0x57)), .release(.shift)])
+        XCTAssertTrue(keys.isIdle)
     }
 
     func testSystemOverlays() {

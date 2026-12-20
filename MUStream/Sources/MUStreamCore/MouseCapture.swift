@@ -9,8 +9,8 @@ public struct MouseCapture: Equatable, Sendable {
     private var inFullScreen = true, inWindow = false
     /// Курсор зараз захоплено.
     public private(set) var isCaptured = false
-    /// Курсор тимчасово віддано macOS (Mission Control, блокування екрана). На весь екран повертає перший рух над
-    /// картинкою, у вікні — клацання або ⌃⌥⇧M.
+    /// Курсор тимчасово віддано macOS (Mission Control, блокування екрана). На весь екран повертає рух над картинкою
+    /// (`release`, потім `windowReady`), у вікні — клацання або ⌃⌥⇧M.
     public private(set) var isSuspended = false
 
     public init() {}
@@ -44,13 +44,6 @@ public struct MouseCapture: Equatable, Sendable {
     /// Курсор потрібен macOS, а вікно лишається ключовим, тож події про повернення не буде.
     public mutating func suspend() { if isCaptured { (isCaptured, isSuspended) = (false, true) } }
 
-    /// Миша знову рухається над картинкою. true — курсор захоплено.
-    public mutating func resume(canCapture: Bool) -> Bool {
-        guard isSuspended, canCapture else { return false }
-        (isCaptured, isSuspended) = (true, false)
-        return true
-    }
-
     /// Чи переставляти курсор до середини вікна. Не треба, якщо він і так далеко від країв і панелі.
     public static func needsWarp(_ cursor: CGPoint, in window: CGRect) -> Bool {
         !window.insetBy(dx: window.width / 4, dy: window.height / 4).contains(cursor)
@@ -79,9 +72,6 @@ public struct MouseWatch: Sendable {
         (self.moves, self.received) = (moves, received)
         return missed >= 2 || isCovered(by: overlays)
     }
-
-    /// Курсор захоплено знову: рахуємо пропуски від цієї миті, точка відліку для вікон та сама.
-    public mutating func resumed(moves: UInt32, received: Int) { (self.moves, self.received, missed) = (moves, received, 0) }
 
     /// Вікно системи поверх нашого.
     public struct Window: Sendable {
