@@ -34,6 +34,18 @@ final class MoonlightKeysGlueTests: XCTestCase {
         XCTAssertEqual(MoonlightKeysSelfTest.failures(reserved: MoonlightKeysGlue.reservedKeys()), [])
     }
 
+    /// ⌥Tab в стриме — Alt+Tab на ПК. ⌘Tab: Moonlight ловит свой перехват, из MU Stream он уводит на Mac.
+    func testTabStaysInTheStream() {
+        for command in [false, true] {
+            XCTAssertTrue(MoonlightKeysGlue.frontKeepsTab(command: command, moonlight: true, front: MoonlightKeys.bundleID))
+            XCTAssertFalse(MoonlightKeysGlue.frontKeepsTab(command: command, moonlight: false, front: "com.apple.finder"))
+            XCTAssertFalse(MoonlightKeysGlue.frontKeepsTab(command: command, moonlight: false, front: nil))
+        }
+        XCTAssertTrue(MoonlightKeysGlue.frontKeepsTab(command: false, moonlight: false, front: StreamApps.muStream))
+        XCTAssertFalse(MoonlightKeysGlue.frontKeepsTab(command: true, moonlight: false, front: StreamApps.muStream))
+        XCTAssertTrue(AppExclusions.matches(StreamApps.muStream, in: AppExclusions.defaultList), "как Moonlight: перехваты Mac Utils на паузе")
+    }
+
     func testDesktopHotKeyIsTheEscape() {
         XCTAssertEqual(AppAction(hotKey: .pcDesktop), .pcDesktop)
         XCTAssertEqual(MoonlightEscape.step(moonlightFront: true, moonlightRunning: true, hiddenByEscape: false), .hideStream)
