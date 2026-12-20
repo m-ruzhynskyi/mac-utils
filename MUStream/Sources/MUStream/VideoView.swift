@@ -11,15 +11,22 @@ final class VideoView: NSView {
 
     /// Миша йде на ПК, лише поки сеанс живий.
     var isLive = false { didSet { window?.invalidateCursorRects(for: self) } }
+    /// Курсор Mac захоплено, йдуть лише зсуви.
+    var isCaptured = false { didSet { if isCaptured != oldValue { (delta, skipsNextMove) = (MouseDelta(), isCaptured) } } }
+    /// Курсор щойно переставили: перший зсув від macOS містить цей стрибок, і камера смикнулася б.
+    var skipsNextMove = false
     /// Ділянка панелі: над нею миша керує панеллю, а не ПК.
     var panelFrame: NSRect? { didSet { if panelFrame != oldValue { window?.invalidateCursorRects(for: self) } } }
 
     var onMove: ((PointerMapper.Position) -> Void)?
+    var onMoveBy: ((Int16, Int16) -> Void)?
+    /// Натиснули кнопку над картинкою; true — клацання лише захопило курсор.
+    var onCapturingClick: (() -> Bool)?
     var onButton: ((InputSender.Button, Bool, NSEvent) -> Void)?
     var onScroll: ((Int16, Int16, NSEvent) -> Void)?
     var onTopEdge: ((Bool) -> Void)?
 
-    private var scroll = ScrollAccumulator()
+    private var scroll = ScrollAccumulator(), delta = MouseDelta()
     private var pressed: Set<InputSender.Button> = []
     private static let hiddenCursor = NSCursor(image: NSImage(size: NSSize(width: 16, height: 16)), hotSpot: .zero)
 
@@ -67,6 +74,12 @@ final class VideoView: NSView {
     private func point(_ event: NSEvent) -> NSPoint { convert(event.locationInWindow, from: nil) }
 
     private func move(_ event: NSEvent) {
+        if isCaptured {
+            if skipsNextMove { skipsNextMove = false; return }
+            let step = delta.add(dx: event.deltaX, dy: event.deltaY)
+            if step.x != 0 || step.y != 0 { onMoveBy?(step.x, step.y) }
+            return
+        }
         let p = point(event)
         // Від верху екрана до панелі включно: на екрані з вирізом вона нижче, і дорогою до неї не має зникнути.
         onTopEdge?(p.y < 6 || panelFrame.map { p.y < $0.maxY + 12 && p.x > $0.minX - 12 && p.x < $0.maxX + 12 } ?? false)
@@ -78,7 +91,8 @@ final class VideoView: NSView {
         guard isLive else { return }
         // Відпускання — лише для натиснутої тут кнопки: клацання, що активувало вікно, на ПК не йде.
         if down {
-            guard mapper.contains(point(event)) else { return }
+            guard isCaptured || mapper.contains(point(event)) else { return }
+            if onCapturingClick?() == true { return }
             pressed.insert(button)
         } else if pressed.remove(button) == nil { return }
         move(event)
@@ -112,7 +126,7 @@ final class VideoView: NSView {
     }
 
     override func scrollWheel(with event: NSEvent) {
-        guard isLive, mapper.contains(point(event)) else { return }
+        guard isLive, isCaptured || mapper.contains(point(event)) else { return }
         let step = scroll.add(dx: event.scrollingDeltaX, dy: event.scrollingDeltaY, precise: event.hasPreciseScrollingDeltas)
         if step.x != 0 || step.y != 0 { onScroll?(step.x, step.y, event) }
     }

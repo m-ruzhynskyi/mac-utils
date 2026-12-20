@@ -267,4 +267,44 @@ final class MediaTests: XCTestCase {
         XCTAssertEqual(queue.frames, 6, "накопичилося забагато — старе викинуто")
         XCTAssertEqual(pull(6), [16, 17, 18, 19, 20, 21])
     }
+
+    func testMouseCapture() {
+        for (app, game) in [("", false), ("desktop", false), ("Гра", true)] {
+            XCTAssertTrue(MouseCapture(app: app).isOn(fullScreen: true), "на весь екран — завжди")
+            XCTAssertEqual(MouseCapture(app: app).isOn(fullScreen: false), game, app)
+        }
+        var mouse = MouseCapture()
+        mouse.windowReady(fullScreen: true, canCapture: false)
+        XCTAssertFalse(mouse.isCaptured, "немає фокуса чи картинки")
+        mouse.windowReady(fullScreen: false, canCapture: true)
+        XCTAssertFalse(mouse.isCaptured)
+        XCTAssertFalse(mouse.click(fullScreen: false, canCapture: true), "робочий стіл у вікні — звичайне клацання")
+        mouse.windowReady(fullScreen: true, canCapture: true)
+        XCTAssertTrue(mouse.isCaptured)
+        XCTAssertFalse(mouse.click(fullScreen: true, canCapture: true), "уже захоплено — клацання йде на ПК")
+        mouse.release()
+        XCTAssertFalse(mouse.isCaptured)
+        mouse.windowReady(fullScreen: true, canCapture: true)
+        mouse.toggle(fullScreen: true, canCapture: true)
+        XCTAssertFalse(mouse.isCaptured)
+        mouse.windowReady(fullScreen: true, canCapture: true)
+        XCTAssertFalse(mouse.isCaptured, "вимкнули самі — після повернення не захоплює")
+        mouse.toggle(fullScreen: false, canCapture: true)
+        XCTAssertTrue(mouse.isCaptured)
+        XCTAssertFalse(mouse.isOn(fullScreen: true), "вибір для вікна й повного екрана окремий")
+        mouse.release()
+        XCTAssertFalse(mouse.click(fullScreen: false, canCapture: false))
+        XCTAssertTrue(mouse.click(fullScreen: false, canCapture: true))
+    }
+
+    func testMouseDelta() {
+        var delta = MouseDelta()
+        var sum = 0
+        for _ in 0..<10 { sum += Int(delta.add(dx: 0.3, dy: 0).x) }
+        XCTAssertEqual(sum, 3, accuracy: 1, "повільний рух не губиться")
+        let big = delta.add(dx: 1e9, dy: -1e9)
+        XCTAssertEqual([big.x, big.y], [32767, -32767])
+        let bad = delta.add(dx: .nan, dy: .infinity)
+        XCTAssertEqual([bad.x, bad.y], [0, 0])
+    }
 }

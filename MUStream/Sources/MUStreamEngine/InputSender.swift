@@ -6,6 +6,8 @@ import MUStreamCore
 public protocol InputSink {
     mutating func send(_ key: PCKey, down: Bool)
     func move(_ p: PointerMapper.Position)
+    /// Зсув захопленої миші.
+    func move(dx: Int16, dy: Int16)
     func button(_ button: InputSender.Button, down: Bool)
     func scroll(x: Int16, y: Int16)
 }
@@ -42,6 +44,7 @@ public struct InputSender: InputSink {
     }
 
     public func move(_ p: PointerMapper.Position) { LiSendMousePositionEvent(p.x, p.y, p.width, p.height) }
+    public func move(dx: Int16, dy: Int16) { LiSendMouseMoveEvent(dx, dy) }
     public func button(_ button: Button, down: Bool) { LiSendMouseButtonEvent(down ? 0x07 : 0x08, button.rawValue) }
     public func scroll(x: Int16, y: Int16) {
         if y != 0 { LiSendHighResScrollEvent(y) }

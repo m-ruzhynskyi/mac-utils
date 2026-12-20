@@ -32,7 +32,7 @@ OpenSSL і Opus з Homebrew зібрані під версію macOS, на як�
 - `--control` — рядки JSON через stdin/stdout: команди `connect`, `disconnect`, `show`, `quit`; події `hello`, `state`, `stats`
   (`Sources/MUStreamCore/ControlProtocol.swift`).
 
-Під час сеансу ⌃⌥⇧Q відключає, ⌃⌥⇧F перемикає повний екран.
+Під час сеансу ⌃⌥⇧Q відключає, ⌃⌥⇧F перемикає повний екран, ⌃⌥⇧M — захоплення миші (на весь екран увімкнено одразу).
 
 Свій ключ і сертифікати зв’язаних ПК — `~/Library/Application Support/MU Stream/`, журнал — `~/Library/Logs/MU Stream/last.log`.
 Файли Moonlight програма не читає.

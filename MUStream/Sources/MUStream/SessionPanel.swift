@@ -5,6 +5,7 @@ final class SessionPanel: NSView {
     private let name = NSTextField(labelWithString: "")
     private let stats = NSTextField(labelWithString: "")
     var onFullScreen: (() -> Void)?
+    var onMouse: (() -> Void)?
     var onDisconnect: (() -> Void)?
 
     init() {
@@ -18,8 +19,10 @@ final class SessionPanel: NSView {
         stats.font = .monospacedDigitSystemFont(ofSize: 12.5, weight: .medium)
         stats.textColor = NSColor(white: 0.72, alpha: 1)
         let full = Self.button("Повний екран", color: NSColor(white: 0.94, alpha: 1), target: self, action: #selector(fullScreen))
+        let mouse = Self.button("Захопити мишу", color: NSColor(white: 0.94, alpha: 1), target: self, action: #selector(captureMouse))
+        mouse.toolTip = "⌃⌥⇧M — увімкнути й вимкнути"
         let off = Self.button("Відключитися", color: NSColor(srgbRed: 1, green: 0.55, blue: 0.49, alpha: 1), target: self, action: #selector(disconnect))
-        let row = NSStackView(views: [name, stats, full, off])
+        let row = NSStackView(views: [name, stats, mouse, full, off])
         row.spacing = 10
         row.edgeInsets = NSEdgeInsets(top: 6, left: 16, bottom: 6, right: 8)
         row.translatesAutoresizingMaskIntoConstraints = false
@@ -51,6 +54,7 @@ final class SessionPanel: NSView {
         self.stats.stringValue = stats
     }
 
+    @objc private func captureMouse() { onMouse?() }
     @objc private func fullScreen() { onFullScreen?() }
     @objc private func disconnect() { onDisconnect?() }
 }

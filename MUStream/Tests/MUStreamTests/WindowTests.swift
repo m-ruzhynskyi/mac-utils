@@ -74,6 +74,10 @@ final class WindowTests: XCTestCase {
         }
         override func coverSystemBars(_ on: Bool) { bars = on }
         override func bringToFront() { shown += 1 }
+        var key = true, grabbed = false, grabs = 0
+        override var isKey: Bool { key }
+        override func grabCursor(_ on: Bool) { XCTAssertNotEqual(on, grabbed, "hide і unhide мають чергуватися"); grabbed = on; grabs += 1 }
+        override func centerCursor() {}
         override func hideApp() { active = false }
         override func orderOut(_: Any?) {}
     }
@@ -225,6 +229,134 @@ final class WindowTests: XCTestCase {
         XCTAssertEqual(window.shown, shown + 1)
     }
 
+    private func mouseEvent(_ type: CGEventType, _ window: NSWindow, dx: Double = 0, dy: Double = 0) throws -> NSEvent {
+        let event = try XCTUnwrap(CGEvent(mouseEventSource: nil, mouseType: type, mouseCursorPosition: .zero, mouseButton: .left))
+        event.setDoubleValueField(.mouseEventDeltaX, value: dx)
+        event.setDoubleValueField(.mouseEventDeltaY, value: dy)
+        return try XCTUnwrap(NSEvent(cgEvent: event))
+    }
+    private func mouseChord() -> NSEvent { key(.keyDown, 46, [.control, .option, .shift]) }
+
+    /// Камера в грі крутиться без краю: йдуть зсуви, а не місце курсора.
+    func testCapturedMouseSendsDeltas() throws {
+        let journal = Journal(), window = Offscreen(sender: Sink(journal: journal))
+        window.begin(name: "ПК", settings: settings(.cover))
+        window.show(.streaming, name: "ПК")
+        XCTAssertTrue(window.grabbed, "на весь екран — одразу: кути, Dock і рядок меню Mac не реагують")
+        let view = try XCTUnwrap(window.contentView?.subviews.first { $0 is VideoView })
+        journal.entries = []
+        view.mouseMoved(with: try mouseEvent(.mouseMoved, window, dx: 700, dy: 400))  // стрибок до середини
+        for _ in 0..<50 { view.mouseMoved(with: try mouseEvent(.mouseMoved, window, dx: 100, dy: -3)) }
+        XCTAssertEqual(journal.entries, Array(repeating: "зсув 100,-3", count: 50), "5000 точок в один бік — жодного краю")
+        journal.entries = []
+        window.windowDidResize(Notification(name: Notification.Name("тест")))
+        view.mouseMoved(with: try mouseEvent(.mouseMoved, window, dx: 90, dy: 0))
+        XCTAssertEqual(journal.entries, [])
+        view.mouseDown(with: try mouseEvent(.leftMouseDown, window))
+        view.mouseUp(with: try mouseEvent(.leftMouseUp, window))
+        XCTAssertEqual(journal.entries, ["+left", "-left"])
+        XCTAssertTrue(window.handleKey(mouseChord()))
+        XCTAssertFalse(window.grabbed)
+        view.layoutSubtreeIfNeeded()
+        journal.entries = []
+        view.mouseMoved(with: try mouseEvent(.mouseMoved, window, dx: 5, dy: 5))
+        XCTAssertEqual(journal.entries, ["місце"], "⌃⌥⇧M — знову місце курсора")
+    }
+
+    func testCursorIsReleased() {
+        func captured() -> Offscreen {
+            let window = Offscreen()
+            window.begin(name: "ПК", settings: settings(.cover))
+            window.show(.streaming, name: "ПК")
+            XCTAssertTrue(window.grabbed)
+            return window
+        }
+        let note = Notification(name: Notification.Name("тест"))
+        var window = captured()
+        window.key = false
+        window.windowDidResignKey(note)
+        XCTAssertFalse(window.grabbed, "втрата фокуса")
+        window.windowDidBecomeKey(note)
+        XCTAssertFalse(window.grabbed)
+        window.key = true
+        window.windowDidBecomeKey(note)
+        XCTAssertTrue(window.grabbed, "повернулися — гра далі")
+        window.appResignedActive()
+        XCTAssertFalse(window.grabbed, "⌥Tab чи ⌘Tab в іншу програму")
+        window.windowDidBecomeKey(note)
+        _ = window.handleKey(key(.keyDown, 12, [.control, .option, .shift]))
+        XCTAssertFalse(window.grabbed, "⌃⌥⇧Q")
+        window = captured()
+        _ = window.handleKey(key(.keyDown, 4, .command))
+        XCTAssertFalse(window.grabbed, "⌘H")
+        window = captured()
+        window.show(.ended(.host), name: "ПК")
+        XCTAssertFalse(window.grabbed, "кінець сеансу")
+        window.windowDidBecomeKey(note)
+        XCTAssertFalse(window.grabbed, "без картинки не захоплює")
+        window = captured()
+        window.close()
+        XCTAssertFalse(window.grabbed, "вікно закрито")
+        window = captured()
+        window.begin(name: "ПК", settings: settings(.cover))
+        XCTAssertFalse(window.grabbed, "новий сеанс: до першої картинки курсор вільний")
+    }
+
+    /// Робочий стіл: у вікні — звичайний курсор, на весь екран (обидва способи) — захоплений, ⌃⌥⇧F назад — відпущений.
+    func testCaptureFollowsFullScreen() {
+        for (at, mode) in [(0, StreamSettings.WindowMode.cover), (1, .space)] {
+            let window = Offscreen(), note = Notification(name: Notification.Name("тест"))
+            window.at = at
+            window.begin(name: "ПК", settings: settings(.window))
+            window.show(.streaming, name: "ПК")
+            window.windowDidBecomeKey(note)
+            XCTAssertFalse(window.grabbed)
+            window.toggleFullScreen(nil)
+            XCTAssertEqual(window.mode, mode)
+            XCTAssertTrue(window.grabbed, "вікно й так було ключовим — окремої події немає")
+            _ = window.handleKey(toggleChord())
+            XCTAssertEqual(window.mode, .window)
+            XCTAssertFalse(window.grabbed, "⌃⌥⇧F")
+            _ = window.handleKey(toggleChord())
+            XCTAssertTrue(window.grabbed)
+            window.slowExit = true
+            window.toggleFullScreen(nil)
+            if at == 1 {
+                window.windowWillExitFullScreen(note)
+                window.windowDidBecomeKey(note)
+            }
+            XCTAssertFalse(window.grabbed, "зелена кнопка чи меню; під час виходу з простору теж")
+        }
+    }
+
+    /// У звичайному вікні курсор захоплює клацання по картинці, і саме воно на ПК не йде.
+    func testWindowedCaptureNeedsAClick() throws {
+        let journal = Journal(), window = Offscreen(sender: Sink(journal: journal)), note = Notification(name: Notification.Name("тест"))
+        var game = settings(.window)
+        game.app = "Гра"
+        window.begin(name: "ПК", settings: game)
+        window.show(.streaming, name: "ПК")
+        window.windowDidBecomeKey(note)
+        XCTAssertFalse(window.grabbed, "інакше не взятися за заголовок")
+        let view = try XCTUnwrap(window.contentView?.subviews.first { $0 is VideoView })
+        view.layoutSubtreeIfNeeded()
+        let center = NSPoint(x: view.bounds.midX, y: view.bounds.midY)
+        func click(_ type: NSEvent.EventType) throws -> NSEvent {
+            try XCTUnwrap(NSEvent.mouseEvent(with: type, location: center, modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
+        }
+        view.mouseDown(with: try click(.leftMouseDown))
+        view.mouseUp(with: try click(.leftMouseUp))
+        XCTAssertTrue(window.grabbed)
+        XCTAssertEqual(journal.entries, [])
+        view.mouseDown(with: try click(.leftMouseDown))
+        XCTAssertEqual(journal.entries, ["+left"])
+        // Повний екран і назад: на весь екран захоплює сам, у вікні знову чекає на клацання.
+        _ = window.handleKey(toggleChord())
+        XCTAssertTrue(window.grabbed)
+        _ = window.handleKey(toggleChord())
+        XCTAssertFalse(window.grabbed)
+    }
+
     /// Перемикачі вікон беруть `AXStandardWindow`; вікно без рамки macOS сама називає `AXUnknown`.
     func testFullScreenWindowIsInWindowSwitchers() {
         let window = Offscreen()
@@ -349,7 +481,8 @@ final class WindowTests: XCTestCase {
     private struct Sink: InputSink {
         let journal: Journal
         func send(_ key: PCKey, down: Bool) { journal.entries.append((down ? "+" : "-") + "\(key.vk)") }
-        func move(_: PointerMapper.Position) {}
+        func move(_: PointerMapper.Position) { journal.entries.append("місце") }
+        func move(dx: Int16, dy: Int16) { journal.entries.append("зсув \(dx),\(dy)") }
         func button(_ button: InputSender.Button, down: Bool) { journal.entries.append((down ? "+" : "-") + "\(button)") }
         func scroll(x: Int16, y: Int16) {}
     }
@@ -389,7 +522,7 @@ final class WindowTests: XCTestCase {
         let center = NSPoint(x: view.bounds.midX, y: view.bounds.midY)
         view.mouseDown(with: try XCTUnwrap(NSEvent.mouseEvent(with: .leftMouseDown, location: center, modifierFlags: .shift, timestamp: 0, windowNumber: 0,
                                                             context: nil, eventNumber: 0, clickCount: 1, pressure: 1)))
-        XCTAssertEqual(journal.entries, ["+\(PCKey.shift.vk)", "+left"])
+        XCTAssertEqual(journal.entries, ["+\(PCKey.shift.vk)", "місце", "+left"])
         journal.entries = []
         session.stop()
         XCTAssertEqual(journal.entries, ["-\(PCKey.shift.vk)", "-left", "stop"])

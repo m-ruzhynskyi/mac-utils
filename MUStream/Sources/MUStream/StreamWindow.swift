@@ -10,8 +10,16 @@ class StreamWindow: NSWindow, NSWindowDelegate {
     private let panel = SessionPanel()
     private let overlay = OverlayView()
     private var translator = KeyTranslator()
+    private(set) var mouse = MouseCapture()
+    private var cursorGrabbed = false
     private var sender: any InputSink
-    private(set) var mode = StreamSettings.WindowMode.window
+    private(set) var mode = StreamSettings.WindowMode.window {
+        didSet {
+            // Хоч би як увійшли чи вийшли (⌃⌥⇧F, зелена кнопка, зміна екрана).
+            guard mode != oldValue else { return }
+            if mode == .window { releaseMouse() } else { captureIfFullScreen() }
+        }
+    }
     /// Від `begin` до закриття, навіть якщо вікно сховане чи сеанс уже скінчився.
     private(set) var isOpen = false
     private var windowedFrame: NSRect?
@@ -29,7 +37,7 @@ class StreamWindow: NSWindow, NSWindowDelegate {
         title = "MU Stream"
         isReleasedWhenClosed = false
         collectionBehavior = [.fullScreenPrimary, .managed]
-        contentMinSize = NSSize(width: 480, height: 300)
+        contentMinSize = NSSize(width: 600, height: 375)
         backgroundColor = .black
         delegate = self
         content.autoresizesSubviews = true
@@ -42,6 +50,12 @@ class StreamWindow: NSWindow, NSWindowDelegate {
         panel.isHidden = true
         content.addSubview(panel)
         view.onMove = { [weak self] in self?.sender.move($0) }
+        view.onMoveBy = { [weak self] in self?.sender.move(dx: $0, dy: $1) }
+        view.onCapturingClick = { [weak self] in
+            guard let self, mouse.click(fullScreen: mode != .window, canCapture: canCapture) else { return false }
+            applyMouse()
+            return true
+        }
         view.onButton = { [weak self] button, down, event in
             guard let self else { return }
             if down { send(translator.pointer(mods: Self.mods(event))) }
@@ -54,6 +68,7 @@ class StreamWindow: NSWindow, NSWindowDelegate {
         }
         view.onTopEdge = { [weak self] near in if near { self?.showPanel() } }
         panel.onFullScreen = { [weak self] in self?.toggleMode() }
+        panel.onMouse = { [weak self] in self?.toggleMouse() }
         panel.onDisconnect = { [weak self] in self?.onDisconnect?() }
         overlay.onRetry = { [weak self] in self?.onRetry?() }
         overlay.onClose = { [weak self] in self?.close() }
@@ -76,6 +91,8 @@ class StreamWindow: NSWindow, NSWindowDelegate {
         isActive = true
         title = name
         translator.macKeys = settings.macKeys
+        releaseMouse()
+        mouse = MouseCapture(app: settings.app)
         view.streamSize = CGSize(width: settings.width, height: settings.height)
         if !isVisible {
             contentAspectRatio = NSSize(width: settings.width, height: settings.height)
@@ -112,6 +129,7 @@ class StreamWindow: NSWindow, NSWindowDelegate {
         if live {
             panel.update(name: name, stats: "")
             showPanel()
+            captureIfFullScreen()
         } else {
             hidePanel()
             if case .ended = state {
@@ -124,7 +142,7 @@ class StreamWindow: NSWindow, NSWindowDelegate {
 
     func show(_ stats: StreamStats) {
         lastStats = stats.line
-        panel.update(name: title, stats: lastStats)
+        panel.update(name: title, stats: panelText)
         if !panel.isHidden { placePanel() }
     }
 
@@ -140,10 +158,16 @@ class StreamWindow: NSWindow, NSWindowDelegate {
             return true
         }
         guard view.isLive else { return false }
-        // Вихід і повний екран — як у Moonlight: ⌃⌥⇧Q і ⌃⌥⇧F.
-        if chord, event.keyCode == 12 || event.keyCode == 3 {
+        // Вихід, повний екран і захоплення миші — як у Moonlight: ⌃⌥⇧Q, ⌃⌥⇧F і ⌃⌥⇧M.
+        if chord, [12, 3, 46].contains(event.keyCode) {
+            if event.isARepeat { return true }
+            if event.keyCode == 46 {
+                releaseKeys()
+                toggleMouse()
+                return true
+            }
             releaseEverything()
-            if !event.isARepeat { event.keyCode == 12 ? onDisconnect?() : toggleMode() }
+            if event.keyCode == 12 { onDisconnect?() } else { toggleMode() }
             return true
         }
         switch event.type {
@@ -197,10 +221,54 @@ class StreamWindow: NSWindow, NSWindowDelegate {
         if ended { leave() }
     }
 
+    /// Клавіші, кнопки й курсор. Викликається за будь-якої втрати фокуса, приховування й кінця сеансу.
     private func releaseEverything() {
+        releaseKeys()
+        releaseMouse()
+    }
+
+    private func releaseKeys() {
         send(translator.releaseAll())
         view.releaseButtons { sender.button($0, down: false) }
     }
+
+    // MARK: Захоплення миші
+
+    private var canCapture: Bool { view.isLive && isKey && !hiddenWithApp && !leavingSpace && !closing }
+
+    private func toggleMouse() {
+        let full = mode != .window
+        mouse.toggle(fullScreen: full, canCapture: canCapture)
+        applyMouse()
+        StreamLog.shared.write("захоплення миші: \(mouse.isOn(fullScreen: full) ? "увімкнено" : "вимкнено")")
+        refreshPanel()
+    }
+
+    private func refreshPanel() {
+        showPanel()
+        panel.update(name: title, stats: panelText)
+        placePanel()
+    }
+
+    private func captureIfFullScreen() {
+        mouse.windowReady(fullScreen: mode != .window, canCapture: canCapture)
+        applyMouse()
+    }
+
+    private func releaseMouse() {
+        mouse.release()
+        applyMouse()
+    }
+
+    private func applyMouse() {
+        view.isCaptured = mouse.isCaptured
+        guard mouse.isCaptured != cursorGrabbed else { return }
+        cursorGrabbed = mouse.isCaptured
+        grabCursor(cursorGrabbed)
+        if cursorGrabbed { refreshPanel() }  // нагадати, як повернути курсор
+    }
+
+    private var panelText: String { mouse.isCaptured ? "⌃⌥⇧M — повернути курсор, ⌃⌥⇧Q — відключитися" : lastStats }
 
     private static func mods(_ event: NSEvent) -> MacMods {
         let f = event.modifierFlags
@@ -213,6 +281,9 @@ class StreamWindow: NSWindow, NSWindowDelegate {
     }
 
     func windowDidResignKey(_: Notification) { releaseEverything() }
+    /// Програма неактивна: курсор потрібен Mac, хоч би чи встигло вікно втратити фокус.
+    func appResignedActive() { releaseEverything() }
+    func windowDidBecomeKey(_: Notification) { captureIfFullScreen() }
 
     // MARK: Панель
 
@@ -228,7 +299,7 @@ class StreamWindow: NSWindow, NSWindowDelegate {
         hideTimer = Timer.scheduledTimer(withTimeInterval: 2.5, repeats: false) { [weak self] _ in MainActor.assumeIsolated { self?.hidePanel() } }
         guard panel.isHidden else { return }
         panel.isHidden = false
-        panel.update(name: title, stats: lastStats)
+        panel.update(name: title, stats: panelText)
         placePanel()
     }
 
@@ -238,7 +309,10 @@ class StreamWindow: NSWindow, NSWindowDelegate {
         view.panelFrame = nil
     }
 
-    func windowDidResize(_: Notification) { if !panel.isHidden { placePanel() } }
+    func windowDidResize(_: Notification) {
+        if !panel.isHidden { placePanel() }
+        if cursorGrabbed { centerCursor(); view.skipsNextMove = true }
+    }
 
     // MARK: Повний екран
 
@@ -348,7 +422,10 @@ class StreamWindow: NSWindow, NSWindowDelegate {
         coverAfterExit = true
         toggleSpace()
     }
-    func windowWillExitFullScreen(_: Notification) { leavingSpace = true }
+    func windowWillExitFullScreen(_: Notification) {
+        leavingSpace = true
+        releaseMouse()
+    }
     func windowDidExitFullScreen(_: Notification) {
         mode = .window
         contentAspectRatio = view.streamSize
@@ -417,6 +494,23 @@ class StreamWindow: NSWindow, NSWindowDelegate {
     /// Без `disableProcessSwitching` і `disableHideApplication`: ⌘Tab і ⌘H мають працювати й тут.
     static let coverOptions: NSApplication.PresentationOptions = [.hideDock, .hideMenuBar]
     func coverSystemBars(_ on: Bool) { NSApp.presentationOptions = on ? Self.coverOptions : [] }
+    var isKey: Bool { isKeyWindow }
+    /// Курсор стоїть посередині картинки, поки його захоплено: клацання не потрапить в інше вікно.
+    func grabCursor(_ on: Bool) {
+        if on {
+            NSCursor.hide()
+            centerCursor()
+            CGAssociateMouseAndMouseCursorPosition(0)
+        } else {
+            CGAssociateMouseAndMouseCursorPosition(1)
+            NSCursor.unhide()
+        }
+    }
+    func centerCursor() {
+        // Екран 0 — той, від якого рахує CoreGraphics; у нього вісь Y згори вниз.
+        guard let top = NSScreen.screens.first?.frame.maxY else { return }
+        CGWarpMouseCursorPosition(CGPoint(x: frame.midX, y: top - frame.midY))
+    }
     func bringToFront() { super.makeKeyAndOrderFront(nil) }
     func hideApp() { NSApp.hide(nil) }
 }
