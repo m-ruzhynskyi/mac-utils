@@ -180,15 +180,18 @@ class StreamWindow: NSWindow, NSWindowDelegate {
 
     /// ⌘Tab і значок у Dock показують програму, але не вікно, прибране через `orderOut`: повертаємо його самі.
     func appBecameActive() {
-        let ended = hiddenWithApp && mode == .space && !isActive
+        let ended = endedInHiddenSpace
         if hiddenWithApp { makeKeyAndOrderFront(nil) }
         if ended { return }  // вікно вже виходить із власного простору
         screensChanged()  // екрани могли змінитися, поки попереду була інша програма
     }
 
+    /// Сеанс скінчився, поки вікно сховане у власному просторі, і вихід звідти ще не почався.
+    private var endedInHiddenSpace: Bool { hiddenWithApp && mode == .space && !isActive && !closing && !leavingSpace }
+
     /// Будь-який показ скасовує «приховано», хоч би звідки він прийшов. Якщо сеанс тим часом скінчився, вікно повертається звичайним.
     override func makeKeyAndOrderFront(_: Any?) {
-        let ended = hiddenWithApp && mode == .space && !isActive
+        let ended = endedInHiddenSpace
         hiddenWithApp = false
         bringToFront()
         if ended { leave() }

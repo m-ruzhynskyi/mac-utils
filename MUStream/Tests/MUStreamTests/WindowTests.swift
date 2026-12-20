@@ -64,8 +64,11 @@ final class WindowTests: XCTestCase {
         override var currentScreen: ScreenArea? { areas[min(at, areas.count - 1)] }
         override var isAppActive: Bool { active }
         override var inSpace: Bool { space }
+        /// Вихід із простору триває, поки тест не викличе `windowDidExitFullScreen`.
+        var slowExit = false
         override func toggleSpace() {
             spaceToggles += 1
+            if space, slowExit { return }
             let note = Notification(name: Notification.Name("тест"))
             if space { windowWillExitFullScreen(note); space = false; windowDidExitFullScreen(note) } else { space = true; windowDidEnterFullScreen(note) }
         }
@@ -220,6 +223,25 @@ final class WindowTests: XCTestCase {
         window.active = true
         window.appBecameActive()
         XCTAssertEqual(window.shown, shown + 1)
+    }
+
+    /// Сховане вікно завершеного сеансу закрили, а програма стала активною ще до кінця виходу з простору.
+    func testClosingAHiddenSpaceWindowLeavesItOnce() {
+        let window = Offscreen()
+        window.at = 1
+        window.begin(name: "ПК", settings: settings(.space))
+        window.show(.streaming, name: "ПК")
+        _ = window.handleKey(key(.keyDown, 4, .command))
+        window.show(.ended(.host), name: "ПК")
+        (window.active, window.slowExit) = (true, true)
+        let toggles = window.spaceToggles
+        window.close()
+        window.appBecameActive()
+        window.makeKeyAndOrderFront(nil)
+        XCTAssertEqual(window.spaceToggles, toggles + 1)
+        window.space = false
+        window.windowDidExitFullScreen(Notification(name: Notification.Name("тест")))
+        XCTAssertFalse(window.isOpen)
     }
 
     private final class App: AppDelegate {
