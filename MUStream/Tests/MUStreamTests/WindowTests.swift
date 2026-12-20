@@ -622,7 +622,10 @@ final class WindowTests: XCTestCase {
 
     private final class App: AppDelegate {
         var connects = 0
-        override func newStreamWindow() -> StreamWindow { Offscreen() }
+        var delivered: [(event: ControlEvent, session: Int?)] = []
+        var sink: (any InputSink)?
+        override func newStreamWindow() -> StreamWindow { sink.map { Offscreen(sender: $0) } ?? Offscreen() }
+        override func deliver(_ event: ControlEvent, session: Int?) { delivered.append((event, session)) }
         override func unhideApp() {}
         override func activateApp() {}
         override func showConnect() { connects += 1 }
@@ -657,6 +660,68 @@ final class WindowTests: XCTestCase {
         let controlled = App(arguments: ["--control"])
         controlled.showCurrent()
         XCTAssertEqual(controlled.connects, 0, "керує Mac Utils — свого вікна підключення немає")
+    }
+
+    /// Під керуванням Mac Utils: закрите вікно — `closed`; «Відключитися» — `disconnect-requested`, і лише якщо Mac Utils
+    /// не відповіла (вікно відкрите, нового підключення немає) — відключитися самій. Події несуть номер сеансу.
+    func testControlledEvents() async throws {
+        let journal = Journal(), app = App(arguments: ["--control"])
+        app.sink = Sink(journal: journal)
+        let window = try XCTUnwrap(app.streamWindow as? Offscreen)
+        app.disconnectFallback = 0.2
+        app.run(.connect(host: "pc", settings: settings(.window), id: 7))
+        window.begin(name: "ПК", settings: settings(.window))
+        window.show(.streaming, name: "ПК")
+
+        // Win+L — запасне блокування.
+        app.run(.lock)
+        XCTAssertEqual(journal.entries.suffix(4), ["+91", "+76", "-76", "-91"])
+
+        app.disconnectPressed()
+        XCTAssertEqual(app.delivered.last?.event, .disconnectRequested)
+        XCTAssertEqual(app.delivered.last?.session, 7)
+        XCTAssertTrue(window.isOpen, "спершу Mac Utils блокує Windows")
+        try await Task.sleep(for: .milliseconds(500))
+        XCTAssertFalse(window.isOpen, "Mac Utils мовчить — відключилися самі")
+        XCTAssertEqual(app.delivered.last?.event, .closed)
+        XCTAssertEqual(app.delivered.last?.session, 7)
+
+        app.run(.lock)
+        XCTAssertEqual(journal.entries.filter { $0 == "+91" }.count, 1, "без сеансу Win+L не надсилається")
+
+        // Mac Utils відповіла новим підключенням — запасний шлях уже не спрацьовує; події — з новим номером.
+        let next = App(arguments: ["--control"])
+        next.disconnectFallback = 0.2
+        let second = try XCTUnwrap(next.streamWindow as? Offscreen)
+        next.run(.connect(host: "pc", settings: settings(.window), id: 8))
+        second.begin(name: "ПК", settings: settings(.window))
+        second.show(.streaming, name: "ПК")
+        next.disconnectPressed()
+        XCTAssertEqual(next.delivered.last?.session, 8)
+        next.run(.connect(host: "pc", settings: settings(.window), id: 9))
+        try await Task.sleep(for: .milliseconds(500))
+        XCTAssertTrue(second.isOpen, "нове підключення — не відключатися")
+        second.close()
+        XCTAssertEqual(next.delivered.last?.event, .closed)
+        XCTAssertEqual(next.delivered.last?.session, 9)
+
+        // Без керування подій немає.
+        let plain = App(arguments: [])
+        plain.streamWindow.begin(name: "ПК", settings: settings(.window))
+        plain.streamWindow.close()
+        XCTAssertTrue(plain.delivered.isEmpty)
+    }
+
+    /// Збережена роздільність, якої немає в списку (інший екран, старіша збірка), лишається вибраною.
+    func testSavedSizeOutsideTheList() {
+        let window = ConnectWindow()
+        var saved = settings(.window)
+        (saved.width, saved.height) = (3420, 2224)
+        window.fill(host: "pc", settings: saved)
+        XCTAssertEqual([window.chosen.width, window.chosen.height], [3420, 2224])
+        (saved.width, saved.height) = (1920, 1080)
+        window.fill(host: "pc", settings: saved)
+        XCTAssertEqual([window.chosen.width, window.chosen.height], [1920, 1080])
     }
 
     func testShowingTheWindowClearsHidden() {

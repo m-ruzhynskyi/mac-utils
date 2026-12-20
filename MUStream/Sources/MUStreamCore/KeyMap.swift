@@ -11,6 +11,7 @@ public struct PCKey: Hashable, Sendable, CustomStringConvertible {
     public static let control = PCKey(0xA2), rightControl = PCKey(0xA3, extended: true)
     public static let alt = PCKey(0xA4), rightAlt = PCKey(0xA5, extended: true)
     public static let win = PCKey(0x5B, extended: true)
+    public static let l = PCKey(0x4C)
     public static let capsLock = PCKey(0x14), backspace = PCKey(0x08), f4 = PCKey(0x73)
     public static let home = PCKey(0x24, extended: true), end = PCKey(0x23, extended: true)
     public static func letter(_ c: Character) -> PCKey { PCKey(c.asciiValue ?? 0) }

@@ -67,7 +67,7 @@ final class ControlProtocolTests: XCTestCase {
     }
 
     func testSettingsAreClamped() {
-        guard case let .connect(_, s)? = command(#"{"cmd":"connect","host":"pc","settings":{"width":99999,"height":1081,"fps":0,"bitrateKbps":-5}}"#) else { return XCTFail() }
+        guard case let .connect(_, s, _)? = command(#"{"cmd":"connect","host":"pc","settings":{"width":99999,"height":1081,"fps":0,"bitrateKbps":-5}}"#) else { return XCTFail() }
         XCTAssertEqual([s.width, s.height, s.fps, s.bitrateKbps], [7680, 1080, 10, 500])
     }
 
@@ -82,6 +82,11 @@ final class ControlProtocolTests: XCTestCase {
         XCTAssertFalse(ControlEvent.state(.ended(.failed(.hostError(5, "a\nb")))).line.contains(0x0A), "подія — рівно один рядок")
         XCTAssertEqual(json(.notice("ПК не закрив сеанс")) as NSDictionary, ["event": "notice", "message": "ПК не закрив сеанс"])
         XCTAssertEqual(json(.closed) as NSDictionary, ["event": "closed"])
+        let numbered = try? JSONSerialization.jsonObject(with: ControlEvent.state(.streaming).line(session: 4)) as? NSDictionary
+        XCTAssertEqual(numbered, ["event": "state", "state": "streaming", "session": 4])
+        XCTAssertNil((try? JSONSerialization.jsonObject(with: ControlEvent.hello.line(session: 4)) as? [String: Any])?["session"])
+        XCTAssertEqual(command(#"{"cmd":"connect","host":"pc","id":9}"#), .connect(host: "pc", settings: StreamSettings(), id: 9))
+        XCTAssertEqual(command(#"{"cmd":"lock"}"#), .lock)
         XCTAssertEqual(json(.disconnectRequested) as NSDictionary, ["event": "disconnect-requested"])
     }
 
@@ -172,8 +177,9 @@ final class HostReplyTests: XCTestCase {
                      NativeMode.Mode(width: 1710, height: 1112, flags: 0)]
         XCTAssertEqual(NativeMode.pick(modes)?.width, 2560)
         XCTAssertEqual(NativeMode.pick(modes)?.height, 1664)
-        XCTAssertEqual(NativeMode.pick([NativeMode.Mode(width: 1920, height: 1080, flags: 0), NativeMode.Mode(width: 3841, height: 2161, flags: 0)])?.width, 3840,
-                       "без позначки — найбільший, сторони парні")
+        XCTAssertNil(NativeMode.pick([NativeMode.Mode(width: 1920, height: 1080, flags: 0), NativeMode.Mode(width: 6016, height: 3384, flags: 0)]),
+                     "без позначки — не найбільший буфер HiDPI, а пікселі екрана")
+        XCTAssertEqual(NativeMode.pick([NativeMode.Mode(width: 2561, height: 1665, flags: 0x0200_0000)])?.width, 2560, "сторони парні")
         XCTAssertNil(NativeMode.pick([]))
     }
 

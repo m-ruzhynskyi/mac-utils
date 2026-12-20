@@ -202,6 +202,15 @@ class StreamWindow: NSWindow, NSWindowDelegate {
         return true
     }
 
+    /// Win+L на ПК (запасне блокування від Mac Utils): лише поки йде картинка. Утримувані клавіші спершу відпускаються.
+    @discardableResult
+    func sendWinL() -> Bool {
+        guard isOpen, isActive else { return false }
+        releaseEverything()
+        for (key, down) in [(PCKey.win, true), (PCKey.l, true), (PCKey.l, false), (PCKey.win, false)] { sender.send(key, down: down) }
+        return true
+    }
+
     private func send(_ outputs: [KeyTranslator.Output]) {
         for output in outputs {
             switch output {

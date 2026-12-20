@@ -57,10 +57,11 @@ public enum NativeMode {
     /// `kDisplayModeNativeFlag` з IOGraphicsTypes.h.
     public static let nativeFlag: UInt32 = 0x0200_0000
 
-    /// Режим із позначкою «рідний»; якщо такого немає — найбільший. Сторони парні.
+    /// Режим із позначкою «рідний». Без неї — nil: найбільший режим буває буфером HiDPI, більшим за панель
+    /// (віртуальні екрани, Sidecar, AirPlay), тож краще взяти поточні пікселі екрана. Сторони парні.
     public static func pick(_ modes: [Mode]) -> (width: Int, height: Int)? {
-        guard let best = modes.first(where: { $0.flags & nativeFlag != 0 }) ?? modes.max(by: { $0.width * $0.height < $1.width * $1.height }) else { return nil }
-        return (best.width & ~1, best.height & ~1)
+        guard let native = modes.first(where: { $0.flags & nativeFlag != 0 }) else { return nil }
+        return (native.width & ~1, native.height & ~1)
     }
 }
 

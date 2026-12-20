@@ -106,9 +106,10 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         NSApp.activate()
     }
 
-    private func connect(_ host: String, _ settings: StreamSettings) {
+    private func connect(_ host: String, _ settings: StreamSettings, id: Int? = nil) {
+        session?.stop()  // команда `connect` під час сеансу: спершу завершити його (його `ended` — ще зі старим номером)
+        sessionID = id
         guard let session else { return }
-        session.stop()  // команда `connect` під час сеансу: спершу завершити його
         (lastHost, lastSettings) = (host, settings)
         if !controlled {
             defaults.set(host, forKey: "host")
@@ -180,16 +181,24 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     /// Під керуванням Mac Utils «Відключитися» робить вона: спершу блокує Windows. Не відповіла за 5 с — відключаємося самі.
-    @objc private func disconnectPressed() {
+    @objc func disconnectPressed() {
         guard controlled else { return disconnect() }
         report(.disconnectRequested)
-        let mine = session?.generationToken
-        DispatchQueue.main.asyncAfter(deadline: .now() + 5) { [weak self] in
-            guard let self, self.session?.state.isActive == true, self.session?.generationToken == mine else { return }
-            StreamLog.shared.write("Mac Utils не відключила за 5 с — відключаюся сама")
+        disconnectAsks += 1
+        let (ask, mine) = (disconnectAsks, sessionID)
+        DispatchQueue.main.asyncAfter(deadline: .now() + disconnectFallback) { [weak self] in
+            // Вікно ще відкрите, нового підключення не було — Mac Utils не відповіла.
+            guard let self, ask == self.disconnectAsks, mine == self.sessionID, self.streamWindow.isOpen else { return }
+            StreamLog.shared.write("Mac Utils не відключила за \(Int(self.disconnectFallback)) с — відключаюся сама")
             self.disconnect()
         }
     }
+
+    /// Скільки чекати, поки Mac Utils відключить після `disconnect-requested`. Тести вкорочують.
+    var disconnectFallback: Double = 5
+    private var disconnectAsks = 0
+    /// Номер сеансу від Mac Utils (`connect.id`): з ним ідуть події, щоб запізнілі події попереднього сеансу не плутались.
+    private var sessionID: Int?
 
     private static func firstSettings() -> StreamSettings {
         var s = StreamSettings()
@@ -223,8 +232,11 @@ class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func report(_ event: ControlEvent) {
         guard controlled else { return }
-        output.send(event)
+        deliver(event, session: sessionID)
     }
+
+    /// Тести підміняють, щоб бачити події.
+    func deliver(_ event: ControlEvent, session: Int?) { output.send(event, session: session) }
 
     private func readCommands() {
         FileHandle.standardInput.readabilityHandler = { [weak self] handle in
@@ -240,9 +252,12 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         lines.append(data).compactMap(ControlCommand.init(line:)).forEach(run)
     }
 
-    private func run(_ command: ControlCommand) {
+    func run(_ command: ControlCommand) {
         switch command {
-        case let .connect(host, settings): connect(host, settings)
+        case let .connect(host, settings, id): connect(host, settings, id: id)
+        case .lock:
+            let sent = streamWindow.sendWinL()
+            StreamLog.shared.write(sent ? "Win+L надіслано" : "Win+L не надіслано: сеансу немає")
         case .disconnect: disconnect()
         case .show: showCurrent()
         case .quit: NSApp.terminate(nil)

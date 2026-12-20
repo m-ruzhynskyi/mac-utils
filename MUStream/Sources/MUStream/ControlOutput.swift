@@ -10,7 +10,7 @@ final class ControlOutput: @unchecked Sendable {
 
     init(_ file: FileHandle) { self.file = file }
 
-    func send(_ event: ControlEvent) {
+    func send(_ event: ControlEvent, session: Int? = nil) {
         let accepted = lock.withLock {
             if case .stats = event, waiting >= 4 { return false }
             guard waiting < 1000 else { return false }
@@ -19,7 +19,7 @@ final class ControlOutput: @unchecked Sendable {
         }
         guard accepted else { return }
         queue.async { [self] in
-            try? file.write(contentsOf: event.line + Data([0x0A]))
+            try? file.write(contentsOf: event.line(session: session) + Data([0x0A]))
             lock.withLock { waiting -= 1 }
         }
     }

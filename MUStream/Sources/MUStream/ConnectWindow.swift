@@ -70,10 +70,15 @@ final class ConnectWindow: NSWindow {
             sizes.insert(pixels, at: 0)
             titles.insert("Як цей екран (\(pixels.0)×\(pixels.1))", at: 0)
         }
+        // Збережена роздільність, якої в списку немає (інший екран, старіша збірка): лишається вибраною, доки людина не змінить.
+        if !sizes.contains(where: { $0 == (s.width, s.height) }) {
+            sizes.append((s.width, s.height))
+            titles.append("\(s.width)×\(s.height)")
+        }
         size.removeAllItems()
         size.addItems(withTitles: titles)
         setContentSize(contentView?.fittingSize ?? frame.size)
-        size.selectItem(at: sizes.lastIndex { $0 == (s.width, s.height) } ?? 0)
+        size.selectItem(at: sizes.firstIndex { $0 == (s.width, s.height) } ?? 0)
         fps.selectItem(withTitle: "\(s.fps)")
         if fps.selectedItem == nil { fps.selectItem(withTitle: "60") }
         bitrate.selectItem(at: Self.rates.firstIndex { $0 * 1000 >= s.bitrateKbps } ?? 4)
@@ -83,6 +88,9 @@ final class ConnectWindow: NSWindow {
         keys.state = s.macKeys ? .on : .off
         sound.state = s.sound ? .on : .off
     }
+
+    /// Що піде в «Підключитися» (для тестів).
+    var chosen: StreamSettings { settings }
 
     private var settings: StreamSettings {
         var s = StreamSettings()
