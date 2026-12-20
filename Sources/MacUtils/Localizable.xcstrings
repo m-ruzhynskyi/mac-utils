@@ -7193,6 +7193,23 @@
         }
       }
     },
+    "Если программа на ПК не даёт выключить его — через минуту появится «Выключить принудительно…»; «Питание с Mac» можно выключить на ПК в MU Station → «Функции»" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "If an app on the PC blocks shutting down, “Force Shut Down…” appears after a minute; “Power from Mac” can be turned off on the PC in MU Station → “Features”"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Якщо програма на ПК не дає його вимкнути — за хвилину з’явиться «Вимкнути примусово…»; «Живлення з Mac» можна вимкнути на ПК у MU Station → «Функції»"
+          }
+        }
+      }
+    },
     "Есть в файле" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -18602,6 +18619,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Порядок вкладок"
+          }
+        }
+      }
+    },
+    "После команды строка ПК показывает, что с ним: «Перезагружается…», «Перезагружен за 1 мин 12 с», «Выключен с этого Mac», «Спит». Пока ПК выключается по вашей команде, Mac Utils не пугает «похоже, нет света»" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "After a command, the PC’s row shows what’s happening: “Restarting…”, “Restarted in 1 min 12 s”, “Shut down from this Mac”, “Asleep”. While the PC is shutting down on your command, Mac Utils won’t warn “looks like a power outage”"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Після команди рядок ПК показує, що з ним: «Перезавантажується…», «Перезавантажено за 1 хв 12 с», «Вимкнено з цього Mac», «Спить». Поки ПК вимикається за вашою командою, Mac Utils не лякає «схоже, немає світла»"
           }
         }
       }
