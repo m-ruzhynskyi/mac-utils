@@ -374,7 +374,7 @@ final class MediaTests: XCTestCase {
         let wanted = LaunchedMode(appID: 5, settings: settings)
         XCTAssertEqual(LaunchPlan.choose(currentGame: 0, wanted: wanted, launched: wanted), .launch, "на ПК нічого не відкрито")
         XCTAssertEqual(LaunchPlan.choose(currentGame: 5, wanted: wanted, launched: wanted), .resume)
-        XCTAssertEqual(LaunchPlan.choose(currentGame: 5, wanted: wanted, launched: nil), .restart, "невідомо, з яким режимом")
+        XCTAssertEqual(LaunchPlan.choose(currentGame: 5, wanted: wanted, launched: nil), .ask, "запустив інший клієнт — спитати")
         XCTAssertEqual(LaunchPlan.choose(currentGame: 9, wanted: wanted, launched: nil), .launch, "чужу програму не закриваємо")
         settings.fps = 120
         XCTAssertEqual(LaunchPlan.choose(currentGame: 5, wanted: LaunchedMode(appID: 5, settings: settings), launched: wanted), .restart)

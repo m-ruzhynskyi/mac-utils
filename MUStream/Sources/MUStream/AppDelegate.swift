@@ -32,6 +32,9 @@ class AppDelegate: NSObject, NSApplicationDelegate {
                 self?.report(.stats($0))
             }
             streamWindow.releaseInputBeforeStop(of: session)
+            session.onAskRestart = { [weak self, weak session] app in
+                self?.streamWindow.askRestart(app: app) { session?.answerRestart($0) }
+            }
             self.session = session
         } catch {
             StreamLog.shared.write("файл зв’язування не прочитано: \(error)")

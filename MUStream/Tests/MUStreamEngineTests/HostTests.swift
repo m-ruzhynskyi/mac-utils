@@ -185,26 +185,76 @@ final class HostTests: XCTestCase {
         XCTAssertNil(lastRequest("/resume"))
         XCTAssertEqual(try HostStore(folder: folder).host(address)?.launched?.text, "2560×1664@60")
 
-        // Запустив хтось інший: режим невідомий.
+        // Запустив хтось інший: режим невідомий — питаємо, а не закриваємо мовчки.
+        session.stop()
+        for answer in [false, true] {
+            try HostStore(folder: folder).setLaunched(address, nil)
+            fake_host_clear_log(host)
+            let fresh = StreamSession(store: try HostStore(folder: folder), link: FakeLink())
+            let asked = expectation(description: "питання"), live = expectation(description: "картинка")
+            fresh.onAskRestart = { app in
+                XCTAssertEqual(app, "Desktop")
+                XCTAssertNil(self.lastRequest("/cancel"), "до відповіді нічого не закриваємо")
+                asked.fulfill()
+                fresh.answerRestart(answer)
+            }
+            fresh.onState = { if $0 == .streaming { live.fulfill() } }
+            fresh.start(host: http, settings: other)
+            await fulfillment(of: [asked, live], timeout: 10)
+            XCTAssertEqual(lastRequest("/cancel") != nil, answer)
+            XCTAssertNotNil(lastRequest(answer ? "/launch" : "/resume"))
+            XCTAssertEqual(try HostStore(folder: folder).host(address)?.launched?.text, answer ? "2560×1664@60" : nil, "як є — режим невідомий")
+            fresh.stop()
+        }
+
+        // Поки питаємо, сеанс скасували: ні /cancel, ні запуску.
         try HostStore(folder: folder).setLaunched(address, nil)
         fake_host_clear_log(host)
-        let fresh = StreamSession(store: try HostStore(folder: folder), link: FakeLink())
-        session.stop()
-        let live = expectation(description: "картинка")
-        fresh.onState = { if $0 == .streaming { live.fulfill() } }
-        fresh.start(host: http, settings: other)
-        await fulfillment(of: [live], timeout: 10)
-        XCTAssertNotNil(lastRequest("/cancel"))
-        XCTAssertNotNil(lastRequest("/launch"))
-        fresh.stop()
+        let cancelled = StreamSession(store: try HostStore(folder: folder), link: FakeLink())
+        let asked = expectation(description: "питання")
+        cancelled.onAskRestart = { _ in asked.fulfill() }
+        cancelled.start(host: http, settings: other)
+        await fulfillment(of: [asked], timeout: 10)
+        cancelled.stop()
+        try await Task.sleep(for: .milliseconds(300))
+        XCTAssertNil(lastRequest("/cancel"))
+        XCTAssertNil(lastRequest("/launch"))
+        XCTAssertNil(lastRequest("/resume"))
+        cancelled.answerRestart(true)  // запізніла відповідь нічого не робить
+    }
 
-        // Кнопка «Завершити сеанс на ПК».
+    /// «Завершити сеанс на ПК»: /cancel лише після зупинки з’єднання; нове підключення чекає на нього.
+    @MainActor func testQuitWaitsForTheStop() async throws {
+        let link = FakeLink(holdStop: true)
+        let session = try await streaming(link)
+        let http = "127.0.0.1:\(fake_host_http_port(host))"
+        session.onWillStop = { link.note("release") }
         fake_host_clear_log(host)
         let quit = expectation(description: "завершено")
-        fresh.quitOnHost(http) { ok in XCTAssertTrue(ok); quit.fulfill() }
+        var result: Bool?
+        session.quitOnHost(http) { ok in
+            result = ok
+            quit.fulfill()
+        }
+        session.start(host: http, settings: StreamSettings())
+        try await Task.sleep(for: .milliseconds(300))
+        XCTAssertNil(lastRequest("/cancel"), "з’єднання ще зупиняється")
+        XCTAssertEqual(link.log, ["start", "release", "stop"])
+        link.finishStop()
         await fulfillment(of: [quit], timeout: 10)
+        XCTAssertEqual(result, true)
         XCTAssertNotNil(lastRequest("/cancel"))
-        XCTAssertNil(try HostStore(folder: folder).host(address)?.launched)
+        var waited = 0
+        while session.state != .streaming, waited < 200 {
+            try await Task.sleep(for: .milliseconds(10))
+            waited += 1
+        }
+        XCTAssertEqual(session.state, .streaming, "нове підключення — після /cancel")
+        XCTAssertNotNil(lastRequest("/launch"), "ПК уже вільний: запуск, а не під’єднання")
+        let launched = try HostStore(folder: folder).host(address)?.launched
+        XCTAssertEqual(launched?.text, "1920×1080@60")
+        session.stop()
+        link.finishStop()
     }
 
     /// Нове підключення чекає на зупинку попереднього, але не після скасування.
@@ -245,6 +295,7 @@ final class HostTests: XCTestCase {
         fake_host_hold_pairing(host, true)
         session.start(host: "127.0.0.1:\(fake_host_http_port(host))", settings: StreamSettings())
         await fulfillment(of: [live], timeout: 10)
+        session.onState = nil  // інакше наступна картинка того ж сеансу виконала б очікування вдруге
         return session
     }
 

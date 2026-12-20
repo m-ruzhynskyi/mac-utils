@@ -28,6 +28,12 @@ public final class StreamSession {
     private var afterStop: [() -> Void] = []
 
     private var pendingStart: (() -> Void)?
+    /// Іде «Завершити сеанс на ПК»: нове підключення чекає, інакше запізнілий `/cancel` закрив би щойно запущене.
+    private var quitting = false
+
+    /// На ПК ту саму програму відкрив хтось інший. Вікно питає людину й відповідає через `answerRestart`.
+    public var onAskRestart: ((_ app: String) -> Void)?
+    private var answer: CheckedContinuation<Bool, Never>?
 
     public convenience init(store: HostStore) { self.init(store: store, link: StreamConnection.shared) }
 
@@ -38,7 +44,7 @@ public final class StreamSession {
 
     public func start(host text: String, settings: StreamSettings) {
         // Попереднє з’єднання ще зупиняється — почати після нього.
-        if stopping { pendingStart = { [weak self] in self?.start(host: text, settings: settings) }; return }
+        if stopping || quitting { pendingStart = { [weak self] in self?.start(host: text, settings: settings) }; return }
         guard apply(.start) else { return }
         generation += 1
         self.settings = settings.sanitized
@@ -77,16 +83,25 @@ public final class StreamSession {
         }
         apply(.launching)
         let wanted = LaunchedMode(appID: app.id, settings: settings)
-        let plan = LaunchPlan.choose(currentGame: info.currentGame, wanted: wanted, launched: known?.launched)
+        // Запам’ятоване стосується лише нашої програми, поки вона відкрита.
+        if info.currentGame != app.id, known?.launched != nil { try? store.setLaunched(address, nil) }
+        var plan = LaunchPlan.choose(currentGame: info.currentGame, wanted: wanted, launched: info.currentGame == app.id ? known?.launched : nil)
+        if plan == .ask {
+            StreamLog.shared.write("на ПК «\(app.title)» відкрив інший клієнт: питаю, чи перезапустити")
+            plan = try await askRestart(app.title) ? .restart : .resume
+            guard mine == generation else { return }
+        }
         if plan == .restart {
             // Інакше картинка лишилася б у старому режимі дисплея ПК (смуги, «квадрат»).
-            StreamLog.shared.write("на ПК відкрито з \(known?.launched?.text ?? "невідомими параметрами"), треба \(wanted.text): закриваю й запускаю знову")
+            StreamLog.shared.write("на ПК відкрито з \(known?.launched?.text ?? "чужими параметрами"), треба \(wanted.text): закриваю й запускаю знову")
             info = try await Self.quit(client, info, certificate)
+            try? store.setLaunched(address, nil)
         }
         StreamLog.shared.write(plan == .resume ? "запуск: під’єднуюся до відкритого" : "запуск: \(wanted.text)")
         let key = Self.random(16), iv = Self.random(4) + Data(count: 12)
         let rtsp = try await client.launch(app, info: info, settings: settings, key: key, iv: iv, pinned: certificate, resume: plan == .resume)
-        try? store.setLaunched(address, wanted)
+        // Підключилися як є до чужого запуску — з яким режимом, не знаємо.
+        try? store.setLaunched(address, plan == .resume && known?.launched == nil ? nil : wanted)
         try Task.checkCancellation()
         guard mine == generation, state == .launching else { return }
         let frame = onFrame
@@ -133,36 +148,78 @@ public final class StreamSession {
     }
 
     /// `/cancel` і чекає, доки ПК справді звільниться (до 5 с). Повертає свіжий стан ПК.
+    /// Питання у вікні; поки людина думає, сеанс стоїть на «запускаю». Скасування сеансу — відповідь «ні» й вихід.
+    private func askRestart(_ app: String) async throws -> Bool {
+        let restart = await withTaskCancellationHandler {
+            await withCheckedContinuation { (done: CheckedContinuation<Bool, Never>) in
+                answer = done
+                if Task.isCancelled { answerRestart(false) } else { onAskRestart?(app) }
+            }
+        } onCancel: {
+            Task { @MainActor [weak self] in self?.answerRestart(false) }
+        }
+        try Task.checkCancellation()
+        StreamLog.shared.write(restart ? "відповідь: перезапустити" : "відповідь: підключитися як є")
+        return restart
+    }
+
+    /// Відповідь на `onAskRestart`. Повторна чи запізніла нічого не робить.
+    public func answerRestart(_ restart: Bool) {
+        let waiting = answer
+        answer = nil
+        waiting?.resume(returning: restart)
+    }
+
+    /// `/cancel` і чекає, доки ПК справді звільниться (до 5 с). Повертає свіжий стан ПК.
     private static func quit(_ client: HostClient, _ info: ServerInfo, _ certificate: String) async throws -> ServerInfo {
-        try await client.cancel(info, pinned: certificate)
+        let closed = try await client.cancel(info, pinned: certificate)
+        if !closed { StreamLog.shared.write("ПК відповів, що програму не закрив") }
         var fresh = info
         for _ in 0..<20 {
-            fresh = try await client.serverInfo(pinned: certificate)
-            if fresh.currentGame == 0 { break }
+            // Один невдалий запит стану не зриває запуску: спробуємо ще.
+            do {
+                fresh = try await client.serverInfo(pinned: certificate)
+                if fresh.currentGame == 0 { return fresh }
+            } catch is CancellationError {
+                throw CancellationError()
+            } catch {}
             try await Task.sleep(for: .milliseconds(250))
         }
+        StreamLog.shared.write("ПК не звільнився за 5 с після /cancel, запускаю все одно")
         return fresh
     }
 
     /// «Завершити сеанс на ПК»: відключитися й закрити програму на ПК, щоб наступне підключення почалося з чистого режиму.
     /// `done(true)` — ПК вільний.
+    /// `/cancel` — лише коли з’єднання вже зупинилося: інакше відпускання клавіш і кінець сеансу могли б не дійти до ПК.
     public func quitOnHost(_ text: String, done: (@MainActor (Bool) -> Void)? = nil) {
         stop()
         guard let address = HostAddress(text), let certificate = store.host(address)?.certificate else { done?(false); return }
-        let store = store
-        Task {
-            do {
-                let client = HostClient(address: address, identity: try store.identity())
-                let info = try await client.serverInfo(pinned: certificate)
-                if info.currentGame != 0 { _ = try await Self.quit(client, info, certificate) }
-                try? store.setLaunched(address, nil)
-                StreamLog.shared.write("сеанс на ПК завершено")
-                done?(true)
-            } catch {
-                StreamLog.shared.write("сеанс на ПК не завершено: \(error)")
-                done?(false)
-            }
+        quitting = true
+        whenStopped { [weak self] in Task { @MainActor in await self?.quit(address, certificate, done) } }
+    }
+
+    private func quit(_ address: HostAddress, _ certificate: String, _ done: (@MainActor (Bool) -> Void)?) async {
+        var ok = false
+        do {
+            let client = HostClient(address: address, identity: try store.identity())
+            let info = try await client.serverInfo(pinned: certificate)
+            if info.currentGame != 0 { _ = try await Self.quit(client, info, certificate) }
+            try? store.setLaunched(address, nil)
+            StreamLog.shared.write("сеанс на ПК завершено")
+            ok = true
+        } catch {
+            StreamLog.shared.write("сеанс на ПК не завершено: \(error)")
         }
+        quitDone()
+        done?(ok)
+    }
+
+    private func quitDone() {
+        quitting = false
+        let start = pendingStart
+        pendingStart = nil
+        start?()
     }
 
     /// Завершити сеанс. Програма на ПК лишається відкритою, як після виходу з Moonlight.

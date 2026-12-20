@@ -137,8 +137,9 @@ public struct HostClient: Sendable {
     }
 
     /// Закрити програму на ПК (як «Завершити» в Moonlight). Sunshine повертає дисплей ПК у звичайний режим.
-    public func cancel(_ info: ServerInfo, pinned: String) async throws {
-        _ = try await call("/cancel", port: info.httpsPort, pinned: pinned, timeoutMs: 20_000)
+    /// false — ПК відповів, що не закрив (`<cancel>0</cancel>`).
+    public func cancel(_ info: ServerInfo, pinned: String) async throws -> Bool {
+        try await call("/cancel", port: info.httpsPort, pinned: pinned, timeoutMs: 20_000).fields["cancel"] != "0"
     }
 
     // MARK: Зв’язування

@@ -158,6 +158,11 @@ class StreamWindow: NSWindow, NSWindowDelegate {
         }
     }
 
+    /// На ПК ту саму програму відкрив інший клієнт: перезапустити з нашими параметрами чи підключитися як є.
+    func askRestart(app: String, answer: @escaping (Bool) -> Void) {
+        overlay.ask(app: app, answer: answer)
+    }
+
     func show(_ stats: StreamStats) {
         lastStats = stats.line
         updatePanel()
@@ -656,6 +661,8 @@ final class OverlayView: NSView {
     private lazy var closeButton = NSButton(title: "Закрити", target: self, action: #selector(closePressed))
     var onRetry: (() -> Void)?
     var onClose: (() -> Void)?
+    /// Поки питаємо, кнопки відповідають на питання.
+    private var asking: ((Bool) -> Void)?
 
     init() {
         super.init(frame: .zero)
@@ -687,6 +694,8 @@ final class OverlayView: NSView {
     override func mouseDown(with event: NSEvent) {}
 
     func show(_ state: SessionState, name: String) {
+        asking = nil
+        retry.keyEquivalent = "\r"
         isHidden = state == .streaming
         var code = "", title = "Підключаюся до «\(name)»", text = "", ended = false, failed = false
         switch state {
@@ -716,6 +725,29 @@ final class OverlayView: NSView {
         closeButton.title = ended ? "Закрити" : "Скасувати"
     }
 
-    @objc private func retryPressed() { onRetry?() }
-    @objc private func closePressed() { onClose?() }
+    func ask(app: String, answer: @escaping (Bool) -> Void) {
+        asking = answer
+        isHidden = false
+        heading.stringValue = "На ПК уже відкрито з іншими параметрами. Перезапустити?"
+        detail.stringValue = "«\(app)» на ПК відкрив інший клієнт, наприклад Moonlight. Перезапуск поставить роздільність MU Stream, але закриє програму на ПК: незбережене в ній загубиться."
+        (detail.isHidden, pin.isHidden, spinner.isHidden) = (false, true, true)
+        spinner.stopAnimation(nil)
+        (retry.isHidden, retry.title, closeButton.title) = (false, "Перезапустити", "Підключитися як є")
+        retry.keyEquivalent = ""  // закриття програми на ПК — лише свідомим натисканням
+    }
+
+    @objc private func retryPressed() { answered(true) ?? onRetry?() }
+    @objc private func closePressed() { answered(false) ?? onClose?() }
+
+    /// nil — питання немає.
+    private func answered(_ restart: Bool) -> Void? {
+        guard let asking else { return nil }
+        self.asking = nil
+        (heading.stringValue, detail.stringValue, retry.isHidden, spinner.isHidden) = ("Запускаю", restart ? "Закриваю програму на ПК і відкриваю знову…" : "Під’єднуюся…", true, false)
+        spinner.startAnimation(nil)
+        closeButton.title = "Скасувати"
+        retry.keyEquivalent = "\r"
+        asking(restart)
+        return ()
+    }
 }

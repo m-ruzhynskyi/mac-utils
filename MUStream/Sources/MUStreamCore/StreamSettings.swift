@@ -53,14 +53,16 @@ public struct LaunchedMode: Codable, Equatable, Sendable {
     public var text: String { "\(width)×\(height)@\(fps)" }
 }
 
-/// Запустити програму на ПК, під’єднатися до запущеної чи перезапустити її.
+/// Запустити програму на ПК, під’єднатися до запущеної, перезапустити її чи спершу спитати людину.
 public enum LaunchPlan: Equatable, Sendable {
-    case launch, resume, restart
+    case launch, resume, restart, ask
 
-    /// `launched` — з чим запускали ми; nil — не знаємо (запустив Moonlight чи старіша MU Stream), тож режиму не довіряємо.
-    /// Інша програма на ПК — `launch`: Sunshine відмовить, а закривати чужу програму мовчки не можна.
+    /// `launched` — з чим ту саму програму запускали ми; nil — запустив хтось інший (Moonlight, інший Mac), і закрити її мовчки
+    /// не можна: там може бути незбережене. Тоді — `ask`, як у Moonlight.
+    /// Інша програма на ПК — `launch`, як і раніше: Sunshine сам вирішує, що з нею робити.
     public static func choose(currentGame: Int, wanted: LaunchedMode, launched: LaunchedMode?) -> LaunchPlan {
         guard currentGame != 0, currentGame == wanted.appID else { return .launch }
+        guard let launched else { return .ask }
         return launched == wanted ? .resume : .restart
     }
 }
