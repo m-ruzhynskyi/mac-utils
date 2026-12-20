@@ -1,6 +1,6 @@
 #!/bin/bash
 # Збирає build/MU Stream.app (лише arm64). Потрібні Xcode і Homebrew: openssl@3, opus.
-# Підпис ad-hoc; інший — SIGN_IDENTITY="…" ./build.sh. Нічого не встановлює й не запускає.
+# Підпис ad-hoc; інший — SIGN_IDENTITY="…" ./build.sh. Нічого не встановлює; запускає лише --self-test (без вікон і мережі).
 set -euo pipefail
 cd "$(dirname "$0")"
 openssl="${MUSTREAM_OPENSSL:-/opt/homebrew/opt/openssl@3}"
@@ -40,4 +40,5 @@ codesign --verify --strict "$app"
 [[ "$(lipo -archs "$app/Contents/MacOS/MUStream")" == arm64 ]] || { echo "Не arm64" >&2; exit 1; }
 # Усе чуже має бути всередині: бібліотек Homebrew у залежностях бути не може.
 if otool -L "$app/Contents/MacOS/MUStream" | tail -n +2 | grep -vE '^\s+(/usr/lib|/System)/'; then echo "Зайва залежність" >&2; exit 1; fi
+"$app/Contents/MacOS/MUStream" --self-test
 echo "Готово: $PWD/$app ($(du -sh "$app" | cut -f1 | tr -d ' '))"

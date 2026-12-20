@@ -28,6 +28,7 @@ OpenSSL і Opus з Homebrew зібрані під версію macOS, на як�
 
 - без аргументів — вікно підключення;
 - `--connect <адреса>` — одразу, з останніми параметрами;
+- `--help`, `--self-test` — відповідь у термінал, без вікон, мережі та звуку;
 - `--control` — рядки JSON через stdin/stdout: команди `connect`, `disconnect`, `show`, `quit`; події `hello`, `state`, `stats`
   (`Sources/MUStreamCore/ControlProtocol.swift`).
 

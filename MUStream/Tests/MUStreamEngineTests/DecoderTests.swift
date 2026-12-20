@@ -115,6 +115,10 @@ final class DecoderTests: XCTestCase {
         XCTAssertNil(AudioPlayer(rate: 48000, channels: 6, streams: 4, coupled: 2, mapping: [0, 1, 2, 3, 4, 5]))
     }
 
+    func testSelfTest() {
+        for check in SelfTest.run() { XCTAssertTrue(check.ok, check.name) }
+    }
+
     func testInputEvents() {
         var sender = InputSender()
         var e = sender.event(.control, down: true)
