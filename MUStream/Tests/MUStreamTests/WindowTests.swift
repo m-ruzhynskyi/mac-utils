@@ -85,12 +85,15 @@ final class WindowTests: XCTestCase {
     func testDisconnectedMonitorWhileCovering() {
         let window = Offscreen(), external = Offscreen.external, notched = Offscreen.notched
         window.at = 1
-        window.begin(name: "ПК", settings: settings(.window))
+        window.begin(name: "ПК", settings: settings(.cover))
+        _ = window.handleKey(toggleChord())
         let place = NSRect(x: 2000, y: 200, width: 1600, height: 928)
         window.setFrame(place, display: false)
-        window.begin(name: "ПК", settings: settings(.cover))
+        _ = window.handleKey(toggleChord())
         XCTAssertEqual(window.frame, external.frame)
-        window.setFrame(external.frame, display: false)
+        _ = window.handleKey(toggleChord())
+        XCTAssertEqual(window.frame, place, "монітор на місці — вікно там, де було")
+        _ = window.handleKey(toggleChord())
         (window.areas, window.at) = ([notched], 0)
         window.screensChanged()
         XCTAssertEqual(window.frame, notched.frame)
