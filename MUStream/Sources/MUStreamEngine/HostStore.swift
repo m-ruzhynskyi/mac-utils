@@ -6,6 +6,8 @@ public final class HostStore: @unchecked Sendable {
     public struct Host: Codable, Equatable, Sendable {
         public var certificate: String
         public var name: String
+        /// З чим ми востаннє запускали програму на ПК (`LaunchPlan`).
+        public var launched: LaunchedMode?
     }
 
     private struct Contents: Codable { var identity: ClientIdentity?; var hosts: [String: Host] = [:] }
@@ -43,7 +45,15 @@ public final class HostStore: @unchecked Sendable {
 
     public func remember(_ address: HostAddress, certificate: String, name: String) throws {
         try lock.withLock {
-            contents.hosts[key(address)] = Host(certificate: certificate, name: name)
+            contents.hosts[key(address)] = Host(certificate: certificate, name: name, launched: nil)
+            try save()
+        }
+    }
+
+    public func setLaunched(_ address: HostAddress, _ mode: LaunchedMode?) throws {
+        try lock.withLock {
+            guard contents.hosts[key(address)] != nil, contents.hosts[key(address)]?.launched != mode else { return }
+            contents.hosts[key(address)]?.launched = mode
             try save()
         }
     }

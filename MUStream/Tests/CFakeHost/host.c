@@ -196,7 +196,13 @@ static char* respond(fake_host* h, char* target, bool https, bool trusted) {
     } else if (https && trusted && strcmp(target, "/applist") == 0) {
         asprintf(&out, ROOT "<App><IsHdrSupported>0</IsHdrSupported><AppTitle>Гра &amp; Ко</AppTitle><ID>7</ID></App>"
                  "<App><AppTitle>Desktop</AppTitle><ID>881448767</ID></App></root>");
+    } else if (https && trusted && strcmp(target, "/cancel") == 0) {
+        atomic_store(&h->running, 0);
+        asprintf(&out, ROOT "<cancel>1</cancel></root>");
     } else if (https && trusted && (strcmp(target, "/launch") == 0 || strcmp(target, "/resume") == 0)) {
+        // Як Sunshine: після запуску програма значиться відкритою.
+        char* id = strstr(query, "appid=");
+        if (strcmp(target, "/launch") == 0 && id) atomic_store(&h->running, atoi(id + 6));
         asprintf(&out, ROOT "<sessionUrl0>rtspenc://127.0.0.1:48010</sessionUrl0><gamesession>1</gamesession></root>");
     }
     if (!out) asprintf(&out, "<?xml version=\"1.0\"?>\n<root status_code=\"%d\" status_message=\"not allowed\"/>", https && !trusted ? 401 : 404);
@@ -338,6 +344,13 @@ void fake_host_replace_certificate(fake_host* h) {
     X509_free(h->cert);
     EVP_PKEY_free(h->key);
     make_identity(&h->key, &h->cert);
+}
+
+void fake_host_clear_log(fake_host* h) {
+    pthread_mutex_lock(&h->lock);
+    for (int i = 0; i < h->log_count; i++) free(h->log[i]);
+    h->log_count = 0;
+    pthread_mutex_unlock(&h->lock);
 }
 
 char* fake_host_last_request(fake_host* h, const char* prefix) {

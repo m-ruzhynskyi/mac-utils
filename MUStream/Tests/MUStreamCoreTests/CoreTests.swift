@@ -168,10 +168,9 @@ final class HostReplyTests: XCTestCase {
         settings.width = 2560
         settings.height = 1664
         let query = LaunchRequest.query(appID: 5, settings: settings, surroundInfo: 196_610, key: Data([0x0A, 0xFF]), iv: Data([0xFF, 0xFF, 0xFF, 0xFE, 1, 2]), extra: "&corever=1")
-        XCTAssertTrue(query.hasPrefix("appid=5&mode=2560x1664x60&"))
-        XCTAssertTrue(query.contains("&rikey=0aff&rikeyid=-2&"), query)
-        XCTAssertTrue(query.contains("surroundAudioInfo=196610"))
-        XCTAssertTrue(query.hasSuffix("&corever=1"))
+        // Рядок Moonlight-qt для Sunshine з типовими налаштуваннями: SOPS увімкнено, звук на Mac, без HDR і геймпадів.
+        XCTAssertEqual(query, "appid=5&mode=2560x1664x60&additionalStates=1&sops=1&rikey=0aff&rikeyid=-2&localAudioPlayMode=0"
+                       + "&surroundAudioInfo=196610&remoteControllersBitmap=0&gcmap=0&gcpersist=0&corever=1")
     }
 
     func testAddress() {
@@ -368,5 +367,19 @@ final class MediaTests: XCTestCase {
         XCTAssertEqual([big.x, big.y], [32767, -32767])
         let bad = delta.add(dx: .nan, dy: .infinity)
         XCTAssertEqual([bad.x, bad.y], [0, 0])
+    }
+
+    func testLaunchPlan() {
+        var settings = StreamSettings()
+        let wanted = LaunchedMode(appID: 5, settings: settings)
+        XCTAssertEqual(LaunchPlan.choose(currentGame: 0, wanted: wanted, launched: wanted), .launch, "на ПК нічого не відкрито")
+        XCTAssertEqual(LaunchPlan.choose(currentGame: 5, wanted: wanted, launched: wanted), .resume)
+        XCTAssertEqual(LaunchPlan.choose(currentGame: 5, wanted: wanted, launched: nil), .restart, "невідомо, з яким режимом")
+        XCTAssertEqual(LaunchPlan.choose(currentGame: 9, wanted: wanted, launched: nil), .launch, "чужу програму не закриваємо")
+        settings.fps = 120
+        XCTAssertEqual(LaunchPlan.choose(currentGame: 5, wanted: LaunchedMode(appID: 5, settings: settings), launched: wanted), .restart)
+        settings.fps = 60
+        settings.bitrateKbps = 5000
+        XCTAssertEqual(LaunchPlan.choose(currentGame: 5, wanted: LaunchedMode(appID: 5, settings: settings), launched: wanted), .resume, "бітрейт — не режим дисплея")
     }
 }

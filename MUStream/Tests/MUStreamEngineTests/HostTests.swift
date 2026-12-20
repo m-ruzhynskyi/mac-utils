@@ -155,6 +155,58 @@ final class HostTests: XCTestCase {
         XCTAssertLessThan(text.utf8.count, 2300)
     }
 
+    /// Sunshine міняє режим дисплея ПК лише на `/launch`. Інший режим чи невідомо з чим запущено — закрити й запустити знову.
+    @MainActor func testRestartWhenTheModeChanged() async throws {
+        let link = FakeLink(), session = try await streaming(link), host = host!, http = "127.0.0.1:\(fake_host_http_port(host))"
+        func connect(_ settings: StreamSettings) async throws {
+            session.stop()
+            for _ in 0..<100 where session.state.isActive { try await Task.sleep(for: .milliseconds(10)) }
+            let live = expectation(description: "картинка")
+            session.onState = { if $0 == .streaming { live.fulfill() } }
+            session.start(host: http, settings: settings)
+            await fulfillment(of: [live], timeout: 10)
+            session.onState = nil
+        }
+        XCTAssertNotNil(lastRequest("/launch"))
+        let store = try HostStore(folder: folder)
+        XCTAssertEqual(store.host(address)?.launched?.text, "1920×1080@60")
+
+        fake_host_clear_log(host)
+        try await connect(StreamSettings())
+        XCTAssertNotNil(lastRequest("/resume"), "той самий режим — під’єднатися")
+        XCTAssertNil(lastRequest("/cancel"))
+
+        fake_host_clear_log(host)
+        var other = StreamSettings()
+        (other.width, other.height) = (2560, 1664)
+        try await connect(other)
+        XCTAssertNotNil(lastRequest("/cancel"))
+        XCTAssertTrue(lastRequest("/launch")?.contains("mode=2560x1664x60") ?? false)
+        XCTAssertNil(lastRequest("/resume"))
+        XCTAssertEqual(try HostStore(folder: folder).host(address)?.launched?.text, "2560×1664@60")
+
+        // Запустив хтось інший: режим невідомий.
+        try HostStore(folder: folder).setLaunched(address, nil)
+        fake_host_clear_log(host)
+        let fresh = StreamSession(store: try HostStore(folder: folder), link: FakeLink())
+        session.stop()
+        let live = expectation(description: "картинка")
+        fresh.onState = { if $0 == .streaming { live.fulfill() } }
+        fresh.start(host: http, settings: other)
+        await fulfillment(of: [live], timeout: 10)
+        XCTAssertNotNil(lastRequest("/cancel"))
+        XCTAssertNotNil(lastRequest("/launch"))
+        fresh.stop()
+
+        // Кнопка «Завершити сеанс на ПК».
+        fake_host_clear_log(host)
+        let quit = expectation(description: "завершено")
+        fresh.quitOnHost(http) { ok in XCTAssertTrue(ok); quit.fulfill() }
+        await fulfillment(of: [quit], timeout: 10)
+        XCTAssertNotNil(lastRequest("/cancel"))
+        XCTAssertNil(try HostStore(folder: folder).host(address)?.launched)
+    }
+
     /// Нове підключення чекає на зупинку попереднього, але не після скасування.
     @MainActor func testRestartAndCancelWhileStopping() async throws {
         let link = FakeLink(holdStop: true), session = try await streaming(link)

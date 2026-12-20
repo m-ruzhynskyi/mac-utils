@@ -76,8 +76,17 @@ public final class StreamSession {
             throw StreamFailure.appNotFound(settings.app.isEmpty ? "Desktop" : settings.app)
         }
         apply(.launching)
+        let wanted = LaunchedMode(appID: app.id, settings: settings)
+        let plan = LaunchPlan.choose(currentGame: info.currentGame, wanted: wanted, launched: known?.launched)
+        if plan == .restart {
+            // Інакше картинка лишилася б у старому режимі дисплея ПК (смуги, «квадрат»).
+            StreamLog.shared.write("на ПК відкрито з \(known?.launched?.text ?? "невідомими параметрами"), треба \(wanted.text): закриваю й запускаю знову")
+            info = try await Self.quit(client, info, certificate)
+        }
+        StreamLog.shared.write(plan == .resume ? "запуск: під’єднуюся до відкритого" : "запуск: \(wanted.text)")
         let key = Self.random(16), iv = Self.random(4) + Data(count: 12)
-        let rtsp = try await client.launch(app, info: info, settings: settings, key: key, iv: iv, pinned: certificate)
+        let rtsp = try await client.launch(app, info: info, settings: settings, key: key, iv: iv, pinned: certificate, resume: plan == .resume)
+        try? store.setLaunched(address, wanted)
         try Task.checkCancellation()
         guard mine == generation, state == .launching else { return }
         let frame = onFrame
@@ -119,6 +128,39 @@ public final class StreamSession {
                 if self.ticks % 10 == 0 {
                     StreamLog.shared.write("\(stats.line) · декодер \(String(format: "%.1f", stats.decodeMs)) мс · \(String(format: "%.1f", stats.mbps)) Мбіт/с")
                 }
+            }
+        }
+    }
+
+    /// `/cancel` і чекає, доки ПК справді звільниться (до 5 с). Повертає свіжий стан ПК.
+    private static func quit(_ client: HostClient, _ info: ServerInfo, _ certificate: String) async throws -> ServerInfo {
+        try await client.cancel(info, pinned: certificate)
+        var fresh = info
+        for _ in 0..<20 {
+            fresh = try await client.serverInfo(pinned: certificate)
+            if fresh.currentGame == 0 { break }
+            try await Task.sleep(for: .milliseconds(250))
+        }
+        return fresh
+    }
+
+    /// «Завершити сеанс на ПК»: відключитися й закрити програму на ПК, щоб наступне підключення почалося з чистого режиму.
+    /// `done(true)` — ПК вільний.
+    public func quitOnHost(_ text: String, done: (@MainActor (Bool) -> Void)? = nil) {
+        stop()
+        guard let address = HostAddress(text), let certificate = store.host(address)?.certificate else { done?(false); return }
+        let store = store
+        Task {
+            do {
+                let client = HostClient(address: address, identity: try store.identity())
+                let info = try await client.serverInfo(pinned: certificate)
+                if info.currentGame != 0 { _ = try await Self.quit(client, info, certificate) }
+                try? store.setLaunched(address, nil)
+                StreamLog.shared.write("сеанс на ПК завершено")
+                done?(true)
+            } catch {
+                StreamLog.shared.write("сеанс на ПК не завершено: \(error)")
+                done?(false)
             }
         }
     }

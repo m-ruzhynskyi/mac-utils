@@ -26,5 +26,7 @@ void fake_host_set_raw_reply(fake_host* host, const char* _Nullable bytes);
 void fake_host_start_flood(fake_host* host);
 uint64_t fake_host_flooded(const fake_host* host);
 // Останній запит (шлях із параметрами) із заданим початком; звільнити free().
+// Забути записані запити (щоб перевіряти лише наступні).
+void fake_host_clear_log(fake_host* host);
 char* _Nullable fake_host_last_request(fake_host* host, const char* prefix);
 #pragma clang assume_nonnull end

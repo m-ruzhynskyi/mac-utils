@@ -128,11 +128,17 @@ public struct HostClient: Sendable {
     }
 
     /// Запускає програму або під’єднується до вже запущеної; повертає адресу RTSP (якщо ПК її назвав).
-    public func launch(_ app: HostApp, info: ServerInfo, settings: StreamSettings, key: Data, iv: Data, pinned: String) async throws -> String? {
+    /// `resume` — nil: під’єднатися, якщо програма вже запущена.
+    public func launch(_ app: HostApp, info: ServerInfo, settings: StreamSettings, key: Data, iv: Data, pinned: String, resume: Bool? = nil) async throws -> String? {
         let query = LaunchRequest.query(appID: app.id, settings: settings, surroundInfo: StreamConnection.surroundInfo, key: key, iv: iv,
                                         extra: String(cString: LiGetLaunchUrlQueryParameters()))
-        let reply = try await call(info.currentGame == app.id ? "/resume" : "/launch", query, port: info.httpsPort, pinned: pinned, timeoutMs: 120_000)
+        let reply = try await call(resume ?? (info.currentGame == app.id) ? "/resume" : "/launch", query, port: info.httpsPort, pinned: pinned, timeoutMs: 120_000)
         do { return try ServerInfo.sessionURL(reply) } catch let e as HostReply.Failure { throw StreamFailure.hostError(e.code, e.message) }
+    }
+
+    /// Закрити програму на ПК (як «Завершити» в Moonlight). Sunshine повертає дисплей ПК у звичайний режим.
+    public func cancel(_ info: ServerInfo, pinned: String) async throws {
+        _ = try await call("/cancel", port: info.httpsPort, pinned: pinned, timeoutMs: 20_000)
     }
 
     // MARK: Зв’язування

@@ -548,6 +548,45 @@ final class WindowTests: XCTestCase {
         XCTAssertFalse(window.grabbed)
     }
 
+    /// Картинка займає вікно цілком (з точністю до пропорцій) у звичайному вікні, після захоплення миші й зміни розміру,
+    /// і весь екран у режимі «поверх екрана». Розміри — як у користувача: 3420×2224 на екрані 1710×1112 з вирізом.
+    func testPictureSize() throws {
+        let window = Offscreen()
+        var s = settings(.window)
+        (s.width, s.height) = (3420, 2224)
+        window.begin(name: "ПК", settings: s)
+        window.show(.streaming, name: "ПК")
+        let view = try XCTUnwrap(window.contentView?.subviews.first { $0 is VideoView } as? VideoView)
+        func check(_ step: String) {
+            window.contentView?.layoutSubtreeIfNeeded()
+            let content = window.contentView!.bounds.size, video = view.video.frame
+            XCTAssertEqual(view.frame.size, content, step)
+            XCTAssertGreaterThan(content.width, 590, step)
+            XCTAssertEqual(video.width / video.height, 3420 / 2224, accuracy: 0.01, step)
+            XCTAssertEqual(max(video.width / content.width, video.height / content.height), 1, accuracy: 0.002, "\(step): \(video) у \(content)")
+            XCTAssertEqual(video.midX, content.width / 2, accuracy: 1, step)
+            XCTAssertEqual(video.midY, content.height / 2, accuracy: 1, step)
+        }
+        check("звичайне вікно")
+        XCTAssertEqual(window.contentAspectRatio, NSSize(width: 3420, height: 2224))
+        _ = window.handleKey(mouseChord())
+        XCTAssertTrue(window.grabbed)
+        check("миша захоплена")
+        window.setContentSize(NSSize(width: 900, height: 585))
+        window.windowDidResize(Notification(name: Notification.Name("тест")))
+        check("менше вікно")
+        _ = window.handleKey(mouseChord())
+        check("миша вільна")
+        window.toggleFullScreen(nil)
+        XCTAssertEqual(window.mode, .cover)
+        XCTAssertEqual(window.frame, Offscreen.notched.frame)
+        check("на весь екран")
+        XCTAssertEqual(view.video.frame.height, Offscreen.notched.frame.height, accuracy: 0.5, "під виріз")
+        window.toggleFullScreen(nil)
+        XCTAssertEqual(window.mode, .window)
+        check("знову вікно")
+    }
+
     /// Перемикачі вікон беруть `AXStandardWindow`; вікно без рамки macOS сама називає `AXUnknown`.
     func testFullScreenWindowIsInWindowSwitchers() {
         let window = Offscreen()

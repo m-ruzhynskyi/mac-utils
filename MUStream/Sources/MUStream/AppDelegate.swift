@@ -164,6 +164,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
             let menu = NSMenu()
             menu.addItem(withTitle: "Показати вікно", action: #selector(showCurrent), keyEquivalent: "").target = self
             menu.addItem(withTitle: "Відключитися", action: #selector(disconnectPressed), keyEquivalent: "").target = self
+            menu.addItem(withTitle: "Завершити сеанс на ПК", action: #selector(quitOnPC(_:)), keyEquivalent: "").target = self
             item.menu = menu
             statusItem = item
         } else if !on, let item = statusItem {
@@ -173,6 +174,19 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     @objc private func disconnectPressed() { disconnect() }
+
+    /// Відключитися й закрити програму на ПК: наступне підключення запустить її з новим режимом дисплея.
+    @objc func quitOnPC(_: Any?) {
+        guard let session, !lastHost.isEmpty else { return }
+        let open = streamWindow.isOpen
+        session.quitOnHost(lastHost) { [weak self] ok in
+            guard let self, !ok, !controlled else { return }
+            connectWindow.title = "MU Stream: сеанс на ПК не завершено"
+        }
+        if open { streamWindow.close() }
+    }
+
+    func validateMenuItem(_ item: NSMenuItem) -> Bool { item.action != #selector(quitOnPC(_:)) || (!lastHost.isEmpty && session != nil) }
 
     // MARK: Керування від Mac Utils
 
@@ -234,6 +248,8 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         let others = app.addItem(withTitle: "Сховати інші", action: #selector(NSApplication.hideOtherApplications(_:)), keyEquivalent: "h")
         others.keyEquivalentModifierMask = [.command, .option]
         app.addItem(withTitle: "Показати всі", action: #selector(NSApplication.unhideAllApplications(_:)), keyEquivalent: "")
+        app.addItem(.separator())
+        app.addItem(withTitle: "Завершити сеанс на ПК", action: #selector(quitOnPC(_:)), keyEquivalent: "")
         app.addItem(.separator())
         app.addItem(withTitle: "Завершити MU Stream", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         for (title, action, key) in [("Вирізати", #selector(NSText.cut(_:)), "x"), ("Копіювати", #selector(NSText.copy(_:)), "c"),

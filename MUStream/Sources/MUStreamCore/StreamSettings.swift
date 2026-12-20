@@ -46,13 +46,35 @@ public struct StreamSettings: Codable, Equatable, Sendable {
     }
 }
 
-/// Запит `/launch` або `/resume`.
+/// З чим програму на ПК запущено. Sunshine ставить режим дисплея ПК лише на `/launch`; `/resume` бере той, що вже є.
+public struct LaunchedMode: Codable, Equatable, Sendable {
+    public var appID, width, height, fps: Int
+    public init(appID: Int, settings: StreamSettings) { (self.appID, width, height, fps) = (appID, settings.width, settings.height, settings.fps) }
+    public var text: String { "\(width)×\(height)@\(fps)" }
+}
+
+/// Запустити програму на ПК, під’єднатися до запущеної чи перезапустити її.
+public enum LaunchPlan: Equatable, Sendable {
+    case launch, resume, restart
+
+    /// `launched` — з чим запускали ми; nil — не знаємо (запустив Moonlight чи старіша MU Stream), тож режиму не довіряємо.
+    /// Інша програма на ПК — `launch`: Sunshine відмовить, а закривати чужу програму мовчки не можна.
+    public static func choose(currentGame: Int, wanted: LaunchedMode, launched: LaunchedMode?) -> LaunchPlan {
+        guard currentGame != 0, currentGame == wanted.appID else { return .launch }
+        return launched == wanted ? .resume : .restart
+    }
+}
+
+/// Запит `/launch` або `/resume` — як у Moonlight-qt (`NvHTTP::startApp`) з типовими налаштуваннями.
 public enum LaunchRequest {
     /// `key` — 16 байтів, `iv` — 16 байтів (перші 4 — rikeyid, старший байт перший).
     public static func query(appID: Int, settings: StreamSettings, surroundInfo: Int, key: Data, iv: Data, extra: String) -> String {
         let keyID = iv.prefix(4).reduce(Int32(0)) { $0 << 8 | Int32($1) }
         return [
-            "appid=\(appID)", "mode=\(settings.width)x\(settings.height)x\(settings.fps)", "additionalStates=1", "sops=0",
+            "appid=\(appID)", "mode=\(settings.width)x\(settings.height)x\(settings.fps)", "additionalStates=1",
+            // «Optimize game settings» у Moonlight, типово ввімкнено. Без цього Sunshine (`dd_resolution_option=auto`) не ставить
+            // дисплею ПК нашу роздільність, і картинка приходить у старому режимі дисплея з чорними смугами.
+            "sops=1",
             "rikey=" + key.map { String(format: "%02x", $0) }.joined(), "rikeyid=\(keyID)", "localAudioPlayMode=0",
             "surroundAudioInfo=\(surroundInfo)", "remoteControllersBitmap=0", "gcmap=0", "gcpersist=0",
         ].joined(separator: "&") + extra
