@@ -27,6 +27,7 @@ struct fake_host {
     pthread_t thread;
     atomic_bool stop, hold;
     atomic_int running;
+    atomic_int cancel_mode;
     char* raw;
     atomic_bool flood;
     atomic_ullong flooded;
@@ -197,8 +198,10 @@ static char* respond(fake_host* h, char* target, bool https, bool trusted) {
         asprintf(&out, ROOT "<App><IsHdrSupported>0</IsHdrSupported><AppTitle>Гра &amp; Ко</AppTitle><ID>7</ID></App>"
                  "<App><AppTitle>Desktop</AppTitle><ID>881448767</ID></App></root>");
     } else if (https && trusted && strcmp(target, "/cancel") == 0) {
-        atomic_store(&h->running, 0);
-        asprintf(&out, ROOT "<cancel>1</cancel></root>");
+        // 1 — відмовити (`<cancel>0</cancel>`), 2 — погодитися, але не закрити (завислий ПК).
+        int mode = atomic_load(&h->cancel_mode);
+        if (mode == 0) atomic_store(&h->running, 0);
+        asprintf(&out, ROOT "<cancel>%d</cancel></root>", mode == 1 ? 0 : 1);
     } else if (https && trusted && (strcmp(target, "/launch") == 0 || strcmp(target, "/resume") == 0)) {
         // Як Sunshine: після запуску програма значиться відкритою.
         char* id = strstr(query, "appid=");
@@ -338,6 +341,7 @@ uint16_t fake_host_https_port(const fake_host* h) { return h->port[1]; }
 void fake_host_set_pin(fake_host* h, const char* pin) { snprintf(h->pin, sizeof(h->pin), "%s", pin); }
 bool fake_host_paired(const fake_host* h) { return h->trusted != NULL; }
 void fake_host_set_running(fake_host* h, int app) { atomic_store(&h->running, app); }
+void fake_host_set_cancel(fake_host* h, int mode) { atomic_store(&h->cancel_mode, mode); }
 void fake_host_hold_pairing(fake_host* h, bool hold) { atomic_store(&h->hold, hold); }
 
 void fake_host_replace_certificate(fake_host* h) {

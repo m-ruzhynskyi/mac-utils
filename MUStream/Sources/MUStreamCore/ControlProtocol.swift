@@ -29,6 +29,8 @@ public enum ControlEvent: Equatable, Sendable {
     case hello
     case state(SessionState)
     case stats(StreamStats)
+    /// Сказати людині (Mac Utils показує сповіщення). Додано пізніше: старий Mac Utils рядок ігнорує.
+    case notice(String)
 
     public static let version = 1
 
@@ -45,6 +47,7 @@ public enum ControlEvent: Equatable, Sendable {
         switch self {
         case .hello: wire = Wire(event: "hello", version: Self.version)
         case let .stats(stats): wire = Wire(event: "stats", stats: stats)
+        case let .notice(text): wire = Wire(event: "notice", message: text)
         case let .state(state):
             wire = Wire(event: "state", state: state.name)
             if case let .pairing(pin) = state { wire.pin = pin }

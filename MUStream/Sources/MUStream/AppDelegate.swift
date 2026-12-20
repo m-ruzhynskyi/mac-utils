@@ -182,9 +182,11 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     @objc func quitOnPC(_: Any?) {
         guard let session, !lastHost.isEmpty else { return }
         let open = streamWindow.isOpen
-        session.quitOnHost(lastHost) { [weak self] ok in
-            guard let self, !ok, !controlled else { return }
-            connectWindow.title = "MU Stream: сеанс на ПК не завершено"
+        session.quitOnHost(lastHost) { [weak self] problem in
+            guard let self, let problem else { return }
+            if controlled { report(.notice(problem)); return }
+            showConnect()
+            connectWindow.title = "MU Stream: \(problem)"
         }
         if open { streamWindow.close() }
     }

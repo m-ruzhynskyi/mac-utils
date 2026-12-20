@@ -223,6 +223,65 @@ final class HostTests: XCTestCase {
         cancelled.answerRestart(true)  // запізніла відповідь нічого не робить
     }
 
+    /// Запам’ятований режим стосується лише нашої програми, поки вона відкрита: на ПК інша програма або нічого — забути.
+    @MainActor func testLaunchedModeIsForgottenWhenThePCMovedOn() async throws {
+        let session = try await streaming(FakeLink()), host = host!, http = "127.0.0.1:\(fake_host_http_port(host))"
+        session.stop()
+        for running in [7, 0] {
+            try HostStore(folder: folder).setLaunched(address, LaunchedMode(appID: 881448767, settings: StreamSettings()))
+            fake_host_set_running(host, Int32(running))
+            fake_host_clear_log(host)
+            let fresh = StreamSession(store: try HostStore(folder: folder), link: FakeLink())
+            let live = expectation(description: "картинка")
+            var atLaunch: LaunchedMode?? = .none
+            fresh.onState = { state in
+                if state == .launching { atLaunch = .some(try? HostStore(folder: self.folder).host(self.address)?.launched) }
+                if state == .streaming { live.fulfill() }
+            }
+            fresh.start(host: http, settings: StreamSettings())
+            await fulfillment(of: [live], timeout: 10)
+            fresh.onState = nil
+            XCTAssertEqual(atLaunch, .some(nil), "на ПК \(running == 0 ? "нічого" : "інша програма") — режим забуто")
+            XCTAssertNotNil(lastRequest("/launch"))
+            XCTAssertNil(lastRequest("/resume"))
+            XCTAssertNil(lastRequest("/cancel"), "чужу програму не закриваємо")
+            XCTAssertEqual(try HostStore(folder: folder).host(address)?.launched?.text, "1920×1080@60")
+            fresh.stop()
+        }
+    }
+
+    /// ПК відмовив (`<cancel>0</cancel>`) або не звільнився вчасно: «Завершити» каже про це людині й пише в журнал.
+    @MainActor func testQuitWhenThePCDoesNotLetGo() async throws {
+        let session = try await streaming(FakeLink()), host = host!, http = "127.0.0.1:\(fake_host_http_port(host))"
+        session.stop()
+        let saved = StreamSession.releaseTimeout
+        StreamSession.releaseTimeout = 0.5
+        defer { StreamSession.releaseTimeout = saved; fake_host_set_cancel(host, 0) }
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        StreamLog.shared.start(folder: folder)
+        for mode in [1, 2] {
+            fake_host_set_cancel(host, Int32(mode))
+            fake_host_set_running(host, 881448767)
+            try HostStore(folder: folder).setLaunched(address, LaunchedMode(appID: 881448767, settings: StreamSettings()))
+            // Свій сеанс на кожен раз: HostStore тримає файл у пам’яті.
+            let fresh = StreamSession(store: try HostStore(folder: folder), link: FakeLink())
+            let quit = expectation(description: "завершення")
+            var problem: String?
+            fresh.quitOnHost(http) {
+                problem = $0
+                quit.fulfill()
+            }
+            await fulfillment(of: [quit], timeout: 10)
+            XCTAssertEqual(problem, "ПК не закрив сеанс за 1 с. Спробуйте ще раз або закрийте його на ПК", "cancel=\(mode)")
+            XCTAssertNil(try HostStore(folder: folder).host(address)?.launched, "режим після /cancel невідомий")
+        }
+        StreamLog.shared.flush()
+        let text = try String(contentsOf: folder.appending(path: "last.log"), encoding: .utf8)
+        XCTAssertTrue(text.contains("ПК відповів, що програму не закрив"), text)
+        XCTAssertEqual(text.components(separatedBy: "сеанс на ПК не завершено: ПК не звільнився").count - 1, 2, text)
+        XCTAssertFalse(text.contains("сеанс на ПК завершено"), text)
+    }
+
     /// «Завершити сеанс на ПК»: /cancel лише після зупинки з’єднання; нове підключення чекає на нього.
     @MainActor func testQuitWaitsForTheStop() async throws {
         let link = FakeLink(holdStop: true)
@@ -231,9 +290,11 @@ final class HostTests: XCTestCase {
         session.onWillStop = { link.note("release") }
         fake_host_clear_log(host)
         let quit = expectation(description: "завершено")
-        var result: Bool?
-        session.quitOnHost(http) { ok in
-            result = ok
+        var result: String?? = .none
+        var launchedAfterQuit: LaunchedMode?? = .none
+        session.quitOnHost(http) { problem in
+            result = .some(problem)
+            launchedAfterQuit = .some(try? HostStore(folder: self.folder).host(self.address)?.launched)
             quit.fulfill()
         }
         session.start(host: http, settings: StreamSettings())
@@ -242,7 +303,8 @@ final class HostTests: XCTestCase {
         XCTAssertEqual(link.log, ["start", "release", "stop"])
         link.finishStop()
         await fulfillment(of: [quit], timeout: 10)
-        XCTAssertEqual(result, true)
+        XCTAssertEqual(result, .some(nil), "ПК вільний")
+        XCTAssertEqual(launchedAfterQuit, .some(nil), "після «Завершити» режим забуто")
         XCTAssertNotNil(lastRequest("/cancel"))
         var waited = 0
         while session.state != .streaming, waited < 200 {

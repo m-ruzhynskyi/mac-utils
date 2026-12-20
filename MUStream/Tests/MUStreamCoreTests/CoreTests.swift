@@ -80,6 +80,7 @@ final class ControlProtocolTests: XCTestCase {
         XCTAssertNotNil(failed["message"])
         XCTAssertNil(json(.state(.streaming))["pin"])
         XCTAssertFalse(ControlEvent.state(.ended(.failed(.hostError(5, "a\nb")))).line.contains(0x0A), "подія — рівно один рядок")
+        XCTAssertEqual(json(.notice("ПК не закрив сеанс")) as NSDictionary, ["event": "notice", "message": "ПК не закрив сеанс"])
     }
 
     func testLineBuffer() {

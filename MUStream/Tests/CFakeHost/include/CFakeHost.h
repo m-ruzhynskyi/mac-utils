@@ -16,6 +16,8 @@ void fake_host_set_pin(fake_host* host, const char* pin);
 bool fake_host_paired(const fake_host* host);
 // Програма, що вже транслюється (0 — жодна).
 void fake_host_set_running(fake_host* host, int app);
+// /cancel: 0 — закрити, 1 — відповісти <cancel>0</cancel>, 2 — відповісти 1, але лишити відкритим.
+void fake_host_set_cancel(fake_host* host, int mode);
 // Новий сертифікат, ніби Sunshine перевстановили.
 void fake_host_replace_certificate(fake_host* host);
 // Не відповідати на /pair, доки не скасують.
