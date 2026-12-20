@@ -38,6 +38,65 @@ final class WindowReliabilityTests: XCTestCase {
         XCTAssertEqual(resets, 1)
     }
 
+    /// macOS отключила перехват — владелец сбрасывает состояние. Отключили сами (пауза поверх удалённого стола) — нет:
+    /// иначе перехват тут же включился бы обратно и снова стоял на пути клавиш.
+    func testOwnPauseIsNotTreatedAsTimeout() throws {
+        let event = try XCTUnwrap(CGEvent(source: nil))
+        var resets = 0
+        let tap = EventTap("test", types: [.keyDown], pausesInExcludedApps: true) { _, _ in false }
+        tap.onDisabled = { resets += 1 }
+        XCTAssertTrue(tap.dispatch(type: .tapDisabledByTimeout, event: event))
+        XCTAssertEqual(resets, 1)
+        XCTAssertEqual(tap.lastDisableType, .tapDisabledByTimeout)
+        tap.isPaused = true
+        XCTAssertTrue(tap.dispatch(type: .tapDisabledByUserInput, event: event))
+        XCTAssertEqual(resets, 1)
+    }
+
+    func testPauseOnlyInExcludedAppsWhenAllowed() {
+        XCTAssertTrue(EventTap.wantsPause(follows: true, frontExcluded: true, canPause: true))
+        XCTAssertFalse(EventTap.wantsPause(follows: true, frontExcluded: true, canPause: false), "открыт переключатель поверх Moonlight")
+        XCTAssertFalse(EventTap.wantsPause(follows: true, frontExcluded: false, canPause: true))
+        XCTAssertFalse(EventTap.wantsPause(follows: false, frontExcluded: true, canPause: true), "перехват Moonlight нужен в Moonlight")
+        XCTAssertTrue(AppExclusions.matches("com.microsoft.rdc.macos", in: AppExclusions.defaultList))
+    }
+
+    // MARK: Раскладка и память окон не держат главный поток
+
+    func testSnapKeyIsDecidedFromEventAlone() throws {
+        let codes = Set(WindowTiler.bindings.map(\.keyCode))
+        let event = try XCTUnwrap(CGEvent(keyboardEventSource: nil, virtualKey: 123, keyDown: true))
+        event.flags = WindowSnapModifier.current.flags
+        XCTAssertEqual(WindowTiler.boundKey(event, codes: codes), 123)
+        event.flags = [.maskControl, .maskAlternate, .maskCommand, .maskShift]
+        XCTAssertNil(WindowTiler.boundKey(event, codes: codes))
+        let letter = try XCTUnwrap(CGEvent(keyboardEventSource: nil, virtualKey: 0, keyDown: true))
+        letter.flags = WindowSnapModifier.current.flags
+        XCTAssertNil(WindowTiler.boundKey(letter, codes: codes), "⌃⌥A — программе")
+    }
+
+    /// Программа не отвечает на Accessibility (Windows App переподключает сеанс): снимок ждёт её в фоне, главный поток свободен.
+    func testWindowMemoryDoesNotBlockMainThread() async throws {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("window-layouts-\(UUID().uuidString).json")
+        defer { try? FileManager.default.removeItem(at: file) }
+        let memory = WindowMemory()
+        memory.fileOverride = file
+        let release = DispatchSemaphore(value: 0)
+        memory.collect = { _ in
+            XCTAssertFalse(Thread.isMainThread)
+            release.wait()
+            return [.init(key: "com.example|Окно", frame: CGRect(x: 1, y: 2, width: 300, height: 200))]
+        }
+        let started = ProcessInfo.processInfo.systemUptime
+        memory.snapshot(force: true)
+        memory.snapshot(force: true)
+        XCTAssertLessThan(ProcessInfo.processInfo.systemUptime - started, 1)
+        XCTAssertTrue(memory.layouts.isEmpty)
+        release.signal()
+        for _ in 0..<200 where memory.layouts.isEmpty { try await Task.sleep(nanoseconds: 10_000_000) }
+        XCTAssertEqual(memory.layouts[WindowMemory.currentSignature()]?["com.example|Окно"]?.rect, CGRect(x: 1, y: 2, width: 300, height: 200))
+    }
+
     // MARK: AppSwitcher
 
     func testSelectionStaysOnSameWindowAfterRefresh() {

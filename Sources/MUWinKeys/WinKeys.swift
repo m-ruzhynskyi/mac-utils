@@ -19,10 +19,17 @@ package final class WinKeys: NSObject, ObservableObject {
         let wanted = UserDefaults.standard.bool(forKey: Pref.winKeys) && Permissions.accessibility
         if wanted {
             if tap == nil {
-                tap = EventTap(types: [.keyDown, .keyUp]) { [weak self] type, event in
+                let tap = EventTap("win-keys", types: [.keyDown, .keyUp], pausesInExcludedApps: true) { [weak self] type, event in
                     self?.handle(type: type, event: event)
                     return true
                 }
+                // Нажатие ушло подменённым (Ctrl+Y → ⇧⌘Z) — отпускание той же подменой, потом можно на паузу.
+                tap.canPause = { [weak self] in !(self?.pairing.holdsRewritten ?? false) }
+                // Пока перехват был выключен, отпускание могло пройти мимо: забыть клавиши, которые уже не нажаты.
+                tap.onDisabled = { [weak self] in
+                    self?.pairing.forgetReleased { CGEventSource.keyState(.hidSystemState, key: CGKeyCode($0)) }
+                }
+                self.tap = tap
             }
             isRunning = tap?.start() ?? false
         } else {
@@ -40,6 +47,7 @@ package final class WinKeys: NSObject, ObservableObject {
             isRecordingShortcut: ShortcutRecording.isActive,
             customExcluded: WinKeysExclusions.shared.list, disabled: WinKeysShortcuts.shared.disabled,
             app: { (NSWorkspace.shared.frontmostApplication?.bundleIdentifier, AppExclusions.shared.isFrontExcluded) })
+        if type == .keyUp, output != nil, AppExclusions.shared.isFrontExcluded { tap?.refreshPause() }
         guard let output else { return }
         Self.apply(output, to: event, layout: WinKeysCharacters.currentLayout())
     }

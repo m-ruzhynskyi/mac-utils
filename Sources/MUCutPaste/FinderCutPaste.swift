@@ -80,7 +80,7 @@ package final class FinderCutPaste: NSObject, ObservableObject {
         let wanted = UserDefaults.standard.bool(forKey: Pref.cutPaste) && Permissions.accessibility
         if wanted {
             if tap == nil {
-                tap = EventTap(types: [.keyDown]) { [weak self] type, event in
+                tap = EventTap("cut-paste", types: [.keyDown], pausesInExcludedApps: true) { [weak self] type, event in
                     self?.handle(type: type, event: event) ?? true
                 }
             }

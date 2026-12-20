@@ -157,6 +157,8 @@ package final class WindowsAppQuiet {
         guard AXUIElementCopyAttributeValue(element, kAXWindowsAttribute as CFString, &value) == .success,
               let list = value as? [AXUIElement] else { return [] }
         return list.enumerated().map { index, window in
+            // Тайм-аут программы на её окна не распространяется: без своего — системный, около 6 с на запрос.
+            AXUIElementSetMessagingTimeout(window, 0.1)
             let title = string(window, kAXTitleAttribute)
             let subrole = string(window, kAXSubroleAttribute)
             let info = WindowsAppWindow(index: index, kind: classifier.kind(title: title, appName: app.localizedName), title: title,
@@ -182,6 +184,9 @@ package final class WindowsAppQuiet {
         var value: CFTypeRef?
         guard AXUIElementCopyAttributeValue(window, kAXChildrenAttribute as CFString, &value) == .success,
               let children = value as? [AXUIElement] else { return false }
-        return children.contains { string($0, kAXRoleAttribute) == (kAXSheetRole as String) }
+        return children.contains {
+            AXUIElementSetMessagingTimeout($0, 0.1)
+            return string($0, kAXRoleAttribute) == (kAXSheetRole as String)
+        }
     }
 }
