@@ -4,6 +4,8 @@ import XCTest
 @testable import MUAppSwitcher
 @testable import MULink
 @testable import MUPCDesktop
+@testable import MUMoonlightStream
+@testable import MUPCStatus
 
 /// MOON-6 в приложении: ответ MU Link на `lock` → итог блокировки, пункт в ⌥Tab, сочетание. Ничего не запускается.
 @MainActor
@@ -14,6 +16,20 @@ final class PCDesktopCenterTests: XCTestCase {
         XCTAssertNil(LinkLocker.map(.unsupported), "старый Share без lock — запасной путь")
         XCTAssertEqual(LinkLocker.map(.noAnswer), .unconfirmed("ПК не подтвердил блокировку за 3 с"))
         XCTAssertEqual(LinkLocker.map(.failed("access-denied")), .unconfirmed("ПК не заблокировался (access-denied)"))
+    }
+
+    /// Пресет → команда MU Stream: режимы окна Moonlight переводятся в режимы MU Stream, кодек и 4:4:4 — из настроек.
+    func testBuiltinSettingsFromPreset() {
+        let preset = MoonlightPreset(id: "work", name: "Работа", width: 2560, height: 1664, fps: 60, bitrate: 25_000, displayMode: .fullscreen)
+        let full = BuiltinStream.settings(preset, options: BuiltinOptions(codec: .hevc, yuv444: true))
+        XCTAssertEqual(full, StreamWire.Settings(width: 2560, height: 1664, fps: 60, bitrateKbps: 25_000, codec: .hevc, yuv444: true, window: .space))
+        var other = preset
+        other.displayMode = .borderless
+        XCTAssertEqual(BuiltinStream.settings(other, options: BuiltinOptions()).window, .cover)
+        other.displayMode = .windowed
+        XCTAssertEqual(BuiltinStream.settings(other, options: BuiltinOptions()).window, .window)
+        XCTAssertEqual(BuiltinStream.settings(other, options: BuiltinOptions()).codec, .auto)
+        XCTAssertFalse(BuiltinStream(component: StreamComponent(executable: nil)).isAvailable, "без MU Stream в сборке — недоступен")
     }
 
     func testSwitcherItemOnlyWithKnownPCAndRunsAction() throws {

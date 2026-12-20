@@ -23,13 +23,34 @@ package struct DesktopScreen: Equatable, Sendable {
     package var frame: CGRect
     package var scale: CGFloat
     package var isBuiltin: Bool
+    /// Родное разрешение панели (режим с `kDisplayModeNativeFlag`); nil — неизвестно.
+    package var native: CGSize?
 
-    package init(id: CGDirectDisplayID, name: String, frame: CGRect, scale: CGFloat, isBuiltin: Bool) {
-        self.id = id; self.name = name; self.frame = frame; self.scale = scale; self.isBuiltin = isBuiltin
+    package init(id: CGDirectDisplayID, name: String, frame: CGRect, scale: CGFloat, isBuiltin: Bool, native: CGSize? = nil) {
+        self.id = id; self.name = name; self.frame = frame; self.scale = scale; self.isBuiltin = isBuiltin; self.native = native
     }
 
     /// Пиксели экрана (точки × масштаб).
     package var pixels: CGSize { CGSize(width: frame.width * scale, height: frame.height * scale) }
+
+    /// Для «по монитору»: родное разрешение панели, как у Moonlight; неизвестно — пиксели экрана.
+    package var streamPixels: CGSize { native ?? pixels }
+
+    /// Режим экрана: пиксели и флаги IOKit.
+    package struct Mode: Equatable, Sendable {
+        package var width: Int, height: Int, flags: UInt32
+        package init(width: Int, height: Int, flags: UInt32) { self.width = width; self.height = height; self.flags = flags }
+    }
+
+    /// `kDisplayModeNativeFlag` (IOGraphicsTypes.h).
+    package static let nativeFlag: UInt32 = 0x0200_0000
+
+    /// Родной режим из списка; без пометки — самый большой. Пусто — nil.
+    package static func native(of modes: [Mode]) -> CGSize? {
+        guard let mode = modes.first(where: { $0.flags & nativeFlag != 0 }) ?? modes.max(by: { $0.width * $0.height < $1.width * $1.height })
+        else { return nil }
+        return CGSize(width: mode.width, height: mode.height)
+    }
 }
 
 /// Пресет «Рабочего стола ПК» (доска «Рабочий стол ПК»): разрешение — только из списка виртуального экрана ПК
@@ -104,12 +125,12 @@ package enum DesktopLayout {
 
     private static func area(_ r: CGRect) -> CGFloat { r.isNull ? 0 : r.width * r.height }
 
-    /// Разрешение «по монитору»: точное совпадение с пикселями монитора; иначе ближайшее по пропорциям, из них — не больше
+    /// Разрешение «по монитору» (пока человек не выбрал своё в пресете): точное совпадение с родным разрешением панели; иначе ближайшее по пропорциям, из них — не больше
     /// монитора и самое крупное (иначе самое мелкое). Пустой список — nil.
     package static func fit(_ list: [VDDResolution], to screen: DesktopScreen?) -> VDDResolution? {
         guard !list.isEmpty else { return nil }
         guard let screen else { return list.sorted().first }
-        let px = screen.pixels
+        let px = screen.streamPixels
         if let exact = list.first(where: { CGFloat($0.width) == px.width && CGFloat($0.height) == px.height }) { return exact }
         let aspect = Double(px.width / max(px.height, 1))
         let byAspect = list.min { abs($0.aspect - aspect) < abs($1.aspect - aspect) }!
@@ -146,6 +167,20 @@ package enum PCDesktopPrefs {
     package static let lockOnDisconnect = "pcDesktop.lockOnDisconnect"
     /// ПК пропал — закрыть зависший стрим (по умолчанию включено).
     package static let closeHung = "pcDesktop.closeHung"
+    /// Чем открывать: Moonlight (по умолчанию, как было) или встроенный MU Stream.
+    package static let opener = "pcDesktop.opener"
+    /// Кодек встроенного стрима: auto, hevc, h264.
+    package static let codec = "pcDesktop.codec"
+    /// Чёткий цветной текст (4:4:4) во встроенном стриме (по умолчанию выключено).
+    package static let yuv444 = "pcDesktop.yuv444"
+
+    package static func opener(in d: UserDefaults = .standard) -> DesktopOpener {
+        DesktopOpener(rawValue: d.string(forKey: opener) ?? "") ?? .moonlight
+    }
+
+    package static func builtinOptions(in d: UserDefaults = .standard) -> BuiltinOptions {
+        BuiltinOptions(codec: BuiltinOptions.Codec(rawValue: d.string(forKey: codec) ?? "") ?? .auto, yuv444: d.bool(forKey: yuv444))
+    }
 
     package static func presets(in d: UserDefaults = .standard) -> [DesktopPreset] {
         guard let data = d.data(forKey: presets), let list = try? JSONDecoder().decode([DesktopPreset].self, from: data), !list.isEmpty else {

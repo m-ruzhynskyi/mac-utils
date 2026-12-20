@@ -6,6 +6,7 @@ import MUDesign
 import MUAppSwitcher
 import MULink
 import MUMoonlightKeys
+import MUMoonlightStream
 import MUPCDesktop
 import MUPCStatus
 
@@ -19,6 +20,9 @@ enum PCDesktopCenter {
                                         log: { Log.pcStatus.info("\($0, privacy: .private)") })
     private static let locker = LinkLocker()
     private static let winL = MoonlightWinLSender()
+    /// Встроенный стрим: MU Stream (GPL-3.0) отдельным процессом из Contents/Helpers, только JSON через stdin/stdout.
+    static let component = StreamComponent(log: { Log.pcStatus.info("\($0, privacy: .public)") })
+    private static let builtin = BuiltinStream(component: component)
     private static let overlay = StreamOverlay(monitor: PCStatusCenter.monitor, session: session, moonlight: moonlight)
     private static var observers: [NSObjectProtocol] = []
     private static var started = false
@@ -35,6 +39,8 @@ enum PCDesktopCenter {
         PCStatusCenter.monitor.presetSource = { session.resolvedPresets() }
         session.locker = locker
         session.keySender = winL
+        session.builtin = builtin
+        component.onEvent = { event in builtinEvent(event) }
         session.notify = { title, detail in
             Toast.show(title, symbol: "exclamationmark.triangle.fill", tint: .orange, detail: detail, duration: 8)
         }
@@ -100,11 +106,21 @@ enum PCDesktopCenter {
     /// (открытый стрим в ⌥Tab и так есть своим окном).
     static func switcherItems(defaults: UserDefaults = .standard, moonlightRunning: Bool? = nil) -> [SwitcherItem] {
         guard PCDesktopPrefs.bool(PCDesktopPrefs.switcherItem, in: defaults), let target = PCStatusCenter.monitor.target,
-              !(moonlightRunning ?? moonlight.isRunning) else { return [] }
+              !(moonlightRunning ?? (moonlight.isRunning || component.state.isActive)) else { return [] }
         let icon = NSWorkspace.shared.urlForApplication(withBundleIdentifier: MoonlightApp.bundleID)
             .map { NSWorkspace.shared.icon(forFile: $0.path) }
             ?? NSImage(systemSymbolName: "pc", accessibilityDescription: L("ПК")) ?? NSImage()
         return [.action(id: "pc-desktop", title: target.name, appName: L("Рабочий стол ПК"), icon: icon) { open() }]
+    }
+
+    /// События MU Stream: «Отключиться» в её окне — как в Mac Utils (сначала блокировка Windows); пояснения — тостом.
+    private static func builtinEvent(_ event: StreamWire.Event) {
+        switch event {
+        case .disconnectRequested: disconnect()
+        case let .notice(text): Toast.show(text, symbol: "exclamationmark.triangle.fill", tint: .orange, duration: 8)
+        case .closed, .state(.ended): session.builtinEnded()
+        case .hello, .state, .stats: break
+        }
     }
 
     /// ⌃⌥⌘W: стрим впереди — спрятать его и вернуть прошлую программу Mac (запасной выход, тест 321925a);
@@ -142,6 +158,36 @@ enum PCDesktopCenter {
         for line in lines { print(line) }
         fflush(stdout)
         exit(0)
+    }
+}
+
+/// `BuiltinStreaming` для «Рабочего стола ПК» поверх процесса MU Stream: пресет → параметры команды `connect`.
+@MainActor
+final class BuiltinStream: BuiltinStreaming {
+    private let component: StreamComponent
+    init(component: StreamComponent) { self.component = component }
+
+    var isAvailable: Bool { component.isAvailable }
+    var isActive: Bool { component.isRunning && component.state.isActive }
+    var licensesFolder: URL? { component.licensesFolder }
+    func connect(host: String, preset: MoonlightPreset, options: BuiltinOptions) -> Bool {
+        component.connect(host: host, settings: Self.settings(preset, options: options))
+    }
+    func show() { component.show() }
+    func disconnect() { component.disconnect() }
+
+    /// Режимы окна Moonlight → MU Stream: весь экран — своё пространство (на экране с вырезом MU Stream сама берёт
+    /// «без рамки», чтобы картинка заняла и полосу под вырезом), без рамки — поверх экрана, окно — окно.
+    static func settings(_ preset: MoonlightPreset, options: BuiltinOptions) -> StreamWire.Settings {
+        let window: StreamWire.Settings.Window
+        switch preset.displayMode ?? .fullscreen {
+        case .fullscreen: window = .space
+        case .borderless: window = .cover
+        case .windowed: window = .window
+        }
+        let codec = StreamWire.Settings.Codec(rawValue: options.codec.rawValue) ?? .auto
+        return StreamWire.Settings(width: preset.width, height: preset.height, fps: preset.fps, bitrateKbps: preset.bitrate,
+                                   codec: codec, yuv444: options.yuv444, window: window)
     }
 }
 

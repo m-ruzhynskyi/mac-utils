@@ -37,6 +37,10 @@ package struct PCDesktopSettingsSheet: View {
     @AppStorage(PCDesktopPrefs.screen) private var screen = DesktopScreenChoice.cursor.rawValue
     @AppStorage(PCDesktopPrefs.mode) private var mode = MoonlightPreset.DisplayMode.fullscreen.rawValue
     @AppStorage(PCDesktopPrefs.vddList) private var vddList = ""
+    @AppStorage(PCDesktopPrefs.opener) private var opener = DesktopOpener.moonlight.rawValue
+    @AppStorage(PCDesktopPrefs.codec) private var codec = BuiltinOptions.Codec.auto.rawValue
+    @AppStorage(PCDesktopPrefs.yuv444) private var yuv444 = false
+    @Environment(\.openURL) private var openURL
     @State private var editing: DesktopPreset?
     @State private var howTo = false
     @State private var vddDraft = ""
@@ -76,6 +80,8 @@ package struct PCDesktopSettingsSheet: View {
         Text(L("Рабочий стол ПК")).font(DS.Font.manrope(20, .heavy, relativeTo: .title2)).foregroundStyle(.dsText)
         Text(L("Mac Utils сам запускает Moonlight с нужным пресетом и ставит окно куда надо. К/с и задержку Moonlight наружу не отдаёт, поэтому на плашке их нет."))
             .font(DS.Font.caption).foregroundStyle(.dsMute).fixedSize(horizontal: false, vertical: true)
+
+        builtinSettings
 
         GroupLabel(L("Как открыть"))
         ListCard {
@@ -133,6 +139,36 @@ package struct PCDesktopSettingsSheet: View {
             ToggleRow(L("Закрывать зависший стрим"), subtitle: L("ПК пропал — окно Moonlight закрывается, вместо него «ПК пропал»"),
                       systemImage: "bolt", isOn: $closeHung)
             Row(L("⌘Q в окне стрима"), subtitle: L("Не закрывает Moonlight — настраивается в «Клавиатуре Mac в Moonlight»"), systemImage: "command")
+        }
+    }
+
+    /// «Чем открывать» и то, что есть только у встроенного стрима: кодек, 4:4:4, «О компоненте».
+    @ViewBuilder private var builtinSettings: some View {
+        let available = session.builtin?.isAvailable == true
+        GroupLabel(L("Чем открывать"))
+        ListCard {
+            Row(L("Чем открывать"),
+                subtitle: available ? L("Встроенный — окно MU Stream из Mac Utils. Moonlight — отдельная программа, если установлена")
+                                    : L("Встроенного стрима нет в этой сборке Mac Utils — открывает Moonlight"),
+                systemImage: "play.display") {
+                if available {
+                    Segmented(selection: $opener, options: [(DesktopOpener.builtin.rawValue, L("Встроенный")), (DesktopOpener.moonlight.rawValue, "Moonlight")])
+                }
+            }
+            if available, opener == DesktopOpener.builtin.rawValue {
+                Row(L("Кодек"), subtitle: L("Авто выбирает лучший, который поддерживают ПК и этот Mac"), systemImage: "film") {
+                    Segmented(selection: $codec, options: [(BuiltinOptions.Codec.auto.rawValue, L("Авто")), (BuiltinOptions.Codec.hevc.rawValue, "HEVC"),
+                                                           (BuiltinOptions.Codec.h264.rawValue, "H.264")])
+                }
+                ToggleRow(L("Чёткий цветной текст (4:4:4)"), subtitle: L("Если поддерживает видеокарта ПК; нагрузка на сеть больше"),
+                          systemImage: "textformat", isOn: $yuv444)
+                Row(L("О компоненте"), subtitle: L("MU Stream — отдельная открытая программа под лицензией GPLv3, использует moonlight-common-c"),
+                    systemImage: "doc.text") {
+                    if let folder = session.builtin?.licensesFolder {
+                        Button(L("Лицензии")) { openURL(folder) }.buttonStyle(.graphite(.secondary, size: .compact))
+                    }
+                }
+            }
         }
     }
 
