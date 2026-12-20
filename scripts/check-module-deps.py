@@ -7,7 +7,8 @@
   2. слои по .audit/plan-modules.md: MUL10n (языки) ни от чего; MUCore — только от MUL10n; MUDesign, MUAudio и MUAIBackend —
      только от MUCore и MUL10n;
      функциональный модуль — только от MUCore/MUDesign/MUAudio/MUAIBackend, не от приложения и не от другой функции;
-  3. в Package.swift нет зависимостей от несуществующих target и нет папок Sources/* без target.
+  3. код MU Stream (папка MUStream/, GPL-3.0) не попадает в Mac Utils: ни путей к ней в Package.swift, ни импортов её модулей;
+  4. в Package.swift нет зависимостей от несуществующих target и нет папок Sources/* без target.
 Объявленная, но неиспользуемая зависимость — только предупреждение.
 
 Запуск: scripts/check-module-deps.py [корень]   |   scripts/check-module-deps.py --self-test
@@ -24,6 +25,8 @@ LAYER["MUScreenshot"] = BASE | {"MUDownloadsSorter", "MUSmoothScroll"}
 LAYER["MUPCDesktop"] = BASE | {"MUPCStatus"}
 APP = {"MacUtils", "ToolsLauncher"}  # исполняемые: могут зависеть от любых модулей
 IMPORT = re.compile(r'^\s*(?:@\w+(?:\([^)]*\))?\s+)*import\s+(?:(?:struct|class|enum|protocol|func|var|let|typealias)\s+)?([A-Za-z_]\w*)', re.M)
+# Модули MU Stream и имена moonlight-common-c: GPL-3.0, закрытому коду их подключать нельзя.
+GPL = {"CMoonlight", "CStreamGlue", "Limelight", "MUStream", "MUStreamCore", "MUStreamEngine", "CFakeHost"}
 KINDS = (".executableTarget(", ".testTarget(", ".target(")
 
 
@@ -83,7 +86,11 @@ def imports_of(root, path):
 
 def check(root):
     errors, warnings = [], []
-    targets = parse(open(os.path.join(root, "Package.swift"), encoding="utf-8").read())
+    package = open(os.path.join(root, "Package.swift"), encoding="utf-8").read()
+    targets = parse(package)
+    for text in re.findall(r'"([^"\n]*)"', re.sub(r'//[^\n]*', '', package)):
+        if re.search(r'(^|/)MUStream(/|$)', text) or text in GPL:
+            errors.append(f'Package.swift: "{text}" — код MU Stream под GPL-3.0, в Mac Utils его подключать нельзя')
     for n, t in targets.items():
         for d in t["deps"]:
             if d not in targets:
@@ -93,6 +100,8 @@ def check(root):
             continue
         imp = imports_of(root, t["path"])
         for m, where in sorted(imp.items()):
+            if m in GPL:
+                errors.append(f"{n}: `import {m}` ({where}) — код MU Stream под GPL-3.0")
             if m in targets and m != n and m not in t["deps"]:
                 errors.append(f"{n}: `import {m}` ({where}) без {m} в dependencies")
         for d in t["deps"]:
@@ -139,6 +148,11 @@ def self_test():
         for need in ("MUA: `import MUB`", "MUB: зависит от MUA", "App: `import MUCore`", "Sources/Orphan"):
             assert need in text, (need, text)
         assert len(e) == 4, e
+        w("Package.swift", pkg.replace('path: "Sources/MUB"', 'path: "Sources/MUB", cSettings: [.headerSearchPath("../../MUStream/Vendor")]'))
+        w("Sources/MUCore/a.swift", "import CMoonlight\n")
+        text = "\n".join(check(r)[1])
+        for need in ("MUCore: `import CMoonlight`", "../../MUStream/Vendor"):
+            assert need in text, (need, text)
     print("self-test ok")
 
 

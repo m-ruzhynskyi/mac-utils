@@ -163,6 +163,14 @@ final class KeyTranslatorTests: XCTestCase {
         XCTAssertTrue(pc.isEmpty)
     }
 
+    /// Тримали A, натиснули ⌘, A відпустили (macOS про це не сказала), відпустили ⌘ — на ПК A не залипає.
+    func testKeyHeldBeforeCommandIsReleasedWithIt() {
+        pcGets(keys.keyDown(0, mods: [])); pcGets(flags(55, .command)); pcGets(flags(55, []))
+        XCTAssertTrue(pc.isEmpty)
+        pcGets(keys.keyUp(0))
+        XCTAssertEqual(log, ["+A", "-A"])
+    }
+
     func testStaysOnMac() {
         XCTAssertEqual(chord(4, .command), "mac:hide")
         XCTAssertEqual(chord(46, .command, repeats: 3), "mac:minimize")
@@ -218,6 +226,32 @@ final class KeyTranslatorTests: XCTestCase {
             }
             pcGets(keys.releaseAll())
             XCTAssertTrue(pc.isEmpty && keys.isIdle)
+        }
+    }
+
+    /// Людина натискає й відпускає клавіші як завгодно; відпустила всі — на ПК нічого не тримається і без releaseAll.
+    /// Відпускання клавіш, поки натиснуто ⌘, macOS може не віддати.
+    func testNothingIsHeldOnceAllKeysAreUp() {
+        var random = SystemRandomNumberGenerator()
+        let families: [UInt16: MacMods] = [55: .command, 54: .command, 56: .shift, 60: .shift, 58: .option, 61: .option, 59: .control, 62: .control]
+        let codes: [UInt16] = [0, 8, 12, 48, 51, 123, 15, 4, 18] + families.keys
+        for macKeys in [true, false] {
+            for _ in 0..<300 {
+                keys = KeyTranslator(macKeys: macKeys); pc = []; log = []
+                var down: Set<UInt16> = [], history: [String] = []
+                func mods() -> MacMods { down.reduce(into: []) { if let f = families[$1] { $0.insert(f) } } }
+                func toggle(_ code: UInt16) {
+                    let press = down.insert(code).inserted
+                    if !press { down.remove(code) }
+                    history.append((press ? "+" : "-") + "\(code)")
+                    if families[code] != nil { pcGets(flags(code, mods())) }
+                    else if press { pcGets(keys.keyDown(code, mods: mods())) }
+                    else if !(macKeys && mods().contains(.command) && Bool.random(using: &random)) { pcGets(keys.keyUp(code)) }
+                }
+                for _ in 0..<40 { toggle(codes.randomElement(using: &random)!) }
+                while let code = down.randomElement(using: &random) { toggle(code) }
+                XCTAssertTrue(pc.isEmpty, "\(pc) після \(history.joined(separator: " "))")
+            }
         }
     }
 

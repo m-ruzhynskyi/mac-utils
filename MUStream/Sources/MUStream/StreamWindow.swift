@@ -10,7 +10,7 @@ final class StreamWindow: NSWindow, NSWindowDelegate {
     private let panel = SessionPanel()
     private let overlay = OverlayView()
     private var translator = KeyTranslator()
-    private var sender = InputSender()
+    private var sender: any InputSink
     private var mode = StreamSettings.WindowMode.window
     private var windowedFrame: NSRect?
     private var hideTimer: Timer?
@@ -20,7 +20,8 @@ final class StreamWindow: NSWindow, NSWindowDelegate {
     var onRetry: (() -> Void)?
     var onClose: (() -> Void)?
 
-    init() {
+    init(sender: any InputSink = InputSender()) {
+        self.sender = sender
         super.init(contentRect: NSRect(x: 0, y: 0, width: 1280, height: 800), styleMask: [.titled, .closable, .miniaturizable, .resizable],
                    backing: .buffered, defer: true)
         title = "MU Stream"
@@ -62,6 +63,11 @@ final class StreamWindow: NSWindow, NSWindowDelegate {
     override var canBecomeMain: Bool { true }
 
     // MARK: Сеанс
+
+    /// Що б не завершило сеанс (панель, рядок меню, вихід, сон, Mac Utils), клавіші відпускаються, поки з’єднання ще живе.
+    func releaseInputBeforeStop(of session: StreamSession) {
+        session.onWillStop = { [weak self] in self?.releaseEverything() }
+    }
 
     func begin(name: String, settings: StreamSettings) {
         title = name

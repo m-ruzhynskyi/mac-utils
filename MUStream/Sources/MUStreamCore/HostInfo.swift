@@ -18,7 +18,7 @@ public struct HostReply: Equatable, Sendable {
         parser.shouldResolveExternalEntities = false
         parser.delegate = reader
         guard parser.parse(), let status = reader.status else { throw Failure(code: -1, message: "незрозуміла відповідь ПК") }
-        guard status == 200 else { throw Failure(code: status, message: reader.message) }
+        guard status == 200 else { throw Failure(code: status, message: HostText.clean(reader.message, max: 200)) }
         fields = reader.fields
         apps = reader.apps
     }
@@ -44,7 +44,8 @@ public struct HostReply: Equatable, Sendable {
             let value = text.trimmingCharacters(in: .whitespacesAndNewlines)
             text = ""
             if name == "App" {
-                if let id = app?["ID"].flatMap({ Int($0) }) { apps.append(HostApp(id: id, title: app?["AppTitle"] ?? "")) }
+                // Номер іде назад у запит `/launch`; у Sunshine це додатний Int32.
+                if let id = app?["ID"].flatMap({ Int32($0) }), id > 0 { apps.append(HostApp(id: Int(id), title: HostText.clean(app?["AppTitle"] ?? "", max: 200))) }
                 app = nil
             } else if app != nil {
                 app?[name] = value
@@ -81,13 +82,21 @@ public struct ServerInfo: Equatable, Sendable {
     public init(_ reply: HostReply) throws {
         let f = reply.fields
         guard let version = f["appversion"], !version.isEmpty else { throw HostReply.Failure(code: -1, message: "ПК не назвав версію") }
+        guard HostText.isVersion(version) else { throw HostReply.Failure(code: -1, message: "ПК назвав незрозумілу версію") }
         appVersion = version
-        name = f["hostname"] ?? ""
-        gfeVersion = f["GfeVersion"] ?? ""
+        name = HostText.clean(f["hostname"] ?? "", max: 100)
+        gfeVersion = f["GfeVersion"].flatMap { HostText.isVersion($0) ? $0 : nil } ?? ""
         httpsPort = f["HttpsPort"].flatMap { UInt16($0) }.flatMap { $0 == 0 ? nil : $0 } ?? 47984
         codecModes = Int32(truncatingIfNeeded: f["ServerCodecModeSupport"].flatMap { Int64($0) } ?? 0)
         paired = f["PairStatus"] == "1"
         // Як у Moonlight: currentgame має сенс, лише коли ПК справді зайнятий.
         currentGame = (f["state"] ?? "").hasSuffix("_SERVER_BUSY") ? (f["currentgame"].flatMap { Int($0) } ?? 0) : 0
+    }
+
+    /// Адреса RTSP із відповіді на `/launch`. nil — ПК її не назвав; незрозуміла — помилка, а не тихий перехід на незашифрований RTSP.
+    public static func sessionURL(_ reply: HostReply) throws -> String? {
+        guard let url = reply.fields["sessionUrl0"], !url.isEmpty else { return nil }
+        guard HostText.isSessionURL(url) else { throw HostReply.Failure(code: -1, message: "ПК назвав незрозумілу адресу сеансу") }
+        return url
     }
 }

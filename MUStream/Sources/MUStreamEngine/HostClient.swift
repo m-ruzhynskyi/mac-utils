@@ -66,6 +66,7 @@ public struct HostClient: Sendable {
         case MUS_HTTP_TIMEOUT: throw StreamFailure.unreachable("час вичерпано")
         case MUS_HTTP_WRONG_CERT: throw StreamFailure.certificateChanged
         case MUS_HTTP_TLS: throw StreamFailure.unreachable("захищене з’єднання не встановлено")
+        case MUS_HTTP_TOO_LARGE: throw StreamFailure.unreachable("завелика відповідь")
         default: throw StreamFailure.unreachable("обрив під час запиту")
         }
     }
@@ -131,7 +132,7 @@ public struct HostClient: Sendable {
         let query = LaunchRequest.query(appID: app.id, settings: settings, surroundInfo: StreamConnection.surroundInfo, key: key, iv: iv,
                                         extra: String(cString: LiGetLaunchUrlQueryParameters()))
         let reply = try await call(info.currentGame == app.id ? "/resume" : "/launch", query, port: info.httpsPort, pinned: pinned, timeoutMs: 120_000)
-        return reply.fields["sessionUrl0"].flatMap { $0.isEmpty ? nil : $0 }
+        do { return try ServerInfo.sessionURL(reply) } catch let e as HostReply.Failure { throw StreamFailure.hostError(e.code, e.message) }
     }
 
     // MARK: Зв’язування

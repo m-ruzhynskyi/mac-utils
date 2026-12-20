@@ -29,6 +29,8 @@ jobs:
       - name: Mac Utils code is not linked
         run: |
           ! grep -rnE '^\s*(@testable )?import MU[A-Z]' Sources Tests | grep -vE 'import MUStream(Core|Engine)?$'
+      - name: Vendored code matches upstream
+        run: ./scripts/vendor.sh --check
       - name: Test
         run: swift test
       - name: Build app (ad-hoc)

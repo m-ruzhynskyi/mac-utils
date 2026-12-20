@@ -21,6 +21,7 @@
 #include <openssl/x509.h>
 
 #define MAX_RESPONSE (16u * 1024 * 1024)
+#define MAX_HEADERS (64u * 1024)
 #define SLICE_MS 100
 
 struct mus_cancel { atomic_bool fired; };
@@ -162,10 +163,8 @@ static int channel_read(const channel* c, void* data, int length, const waiter* 
     }
 }
 
-// Відома довжина відповіді (заголовки + Content-Length) або 0. Буфер завершено нулем.
-static size_t expected_length(const char* buffer) {
-    const char* end = strstr(buffer, "\r\n\r\n");
-    if (!end) return 0;
+// Відома довжина відповіді (заголовки + Content-Length) або 0. end — початок порожнього рядка; буфер завершено нулем.
+static size_t expected_length(const char* buffer, const char* end) {
     for (const char* line = strstr(buffer, "\r\n"); line && line < end; line = strstr(line + 2, "\r\n")) {
         if (strncasecmp(line + 2, "content-length:", 15) == 0) {
             unsigned long long n = strtoull(line + 17, NULL, 10);
@@ -196,7 +195,8 @@ static int exchange(const channel* c, const mus_http_request* r, const waiter* w
     }
     if (status != 0) return status;
 
-    size_t capacity = 16384, length = 0, expected = 0;
+    size_t capacity = 16384, length = 0, expected = 0, scanned = 0;
+    bool headers_done = false;
     uint8_t* buffer = malloc(capacity + 1);
     if (!buffer) return MUS_HTTP_IO;
     for (;;) {
@@ -212,7 +212,17 @@ static int exchange(const channel* c, const mus_http_request* r, const waiter* w
         if (n == 0) break;
         length += (size_t)n;
         buffer[length] = 0;
-        if (!expected) expected = expected_length((const char*)buffer);
+        if (!headers_done) {
+            // Лише нові байти: інакше потік без кінця заголовків змушував би щоразу перечитувати весь буфер.
+            size_t from = scanned > 3 ? scanned - 3 : 0;
+            const uint8_t* end = memmem(buffer + from, length - from, "\r\n\r\n", 4);
+            if ((end ? (size_t)(end - buffer) : length) > MAX_HEADERS) { free(buffer); return MUS_HTTP_TOO_LARGE; }
+            if (end) {
+                headers_done = true;
+                expected = expected_length((const char*)buffer, (const char*)end);
+            }
+            scanned = length;
+        }
         if (expected && length >= expected) break;
     }
     if (length == 0) { free(buffer); return MUS_HTTP_IO; }

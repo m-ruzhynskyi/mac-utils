@@ -25,10 +25,13 @@ public struct StatsMeter: Sendable {
 
     public init(now: Double) { since = now }
 
-    /// Кадр прийшов від ПК; пропуск у номерах — втрачені кадри.
+    /// Кадр прийшов від ПК; пропуск у номерах — втрачені кадри. Номер задає ПК: він може бути будь-яким і переходити через межу Int32.
     public mutating func received(frame: Int32) {
-        if let last = lastFrame, frame > last + 1 { lost += Int(min(frame - last - 1, 1000)) }
-        if frame > lastFrame ?? .min { lastFrame = frame }
+        guard let last = lastFrame else { lastFrame = frame; return }
+        let step = frame &- last
+        guard step > 0 else { return }
+        lost += min(Int(step) - 1, 1000)
+        lastFrame = frame
     }
 
     public mutating func decoded(seconds: Double) { shown += 1; decodeTotal += seconds }

@@ -105,6 +105,97 @@ final class HostTests: XCTestCase {
         XCTAssertEqual(error?.code, "unreachable")
     }
 
+    /// Відповіді, яких справжній Sunshine не шле: помилка, а не падіння чи зависання.
+    func testHostileReplies() async {
+        let client = client
+        let root = #"<root status_code="200"><appversion>7.1.431.-1</appversion></root>"#
+        for raw in ["", "\r\n\r\n", "HTTP/1.1\r\n\r\n", "HTTP/1.1 200 OK\r\nContent-Length: -1\r\n\r\n\(root)", "HTTP/1.1 200 OK\r\nContent-Length: 99999999999999999999999\r\n\r\n\(root)",
+                    "HTTP/1.1 200 OK\r\nContent-Length: 16000000\r\n\r\n\(root)", "HTTP/1.1 200 OK\r\nContent-Length: 5\r\n\r\n\(root)",
+                    "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\nffffffffffffffff\r\n\(root)", "HTTP/1.1 200 OK\r\n\r\n<root status_code=\"200\">"] {
+            fake_host_set_raw_reply(host, raw)
+            let error = await failure { _ = try await client.serverInfo(pinned: nil) }
+            XCTAssertNotNil(error, raw)
+        }
+        fake_host_set_raw_reply(host, "HTTP/1.1 200 OK\r\n\r\n" + root)
+        let error = await failure { _ = try await client.serverInfo(pinned: nil) }
+        XCTAssertNil(error, "без Content-Length — до кінця з’єднання")
+    }
+
+    /// Заголовки без кінця: обрив на межі, а не 16 МБ, які щоразу перечитуються з початку.
+    func testEndlessHeadersAreCutShort() async {
+        fake_host_start_flood(host)
+        let client = client, started = Date()
+        let error = await failure { _ = try await client.serverInfo(pinned: nil) }
+        XCTAssertEqual(error, .unreachable("завелика відповідь"))
+        XCTAssertLessThan(Date().timeIntervalSince(started), 2)
+        XCTAssertLessThan(fake_host_flooded(host), 8 << 20)
+    }
+
+    func testStoreClosesAnOpenFolder() throws {
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o755])
+        _ = try HostStore(folder: folder).identity()
+        XCTAssertEqual(try FileManager.default.attributesOfItem(atPath: folder.path)[.posixPermissions] as? Int, 0o700)
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: folder.path), ["pairing.json"])
+    }
+
+    func testLog() throws {
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let log = StreamLog(limit: 2000)
+        log.start(folder: folder)
+        log.hide(["pc", "host.example"])
+        log.write("pc каже\r\n00:00 підроблено; upcase host.example")
+        for _ in 0..<500 { log.write("кадр не розкодовано: -1") }
+        log.write("далі")
+        for n in 0..<500 { log.write("рядок \(n)") }
+        log.flush()
+        let text = try String(contentsOf: folder.appending(path: "last.log"), encoding: .utf8), lines = text.split(separator: "\n")
+        XCTAssertTrue(lines[0].hasSuffix("<ПК> каже  00:00 підроблено; upcase <ПК>"), String(lines[0]))
+        XCTAssertTrue(lines[2].hasSuffix("(повторилося ще 499)"), String(lines[2]))
+        XCTAssertEqual(lines.last, "журнал заповнено, далі не пишу")
+        XCTAssertLessThan(text.utf8.count, 2300)
+    }
+
+    /// Нове підключення чекає на зупинку попереднього, але не після скасування.
+    @MainActor func testRestartAndCancelWhileStopping() async throws {
+        let link = FakeLink(holdStop: true), session = try await streaming(link)
+        session.stop()
+        session.start(host: "127.0.0.1:\(fake_host_http_port(host))", settings: StreamSettings())
+        XCTAssertEqual(session.state, .ended(.user), "ще зупиняється")
+        session.stop()
+        link.finishStop()
+        try await Task.sleep(for: .milliseconds(100))
+        XCTAssertEqual(session.state, .ended(.user), "скасоване не починається само")
+    }
+
+    /// Відпускання клавіш має потрапити в чергу до зупинки з’єднання, а перед сном — ще й дійти.
+    @MainActor func testInputIsReleasedBeforeEveryStop() async throws {
+        for (name, end) in [("stop", { $0.stop() }), ("sleep", { $0.stopBeforeSleep() }), ("host", { _ in })] as [(String, (StreamSession) -> Void)] {
+            let link = FakeLink(), session = try await streaming(link)
+            session.onWillStop = { link.note("release") }
+            end(session)
+            if name == "host" {
+                link.emit(.ended(.host))
+                for _ in 0..<100 where session.state.isActive { try await Task.sleep(for: .milliseconds(10)) }
+            }
+            XCTAssertEqual(link.log, ["start", "release", "stop"] + (name == "sleep" ? ["wait"] : []), name)
+            XCTAssertFalse(session.state.isActive)
+        }
+    }
+
+    /// Сеанс до стану «іде картинка» з підставним з’єднанням.
+    @MainActor private func streaming(_ link: FakeLink) async throws -> StreamSession {
+        let host = host!, session = StreamSession(store: try HostStore(folder: folder), link: link)
+        let live = expectation(description: "картинка")
+        session.onState = { state in
+            if case let .pairing(pin) = state { fake_host_set_pin(host, pin); fake_host_hold_pairing(host, false) }
+            if state == .streaming { live.fulfill() }
+        }
+        fake_host_hold_pairing(host, true)
+        session.start(host: "127.0.0.1:\(fake_host_http_port(host))", settings: StreamSettings())
+        await fulfillment(of: [live], timeout: 10)
+        return session
+    }
+
     func testStore() throws {
         let store = try HostStore(folder: folder)
         let identity = try store.identity()

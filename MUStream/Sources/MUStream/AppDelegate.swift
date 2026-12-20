@@ -12,6 +12,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var statusItem: NSStatusItem?
     private var activity: (any NSObjectProtocol)?
     private var lines = LineBuffer()
+    private let output = ControlOutput(.standardOutput)
     private var lastHost = "", lastSettings = StreamSettings()
     /// Останні адреса й параметри прототипу.
     private let defaults = UserDefaults.standard
@@ -30,14 +31,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 self?.streamWindow.show($0)
                 self?.report(.stats($0))
             }
+            streamWindow.releaseInputBeforeStop(of: session)
             self.session = session
         } catch {
             StreamLog.shared.write("файл зв’язування не прочитано: \(error)")
             connectWindow.title = "MU Stream: файл зв’язування пошкоджено"
         }
-        // Mac засинає — з’єднання все одно обірветься; закриваємо чисто, щоб на ПК не лишилося натиснутих клавіш.
+        // Mac засинає — з’єднання все одно обірветься. Закриваємо чисто й чекаємо: Mac не засне, доки цей блок не завершиться.
         NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.willSleepNotification, object: nil, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { self?.session?.stop(.failed(.slept)) }
+            MainActor.assumeIsolated { self?.session?.stopBeforeSleep() }
         }
         if controlled {
             report(.hello)
@@ -82,6 +84,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func connect(_ host: String, _ settings: StreamSettings) {
         guard let session else { return }
+        session.stop()  // команда `connect` під час сеансу: спершу завершити його
         (lastHost, lastSettings) = (host, settings)
         if !controlled {
             defaults.set(host, forKey: "host")
@@ -151,7 +154,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func report(_ event: ControlEvent) {
         guard controlled else { return }
-        try? FileHandle.standardOutput.write(contentsOf: event.line + Data([0x0A]))
+        output.send(event)
     }
 
     private func readCommands() {
@@ -193,6 +196,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         guard !terminated else { return }
         terminated = true
         StreamLog.shared.flush()
+        if controlled { output.flush(seconds: 0.5) }
         NSApp.reply(toApplicationShouldTerminate: true)
     }
 

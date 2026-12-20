@@ -52,6 +52,6 @@ let package = Package(
         // Несправжній Sunshine на 127.0.0.1 для тестів зв’язування й запитів. У програму не входить.
         .target(name: "CFakeHost", dependencies: ["CMoonlight"], path: "Tests/CFakeHost", cSettings: [.unsafeFlags(["-I\(openssl)/include"])]),
         .testTarget(name: "MUStreamEngineTests", dependencies: ["MUStreamEngine", "MUStreamCore", "CFakeHost"], path: "Tests/MUStreamEngineTests"),
-        .testTarget(name: "MUStreamTests", dependencies: ["MUStream", "MUStreamCore"], path: "Tests/MUStreamTests"),
+        .testTarget(name: "MUStreamTests", dependencies: ["MUStream", "MUStreamCore", "MUStreamEngine", "CFakeHost"], path: "Tests/MUStreamTests"),
     ]
 )

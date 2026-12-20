@@ -22,8 +22,9 @@ public struct HTTPReply: Equatable, Sendable {
         let rest = Data(raw[split.upperBound...])
         if headers["transfer-encoding"]?.lowercased() == "chunked" {
             body = try Self.dechunk(rest)
-        } else if let length = headers["content-length"].flatMap({ Int($0) }) {
-            guard length >= 0, rest.count >= length else { throw Failure.truncated }
+        } else if let text = headers["content-length"] {
+            guard let length = Int(text), length >= 0 else { throw Failure.malformed }
+            guard rest.count >= length else { throw Failure.truncated }
             body = Data(rest.prefix(length))
         } else {
             body = rest

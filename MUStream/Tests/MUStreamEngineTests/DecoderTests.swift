@@ -1,3 +1,4 @@
+import CMoonlight
 import CoreMedia
 import MUStreamCore
 import VideoToolbox
@@ -104,6 +105,79 @@ final class DecoderTests: XCTestCase {
         XCTAssertEqual(sink.frames.compactMap { CMSampleBufferGetImageBuffer($0).map(CVPixelBufferGetWidth) }, [640, 640, 1280])
     }
 
+    /// Нові параметри приходять, поки кадри попередніх ще декодуються. Колбек кадру тут сам бере замок декодера, як це робила
+    /// гілка помилки: якщо чекати на кадри під замком, потік відео зависає назавжди.
+    func testParametersChangeWhileFramesAreDecoding() throws {
+        let small = try encode(kCMVideoCodecType_HEVC, frames: 4), large = try encode(kCMVideoCodecType_HEVC, frames: 4, width: 1280, height: 720)
+        let lock = NSLock(), done = expectation(description: "декодер не завис")
+        nonisolated(unsafe) var shown = 0, pending = 0, changedWhilePending = 0, refused = 0
+        nonisolated(unsafe) weak var current: VideoDecoder?
+        let decoder = VideoDecoder(codec: .hevc) { _ in
+            Thread.sleep(forTimeInterval: 0.02)
+            _ = current?.isOpen
+            lock.withLock { shown += 1; pending -= 1 }
+        } onDecoded: { _ in }
+        current = decoder
+        Thread.detachNewThread {
+            for round in 0..<6 {
+                for (n, unit) in (round % 2 == 0 ? small : large).enumerated() {
+                    lock.withLock { if n == 0, pending > 0 { changedWhilePending += 1 }; pending += 1 }
+                    if decoder.submit(sets: unit.sets, picture: unit.picture, time: CMTime(value: Int64(round * 10 + n), timescale: 60)) != .ok { lock.withLock { refused += 1 } }
+                }
+            }
+            decoder.close()
+            done.fulfill()
+        }
+        wait(for: [done], timeout: 10)
+        XCTAssertEqual([refused, shown], [0, 24], "жоден кадр не загубився")
+        XCTAssertGreaterThan(changedWhilePending, 0, "перевірка має міняти параметри, поки кадри в черзі")
+    }
+
+    /// Зіпсований кадр перед зміною параметрів не псує нову сесію.
+    func testBrokenFrameThenNewParameters() throws {
+        let small = try encode(kCMVideoCodecType_HEVC, frames: 2), large = try encode(kCMVideoCodecType_HEVC, frames: 1, width: 1280, height: 720)
+        let sink = Sink(), decoder = sink.decoder(.hevc)
+        var junk = small[1].picture
+        for i in stride(from: 6, to: junk.count, by: 2) { junk[i] = 0xA5 }
+        XCTAssertEqual(decoder.submit(sets: small[0].sets, picture: small[0].picture, time: .zero), .ok)
+        _ = decoder.submit(sets: [], picture: junk, time: .zero)
+        XCTAssertEqual(decoder.submit(sets: large[0].sets, picture: large[0].picture, time: .zero), .ok)
+        decoder.close()
+        XCTAssertEqual(sink.frames.last.flatMap { CMSampleBufferGetImageBuffer($0) }.map(CVPixelBufferGetWidth), 1280)
+    }
+
+    func testClosedDecoderWantsKeyFrame() throws {
+        let units = try encode(kCMVideoCodecType_H264, frames: 2), sink = Sink(), decoder = sink.decoder(.h264)
+        XCTAssertEqual(decoder.submit(sets: units[0].sets, picture: units[0].picture, time: .zero), .ok)
+        decoder.close()
+        decoder.close()
+        XCTAssertEqual(sink.frames.count, 1, "close чекає на кадри")
+        XCTAssertEqual(decoder.submit(sets: [], picture: units[1].picture, time: .zero), .needKeyFrame)
+        XCTAssertEqual(decoder.submit(sets: units[0].sets, picture: units[0].picture, time: .zero), .ok)
+        decoder.close()
+    }
+
+    /// Довжини й час кадру від ПК, яких бути не може.
+    func testHostileFrame() {
+        let data = UnsafeMutablePointer<CChar>.allocate(capacity: 5), items = UnsafeMutablePointer<LENTRY>.allocate(capacity: 2)
+        defer { data.deallocate(); items.deallocate() }
+        for (i, byte) in [0, 0, 1, 0x40, 7].enumerated() { data[i] = CChar(byte) }
+        items.initialize(repeating: LENTRY(), count: 2)
+        (items[0].data, items[0].length, items[0].bufferType, items[0].next) = (data, -5, BUFFER_TYPE_VPS, items + 1)
+        (items[1].data, items[1].length, items[1].bufferType) = (data, 5, BUFFER_TYPE_PICDATA)
+        var unit = DECODE_UNIT()
+        (unit.bufferList, unit.presentationTimeUs) = (items, .max)
+        for length in [Int32.min, -1, 0, .max] {
+            unit.fullLength = length
+            let result = StreamConnection.unpack(unit)
+            XCTAssertEqual(result.picture.count, 5)
+            XCTAssertEqual(result.sets, [])
+            XCTAssertEqual(result.time.value, .max)
+        }
+        unit.bufferList = nil
+        XCTAssertTrue(StreamConnection.unpack(unit).picture.isEmpty)
+    }
+
     /// Декодер звуку без відтворення: `start()` не викликається, звукова система не чіпається.
     func testOpusSilenceAndLoss() throws {
         let player = try XCTUnwrap(AudioPlayer(rate: 48000, channels: 2, streams: 1, coupled: 1, mapping: [0, 1]))
@@ -127,6 +201,10 @@ final class DecoderTests: XCTestCase {
         XCTAssertEqual(Int(e.modifiers), 0x12, "Ctrl ще натиснуто, Home — розширена")
         e = sender.event(.control, down: false)
         XCTAssertEqual([Int(e.action), Int(e.modifiers)], [4, 0])
+        _ = sender.event(.shift, down: true)
+        _ = sender.event(.rightShift, down: true)
+        XCTAssertEqual(Int(sender.event(.shift, down: false).modifiers), 1, "правий Shift ще тримають")
+        XCTAssertEqual(Int(sender.event(.rightShift, down: false).modifiers), 0)
     }
 
     func testOfferedFormats() {

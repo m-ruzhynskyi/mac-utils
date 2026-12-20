@@ -21,7 +21,7 @@ public struct KeyTranslator: Sendable {
     /// Довше — вже не «одиночне натискання» ⌘ чи ⌥.
     static let tapLimit = 0.6
 
-    private struct Held { let key: PCKey; let underCommand: Bool }
+    private struct Held { let key: PCKey; var underCommand: Bool }
     private var held: [UInt16: Held] = [:]
     /// Модифікатори, натиснуті зараз на ПК.
     private var pcMods: Set<PCKey> = []
@@ -86,13 +86,15 @@ public struct KeyTranslator: Sendable {
 
         if down {
             // Одиночним вважається лише ⌘ чи ⌥ без інших модифікаторів і клавіш.
+            // Клавіші, які вже тримали, теж можуть загубити відпускання, поки натиснуто ⌘.
+            if family == .command { for code in held.keys { held[code]?.underCommand = true } }
             tap = macKeys && (family == .command || family == .option) && mods == family && held.isEmpty ? (code, time) : nil
         }
         let pending = tap
         if !down { tap = nil }
 
         if !mods.contains(.command), family == .command {
-            // Відпускання клавіш, натиснутих разом із ⌘, macOS може не віддати — відпускаємо самі.
+            // Відпускання клавіш, поки натиснуто ⌘, macOS може не віддати — відпускаємо самі.
             for (code, item) in held where item.underCommand {
                 held[code] = nil
                 out.append(.release(item.key))

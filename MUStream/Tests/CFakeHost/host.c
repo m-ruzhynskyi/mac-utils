@@ -27,6 +27,9 @@ struct fake_host {
     pthread_t thread;
     atomic_bool stop, hold;
     atomic_int running;
+    char* raw;
+    atomic_bool flood;
+    atomic_ullong flooded;
     pthread_mutex_t lock;
     EVP_PKEY* key;
     X509* cert;
@@ -246,6 +249,17 @@ static void serve(fake_host* h, int fd, bool https) {
             if (poll(&p, 1, 20) > 0) goto done;  // клієнт пішов
         }
     }
+    if (!ssl && atomic_load(&h->flood)) {
+        static char junk[65536];
+        memset(junk, 'a', sizeof(junk));
+        ssize_t sent;
+        while (!atomic_load(&h->stop) && (sent = send(fd, junk, sizeof(junk), 0)) > 0) atomic_fetch_add(&h->flooded, (unsigned long long)sent);
+        goto done;
+    }
+    pthread_mutex_lock(&h->lock);
+    char* raw = !ssl && h->raw ? strdup(h->raw) : NULL;
+    pthread_mutex_unlock(&h->lock);
+    if (raw) { send(fd, raw, strlen(raw), 0); free(raw); goto done; }
     char *body = respond(h, start, https, trusted), *reply = NULL;
     int total = asprintf(&reply, "HTTP/1.1 200 OK\r\nContent-Length: %zu\r\n\r\n%s", strlen(body), body);
     if (ssl) SSL_write(ssl, reply, total); else send(fd, reply, (size_t)total, 0);
@@ -300,8 +314,18 @@ void fake_host_stop(fake_host* h) {
     X509_free(h->trusted);
     EVP_PKEY_free(h->key);
     for (int i = 0; i < h->log_count; i++) free(h->log[i]);
+    free(h->raw);
     free(h);
 }
+
+void fake_host_set_raw_reply(fake_host* h, const char* bytes) {
+    pthread_mutex_lock(&h->lock);
+    free(h->raw);
+    h->raw = bytes ? strdup(bytes) : NULL;
+    pthread_mutex_unlock(&h->lock);
+}
+void fake_host_start_flood(fake_host* h) { atomic_store(&h->flood, true); }
+uint64_t fake_host_flooded(const fake_host* h) { return atomic_load(&h->flooded); }
 
 uint16_t fake_host_http_port(const fake_host* h) { return h->port[0]; }
 uint16_t fake_host_https_port(const fake_host* h) { return h->port[1]; }

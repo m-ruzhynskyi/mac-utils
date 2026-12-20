@@ -113,6 +113,33 @@ final class HostReplyTests: XCTestCase {
         for bad in ["", "<html>", "<root></root>", #"<root status_code="200"><a>"#] { XCTAssertThrowsError(try reply(bad), bad) }
     }
 
+    /// Усе, що ПК може написати у відповідях, показується чи йде далі лише перевіреним.
+    func testHostileValues() throws {
+        func info(_ fields: String) throws -> ServerInfo { try ServerInfo(reply("<root status_code=\"200\"><appversion>7.1.431.-1</appversion>\(fields)</root>")) }
+        XCTAssertEqual(try info("<hostname>a\nb&#x202E;c</hostname>").name, "a b c", "без переведень рядка й невидимих символів")
+        XCTAssertEqual(try info("<hostname>\(String(repeating: "x", count: 100_000))</hostname>").name.count, 100)
+        for port in ["0", "-1", "65536", "99999999999999999999", "abc", ""] { XCTAssertEqual(try info("<HttpsPort>\(port)</HttpsPort>").httpsPort, 47984, port) }
+        for modes in ["-9223372036854775808", "9223372036854775807", "99999999999999999999", "x"] { _ = try info("<ServerCodecModeSupport>\(modes)</ServerCodecModeSupport>") }
+        XCTAssertEqual(try info("<state>SUNSHINE_SERVER_BUSY</state><currentgame>99999999999999999999</currentgame>").currentGame, 0)
+        XCTAssertEqual(try info("<GfeVersion>1.2\r\nX: y</GfeVersion>").gfeVersion, "")
+        for version in ["7.1\r\nX: y", "seven", "7.1.431.-1.5", String(repeating: "9", count: 50)] {
+            XCTAssertThrowsError(try ServerInfo(reply("<root status_code=\"200\"><appversion>\(version)</appversion></root>")), version)
+        }
+        XCTAssertThrowsError(try reply("<root status_code=\"5\" status_message=\"a&#10;b\(String(repeating: "c", count: 5000))\"/>")) {
+            let message = ($0 as? HostReply.Failure)?.message ?? ""
+            XCTAssertTrue(message.hasPrefix("a b") && message.count <= 200, message)
+        }
+        XCTAssertEqual(try reply(#"<root status_code="200"><App><ID>-1</ID></App><App><ID>0</ID></App><App><ID>99999999999</ID></App></root>"#).apps, [])
+        XCTAssertThrowsError(try reply(#"<root status_code="200">"# + String(repeating: "<a>", count: 100_000)), "глибокий XML")
+    }
+
+    func testSessionURL() throws {
+        func url(_ text: String) throws -> String? { try ServerInfo.sessionURL(reply("<root status_code=\"200\"><sessionUrl0>\(text)</sessionUrl0></root>")) }
+        XCTAssertNil(try url(""))
+        for good in ["rtsp://192.0.2.1:48010", "rtspenc://[2001:db8::1]:48010"] { XCTAssertEqual(try url(good), good) }
+        for bad in ["http://192.0.2.1:1", "rtsp://a b:1", "rtsp://a:1&#13;&#10;X: y", "rtsp://" + String(repeating: "a", count: 300)] { XCTAssertThrowsError(try url(bad), bad) }
+    }
+
     func testApps() throws {
         let apps = try reply(#"<root status_code="200"><App><AppTitle>Гра &amp; Ко</AppTitle><ID>7</ID></App><App><AppTitle/><ID>9</ID></App><App><AppTitle>без ID</AppTitle></App><App><AppTitle>Desktop</AppTitle><ID>1</ID></App></root>"#).apps
         XCTAssertEqual(apps, [HostApp(id: 7, title: "Гра & Ко"), HostApp(id: 9, title: ""), HostApp(id: 1, title: "Desktop")])
@@ -129,7 +156,9 @@ final class HostReplyTests: XCTestCase {
         XCTAssertEqual(try body("HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n3\r\nabc\r\n2;x=1\r\nde\r\n0\r\n\r\n"), "abcde")
         XCTAssertEqual(try HTTPReply(raw: Data("HTTP/1.0 404 Not Found\r\n\r\n".utf8)).status, 404)
         for bad in ["", "HTTP/1.1 200 OK", "SSH-2.0\r\n\r\n", "HTTP/1.1 200 OK\r\nContent-Length: 9\r\n\r\nabc",
-                    "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\nff\r\nabc\r\n", "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\nzz\r\n"] {
+                    "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\nff\r\nabc\r\n", "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\nzz\r\n",
+                    "HTTP/1.1 200 OK\r\nContent-Length: -1\r\n\r\nabc", "HTTP/1.1 200 OK\r\nContent-Length: 9223372036854775807\r\n\r\nabc",
+                    "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n7fffffffffffffff\r\nabc\r\n", "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n-5\r\nabc\r\n"] {
             XCTAssertThrowsError(try body(bad), bad)
         }
     }
@@ -201,6 +230,23 @@ final class MediaTests: XCTestCase {
         XCTAssertEqual(stats.mbps, 1, accuracy: 0.01, "лічильник байтів перейшов через нуль")
         XCTAssertEqual(stats.line, "59 к/с · 24 мс · втрати 2 %")
         XCTAssertEqual(meter.snapshot(now: 2, rttMs: nil, bytes: 124_900).line, "0 к/с · втрати 0 %")
+    }
+
+    /// Номер кадру — число від ПК. Раніше пара `0x7FFFFFFF`, `0x80000000` зупиняла програму.
+    func testAnyFrameNumberIsSafe() {
+        func lost(_ frames: [Int32]) -> Int {
+            var meter = StatsMeter(now: 0)
+            frames.forEach { meter.received(frame: $0) }
+            for _ in 0..<1000 { meter.decoded(seconds: 0) }
+            let percent = meter.snapshot(now: 1, rttMs: nil, bytes: 0).lossPercent
+            return Int((1000 * percent / (100 - percent)).rounded())
+        }
+        XCTAssertEqual(lost([.max, .min, .min + 1]), 0, "лічильник перейшов через межу — кадри йдуть підряд")
+        XCTAssertEqual(lost([.max - 1, .min + 1]), 2)
+        XCTAssertEqual(lost([1, .max]), 1000, "один стрибок — не більше 1000")
+        XCTAssertEqual(lost([5, 4, 5, 6]), 0, "старий номер не рахується")
+        let edges: [Int32] = [.min, .min + 1, -1, 0, 1, .max - 1, .max]
+        for a in edges { for b in edges { for c in edges { _ = lost([a, b, c]) } } }
     }
 
     func testAudioQueue() {

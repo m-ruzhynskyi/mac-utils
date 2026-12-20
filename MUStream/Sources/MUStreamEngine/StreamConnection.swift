@@ -3,8 +3,17 @@ import CoreMedia
 import Foundation
 import MUStreamCore
 
+/// Те, що сеанс знає про з’єднання; у тестах — підставне.
+protocol StreamLink: Sendable {
+    func start(host: HostAddress, info: ServerInfo, rtsp: String?, settings: StreamSettings, key: Data, iv: Data,
+               onFrame: @escaping @Sendable (CMSampleBuffer) -> Void, onEvent: @escaping @Sendable (StreamConnection.Event) -> Void)
+    func stop(_ done: (@Sendable () -> Void)?)
+    func waitUntilStopped(seconds: Double)
+    func snapshot() -> StreamStats?
+}
+
 /// Обгортка над moonlight-common-c. Бібліотека глобальна: з’єднання завжди одне, тож і екземпляр один.
-public final class StreamConnection: @unchecked Sendable {
+public final class StreamConnection: StreamLink, @unchecked Sendable {
     public enum Event: Sendable {
         case stage(String)
         case connected
@@ -90,7 +99,8 @@ public final class StreamConnection: @unchecked Sendable {
         }
     }
 
-    /// Зупиняє з’єднання (можна під час встановлення). `done` — коли бібліотека повністю зупинилася.
+    /// Зупиняє з’єднання (можна під час встановлення). Ввід, надісланий раніше, бібліотека ще доставляє: `stopInputStream` спорожняє
+    /// чергу, а ENet чекає підтвердження до 2 с. Надіслане після виклику губиться. `done` — коли бібліотека повністю зупинилася.
     public func stop(_ done: (@Sendable () -> Void)? = nil) {
         lock.withLock {
             (onEvent, onFrame) = (nil, nil)
@@ -100,10 +110,27 @@ public final class StreamConnection: @unchecked Sendable {
         queue.async { [self] in
             if lock.withLock({ running }) {
                 LiStopConnection()
-                lock.withLock { (decoder, audio, running) = (nil, nil, false) }
+                closeDecoder()
+                lock.withLock { (audio, running) = (nil, false) }
             }
             done?()
         }
+    }
+
+    /// Чекає, поки `stop` завершиться, але не довше. Головний потік зупинці не потрібен.
+    public func waitUntilStopped(seconds: Double) {
+        let stopped = DispatchSemaphore(value: 0)
+        queue.async { stopped.signal() }
+        _ = stopped.wait(timeout: .now() + seconds)
+    }
+
+    /// Декодер чекає на свої кадри, а їхні колбеки беруть `lock`, тож закривати його можна лише поза замком.
+    private func closeDecoder() {
+        let old = lock.withLock {
+            defer { decoder = nil }
+            return decoder
+        }
+        old?.close()
     }
 
     static func formats(_ settings: StreamSettings, server: Int32) -> Int32 {
@@ -159,6 +186,7 @@ public final class StreamConnection: @unchecked Sendable {
             guard let self else { return }
             lock.withLock { if let seconds { self.meter.decoded(seconds: seconds) } else { self.meter.dropped() } }
         }
+        closeDecoder()
         lock.withLock { self.decoder = decoder }
         return 0
     }
@@ -170,14 +198,20 @@ public final class StreamConnection: @unchecked Sendable {
             return self.decoder
         }
         guard let decoder else { return DR_OK }
-        var sets: [Data] = [], picture = Data(capacity: Int(du.fullLength)), entry = du.bufferList
-        while let item = entry?.pointee {
-            let bytes = UnsafeRawBufferPointer(start: item.data, count: Int(item.length))
-            if item.bufferType == BUFFER_TYPE_PICDATA { picture.append(contentsOf: bytes) } else { sets += AnnexB.split(Data(bytes)) }
-            entry = item.next
-        }
-        let time = CMTime(value: CMTimeValue(du.presentationTimeUs), timescale: 1_000_000)
+        let (sets, picture, time) = Self.unpack(du)
         return decoder.submit(sets: sets, picture: picture, time: time) == .ok ? DR_OK : DR_NEED_IDR
+    }
+
+    /// Довжини й час походять із пакетів ПК: жодне значення не повинне зупиняти програму.
+    static func unpack(_ du: DECODE_UNIT) -> (sets: [Data], picture: Data, time: CMTime) {
+        var sets: [Data] = [], picture = Data(capacity: min(max(Int(du.fullLength), 0), 16 << 20)), entry = du.bufferList
+        while let item = entry?.pointee {
+            entry = item.next
+            guard let data = item.data, item.length > 0 else { continue }
+            let bytes = UnsafeRawBufferPointer(start: data, count: Int(item.length))
+            if item.bufferType == BUFFER_TYPE_PICDATA { picture.append(contentsOf: bytes) } else { sets += AnnexB.split(Data(bytes)) }
+        }
+        return (sets, picture, CMTime(value: CMTimeValue(clamping: du.presentationTimeUs), timescale: 1_000_000))
     }
 
     private func audioInit(_ config: OPUS_MULTISTREAM_CONFIGURATION) -> Int32 {
@@ -217,7 +251,7 @@ public final class StreamConnection: @unchecked Sendable {
         var video = DECODER_RENDERER_CALLBACKS()
         LiInitializeVideoCallbacks(&video)
         video.setup = { format, _, _, _, _, _ in hub.videoSetup(format) }
-        video.cleanup = { hub.lock.withLock { hub.decoder = nil } }
+        video.cleanup = { hub.closeDecoder() }
         video.submitDecodeUnit = { unit in unit.map { hub.submit($0) } ?? DR_OK }
 
         var sound = AUDIO_RENDERER_CALLBACKS()

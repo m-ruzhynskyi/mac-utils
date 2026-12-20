@@ -20,6 +20,8 @@ public final class HostStore: @unchecked Sendable {
 
     public init(folder: URL = HostStore.defaultFolder) throws {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+        // Тека могла існувати раніше з ширшими правами, а в ній ключ.
+        try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: folder.path)
         file = folder.appending(path: "pairing.json")
         // Зіпсований файл не стираємо мовчки: у ньому ключ, з яким зв’язані ПК.
         contents = FileManager.default.fileExists(atPath: file.path) ? try JSONDecoder().decode(Contents.self, from: Data(contentsOf: file)) : Contents()
@@ -55,10 +57,14 @@ public final class HostStore: @unchecked Sendable {
 
     private func save() throws {
         let temporary = file.appendingPathExtension("new")
-        try? FileManager.default.removeItem(at: temporary)
-        guard FileManager.default.createFile(atPath: temporary.path, contents: try JSONEncoder().encode(contents), attributes: [.posixPermissions: 0o600]) else {
-            throw CocoaError(.fileWriteUnknown)
-        }
-        _ = try FileManager.default.replaceItemAt(file, withItemAt: temporary)
+        let data = try JSONEncoder().encode(contents)
+        unlink(temporary.path)
+        // Права одразу під час створення: жодної миті, коли ключ може прочитати хтось інший.
+        let fd = Darwin.open(temporary.path, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW, 0o600)
+        guard fd >= 0 else { throw CocoaError(.fileWriteUnknown) }
+        let handle = FileHandle(fileDescriptor: fd, closeOnDealloc: true)
+        try handle.write(contentsOf: data)
+        try handle.close()
+        guard rename(temporary.path, file.path) == 0 else { throw CocoaError(.fileWriteUnknown) }
     }
 }

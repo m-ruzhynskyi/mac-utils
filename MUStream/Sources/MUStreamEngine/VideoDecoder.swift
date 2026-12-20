@@ -3,6 +3,7 @@ import CoreVideo
 import Foundation
 import MUStreamCore
 import VideoToolbox
+import os
 
 /// H.264/HEVC → кадри для `AVSampleBufferDisplayLayer`. Декодує апаратно й асинхронно; кадр показується одразу.
 public final class VideoDecoder: @unchecked Sendable {
@@ -13,11 +14,13 @@ public final class VideoDecoder: @unchecked Sendable {
     private let onFrame: @Sendable (CMSampleBuffer) -> Void
     /// Декодування завершено: секунди або nil, якщо кадр зіпсовано.
     private let onDecoded: @Sendable (Double?) -> Void
+    /// Стереже три поля нижче. Під ним не можна викликати VideoToolbox: той чекає на колбеки кадрів.
     private let lock = NSLock()
     private var format: CMVideoFormatDescription?
     private var session: VTDecompressionSession?
     private var parameterSets: [Data] = []
-    private var broken = false
+    /// Окремо від `lock`: ставить колбек кадру, зокрема поки стара сесія закривається.
+    private let broken = OSAllocatedUnfairLock(initialState: false)
 
     public init(codec: Codec, onFrame: @escaping @Sendable (CMSampleBuffer) -> Void, onDecoded: @escaping @Sendable (Double?) -> Void) {
         self.codec = codec
@@ -27,20 +30,15 @@ public final class VideoDecoder: @unchecked Sendable {
 
     deinit { if let session { VTDecompressionSessionInvalidate(session) } }
 
-    /// `sets` — VPS/SPS/PPS ключового кадру без кодів початку (інакше порожньо); `picture` — решта в Annex B.
+    /// Викликати з одного потоку. `sets` — VPS/SPS/PPS ключового кадру без кодів початку (інакше порожньо); `picture` — решта в Annex B.
     public func submit(sets: [Data], picture: Data, time: CMTime) -> Submit {
-        let session: VTDecompressionSession, format: CMVideoFormatDescription
-        do {
-            lock.lock()
-            defer { lock.unlock() }
-            if !sets.isEmpty, sets != parameterSets || broken || self.session == nil {
-                guard open(sets) else { return .needKeyFrame }
-            } else if broken {
-                return .needKeyFrame
-            }
-            guard let s = self.session, let f = self.format else { return .needKeyFrame }
-            (session, format) = (s, f)
+        let isBroken = broken.withLock { $0 }
+        if !sets.isEmpty, isBroken || lock.withLock({ session == nil || parameterSets != sets }) {
+            guard open(sets) else { return .needKeyFrame }
+        } else if isBroken {
+            return .needKeyFrame
         }
+        guard case let (session?, format?) = lock.withLock({ (session, format) }) else { return .needKeyFrame }
         guard let sample = Self.sample(AnnexB.lengthPrefixed(picture), format: format, time: time) else { return .needKeyFrame }
         let started = CFAbsoluteTimeGetCurrent()
         let status = VTDecompressionSessionDecodeFrame(session, sampleBuffer: sample, flags: [._EnableAsynchronousDecompression], infoFlagsOut: nil) {
@@ -48,7 +46,7 @@ public final class VideoDecoder: @unchecked Sendable {
             guard let self else { return }
             guard status == noErr, let image, let out = Self.display(image, time: pts) else {
                 StreamLog.shared.write("кадр не розкодовано: \(status)")
-                lock.withLock { self.broken = true }
+                broken.withLock { $0 = true }
                 onDecoded(nil)
                 return
             }
@@ -57,11 +55,14 @@ public final class VideoDecoder: @unchecked Sendable {
         }
         if status != noErr {
             StreamLog.shared.write("декодер відмовив: \(status)")
-            lock.withLock { broken = true }
+            broken.withLock { $0 = true }
             return .needKeyFrame
         }
         return .ok
     }
+
+    /// Чи є відкрита сесія.
+    var isOpen: Bool { lock.withLock { session != nil } }
 
     /// Дочекатися кадрів, що ще декодуються.
     public func finish() {
@@ -69,9 +70,19 @@ public final class VideoDecoder: @unchecked Sendable {
         if let session { VTDecompressionSessionWaitForAsynchronousFrames(session) }
     }
 
+    /// Закрити сесію, дочекавшись її кадрів. Не викликати під замком, який беруть `onFrame` чи `onDecoded`.
+    public func close() {
+        let old = lock.withLock {
+            defer { (session, format, parameterSets) = (nil, nil, []) }
+            return session
+        }
+        guard let old else { return }
+        VTDecompressionSessionWaitForAsynchronousFrames(old)
+        VTDecompressionSessionInvalidate(old)
+    }
+
     private func open(_ sets: [Data]) -> Bool {
-        if let session { VTDecompressionSessionInvalidate(session) }
-        (session, format, parameterSets) = (nil, nil, [])
+        close()
         guard let format = Self.format(codec, sets) else { return false }
         let image: [CFString: Any] = [kCVPixelBufferIOSurfacePropertiesKey: [:] as [String: Any], kCVPixelBufferMetalCompatibilityKey: true]
         var session: VTDecompressionSession?
@@ -82,7 +93,9 @@ public final class VideoDecoder: @unchecked Sendable {
             return false
         }
         VTSessionSetProperty(session, key: kVTDecompressionPropertyKey_RealTime, value: kCFBooleanTrue)
-        (self.session, self.format, parameterSets, broken) = (session, format, sets, false)
+        // Кадрів старої сесії вже немає, тож їхні помилки нової не зіпсують.
+        broken.withLock { $0 = false }
+        lock.withLock { (self.session, self.format, parameterSets) = (session, format, sets) }
         let size = CMVideoFormatDescriptionGetDimensions(format)
         StreamLog.shared.write("декодер: \(codec) \(size.width)×\(size.height)")
         return true

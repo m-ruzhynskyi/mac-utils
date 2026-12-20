@@ -14,8 +14,11 @@ public final class StreamSession {
     public var onStats: ((StreamStats) -> Void)?
     /// Кадри йдуть із потоку декодера, повз головний потік.
     public var onFrame: (@Sendable (CMSampleBuffer) -> Void)?
+    /// Останній момент, коли ввід ще дійде до ПК: тут відпускають натиснуті клавіші й кнопки миші.
+    public var onWillStop: (() -> Void)?
 
     private let store: HostStore
+    private let link: any StreamLink
     private var task: Task<Void, Never>?
     private var timer: Timer?
     private var ticks = 0
@@ -24,11 +27,18 @@ public final class StreamSession {
     private var stopping = false
     private var afterStop: [() -> Void] = []
 
-    public init(store: HostStore) { self.store = store }
+    private var pendingStart: (() -> Void)?
+
+    public convenience init(store: HostStore) { self.init(store: store, link: StreamConnection.shared) }
+
+    init(store: HostStore, link: any StreamLink) {
+        self.store = store
+        self.link = link
+    }
 
     public func start(host text: String, settings: StreamSettings) {
         // Попереднє з’єднання ще зупиняється — почати після нього.
-        if stopping { afterStop.append { [weak self] in self?.start(host: text, settings: settings) }; return }
+        if stopping { pendingStart = { [weak self] in self?.start(host: text, settings: settings) }; return }
         guard apply(.start) else { return }
         generation += 1
         self.settings = settings.sanitized
@@ -71,7 +81,7 @@ public final class StreamSession {
         try Task.checkCancellation()
         guard mine == generation, state == .launching else { return }
         let frame = onFrame
-        StreamConnection.shared.start(host: address, info: info, rtsp: rtsp, settings: settings, key: key, iv: iv, onFrame: { frame?($0) }) { [weak self] event in
+        link.start(host: address, info: info, rtsp: rtsp, settings: settings, key: key, iv: iv, onFrame: { frame?($0) }) { [weak self] event in
             Task { @MainActor in
                 guard let self, mine == self.generation else { return }
                 self.handle(event)
@@ -103,7 +113,7 @@ public final class StreamSession {
         ticks = 0
         timer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated {
-                guard let self, let stats = StreamConnection.shared.snapshot() else { return }
+                guard let self, let stats = self.link.snapshot() else { return }
                 self.onStats?(stats)
                 self.ticks += 1
                 if self.ticks % 10 == 0 {
@@ -114,7 +124,16 @@ public final class StreamSession {
     }
 
     /// Завершити сеанс. Програма на ПК лишається відкритою, як після виходу з Moonlight.
-    public func stop(_ reason: EndReason = .user) { if state.isActive { finish(reason) } }
+    public func stop(_ reason: EndReason = .user) {
+        pendingStart = nil
+        if state.isActive { finish(reason) }
+    }
+
+    /// Mac засинає: повертається, коли ПК отримав відпускання клавіш і кінець сеансу (або минув час). Інакше Mac заснув би раніше.
+    public func stopBeforeSleep(wait seconds: Double = 3) {
+        stop(.failed(.slept))
+        if stopping { link.waitUntilStopped(seconds: seconds) }
+    }
 
     private func finish(_ reason: EndReason) {
         timer?.invalidate()
@@ -123,9 +142,11 @@ public final class StreamSession {
         task = nil
         generation += 1
         if connected {
+            // Порядок важливий: після `stop` бібліотека нового вводу вже не приймає.
+            onWillStop?()
             connected = false
             stopping = true
-            StreamConnection.shared.stop { [weak self] in Task { @MainActor in self?.stopped() } }
+            link.stop { [weak self] in Task { @MainActor in self?.stopped() } }
         }
         if case let .failed(failure) = reason { StreamLog.shared.write("завершено: \(failure.code) — \(failure.message)") } else { StreamLog.shared.write("завершено: \(reason)") }
         apply(.finish(reason))
@@ -136,6 +157,9 @@ public final class StreamSession {
         let waiting = afterStop
         afterStop = []
         waiting.forEach { $0() }
+        let start = pendingStart
+        pendingStart = nil
+        start?()
     }
 
     /// Виконати, коли з’єднання повністю зупинено (вихід із програми).

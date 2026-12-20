@@ -20,6 +20,11 @@ void fake_host_set_running(fake_host* host, int app);
 void fake_host_replace_certificate(fake_host* host);
 // Не відповідати на /pair, доки не скасують.
 void fake_host_hold_pairing(fake_host* host, bool hold);
+// На кожен запит HTTP відповідати цими байтами (NULL — як звичайно).
+void fake_host_set_raw_reply(fake_host* host, const char* _Nullable bytes);
+// На кожен запит HTTP слати заголовки без кінця, доки клієнт не піде. Скільки надіслано — fake_host_flooded.
+void fake_host_start_flood(fake_host* host);
+uint64_t fake_host_flooded(const fake_host* host);
 // Останній запит (шлях із параметрами) із заданим початком; звільнити free().
 char* _Nullable fake_host_last_request(fake_host* host, const char* prefix);
 #pragma clang assume_nonnull end
