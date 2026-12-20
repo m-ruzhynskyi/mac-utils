@@ -470,6 +470,13 @@ package struct MoonlightKeysMachine: Sendable {
     /// Нажатие этой клавиши машина видела и заменила или поглотила (её отпускание ещё впереди).
     package func tracks(_ keyCode: Int64) -> Bool { held[keyCode] != nil || capturedKeys.contains(keyCode) }
 
+    /// Автоповтор заменённой клавиши, а модификаторы уже другие (⌘← держат, ⌘ отпустили): ушёл бы другой клавишей, а
+    /// отпустится только первая.
+    package func repeatChangesReplacement(_ stroke: KeyStroke) -> Bool {
+        guard stroke.isRepeat, let shortcut = held[stroke.keyCode] else { return false }
+        return MoonlightShortcut.match(keyCode: stroke.keyCode, flags: stroke.flags, enabled: enabled, table: table)?.id != shortcut.id
+    }
+
     /// Окно сеанса потеряло фокус, а клавиша замены ещё нажата: отпускания для ПК — сейчас, настоящие отпускание и
     /// автоповтор потом поглощаются: ни ПК, ни новая программа их не ждут, а удержанный ⌘Q (на ПК он уже отпущен) не
     /// должен закрыть программу Mac.

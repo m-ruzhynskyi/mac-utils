@@ -125,8 +125,8 @@ package final class WindowsAppFront {
 /// Впереди ли окно сеанса Windows App. Заголовок окна читается через Accessibility в фоне: в обработчике перехвата ждать
 /// Windows App нельзя (занят — не отвечает, а он же в это время ждёт клавишу). Обработчик берёт последний ответ и просит
 /// обновить его, если он старше `cacheTime`: нажатие ⌘ или ⌥ приходит раньше самой клавиши, к ней ответ уже свежий.
-/// Если всё же нет (⌘ держат, а окно сменилось), клавишу из таблицы замен придерживаем до ответа, но не дольше `waitLimit`:
-/// ⌘Q по старому ответу вышел бы из самого Windows App.
+/// Нажатие из таблицы замен (⌘Q) решается по ответу, прочитанному заново: по старому ⌘Q вышел бы из самого Windows App.
+/// Ждём его не дольше `waitLimit`.
 package final class WindowsAppSession: @unchecked Sendable {
     package enum Reading: Equatable, Sendable {
         case title(String?)
@@ -175,20 +175,22 @@ package final class WindowsAppSession: @unchecked Sendable {
     }
 
     /// pid Windows App, если впереди его окно сеанса. Не ждёт ничего.
-    package var pid: pid_t? {
+    package var pid: pid_t? { current(maxAge: Self.cacheTime) }
+
+    private func current(maxAge: TimeInterval) -> pid_t? {
         lock.lock()
         let result = isSession ? frontPID : nil
         let target = frontPID
-        let wanted = target != nil && !reading && now() - readAt >= Self.cacheTime
+        let wanted = target != nil && !reading && now() - readAt >= maxAge
         if wanted { reading = true }
         lock.unlock()
         if wanted, let target { schedule { [weak self] in self?.refresh(target) } }
         return result
     }
 
-    /// То же по свежему ответу: ждёт его не дольше `waitLimit`, потом — последний известный. Только на потоке перехвата.
+    /// То же, но прочитать заново: ждёт его не дольше `waitLimit`, потом — последний известный. Только на потоке перехвата.
     package var freshPID: pid_t? {
-        _ = pid
+        _ = current(maxAge: 0)
         let deadline = Date(timeIntervalSinceNow: Self.waitLimit)
         lock.lock()
         defer { lock.unlock() }
@@ -261,12 +263,13 @@ package final class WindowsAppKeysTap: @unchecked Sendable {
     private let front: @Sendable () -> pid_t?
     private let freshFront: @Sendable () -> pid_t?
     private let post: @Sendable ([KeyStroke], pid_t) -> Void
-    private let bypass: @Sendable () -> Bool
+    /// nil — главный поток не ответил вовремя.
+    private let bypass: @Sendable () -> Bool?
     private let onLoop: @Sendable () -> Void
 
     package init(machine: MoonlightKeysMachine = WindowsAppKeys.machine(), front: @escaping @Sendable () -> pid_t?,
                  freshFront: (@Sendable () -> pid_t?)? = nil,
-                 bypass: @escaping @Sendable () -> Bool = { false }, onLoop: @escaping @Sendable () -> Void = {},
+                 bypass: @escaping @Sendable () -> Bool? = { false }, onLoop: @escaping @Sendable () -> Void = {},
                  post: @escaping @Sendable ([KeyStroke], pid_t) -> Void = { WindowsAppKeysTap.send($0, to: $1) }) {
         self.machine = machine
         self.front = front
@@ -341,9 +344,10 @@ package final class WindowsAppKeysTap: @unchecked Sendable {
         // Только о клавише, которую собираемся заменить (или уже заменили), и не под замком: главный поток в это время
         // может ждать его (`frontChanged`). Нажатие — по свежему ответу об окне.
         let replaced = kind != .flags && replaces(stroke)
-        let pid = replaced && kind == .down ? freshFront() : front()
+        let pid = replaced && kind == .down && !stroke.isRepeat ? freshFront() : front()
         // Открыт переключатель или оверлей снимка — клавиша ему, без замены; нажатое заменой раньше отпускается на ПК.
-        let overlay = replaced && pid != nil && bypass()
+        // Главный поток не ответил — отпускание шлём на ПК сами: достанься оно оверлею, клавиша на ПК осталась бы нажатой.
+        let overlay = replaced && pid != nil && (bypass() ?? (kind == .up))
         lock.lock()
         defer { lock.unlock() }
         guard !stopped else { return true }
@@ -354,6 +358,7 @@ package final class WindowsAppKeysTap: @unchecked Sendable {
         // Автоповтор клавиши, чьё нажатие ушло как есть (окно сеанса ещё не узнали, перехват отключали): заменённый, он
         // нажал бы на ПК другую клавишу, а отпустилась бы только она. Поглотить; отпускание уйдёт как есть.
         if pid != nil, stroke.isRepeat, replaced, !machine.tracks(stroke.keyCode) { return false }
+        if pid != nil, machine.repeatChangesReplacement(stroke) { return false }
         if pid != nil, kind != .flags,
            let line = lag.record(MoonlightKeysTap.lag(of: event), at: ProcessInfo.processInfo.systemUptime) {
             Log.moonlight.notice("клавиши Windows App: \(line, privacy: .public)")
@@ -396,8 +401,8 @@ package final class WindowsAppKeysTap: @unchecked Sendable {
         for stroke in strokes { MoonlightSystem.event(stroke, source: source)?.postToPid(pid) }
     }
 
-    /// Спросить главный поток, но не ждать его дольше `limit`: занят — считаем, что ничего не открыто.
-    package static func askMain(limit: TimeInterval = 0.05, _ question: @escaping @MainActor () -> Bool) -> Bool {
+    /// Спросить главный поток, но не ждать его дольше `limit`: занят — nil.
+    package static func askMain(limit: TimeInterval = 0.05, _ question: @escaping @MainActor () -> Bool) -> Bool? {
         final class Answer: @unchecked Sendable { let lock = NSLock(); var value = false }
         let answer = Answer(), done = DispatchSemaphore(value: 0)
         DispatchQueue.main.async {
@@ -405,7 +410,7 @@ package final class WindowsAppKeysTap: @unchecked Sendable {
             answer.lock.withLock { answer.value = value }
             done.signal()
         }
-        guard done.wait(timeout: .now() + limit) == .success else { return false }
+        guard done.wait(timeout: .now() + limit) == .success else { return nil }
         return answer.lock.withLock { answer.value }
     }
 }

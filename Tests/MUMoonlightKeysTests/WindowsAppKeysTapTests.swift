@@ -121,6 +121,25 @@ final class WindowsAppKeysTapTests: XCTestCase {
         }
     }
 
+    /// Главный поток не ответил, открыт ли оверлей: отпускание уходит на ПК напрямую.
+    func testReleaseGoesToPCWhenMainIsBusy() throws {
+        let world = World()
+        let tap = WindowsAppKeysTap(front: { 77 }, bypass: { nil }, post: { world.post($0, $1) })
+        XCTAssertTrue(tap.handle(type: .keyDown, event: try event(KeyCode.left, down: true, flags: cmd)))
+        XCTAssertFalse(tap.handle(type: .keyUp, event: try event(KeyCode.left, down: false, flags: cmd)))
+        XCTAssertEqual(world.sent.map(\.0), [KeyStroke(.up, KeyCode.home, 0)])
+    }
+
+    /// ⌘ отпустили раньше ←: автоповтор не нажимает на ПК голую ←, отпускание — Home.
+    func testRepeatAfterModifierReleasedIsSwallowed() throws {
+        let world = World(), tap = makeTap(world)
+        _ = tap.handle(type: .keyDown, event: try event(KeyCode.left, down: true, flags: cmd))
+        XCTAssertFalse(tap.handle(type: .keyDown, event: try event(KeyCode.left, down: true, flags: 0, isRepeat: true)))
+        let up = try event(KeyCode.left, down: false, flags: 0)
+        XCTAssertTrue(tap.handle(type: .keyUp, event: up))
+        XCTAssertEqual(up.getIntegerValueField(.keyboardEventKeycode), KeyCode.home)
+    }
+
     /// Нажатие ушло как есть (окно сеанса ещё не узнали) — автоповтор не превращается в Home: отпустилась бы только она.
     func testRepeatOfRawPressIsNotReplaced() throws {
         let world = World(), tap = makeTap(world)
@@ -276,6 +295,17 @@ final class WindowsAppKeysTapTests: XCTestCase {
         XCTAssertLessThan(ProcessInfo.processInfo.systemUptime - started, 2)
     }
 
+    /// Connection Center → сеанс меньше чем за 0,5 с (⌘`, Q): решает новый заголовок, а не запомненный.
+    func testFreshAnswerIgnoresCache() {
+        let titles = Titles()
+        titles.answer = .title("Windows App")
+        let session = WindowsAppSession(read: { _ in titles.answer }, now: { titles.time })
+        session.setFront(77)
+        XCTAssertNil(session.freshPID)
+        titles.answer = .title("Мини-ПК")
+        XCTAssertEqual(session.freshPID, 77)
+    }
+
     func testLeavingWindowsAppIsImmediate() {
         let titles = Titles(), session = makeSession(titles)
         session.setFront(77)
@@ -290,7 +320,7 @@ final class WindowsAppKeysTapTests: XCTestCase {
     func testAskMainDoesNotWaitForBusyMain() async {
         let started = ProcessInfo.processInfo.systemUptime
         let done = DispatchSemaphore(value: 0)
-        final class Out: @unchecked Sendable { var answer = true; var took = 0.0 }
+        final class Out: @unchecked Sendable { var answer: Bool? = true; var took = 0.0 }
         let out = Out()
         DispatchQueue.global().async {
             let t = ProcessInfo.processInfo.systemUptime
@@ -299,7 +329,7 @@ final class WindowsAppKeysTapTests: XCTestCase {
             done.signal()
         }
         Self.block(done)
-        XCTAssertFalse(out.answer)
+        XCTAssertNil(out.answer)
         XCTAssertLessThan(out.took, 1)
         XCTAssertLessThan(ProcessInfo.processInfo.systemUptime - started, 5)
     }
