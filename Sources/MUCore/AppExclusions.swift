@@ -26,12 +26,14 @@ package final class AppExclusions: AppListStore {
         "com.teamviewer.TeamViewer", "com.anydesk.anydesk", "com.philandro.anydesk", "tv.parsec.www",
         // Moonlight (стрим ПК через Sunshine): иначе «Клавиши Windows» превращали Ctrl+C в ⌘C, и на ПК уходило Win+C (MOON-1).
         "com.moonlight-stream.Moonlight",
+        // MU Stream — отдельная программа стрима: клавиши ей нужны все, как Moonlight.
+        "com.mruzhynskyi.mustream",
         "com.p5sys.jump.", "com.citrix.", "com.realvnc.", "com.nomachine.",
     ]
 
     /// Записи, добавленные в умолчания после выпуска. У кого список уже сохранён (ключ `excludedApps` есть), они
     /// добавляются один раз; удалил запись потом — второй раз она не возвращается (`addedLaterKey` помнит добавленные).
-    package static let addedLater: [String] = ["com.moonlight-stream.Moonlight"]
+    package static let addedLater: [String] = ["com.moonlight-stream.Moonlight", "com.mruzhynskyi.mustream"]
     package static let addedLaterKey = "excludedAppsAddedLater"
 
     /// Сохранённый список; ключа нет — значения по умолчанию.

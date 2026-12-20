@@ -26,7 +26,14 @@ enum MoonlightKeysGlue {
     }
 
     /// Moonlight впереди — Tab ему: ⌥Tab уходит на ПК как Alt+Tab, переключатель Mac Utils его не открывает.
-    static func frontKeepsTab() -> Bool { MoonlightSystem.frontPID != nil }
+    /// MU Stream — так же, но только ⌥Tab: ⌘Tab она не перехватывает, и он должен уводить на Mac.
+    static func frontKeepsTab(command: Bool) -> Bool {
+        frontKeepsTab(command: command, moonlight: MoonlightSystem.frontPID != nil, front: MoonlightFrontDetector.shared.front.bundle)
+    }
+
+    static func frontKeepsTab(command: Bool, moonlight: Bool, front: String?) -> Bool {
+        moonlight || (!command && front == StreamApps.muStream)
+    }
 
     /// Снимок над Moonlight (ревью #240, «Главный риск»): moonlight-qt на весь экран при потере фокуса мышь сам не отпускает
     /// (`notifyFocusLost` пропускает полноэкранное окно), но SDL 3 под ним отпускает: окно Moonlight перестаёт быть ключевым →

@@ -103,22 +103,26 @@ final class FirstRunAndExclusionsTests: XCTestCase {
         // Ключа нет — действуют умолчания (Moonlight в них есть); отметка ставится, список не сохраняется.
         let result = AppExclusions.migrate(saved: nil, applied: [])
         XCTAssertNil(result.saved)
-        XCTAssertEqual(result.applied, ["com.moonlight-stream.Moonlight"])
+        XCTAssertEqual(result.applied, AppExclusions.addedLater)
     }
 
     func testMigrationAddsMoonlightToSavedListOnce() {
         let result = AppExclusions.migrate(saved: ["com.mine.app"], applied: [])
-        XCTAssertEqual(result.saved, ["com.mine.app", "com.moonlight-stream.Moonlight"])
-        XCTAssertEqual(result.applied, ["com.moonlight-stream.Moonlight"])
+        XCTAssertEqual(result.saved, ["com.mine.app"] + AppExclusions.addedLater)
+        XCTAssertEqual(result.applied, AppExclusions.addedLater)
         let again = AppExclusions.migrate(saved: result.saved, applied: result.applied)
         XCTAssertNil(again.saved, "второй раз — ничего")
     }
 
     func testMigrationRespectsRemovalAfterwards() {
         // Пользователь удалил Moonlight после миграции — не возвращаем.
-        let result = AppExclusions.migrate(saved: ["com.mine.app"], applied: ["com.moonlight-stream.Moonlight"])
+        let result = AppExclusions.migrate(saved: ["com.mine.app"], applied: AppExclusions.addedLater)
         XCTAssertNil(result.saved)
-        XCTAssertEqual(result.applied, ["com.moonlight-stream.Moonlight"])
+        XCTAssertEqual(result.applied, AppExclusions.addedLater)
+        // Moonlight удалили раньше, чем появилась MU Stream: добавляется только она.
+        let later = AppExclusions.migrate(saved: ["com.mine.app"], applied: ["com.moonlight-stream.Moonlight"])
+        XCTAssertEqual(later.saved, ["com.mine.app", "com.mruzhynskyi.mustream"])
+        XCTAssertEqual(later.applied, AppExclusions.addedLater)
     }
 
     func testLoadMigratesSavedListOnceThroughDefaults() throws {
@@ -126,8 +130,8 @@ final class FirstRunAndExclusionsTests: XCTestCase {
         let defaults = try XCTUnwrap(UserDefaults(suiteName: name))
         defer { defaults.removePersistentDomain(forName: name) }
         defaults.set(["com.mine.app"], forKey: AppExclusions.defaultsKey)
-        XCTAssertEqual(AppExclusions.load(defaults: defaults), ["com.mine.app", "com.moonlight-stream.Moonlight"])
-        XCTAssertEqual(defaults.stringArray(forKey: AppExclusions.defaultsKey), ["com.mine.app", "com.moonlight-stream.Moonlight"])
+        XCTAssertEqual(AppExclusions.load(defaults: defaults), ["com.mine.app"] + AppExclusions.addedLater)
+        XCTAssertEqual(defaults.stringArray(forKey: AppExclusions.defaultsKey), ["com.mine.app"] + AppExclusions.addedLater)
         defaults.set(["com.mine.app"], forKey: AppExclusions.defaultsKey)
         XCTAssertEqual(AppExclusions.load(defaults: defaults), ["com.mine.app"], "удалил — не возвращается")
     }

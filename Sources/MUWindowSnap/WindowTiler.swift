@@ -28,7 +28,7 @@ package final class WindowTiler: ObservableObject {
     /// клики не задерживаются; разрешений для мыши ему не нужно.
     private var mouseMonitor: Any?
     /// Сочетания ловим своим перехватом клавиш: в новых macOS Carbon перестал отдавать ⌃⌥ + стрелки.
-    private var keyTap: EventTap?
+    private var keyTap: BackgroundEventTap?
     package let preview = SnapPreview()
     /// Прежние рамки окон (в координатах AX) для «вернуть размер».
     private var restoreFrames: [CGWindowID: CGRect] = [:]
@@ -105,22 +105,32 @@ package final class WindowTiler: ObservableObject {
             return
         }
         if keyTap == nil {
-            keyTap = EventTap(types: [.keyDown]) { _, event in
-                WindowTiler.shared.handleKey(event)
+            // Раскладка окон работает и поверх удалённого стола, поэтому перехват не на паузе, а на своём потоке: решает по
+            // коду клавиши, само действие (Accessibility) — потом на главном потоке.
+            let codes = Set(Self.bindings.map(\.keyCode))
+            keyTap = BackgroundEventTap("window-snap", types: [.keyDown]) { _, event in
+                guard let code = Self.boundKey(event, codes: codes) else { return true }
+                // Автоповтор при удержании не переносит окно по мониторам.
+                if event.getIntegerValueField(.keyboardEventAutorepeat) == 0 {
+                    DispatchQueue.main.async { MainActor.assumeIsolated { WindowTiler.shared.performKey(code) } }
+                }
+                return false
             }
         }
         failedHotKeys = keyTap?.start() == true ? [] : Self.bindings.map { WindowSnapModifier.current.symbols + $0.label }
     }
 
-    /// true — пропустить клавишу дальше, false — это наше сочетание, поглощаем.
-    private func handleKey(_ event: CGEvent) -> Bool {
-        let relevant: CGEventFlags = [.maskCommand, .maskAlternate, .maskControl, .maskShift]
-        guard event.flags.intersection(relevant) == WindowSnapModifier.current.flags else { return true }
+    /// Код клавиши, если это наше сочетание (его поглощаем); nil — пропустить дальше.
+    package nonisolated static func boundKey(_ event: CGEvent, codes: Set<Int>) -> Int? {
         let code = Int(event.getIntegerValueField(.keyboardEventKeycode))
-        guard let binding = Self.bindings.first(where: { $0.keyCode == code }) else { return true }
-        // Автоповтор при удержании не переносит окно по мониторам.
-        if event.getIntegerValueField(.keyboardEventAutorepeat) == 0 { perform(binding.action) }
-        return false
+        guard codes.contains(code) else { return nil }
+        let relevant: CGEventFlags = [.maskCommand, .maskAlternate, .maskControl, .maskShift]
+        return event.flags.intersection(relevant) == WindowSnapModifier.current.flags ? code : nil
+    }
+
+    private func performKey(_ code: Int) {
+        guard isRunning, let binding = Self.bindings.first(where: { $0.keyCode == code }) else { return }
+        perform(binding.action)
     }
 
     package enum Action {
@@ -446,7 +456,10 @@ package final class WindowTiler: ObservableObject {
         var value: CFTypeRef?
         guard AXUIElementCopyAttributeValue(element, kAXFocusedWindowAttribute as CFString, &value) == .success,
               let value, CFGetTypeID(value) == AXUIElementGetTypeID() else { return nil }
-        return (value as! AXUIElement)
+        let window = value as! AXUIElement
+        // Тайм-аут программы на её окна не распространяется: без своего — системный, около 6 с на каждый запрос.
+        AXUIElementSetMessagingTimeout(window, axTimeout)
+        return window
     }
 
     /// Окна на экране спереди назад (без рабочего стола), координаты CG.

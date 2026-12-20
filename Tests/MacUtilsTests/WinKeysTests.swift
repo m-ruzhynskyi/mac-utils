@@ -554,4 +554,26 @@ final class WinKeysTests: XCTestCase {
         // Выключено только одно: соседнее по-прежнему предупреждает.
         XCTAssertNotNil(WinKeysConflict.warning(for: chord(kVK_ANSI_Z, controlKey), winKeysEnabled: true, disabled: ["a"]))
     }
+
+    /// Поверх удалённого стола перехват выключается, но не раньше отпускания подменённой клавиши: иначе нажатие ушло бы
+    /// как Z, а отпускание — как Y.
+    func testRewrittenKeyIsHeldUntilRelease() {
+        var pairing = WinKeysRules.Pairing()
+        func send(_ type: CGEventType, _ key: Int64, _ flags: CGEventFlags) -> WinKeysRules.Pairing.Output? {
+            pairing.translate(type: type, flags: flags, keyCode: key, isSynthetic: false, isRecordingShortcut: false, customExcluded: [],
+                              disabled: [], app: { ("com.apple.TextEdit", false) })
+        }
+        XCTAssertFalse(pairing.holdsRewritten)
+        _ = send(.keyDown, WinKeysRules.keyC, [])
+        XCTAssertFalse(pairing.holdsRewritten, "обычная C — не подмена")
+        XCTAssertNotNil(send(.keyDown, WinKeysRules.keyY, .maskControl))
+        XCTAssertTrue(pairing.holdsRewritten)
+        pairing.forgetReleased { $0 == WinKeysRules.keyY }
+        XCTAssertTrue(pairing.holdsRewritten, "ещё нажата")
+        XCTAssertEqual(send(.keyUp, WinKeysRules.keyY, [])?.keyCode, WinKeysRules.keyZ)
+        XCTAssertFalse(pairing.holdsRewritten)
+        _ = send(.keyDown, WinKeysRules.keyY, .maskControl)
+        pairing.forgetReleased { _ in false }
+        XCTAssertFalse(pairing.holdsRewritten, "отпускание прошло мимо выключенного перехвата")
+    }
 }

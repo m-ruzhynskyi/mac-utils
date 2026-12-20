@@ -14,6 +14,16 @@ package final class EventTap {
     private let handler: Handler
     private let listenOnly: Bool
     private let location: CGEventTapLocation
+    /// Имя для журнала: чей перехват macOS отключила.
+    private let name: String
+
+    /// Перехват выключен, но не снят: события идут мимо, Mac Utils их не задерживает.
+    package internal(set) var isPaused = false
+    /// Можно ли встать на паузу прямо сейчас (открыт переключатель, отпускание подменённой клавиши ещё впереди — нельзя).
+    /// Состояние изменилось — позовите `refreshPause()`.
+    package var canPause: @MainActor () -> Bool = { true }
+    private let pausesInExcludedApps: Bool
+    private var exclusionObserver: NSObjectProtocol?
 
     /// Вызывается, когда macOS отключила tap (обработчик не уложился во время или пользователь/система его выключили).
     /// За это время события могли пропасть (например, отпускание модификатора), поэтому владелец сбрасывает своё состояние
@@ -26,8 +36,14 @@ package final class EventTap {
     /// не задерживает ввод. Для обработчиков, которые всегда возвращают `true` (мышь для раскладки окон, подсказки).
     /// `location` — уровень: сеанс (по умолчанию) или HID — раньше всех tap сеанса, в том числе чужих (прототип клавиш
     /// Moonlight сравнивает оба).
-    package init(types: [CGEventType], listenOnly: Bool = false, location: CGEventTapLocation = .cgSessionEventTap,
-                 handler: @escaping Handler) {
+    /// `pausesInExcludedApps` — пока впереди программа из `AppExclusions` (удалённый стол, виртуальная машина), перехват
+    /// выключен. Активный перехват живёт на главном потоке, и система ждёт его ответа на каждое нажатие: занят главный
+    /// поток — клавиши опаздывают, а отпускание клавиши, опоздавшее к ПК, там выглядит залипанием. Обработчик в таких
+    /// программах всё равно пропускал бы события как есть — значит, и стоять на пути ввода ему незачем.
+    package init(_ name: String = "", types: [CGEventType], listenOnly: Bool = false, location: CGEventTapLocation = .cgSessionEventTap,
+                 pausesInExcludedApps: Bool = false, handler: @escaping Handler) {
+        self.name = name
+        self.pausesInExcludedApps = pausesInExcludedApps
         mask = types.reduce(CGEventMask(0)) { $0 | (CGEventMask(1) << CGEventMask($1.rawValue)) }
         self.listenOnly = listenOnly
         self.location = location
@@ -39,6 +55,10 @@ package final class EventTap {
         type == .tapDisabledByTimeout || type == .tapDisabledByUserInput
     }
 
+    package nonisolated static func reason(_ type: CGEventType) -> String {
+        type == .tapDisabledByTimeout ? "по тайм-ауту (главный поток не ответил вовремя)" : "системой или вводом"  // l10n: data — строка лога
+    }
+
     /// Забытый tap остаётся в run loop, а его callback держит неудерживаемую ссылку на уже освобождённый объект.
     deinit {
         if let port {
@@ -46,6 +66,7 @@ package final class EventTap {
             CFMachPortInvalidate(port)
         }
         if let source { CFRunLoopRemoveSource(CFRunLoopGetMain(), source, .commonModes) }
+        if let exclusionObserver { NotificationCenter.default.removeObserver(exclusionObserver) }
     }
 
     package var isRunning: Bool { port != nil }
@@ -53,7 +74,8 @@ package final class EventTap {
     @discardableResult
     package func start() -> Bool {
         if let port {
-            CGEvent.tapEnable(tap: port, enable: true)
+            isPaused = wantsPause
+            CGEvent.tapEnable(tap: port, enable: !isPaused)
             return true
         }
         let info = Unmanaged.passUnretained(self).toOpaque()
@@ -75,9 +97,11 @@ package final class EventTap {
 
         let source = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, port, 0)
         CFRunLoopAddSource(CFRunLoopGetMain(), source, .commonModes)
-        CGEvent.tapEnable(tap: port, enable: true)
         self.port = port
         self.source = source
+        isPaused = wantsPause
+        CGEvent.tapEnable(tap: port, enable: !isPaused)
+        observeExclusions()
         return true
     }
 
@@ -91,11 +115,52 @@ package final class EventTap {
         }
         port = nil
         source = nil
+        isPaused = false
+        if let exclusionObserver { NotificationCenter.default.removeObserver(exclusionObserver) }
+        exclusionObserver = nil
     }
 
-    private func dispatch(type: CGEventType, event: CGEvent) -> Bool {
+    // MARK: - Пауза
+
+    private var wantsPause: Bool {
+        Self.wantsPause(follows: pausesInExcludedApps, frontExcluded: AppExclusions.shared.isFrontExcluded, canPause: canPause())
+    }
+
+    package nonisolated static func wantsPause(follows: Bool, frontExcluded: Bool, canPause: Bool) -> Bool {
+        follows && frontExcluded && canPause
+    }
+
+    private func observeExclusions() {
+        guard pausesInExcludedApps, exclusionObserver == nil else { return }
+        exclusionObserver = NotificationCenter.default.addObserver(forName: AppExclusions.didChangeNotification, object: nil,
+                                                                   queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.refreshPause() }
+        }
+    }
+
+    /// Пересчитать паузу. Включаемся сразу; выключаемся на следующем витке: звать могут из обработчика, и событие, на
+    /// которое он ещё не ответил, не должно пропасть вместе с перехватом.
+    package func refreshPause() {
+        guard port != nil else { return }
+        if !wantsPause { return setPaused(false) }
+        DispatchQueue.main.async { [weak self] in
+            guard let self, self.port != nil, self.wantsPause else { return }
+            self.setPaused(true)
+        }
+    }
+
+    private func setPaused(_ paused: Bool) {
+        guard paused != isPaused, let port else { return }
+        isPaused = paused
+        CGEvent.tapEnable(tap: port, enable: !paused)
+    }
+
+    package func dispatch(type: CGEventType, event: CGEvent) -> Bool {
         // macOS отключает «зависший» tap; включаем обратно.
         if Self.isDisableEvent(type) {
+            // Отключили мы сами (пауза): система сообщает об этом тем же событием — включать обратно нельзя.
+            guard !isPaused else { return true }
+            Log.tap.notice("перехват «\(self.name, privacy: .public)» отключён \(Self.reason(type), privacy: .public) — включаю снова")
             if let port { CGEvent.tapEnable(tap: port, enable: true) }
             lastDisableType = type
             onDisabled?()
