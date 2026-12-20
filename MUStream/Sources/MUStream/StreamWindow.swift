@@ -4,14 +4,16 @@ import MUStreamCore
 import MUStreamEngine
 
 /// Вікно сеансу. Клавіші отримує саме, без перехоплення й без «Універсального доступу».
-final class StreamWindow: NSWindow, NSWindowDelegate {
+class StreamWindow: NSWindow, NSWindowDelegate {
     private let content = NSView()
     private let view = VideoView(frame: .zero)
     private let panel = SessionPanel()
     private let overlay = OverlayView()
     private var translator = KeyTranslator()
     private var sender: any InputSink
-    private var mode = StreamSettings.WindowMode.window
+    private(set) var mode = StreamSettings.WindowMode.window
+    /// Від `begin` до закриття, навіть якщо вікно сховане чи сеанс уже скінчився.
+    private(set) var isOpen = false
     private var windowedFrame: NSRect?
     private var hideTimer: Timer?
     private var lastStats = ""
@@ -22,7 +24,7 @@ final class StreamWindow: NSWindow, NSWindowDelegate {
 
     init(sender: any InputSink = InputSender()) {
         self.sender = sender
-        super.init(contentRect: NSRect(x: 0, y: 0, width: 1280, height: 800), styleMask: [.titled, .closable, .miniaturizable, .resizable],
+        super.init(contentRect: NSRect(x: 0, y: 0, width: 1280, height: 800), styleMask: Self.windowStyle,
                    backing: .buffered, defer: true)
         title = "MU Stream"
         isReleasedWhenClosed = false
@@ -70,6 +72,7 @@ final class StreamWindow: NSWindow, NSWindowDelegate {
     }
 
     func begin(name: String, settings: StreamSettings) {
+        isOpen = true
         title = name
         translator.macKeys = settings.macKeys
         view.streamSize = CGSize(width: settings.width, height: settings.height)
@@ -81,7 +84,10 @@ final class StreamWindow: NSWindow, NSWindowDelegate {
             center()
         }
         makeKeyAndOrderFront(nil)
-        if settings.window != .window, mode == .window { enter(settings.window) }
+        if settings.window != .window {
+            fullMode = settings.window
+            if mode == .window { enter(fullMode) }
+        }
     }
 
     /// Кадри з потоку декодера.
@@ -99,6 +105,7 @@ final class StreamWindow: NSWindow, NSWindowDelegate {
         let live = state == .streaming
         if !live, view.isLive { releaseEverything() }
         view.isLive = live
+        isActive = state.isActive
         overlay.show(state, name: name)
         makeFirstResponder(live ? view : nil)
         if live {
@@ -106,7 +113,11 @@ final class StreamWindow: NSWindow, NSWindowDelegate {
             showPanel()
         } else {
             hidePanel()
-            if case .ended = state { view.video.sampleBufferRenderer.flush(removingDisplayedImage: true) }
+            if case .ended = state {
+                view.video.sampleBufferRenderer.flush(removingDisplayedImage: true)
+                // Скінчилося, поки вікно сховане: повернеться звичайним, а не поверх усього екрана.
+                if hiddenWithApp, mode == .cover { uncover() }
+            }
         }
     }
 
@@ -120,10 +131,16 @@ final class StreamWindow: NSWindow, NSWindowDelegate {
 
     /// true — подію оброблено, далі вона не йде.
     func handleKey(_ event: NSEvent) -> Bool {
-        guard view.isLive else { return false }
         let mods = Self.mods(event)
+        let chord = event.type == .keyDown && mods == [.control, .option, .shift]
+        // Повний екран перемикається й без картинки: інакше з вікна без рамки після кінця сеансу не вийти.
+        if chord, event.keyCode == 3, !view.isLive {
+            if !event.isARepeat { toggleMode() }
+            return true
+        }
+        guard view.isLive else { return false }
         // Вихід і повний екран — як у Moonlight: ⌃⌥⇧Q і ⌃⌥⇧F.
-        if event.type == .keyDown, mods == [.control, .option, .shift], event.keyCode == 12 || event.keyCode == 3 {
+        if chord, event.keyCode == 12 || event.keyCode == 3 {
             releaseEverything()
             if !event.isARepeat { event.keyCode == 12 ? onDisconnect?() : toggleMode() }
             return true
@@ -151,18 +168,27 @@ final class StreamWindow: NSWindow, NSWindowDelegate {
         }
     }
 
+    private var isActive = false
     private var hiddenWithApp = false
     private func hideWithApp() {
         hiddenWithApp = true
         orderOut(nil)
-        NSApp.hide(nil)
+        hideApp()
     }
 
     /// ⌘Tab і значок у Dock показують програму, але не вікно, прибране через `orderOut`: повертаємо його самі.
-    func returnIfHidden() {
-        guard hiddenWithApp else { return }
+    func appBecameActive() {
+        if hiddenWithApp {
+            makeKeyAndOrderFront(nil)
+            if mode == .space, !isActive { leave(); return }
+        }
+        screensChanged()  // екрани могли змінитися, поки попереду була інша програма
+    }
+
+    /// Будь-який показ скасовує «приховано», хоч би звідки він прийшов.
+    override func makeKeyAndOrderFront(_: Any?) {
         hiddenWithApp = false
-        makeKeyAndOrderFront(nil)
+        bringToFront()
     }
 
     private func releaseEverything() {
@@ -186,7 +212,7 @@ final class StreamWindow: NSWindow, NSWindowDelegate {
 
     private func placePanel() {
         let size = panel.fittingSize
-        let top = 10 + (mode == .cover ? screen?.safeAreaInsets.top ?? 0 : 0)  // нижче вирізу, інакше панель сховається за ним
+        let top = 10 + (mode == .cover ? currentScreen?.safeTop ?? 0 : 0)  // нижче вирізу, інакше панель сховається за ним
         panel.frame = NSRect(x: ((content.bounds.width - size.width) / 2).rounded(), y: content.bounds.height - size.height - top, width: size.width, height: size.height)
         view.panelFrame = view.convert(panel.frame, from: content)
     }
@@ -210,57 +236,95 @@ final class StreamWindow: NSWindow, NSWindowDelegate {
 
     // MARK: Повний екран
 
+    /// Вибраний у параметрах спосіб для ⌃⌥⇧F.
     private var fullMode = StreamSettings.WindowMode.space
+    /// Спосіб, яким увійшли зараз: зелена кнопка просить власний простір, вибору в параметрах не змінює.
+    private var wanted = StreamSettings.WindowMode.space
 
     func toggleMode() {
         if mode == .window { enter(fullMode) } else { leave() }
     }
 
     private func enter(_ new: StreamSettings.WindowMode) {
-        fullMode = new
-        guard let screen = screen ?? NSScreen.main else { return }
-        if new == .space, !Self.needsCover(safeTop: screen.safeAreaInsets.top) {
-            if !styleMask.contains(.fullScreen) { super.toggleFullScreen(nil) }
+        wanted = new
+        guard let area = currentScreen else { return }
+        if !Self.needsCover(new, safeTop: area.safeTop) {
+            if !inSpace { toggleSpace() }
             return
         }
         mode = .cover
         windowedFrame = frame
         coverSystemBars(true)
-        fill(screen)
+        fill(area.frame)
         makeKeyAndOrderFront(nil)
     }
 
     /// Власний простір macOS завжди лишає смугу вирізу чорною; під виріз заходить лише вікно без рамки (так само робить Moonlight).
-    static func needsCover(safeTop: CGFloat) -> Bool { safeTop > 0 }
+    static func needsCover(_ wanted: StreamSettings.WindowMode, safeTop: CGFloat) -> Bool { wanted == .cover || safeTop > 0 }
 
     /// Весь екран разом зі смугою вирізу.
-    func fill(_ screen: NSScreen) {
+    func fill(_ area: NSRect) {
         freeAspect()
         styleMask = [.borderless]
-        setFrame(screen.frame, display: true)
+        setFrame(area, display: true)
     }
 
-    /// Під’єднали чи від’єднали монітор, змінили масштаб: вікно поверх екрана займає новий екран цілком.
-    @objc private func screensChanged() {
-        guard mode == .cover, let screen = screen ?? NSScreen.main else { return }
-        setFrame(screen.frame, display: true)
-        if !panel.isHidden { placePanel() }
+    /// Під’єднали чи від’єднали монітор, закрили кришку, змінили масштаб: вікно займає новий екран цілком, а спосіб
+    /// вибирається заново. Зі схованим вікном чи з іншою програмою попереду спосіб зміниться після повернення.
+    @objc func screensChanged() {
+        guard mode != .window, let area = currentScreen else { return }
+        let cover = Self.needsCover(wanted, safeTop: area.safeTop)
+        if mode == .cover {
+            setFrame(area.frame, display: true)
+            if !panel.isHidden { placePanel() }
+        }
+        guard cover != (mode == .cover), isAppActive, !hiddenWithApp, !closing, !leavingSpace else { return }
+        if cover {
+            coverAfterExit = true
+            toggleSpace()
+        } else {
+            leave()
+            enter(wanted)
+        }
     }
 
     /// Зелена кнопка й меню «Вікно» приходять сюди напряму.
-    override func toggleFullScreen(_ sender: Any?) {
-        if styleMask.contains(.fullScreen) { super.toggleFullScreen(sender) } else if mode == .cover { leave() } else { enter(.space) }
+    override func toggleFullScreen(_: Any?) {
+        if mode == .cover { leave() } else if inSpace { toggleSpace() } else { enter(.space) }
     }
 
     private func leave() {
-        if styleMask.contains(.fullScreen) { toggleFullScreen(nil); return }
+        if inSpace { toggleSpace(); return }
         guard mode == .cover else { return }
+        uncover()
+        makeKeyAndOrderFront(nil)
+    }
+
+    /// Звичайне вікно на колишньому місці; на екран не виводить.
+    private func uncover() {
         coverSystemBars(false)
         mode = .window
-        styleMask = [.titled, .closable, .miniaturizable, .resizable]
+        styleMask = Self.windowStyle
         contentAspectRatio = view.streamSize
-        if let windowedFrame { setFrame(windowedFrame, display: true) }
-        makeKeyAndOrderFront(nil)
+        if let windowedFrame { setFrame(reachable(windowedFrame), display: true) }
+    }
+
+    private static let windowStyle: NSWindow.StyleMask = [.titled, .closable, .miniaturizable, .resizable]
+
+    /// Те саме місце, а якщо його екрана вже немає — посередині поточного.
+    private func reachable(_ saved: NSRect) -> NSRect {
+        guard let current = currentScreen?.visible else { return saved }
+        return Self.reachable(saved, titleBar: saved.height - contentRect(forFrameRect: saved).height, screens: screenAreas.map(\.visible), current: current)
+    }
+
+    static func reachable(_ saved: NSRect, titleBar: CGFloat, screens: [NSRect], current: NSRect) -> NSRect {
+        // Рахується рядок заголовка: без нього вікно не перетягнути, навіть якщо знизу видно його край.
+        let bar = NSRect(x: saved.minX, y: saved.maxY - titleBar, width: saved.width, height: titleBar)
+        if screens.contains(where: { let part = $0.intersection(bar); return part.width >= min(100, bar.width) && part.height >= titleBar / 2 }) { return saved }
+        let content = NSSize(width: saved.width, height: saved.height - titleBar)
+        let scale = min(1, current.width * 0.85 / content.width, current.height * 0.85 / content.height)
+        let size = NSSize(width: (content.width * scale).rounded(), height: (content.height * scale).rounded() + titleBar)
+        return NSRect(x: (current.midX - size.width / 2).rounded(), y: (current.midY - size.height / 2).rounded(), width: size.width, height: size.height)
     }
 
     /// Знімає прив’язку до пропорцій ПК: на весь екран вікно має заповнити екран, картинку вписує `PointerMapper`.
@@ -268,48 +332,78 @@ final class StreamWindow: NSWindow, NSWindowDelegate {
 
     func windowWillEnterFullScreen(_: Notification) { freeAspect() }
 
-    private func coverSystemBars(_ on: Bool) { NSApp.presentationOptions = on ? [.hideDock, .hideMenuBar] : [] }
-
-    private var coverAfterExit = false
+    private var coverAfterExit = false, leavingSpace = false
     func windowDidEnterFullScreen(_: Notification) {
         mode = .space
         StreamLog.shared.write("повний екран: власний простір")
         // macOS увімкнула його в обхід `toggleFullScreen` на екрані з вирізом — переходимо на весь екран самі.
-        guard !closing, let screen, Self.needsCover(safeTop: screen.safeAreaInsets.top) else { return }
+        guard !closing, let area = currentScreen, Self.needsCover(.space, safeTop: area.safeTop) else { return }
+        wanted = .space
         coverAfterExit = true
-        super.toggleFullScreen(nil)
+        toggleSpace()
     }
+    func windowWillExitFullScreen(_: Notification) { leavingSpace = true }
     func windowDidExitFullScreen(_: Notification) {
         mode = .window
         contentAspectRatio = view.streamSize
         let cover = coverAfterExit
-        coverAfterExit = false
-        if closing { super.close() } else if cover { enter(.space) } else { makeKeyAndOrderFront(nil) }
+        (coverAfterExit, leavingSpace) = (false, false)
+        if closing { super.close(); return }
+        let place = reachable(frame)
+        if place != frame { setFrame(place, display: true) }
+        if cover { enter(wanted) } else { makeKeyAndOrderFront(nil) }
     }
-    func windowDidFailToExitFullScreen(_: NSWindow) { if closing { super.close() } }
+    func windowDidFailToExitFullScreen(_: NSWindow) {
+        (coverAfterExit, leavingSpace) = (false, false)
+        if closing { super.close() }
+    }
 
     /// З власного простору спершу вийти: інакше після закриття macOS повертає вікно на екран.
     private var closing = false
     override func close() {
-        guard styleMask.contains(.fullScreen) else { return super.close() }
+        guard inSpace else { return super.close() }
         guard !closing else { return }
         closing = true
         releaseEverything()
-        toggleFullScreen(nil)
+        toggleSpace()
     }
     func windowDidFailToEnterFullScreen(_: NSWindow) {
         StreamLog.shared.write("повний екран: macOS відмовила, відкриваю поверх екрана")
         enter(.cover)
     }
 
+    /// Вікну без рамки macOS сама не дозволяє ні ⌘W, ні вихід із повного екрана.
+    override func performClose(_ sender: Any?) {
+        if mode == .cover { close() } else { super.performClose(sender) }
+    }
+    override func validateMenuItem(_ item: NSMenuItem) -> Bool {
+        if mode == .cover, item.action == #selector(performClose(_:)) || item.action == #selector(toggleFullScreen(_:)) { return true }
+        return super.validateMenuItem(item)
+    }
+
     func windowShouldClose(_: NSWindow) -> Bool { true }
     func windowWillClose(_: Notification) {
         closing = false
         hiddenWithApp = false
+        isOpen = false
         releaseEverything()
-        if mode == .cover { coverSystemBars(false); mode = .window; styleMask = [.titled, .closable, .miniaturizable, .resizable] }
+        if mode == .cover { coverSystemBars(false); mode = .window; styleMask = Self.windowStyle }
         onClose?()
     }
+
+    // MARK: Система — те, що видно на екрані; тести це підміняють
+
+    struct ScreenArea: Equatable { var frame, visible: NSRect, safeTop: CGFloat }
+    private static func area(_ screen: NSScreen) -> ScreenArea { ScreenArea(frame: screen.frame, visible: screen.visibleFrame, safeTop: screen.safeAreaInsets.top) }
+
+    var currentScreen: ScreenArea? { (screen ?? NSScreen.main).map(Self.area) }
+    var screenAreas: [ScreenArea] { NSScreen.screens.map(Self.area) }
+    var isAppActive: Bool { NSApp.isActive }
+    var inSpace: Bool { styleMask.contains(.fullScreen) }
+    func toggleSpace() { super.toggleFullScreen(nil) }
+    func coverSystemBars(_ on: Bool) { NSApp.presentationOptions = on ? [.hideDock, .hideMenuBar] : [] }
+    func bringToFront() { super.makeKeyAndOrderFront(nil) }
+    func hideApp() { NSApp.hide(nil) }
 }
 
 /// Поверх картинки: що відбувається або чому скінчилося.

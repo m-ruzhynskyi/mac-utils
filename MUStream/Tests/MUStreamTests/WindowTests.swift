@@ -37,11 +37,12 @@ final class WindowTests: XCTestCase {
 
     /// Вікно займає екран разом зі смугою вирізу, картинка — все вікно. Лише геометрія: на екран вікно не виводиться.
     func testFullScreenCoversTheNotch() throws {
-        XCTAssertTrue(StreamWindow.needsCover(safeTop: 37.5), "власний простір macOS під виріз не заходить")
-        XCTAssertFalse(StreamWindow.needsCover(safeTop: 0))
+        XCTAssertTrue(StreamWindow.needsCover(.space, safeTop: 37.5), "власний простір macOS під виріз не заходить")
+        XCTAssertFalse(StreamWindow.needsCover(.space, safeTop: 0))
+        XCTAssertTrue(StreamWindow.needsCover(.cover, safeTop: 0))
         guard let screen = NSScreen.main else { throw XCTSkip("немає екрана") }
         let window = StreamWindow(), scale = screen.backingScaleFactor
-        window.fill(screen)
+        window.fill(screen.frame)
         XCTAssertFalse(window.isVisible)
         XCTAssertEqual(window.frame, screen.frame)
         XCTAssertEqual(window.constrainFrameRect(screen.frame, to: screen), screen.frame, "macOS не зсуває вікно під рядок меню")
@@ -51,6 +52,172 @@ final class WindowTests: XCTestCase {
         view.layoutSubtreeIfNeeded()
         XCTAssertEqual(view.video.frame.minY, 0, accuracy: 0.5)
         XCTAssertEqual(view.video.frame.height, screen.frame.height, accuracy: 0.5)
+    }
+
+    /// Вікно з вигаданими екранами: нічого не показує, Dock і рядок меню Mac не чіпає.
+    private final class Offscreen: StreamWindow {
+        static let notched = ScreenArea(frame: NSRect(x: 0, y: 0, width: 1710, height: 1112), visible: NSRect(x: 0, y: 0, width: 1710, height: 1073), safeTop: 37.5)
+        static let external = ScreenArea(frame: NSRect(x: 1710, y: 0, width: 2560, height: 1440), visible: NSRect(x: 1710, y: 0, width: 2560, height: 1415), safeTop: 0)
+        var areas = [notched, external], at = 0
+        var active = true, space = false, bars = false, shown = 0, spaceToggles = 0
+        override var screenAreas: [ScreenArea] { areas }
+        override var currentScreen: ScreenArea? { areas[min(at, areas.count - 1)] }
+        override var isAppActive: Bool { active }
+        override var inSpace: Bool { space }
+        override func toggleSpace() {
+            spaceToggles += 1
+            let note = Notification(name: Notification.Name("тест"))
+            if space { windowWillExitFullScreen(note); space = false; windowDidExitFullScreen(note) } else { space = true; windowDidEnterFullScreen(note) }
+        }
+        override func coverSystemBars(_ on: Bool) { bars = on }
+        override func bringToFront() { shown += 1 }
+        override func hideApp() { active = false }
+        override func orderOut(_: Any?) {}
+    }
+
+    private func settings(_ mode: StreamSettings.WindowMode) -> StreamSettings {
+        var s = StreamSettings()
+        s.window = mode
+        return s
+    }
+    private func toggleChord() -> NSEvent { key(.keyDown, 3, [.control, .option, .shift]) }
+
+    func testDisconnectedMonitorWhileCovering() {
+        let window = Offscreen(), external = Offscreen.external, notched = Offscreen.notched
+        window.at = 1
+        window.begin(name: "ПК", settings: settings(.window))
+        let place = NSRect(x: 2000, y: 200, width: 1600, height: 928)
+        window.setFrame(place, display: false)
+        window.begin(name: "ПК", settings: settings(.cover))
+        XCTAssertEqual(window.frame, external.frame)
+        window.setFrame(external.frame, display: false)
+        (window.areas, window.at) = ([notched], 0)
+        window.screensChanged()
+        XCTAssertEqual(window.frame, notched.frame)
+        _ = window.handleKey(toggleChord())
+        XCTAssertTrue(notched.visible.contains(window.frame), "\(window.frame)")
+        XCTAssertEqual(window.frame.midX, notched.visible.midX, accuracy: 1)
+        XCTAssertFalse(window.bars)
+    }
+
+    func testReachablePlace() {
+        let one = NSRect(x: 0, y: 0, width: 1000, height: 800)
+        func place(_ r: NSRect) -> NSRect { StreamWindow.reachable(r, titleBar: 28, screens: [one], current: one) }
+        let inside = NSRect(x: 100, y: 100, width: 500, height: 328), partly = NSRect(x: 850, y: -200, width: 500, height: 328)
+        XCTAssertEqual(place(inside), inside)
+        XCTAssertEqual(place(partly), partly, "заголовок видно — вікно можна перетягнути")
+        for lost in [NSRect(x: 2000, y: 0, width: 500, height: 328), NSRect(x: 950, y: 0, width: 500, height: 328), NSRect(x: 100, y: 600, width: 500, height: 328),
+                     NSRect(x: 5000, y: 0, width: 4000, height: 3028)] {
+            let new = place(lost)
+            XCTAssertTrue(one.contains(new), "\(lost) → \(new)")
+            XCTAssertEqual(new.width / (new.height - 28), lost.width / (lost.height - 28), accuracy: 0.01, "пропорції ПК збережено")
+        }
+    }
+
+    /// Екран із вирізом — поверх екрана, без вирізу — власний простір, і після зміни екранів теж.
+    func testModeFollowsTheScreen() {
+        let window = Offscreen()
+        window.begin(name: "ПК", settings: settings(.space))
+        XCTAssertEqual(window.mode, .cover)
+        XCTAssertTrue(window.bars)
+        window.at = 1
+        window.screensChanged()
+        XCTAssertEqual(window.mode, .space, "кришку закрили — лишився монітор без вирізу")
+        XCTAssertFalse(window.bars)
+        let toggles = window.spaceToggles
+        window.screensChanged()
+        XCTAssertEqual(window.spaceToggles, toggles, "повторне сповіщення нічого не робить")
+        window.at = 0
+        window.screensChanged()
+        XCTAssertEqual(window.mode, .cover)
+        XCTAssertEqual(window.frame, Offscreen.notched.frame)
+        // Попереду інша програма: вікно не вискакує, спосіб зміниться після повернення.
+        (window.at, window.active) = (1, false)
+        let shown = window.shown
+        window.screensChanged()
+        XCTAssertEqual(window.mode, .cover)
+        XCTAssertEqual(window.shown, shown)
+        window.active = true
+        window.appBecameActive()
+        XCTAssertEqual(window.mode, .space)
+    }
+
+    func testCoverStaysCoverOnAnyScreen() {
+        let window = Offscreen()
+        window.begin(name: "ПК", settings: settings(.cover))
+        window.at = 1
+        window.screensChanged()
+        XCTAssertEqual(window.mode, .cover)
+        XCTAssertEqual(window.frame, Offscreen.external.frame)
+        XCTAssertEqual(window.spaceToggles, 0)
+    }
+
+    func testGreenButtonKeepsTheChosenMode() {
+        let window = Offscreen()
+        window.at = 1
+        window.begin(name: "ПК", settings: settings(.cover))
+        window.show(.streaming, name: "ПК")
+        _ = window.handleKey(toggleChord())
+        XCTAssertEqual(window.mode, .window)
+        window.toggleFullScreen(nil)
+        XCTAssertEqual(window.mode, .space, "зелена кнопка — власний простір")
+        window.toggleFullScreen(nil)
+        XCTAssertEqual(window.mode, .window)
+        _ = window.handleKey(toggleChord())
+        XCTAssertEqual(window.mode, .cover, "⌃⌥⇧F — вибране в параметрах")
+    }
+
+    func testSessionEndsWhileHidden() {
+        let window = Offscreen()
+        window.begin(name: "ПК", settings: settings(.cover))
+        window.show(.streaming, name: "ПК")
+        XCTAssertTrue(window.handleKey(key(.keyDown, 4, .command)), "⌘H")
+        XCTAssertFalse(window.active)
+        window.show(.ended(.host), name: "ПК")
+        XCTAssertFalse(window.bars, "Dock і рядок меню повернулися")
+        XCTAssertEqual(window.mode, .window)
+        XCTAssertTrue(window.isOpen)
+        let shown = window.shown
+        window.active = true
+        window.appBecameActive()
+        XCTAssertEqual(window.shown, shown + 1)
+        XCTAssertFalse(window.bars)
+        window.appBecameActive()
+        XCTAssertEqual(window.shown, shown + 1, "«приховано» скинуто")
+        window.close()
+        XCTAssertFalse(window.isOpen)
+    }
+
+    func testShowingTheWindowClearsHidden() {
+        let window = Offscreen()
+        window.begin(name: "ПК", settings: settings(.cover))
+        window.show(.streaming, name: "ПК")
+        _ = window.handleKey(key(.keyDown, 4, .command))
+        window.makeKeyAndOrderFront(nil)  // рядок меню, команда `show`
+        let shown = window.shown
+        window.active = true
+        window.appBecameActive()
+        XCTAssertEqual(window.shown, shown)
+    }
+
+    func testLeavingFullScreenAfterTheSession() throws {
+        let window = Offscreen()
+        var closed = 0
+        window.onClose = { closed += 1 }
+        window.begin(name: "ПК", settings: settings(.cover))
+        window.show(.ended(.failed(.noVideo)), name: "ПК")
+        XCTAssertTrue(window.handleKey(toggleChord()))
+        XCTAssertEqual(window.mode, .window)
+        XCTAssertFalse(window.bars)
+        XCTAssertTrue(window.handleKey(toggleChord()))
+        XCTAssertEqual(window.mode, .cover)
+        XCTAssertFalse(window.handleKey(key(.keyDown, 13, .command)), "⌘W іде в меню")
+        let item = try XCTUnwrap(AppDelegate.menu().items.last?.submenu?.items.first { $0.keyEquivalent == "w" })
+        XCTAssertTrue(window.validateMenuItem(item))
+        window.performClose(nil)
+        XCTAssertEqual(closed, 1)
+        XCTAssertEqual(window.mode, .window)
+        XCTAssertFalse(window.bars)
     }
 
     /// Значок у Dock і в ⌘Tab: програма звичайна, а не фонова; значок і меню є.

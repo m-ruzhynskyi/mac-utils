@@ -108,13 +108,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     /// Прийшли через ⌘Tab або Dock: вікно, сховане ⌘H, саме не повернеться.
-    func applicationDidBecomeActive(_: Notification) { if session != nil { streamWindow.returnIfHidden() } }
+    func applicationDidBecomeActive(_: Notification) { if streamWindow.isOpen { streamWindow.appBecameActive() } }
 
     @objc private func showCurrent() {
         NSApp.unhide(nil)
-        // Вікно завершеного сеансу («Сеанс перервано») теж лишається поточним, поки його не закрили.
-        let current = session != nil && (session?.state.isActive == true || streamWindow.isVisible || streamWindow.isMiniaturized)
-        if current { streamWindow.makeKeyAndOrderFront(nil); NSApp.activate() } else if !controlled { showConnect() }
+        // Вікно завершеного сеансу («Сеанс перервано») теж лишається поточним, поки його не закрили, навіть сховане.
+        if streamWindow.isOpen { streamWindow.makeKeyAndOrderFront(nil); NSApp.activate() } else if !controlled { showConnect() }
     }
 
     // MARK: Стан
