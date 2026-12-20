@@ -28,6 +28,7 @@ package final class WinKeys: NSObject, ObservableObject {
                 // Пока перехват был выключен, отпускание могло пройти мимо: забыть клавиши, которые уже не нажаты.
                 tap.onDisabled = { [weak self] in
                     self?.pairing.forgetReleased { CGEventSource.keyState(.hidSystemState, key: CGKeyCode($0)) }
+                    self?.tap?.refreshPause()
                 }
                 self.tap = tap
             }
@@ -47,7 +48,8 @@ package final class WinKeys: NSObject, ObservableObject {
             isRecordingShortcut: ShortcutRecording.isActive,
             customExcluded: WinKeysExclusions.shared.list, disabled: WinKeysShortcuts.shared.disabled,
             app: { (NSWorkspace.shared.frontmostApplication?.bundleIdentifier, AppExclusions.shared.isFrontExcluded) })
-        if type == .keyUp, output != nil, AppExclusions.shared.isFrontExcluded { tap?.refreshPause() }
+        // Паузу отложили из-за нажатой подменённой клавиши — пробуем снова на каждом событии, пока не встанем.
+        if AppExclusions.shared.isFrontExcluded { tap?.refreshPause() }
         guard let output else { return }
         Self.apply(output, to: event, layout: WinKeysCharacters.currentLayout())
     }

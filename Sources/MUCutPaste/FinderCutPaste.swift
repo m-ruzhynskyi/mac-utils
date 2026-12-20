@@ -80,9 +80,12 @@ package final class FinderCutPaste: NSObject, ObservableObject {
         let wanted = UserDefaults.standard.bool(forKey: Pref.cutPaste) && Permissions.accessibility
         if wanted {
             if tap == nil {
-                tap = EventTap("cut-paste", types: [.keyDown], pausesInExcludedApps: true) { [weak self] type, event in
+                let tap = EventTap("cut-paste", types: [.keyDown], pausesInExcludedApps: true) { [weak self] type, event in
                     self?.handle(type: type, event: event) ?? true
                 }
+                // Finder в «Исключённых программах» вырезание не отключает — как и раньше.
+                tap.canPause = { [weak self] in !(self?.finderIsFrontmost ?? false) }
+                self.tap = tap
             }
             isRunning = tap?.start() ?? false
         } else {
@@ -229,6 +232,7 @@ package final class FinderCutPaste: NSObject, ObservableObject {
     // MARK: - Панель
 
     @objc private func appActivated() {
+        tap?.refreshPause()
         refreshPanel()
     }
 

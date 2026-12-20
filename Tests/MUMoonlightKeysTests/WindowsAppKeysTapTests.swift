@@ -109,6 +109,52 @@ final class WindowsAppKeysTapTests: XCTestCase {
         XCTAssertTrue(world.sent.isEmpty)
     }
 
+    /// Оверлей снимка открыли, пока ⌘S нажата: Ctrl+S отпускается на ПК, оверлею достаётся тишина, а не чужое отпускание.
+    func testOverlayOpenedWhileKeyHeldReleasesOnPC() throws {
+        for isRepeat in [false, true] {
+            let world = World(), tap = makeTap(world)
+            _ = tap.handle(type: .keyDown, event: try event(KeyCode.s, down: true, flags: cmd))
+            world.bypass = true
+            if isRepeat { XCTAssertFalse(tap.handle(type: .keyDown, event: try event(KeyCode.s, down: true, flags: cmd, isRepeat: true))) }
+            XCTAssertFalse(tap.handle(type: .keyUp, event: try event(KeyCode.s, down: false, flags: cmd)))
+            XCTAssertEqual(world.sent.map(\.0), [KeyStroke(.up, KeyCode.s, ctrl)])
+        }
+    }
+
+    /// Нажатие ушло как есть (окно сеанса ещё не узнали) — автоповтор не превращается в Home: отпустилась бы только она.
+    func testRepeatOfRawPressIsNotReplaced() throws {
+        let world = World(), tap = makeTap(world)
+        world.front = nil
+        XCTAssertTrue(tap.handle(type: .keyDown, event: try event(KeyCode.left, down: true, flags: cmd)))
+        world.front = 77
+        XCTAssertFalse(tap.handle(type: .keyDown, event: try event(KeyCode.left, down: true, flags: cmd, isRepeat: true)))
+        let up = try event(KeyCode.left, down: false, flags: cmd)
+        XCTAssertTrue(tap.handle(type: .keyUp, event: up))
+        XCTAssertEqual(up.getIntegerValueField(.keyboardEventKeycode), KeyCode.left)
+    }
+
+    /// Предохранитель петли снимает перехват, но нажатое заменой сначала отпускает.
+    func testLoopFuseReleasesHeldKeys() throws {
+        let world = World(), tap = makeTap(world)
+        _ = tap.handle(type: .keyDown, event: try event(KeyCode.left, down: true, flags: cmd))
+        for _ in 0...LoopFuse.limit {
+            _ = tap.handle(type: .keyDown, event: try event(KeyCode.q, down: true, flags: cmd))
+            _ = tap.handle(type: .keyUp, event: try event(KeyCode.q, down: false, flags: cmd))
+        }
+        XCTAssertEqual(world.sent.last?.0, KeyStroke(.up, KeyCode.home, 0))
+        let sent = world.sent.count
+        XCTAssertTrue(tap.handle(type: .keyDown, event: try event(KeyCode.q, down: true, flags: cmd)))
+        XCTAssertEqual(world.sent.count, sent, "после срабатывания ничего не шлём")
+    }
+
+    /// Нажатие из таблицы решается по свежему ответу об окне: ⌘Q сразу после перехода в сеанс — Alt+F4, а не выход.
+    func testReplacementUsesFreshAnswer() throws {
+        let world = World()
+        let tap = WindowsAppKeysTap(front: { nil }, freshFront: { 77 }, post: { world.post($0, $1) })
+        XCTAssertFalse(tap.handle(type: .keyDown, event: try event(KeyCode.q, down: true, flags: cmd)))
+        XCTAssertEqual(world.sent.map(\.0), WindowsAppKeys.altF4KeyOnly)
+    }
+
     /// Случайный поток нажатий, смен окна и отключений: каждое нажатие, дошедшее до ПК заменой, отпущено.
     func testRandomStreamLeavesNothingPressed() throws {
         var random = SplitMix(seed: 20_12)
@@ -216,6 +262,18 @@ final class WindowsAppKeysTapTests: XCTestCase {
         titles.run()
         XCTAssertNil(session.pid, "Connection Center")
         XCTAssertEqual(titles.changes, 2)
+    }
+
+    func testFreshAnswerWaitsButNotForever() {
+        let titles = Titles()
+        let quick = WindowsAppSession(read: { _ in titles.answer }, now: { titles.time })
+        quick.setFront(77)
+        XCTAssertEqual(quick.freshPID, 77)
+        let silent = makeSession(titles)
+        silent.setFront(77)
+        let started = ProcessInfo.processInfo.systemUptime
+        XCTAssertNil(silent.freshPID, "ответа нет — последний известный")
+        XCTAssertLessThan(ProcessInfo.processInfo.systemUptime - started, 2)
     }
 
     func testLeavingWindowsAppIsImmediate() {

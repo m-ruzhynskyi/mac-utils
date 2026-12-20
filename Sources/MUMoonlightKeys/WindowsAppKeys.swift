@@ -125,6 +125,8 @@ package final class WindowsAppFront {
 /// Впереди ли окно сеанса Windows App. Заголовок окна читается через Accessibility в фоне: в обработчике перехвата ждать
 /// Windows App нельзя (занят — не отвечает, а он же в это время ждёт клавишу). Обработчик берёт последний ответ и просит
 /// обновить его, если он старше `cacheTime`: нажатие ⌘ или ⌥ приходит раньше самой клавиши, к ней ответ уже свежий.
+/// Если всё же нет (⌘ держат, а окно сменилось), клавишу из таблицы замен придерживаем до ответа, но не дольше `waitLimit`:
+/// ⌘Q по старому ответу вышел бы из самого Windows App.
 package final class WindowsAppSession: @unchecked Sendable {
     package enum Reading: Equatable, Sendable {
         case title(String?)
@@ -133,7 +135,8 @@ package final class WindowsAppSession: @unchecked Sendable {
     }
 
     package static let cacheTime: TimeInterval = 0.5
-    private let lock = NSLock()
+    package static let waitLimit: TimeInterval = 0.15
+    private let lock = NSCondition()
     private var frontPID: pid_t?
     private var isSession = false
     private var readAt = -TimeInterval.infinity
@@ -183,6 +186,16 @@ package final class WindowsAppSession: @unchecked Sendable {
         return result
     }
 
+    /// То же по свежему ответу: ждёт его не дольше `waitLimit`, потом — последний известный. Только на потоке перехвата.
+    package var freshPID: pid_t? {
+        _ = pid
+        let deadline = Date(timeIntervalSinceNow: Self.waitLimit)
+        lock.lock()
+        defer { lock.unlock() }
+        while reading, frontPID != nil, lock.wait(until: deadline) {}
+        return isSession ? frontPID : nil
+    }
+
     private func refresh(_ pid: pid_t) {
         let answer = read(pid), appName = NSRunningApplication(processIdentifier: pid)?.localizedName
         lock.lock()
@@ -193,6 +206,7 @@ package final class WindowsAppSession: @unchecked Sendable {
             if case let .title(title) = answer { isSession = WindowsAppKeys.isSessionWindow(title: title, appName: appName) }
         }
         let changed = was != isSession, stale = pid != frontPID
+        lock.broadcast()
         lock.unlock()
         if changed { onChange() }
         // Пока читали, впереди оказалось другое окно Windows App (перезапуск) — прочитать его.
@@ -203,6 +217,14 @@ package final class WindowsAppSession: @unchecked Sendable {
     package static func focusedWindowTitle(_ pid: pid_t) -> Reading {
         let app = AXUIElementCreateApplication(pid)
         AXUIElementSetMessagingTimeout(app, 0.25)
+        // Впереди ли он — тоже у него самого: уведомление о смене программы приходит на главный поток, а тот может быть
+        // занят, и сочетание для другой программы Mac ушло бы на ПК.
+        var frontmost: CFTypeRef?
+        switch AXUIElementCopyAttributeValue(app, kAXFrontmostAttribute as CFString, &frontmost) {
+        case .success where (frontmost as? Bool) == false: return .title(nil)
+        case .cannotComplete: return .noAnswer
+        default: break
+        }
         var window: CFTypeRef?
         switch AXUIElementCopyAttributeValue(app, kAXFocusedWindowAttribute as CFString, &window) {
         case .success: break
@@ -232,19 +254,23 @@ package final class WindowsAppKeysTap: @unchecked Sendable {
     private var sessionPID: pid_t?
     private var fuse = LoopFuse()
     private var lag = MoonlightKeysLag()
-    private var tripped = false
+    /// Снят или сработал предохранитель: обработчик, который ещё выполняется, ничего не шлёт.
+    private var stopped = false
     private var tap: BackgroundEventTap?
 
     private let front: @Sendable () -> pid_t?
+    private let freshFront: @Sendable () -> pid_t?
     private let post: @Sendable ([KeyStroke], pid_t) -> Void
     private let bypass: @Sendable () -> Bool
     private let onLoop: @Sendable () -> Void
 
     package init(machine: MoonlightKeysMachine = WindowsAppKeys.machine(), front: @escaping @Sendable () -> pid_t?,
+                 freshFront: (@Sendable () -> pid_t?)? = nil,
                  bypass: @escaping @Sendable () -> Bool = { false }, onLoop: @escaping @Sendable () -> Void = {},
                  post: @escaping @Sendable ([KeyStroke], pid_t) -> Void = { WindowsAppKeysTap.send($0, to: $1) }) {
         self.machine = machine
         self.front = front
+        self.freshFront = freshFront ?? front
         self.bypass = bypass
         self.onLoop = onLoop
         self.post = post
@@ -252,6 +278,7 @@ package final class WindowsAppKeysTap: @unchecked Sendable {
 
     package func start() -> Bool {
         if tap == nil {
+            lock.withLock { stopped = false }
             tap = BackgroundEventTap("windows-app", types: [.keyDown, .keyUp, .flagsChanged],
                                      onDisabled: { [weak self] in self?.tapWasDisabled() },
                                      handler: { [weak self] type, event in self?.handle(type: type, event: event) ?? true })
@@ -262,6 +289,7 @@ package final class WindowsAppKeysTap: @unchecked Sendable {
     package func stop() {
         tap?.stop()
         tap = nil
+        lock.withLock { stopped = true }
         releaseAll()
     }
 
@@ -310,16 +338,22 @@ package final class WindowsAppKeysTap: @unchecked Sendable {
                                    sourcePID: event.getIntegerValueField(.eventSourceUnixProcessID)) else { return true }
         let stroke = KeyStroke(kind, event.getIntegerValueField(.keyboardEventKeycode), event.flags.rawValue,
                                isRepeat: kind == .down && event.getIntegerValueField(.keyboardEventAutorepeat) == 1)
-        let pid = front()
-        // Открыт переключатель или оверлей снимка — клавиша ему, без замены. Спрашиваем только о клавише, которую
-        // собираемся заменить, и не под замком: главный поток в это время может ждать его (`frontChanged`).
-        if pid != nil, kind == .down, replaces(stroke), bypass() {
-            lock.withLock { leaveSession(now: nil) }
-            return true
-        }
+        // Только о клавише, которую собираемся заменить (или уже заменили), и не под замком: главный поток в это время
+        // может ждать его (`frontChanged`). Нажатие — по свежему ответу об окне.
+        let replaced = kind != .flags && replaces(stroke)
+        let pid = replaced && kind == .down ? freshFront() : front()
+        // Открыт переключатель или оверлей снимка — клавиша ему, без замены; нажатое заменой раньше отпускается на ПК.
+        let overlay = replaced && pid != nil && bypass()
         lock.lock()
         defer { lock.unlock() }
-        guard !tripped else { return true }
+        guard !stopped else { return true }
+        if overlay {
+            leaveSession(now: nil)
+            return machine.process(stroke, front: false, synthetic: false) == .pass
+        }
+        // Автоповтор клавиши, чьё нажатие ушло как есть (окно сеанса ещё не узнали, перехват отключали): заменённый, он
+        // нажал бы на ПК другую клавишу, а отпустилась бы только она. Поглотить; отпускание уйдёт как есть.
+        if pid != nil, stroke.isRepeat, replaced, !machine.tracks(stroke.keyCode) { return false }
         if pid != nil, kind != .flags,
            let line = lag.record(MoonlightKeysTap.lag(of: event), at: ProcessInfo.processInfo.systemUptime) {
             Log.moonlight.notice("клавиши Windows App: \(line, privacy: .public)")
@@ -337,8 +371,9 @@ package final class WindowsAppKeysTap: @unchecked Sendable {
         case let .replace(strokes):
             guard !strokes.isEmpty, let pid else { return false }
             if fuse.record(at: ProcessInfo.processInfo.systemUptime, autorepeat: stroke.isRepeat) {
-                tripped = true
-                machine.reset()
+                stopped = true
+                let release = machine.releaseAll()
+                if !release.isEmpty { post(release, sessionPID ?? pid) }
                 Log.moonlight.error("клавиши Windows App: петля, перехват выключен")
                 onLoop()
                 return true
@@ -349,7 +384,7 @@ package final class WindowsAppKeysTap: @unchecked Sendable {
         }
     }
 
-    /// Заменит ли машина это нажатие (проба на копии).
+    /// Заменит ли машина это событие (проба на копии).
     private func replaces(_ stroke: KeyStroke) -> Bool {
         var probe = lock.withLock { machine }
         return probe.process(stroke, front: true, synthetic: false) != .pass
@@ -420,7 +455,7 @@ package final class WindowsAppKeysService: ObservableObject {
             let link = Link()
             let session = WindowsAppSession(onChange: { link.tap?.frontChanged() })
             let tap = WindowsAppKeysTap(
-                front: { session.pid },
+                front: { session.pid }, freshFront: { session.freshPID },
                 bypass: { WindowsAppKeysTap.askMain { WindowsAppKeysService.shared.bypass() } },
                 onLoop: {
                     DispatchQueue.main.async {

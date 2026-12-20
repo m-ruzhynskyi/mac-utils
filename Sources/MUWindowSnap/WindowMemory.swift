@@ -66,6 +66,8 @@ package final class WindowMemory: ObservableObject {
     /// (Windows App переподключает сеанс), иначе останавливала бы весь Mac Utils вместе с его перехватами клавиш.
     private let queue = DispatchQueue(label: "macutils.window-memory", qos: .utility)
     private var collecting = false
+    /// «Запомнить сейчас» нажали во время сбора — повторить после него.
+    private var forcedAgain = false
     /// Окна программ — подменяются в тестах. Зовётся в `queue`.
     package nonisolated(unsafe) var collect: @Sendable ([AppRef]) -> [WindowRef] = { WindowMemory.windows(of: $0) }
 
@@ -132,7 +134,11 @@ package final class WindowMemory: ObservableObject {
 
     /// Запомнить, где сейчас окна (для текущего набора мониторов).
     package func snapshot(force: Bool = false) {
-        guard force || Date() > quietUntil, !collecting else { return }
+        guard force || Date() > quietUntil else { return }
+        guard !collecting else {
+            if force { forcedAgain = true }
+            return
+        }
         collecting = true
         let signature = Self.currentSignature(), started = Date()
         let apps = Self.apps(), collect = collect
@@ -142,6 +148,12 @@ package final class WindowMemory: ObservableObject {
                 MainActor.assumeIsolated {
                     guard let self else { return }
                     self.collecting = false
+                    defer {
+                        if self.forcedAgain {
+                            self.forcedAgain = false
+                            self.snapshot(force: true)
+                        }
+                    }
                     // Пока собирали, мониторы сменились — рамки уже не от того набора.
                     guard signature == Self.currentSignature(), force || started > self.quietUntil else { return }
                     self.store(windows, signature: signature)

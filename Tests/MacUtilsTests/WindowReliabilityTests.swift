@@ -92,6 +92,8 @@ final class WindowReliabilityTests: XCTestCase {
         memory.snapshot(force: true)
         XCTAssertLessThan(ProcessInfo.processInfo.systemUptime - started, 1)
         XCTAssertTrue(memory.layouts.isEmpty)
+        // Второе «Запомнить сейчас» пришло во время сбора — повторится после него.
+        release.signal()
         release.signal()
         for _ in 0..<200 where memory.layouts.isEmpty { try await Task.sleep(nanoseconds: 10_000_000) }
         XCTAssertEqual(memory.layouts[WindowMemory.currentSignature()]?["com.example|Окно"]?.rect, CGRect(x: 1, y: 2, width: 300, height: 200))
