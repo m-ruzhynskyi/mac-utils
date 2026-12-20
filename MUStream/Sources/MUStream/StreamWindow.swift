@@ -378,6 +378,10 @@ class StreamWindow: NSWindow, NSWindowDelegate {
         enter(.cover)
     }
 
+    /// Вікно без рамки для macOS «невідоме» (`AXUnknown`), і перемикачі вікон (⌥Tab у Mac Utils, AltTab) його пропускають.
+    /// Це звичайне вікно програми, лише на весь екран.
+    override func accessibilitySubrole() -> NSAccessibility.Subrole? { mode == .cover ? .standardWindow : super.accessibilitySubrole() }
+
     /// Вікну без рамки macOS сама не дозволяє ні ⌘W, ні ⌘M, ні вихід із повного екрана. ⌘M ховає програму, як і під час сеансу.
     override func performClose(_ sender: Any?) {
         if mode == .cover { close() } else { super.performClose(sender) }
@@ -410,7 +414,9 @@ class StreamWindow: NSWindow, NSWindowDelegate {
     var isAppActive: Bool { NSApp.isActive }
     var inSpace: Bool { styleMask.contains(.fullScreen) }
     func toggleSpace() { super.toggleFullScreen(nil) }
-    func coverSystemBars(_ on: Bool) { NSApp.presentationOptions = on ? [.hideDock, .hideMenuBar] : [] }
+    /// Без `disableProcessSwitching` і `disableHideApplication`: ⌘Tab і ⌘H мають працювати й тут.
+    static let coverOptions: NSApplication.PresentationOptions = [.hideDock, .hideMenuBar]
+    func coverSystemBars(_ on: Bool) { NSApp.presentationOptions = on ? Self.coverOptions : [] }
     func bringToFront() { super.makeKeyAndOrderFront(nil) }
     func hideApp() { NSApp.hide(nil) }
 }

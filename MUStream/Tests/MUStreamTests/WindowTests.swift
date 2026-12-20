@@ -225,6 +225,20 @@ final class WindowTests: XCTestCase {
         XCTAssertEqual(window.shown, shown + 1)
     }
 
+    /// Перемикачі вікон беруть `AXStandardWindow`; вікно без рамки macOS сама називає `AXUnknown`.
+    func testFullScreenWindowIsInWindowSwitchers() {
+        let window = Offscreen()
+        window.begin(name: "ПК", settings: settings(.cover))
+        XCTAssertEqual(window.mode, .cover)
+        XCTAssertEqual(window.accessibilitySubrole(), .standardWindow)
+        XCTAssertEqual(window.accessibilityRole(), .window)
+        XCTAssertFalse(window.title.isEmpty)
+        XCTAssertEqual(window.level, .normal)
+        XCTAssertFalse(window.isExcludedFromWindowsMenu)
+        XCTAssertTrue(window.collectionBehavior.isDisjoint(with: [.ignoresCycle, .transient, .stationary]))
+        XCTAssertTrue(StreamWindow.coverOptions.isDisjoint(with: [.disableProcessSwitching, .disableHideApplication]), "⌘Tab працює")
+    }
+
     /// Сховане вікно завершеного сеансу закрили, а програма стала активною ще до кінця виходу з простору.
     func testClosingAHiddenSpaceWindowLeavesItOnce() {
         let window = Offscreen()
