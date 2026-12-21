@@ -6,7 +6,7 @@ const { EventEmitter } = require("events");
 const pc = require("../../link/power-control");
 
 /** Подставной spawn: запоминает вызов и отдаёт процесс, который «выходит» с кодом. */
-function fakeRun({ code = 0, spawnEvent = true, exit = true, error = null } = {}) {
+function fakeRun({ code = 0, spawnEvent = true, exit = true, error = null, exitAfterMs = 0 } = {}) {
   const calls = [];
   const run = (file, args, opts) => {
     calls.push({ file, args, opts });
@@ -14,7 +14,7 @@ function fakeRun({ code = 0, spawnEvent = true, exit = true, error = null } = {}
     setImmediate(() => {
       if (error) return child.emit("error", new Error(error));
       if (spawnEvent) child.emit("spawn");
-      if (exit) child.emit("exit", code);
+      if (exit) setTimeout(() => child.emit("exit", code), exitAfterMs);
     });
     return child;
   };
@@ -39,8 +39,8 @@ test("коды выхода shutdown.exe → ack", () => {
 
 test("перезагрузка и выключение: shutdown.exe без окна; ответ — по коду выхода", async () => {
   const ok = fakeRun();
-  assert.equal(await pc.perform("restart", { run: ok.run, platform: "win32" }), null);
-  assert.equal(ok.calls[0].file, "shutdown.exe");
+  assert.equal(await pc.perform("restart", { run: ok.run, platform: "win32", env: { SystemRoot: "C:\\Windows" } }), null);
+  assert.equal(ok.calls[0].file, "C:\\Windows\\System32\\shutdown.exe", "полный путь — не чужой shutdown.exe из PATH");
   assert.deepEqual(ok.calls[0].args, ["/r", "/t", "0", "/d", "p:0:0"]);
   assert.equal(ok.calls[0].opts.windowsHide, true);
   const denied = fakeRun({ code: 5 });
@@ -50,13 +50,28 @@ test("перезагрузка и выключение: shutdown.exe без ок
   assert.equal(await pc.perform("shutdown", { run: broken.run, platform: "win32" }), "ENOENT");
 });
 
-test("сон: PowerShell без окна, SetSuspendState Suspend (не гибернация); ответ — как только процесс запустился", async () => {
+test("сон: PowerShell без окна, SetSuspendState Suspend (не гибернация); процесс жив — ПК засыпает", async () => {
   const f = fakeRun({ exit: false });
-  assert.equal(await pc.perform("sleep", { run: f.run, platform: "win32", timeoutMs: 1000 }), null, "не ждём пробуждения");
-  assert.equal(f.calls[0].file, "powershell.exe");
+  assert.equal(await pc.perform("sleep", { run: f.run, platform: "win32", timeoutMs: 1000, settleMs: 30, env: { SystemRoot: "D:\\Win" } }), null,
+    "не ждём пробуждения");
+  assert.equal(f.calls[0].file, "D:\\Win\\System32\\WindowsPowerShell\\v1.0\\powershell.exe");
   const script = f.calls[0].args.at(-1);
   assert.match(script, /SetSuspendState\('Suspend', \$false, \$false\)/);
+  assert.match(script, /exit 2/, "SetSuspendState вернул false — код 2");
   assert.ok(!/rundll32|Hibernate/i.test(f.calls[0].args.join(" ")));
+});
+
+test("сон не вышел (SetSuspendState false, политика, Modern Standby) — win-2, а не «засыпает»", async () => {
+  const f = fakeRun({ code: 2, exitAfterMs: 5 });
+  assert.equal(await pc.perform("sleep", { run: f.run, platform: "win32", timeoutMs: 1000, settleMs: 200 }), "win-2");
+  const quick = fakeRun({ code: 0, exitAfterMs: 5 });
+  assert.equal(await pc.perform("sleep", { run: quick.run, platform: "win32", timeoutMs: 1000, settleMs: 200 }), null,
+    "вышел с 0 — уже проснулся");
+});
+
+test("полные пути: SystemRoot, иначе windir, иначе C:\\Windows", () => {
+  assert.equal(pc.systemTool("shutdown.exe", { windir: "E:\\W" }), "E:\\W\\System32\\shutdown.exe");
+  assert.equal(pc.systemTool("shutdown.exe", {}), "C:\\Windows\\System32\\shutdown.exe");
 });
 
 test("не Windows и незнакомое — unsupported, ничего не запускается", async () => {
