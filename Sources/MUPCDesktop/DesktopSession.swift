@@ -88,9 +88,14 @@ package final class DesktopSession: ObservableObject {
     @Published package private(set) var activeTarget: PCTarget? {
         didSet {
             if !PCTarget.sameHost(activeTarget?.host, oldValue?.host) { otherReachable = nil }
-            if activeTarget != nil, oldValue == nil || !PCTarget.sameHost(activeTarget?.host, oldValue?.host) { activeSince = now() }
+            if activeTarget != nil, oldValue == nil || !PCTarget.sameHost(activeTarget?.host, oldValue?.host) {
+                activeSince = now()
+                silentLinkLogged = false
+            }
         }
     }
+    /// «Молчит по MU Link с начала стрима» уже в журнале — раз на стрим, а не на каждое обновление строки (≈ 5 с).
+    private var silentLinkLogged = false
     /// Когда начался стрим текущего ПК: MU Link, замолчавший раньше, — не признак зависшего стрима.
     private var activeSince: Date?
     /// На связи ли ПК стрима, если он не основной (о нём знает его строка во вкладке «ПК», а не монитор). nil — неизвестно.
@@ -534,7 +539,10 @@ package final class DesktopSession: ObservableObject {
         if otherReachable != reachable { otherReachable = reachable }
         guard !reachable, let offlineSince, now().timeIntervalSince(offlineSince) >= Self.otherGoneAfter else { return }
         guard let activeSince, offlineSince > activeSince else {
-            trace("ПК стрима молчит по MU Link с начала стрима — стрим идёт без него, не закрываю")  // l10n: data — строка журнала
+            if !silentLinkLogged {
+                silentLinkLogged = true
+                trace("ПК стрима молчит по MU Link с начала стрима — стрим идёт без него, не закрываю")  // l10n: data — строка журнала
+            }
             return
         }
         closeHung(reason: "ПК стрима пропал — закрываю зависший стрим")  // l10n: data — строка журнала

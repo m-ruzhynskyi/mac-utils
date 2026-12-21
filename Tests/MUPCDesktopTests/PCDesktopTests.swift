@@ -954,10 +954,11 @@ extension PCDesktopTests {
     /// «Вне PR» из ревью 3: MU Link ПК молчал ещё до начала стрима (агент упал, RDP закрыт, а Sunshine жив) — стрим идёт
     /// без MU Link, это не зависший: не закрываем, сколько бы ни молчал.
     @MainActor
-    func testStreamStartedWithSilentLinkIsNotHung() {
+    func testStreamStartedWithSilentLinkIsNotHung() async {
         let moonlight = FakeMoonlight()
         var clock = Date()
-        let (session, monitor, _) = make(moonlight, now: { clock })
+        var lines: [String] = []
+        let (session, monitor, _) = make(moonlight, trace: { lines.append($0) }, now: { clock })
         let ptah = PCTarget(host: "100.64.0.7", name: "ptah", source: .link)
         let silentSince = clock.addingTimeInterval(-300)
         _ = session.open(monitor.presets[0], pc: ptah)
@@ -967,5 +968,20 @@ extension PCDesktopTests {
         XCTAssertEqual(moonlight.terminated, 0, "MU Link молчал до стрима — стрим живой")
         XCTAssertEqual(session.activeTarget, ptah)
         XCTAssertEqual(session.otherReachable, false, "точка — серая: по строке ПК не на связи")
+        // Строки ПК обновляются каждые ≈ 5 с — в журнал это пишется один раз на стрим.
+        for _ in 0..<5 {
+            clock += 5
+            session.noteOtherPC(host: "100.64.0.7", reachable: false, offlineSince: silentSince)
+        }
+        XCTAssertEqual(lines.filter { $0.contains("с начала стрима") }.count, 1, "раз на стрим")
+        // Новый стрим того же ПК (переподключение) — снова можно один раз.
+        _ = await session.disconnect()
+        moonlight.isRunning = false
+        clock += DesktopSession.startingTimeout + 1
+        _ = session.open(monitor.presets[0], pc: ptah)
+        moonlight.isRunning = true
+        clock += 5
+        session.noteOtherPC(host: "100.64.0.7", reachable: false, offlineSince: silentSince)
+        XCTAssertEqual(lines.filter { $0.contains("с начала стрима") }.count, 2)
     }
 }

@@ -838,7 +838,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "they go to “%@” on “%@”"
+            "value" : "they go to “%2$@” on “%1$@”"
           }
         },
         "uk" : {
