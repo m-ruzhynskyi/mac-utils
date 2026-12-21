@@ -95,9 +95,27 @@ public struct MouseWatch: Sendable {
     /// тому ж екрані, браузер і термінал поруч. Оверлеї скриншота, заставка, рядок меню, Dock, меню — вищі рівні; вікна на
     /// іншому моніторі — не над картинкою. Площа об’єднання — за сіткою точок (перетини не рахуються двічі).
     public static func covered(_ windows: [Window], except own: Int32, over frame: CGRect) -> Bool {
-        guard frame.width > 0, frame.height > 0 else { return false }
-        let normal = windows.filter { $0.owner != own && $0.layer == 0 && $0.alpha > 0.5 && $0.bounds.intersects(frame) }.map(\.bounds)
-        guard !normal.isEmpty else { return false }
+        coverage(windows, except: [own], over: frame).covers
+    }
+
+    /// Покриття картинки звичайними вікнами інших програм: частка площі (об’єднання) і чи є над нею бодай одне.
+    /// Гістерезис: «закрито» — від половини; знову 1:1 під неактивною програмою — лише коли вікон немає зовсім. Частка
+    /// рахується від кадру картинки, а в `.cover` він міняється разом із режимом екрана (1280×832 ↔ 1710×1112 pt):
+    /// вікно 1000×700 pt — 66 % і 33 %. Один поріг для обох рішень давав петлю перемикань, «є вікна» від режиму не залежить.
+    public struct Coverage: Equatable, Sendable {
+        public var fraction: Double, any: Bool
+        public init(fraction: Double, any: Bool) { (self.fraction, self.any) = (fraction, any) }
+        public static let none = Coverage(fraction: 0, any: false)
+        public var covers: Bool { fraction >= 0.5 }
+    }
+
+    public static func coverage(_ windows: [Window], except owners: Set<Int32>, over frame: CGRect) -> Coverage {
+        guard frame.width > 0, frame.height > 0 else { return .none }
+        let normal = windows.filter { w in
+            let part = w.bounds.intersection(frame)
+            return !owners.contains(w.owner) && w.layer == 0 && w.alpha > 0.5 && !part.isNull && part.width >= 1 && part.height >= 1
+        }.map(\.bounds)
+        guard !normal.isEmpty else { return .none }
         let side = 24
         var hit = 0
         for i in 0..<side {
@@ -106,7 +124,7 @@ public struct MouseWatch: Sendable {
                 if normal.contains(where: { $0.contains(p) }) { hit += 1 }
             }
         }
-        return hit * 2 >= side * side
+        return Coverage(fraction: Double(hit) / Double(side * side), any: true)
     }
 }
 

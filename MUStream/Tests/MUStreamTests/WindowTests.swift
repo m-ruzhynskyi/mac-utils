@@ -162,9 +162,11 @@ final class WindowTests: XCTestCase {
         /// Сховане системою (`isVisible`, `NSApp.isHidden`) і вікна над картинкою — як у житті: власник, рівень, межі.
         var hiddenBySystem = false, above: [MouseWatch.Window] = [], coverReads = 0
         override var pictureVisible: Bool { visibleSpace && !hiddenBySystem }
-        override func readCover(_ done: @escaping (Bool) -> Void) {
+        /// Кадр картинки для покриття. Як у житті для `.cover` — можна взяти розмір поточного режиму екрана.
+        var pictureFrame: (() -> CGRect)?
+        override func readCover(_ done: @escaping (MouseWatch.Coverage) -> Void) {
             coverReads += 1
-            done(MouseWatch.covered(above, except: 1, over: frame))
+            done(MouseWatch.coverage(above, except: [1], over: pictureFrame?() ?? frame))
         }
         /// Браузер на весь екран картинки (звичайний рівень), оверлей скриншота Mac Utils (`.screenSaver`, непрозорий).
         var browser: MouseWatch.Window { MouseWatch.Window(number: 50, owner: 2, layer: 0, alpha: 1, bounds: frame.insetBy(dx: 0, dy: 20)) }
@@ -736,6 +738,81 @@ final class WindowTests: XCTestCase {
         window.show(.streaming, name: "ПК")
         window.pass(10)
         XCTAssertEqual(display.applied, [2, 1, 2, 1])
+    }
+
+    /// Ревю 3: вікно 1000×700 pt під неактивною MU Stream — 66 % екрана в 1:1 (1280×832) і 33 % у «Більше місця»
+    /// (1710×1112). Кадр картинки `.cover` — весь екран у поточному режимі. Раніше: 18 перемикань за 30 с. Тепер —
+    /// одне повернення, і 1:1 знову лише коли вікон над картинкою немає зовсім.
+    func testMediumWindowDoesNotLoop() {
+        let window = Offscreen(), d = display
+        streamingCover(window)
+        window.pictureFrame = { CGRect(x: 0, y: 0, width: CGFloat(d.current.width), height: CGFloat(d.current.height)) }
+        window.above = [MouseWatch.Window(number: 70, owner: 2, layer: 0, alpha: 1, bounds: CGRect(x: 0, y: 0, width: 1000, height: 700))]
+        window.active = false
+        window.appResignedActive()
+        for _ in 0..<300 { window.pass(0.1) }
+        XCTAssertEqual(display.applied, [2, 1], "за 30 с — не більше одного перемикання")
+        // Вікно зсунули, тепер воно закриває 10 % — однаково є: «Більше місця» лишається.
+        window.above = [MouseWatch.Window(number: 70, owner: 2, layer: 0, alpha: 1, bounds: CGRect(x: 0, y: 0, width: 400, height: 400))]
+        for _ in 0..<50 { window.pass(0.1) }
+        XCTAssertEqual(display.applied, [2, 1])
+        // Закрили — 1:1, хоч MU Stream і неактивна; те саме вікно знову — одне повернення.
+        window.above = []
+        window.pass(1.1)
+        XCTAssertEqual(display.applied, [2, 1, 2])
+        window.above = [MouseWatch.Window(number: 70, owner: 2, layer: 0, alpha: 1, bounds: CGRect(x: 0, y: 0, width: 1000, height: 700))]
+        for _ in 0..<300 { window.pass(0.1) }
+        XCTAssertEqual(display.applied, [2, 1, 2, 1])
+    }
+
+    /// Вікно переїхало на інший екран, поки MU Stream неактивна (монітор від’єднали), — під браузер: старий режим повернуто,
+    /// а 1:1 на новому — лише після читання покриття саме там.
+    func testMovedToAnotherScreenRereadsCover() {
+        let window = Offscreen()
+        streamingCover(window)
+        window.active = false
+        window.appResignedActive()
+        window.pass(2)
+        XCTAssertEqual(display.applied, [2], "на старому екрані нічого не закриває")
+        // На новому екрані (зовнішньому) — браузер.
+        window.above = [MouseWatch.Window(number: 50, owner: 2, layer: 0, alpha: 1, bounds: Offscreen.external.frame.insetBy(dx: 0, dy: 20))]
+        let reads = window.coverReads
+        window.at = 1
+        window.screensChanged()
+        XCTAssertGreaterThan(window.coverReads, reads, "перечитали на новому екрані")
+        window.pass(5)
+        XCTAssertEqual(display.applied, [2, 1], "старий повернуто, під браузером 1:1 не вмикається")
+        window.above = []
+        window.pass(1.1)
+        XCTAssertEqual(display.applied, [2, 1, 2])
+    }
+
+    /// Опитування — лише поки картинку видно: сховано системою, інший простір, сон екранів — жодного читання.
+    func testNoPollingWhilePictureCannotChange() {
+        let window = Offscreen()
+        streamingCover(window)
+        window.active = false
+        window.above = [window.browser]
+        window.appResignedActive()
+        window.pass(3)
+        XCTAssertEqual(display.applied, [2, 1])
+        for hide in 0..<3 {
+            switch hide {
+            case 0: window.hiddenBySystem = true; window.appHiddenChanged()
+            case 1: window.visibleSpace = false; window.spaceChanged()
+            default: window.setScreensAsleep(true)
+            }
+            window.pass(1.1)
+            let reads = window.coverReads
+            for _ in 0..<30 { window.pass(1) }
+            XCTAssertEqual(window.coverReads, reads, "\(hide): 30 с — без опитування")
+            switch hide {
+            case 0: window.hiddenBySystem = false; window.appHiddenChanged()
+            case 1: window.visibleSpace = true; window.spaceChanged()
+            default: window.setScreensAsleep(false)
+            }
+        }
+        XCTAssertEqual(display.applied, [2, 1], "браузер лишився — «Більше місця»")
     }
 
     /// Пішли → повернулися → знову пішли за 2 с: перевірка, що прийшла зарано, планує залишок; режим повертається рівно
