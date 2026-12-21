@@ -128,6 +128,11 @@ enum PCDesktopCenter {
         session.open(preset)
     }
 
+    /// «Рабочий стол» в строке другого ПК во вкладке «ПК»: его адрес, тем, что выбрано в «Чем открывать».
+    static func open(_ preset: MoonlightPreset, pc: PCTarget) {
+        session.open(preset, pc: pc)
+    }
+
     static func disconnect() {
         Task { @MainActor in await session.disconnect() }
     }
@@ -138,7 +143,7 @@ enum PCDesktopCenter {
     /// Действия вкладки «ПК» и настроек: главная кнопка — «Рабочий стол ПК» с сочетанием, «Пресеты…» — лист рабочего стола.
     static func statusActions(openSettings: @escaping () -> Void) -> PCStatusActions {
         PCStatusActions(connect: { open($0) }, openSettings: openSettings, connectTitle: L("Рабочий стол ПК"), connectKey: hotKeyTitle,
-                        openPresets: { session.settingsShown = true })
+                        openPresets: { session.settingsShown = true }, connectPC: { open($1, pc: $0) })
     }
 
     /// `--pc-desktop-selftest`: команды пресетов, выбранный монитор, разбор примера `vdd_settings.xml` — печать и выход.

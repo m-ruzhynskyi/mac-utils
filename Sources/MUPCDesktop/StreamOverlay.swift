@@ -27,8 +27,11 @@ package struct StreamBar: View {
 
     package var body: some View {
         HStack(spacing: 10) {
-            Circle().fill(Color(nsColor: PCStatusItem.dotColor(monitor.state))).frame(width: 8, height: 8).accessibilityHidden(true)
-            Text(Self.text(name: monitor.target?.name ?? L("ПК"), preset: session.activePreset, pingMs: monitor.pingMs))
+            // Стрим другого ПК (из его строки во вкладке «ПК»): его имя; пинга и состояния монитор о нём не знает.
+            let main = session.activeIsMain
+            Circle().fill(Color(nsColor: PCStatusItem.dotColor(main ? monitor.state : .online))).frame(width: 8, height: 8).accessibilityHidden(true)
+            Text(Self.text(name: (main ? monitor.target?.name : session.activeTarget?.name) ?? L("ПК"), preset: session.activePreset,
+                           pingMs: main ? monitor.pingMs : nil))
                 .font(DS.Font.manrope(13, .bold, relativeTo: .callout))
                 .foregroundStyle(Color(white: 0.93))
                 .monospacedDigit()

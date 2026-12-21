@@ -15478,6 +15478,23 @@
         }
       }
     },
+    "ПК не в сети" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "PC is offline"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ПК не в мережі"
+          }
+        }
+      }
+    },
     "ПК не заблокировался (%@)" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -20013,6 +20030,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Робочий стіл ПК"
+          }
+        }
+      }
+    },
+    "Рабочий стол ПК «%@»" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "PC Desktop: %@"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Робочий стіл ПК «%@»"
           }
         }
       }

@@ -53,6 +53,20 @@ enum PCPanelRules {
         return pcs.contains { $0.id == LinkRoster.mainID } ? LinkRoster.mainID : nil
     }
 
+    /// Чей «Рабочий стол» в строке ПК: основного (монитор Moonlight, ⌃⌥⌘W) или другого по его адресу.
+    enum DesktopRow: Equatable {
+        case main
+        case other(PCTarget)
+    }
+
+    /// У каждого ПК с адресом — «Рабочий стол» (pc-row-desk-1221); строка ПК из Moonlight — основной, остальные — по
+    /// своему адресу. Без адреса (и не основной) — кнопки нет: открывать нечего.
+    static func desktopRow(_ pc: PCRemoteInfo, moonlightID: String?) -> DesktopRow? {
+        if pc.id == moonlightID { return .main }
+        guard let host = pc.host?.trimmingCharacters(in: .whitespaces), !host.isEmpty else { return nil }
+        return .other(PCTarget(host: host, name: pc.name, source: .link))
+    }
+
     /// Одна строка состояния ПК из Moonlight: монитор Moonlight (пинг, Tailscale, «похоже, нет света»), ДБЖ — один раз
     /// (у ПК на связи его уже пишет монитор), «RDP недоступен» — из проверки порта 3389.
     static func moonlightStatus(state: PCState, headline: String, detail: String, pc: PCRemoteInfo, now: Date) -> PCRemoteMenuStatus {

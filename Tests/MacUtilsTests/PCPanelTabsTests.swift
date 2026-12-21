@@ -51,6 +51,18 @@ final class PCPanelTabsTests: XCTestCase {
         XCTAssertNil(PCPanelRules.moonlightPC([pcs[1]], targetHost: "10.0.0.1"))
     }
 
+    /// «Рабочий стол» у каждого ПК с адресом (pc-row-desk-1221): ПК из Moonlight — основной, другой — по своему адресу.
+    func testDesktopRowForEveryPC() {
+        let main = PCRemoteInfo(id: "main", name: "PC", host: "100.64.0.9")
+        let ptah = PCRemoteInfo(id: "pc-2", name: "ptah", host: " 100.64.0.7 ")
+        XCTAssertEqual(PCPanelRules.desktopRow(main, moonlightID: "main"), .main)
+        XCTAssertEqual(PCPanelRules.desktopRow(ptah, moonlightID: "main"), .other(PCTarget(host: "100.64.0.7", name: "ptah", source: .link)))
+        XCTAssertEqual(PCPanelRules.desktopRow(main, moonlightID: nil), .other(PCTarget(host: "100.64.0.9", name: "PC", source: .link)),
+                       "Moonlight не настроен — всё равно кнопка по адресу ПК")
+        XCTAssertNil(PCPanelRules.desktopRow(PCRemoteInfo(id: "pc-3", name: "Новый"), moonlightID: "main"), "без адреса — открывать нечего")
+        XCTAssertNil(PCPanelRules.desktopRow(PCRemoteInfo(id: "pc-3", name: "Новый", host: "  "), moonlightID: "main"))
+    }
+
     /// Одна строка состояния: монитор Moonlight; ДБЖ — один раз (у ПК без связи — из MU Link с давностью); RDP недоступен.
     func testMoonlightStatus() {
         let saved = MUL10n.language

@@ -62,7 +62,7 @@ struct PCPanelView: View {
                                         return PCPanelRules.moonlightStatus(state: monitor.state, headline: monitor.headline,
                                                                             detail: monitor.detail, pc: pc, now: date)
                                     },
-                                    extra: { pc in pc.id == moonlightID ? AnyView(PCDesktopButton(monitor: monitor, actions: actions)) : nil },
+                                    extra: { pc in desktopButton(pc, moonlightID: moonlightID) },
                                     hidesWindowsApp: $hidesWindowsApp, showsWake: showsWake)
             }
         } else {
@@ -71,6 +71,21 @@ struct PCPanelView: View {
         HStack {
             Spacer(minLength: 0)
             Button(L("Настройки ПК…"), action: actions.openSettings).buttonStyle(.graphite(.ghost, size: .compact))
+        }
+    }
+
+    /// «Рабочий стол ▾» у каждого ПК с адресом (pc-row-desk-1221): основной — как раньше, через монитор Moonlight;
+    /// другой — по своему адресу, тем, что выбрано в «Чем открывать». RDP недоступен — кнопка главная.
+    private func desktopButton(_ pc: PCRemoteInfo, moonlightID: String?) -> AnyView? {
+        guard let row = PCPanelRules.desktopRow(pc, moonlightID: moonlightID) else { return nil }
+        let prominent = PCRemoteMenuSection.desktopLeads(pc, hasDesktop: true)
+        switch row {
+        case .main:
+            return AnyView(PCDesktopButton(monitor: monitor, actions: actions, prominent: prominent))
+        case .other(let target):
+            guard let connectPC = actions.connectPC else { return nil }
+            return AnyView(PCDesktopButton(monitor: monitor, actions: actions, prominent: prominent, pc: target,
+                                           reachable: pc.isReachable, launch: { connectPC(target, $0) }))
         }
     }
 }
@@ -117,28 +132,44 @@ struct PCPanelTabBar: View {
 
 /// «Рабочий стол ▾» в карточке ПК — бывшая «Moonlight ▾»: нажатие — рабочий стол ПК с выбранным пресетом тем, что
 /// выбрано в Параметрах («Чем открывать»: встроенный или Moonlight — выбора в строке нет, решение 21.12),
-/// стрелка — только пресет (как чип: ПК на связи — сразу открыть).
+/// стрелка — только пресет (как чип: ПК на связи — сразу открыть). У основного ПК (`pc == nil`) готовность — по монитору
+/// Moonlight, сочетание ⌃⌥⌘W в подсказке; у другого — по его строке (MU Link или порт RDP), без сочетания.
 struct PCDesktopButton: View {
     @ObservedObject var monitor: PCStatusMonitor
     let actions: PCStatusActions
+    /// RDP у ПК недоступен — кнопка главная (зелёная).
+    var prominent = false
+    /// Другой ПК из списка; nil — основной.
+    var pc: PCTarget?
+    var reachable = false
+    /// Открыть с пресетом; nil — `actions.connect` (основной ПК).
+    var launch: ((MoonlightPreset) -> Void)?
+
+    private var open: (MoonlightPreset) -> Void { launch ?? actions.connect }
+    private var canConnect: Bool { pc == nil ? monitor.state.canConnect : reachable }
+    private var help: String {
+        guard canConnect else { return pc == nil ? monitor.headline : L("ПК не в сети") }
+        guard let pc else { return [actions.connectTitle, actions.connectKey].compactMap { $0 }.joined(separator: " — ") }
+        return L("Рабочий стол ПК «%@»", pc.name)
+    }
 
     var body: some View {
         let selected = monitor.selectedPreset.id
-        let canConnect = monitor.state.canConnect
         // Как «Подключиться» + «Весь экран Retina ⌄»: кнопка — стрим, отдельная стрелка — пресеты (одним нажатием,
         // а не долгим, как у Menu с primaryAction). ПК не готов — кнопка неактивна, пресет выбрать можно.
         HStack(spacing: 2) {
-            Button(L("Рабочий стол")) { actions.connect(monitor.selectedPreset) }
-                .buttonStyle(.graphite(.secondary, size: .compact))
+            Button(L("Рабочий стол")) { open(monitor.selectedPreset) }
+                .buttonStyle(.graphite(prominent && canConnect ? .primary : .secondary, size: .compact))
                 .fixedSize()
                 .disabled(!canConnect)
-                .help(canConnect ? [actions.connectTitle, actions.connectKey].compactMap { $0 }.joined(separator: " — ") : monitor.headline)
-                .accessibilityLabel(actions.connectTitle)
+                .help(help)
+                .accessibilityLabel(pc.map { L("Рабочий стол ПК «%@»", $0.name) } ?? actions.connectTitle)
             Menu {
                 ForEach(monitor.presets) { preset in
                     let title = "\(preset.name) · \(preset.width)×\(preset.height) · \(preset.fps)"
                     Button(preset.id == selected ? "✓ \(title)" : title) {
-                        PCPresetChips.tap(preset, monitor: monitor, launch: actions.connect)
+                        monitor.select(preset)
+                        if canConnect { open(preset) }
                     }
                 }
             } label: {
@@ -219,8 +250,9 @@ final class PCPanelController {
     /// Действия ПК: перед стримом и настройками панель закрывается.
     private func actions() -> PCStatusActions {
         var actions = PCStatusCenter.actions
-        let connect = actions.connect, settings = actions.openSettings
+        let connect = actions.connect, settings = actions.openSettings, connectPC = actions.connectPC
         actions.connect = { [weak self] preset in self?.close(); connect(preset) }
+        if let connectPC { actions.connectPC = { [weak self] pc, preset in self?.close(); connectPC(pc, preset) } }
         actions.openSettings = { [weak self] in self?.close(); settings() }
         return actions
     }

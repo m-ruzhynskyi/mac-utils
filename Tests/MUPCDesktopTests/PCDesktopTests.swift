@@ -723,3 +723,76 @@ final class PCDesktopTests: XCTestCase {
         XCTAssertTrue(asked.allSatisfy { $0 == "hosts.size" || $0.hasSuffix(".apps.size") || $0.hasSuffix(".name") }, "только разрешённые ключи: \(asked)")
     }
 }
+
+// MARK: - «Рабочий стол» в строке каждого ПК (pc-row-desk-1221)
+
+extension PCDesktopTests {
+    private var ptah: PCTarget { PCTarget(host: "100.64.0.7", name: "ptah", source: .link) }
+
+    /// Другой ПК из вкладки «ПК»: Moonlight по его адресу; тот же пресет того же ПК — вперёд, основной ПК с тем же
+    /// пресетом — переподключение (это другой стрим); `quit` — тому ПК, чей стрим открыт; «ПК пропал» основного его не закрывает.
+    @MainActor
+    func testOtherPCOpensMoonlightByItsAddress() async {
+        let moonlight = FakeMoonlight()
+        let (session, monitor, _) = make(moonlight)
+        let work = monitor.presets[0]
+        XCTAssertEqual(session.open(work, pc: ptah),
+                       .launched("open -n -a Moonlight --args stream 100.64.0.7 Desktop --resolution 2560x1664 --fps 60 --display-mode fullscreen"))
+        XCTAssertEqual(session.activeTarget, ptah)
+        XCTAssertFalse(session.activeIsMain)
+        moonlight.isRunning = true
+        XCTAssertEqual(session.open(work, pc: ptah), .broughtToFront, "тот же ПК и пресет — только вперёд")
+        XCTAssertEqual(session.open(), .broughtToFront, "⌃⌥⌘W при открытом стриме — только вперёд, как раньше")
+        XCTAssertEqual(moonlight.launched.count, 1)
+
+        session.pcGone()
+        XCTAssertEqual(moonlight.terminated, 0, "пропал основной ПК — стрим ptah не закрываем")
+
+        if case .relaunched = session.open(work) {} else { XCTFail("основной ПК с тем же пресетом — переподключение") }
+        await session.relaunchTask?.value
+        XCTAssertEqual(moonlight.launched.last?[5], "100.101.102.103", "основной ПК — по адресу монитора")
+        XCTAssertEqual(session.activeTarget?.host, "100.101.102.103")
+        XCTAssertTrue(session.activeIsMain)
+
+        // Снова ptah (Moonlight открыт Mac Utils для основного — переподключение) и «Отключиться»: `quit` уходит ему.
+        moonlight.isRunning = true
+        if case .relaunched = session.open(work, pc: ptah) {} else { XCTFail("ptah при стриме основного — переподключение") }
+        await session.relaunchTask?.value
+        XCTAssertEqual(session.activeTarget, ptah)
+        moonlight.isRunning = true
+        session.locker = nil
+        _ = await session.disconnect()
+        XCTAssertEqual(moonlight.quits.last, ["quit", "100.64.0.7"])
+        XCTAssertNil(session.activeTarget, "стрима нет — ПК стрима тоже")
+    }
+
+    /// Встроенный выбран: MU Stream по адресу ПК из строки (связывание с этим ПК — её дело, PIN — только впервые);
+    /// тот же пресет у основного ПК — новое подключение, а не «вперёд».
+    @MainActor
+    func testOtherPCOpensBuiltinByItsAddress() {
+        let moonlight = FakeMoonlight(), builtin = FakeBuiltin()
+        let (session, monitor, d) = make(moonlight)
+        session.builtin = builtin
+        d.set(DesktopOpener.builtin.rawValue, forKey: PCDesktopPrefs.opener)
+        let work = monitor.presets[0]
+        if case .launched = session.open(work, pc: ptah) {} else { XCTFail("ptah — запуск MU Stream") }
+        XCTAssertEqual(builtin.connects.map(\.0), ["100.64.0.7"])
+        XCTAssertEqual(session.open(work, pc: ptah), .broughtToFront)
+        XCTAssertEqual(builtin.shown, 1)
+        if case .launched = session.open(work) {} else { XCTFail("основной ПК — новое подключение") }
+        XCTAssertEqual(builtin.connects.map(\.0), ["100.64.0.7", "100.101.102.103"])
+        XCTAssertTrue(moonlight.launched.isEmpty, "Moonlight не запускается")
+
+        var notes: [String] = []
+        session.notify = { title, _ in notes.append(title) }
+        XCTAssertEqual(session.open(work, pc: PCTarget(host: "", name: "Пустой", source: .link)), .noAddress)
+        XCTAssertEqual(notes, ["Адрес ПК не задан"])
+    }
+
+    func testSameHostIgnoresCase() {
+        XCTAssertTrue(DesktopSession.sameHost("Ptah.tail.ts.net", "ptah.tail.ts.net"))
+        XCTAssertTrue(DesktopSession.sameHost(nil, nil))
+        XCTAssertFalse(DesktopSession.sameHost("100.64.0.7", nil))
+        XCTAssertFalse(DesktopSession.sameHost("100.64.0.7", "100.64.0.8"))
+    }
+}
