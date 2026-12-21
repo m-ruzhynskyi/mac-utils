@@ -203,6 +203,9 @@ final class PCRemotePowerTests: XCTestCase {
         XCTAssertEqual(PCRemotePower.moonlightID(PCRemoteCenter.model.pcs, target: watchesOffice), office)
         XCTAssertEqual(PCRemotePower.moonlightID(PCRemoteCenter.model.pcs, target: PCTarget(host: "10.1.1.1", name: "?", source: .manual)), main,
                        "адреса Moonlight нет в списке — первый ПК, как в панели")
+        // pc-row-fix3 LOW-3: в Moonlight «Офис» по имени, в MU Link — по IP: тот же ПК, как у монитора и панели.
+        let byName = PCTarget(host: "office.tail1234.ts.net", name: "Офис", source: .moonlight)
+        XCTAssertEqual(PCRemotePower.moonlightID(PCRemoteCenter.model.pcs, target: byName, aliases: { [$0, "100.64.0.2"] }), office)
 
         // Перезагружаем «Дом», Moonlight смотрит на «Офис»: «Офис пропал — похоже, нет света» — тревога.
         try seedOff(main)

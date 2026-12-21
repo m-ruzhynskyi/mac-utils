@@ -63,11 +63,11 @@ enum PCPanelRules {
         return pcs.first { PCTarget.matches($0.host, any: all) }?.id
     }
 
-    /// Сколько ПК молчит: связь MU Link пропала тогда-то, а порт RDP не отвечает. nil — на связи или неизвестно с какого
-    /// момента (молчит с запуска Mac Utils — стрим, видимо, шёл не через MU Link: не закрываем).
-    static func offlineFor(_ pc: PCRemoteInfo, now: Date) -> TimeInterval? {
+    /// С какого момента ПК молчит: связь MU Link пропала тогда-то, а порт RDP не отвечает. nil — на связи или неизвестно
+    /// с какого момента (молчит с запуска Mac Utils — стрим, видимо, шёл не через MU Link: не закрываем).
+    static func offlineSince(_ pc: PCRemoteInfo) -> Date? {
         guard !pc.isReachable, case .offline(let since?) = pc.link else { return nil }
-        return now.timeIntervalSince(since)
+        return since
     }
 
     /// Чей «Рабочий стол» в строке ПК: основного (монитор Moonlight, ⌃⌥⌘W) или другого по его адресу.

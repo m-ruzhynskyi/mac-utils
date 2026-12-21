@@ -196,6 +196,7 @@ package final class PCStatusMonitor: ObservableObject {
         let old = link
         link = snapshot
         if state == .online || state == .sunshineDown { pingMs = targetLink.pingMs ?? tcpMs }
+        noteLinkMatch()
         if old.online != snapshot.online || old.host != snapshot.host || old.name != snapshot.name {
             if old.host != snapshot.host || old.name != snapshot.name { retarget() }
             checkNow()
@@ -236,6 +237,19 @@ package final class PCStatusMonitor: ObservableObject {
     /// Адрес и другие адреса того же ПК в Moonlight — тем же чтением настроек, что у монитора (под тестами — ничем).
     package func aliases(of host: String) -> [String] { MoonlightPrefs.aliases(of: host, read: moonlight) }
 
+    /// Последнее, что сказали в журнал о совпадении MU Link с адресом (nil — ещё ничего).
+    private var linkIgnoredLogged: Bool?
+
+    /// MU Link есть, а говорит о другом адресе — в журнал, без адресов: «почему пропали аптайм и ДБЖ» видно. Раз на смену.
+    private func noteLinkMatch() {
+        guard let target, let host = link.host, !host.isEmpty else { return }
+        let ignored = !linkMatches(target.host)
+        guard ignored != linkIgnoredLogged else { return }
+        linkIgnoredLogged = ignored
+        log(ignored ? "монитор ПК: MU Link о другом адресе — его сведения (имя, пинг, аптайм, ДБЖ) не учитываются"  // l10n: data — строка журнала
+                    : "монитор ПК: MU Link о том же ПК — сведения учитываются")  // l10n: data — строка журнала
+    }
+
     /// Сведения MU Link о проверяемом ПК; MU Link о другом ПК (или его нет) — пусто.
     package var targetLink: PCLinkSnapshot {
         guard let target, linkMatches(target.host) else { return PCLinkSnapshot() }
@@ -251,6 +265,7 @@ package final class PCStatusMonitor: ObservableObject {
         }
         target = next
         publish()
+        noteLinkMatch()
     }
 
     /// Одна проверка; параллельные вызовы складываются в одну следующую.

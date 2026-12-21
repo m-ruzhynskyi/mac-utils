@@ -860,16 +860,21 @@ extension PCDesktopTests {
         XCTAssertNil(session.otherReachable, "пока строка не пришла — неизвестно")
         XCTAssertEqual(StreamBar.dotState(main: false, monitor: .online, other: session.otherReachable), .checking, "неизвестно — серая")
 
-        session.noteOtherPC(host: "100.64.0.7", reachable: true, offlineFor: nil)
+        let started = clock
+        session.noteOtherPC(host: "100.64.0.7", reachable: true, offlineSince: nil)
         XCTAssertEqual(StreamBar.dotState(main: false, monitor: .gone, other: session.otherReachable), .online, "ptah на связи — зелёная")
-        session.noteOtherPC(host: "100.101.102.103", reachable: false, offlineFor: 600)
+        session.noteOtherPC(host: "100.101.102.103", reachable: false, offlineSince: started.addingTimeInterval(-600))
         XCTAssertEqual(session.otherReachable, true, "строка другого ПК — не про стрим")
         XCTAssertEqual(moonlight.terminated, 0)
 
-        session.noteOtherPC(host: "100.64.0.7", reachable: false, offlineFor: 30)
+        // MU Link ptah замолчал через 10 с после начала стрима.
+        let silent = started.addingTimeInterval(10)
+        clock = silent.addingTimeInterval(30)
+        session.noteOtherPC(host: "100.64.0.7", reachable: false, offlineSince: silent)
         XCTAssertEqual(StreamBar.dotState(main: false, monitor: .online, other: session.otherReachable), .checking, "ptah молчит — серая")
         XCTAssertEqual(moonlight.terminated, 0, "молчит меньше минуты — не закрываем")
-        session.noteOtherPC(host: "100.64.0.7", reachable: false, offlineFor: DesktopSession.otherGoneAfter)
+        clock = silent.addingTimeInterval(DesktopSession.otherGoneAfter)
+        session.noteOtherPC(host: "100.64.0.7", reachable: false, offlineSince: silent)
         XCTAssertEqual(moonlight.terminated, 1, "ptah пропал — зависший стрим закрыт")
         XCTAssertNil(session.activeTarget)
 
@@ -879,7 +884,7 @@ extension PCDesktopTests {
         if case .launched = session.open(monitor.presets[0]) {} else { XCTFail("основной ПК — запуск") }
         XCTAssertTrue(session.activeIsMain)
         moonlight.isRunning = true
-        session.noteOtherPC(host: "100.101.102.103", reachable: false, offlineFor: 600)
+        session.noteOtherPC(host: "100.101.102.103", reachable: false, offlineSince: clock.addingTimeInterval(-600))
         XCTAssertEqual(moonlight.terminated, 1)
         XCTAssertEqual(StreamBar.dotState(main: true, monitor: .sunshineDown, other: false), .sunshineDown)
     }
@@ -940,5 +945,27 @@ extension PCDesktopTests {
         _ = session.open(monitor.presets[1], pc: ptahPC)
         XCTAssertEqual(moonlight.launched.count, 3)
         XCTAssertEqual(notes, ["ПК «ptah» не найден в Moonlight"], "раз на ПК")
+    }
+}
+
+// MARK: - pc-row-fix3-1221
+
+extension PCDesktopTests {
+    /// «Вне PR» из ревью 3: MU Link ПК молчал ещё до начала стрима (агент упал, RDP закрыт, а Sunshine жив) — стрим идёт
+    /// без MU Link, это не зависший: не закрываем, сколько бы ни молчал.
+    @MainActor
+    func testStreamStartedWithSilentLinkIsNotHung() {
+        let moonlight = FakeMoonlight()
+        var clock = Date()
+        let (session, monitor, _) = make(moonlight, now: { clock })
+        let ptah = PCTarget(host: "100.64.0.7", name: "ptah", source: .link)
+        let silentSince = clock.addingTimeInterval(-300)
+        _ = session.open(monitor.presets[0], pc: ptah)
+        moonlight.isRunning = true
+        clock += 600
+        session.noteOtherPC(host: "100.64.0.7", reachable: false, offlineSince: silentSince)
+        XCTAssertEqual(moonlight.terminated, 0, "MU Link молчал до стрима — стрим живой")
+        XCTAssertEqual(session.activeTarget, ptah)
+        XCTAssertEqual(session.otherReachable, false, "точка — серая: по строке ПК не на связи")
     }
 }

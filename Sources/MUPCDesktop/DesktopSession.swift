@@ -86,8 +86,13 @@ package final class DesktopSession: ObservableObject {
     }
     /// ПК текущего стрима: строка вкладки «ПК» открывает рабочий стол своего ПК, не только основного (`monitor.target`).
     @Published package private(set) var activeTarget: PCTarget? {
-        didSet { if !PCTarget.sameHost(activeTarget?.host, oldValue?.host) { otherReachable = nil } }
+        didSet {
+            if !PCTarget.sameHost(activeTarget?.host, oldValue?.host) { otherReachable = nil }
+            if activeTarget != nil, oldValue == nil || !PCTarget.sameHost(activeTarget?.host, oldValue?.host) { activeSince = now() }
+        }
     }
+    /// Когда начался стрим текущего ПК: MU Link, замолчавший раньше, — не признак зависшего стрима.
+    private var activeSince: Date?
     /// На связи ли ПК стрима, если он не основной (о нём знает его строка во вкладке «ПК», а не монитор). nil — неизвестно.
     @Published package private(set) var otherReachable: Bool?
     /// Чем открыт текущий стрим «Рабочего стола ПК»; nil — ничем (или Moonlight открыт не Mac Utils).
@@ -522,10 +527,16 @@ package final class DesktopSession: ObservableObject {
 
     /// Строка другого ПК (не основного) поменялась: на связи ли он (точка на плашке) и пропал ли (MU Link молчит дольше
     /// `otherGoneAfter`) — тогда зависший стрим Moonlight закрыть, как у основного. Не ПК стрима — ничего.
-    package func noteOtherPC(host: String, reachable: Bool, offlineFor: TimeInterval?) {
+    /// MU Link замолчал ещё до начала стрима — стрим, значит, идёт без него (Sunshine жив): не зависший, не закрываем.
+    /// Кадров Moonlight наружу не отдаёт, поэтому «картинка идёт» видна только так.
+    package func noteOtherPC(host: String, reachable: Bool, offlineSince: Date?) {
         guard let active = activeTarget, !activeIsMain, Self.sameHost(active.host, host) else { return }
         if otherReachable != reachable { otherReachable = reachable }
-        guard !reachable, let offlineFor, offlineFor >= Self.otherGoneAfter else { return }
+        guard !reachable, let offlineSince, now().timeIntervalSince(offlineSince) >= Self.otherGoneAfter else { return }
+        guard let activeSince, offlineSince > activeSince else {
+            trace("ПК стрима молчит по MU Link с начала стрима — стрим идёт без него, не закрываю")  // l10n: data — строка журнала
+            return
+        }
         closeHung(reason: "ПК стрима пропал — закрываю зависший стрим")  // l10n: data — строка журнала
     }
 

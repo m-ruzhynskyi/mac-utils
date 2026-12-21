@@ -84,10 +84,18 @@ package struct PCFileDropZone: View {
     @ObservedObject var transfer: PCFileTransfer
     let available: Bool
     let folder: String
+    /// Имя ПК, куда уйдут файлы; nil — просто «на ПК».
+    let pcName: String?
     @State private var targeted = false
 
-    package init(transfer: PCFileTransfer, available: Bool, folder: String = PCFilePlaces.pcFolder) {
-        self.transfer = transfer; self.available = available; self.folder = folder
+    package init(transfer: PCFileTransfer, available: Bool, folder: String = PCFilePlaces.pcFolder, pcName: String? = nil) {
+        self.transfer = transfer; self.available = available; self.folder = folder; self.pcName = pcName
+    }
+
+    /// Подпись под «Перетащите файлы сюда»: куда уйдут — с именем ПК, если оно известно.
+    package static func destination(folder: String, pcName: String?) -> String {
+        guard let pcName, !pcName.isEmpty else { return L("уйдут на ПК в «%@»", folder) }
+        return L("уйдут на «%@» в «%@»", pcName, folder)
     }
 
     package var body: some View {
@@ -96,7 +104,7 @@ package struct PCFileDropZone: View {
             Text(available ? L("Перетащите файлы сюда") : L("Файлы на ПК — когда он на связи"))
                 .font(DS.Font.manrope(14, .heavy, relativeTo: .callout))
                 .foregroundStyle(available ? Color.dsAccText : Color.dsMute)
-            Text(available ? L("уйдут на ПК в «%@»", folder) : L("Нужна связь с %@ на ПК", PCAppName.current))
+            Text(available ? Self.destination(folder: folder, pcName: pcName) : L("Нужна связь с %@ на ПК", PCAppName.current))
                 .font(DS.Font.caption).foregroundStyle(.dsMute)
         }
         .frame(maxWidth: .infinity)

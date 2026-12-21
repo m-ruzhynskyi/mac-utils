@@ -113,11 +113,11 @@ enum PCDesktopCenter {
     }
 
     /// Строки вкладки «ПК» → сессии: на связи ли ПК стрима, если он не основной, и сколько уже молчит.
-    static func noteRows(_ pcs: [PCRemoteInfo], now: Date = Date()) {
+    static func noteRows(_ pcs: [PCRemoteInfo]) {
         guard let active = session.activeTarget, !session.activeIsMain,
               let id = PCPanelRules.rosterPC(pcs, host: active.host, aliases: PCStatusCenter.monitor.aliases(of: active.host)),
               let pc = pcs.first(where: { $0.id == id }) else { return }
-        session.noteOtherPC(host: active.host, reachable: pc.isReachable, offlineFor: PCPanelRules.offlineFor(pc, now: now))
+        session.noteOtherPC(host: active.host, reachable: pc.isReachable, offlineSince: PCPanelRules.offlineSince(pc))
     }
 
     /// Плашка следит за курсором, только пока Moonlight открыт.

@@ -1,6 +1,8 @@
+import Combine
 import XCTest
 import MUL10n
 @testable import MacUtils
+@testable import MUPCFiles
 @testable import MUPCRemote
 @testable import MUPCStatus
 @testable import MUPower
@@ -81,14 +83,56 @@ final class PCPanelTabsTests: XCTestCase {
     }
 
     /// Сколько молчит строка (для зависшего стрима другого ПК): только с известного момента и если и RDP молчит.
-    func testOfflineFor() {
-        let now = Date(timeIntervalSince1970: 1_000_000)
-        let gone = PCRemoteInfo(id: "pc-2", name: "ptah", host: "100.64.0.7", link: .offline(since: now.addingTimeInterval(-90)), rdpPort: false)
-        XCTAssertEqual(PCPanelRules.offlineFor(gone, now: now), 90)
+    func testOfflineSince() {
+        let since = Date(timeIntervalSince1970: 1_000_000)
+        let gone = PCRemoteInfo(id: "pc-2", name: "ptah", host: "100.64.0.7", link: .offline(since: since), rdpPort: false)
+        XCTAssertEqual(PCPanelRules.offlineSince(gone), since)
         var rdp = gone; rdp.rdpPort = true
-        XCTAssertNil(PCPanelRules.offlineFor(rdp, now: now), "RDP отвечает — ПК на месте")
-        XCTAssertNil(PCPanelRules.offlineFor(PCRemoteInfo(id: "pc-2", name: "ptah", link: .offline(since: nil)), now: now))
-        XCTAssertNil(PCPanelRules.offlineFor(PCRemoteInfo(id: "pc-2", name: "ptah", link: .online), now: now))
+        XCTAssertNil(PCPanelRules.offlineSince(rdp), "RDP отвечает — ПК на месте")
+        XCTAssertNil(PCPanelRules.offlineSince(PCRemoteInfo(id: "pc-2", name: "ptah", link: .offline(since: nil))))
+        XCTAssertNil(PCPanelRules.offlineSince(PCRemoteInfo(id: "pc-2", name: "ptah", link: .online)))
+    }
+
+    /// pc-row-fix3 LOW-2: адрес монитора из самого MU Link — всегда первый ПК, что бы ни слушали до этого.
+    func testLinkIDStaysMainForLinkSource() {
+        let pcs = [PCRemoteInfo(id: "main", name: "PC", host: "100.110.229.14"), PCRemoteInfo(id: "pc-2", name: "ptah", host: "100.83.27.65")]
+        let fromLink = PCTarget(host: "100.83.27.65", name: "ptah", source: .link)
+        XCTAssertEqual(PCStatusCenter.linkID(target: fromLink, pcs: pcs, aliases: { [$0] }), "main")
+        let manual = PCTarget(host: "100.83.27.65", name: "ptah", source: .manual)
+        XCTAssertEqual(PCStatusCenter.linkID(target: manual, pcs: pcs, aliases: { [$0] }), "pc-2")
+    }
+
+    /// pc-row-fix3 LOW-4: подписка монитора на MU Link — одна, при смене ПК прежняя отменяется, повторный запуск не двоит.
+    @MainActor
+    func testLinkFollowerSwitchesAndNeverDoubles() {
+        var live: [String: Int] = [:], subscribed: [String] = []
+        let follower = LinkFollower { id in
+            subscribed.append(id)
+            live[id, default: 0] += 1
+            return AnyCancellable { live[id, default: 0] -= 1 }
+        }
+        XCTAssertTrue(follower.follow("main"))
+        XCTAssertFalse(follower.follow("main"), "тот же ПК — без новой подписки")
+        XCTAssertTrue(follower.follow("pc-2"), "список пришёл — ПК монитора нашёлся")
+        XCTAssertEqual(live, ["main": 0, "pc-2": 1], "прежняя подписка отменена")
+        XCTAssertTrue(follower.follow("main"), "ПК убрали — снова первый")
+        XCTAssertEqual(live, ["main": 1, "pc-2": 0])
+        follower.stop()
+        XCTAssertEqual(live.values.reduce(0, +), 0, "stop — подписок нет")
+        XCTAssertNil(follower.id)
+        XCTAssertTrue(follower.follow("main"), "после stop — подписаться снова")
+        XCTAssertFalse(follower.follow("main"))
+        XCTAssertEqual(live.values.reduce(0, +), 1, "повторный запуск — одна подписка")
+        XCTAssertEqual(subscribed, ["main", "pc-2", "main", "main"])
+    }
+
+    /// pc-row-fix3 MEDIUM-1: «На <ПК>» на полке и подпись зоны — имя ПК, куда реально уходят файлы (пара первого ПК),
+    /// а не ПК монитора (ptah из Moonlight).
+    func testFilesTargetNamesThePCFilesGoTo() {
+        XCTAssertEqual(PCFilesCenter.shelfTitle(pcName: "PC"), "На PC")
+        XCTAssertEqual(PCFilesCenter.shelfTitle(pcName: nil), "На ПК")
+        XCTAssertEqual(PCFileDropZone.destination(folder: "Рабочий стол\\С Mac", pcName: "PC"), "уйдут на «PC» в «Рабочий стол\\С Mac»")
+        XCTAssertEqual(PCFileDropZone.destination(folder: "Рабочий стол\\С Mac", pcName: nil), "уйдут на ПК в «Рабочий стол\\С Mac»")
     }
 
     /// «Рабочий стол» у каждого ПК с адресом (pc-row-desk-1221): ПК из Moonlight — основной, другой — по своему адресу.

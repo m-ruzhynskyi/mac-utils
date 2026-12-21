@@ -457,8 +457,9 @@ final class PCStatusTests: XCTestCase {
     func testLinkOfAnotherPCIsNotMixedIntoTarget() async {
         let prefs = FakePrefs(["hosts.size": NSNumber(value: 1), "hosts.1.manualaddress": "100.83.27.65",
                                "hosts.1.localaddress": "192.168.1.7", "hosts.1.customname": "ptah"])
-        let probe = FakeProbe()
-        let monitor = PCStatusMonitor(probe: probe, tailscale: FakeTailscale(), network: nil, moonlight: prefs.reader, defaults: defaults())
+        let probe = FakeProbe(), logs = LogBox()
+        let monitor = PCStatusMonitor(probe: probe, tailscale: FakeTailscale(), network: nil, moonlight: prefs.reader, defaults: defaults(),
+                                      log: { logs.lines.append($0) })
         probe.answer = 25
         monitor.noteLink(PCLinkSnapshot(online: true, pingMs: 9, uptime: 120, power: "от сети", host: "100.110.229.14", name: "PC"))
         await monitor.check()
@@ -467,6 +468,10 @@ final class PCStatusTests: XCTestCase {
         XCTAssertEqual(monitor.detail, "пинг 25 мс", "аптайм и ДБЖ «PC» не про ptah")
         XCTAssertEqual(monitor.lastProbe?.link, false, "«PC» на связи — не значит ptah на связи")
         XCTAssertFalse(monitor.linkMatches("100.83.27.65"))
+        // pc-row-fix3 LOW-1: отброшенные сведения видны в журнале — один раз, без адресов.
+        let ignored = logs.lines.filter { $0.contains("MU Link о другом адресе") }
+        XCTAssertEqual(ignored.count, 1, "\(logs.lines)")
+        XCTAssertFalse(logs.lines.contains { $0.contains("100.") || $0.contains("192.168") }, "адресов в журнале нет")
 
         // MU Link самого ptah — по другому его адресу в Moonlight (LAN) — его имя, пинг и аптайм.
         monitor.noteLink(PCLinkSnapshot(online: true, pingMs: 14, uptime: 600, host: "192.168.1.7", name: "ptah-office"))
@@ -475,7 +480,10 @@ final class PCStatusTests: XCTestCase {
         XCTAssertEqual(monitor.pingMs, 14)
         XCTAssertEqual(monitor.detail, "пинг 14 мс · работает 10 мин")
         XCTAssertEqual(monitor.lastProbe?.link, true)
+        XCTAssertEqual(logs.lines.filter { $0.contains("MU Link о том же ПК") }.count, 1)
     }
+
+    private final class LogBox: @unchecked Sendable { var lines: [String] = [] }
 
     /// Тест 321925a: нажатие на чип пресета при ПК на связи сразу открывает стрим с ним; ПК не на связи — только выбор.
     @MainActor
