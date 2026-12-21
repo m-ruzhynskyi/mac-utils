@@ -33,6 +33,29 @@ package enum MoonlightPrefs {
         }
     }
 
+    /// Все адреса каждого хоста Moonlight (`manualaddress`, `remoteaddress`, `localaddress`), без портов.
+    package static func addresses(read: Reader = system) -> [[String]] {
+        let count = min((read("hosts.size") as? NSNumber)?.intValue ?? 0, 16)
+        guard count > 0 else { return [] }
+        return (1...count).map { i in
+            ["manualaddress", "remoteaddress", "localaddress"].compactMap { key in
+                (read("hosts.\(i).\(key)") as? String).map(stripPort).flatMap { $0.isEmpty ? nil : $0 }
+            }
+        }
+    }
+
+    /// Адрес и другие адреса того же ПК в Moonlight (имя Tailscale и IP одного хоста — один ПК). Moonlight его не
+    /// знает — только сам адрес. Так строка ПК с IP из MU Link узнаёт ПК, который в Moonlight записан по имени.
+    package static func aliases(of host: String, read: Reader = system) -> [String] {
+        let entry = addresses(read: read).first { PCTarget.matches(host, any: $0) } ?? []
+        return [host] + entry.filter { !PCTarget.sameHost($0, host) }
+    }
+
+    /// Moonlight знает ПК с этим адресом (любым из его адресов). Связан ли он, отсюда не видно: ключи пары не читаем.
+    package static func knows(_ host: String, read: Reader = system) -> Bool {
+        addresses(read: read).contains { PCTarget.matches(host, any: $0) }
+    }
+
     /// Адрес по умолчанию: первый адрес Tailscale (100.64.0.0/10) среди хостов, иначе первый хост.
     package static func defaultHost(read: Reader = system) -> Host? {
         let all = hosts(read: read)

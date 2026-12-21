@@ -49,8 +49,10 @@ enum PCRemotePower {
     }
 
     /// О каком ПК тосты монитора Moonlight: ПК с адресом из Moonlight, иначе первый (как панель, `PCPanelRules.moonlightPC`).
-    static func moonlightID(_ pcs: [PCRemoteInfo], target: PCTarget) -> String {
-        PCPanelRules.moonlightPC(pcs, targetHost: target.host) ?? LinkRoster.mainID
+    static func moonlightID(_ pcs: [PCRemoteInfo], target: PCTarget,
+                            aliases: @MainActor (String) -> [String] = { PCStatusCenter.monitor.aliases(of: $0) }) -> String {
+        // То же сопоставление, что у монитора и панели: с другими адресами того же хоста Moonlight.
+        PCPanelRules.moonlightPC(pcs, targetHost: target.host, aliases: aliases(target.host)) ?? LinkRoster.mainID
     }
 
     /// Тост монитора Moonlight (`PCStatusCenter.show`) не нужен: тот ПК, за которым он следит, пропадает по нашей команде.

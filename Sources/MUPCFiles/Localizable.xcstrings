@@ -1376,6 +1376,23 @@
         }
       }
     },
+    "уйдут на «%@» в «%@»" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "they go to “%2$@” on “%1$@”"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "потраплять на «%@» у «%@»"
+          }
+        }
+      }
+    },
     "уйдут на ПК в «%@»" : {
       "extractionState" : "manual",
       "localizations" : {

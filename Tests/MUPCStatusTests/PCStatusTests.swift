@@ -177,6 +177,33 @@ final class PCStatusTests: XCTestCase {
         XCTAssertFalse(MoonlightPrefs.isTailscale("100.128.0.1"))
     }
 
+    /// pc-row-fix1: адреса одного хоста Moonlight — один ПК (имя Tailscale и IP); сравнение нормализованное; только
+    /// разрешённые ключи.
+    func testMoonlightAliasesAndNormalizedHosts() {
+        let prefs = FakePrefs([
+            "hosts.size": NSNumber(value: 2),
+            "hosts.1.manualaddress": "ptah.tail1234.ts.net", "hosts.1.localaddress": "100.64.0.7:47989", "hosts.1.certificate": "SECRET",
+            "hosts.2.localaddress": "192.168.1.20",
+        ])
+        XCTAssertEqual(MoonlightPrefs.aliases(of: "PTAH.tail1234.ts.net.", read: prefs.reader), ["PTAH.tail1234.ts.net.", "100.64.0.7"])
+        XCTAssertEqual(MoonlightPrefs.aliases(of: "100.64.0.7", read: prefs.reader), ["100.64.0.7", "ptah.tail1234.ts.net"])
+        XCTAssertEqual(MoonlightPrefs.aliases(of: "10.0.0.1", read: prefs.reader), ["10.0.0.1"], "Moonlight не знает — только сам адрес")
+        XCTAssertTrue(MoonlightPrefs.knows("192.168.1.20", read: prefs.reader))
+        XCTAssertTrue(MoonlightPrefs.knows("100.64.0.7", read: prefs.reader))
+        XCTAssertFalse(MoonlightPrefs.knows("100.64.0.8", read: prefs.reader))
+        for key in prefs.read {
+            let last = String(key.split(separator: ".").last ?? "")
+            XCTAssertTrue(key == "hosts.size" || MoonlightPrefs.hostKeys.contains(last), "лишний ключ \(key)")
+        }
+
+        XCTAssertTrue(PCTarget.sameHost("Ptah.Tail1234.ts.net.", "ptah.tail1234.ts.net"))
+        XCTAssertTrue(PCTarget.sameHost("100.64.0.7:47989", "100.64.0.7"))
+        XCTAssertTrue(PCTarget.sameHost("[fd7a:115c:a1e0::7]:3389", "FD7A:115C:A1E0::7"))
+        XCTAssertFalse(PCTarget.sameHost("100.64.0.7", "100.64.0.70"))
+        XCTAssertFalse(PCTarget.matches(nil, any: ["100.64.0.7"]))
+        XCTAssertFalse(PCTarget.matches("  ", any: [""]), "пустой адрес ни с чем не совпадает")
+    }
+
     // MARK: - «Подключить»
 
     func testConnectCommandArgumentsAndQuoting() throws {
@@ -383,7 +410,8 @@ final class PCStatusTests: XCTestCase {
         // Вручную заданный адрес важнее Moonlight; смена адреса — проверка заново.
         d.set("10.0.0.5", forKey: PCStatusPrefs.address)
         monitor.settingsChanged()
-        XCTAssertEqual(monitor.target, PCTarget(host: "10.0.0.5", name: "Офис", source: .manual))
+        // MU Link — о ПК 100.110.229.14, а проверяем 10.0.0.5: имя «Офис» и имя Moonlight того хоста не подмешиваются.
+        XCTAssertEqual(monitor.target, PCTarget(host: "10.0.0.5", name: "ПК", source: .manual))
         XCTAssertEqual(monitor.state, .checking)
         // Домашний адрес: выключенный Tailscale на Mac его не касается.
         tailscale.running = false
@@ -396,7 +424,9 @@ final class PCStatusTests: XCTestCase {
         monitor.noteLink(PCLinkSnapshot())
         XCTAssertEqual(monitor.target?.name, "Домашний")
         monitor.noteLink(PCLinkSnapshot(host: "100.110.229.14", name: "Офис"))
-        XCTAssertEqual(monitor.target?.name, "Офис")
+        XCTAssertEqual(monitor.target?.name, "Домашний", "MU Link о другом адресе — имя не его")
+        monitor.noteLink(PCLinkSnapshot(host: "10.0.0.5", name: "Дом"))
+        XCTAssertEqual(monitor.target?.name, "Дом", "MU Link о том же адресе — имя оттуда")
 
         // Пресеты: «Работа», «Слабый интернет», «Свой»; выбор сохраняется.
         XCTAssertEqual(monitor.presets.map(\.id), ["work", "weak", "custom"])
@@ -420,6 +450,40 @@ final class PCStatusTests: XCTestCase {
         monitor.noteLink(PCLinkSnapshot(online: true, host: "100.110.229.14", name: nil))
         XCTAssertEqual(monitor.target, PCTarget(host: "100.110.229.14", name: "ПК", source: .link))
     }
+
+    /// pc-row-fix2: у владельца адрес основного ПК — из Moonlight (ptah), а MU Link первого ПК — «PC» с другим адресом.
+    /// Имя, пинг, аптайм и «на связи» — только от MU Link того же ПК (или его другого адреса в Moonlight).
+    @MainActor
+    func testLinkOfAnotherPCIsNotMixedIntoTarget() async {
+        let prefs = FakePrefs(["hosts.size": NSNumber(value: 1), "hosts.1.manualaddress": "100.83.27.65",
+                               "hosts.1.localaddress": "192.168.1.7", "hosts.1.customname": "ptah"])
+        let probe = FakeProbe(), logs = LogBox()
+        let monitor = PCStatusMonitor(probe: probe, tailscale: FakeTailscale(), network: nil, moonlight: prefs.reader, defaults: defaults(),
+                                      log: { logs.lines.append($0) })
+        probe.answer = 25
+        monitor.noteLink(PCLinkSnapshot(online: true, pingMs: 9, uptime: 120, power: "от сети", host: "100.110.229.14", name: "PC"))
+        await monitor.check()
+        XCTAssertEqual(monitor.target, PCTarget(host: "100.83.27.65", name: "ptah", source: .moonlight))
+        XCTAssertEqual(monitor.pingMs, 25, "пинг — порта ptah, а не MU Link «PC»")
+        XCTAssertEqual(monitor.detail, "пинг 25 мс", "аптайм и ДБЖ «PC» не про ptah")
+        XCTAssertEqual(monitor.lastProbe?.link, false, "«PC» на связи — не значит ptah на связи")
+        XCTAssertFalse(monitor.linkMatches("100.83.27.65"))
+        // pc-row-fix3 LOW-1: отброшенные сведения видны в журнале — один раз, без адресов.
+        let ignored = logs.lines.filter { $0.contains("MU Link о другом адресе") }
+        XCTAssertEqual(ignored.count, 1, "\(logs.lines)")
+        XCTAssertFalse(logs.lines.contains { $0.contains("100.") || $0.contains("192.168") }, "адресов в журнале нет")
+
+        // MU Link самого ptah — по другому его адресу в Moonlight (LAN) — его имя, пинг и аптайм.
+        monitor.noteLink(PCLinkSnapshot(online: true, pingMs: 14, uptime: 600, host: "192.168.1.7", name: "ptah-office"))
+        await monitor.check()
+        XCTAssertEqual(monitor.target?.name, "ptah-office")
+        XCTAssertEqual(monitor.pingMs, 14)
+        XCTAssertEqual(monitor.detail, "пинг 14 мс · работает 10 мин")
+        XCTAssertEqual(monitor.lastProbe?.link, true)
+        XCTAssertEqual(logs.lines.filter { $0.contains("MU Link о том же ПК") }.count, 1)
+    }
+
+    private final class LogBox: @unchecked Sendable { var lines: [String] = [] }
 
     /// Тест 321925a: нажатие на чип пресета при ПК на связи сразу открывает стрим с ним; ПК не на связи — только выбор.
     @MainActor
