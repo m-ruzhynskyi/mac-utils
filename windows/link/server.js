@@ -15,6 +15,8 @@ const dropTarget = require("./drop-target");
 const i18n = require("../i18n");
 
 const STATUS_EVERY_MS = 30000;
+// §7.2: проба того же `drag` — не раньше чем за 5 с до `file-target` с `batch`; проб — не больше 4 в секунду.
+const TARGET = { dragMs: 5000, probesPerSec: 4 };
 // Одновременно не больше 16 соединений без законченного рукопожатия (каждое держит сокет до 10 с).
 const MAX_PENDING = 16;
 const PING_EVERY_MS = 5000;
@@ -78,6 +80,8 @@ class LinkServer extends EventEmitter {
       onBatch: o.onFileBatch, markWeb: o.markWeb, log: (m) => this.log(`link: ${m}`) });
     // §7.2 «Папка под курсором»: куда лягут файлы, если бросить сейчас.
     this.dropTarget = o.dropTarget || (async () => dropTarget.DEFAULT);
+    // §7.2: курсор спрашиваем, только пока идёт стрим Sunshine (помощник mu-drop.exe s). Не знаем — нет.
+    this.streamActive = o.streamActive || (async () => false);
     // §7.3: файлы ПК → Mac — одно подключение Mac с "files-in" (последнее готовое).
     this.sender = o.sender || new FileSender({ log: (m) => this.log(`link: ${m}`) });
     this.senderSession = null;
@@ -348,10 +352,14 @@ class LinkServer extends EventEmitter {
         // пакета обрабатывается только после ответа). Только связанному Mac после ready (§6.1).
         if (!this.remoteAllowed(s)) return this.send(s, "error", { code: "not-paired", message: "Команда только от связанного Mac" });
         const batch = typeof f.batch === "string" && f.batch ? f.batch : null;
+        const gate = this.targetGate(s, f, batch);
         const work = (async () => {
           let t = dropTarget.DEFAULT;
-          try { t = (await this.dropTarget()) || dropTarget.DEFAULT; } catch (_) { t = dropTarget.DEFAULT; }
+          let why = gate;
+          if (!why) { let on = false; try { on = !!(await this.streamActive()); } catch (_) { on = false; } if (!on) why = "нет стрима Sunshine"; }
+          if (!why) { try { t = (await this.dropTarget()) || dropTarget.DEFAULT; } catch (_) { t = dropTarget.DEFAULT; } }
           if (!dropTarget.KINDS.includes(t.kind)) t = dropTarget.DEFAULT;
+          if (why && batch) this.log(`link: папка под курсором не спрошена (${why}) — «С Mac»`);
           if (batch) {
             await this.files.setBatchTarget(batch, t);
             this.log(`link: файлы от «${s.hello.name}» лягут в ${t.kind === "folder" ? `«${t.folder}»` : t.kind === "desktop" ? "«Рабочий стол»" : "«С Mac»"}`);
@@ -443,6 +451,32 @@ class LinkServer extends EventEmitter {
   }
 
   remoteAllowed(s) { return !!(s.ready && s.hello && this.store.isKnown(s.hello.pub)); }
+
+  /**
+   * §7.2: можно ли спрашивать курсор. null — можно (дальше — идёт ли стрим); строка — почему нет (ответ «default» без
+   * вопроса помощнику). Приём выключен; нет `drag`; проб больше 4 в секунду; `batch` без пробы этого `drag` за 5 с.
+   */
+  targetGate(s, f, batch) {
+    const now = this.now();
+    s.targetTimes = (s.targetTimes || []).filter((t) => now - t < 1000);
+    s.drags = s.drags || new Map();
+    for (const [k, t] of s.drags) if (now - t > TARGET.dragMs) s.drags.delete(k);
+    const drag = typeof f.drag === "string" && /^[0-9a-f-]{8,64}$/i.test(f.drag) ? f.drag.toLowerCase() : null;
+    let enabled = true;
+    try { enabled = this.files.enabled(); } catch (_) { enabled = false; }
+    if (!enabled) return "приём выключен";
+    if (!drag) return "без drag";
+    if (!batch) {
+      if (s.targetTimes.length >= TARGET.probesPerSec) return "проб больше 4 в секунду";
+      s.targetTimes.push(now);
+      s.drags.set(drag, now);
+      if (s.drags.size > 32) s.drags.delete(s.drags.keys().next().value);
+      return null;
+    }
+    const seen = s.drags.get(drag);
+    if (!(seen !== undefined && now - seen <= TARGET.dragMs)) return "нет свежей пробы этого перетаскивания";
+    return null;
+  }
 
   // MARK: файлы ПК → Mac (§7.3)
 

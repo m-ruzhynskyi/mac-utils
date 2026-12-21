@@ -218,7 +218,7 @@ function filesView(s, t) {
       cancel: { act: "cancelSend", label: t("station.files.cancel"), kind: "g" } };
   }
   const recent = (s.journal?.items || []).filter((e) => e.kind === "file").slice(0, 6)
-    .map((e) => ({ when: when(e.at, s.now, t), ...eventText(e, t), out: e.key === "station.ev.sent" }));
+    .map((e) => ({ when: when(e.at, s.now, t), ...eventText(e, t), out: e.key === "station.ev.sent" || e.key === "station.ev.sentTo" }));
   return {
     toggles: [
       { id: "files", name: t("station.files.receive"), sub: t("station.files.receiveSub"), on: !!s.features.files },

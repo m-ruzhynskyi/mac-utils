@@ -209,3 +209,12 @@ test("отмена: на связи — file-cancel с sha256 и size; без с
   s.linkUp(p2);
   assert.deepEqual(p2.texts, [{ type: "file-cancel", file: o2.file, reason: "cancelled", sha256: sha(data), size: data.length }]);
 });
+
+test("ревью pc-files №1 (Н7): корень диска («C:\\», «D:», «C:\"» от Проводника) — не папка пакета, в missing", async () => {
+  const FO = require("../../link/files-out");
+  for (const p of ["C:\\", "C:", "D:/", "\\\\?\\C:\\", "/"]) assert.equal(FO.isDriveRoot(p), true, p);
+  for (const p of ["C:\\Users", "D:\\Фото", "\\\\nas\\share"]) assert.equal(FO.isDriveRoot(p), false, p);
+  const r = await FO.collect(["C:\\", "D:"]);
+  assert.deepEqual(r.items, []);
+  assert.deepEqual(r.missing, ["C:\\", "D:"]);
+});

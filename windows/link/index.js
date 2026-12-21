@@ -120,10 +120,14 @@ function init(electron, options = {}) {
     log(`link: общий буфер ${viaRdp ? "на паузе — буфер переносит RDP с этого Mac" : "снова по решению Mac — RDP больше не переносит буфер"}`);
     syncClip(macWants);
   }
-  // §7.2 «Папка под курсором»: постоянный помощник PowerShell (без окна), только пока Mac спрашивает.
-  const cursor = new dropTarget.CursorHelper({ log });
+  // §7.2 «Папка под курсором»: постоянный помощник mu-drop.exe (без окна), прогревается сразу — первый ответ за 1 с.
+  const cursor = new dropTarget.DropHelper({ exe: options.dropHelper || null, log });
+  cursor.start();
+  const canWrite = dropTarget.cachedWritable();
   const server = new LinkServer({ identity, store, version: options.version || app.getVersion(), lock: () => lockWindows(), log,
-    dropTarget: () => dropTarget.resolve({ query: () => cursor.query() }),
+    dropTarget: () => dropTarget.resolve({ helper: cursor, canWrite }),
+    // Курсор — только пока идёт стрим Sunshine (§7.2).
+    streamActive: () => cursor.sunshine(),
     filesBatches: path.join(userData, "mu-link-batches.json"),
     onFileBatch: (b) => { try { options.onFileBatch?.(b); } catch (_) {} },
     // §6.8: перезагрузка, выключение и сон по команде человека с Mac; «Питание с Mac» в «Функциях» (по умолчанию включено).
@@ -168,7 +172,7 @@ function init(electron, options = {}) {
 
   // ---------- файлы ПК → Mac (§7.3) ----------
   // «Отправить на Mac» в Проводнике: есть, только когда Mac связан и функция включена (каталог «Функции»: sendToMac).
-  const explorer = new sendToMac.ExplorerMenu({ exe: process.execPath, packaged: !!app.isPackaged, shell: electron.shell, log });
+  const explorer = new sendToMac.ExplorerMenu({ exe: process.execPath, launcher: options.dropHelper || null, packaged: !!app.isPackaged, shell: electron.shell, log });
   function syncExplorer() {
     const on = store.hasPairs && featureOn("sendToMac");
     explorer.apply({ on, label: i18n.t("link.sendToMac.menu") }).catch((e) => log(`files-out: Проводник: ${e && e.message}`));
@@ -176,11 +180,17 @@ function init(electron, options = {}) {
   i18n.onChange?.(() => syncExplorer());
   server.sender.on("event", (e) => { try { options.onSendEvent?.(e); } catch (_) {} });
   server.on("sender", () => { try { options.onSendEvent?.({ type: "state" }); } catch (_) {} });
-  // Проводник запускает MU Station на каждый выделенный файл (--send-to-mac "%1"): второй экземпляр отдаёт пути сюда,
-  // за ~500 мс тишины — один пакет.
+  // Проводник запускает команду на каждый выделенный файл: mu-drop.exe пишет путь в канал (или второй экземпляр MU Station
+  // отдаёт пути сюда) — пока запуски идут, это один пакет.
   const gatherer = new sendToMac.Gatherer((paths) => {
     sendPaths(paths).then((r) => { if (r) options.onSendRejected?.(r); }, (e) => { log(`files-out: ${e && e.message}`); options.onSendRejected?.("io"); });
   });
+  const pipe = process.platform === "win32"
+    ? sendToMac.startPipe({ name: sendToMac.pipeName(require("os").userInfo().username), onPaths: (p) => gatherer.add(p), log }) : null;
+  // Идёт пакет — новые пути ждут в очереди и уходят следующим пакетом (а не «занято»).
+  const queue = new sendToMac.SendQueue({ busy: () => server.sender.busy, send: (paths) => sendPaths(paths),
+    onResult: (r) => { if (r) options.onSendRejected?.(r); }, log });
+  server.sender.on("event", (e) => { if (["done", "failed", "cancelled", "unsupported"].includes(e?.type)) setImmediate(() => queue.next()); });
   /**
    * Пути (Проводник, «Отправить», зона в окне) → пакет на Mac. Строка — почему нельзя: "off" (функция выключена),
    * "not-paired", "busy", "empty", "declined" (больше 2 ГБ — человек отказался).
@@ -188,7 +198,7 @@ function init(electron, options = {}) {
   async function sendPaths(paths) {
     if (!featureOn("sendToMac")) return "off";
     if (!store.hasPairs) return "not-paired";
-    if (server.sender.busy) return "busy";
+    if (server.sender.busy) return queue.push(paths);
     const { items, total } = await filesOut.collect(paths);
     if (!items.length) return "empty";
     if (total > filesOut.OUT.warnBytes && typeof options.confirmLarge === "function") {
@@ -251,7 +261,7 @@ function init(electron, options = {}) {
   return { server, store, power, clip, linkPrefs, trayItems, openWindow, view, setClipboardViaRdp, applyFeatures, get clipboardViaRdp() { return viaRdp; },
     sendPaths, gather: (paths) => gatherer.add(paths), cancelSend: () => server.sender.cancel(), senderState: () => server.senderState(),
     // why — почему Share выходит (в журнал и в причину закрытия связи с Mac).
-    dispose(why) { if (why) server.stopWhy = `Share выходит: ${why}`; server.stop(); power.stop(); watcher?.stop(); cursor.stop(); } };
+    dispose(why) { if (why) server.stopWhy = `Share выходит: ${why}`; server.stop(); power.stop(); watcher?.stop(); cursor.stop(); try { pipe?.close(); } catch (_) {} } };
 }
 
 /** ДБЖ в трее — одна строка состояния, только при связанном Mac (без Mac ДБЖ не опрашивается). Выключения в Share нет. */

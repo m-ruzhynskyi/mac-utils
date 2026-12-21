@@ -285,3 +285,78 @@ test("markFromInternet: только Windows — поток Zone.Identifier с Z
   assert.equal(await markFromInternet(f, "darwin"), false);
   assert.deepEqual(fs.readdirSync(d), ["x.txt"], "без лишних файлов «x.txt:Zone.Identifier»");
 });
+
+test("ревью pc-files №1: Cf-символы в именах → «_»; запас места — по max(batchSize, size); кусок сверх size — io и .mu-part удалён", async (t) => {
+  assert.equal(cleanSegment("отчёт\u202Efdp.exe"), "отчёт_fdp.exe", "RLO не перевернёт расширение");
+  for (const ch of ["\u200B", "\u200C", "\u200D", "\u200E", "\u200F", "\u202A", "\u202B", "\u202C", "\u202D", "\u202E", "\u2066", "\u2067", "\u2068", "\u2069", "\uFEFF", "\u00AD", "\u061C"]) {
+    assert.equal(cleanSegment(`a${ch}b.txt`), "a_b.txt", `U+${ch.codePointAt(0).toString(16)}`);
+  }
+  assert.equal(cleanSegment("Звіт 2026.pdf"), "Звіт 2026.pdf");
+  const { r } = receiver(t, { free: async () => 100 * 1024 * 1024 });
+  // Mac занизил batchSize (1 байт) — запас всё равно по size.
+  assert.deepEqual(await r.offer({ file: "S", name: "s.bin", size: 50 * 1024 * 1024, sha256: "ab".repeat(32), batchSize: 1 }), { cancel: "no-space" });
+  const st = (await r.offer({ file: "O", name: "o.bin", size: 4, sha256: sha(Buffer.from("abcd")) })).state;
+  assert.deepEqual(await r.chunk(st, { offset: 0, data: Buffer.from("abcdef") }), [{ type: "file-cancel", fields: { file: "o", reason: "io" } }]);
+  assert.equal(fs.existsSync(st.temp), false);
+});
+
+test("ревью pc-files №1: под курсором — файл с папкой в новую верхнюю папку пакета «(2)»; в папку под курсором не записать (EACCES) — «С Mac»", async (t) => {
+  const { r, folder, dir } = receiver(t, { batchFile: path.join(path.dirname(path.join(os.tmpdir(), "x")), `mu-b-${crypto.randomUUID()}.json`) });
+  t.after(() => fs.rmSync(r.batchFile, { force: true }));
+  const target = path.join(dir, "Робочий стіл");
+  fs.mkdirSync(path.join(target, "Фото"), { recursive: true });
+  fs.writeFileSync(path.join(target, "Фото", "старе.jpg"), "старе");
+  const batch = crypto.randomUUID();
+  await r.setBatchTarget(batch, { kind: "desktop", dir: target, folder: "" });
+  const d = Buffer.from("jpg");
+  const a = await r.offer({ file: "A", name: "Фото/1.jpg", size: d.length, sha256: sha(d), batch, batchSize: 10 });
+  assert.equal(a.accept.name, "Фото (2)/1.jpg");
+  await sendAll(r, a.state, d);
+  const flat = await r.offer({ file: "B", name: "readme.txt", size: d.length, sha256: sha(d), batch, batchSize: 10 });
+  assert.equal(flat.accept.name, "readme.txt", "файл без папки — прямо в цель");
+  await sendAll(r, flat.state, d);
+  // Перезапуск MU Station посреди пакета: «Фото (2)» помнится с пакетом.
+  const r2 = new FileReceiver({ folder: () => folder, indexFile: path.join(dir, "index.json"), batchFile: r.batchFile });
+  const again = await r2.offer({ file: "C", name: "Фото/2.jpg", size: d.length, sha256: sha(d), batch, batchSize: 10 });
+  assert.equal(again.accept.name, "Фото (2)/2.jpg");
+  assert.deepEqual(fs.readdirSync(path.join(target, "Фото")), ["старе.jpg"], "в существующую папку не пишем");
+  // «С Mac» (default) — структура как есть, без новой верхней папки.
+  const def = await r.offer({ file: "D", name: "Фото/3.jpg", size: d.length, sha256: sha(d) });
+  assert.equal(def.accept.name, "Фото/3.jpg");
+
+  if (process.platform !== "win32" && process.getuid?.() !== 0) {
+    const ro = path.join(dir, "Только чтение");
+    fs.mkdirSync(ro); fs.chmodSync(ro, 0o555);
+    const b2 = crypto.randomUUID();
+    await r.setBatchTarget(b2, { kind: "folder", dir: ro, folder: "Только чтение" });
+    const res = await r.offer({ file: "E", name: "e.txt", size: d.length, sha256: sha(d), batch: b2, batchSize: d.length });
+    fs.chmodSync(ro, 0o755);
+    assert.equal(res.accept.kind, "default", "EACCES — в «С Mac», kind default");
+    assert.ok(res.state.target.startsWith(path.resolve(folder)));
+    assert.equal(r.batches[b2], undefined, "и остальное из пакета — туда же");
+  }
+});
+
+test("ревью pc-files №1: ссылка (точка соединения) на пути под целью — bad-name; пакетов в mu-link-batches.json не больше 200", async (t) => {
+  const { r, dir } = receiver(t, { batchFile: null });
+  const target = path.join(dir, "Цель"), outside = path.join(dir, "Чужое");
+  fs.mkdirSync(target); fs.mkdirSync(outside);
+  fs.symlinkSync(outside, path.join(target, "link"), process.platform === "win32" ? "junction" : "dir");
+  assert.equal(await r.realInside(target, path.join(target, "link")), false);
+  fs.mkdirSync(path.join(target, "ok", "x"), { recursive: true });
+  assert.equal(await r.realInside(target, path.join(target, "ok", "x")), true);
+  // Через offer: верхняя папка пакета подменена ссылкой после того, как её выбрали — bad-name, в «Чужое» ничего.
+  const batch = crypto.randomUUID();
+  await r.setBatchTarget(batch, { kind: "folder", dir: target, folder: "Цель" });
+  r.batches[batch].tops = { "фото": "link" };
+  const d = Buffer.from("x");
+  assert.deepEqual(await r.offer({ file: "L", name: "Фото/a.txt", size: 1, sha256: sha(d), batch, batchSize: 1 }), { cancel: "bad-name" });
+  assert.deepEqual(fs.readdirSync(outside), []);
+
+  let now = 1000;
+  const capped = new FileReceiver({ folder: () => dir, now: () => now++ });
+  for (let i = 0; i < 205; i++) await capped.setBatchTarget(`${String(i).padStart(8, "0")}-0000-0000-0000-000000000000`, { kind: "folder", dir: target, folder: "Цель" });
+  assert.equal(Object.keys(capped.batches).length, 200);
+  assert.equal(capped.batches["00000000-0000-0000-0000-000000000000"], undefined, "старые выкинуты");
+  assert.ok(capped.batches["00000204-0000-0000-0000-000000000000"]);
+});

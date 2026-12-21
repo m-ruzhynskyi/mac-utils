@@ -55,6 +55,10 @@
       {
         "from": "bin/mu-winter.exe",
         "to": "mu-winter.exe"
+      },
+      {
+        "from": "bin/mu-drop.exe",
+        "to": "mu-drop.exe"
       }
     ],
     "win": {

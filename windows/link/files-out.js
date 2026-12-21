@@ -35,6 +35,12 @@ async function sha256Prefix(file, size) {
   return got === size ? hash.digest("hex") : null;
 }
 
+/** «C:», «C:\», «C:/», «\\?\C:\», «/» — корень диска. */
+function isDriveRoot(p) {
+  const s = String(p).replace(/^\\\\\?\\/, "");
+  return /^[A-Za-z]:[\\/]*$/.test(s) || /^[\\/]+$/.test(s);
+}
+
 /**
  * Пути (файлы и папки из Проводника) → файлы пакета: { items: [{ path, name, size }], total, missing }.
  * name — путь внутри пакета через «/» (папка — со структурой); ссылки и точки соединения не обходим (петли);
@@ -63,6 +69,8 @@ async function collect(paths, { lstat = fsp.lstat, readdir = fsp.readdir } = {})
   }
   for (const p of paths || []) {
     if (typeof p !== "string" || !p) continue;
+    // Корень диска («C:\», «D:») — не папка пакета: basename «C:», а lstat("C:") — текущая папка процесса на диске.
+    if (isDriveRoot(p)) { missing.push(p); continue; }
     const base = path.basename(p.replace(/[\\/]+$/, ""));
     if (!base) continue;
     await walk(p, base, 0);
@@ -96,7 +104,7 @@ class FileSender extends EventEmitter {
     this.batch = { id: crypto.randomUUID(), items: list, index: 0, doneBytes: 0, names: [], skipped: [], mac, total: list.reduce((n, i) => n + i.size, 0),
       file: null, retriedHash: false, lastProgress: 0, finished: false };
     this.log(`files-out: пакет на Mac — ${list.length} файл(ов), ${this.batch.total} байт`);
-    this.emitEvent({ type: "start", count: list.length, total: this.batch.total });
+    this.emitEvent({ type: "start", count: list.length, total: this.batch.total, mac });
     if (!list.length) { this.finish({ type: "done", names: [], skipped: [] }); return true; }
     if (!this.port) { this.emitEvent({ type: "waiting" }); return true; }
     if (!this.macAccepts) { this.finish({ type: "unsupported" }); return true; }
@@ -204,7 +212,8 @@ class FileSender extends EventEmitter {
     if (b.file) { b.file.gen += 1; this.timers.clearTimeout(b.file.retryTimer); this.closeFile(b.file); }
     this.batch = null;
     this.log(`files-out: пакет закончен — ${e.type}${e.reason ? ` (${e.reason})` : ""}`);
-    this.emitEvent(e.type === "done" ? { type: "done", names: b.names, skipped: b.skipped, count: b.names.length, bytes: b.doneBytes } : e);
+    // mac — на какой Mac ушло (тост «Отправлено на «MacBook»…», §7.3).
+    this.emitEvent(e.type === "done" ? { type: "done", names: b.names, skipped: b.skipped, count: b.names.length, bytes: b.doneBytes, mac: b.mac } : e);
   }
 
   nextFile(size) {
@@ -298,4 +307,4 @@ class FileSender extends EventEmitter {
   }
 }
 
-module.exports = { OUT, FATAL, sha256Prefix, collect, FileSender };
+module.exports = { OUT, FATAL, sha256Prefix, collect, isDriveRoot, FileSender };

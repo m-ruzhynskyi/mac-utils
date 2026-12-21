@@ -61,6 +61,8 @@ const HELPER = app.isPackaged ? path.join(process.resourcesPath, "mu-audio.exe")
 const hasHelper = () => fs.existsSync(HELPER);
 // Помощник «Зимы» mu-winter.exe (native/mu-winter.cpp): только рамки окон, мониторы, панели задач и полноэкранный режим.
 const WINTER_HELPER = app.isPackaged ? path.join(process.resourcesPath, "mu-winter.exe") : path.join(__dirname, "bin", "mu-winter.exe");
+// Помощник файлов mu-drop.exe (native/mu-drop.cpp): папка под курсором, сеанс Sunshine, «Отправить на Mac» через канал.
+const DROP_HELPER = app.isPackaged ? path.join(process.resourcesPath, "mu-drop.exe") : path.join(__dirname, "bin", "mu-drop.exe");
 
 // Окно для меток: поверх того, что транслируется (экран или окно), сквозь него кликается.
 // В саму трансляцию оно не попадает — иначе зритель видел бы свою метку дважды (свою и в видео).
@@ -840,6 +842,7 @@ app.whenReady().then(() => {
   try {
     // helper — mu-audio.exe: он же следит за буфером Windows для общего буфера (clipwatch).
     muLink = require("./link").init(require("electron"), { icon: path.join(__dirname, "assets", "icon.png"), version: app.getVersion(), log: linkLog, helper: HELPER,
+      dropHelper: DROP_HELPER,
       appName: "MU Station", onTrayChange: refreshTray, extraStatus: () => station?.extraStatus() ?? null,
       // Каталог «Функции»: общий буфер, файлы, ДБЖ (выключены — Mac получает `off` / `disabled` / «ДБЖ не найден»).
       featureOn: (id) => (ui ? ui.featureOn(id) : stationPrefs.data.features[id] !== false),

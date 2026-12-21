@@ -1,10 +1,13 @@
 "use strict";
 // §7.2 «Папка под курсором»: что под курсором (Проводник, рабочий стол, прочее), запретные места, проверка записи,
-// постоянный помощник PowerShell (двойник процесса: никаких настоящих окон и PowerShell в тестах).
+// постоянный помощник mu-drop.exe (двойник процесса: никаких настоящих окон и помощников в тестах).
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const { EventEmitter } = require("events");
 const { PassThrough } = require("stream");
+const fs = require("fs");
+const os = require("os");
+const path = require("path");
 const D = require("../../link/drop-target");
 
 const ENV = { windir: "C:\\Windows", programFiles: ["C:\\Program Files", "C:\\Program Files (x86)"], programData: "C:\\ProgramData" };
@@ -21,92 +24,169 @@ test("classify: Проводник с папкой ФС — folder с имене
   assert.equal(D.classify({ cls: "CabinetWClass", path: "C:\\Users\\u\\Projects" }).folder, "Projects", "нет имени — последняя часть пути");
 });
 
-test("forbidden: Windows, Program Files (оба), ProgramData, корень диска, не Fixed, не путь ФС", () => {
-  assert.equal(D.forbidden("C:\\Users\\u\\Documents", "Fixed", ENV), false);
-  assert.equal(D.forbidden("D:\\Проекты\\Звіти", "Fixed", ENV), false);
-  for (const bad of ["C:\\Windows", "c:\\windows\\System32", "C:\\Program Files\\App", "C:\\Program Files (x86)", "C:\\ProgramData\\x", "C:\\", "D:\\"]) {
-    assert.equal(D.forbidden(bad, "Fixed", ENV), true, bad);
+const KNOWN = { desktop: "C:\\Users\\u\\Desktop", documents: "C:\\Users\\u\\Documents", profile: "C:\\Users\\u",
+  appData: "C:\\Users\\u\\AppData\\Roaming", localAppData: "C:\\Users\\u\\AppData\\Local",
+  startup: "C:\\Users\\u\\AppData\\Roaming\\Microsoft\\Windows\\Start Menu\\Programs\\Startup",
+  commonStartup: "C:\\ProgramData\\Microsoft\\Windows\\Start Menu\\Programs\\StartUp", windows: "C:\\Windows",
+  programFiles: "C:\\Program Files", programFilesX86: "C:\\Program Files (x86)", programData: "C:\\ProgramData" };
+
+test("forbidden: Windows, Program Files, ProgramData, AppData целиком, «Автозагрузка», корень диска, не Fixed, не путь ФС", () => {
+  assert.equal(D.forbidden("C:\\Users\\u\\Documents", "Fixed", ENV, KNOWN), false);
+  assert.equal(D.forbidden("C:\\Users\\u", "Fixed", ENV, KNOWN), false, "профиль — можно (структура пакета — в новую папку)");
+  assert.equal(D.forbidden("D:\\Проекты\\Звіти", "Fixed", ENV, KNOWN), false);
+  for (const bad of ["C:\\Windows", "c:\\windows\\System32", "C:\\Program Files\\App", "C:\\Program Files (x86)", "C:\\ProgramData\\x", "C:\\", "D:\\",
+    "C:\\Users\\u\\AppData", "C:\\Users\\u\\AppData\\LocalLow\\x", "C:\\Users\\u\\AppData\\Local\\Microsoft\\WindowsApps",
+    "C:\\Users\\u\\AppData\\Roaming\\Microsoft\\Windows\\Start Menu\\Programs\\Startup", "C:\\ProgramData\\Microsoft\\Windows\\Start Menu\\Programs\\StartUp"]) {
+    assert.equal(D.forbidden(bad, "Fixed", ENV, KNOWN), true, bad);
   }
-  assert.equal(D.forbidden("C:\\Windowsy\\ok", "Fixed", ENV), false, "только сама папка и внутри неё");
-  for (const drive of ["Network", "Removable", "CDRom", "Ram", ""]) assert.equal(D.forbidden("E:\\Фото", drive, ENV), true, drive);
-  assert.equal(D.forbidden("\\\\nas\\share\\x", "Network", ENV), true);
-  assert.equal(D.forbidden("::{GUID}", "Fixed", ENV), true);
-  const env = D.envOf({ SystemRoot: "D:\\Win", ProgramFiles: "D:\\PF", "ProgramFiles(x86)": "D:\\PF86", ProgramData: "D:\\PD" });
-  assert.deepEqual(env, { windir: "D:\\Win", programFiles: ["D:\\PF", "D:\\PF86"], programData: "D:\\PD" });
+  assert.equal(D.forbidden("C:\\Windowsy\\ok", "Fixed", ENV, KNOWN), false, "только сама папка и внутри неё");
+  for (const drive of ["Network", "Removable", "CDRom", "Ram", ""]) assert.equal(D.forbidden("E:\\Фото", drive, ENV, KNOWN), true, drive);
+  assert.equal(D.forbidden("\\\\nas\\share\\x", "Network", ENV, KNOWN), true);
+  assert.equal(D.forbidden("::{GUID}", "Fixed", ENV, KNOWN), true);
+  // Без помощника (known пуст) — переменные Windows: AppData из %APPDATA% / %LOCALAPPDATA% / %USERPROFILE%.
+  const env = D.envOf({ SystemRoot: "D:\\Win", ProgramFiles: "D:\\PF", "ProgramFiles(x86)": "D:\\PF86", ProgramData: "D:\\PD",
+    APPDATA: "D:\\U\\AppData\\Roaming", LOCALAPPDATA: "D:\\U\\AppData\\Local", USERPROFILE: "D:\\U" });
+  assert.deepEqual(env.programFiles, ["D:\\PF", "D:\\PF86"]);
+  assert.equal(D.forbidden("D:\\U\\AppData\\LocalLow", "Fixed", env, {}), true);
+  assert.equal(D.forbidden("D:\\U\\Documents", "Fixed", env, {}), false);
 });
 
-test("resolve: папка годится — folder; нет записи, запрет, ошибка помощника, null — default; полный путь только у ПК", async () => {
-  const q = (info) => async () => info;
+/** Двойник помощника для resolve: окно, атрибуты по пути, known. */
+function helperOf(info, { attrs = {}, drive = "Fixed", known = KNOWN } = {}) {
+  return { known, query: async () => info,
+    attrs: async (p) => ({ attrs: Object.prototype.hasOwnProperty.call(attrs, p) ? attrs[p] : 0x10, drive }) };
+}
+
+test("resolve: путь разворачивается до настоящего (точка соединения в AppData — default); скрытая/системная папка на пути — default", async () => {
   const ok = async () => true;
-  assert.deepEqual(await D.resolve({ query: q({ cls: "CabinetWClass", path: "C:\\Users\\u\\Docs\\Звіти", name: "Звіти", drive: "Fixed" }), env: ENV, canWrite: ok }),
+  const same = async (p) => p;
+  assert.deepEqual(await D.resolve({ helper: helperOf({ cls: "CabinetWClass", path: "C:\\Users\\u\\Docs\\Звіти", name: "Звіти", drive: "Fixed" }), env: ENV, canWrite: ok, realpath: same }),
     { kind: "folder", dir: "C:\\Users\\u\\Docs\\Звіти", folder: "Звіти" });
-  assert.deepEqual(await D.resolve({ query: q({ cls: "WorkerW", desktop: "C:\\Users\\u\\Desktop", drive: "Fixed" }), env: ENV, canWrite: ok }),
-    { kind: "desktop", dir: "C:\\Users\\u\\Desktop", folder: "" });
-  assert.equal((await D.resolve({ query: q({ cls: "CabinetWClass", path: "C:\\Users\\u\\RO", name: "RO", drive: "Fixed" }), env: ENV, canWrite: async () => false })).kind, "default");
-  assert.equal((await D.resolve({ query: q({ cls: "CabinetWClass", path: "C:\\Program Files\\X", name: "X", drive: "Fixed" }), env: ENV, canWrite: ok })).kind, "default");
-  assert.equal((await D.resolve({ query: async () => { throw new Error("x"); }, env: ENV, canWrite: ok })).kind, "default");
-  assert.equal((await D.resolve({ query: q(null), env: ENV, canWrite: ok })).kind, "default");
+  assert.deepEqual(await D.resolve({ helper: helperOf({ cls: "WorkerW", drive: "Fixed" }), env: ENV, canWrite: ok, realpath: same }),
+    { kind: "desktop", dir: "C:\\Users\\u\\Desktop", folder: "" }, "рабочий стол — из known (OneDrive — как есть)");
+  // Окно показывает «C:\Users\u\Ярлык», а это точка соединения на AppData\Roaming — запрет по настоящему пути.
+  const junction = async (p) => (p === "C:\\Users\\u\\Ярлык" ? "C:\\Users\\u\\AppData\\Roaming\\Microsoft" : p);
+  assert.equal((await D.resolve({ helper: helperOf({ cls: "CabinetWClass", path: "C:\\Users\\u\\Ярлык", name: "Ярлык" }), env: ENV, canWrite: ok, realpath: junction })).kind, "default");
+  // Префикс \\?\ от realpath.native не мешает.
+  assert.equal((await D.resolve({ helper: helperOf({ cls: "CabinetWClass", path: "C:\\Users\\u\\X", name: "X" }), env: ENV, canWrite: ok, realpath: async () => "\\\\?\\C:\\Users\\u\\X" })).dir, "C:\\Users\\u\\X");
+  // Скрытая папка на пути (0x2) или системная (0x4) — default; корень диска («скрытый, системный» всегда) не считается.
+  assert.equal((await D.resolve({ helper: helperOf({ cls: "CabinetWClass", path: "C:\\Users\\u\\.cfg\\x", name: "x" }, { attrs: { "C:\\Users\\u\\.cfg": 0x12 } }), env: ENV, canWrite: ok, realpath: same })).kind, "default");
+  assert.equal((await D.resolve({ helper: helperOf({ cls: "CabinetWClass", path: "D:\\Sys\\x", name: "x" }, { attrs: { "D:\\Sys": 0x14 } }), env: ENV, canWrite: ok, realpath: same })).kind, "default");
+  assert.equal((await D.resolve({ helper: helperOf({ cls: "CabinetWClass", path: "D:\\Фото", name: "Фото" }, { attrs: { "D:\\": 0x16 } }), env: ENV, canWrite: ok, realpath: same })).kind, "folder");
+  // Настоящий путь — на сетевом диске (точка соединения на \\nas) — default.
+  assert.equal((await D.resolve({ helper: helperOf({ cls: "CabinetWClass", path: "D:\\Фото", name: "Фото" }, { drive: "Network" }), env: ENV, canWrite: ok, realpath: same })).kind, "default");
+  // Нет записи, запрет, ошибки помощника и realpath — default.
+  assert.equal((await D.resolve({ helper: helperOf({ cls: "CabinetWClass", path: "C:\\Users\\u\\RO", name: "RO" }), env: ENV, canWrite: async () => false, realpath: same })).kind, "default");
+  assert.equal((await D.resolve({ helper: helperOf({ cls: "CabinetWClass", path: "C:\\Program Files\\X", name: "X" }), env: ENV, canWrite: ok, realpath: same })).kind, "default");
+  assert.equal((await D.resolve({ helper: helperOf({ cls: "CabinetWClass", path: "C:\\x", name: "x" }), env: ENV, canWrite: ok, realpath: async () => { throw new Error("ENOENT"); } })).kind, "default");
+  assert.equal((await D.resolve({ helper: { known: KNOWN, query: async () => { throw new Error("x"); }, attrs: async () => null }, env: ENV, canWrite: ok })).kind, "default");
+  assert.equal((await D.resolve({ helper: helperOf(null), env: ENV, canWrite: ok })).kind, "default");
+  assert.equal((await D.resolve({ helper: { known: KNOWN, query: async () => ({ cls: "CabinetWClass", path: "C:\\x\\y", name: "y" }), attrs: async () => null }, env: ENV, canWrite: ok, realpath: same })).kind, "default", "атрибутов нет — default");
+  assert.equal((await D.resolve({ helper: null })).kind, "default");
 });
 
-/** Двойник PowerShell: отвечает строкой JSON на каждую «q». */
-function fakeRun(answer, calls) {
+test("writable: проба записи (создать и удалить); папки нет или запись запрещена — false; кэш на 30 с", async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "mu-drop-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  assert.equal(await D.writable(dir), true);
+  assert.deepEqual(fs.readdirSync(dir), [], "пробный файл удалён");
+  assert.equal(await D.writable(path.join(dir, "нет")), false);
+  if (process.platform !== "win32" && process.getuid?.() !== 0) {
+    const ro = path.join(dir, "ro"); fs.mkdirSync(ro); fs.chmodSync(ro, 0o555);
+    const r = await D.writable(ro);
+    fs.chmodSync(ro, 0o755);
+    assert.equal(r, false, "нет права записи (ACL на Windows) — false, а не fs.access");
+  }
+  let checks = 0, now = 0;
+  const cached = D.cachedWritable({ check: async () => { checks++; return true; }, now: () => now });
+  await cached("C:\\A"); await cached("c:\\a\\"); now = 29_000; await cached("C:\\A");
+  assert.equal(checks, 1, "та же папка в пределах 30 с — без новой пробы");
+  now = 31_000; await cached("C:\\A");
+  assert.equal(checks, 2);
+});
+
+/** Двойник mu-drop.exe watch: ready (через readyMs), ответы с тем же id; answer(cmd, id, arg) — объект, строка или undefined (молчит). */
+function fakeRun(answer, calls, { readyMs = 0, known = KNOWN } = {}) {
   return (file, args, opts) => {
     calls.push({ file, args, opts });
     const child = new EventEmitter();
     child.stdin = new PassThrough(); child.stdout = new PassThrough();
-    child.kill = () => { child.killed = true; child.emit("exit", 0); };
+    child.kill = () => { child.killed = true; setImmediate(() => child.emit("exit", 0)); };
+    const timer = setTimeout(() => child.stdout.write(JSON.stringify({ ready: 1, known }) + "\n"), readyMs);
+    child.on("exit", () => clearTimeout(timer));
     child.stdin.on("data", (d) => {
       for (const line of String(d).split("\n").filter(Boolean)) {
-        const a = answer(line, calls.length);
-        if (a !== undefined) setImmediate(() => child.stdout.write(typeof a === "string" ? a : JSON.stringify(a) + "\n"));
+        const [cmd, id, ...rest] = line.split(" ");
+        const a = answer(cmd, Number(id), rest.join(" "), calls.length);
+        if (a !== undefined) setImmediate(() => child.stdout.write(typeof a === "string" ? a : JSON.stringify({ id: Number(id), ...a }) + "\n"));
       }
     });
     return child;
   };
 }
 
-test("CursorHelper: один процесс на много вопросов, без окна; не ответил за срок — null и новый процесс; не Windows — null", async () => {
+test("DropHelper: один процесс mu-drop.exe watch на все вопросы, без окна; known из ready; атрибуты и Sunshine", async () => {
   const calls = [];
-  const h = new D.CursorHelper({ platform: "win32", env: { SystemRoot: "C:\\Windows" }, answerMs: 200, idleMs: 10_000,
-    run: fakeRun(() => ({ cls: "Progman", desktop: "C:\\Users\\u\\Desktop", drive: "Fixed" }), calls) });
-  const a = await h.query(); const b = await h.query();
-  assert.equal(a.cls, "Progman"); assert.equal(b.cls, "Progman");
+  const h = new D.DropHelper({ exe: "C:\\MU\\resources\\mu-drop.exe", platform: "win32", exists: () => true, answerMs: 200,
+    run: fakeRun((cmd, id, arg) => (cmd === "q" ? { cls: "Progman", drive: "Fixed" } : cmd === "a" ? { attrs: arg.endsWith("Скрытая") ? 0x12 : 0x10, drive: "Fixed" } : { sun: 1 }), calls) });
+  h.start();
+  assert.equal((await h.query()).cls, "Progman");
+  assert.equal((await h.attrs("C:\\Users\\u\\Скрытая")).attrs, 0x12);
+  assert.equal(await h.sunshine(), true);
   assert.equal(calls.length, 1, "помощник живёт между вопросами");
-  assert.equal(calls[0].file, "C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe");
+  assert.deepEqual(calls[0].args, ["watch"]);
+  assert.equal(calls[0].file, "C:\\MU\\resources\\mu-drop.exe");
   assert.equal(calls[0].opts.windowsHide, true);
-  assert.ok(calls[0].args.includes("-EncodedCommand") && calls[0].args.includes("-NonInteractive") && calls[0].args.includes("-NoProfile"));
-  const script = Buffer.from(calls[0].args.at(-1), "base64").toString("utf16le");
-  assert.match(script, /GetCursorPos/); assert.match(script, /WindowFromPoint/); assert.match(script, /CabinetWClass/);
+  assert.equal(h.known.desktop, KNOWN.desktop);
+  assert.equal(await h.attrs("C:\\a\nq 99"), null, "перевод строки в пути — не вопрос");
   h.stop();
 
-  // Молчит — null за answerMs, следующий вопрос — новый процесс.
-  const calls2 = [];
-  let n = 0;
-  const h2 = new D.CursorHelper({ platform: "win32", answerMs: 100, idleMs: 10_000,
-    run: fakeRun(() => (++n === 1 ? undefined : { cls: "WorkerW", desktop: "C:\\D", drive: "Fixed" }), calls2) });
-  const t0 = Date.now();
+  // Не Windows, нет exe — null без запуска.
+  const h2 = new D.DropHelper({ exe: "C:\\x.exe", platform: "darwin", run: () => { throw new Error("не должен запускаться"); } });
   assert.equal(await h2.query(), null);
-  assert.ok(Date.now() - t0 < 900, "не дольше срока");
-  assert.equal((await h2.query()).cls, "WorkerW");
-  assert.equal(calls2.length, 2, "после тишины — новый помощник");
-  h2.stop();
-
-  // Кривая строка (BOM, не JSON) — null, без падения.
-  const h3 = new D.CursorHelper({ platform: "win32", answerMs: 200, run: fakeRun(() => "\uFEFF{не json\n", []) });
+  assert.equal(await h2.sunshine(), false);
+  const h3 = new D.DropHelper({ exe: "C:\\x.exe", platform: "win32", exists: () => false, run: () => { throw new Error("не должен запускаться"); } });
   assert.equal(await h3.query(), null);
-  h3.stop();
-
-  const h4 = new D.CursorHelper({ platform: "darwin", run: () => { throw new Error("не должен запускаться"); } });
-  assert.equal(await h4.query(), null);
 });
 
-test("CursorHelper: минута без вопросов — помощник выходит", async () => {
+test("DropHelper: медленный старт (3 с) — первый вопрос ждёт ready, помощника не убивают; после ready — 1 с на ответ, поздний ответ не путается", async () => {
   const calls = [];
-  const h = new D.CursorHelper({ platform: "win32", answerMs: 200, idleMs: 50, run: fakeRun(() => ({ cls: "x" }), calls) });
-  await h.query();
-  await new Promise((r) => setTimeout(r, 120));
-  assert.equal(h.child, null);
-  await h.query();
-  assert.equal(calls.length, 2);
+  let n = 0;
+  const h = new D.DropHelper({ exe: "C:\\mu-drop.exe", platform: "win32", exists: () => true, answerMs: 300, startMs: 10_000,
+    run: fakeRun((cmd, id) => {
+      n++;
+      if (n === 2) { setTimeout(() => {}, 0); return undefined; } // второй вопрос молчит
+      return { cls: `W${id}`, drive: "Fixed" };
+    }, calls, { readyMs: 3000 }) });
+  h.start();
+  const t0 = Date.now();
+  const first = await h.query();
+  assert.ok(Date.now() - t0 >= 2900, "ждали ready, а не 1 с");
+  assert.equal(first.cls, "W1");
+  assert.equal(calls.length, 1, "пока стартовал — не убит и не перезапущен");
+  const t1 = Date.now();
+  assert.equal(await h.query(), null, "после ready молчит — null за answerMs");
+  assert.ok(Date.now() - t1 < 900);
+  assert.equal((await h.query()).cls, "W3", "ответ своему вопросу, не чужой");
+  assert.equal(calls.length, 1, "один пропуск — без перезапуска");
   h.stop();
+});
+
+test("DropHelper: 3 ответа подряд не пришли — перезапуск; упал — следующий вопрос запустит заново; не готов за startMs — null", async () => {
+  const calls = [];
+  const h = new D.DropHelper({ exe: "C:\\mu-drop.exe", platform: "win32", exists: () => true, answerMs: 50,
+    run: fakeRun((cmd, id, arg, launch) => (launch === 1 ? undefined : { cls: "WorkerW" }), calls) });
+  for (let i = 0; i < 3; i++) assert.equal(await h.query(), null);
+  await new Promise((r) => setTimeout(r, 20));
+  assert.equal((await h.query()).cls, "WorkerW");
+  assert.equal(calls.length, 2, "после трёх пропусков — новый помощник");
+  h.child.emit("exit", 1);
+  assert.equal((await h.query()).cls, "WorkerW");
+  assert.equal(calls.length, 3);
+  h.stop();
+
+  const never = new D.DropHelper({ exe: "C:\\mu-drop.exe", platform: "win32", exists: () => true, startMs: 100,
+    run: fakeRun(() => ({ cls: "x" }), [], { readyMs: 60_000 }) });
+  assert.equal(await never.query(), null);
+  never.stop();
 });

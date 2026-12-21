@@ -28,7 +28,7 @@ function inside(base, file) {
 }
 
 // Почему не отправилось на Mac: причины Mac (§7.3 file-cancel) и ПК (old-mac — нет "files-in", off, declined, empty).
-const SEND_REASONS = ["not-paired", "disabled", "no-space", "io", "busy", "bad-hash", "old-mac", "off", "declined", "empty"];
+const SEND_REASONS = ["not-paired", "disabled", "no-space", "io", "busy", "bad-hash", "old-mac", "off", "declined", "empty", "cancelled"];
 
 /** «2 КБ», «1,5 МБ» — на языке интерфейса (десятичный знак — запятая у uk/ru, точка у en). */
 function fmtSize(n, tr = i18n.translator("ru")) {
@@ -227,7 +227,7 @@ function init(electron, deps) {
     switch (e.type) {
       case "start":
         sendProgress = { bytes: 0, total: e.total, count: e.count, index: 0, name: "", waiting: false };
-        if (e.count && !sessionAway()) toaster.show({ title: tr("station.toast.sending", { n: e.count }), body: fmtSize(e.total || 0, tr), group: `MU Station · ${t("station.nav.files")}`,
+        if (e.count && !sessionAway()) toaster.show({ title: tr("station.toast.sending", { n: e.count }), body: fmtSize(e.total || 0, tr) + (e.mac ? ` · ${String(e.mac).slice(0, 64)}` : ""), group: `MU Station · ${t("station.nav.files")}`,
           closeLabel: t("station.toast.close"), actions: [{ label: t("station.files.cancel"), act: "cancelSend" }] });
         break;
       case "progress":
@@ -238,7 +238,9 @@ function init(electron, deps) {
         break;
       case "done":
         sendProgress = null;
-        if (e.count) notify({ key: "station.ev.sent", params: { n: e.count, size: fmtSize(e.bytes || 0, tr) } }, { kind: "file", group: "station.nav.files" });
+        // На какой Mac ушло (связанных может быть несколько).
+        if (e.count) notify(e.mac ? { key: "station.ev.sentTo", params: { n: e.count, mac: String(e.mac).slice(0, 64), size: fmtSize(e.bytes || 0, tr) } }
+          : { key: "station.ev.sent", params: { n: e.count, size: fmtSize(e.bytes || 0, tr) } }, { kind: "file", group: "station.nav.files" });
         if (e.skipped?.length) notify({ key: "station.ev.sendSkipped", params: { n: e.skipped.length, name: String(e.skipped[0]).slice(0, 120) } }, { kind: "file", group: "station.nav.files" });
         break;
       case "cancelled":
@@ -256,6 +258,11 @@ function init(electron, deps) {
   }
   /** Почему не отправилось — тост с причиной (Mac: §7.3 reasons; ПК: off, declined, empty). */
   function sendRejected(reason) {
+    // В очереди — не отказ: отправится после текущей передачи (вызов «Отправить на Mac», пока идёт пакет).
+    if (reason && typeof reason === "object" && reason.queued) {
+      notify({ key: "station.ev.sendQueued", params: { n: reason.queued } }, { kind: "file", group: "station.nav.files" });
+      return;
+    }
     const r = SEND_REASONS.includes(reason) ? reason : "io";
     if (r === "declined") return;
     notify({ key: `station.ev.sendFailed.${r}` }, { kind: "file", group: "station.nav.files" });

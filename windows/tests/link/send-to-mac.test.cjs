@@ -74,3 +74,75 @@ test("ExplorerMenu: только установленная копия на Wind
   const mac = new S.ExplorerMenu({ packaged: true, platform: "darwin", run: () => { throw new Error("нельзя"); } });
   assert.equal(await mac.apply({ on: true, label: "x" }), false);
 });
+
+const LAUNCHER = "C:\\Users\\u\\AppData\\Local\\Programs\\MU Station\\resources\\mu-drop.exe";
+
+test("ревью pc-files №1 (В6): с mu-drop.exe — команда «mu-drop.exe send --app <exe> %1» (лёгкий запуск, не Electron); ярлык — тоже через него", () => {
+  const plan = S.registryPlan({ exe: EXE, launcher: LAUNCHER, label: "Send to Mac", on: true });
+  for (const base of S.KEYS) {
+    assert.equal(plan.find((s) => s.key === `${base}\\command`).data, `"${LAUNCHER}" send --app "${EXE}" "%1"`);
+    assert.equal(plan.find((s) => s.key === base && s.value === "Icon").data, `"${EXE}",0`, "значок — MU Station");
+  }
+  assert.ok(plan.every((s) => s.key.startsWith("HKCU\\")), "только HKCU");
+  const l = S.sendToShortcut({ appData: "C:\\Users\\u\\AppData\\Roaming", exe: EXE, launcher: LAUNCHER, label: "Send to Mac" });
+  assert.deepEqual(l.options, { target: LAUNCHER, args: `send --app "${EXE}"`, description: "Send to Mac", icon: EXE, iconIndex: 0 });
+});
+
+test("pathsFromPipe: по строке на путь; только абсолютные пути Windows; без повторов; «C:\"» от Проводника — «C:\\»", () => {
+  assert.deepEqual(S.pathsFromPipe("C:\\a b\\x.txt\r\nrel\\y\n--send-to-mac\n\\\\nas\\share\\f\nc:\\A B\\X.TXT\nD:\\\"\n\n"),
+    ["C:\\a b\\x.txt", "\\\\nas\\share\\f", "D:\\"]);
+  assert.deepEqual(S.pathsFromPipe(""), []);
+  assert.deepEqual(S.pathsFromPipe("C:\\a\0b\n"), [], "NUL — не путь");
+  assert.equal(S.pipeName("Користувач"), "\\\\.\\pipe\\mu-station-send-Користувач");
+});
+
+test("канал «Отправить на Mac»: 300 запусков mu-drop.exe (по пути на каждый) — один пакет, ничего не потеряно", async (t) => {
+  const os = require("os"), path = require("path"), net = require("net");
+  const name = process.platform === "win32" ? S.pipeName(`test-${process.pid}`) : path.join(os.tmpdir(), `mu-pipe-${process.pid}.sock`);
+  const batches = [];
+  const g = new S.Gatherer((p) => batches.push(p), { ms: 150 });
+  const server = S.startPipe({ name, onPaths: (p) => g.add(p) });
+  t.after(() => server.close());
+  await new Promise((r) => (server.listening ? r() : server.once("listening", r)));
+  const all = Array.from({ length: 300 }, (_, i) => `C:\\Users\\u\\Pictures\\Отпуск\\IMG_${String(i).padStart(4, "0")}.jpg`);
+  // Как Проводник: запуски почти разом, кучками.
+  for (let i = 0; i < all.length; i += 30) {
+    await Promise.all(all.slice(i, i + 30).map((p) => new Promise((res, rej) => {
+      const c = net.connect(name, () => c.end(`${p}\n`));
+      c.on("close", res); c.on("error", rej);
+    })));
+    await new Promise((r) => setTimeout(r, 20));
+  }
+  await new Promise((r) => setTimeout(r, 400));
+  assert.equal(batches.length, 1, "один пакет");
+  assert.deepEqual([...batches[0]].sort(), [...all].sort(), "все 300 путей");
+});
+
+test("Gatherer: каждый новый путь продлевает ожидание; запуски без конца — не дольше maxMs", async () => {
+  const got = [];
+  const g = new S.Gatherer((p) => got.push(p), { ms: 60, maxMs: 250 });
+  for (let i = 0; i < 6; i++) { g.add([`C:\\${i}`]); await new Promise((r) => setTimeout(r, 40)); }
+  assert.equal(got.length, 0, "пока запуски идут чаще ms — ждём");
+  await new Promise((r) => setTimeout(r, 120));
+  assert.deepEqual(got, [["C:\\0", "C:\\1", "C:\\2", "C:\\3", "C:\\4", "C:\\5"]]);
+  got.length = 0;
+  const stop = Date.now() + 500;
+  let i = 0;
+  while (Date.now() < stop) { g.add([`D:\\${i++}`]); await new Promise((r) => setTimeout(r, 30)); }
+  assert.ok(got.length >= 1, "maxMs — пакет ушёл, хотя запуски шли");
+});
+
+test("SendQueue: идёт пакет — пути в очередь ({ queued }), без «занято»; пакет кончился — один следующий пакет", async () => {
+  let busy = true;
+  const sent = [];
+  const q = new S.SendQueue({ busy: () => busy, send: async (p) => { sent.push(p); return null; } });
+  assert.deepEqual(q.push(["C:\\a", "C:\\b"]), { queued: 2 });
+  assert.deepEqual(q.push(["c:\\A", "C:\\c"]), { queued: 1 }, "без повторов");
+  q.next();
+  assert.equal(sent.length, 0, "ещё идёт — ждём");
+  busy = false;
+  q.next();
+  await new Promise((r) => setImmediate(r));
+  assert.deepEqual(sent, [["C:\\a", "C:\\b", "C:\\c"]]);
+  assert.equal(q.size, 0);
+});
