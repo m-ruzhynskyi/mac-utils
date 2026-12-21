@@ -9,6 +9,24 @@ import XCTest
 /// Вікна створюються, але на екран не виводяться.
 @MainActor
 final class WindowTests: XCTestCase {
+    private var captureSuite = ""
+
+    /// «Захоплювати мишу» — у своєму наборі: налаштування програми тести не чіпають. Більшість тестів писано для
+    /// увімкненого захоплення; тести вимкненого ставлять false самі.
+    override func setUp() {
+        super.setUp()
+        captureSuite = "mustream-tests-capture-\(UUID().uuidString)"
+        let store = UserDefaults(suiteName: captureSuite)!
+        store.set(true, forKey: StreamWindow.captureKey)
+        StreamWindow.captureDefaults = store
+    }
+
+    override func tearDown() {
+        UserDefaults().removePersistentDomain(forName: captureSuite)
+        StreamWindow.captureDefaults = .standard
+        super.tearDown()
+    }
+
     private func key(_ type: NSEvent.EventType, _ code: UInt16, _ flags: NSEvent.ModifierFlags = []) -> NSEvent {
         NSEvent.keyEvent(with: type, location: .zero, modifierFlags: flags, timestamp: 0, windowNumber: 0, context: nil, characters: "", charactersIgnoringModifiers: "",
                          isARepeat: false, keyCode: code)!
@@ -473,6 +491,71 @@ final class WindowTests: XCTestCase {
     }
 
     /// У звичайному вікні курсор, відданий macOS, повертає клацання, а не рух: інакше його «засмоктує» дорогою до Dock.
+    /// Захоплення — одне налаштування: вимкнене не вмикається ні повним екраном, ні поверненням фокуса (⌘Tab),
+    /// ні після Mission Control, ні новим підключенням; ⌃⌥⇧M перемикає й зберігає (mustream-capture).
+    func testCaptureSettingIsTheOnlySource() throws {
+        let store = StreamWindow.captureDefaults
+        store.set(false, forKey: StreamWindow.captureKey)
+        let journal = Journal(), window = Offscreen(sender: Sink(journal: journal)), note = Notification(name: Notification.Name("тест"))
+        window.begin(name: "ПК", settings: settings(.cover))
+        window.show(.streaming, name: "ПК")
+        XCTAssertFalse(window.grabbed, "повний екран сам захоплення не вмикає")
+        let view = try XCTUnwrap(window.contentView?.subviews.first { $0 is VideoView })
+        view.layoutSubtreeIfNeeded()
+        view.mouseMoved(with: try mouseEvent(.mouseMoved, window, dx: 5, dy: 5))
+        XCTAssertFalse(window.grabbed)
+
+        // ⌘Tab в іншу програму й назад.
+        window.active = false
+        window.windowDidResignKey(note)
+        window.active = true
+        window.windowDidBecomeKey(note)
+        XCTAssertFalse(window.grabbed, "повернення фокуса")
+
+        // Mission Control: курсор і так у macOS; закрили — рух над картинкою не захоплює.
+        window.overlays = [1]
+        window.checkMouse()
+        window.overlays = []
+        window.checkMouse()
+        view.mouseMoved(with: try mouseEvent(.mouseMoved, window, dx: 5, dy: 5))
+        XCTAssertFalse(window.grabbed, "після Mission Control")
+
+        // Вікно й назад на весь екран (⌃⌥⇧F).
+        _ = window.handleKey(toggleChord())
+        _ = window.handleKey(toggleChord())
+        XCTAssertFalse(window.grabbed, "знову весь екран")
+
+        // Перепідключення (зокрема з пресетом від Mac Utils).
+        window.begin(name: "ПК", settings: settings(.space))
+        window.show(.streaming, name: "ПК")
+        XCTAssertFalse(window.grabbed, "нове підключення")
+
+        // ⌃⌥⇧M вмикає й зберігає: далі все те саме вже захоплює.
+        _ = window.handleKey(mouseChord())
+        XCTAssertTrue(window.grabbed)
+        XCTAssertTrue(store.bool(forKey: StreamWindow.captureKey))
+        window.begin(name: "ПК", settings: settings(.cover))
+        window.show(.streaming, name: "ПК")
+        XCTAssertTrue(window.grabbed, "увімкнене — і після перепідключення")
+        window.active = false
+        window.windowDidResignKey(note)
+        XCTAssertFalse(window.grabbed, "фокус пішов")
+        window.active = true
+        window.windowDidBecomeKey(note)
+        XCTAssertTrue(window.grabbed, "повернувся — захоплює, бо увімкнено")
+
+        // І вимикає та зберігає; нове вікно (новий запуск MU Stream) бере збережене.
+        _ = window.handleKey(mouseChord())
+        XCTAssertFalse(window.grabbed)
+        XCTAssertEqual(store.object(forKey: StreamWindow.captureKey) as? Bool, false)
+        let next = Offscreen(sender: Sink(journal: Journal()))
+        next.begin(name: "ПК", settings: settings(.cover))
+        next.show(.streaming, name: "ПК")
+        XCTAssertFalse(next.grabbed)
+        next.close()
+        window.close()
+    }
+
     func testWindowedReturnNeedsAClick() throws {
         let journal = Journal(), window = Offscreen(sender: Sink(journal: journal))
         window.begin(name: "ПК", settings: settings(.window))
@@ -513,6 +596,7 @@ final class WindowTests: XCTestCase {
 
     /// У звичайному вікні мишу захоплює ⌃⌥⇧M, з першого разу. Після втрати фокуса — клацання, і саме воно на ПК не йде.
     func testWindowedCapture() throws {
+        StreamWindow.captureDefaults.set(false, forKey: StreamWindow.captureKey)
         let journal = Journal(), window = Offscreen(sender: Sink(journal: journal)), note = Notification(name: Notification.Name("тест"))
         var game = settings(.window)
         game.app = "Гра"
@@ -528,9 +612,10 @@ final class WindowTests: XCTestCase {
         }
         view.mouseDown(with: try click(.leftMouseDown))
         view.mouseUp(with: try click(.leftMouseUp))
-        XCTAssertFalse(window.grabbed, "сам у вікні не захоплює, навіть для гри")
+        XCTAssertFalse(window.grabbed, "захоплення вимкнено — клацання йде на ПК, навіть для гри")
         _ = window.handleKey(mouseChord())
         XCTAssertTrue(window.grabbed, "перше ж ⌃⌥⇧M")
+        XCTAssertTrue(StreamWindow.captureDefaults.bool(forKey: StreamWindow.captureKey), "і запам’ятало")
         window.windowDidResignKey(note)
         window.windowDidBecomeKey(note)
         XCTAssertFalse(window.grabbed)

@@ -3,24 +3,24 @@ import CoreGraphics
 /// Захоплення миші: курсор Mac сховано й прив’язано, на ПК ідуть зсуви, а не місце курсора. Курсор ПК Sunshine малює у відео.
 /// Без системи: каже лише, коли захопити й коли відпустити.
 ///
-/// Саме вмикається лише на весь екран: інакше камера в грі впирається в край, а кути, Dock і рядок меню Mac реагують на
-/// курсор. У звичайному вікні — за ⌃⌥⇧M. Вибір окремий для кожного вигляду вікна й діє до кінця сеансу.
+/// Чи захоплювати — одне налаштування (`isEnabled`): ⌃⌥⇧M перемикає й зберігає його. Вхід у повний екран, повернення
+/// фокуса й нове підключення його не змінюють, лише застосовують: увімкнено — на весь екран захоплюється одразу, у вікні —
+/// клацанням по картинці (щоб лишалися заголовок і кнопки); вимкнено — не захоплюється ніде.
 public struct MouseCapture: Equatable, Sendable {
-    private var inFullScreen = true, inWindow = false
+    /// Налаштування «захоплювати мишу».
+    public private(set) var isEnabled: Bool
     /// Курсор зараз захоплено.
     public private(set) var isCaptured = false
     /// Курсор тимчасово віддано macOS (Mission Control, блокування екрана). На весь екран повертає рух над картинкою
     /// (`release`, потім `windowReady`), у вікні — клацання або ⌃⌥⇧M.
     public private(set) var isSuspended = false
 
-    public init() {}
+    public init(enabled: Bool = false) { isEnabled = enabled }
 
-    public func isOn(fullScreen: Bool) -> Bool { fullScreen ? inFullScreen : inWindow }
-
-    /// ⌃⌥⇧M: захоплений курсор відпустити, вільний — захопити.
-    public mutating func toggle(fullScreen: Bool, canCapture: Bool) {
+    /// ⌃⌥⇧M: захоплений курсор відпустити й вимкнути, вільний — увімкнути й захопити (у вікні теж, одразу).
+    public mutating func toggle(canCapture: Bool) {
         let on = !isCaptured
-        if fullScreen { inFullScreen = on } else { inWindow = on }
+        isEnabled = on
         (isCaptured, isSuspended) = (on && canCapture, false)
     }
 
@@ -28,12 +28,12 @@ public struct MouseCapture: Equatable, Sendable {
     /// клацанням по картинці, щоб можна було взятися за заголовок і кнопки.
     /// Курсор, відданий macOS, так не повертається: вікно може лишатися ключовим і під екраном блокування.
     public mutating func windowReady(fullScreen: Bool, canCapture: Bool) {
-        if fullScreen, inFullScreen, canCapture, !isSuspended { (isCaptured, isSuspended) = (true, false) }
+        if fullScreen, isEnabled, canCapture, !isSuspended { (isCaptured, isSuspended) = (true, false) }
     }
 
     /// Клацання по картинці. true — воно лише захопило курсор, на ПК не йде.
     public mutating func click(fullScreen: Bool, canCapture: Bool) -> Bool {
-        guard isOn(fullScreen: fullScreen), !isCaptured, canCapture else { return false }
+        guard isEnabled, !isCaptured, canCapture else { return false }
         (isCaptured, isSuspended) = (true, false)
         return true
     }

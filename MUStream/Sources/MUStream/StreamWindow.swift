@@ -11,6 +11,13 @@ class StreamWindow: NSWindow, NSWindowDelegate {
     private let overlay = OverlayView()
     private var translator = KeyTranslator()
     private(set) var mouse = MouseCapture()
+    /// Де зберігається «захоплювати мишу» (одне налаштування на всі сеанси й обидва вигляди вікна). Тести підміняють.
+    var captureStore: UserDefaults = StreamWindow.captureDefaults
+    /// Звідки нові вікна беруть `captureStore`; тести ставлять свій набір, щоб не чіпати налаштування програми.
+    nonisolated(unsafe) static var captureDefaults: UserDefaults = .standard
+    static let captureKey = "captureMouse"
+    /// Збережене налаштування; уперше — вимкнено: повний екран сам мишу не захоплює.
+    var captureEnabled: Bool { captureStore.object(forKey: Self.captureKey) as? Bool ?? false }
     private var cursorGrabbed = false
     private var watch = MouseWatch(moves: 0, received: 0), watchTimer: Timer?, ticks = 0
     /// Останній прочитаний список системних вікон над нашим і номер захоплення, для якого його читали.
@@ -110,7 +117,8 @@ class StreamWindow: NSWindow, NSWindowDelegate {
         title = name
         translator.macKeys = settings.macKeys
         releaseMouse()
-        mouse = MouseCapture()
+        // Нове підключення (зокрема з Mac Utils) — збережене налаштування, а не «на весь екран захоплювати».
+        mouse = MouseCapture(enabled: captureEnabled)
         lastStats = ""
         view.streamSize = CGSize(width: settings.width, height: settings.height)
         if !isVisible {
@@ -270,11 +278,11 @@ class StreamWindow: NSWindow, NSWindowDelegate {
 
     private var canCapture: Bool { view.isLive && isKey && isAppActive && !hiddenWithApp && !leavingSpace && !closing }
 
-    private func toggleMouse() {
-        let full = mode != .window
-        mouse.toggle(fullScreen: full, canCapture: canCapture)
+    func toggleMouse() {
+        mouse.toggle(canCapture: canCapture)
+        captureStore.set(mouse.isEnabled, forKey: Self.captureKey)
         applyMouse()
-        StreamLog.shared.write("захоплення миші: \(mouse.isOn(fullScreen: full) ? "увімкнено" : "вимкнено")")
+        StreamLog.shared.write("захоплення миші: \(mouse.isEnabled ? "увімкнено" : "вимкнено")")
         refreshPanel()
     }
 
