@@ -698,6 +698,23 @@
         }
       }
     },
+    "Включить снова: сначала включите «Показывать «Разбудить»» в Параметрах" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "To turn it back on, first enable Show “Wake” in Settings"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Увімкнути знову: спершу ввімкніть «Показувати «Розбудити»» у Параметрах"
+          }
+        }
+      }
+    },
     "Во весь экран Mac, чёткий текст, звук на Mac" : {
       "extractionState" : "manual",
       "localizations" : {

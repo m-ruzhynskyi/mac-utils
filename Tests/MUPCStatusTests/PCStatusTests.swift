@@ -199,6 +199,10 @@ final class PCStatusTests: XCTestCase {
         XCTAssertEqual(MoonlightCommand.quote("Рабочий стол"), "'Рабочий стол'")
         XCTAssertEqual(MoonlightCommand.quote("it's"), "'it'\\''s'")
         XCTAssertEqual(MoonlightPreset.weak.summary, "1920×1080 · 30 к/с · 8 Мбит/с")
+        let auto = MoonlightPreset(id: "a", name: "a", width: 2560, height: 1664, fps: 60, bitrate: MoonlightPreset.autoBitrate)
+        XCTAssertEqual(auto.summary, "2560×1664 · 60 к/с · авто")
+        XCTAssertTrue(auto.isValid)
+        XCTAssertEqual(MoonlightCommand.openArguments(host: "pc", preset: auto)?.contains("--bitrate"), false, "«авто» — Moonlight считает сам")
         XCTAssertEqual(MoonlightPreset(id: "x", name: "x", width: 1920, height: 1080, fps: 60, bitrate: 12_500).summary,
                        "1920×1080 · 60 к/с · 12,5 Мбит/с")
     }

@@ -47,6 +47,19 @@ final class WakeOnLANTests: XCTestCase {
         XCTAssertFalse(pc.showsWake, "без связи MU Link будить некого")
     }
 
+    /// «Разбудить» в строке ПК — только если включено в Параметрах (по умолчанию нет, решение 21.12) и ПК её предлагает.
+    @MainActor
+    func testWakeRowOnlyWhenEnabled() {
+        var pc = PCRemoteInfo(id: "main", name: "ПК", host: "pc", link: .offline(since: nil), rdpPort: false, wake: .ready)
+        XCTAssertFalse(PCRemoteMenuSection.wakeVisible(pc, enabled: false), "по умолчанию — не показывать")
+        XCTAssertTrue(PCRemoteMenuSection.wakeVisible(pc, enabled: true))
+        pc.wake = .otherNetwork
+        XCTAssertTrue(PCRemoteMenuSection.wakeVisible(pc, enabled: true), "серая кнопка с подсказкой — тоже по настройке")
+        XCTAssertFalse(PCRemoteMenuSection.wakeVisible(pc, enabled: false))
+        pc.rdpPort = true
+        XCTAssertFalse(PCRemoteMenuSection.wakeVisible(pc, enabled: true), "ПК в сети — будить нечего")
+    }
+
     func testWakeHints() {
         let before = MUL10n.language
         defer { MUL10n.language = before }

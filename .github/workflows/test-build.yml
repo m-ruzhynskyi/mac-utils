@@ -50,12 +50,16 @@ jobs:
             build-v1-${{ steps.toolchain.outputs.id }}-${{ hashFiles('Package.swift', 'Package.resolved') }}-
       - name: File times from content
         run: python3 scripts/ci-restore-mtime.py
+      # MU Stream (GPL-3.0, папка MUStream/) вкладывается в Mac Utils.app; её сборке нужны статические openssl@3 и opus.
+      - name: MU Stream dependencies
+        run: brew install --quiet openssl@3 opus
       - name: Build app
         env:
           MU_TEST_BUILD: "1"
         run: |
           ./build.sh
           ./scripts/check-arm64-only.sh "build/Mac Utils.app"
+          test -x "build/Mac Utils.app/Contents/Helpers/MU Stream.app/Contents/MacOS/MUStream"
           ./scripts/check-speech-analyzer.sh "build/Mac Utils.app"
           # Тестовая сборка — с выбором языка: тексты macOS uk/en/ru и бандлы переводов модулей.
           ./scripts/check-l10n-bundles.sh "build/Mac Utils.app"

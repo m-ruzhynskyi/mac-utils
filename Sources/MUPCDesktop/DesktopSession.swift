@@ -74,11 +74,17 @@ package final class DesktopSession: ObservableObject {
     private let now: () -> Date
     package weak var locker: PCLocking?
     package weak var keySender: PCStreamKeySending?
+    /// Встроенный стрим (MU Stream). Используется, только если в настройках выбран «Встроенный» и компонент есть.
+    package weak var builtin: BuiltinStreaming?
     /// Сообщить человеку (тост приложения): заголовок и подпись.
     package var notify: ((String, String?) -> Void)?
 
     /// Пресет, с которым открыт текущий стрим (для плашки).
-    @Published package private(set) var activePreset: MoonlightPreset?
+    @Published package private(set) var activePreset: MoonlightPreset? {
+        didSet { if activePreset == nil { activeVia = nil } }
+    }
+    /// Чем открыт текущий стрим «Рабочего стола ПК»; nil — ничем (или Moonlight открыт не Mac Utils).
+    private var activeVia: DesktopOpener?
     @Published package private(set) var disconnecting = false
     /// Лист «Рабочий стол ПК» открыт («Настроить» на «Windows-ПК» или «Пресеты…»).
     @Published package var settingsShown = false
@@ -112,8 +118,9 @@ package final class DesktopSession: ObservableObject {
 
     /// Пресеты для вкладки «ПК» и «Подключить»: разрешение уже выбрано под монитор.
     package func resolvedPresets() -> [MoonlightPreset] {
-        let screen = targetScreen, vdd = vdd, mode = defaultMode
-        return presets.map { DesktopLayout.resolve($0, vdd: vdd, screen: screen, defaultMode: mode) }
+        // «По монитору»: встроенному — родное разрешение панели, Moonlight — как было, пиксели экрана.
+        let screen = targetScreen, vdd = vdd, mode = defaultMode, native = usesBuiltin != nil
+        return presets.map { DesktopLayout.resolve($0, vdd: vdd, screen: screen, defaultMode: mode, native: native) }
     }
 
     package func savePresets(_ list: [DesktopPreset]) {
@@ -147,6 +154,7 @@ package final class DesktopSession: ObservableObject {
     package func open(_ preset: MoonlightPreset? = nil, source: OpenSource? = nil) -> OpenResult {
         let source = source ?? (preset == nil ? .shortcut : .press)
         let preset = preset ?? monitor.selectedPreset
+        if let builtin = usesBuiltin { return openBuiltin(builtin, preset: preset, source: source) }
         if relaunchTask != nil || isStarting {
             trace("Moonlight уже запускается — повтор пропускаю")  // l10n: data — строка журнала
             return .busy
@@ -178,6 +186,61 @@ package final class DesktopSession: ObservableObject {
         trace("Moonlight открыт Mac Utils со стримом «\(active.name)» \(active.width)×\(active.height) — переподключаю с «\(preset.name)»: \(command.shown)")  // l10n: data — строка журнала
         startRelaunch(command, preset: preset)
         return .relaunched(command.line)
+    }
+
+    // MARK: - Встроенный стрим
+
+    /// Стрим «Рабочего стола ПК» — встроенный: MU Stream запущена, им открыт текущий стрим, или (ничего не открыто
+    /// Mac Utils) он выбран в настройках. Тогда «Отключиться» не идёт путём Moonlight.
+    package var streamIsBuiltin: Bool {
+        if builtin?.isRunning == true || activeVia == .builtin { return true }
+        if activeVia == .moonlight { return false }
+        return PCDesktopPrefs.opener(in: defaults) == .builtin && builtin?.isAvailable == true
+    }
+
+    /// Встроенный выбран в настройках и есть в сборке; иначе nil — открывает Moonlight, как раньше.
+    package var usesBuiltin: BuiltinStreaming? {
+        guard PCDesktopPrefs.opener(in: defaults) == .builtin, let builtin, builtin.isAvailable else { return nil }
+        return builtin
+    }
+
+    /// Окно MU Stream вместо Moonlight. Идёт сеанс с этим пресетом (или сочетание, ⌥Tab) — только вперёд;
+    /// другой пресет — переподключение в том же окне (MU Stream сама закрывает прежний сеанс).
+    private func openBuiltin(_ builtin: BuiltinStreaming, preset: MoonlightPreset, source: OpenSource) -> OpenResult {
+        if builtin.isActive, source == .shortcut || activePreset == preset {
+            if builtin.isQueued {
+                // Окна ещё нет — не молчать, сказать, чего ждём.
+                notifyQueued()
+                return .broughtToFront
+            }
+            builtin.show()
+            trace("встроенный стрим уже открыт — вывожу вперёд")  // l10n: data — строка журнала
+            return .broughtToFront
+        }
+        guard let host = monitor.target?.host else {
+            trace("адрес ПК не задан")  // l10n: data — строка журнала
+            notify?(L("Адрес ПК не задан"), L("Задайте его на странице «Windows-ПК»"))
+            return .noAddress
+        }
+        // Те же пределы, что у Moonlight: негодный пресет не уходит в MU Stream.
+        guard monitor.connectArguments(preset) != nil else {
+            trace("пресет «\(preset.name)» вне пределов — не запускаю")  // l10n: data — строка журнала
+            notify?(L("Пресет «%@» не подходит", preset.name), L("Разрешение, к/с или битрейт вне пределов — исправьте его в «Рабочем столе ПК»"))
+            return .badPreset
+        }
+        let options = PCDesktopPrefs.builtinOptions(in: defaults)
+        guard builtin.connect(host: host, preset: preset, options: options) else {
+            trace("MU Stream не запустилась")  // l10n: data — строка журнала
+            notify?(L("Не удалось открыть встроенный стрим"), L("Откройте рабочий стол в Moonlight или переключите «Чем открывать»"))
+            return .failed
+        }
+        activePreset = preset
+        activeVia = .builtin
+        if builtin.isQueued { notifyQueued() }
+        let line = "MU Stream «\(preset.name)» \(preset.width)×\(preset.height) · \(preset.fps) · \(options.codec.rawValue)\(options.yuv444 ? " · 4:4:4" : "")"
+        trace("запуск: \(line)")  // l10n: data — строка журнала
+        log("рабочий стол ПК: \(line)")
+        return .launched(line)
     }
 
     /// Для самопроверки: команда по нажатию, если Moonlight не запущен и если уже запущен. nil — нет адреса или пресет негодный.
@@ -278,6 +341,7 @@ package final class DesktopSession: ObservableObject {
         // Пока новый Moonlight не появился среди запущенных, повторное нажатие второй не запустит.
         startedAt = now()
         activePreset = preset
+        activeVia = .moonlight
         log("рабочий стол ПК: \(command.line)")
         trace("запуск «\(preset.name)»: \(command.shown)")  // l10n: data — строка журнала
         if let screen = targetScreen {
@@ -358,6 +422,15 @@ package final class DesktopSession: ObservableObject {
             if result == .confirmed { return .confirmed }
             if case .unconfirmed(let text) = result { why = text }
         }
+        if streamIsBuiltin {
+            // Встроенный: Win+L уходит в сеанс MU Stream; Moonlight не трогаем.
+            if let builtin, builtin.sendWinL() {
+                await sleep(0.6)
+                // MU Stream не подтверждает: сеанс мог закончиться, пока команда шла.
+                return .unconfirmed(L("%@ — Win+L передан в MU Stream, но дошёл ли он до ПК, неизвестно", why))
+            }
+            return why == noLink ? .unavailable : .unconfirmed(why)
+        }
         if keySender != nil, moonlight.isRunning {
             // Win+L уходит только в окно Moonlight впереди (кнопка во вкладке «ПК» или сочетание — Moonlight мог быть сзади).
             moonlight.activate()
@@ -371,8 +444,22 @@ package final class DesktopSession: ObservableObject {
         return why == noLink ? .unavailable : .unconfirmed(why)
     }
 
-    /// `Moonlight quit "<хост>"`, затем — если Moonlight не закрылся сам — закрыть.
+    /// `Moonlight quit "<хост>"`, затем — если Moonlight не закрылся сам — закрыть. Встроенный — закрыть его сеанс.
+    private func notifyQueued() {
+        trace("MU Stream закрывает прежний сеанс — подключение после")  // l10n: data — строка журнала
+        notify?(L("MU Stream закрывает прежний сеанс"), L("Подключение начнётся, как только он закроется — это до нескольких секунд"))
+    }
+
     package func closeStream() {
+        if streamIsBuiltin {
+            // Встроенный выбран или открыт: только его `disconnect`. Moonlight (может, открытый вручную для другого ПК)
+            // и программу на ПК не трогаем, даже если сеанс MU Stream уже кончился.
+            if let builtin, builtin.isRunning {
+                builtin.disconnect()
+                log("встроенный стрим: отключиться")
+            }
+            return
+        }
         if let host = monitor.target?.host, let args = MoonlightCommand.quitArguments(host: host) {
             moonlight.quit(args)
             log("Moonlight \(MoonlightCommand.shellLine(args).dropFirst(5))")
@@ -381,6 +468,12 @@ package final class DesktopSession: ObservableObject {
             await sleep(Self.quitGrace)
             if moonlight.isRunning { moonlight.terminate(); log("Moonlight закрыт") }
         }
+    }
+
+    /// Встроенный стрим закончился (окно закрыто или MU Stream вышла).
+    package func builtinEnded() {
+        guard builtin?.isActive != true else { return }
+        activePreset = nil
     }
 
     /// Moonlight закрыли (сам человек или `quit`) — стрима «Рабочего стола ПК» больше нет.
@@ -393,7 +486,8 @@ package final class DesktopSession: ObservableObject {
     /// Закрывается только стрим, открытый «Рабочим столом ПК» (`activePreset`): Moonlight со списком хостов или стрим
     /// другого ПК не трогаем.
     package func pcGone() {
-        guard PCDesktopPrefs.bool(PCDesktopPrefs.closeHung, in: defaults), moonlight.isRunning, activePreset != nil else { return }
+        // Встроенный сам показывает «ПК пропал»; Moonlight, открытый не нами, не трогаем.
+        guard PCDesktopPrefs.bool(PCDesktopPrefs.closeHung, in: defaults), moonlight.isRunning, activePreset != nil, activeVia == .moonlight else { return }
         log("ПК пропал — закрываю зависший стрим")
         moonlight.terminate()
         activePreset = nil

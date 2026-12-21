@@ -121,6 +121,16 @@ for plist in "$PLIST" "$TOOLS/Contents/Info.plist"; do
 done
 /usr/libexec/PlistBuddy -c "Add :LSHasLocalizedDisplayName bool true" "$TOOLS/Contents/Info.plist"
 
+# MU Stream — встроенный «Рабочий стол ПК»: отдельная программа под GPL-3.0 (папка MUStream/, своя сборка, нужны
+# `brew install openssl@3 opus`). Mac Utils запускает её процессом и говорит с ней JSON через stdin/stdout — кода MU Stream
+# в бинарнике Mac Utils нет. Собирается всегда; MU_SKIP_STREAM=1 — только для быстрой локальной сборки без неё
+# (тогда в настройках остаётся лишь Moonlight).
+if [[ "${MU_SKIP_STREAM:-0}" != 1 ]]; then
+    (cd MUStream && SIGN_IDENTITY=- ./build.sh) || { echo "MU Stream не собралась (brew install openssl@3 opus)" >&2; exit 1; }
+    mkdir -p "$APP/Contents/Helpers"
+    cp -R "MUStream/build/MU Stream.app" "$APP/Contents/Helpers/MU Stream.app"
+fi
+
 # Постоянная подпись «Mac Utils Signing» (см. scripts/make-signing-cert.sh) — тогда
 # macOS не сбрасывает разрешения после пересборки и автообновления.
 IDENTITY="${SIGN_IDENTITY:-}"
@@ -138,6 +148,10 @@ sign() { codesign --force --options runtime --sign "$1" "${@:2}"; }
 # подписью, что и приложение.
 sign_all() {
     local id="$1" bundle
+    # MU Stream — своим бандлом, той же подписью (Hardened Runtime у неё свой, без entitlements Mac Utils).
+    if [[ -d "$APP/Contents/Helpers/MU Stream.app" ]]; then
+        sign "$id" "$APP/Contents/Helpers/MU Stream.app" || return 1
+    fi
     sign "$id" "$APP/Contents/Resources/MUNowPlaying.dylib" || return 1
     sign "$id" "$APP/Contents/MacOS/HiddenScreenHelper" || return 1
     for bundle in "$APP"/Contents/Resources/MacUtils_*.bundle; do

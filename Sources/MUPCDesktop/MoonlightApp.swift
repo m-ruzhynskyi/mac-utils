@@ -183,8 +183,12 @@ extension DesktopScreen {
     package static func current() -> [DesktopScreen] {
         NSScreen.screens.compactMap { screen in
             guard let id = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? CGDirectDisplayID else { return nil }
+            let options = [kCGDisplayShowDuplicateLowResolutionModes: kCFBooleanTrue] as CFDictionary
+            let modes = (CGDisplayCopyAllDisplayModes(id, options) as? [CGDisplayMode] ?? []).map {
+                DesktopScreen.Mode(width: $0.pixelWidth, height: $0.pixelHeight, flags: $0.ioFlags)
+            }
             return DesktopScreen(id: id, name: screen.localizedName, frame: screen.frame, scale: screen.backingScaleFactor,
-                                 isBuiltin: CGDisplayIsBuiltin(id) != 0)
+                                 isBuiltin: CGDisplayIsBuiltin(id) != 0, native: DesktopScreen.native(of: modes))
         }
     }
 }

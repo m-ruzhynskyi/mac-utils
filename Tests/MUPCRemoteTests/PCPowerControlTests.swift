@@ -265,6 +265,8 @@ final class PCPowerControlTests: XCTestCase {
         XCTAssertEqual(texts(off), ["На ПК кто-то работает: ввод 2 мин назад",
                                     "Программы с несохранёнными изменениями попросят сохранить — на самом ПК",
                                     "Включить снова: «Разбудить» из этой сети"])
+        XCTAssertEqual(PCPowerText.consequences(.shutdown, force: false, pc: pc(session: console), wakeShown: false).last?.text,
+                       "Включить снова: сначала включите «Показывать «Разбудить»» в Параметрах", "кнопка скрыта — не обещаем её")
         let idle = PCRemoteInfo.Session(kind: .console, state: .active, idleSec: 3600)
         XCTAssertFalse(texts(PCPowerText.consequences(.shutdown, force: false, pc: pc(session: idle))).contains { $0.hasPrefix("На ПК кто-то") },
                        "час без ввода — никто не работает")

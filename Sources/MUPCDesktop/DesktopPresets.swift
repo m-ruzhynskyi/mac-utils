@@ -23,13 +23,34 @@ package struct DesktopScreen: Equatable, Sendable {
     package var frame: CGRect
     package var scale: CGFloat
     package var isBuiltin: Bool
+    /// Родное разрешение панели (режим с `kDisplayModeNativeFlag`); nil — неизвестно.
+    package var native: CGSize?
 
-    package init(id: CGDirectDisplayID, name: String, frame: CGRect, scale: CGFloat, isBuiltin: Bool) {
-        self.id = id; self.name = name; self.frame = frame; self.scale = scale; self.isBuiltin = isBuiltin
+    package init(id: CGDirectDisplayID, name: String, frame: CGRect, scale: CGFloat, isBuiltin: Bool, native: CGSize? = nil) {
+        self.id = id; self.name = name; self.frame = frame; self.scale = scale; self.isBuiltin = isBuiltin; self.native = native
     }
 
     /// Пиксели экрана (точки × масштаб).
     package var pixels: CGSize { CGSize(width: frame.width * scale, height: frame.height * scale) }
+
+    /// Для «по монитору»: родное разрешение панели, как у Moonlight; неизвестно — пиксели экрана.
+    package var streamPixels: CGSize { native ?? pixels }
+
+    /// Режим экрана: пиксели и флаги IOKit.
+    package struct Mode: Equatable, Sendable {
+        package var width: Int, height: Int, flags: UInt32
+        package init(width: Int, height: Int, flags: UInt32) { self.width = width; self.height = height; self.flags = flags }
+    }
+
+    /// `kDisplayModeNativeFlag` (IOGraphicsTypes.h).
+    package static let nativeFlag: UInt32 = 0x0200_0000
+
+    /// Родной режим из списка. Без пометки — nil: самый большой режим бывает буфером HiDPI больше панели
+    /// (виртуальные экраны, Sidecar, AirPlay), тогда лучше пиксели экрана.
+    package static func native(of modes: [Mode]) -> CGSize? {
+        guard let mode = modes.first(where: { $0.flags & nativeFlag != 0 }) else { return nil }
+        return CGSize(width: mode.width, height: mode.height)
+    }
 }
 
 /// Пресет «Рабочего стола ПК» (доска «Рабочий стол ПК»): разрешение — только из списка виртуального экрана ПК
@@ -40,7 +61,7 @@ package struct DesktopPreset: Codable, Equatable, Identifiable, Sendable {
     /// nil — по монитору, где откроется стрим.
     package var resolution: VDDResolution?
     package var fps: Int
-    /// Кбит/с.
+    /// Кбит/с; `MoonlightPreset.autoBitrate` (0) — «авто»: считает Moonlight или MU Stream.
     package var bitrate: Int
     /// nil — общий режим из настроек «Окно».
     package var displayMode: MoonlightPreset.DisplayMode?
@@ -53,7 +74,7 @@ package struct DesktopPreset: Codable, Equatable, Identifiable, Sendable {
     /// «Внешний монитор» — 1920×1080, 60, 20, на весь экран. Названия — на языке интерфейса в момент чтения (пока
     /// человек не сохранил свои пресеты).
     package static var defaults: [DesktopPreset] { [
-        DesktopPreset(id: "work", name: L("Работа"), resolution: nil, fps: 60, bitrate: 25_000),
+        DesktopPreset(id: "work", name: L("Работа"), resolution: nil, fps: 60, bitrate: MoonlightPreset.autoBitrate),
         DesktopPreset(id: "weak", name: L("Слабый интернет"), resolution: VDDResolution(width: 1920, height: 1080), fps: 30, bitrate: 8000,
                       displayMode: .windowed),
         DesktopPreset(id: "external", name: L("Внешний монитор"), resolution: VDDResolution(width: 1920, height: 1080), fps: 60, bitrate: 20_000,
@@ -63,16 +84,19 @@ package struct DesktopPreset: Codable, Equatable, Identifiable, Sendable {
     /// «По монитору · 60 к/с · 25 Мбит/с · на весь экран».
     package func summary(defaultMode: MoonlightPreset.DisplayMode) -> String {
         let size = resolution?.size ?? L("По монитору")
+        let modeText0 = Self.modeText(displayMode ?? defaultMode)
+        if bitrate == MoonlightPreset.autoBitrate { return L("%@ · %lld к/с · авто · %@", size, fps, modeText0) }
         let mbit = Double(bitrate) / 1000
         let rate = mbit == mbit.rounded() ? String(Int(mbit)) : String(format: "%.1f", mbit).replacingOccurrences(of: ".", with: MUL10n.locale.decimalSeparator ?? ",")
-        let mode = displayMode ?? defaultMode
-        let modeText: String
+        return L("%@ · %lld к/с · %@ Мбит/с · %@", size, fps, rate, modeText0)
+    }
+
+    private static func modeText(_ mode: MoonlightPreset.DisplayMode) -> String {
         switch mode {
-        case .fullscreen: modeText = L("на весь экран")
-        case .borderless: modeText = L("без рамки")
-        case .windowed: modeText = L("окном")
+        case .fullscreen: L("на весь экран")
+        case .borderless: L("без рамки")
+        case .windowed: L("окном")
         }
-        return L("%@ · %lld к/с · %@ Мбит/с · %@", size, fps, rate, modeText)
     }
 }
 
@@ -104,12 +128,13 @@ package enum DesktopLayout {
 
     private static func area(_ r: CGRect) -> CGFloat { r.isNull ? 0 : r.width * r.height }
 
-    /// Разрешение «по монитору»: точное совпадение с пикселями монитора; иначе ближайшее по пропорциям, из них — не больше
-    /// монитора и самое крупное (иначе самое мелкое). Пустой список — nil.
-    package static func fit(_ list: [VDDResolution], to screen: DesktopScreen?) -> VDDResolution? {
+    /// Разрешение «по монитору» (пока человек не выбрал своё в пресете): точное совпадение с пикселями монитора;
+    /// иначе ближайшее по пропорциям, из них — не больше монитора и самое крупное (иначе самое мелкое). Пустой список — nil.
+    /// `native` — встроенный стрим: вместо пикселей экрана родное разрешение панели (если известно), как у MU Stream.
+    package static func fit(_ list: [VDDResolution], to screen: DesktopScreen?, native: Bool = false) -> VDDResolution? {
         guard !list.isEmpty else { return nil }
         guard let screen else { return list.sorted().first }
-        let px = screen.pixels
+        let px = native ? screen.streamPixels : screen.pixels
         if let exact = list.first(where: { CGFloat($0.width) == px.width && CGFloat($0.height) == px.height }) { return exact }
         let aspect = Double(px.width / max(px.height, 1))
         let byAspect = list.min { abs($0.aspect - aspect) < abs($1.aspect - aspect) }!
@@ -121,13 +146,13 @@ package enum DesktopLayout {
     /// Пресет → параметры Moonlight. Разрешение пресета не из списка ПК — берётся подходящее монитору (без «мыла»);
     /// к/с не выше частоты этого разрешения.
     package static func resolve(_ preset: DesktopPreset, vdd: [VDDResolution], screen: DesktopScreen?,
-                                defaultMode: MoonlightPreset.DisplayMode) -> MoonlightPreset {
+                                defaultMode: MoonlightPreset.DisplayMode, native: Bool = false) -> MoonlightPreset {
         let list = vdd.isEmpty ? VDDResolution.defaults : vdd
         let res: VDDResolution
         if let wanted = preset.resolution, let inList = list.first(where: { $0.width == wanted.width && $0.height == wanted.height }) {
             res = list.filter { $0.width == wanted.width && $0.height == wanted.height }.max { $0.hz < $1.hz } ?? inList
         } else {
-            res = fit(list, to: screen) ?? list[0]
+            res = fit(list, to: screen, native: native) ?? list[0]
         }
         return MoonlightPreset(id: preset.id, name: preset.name, width: res.width, height: res.height,
                                fps: min(preset.fps, res.hz), bitrate: preset.bitrate, displayMode: preset.displayMode ?? defaultMode)
@@ -146,17 +171,40 @@ package enum PCDesktopPrefs {
     package static let lockOnDisconnect = "pcDesktop.lockOnDisconnect"
     /// ПК пропал — закрыть зависший стрим (по умолчанию включено).
     package static let closeHung = "pcDesktop.closeHung"
+    /// Чем открывать: Moonlight (по умолчанию, как было) или встроенный MU Stream.
+    package static let opener = "pcDesktop.opener"
+    /// Кодек встроенного стрима: auto, hevc, h264.
+    package static let codec = "pcDesktop.codec"
+    /// Чёткий цветной текст (4:4:4) во встроенном стриме (по умолчанию выключено).
+    package static let yuv444 = "pcDesktop.yuv444"
+
+    package static func opener(in d: UserDefaults = .standard) -> DesktopOpener {
+        DesktopOpener(rawValue: d.string(forKey: opener) ?? "") ?? .moonlight
+    }
+
+    package static func builtinOptions(in d: UserDefaults = .standard) -> BuiltinOptions {
+        BuiltinOptions(codec: BuiltinOptions.Codec(rawValue: d.string(forKey: codec) ?? "") ?? .auto, yuv444: d.bool(forKey: yuv444))
+    }
 
     package static func presets(in d: UserDefaults = .standard) -> [DesktopPreset] {
-        guard let data = d.data(forKey: presets), let list = try? JSONDecoder().decode([DesktopPreset].self, from: data), !list.isEmpty else {
+        guard let data = d.data(forKey: presets), var list = try? JSONDecoder().decode([DesktopPreset].self, from: data), !list.isEmpty else {
             return DesktopPreset.defaults
+        }
+        // Один раз: до «авто» типовое 25 000 стояло у всех, кто битрейт не трогал. Дальше 25 000 — выбор человека.
+        if !d.bool(forKey: autoBitrateMigrated) {
+            for i in list.indices where list[i].bitrate == 25_000 { list[i].bitrate = MoonlightPreset.autoBitrate }
+            save(list, in: d)
         }
         return list
     }
 
     package static func save(_ list: [DesktopPreset], in d: UserDefaults = .standard) {
         if let data = try? JSONEncoder().encode(list) { d.set(data, forKey: presets) }
+        d.set(true, forKey: autoBitrateMigrated)
     }
+
+    /// Пресеты уже прошли переход «25 000 → авто».
+    package static let autoBitrateMigrated = "pcDesktop.autoBitrateMigrated"
 
     package static func vdd(in d: UserDefaults = .standard) -> [VDDResolution] {
         let list = VDDSettings.parse(list: d.string(forKey: vddList) ?? "")

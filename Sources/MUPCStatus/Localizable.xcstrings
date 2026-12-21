@@ -86,6 +86,23 @@
         }
       }
     },
+    "%@×%@ · %@ к/с · авто" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@×%@ · %@ fps · auto bitrate"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@×%@ · %@ к/с · авто"
+          }
+        }
+      }
+    },
     "%lld дн %lld ч" : {
       "extractionState" : "manual",
       "localizations" : {
