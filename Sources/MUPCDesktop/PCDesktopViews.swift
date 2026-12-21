@@ -193,6 +193,12 @@ struct PCDesktopPresetEditor: View {
     let save: (DesktopPreset) -> Void
     let cancel: () -> Void
 
+    /// «Авто» — битрейт считает Moonlight или MU Stream; снятая галочка — своё число (по умолчанию 20 Мбит/с).
+    private var autoBitrate: Binding<Bool> {
+        Binding(get: { preset.bitrate == MoonlightPreset.autoBitrate },
+                set: { preset.bitrate = $0 ? MoonlightPreset.autoBitrate : 20_000 })
+    }
+
     private var sizes: [VDDResolution] {
         var seen = Set<String>()
         return vdd.filter { seen.insert($0.size).inserted }
@@ -214,8 +220,11 @@ struct PCDesktopPresetEditor: View {
                     Text(L("К/с")).font(DS.Font.rowTitle).foregroundStyle(.dsText)
                     Segmented(selection: $preset.fps, options: [(30, "30"), (60, "60")])
                     Text(L("Кбит/с")).font(DS.Font.rowTitle).foregroundStyle(.dsText)
-                    TextField("", value: $preset.bitrate, format: .number.grouping(.never))
-                        .textFieldStyle(.graphiteMono).frame(width: 90).accessibilityLabel(L("Битрейт, Кбит/с"))
+                    Toggle(L("Авто"), isOn: autoBitrate).toggleStyle(.checkbox)
+                    if preset.bitrate != MoonlightPreset.autoBitrate {
+                        TextField("", value: $preset.bitrate, format: .number.grouping(.never))
+                            .textFieldStyle(.graphiteMono).frame(width: 90).accessibilityLabel(L("Битрейт, Кбит/с"))
+                    }
                 }
                 Text(L("Режим")).font(DS.Font.rowTitle).foregroundStyle(.dsText)
                 Segmented(selection: $preset.displayMode, options: [(nil, L("Как в «Окне»")), (.fullscreen, L("Весь экран")), (.borderless, L("Без рамки")), (.windowed, L("Окно (режим)"))])
@@ -224,7 +233,7 @@ struct PCDesktopPresetEditor: View {
                 Spacer()
                 Button(L("Отмена"), action: cancel).buttonStyle(.graphite(.secondary))
                 Button(L("Сохранить")) { save(preset) }.buttonStyle(.graphite(.primary)).keyboardShortcut(.defaultAction)
-                    .disabled(preset.name.trimmingCharacters(in: .whitespaces).isEmpty || !(500...500_000).contains(preset.bitrate))
+                    .disabled(preset.name.trimmingCharacters(in: .whitespaces).isEmpty || !(preset.bitrate == MoonlightPreset.autoBitrate || (500...500_000).contains(preset.bitrate)))
             }
         }
         .padding(DS.Space.l)

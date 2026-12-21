@@ -200,8 +200,11 @@ final class BuiltinStream: BuiltinStreaming {
         case .windowed: window = .window
         }
         let codec = StreamWire.Settings.Codec(rawValue: options.codec.rawValue) ?? .auto
-        return StreamWire.Settings(width: preset.width, height: preset.height, fps: preset.fps, bitrateKbps: preset.bitrate,
-                                   codec: codec, yuv444: options.yuv444, window: window)
+        var settings = StreamWire.Settings(width: preset.width, height: preset.height, fps: preset.fps, bitrateKbps: preset.bitrate,
+                                           codec: codec, yuv444: options.yuv444, window: window)
+        // Явно: число в пресете — выбор человека (и 25 000 тоже), «авто» — считает MU Stream.
+        settings.customBitrate = preset.bitrate != MoonlightPreset.autoBitrate
+        return settings
     }
 }
 

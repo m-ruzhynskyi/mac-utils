@@ -14,6 +14,9 @@ package enum StreamWire {
         package var height: Int
         package var fps: Int
         package var bitrateKbps: Int
+        /// true — `bitrateKbps` выбрал человек; false — «авто» (MU Stream считает, как Moonlight). nil — не передаётся:
+        /// старая Mac Utils, MU Stream тогда считает выбором всё, кроме прежнего типового 25 000.
+        package var customBitrate: Bool?
         package var codec: Codec
         package var yuv444: Bool
         package var window: Window

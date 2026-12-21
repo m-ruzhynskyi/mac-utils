@@ -18,6 +18,23 @@
         }
       }
     },
+    "%@ · %lld к/с · авто · %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ · %lld fps · auto bitrate · %@"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ · %lld к/с · авто · %@"
+          }
+        }
+      }
+    },
     "%@ — Win+L передан в MU Stream, но дошёл ли он до ПК, неизвестно" : {
       "extractionState" : "manual",
       "localizations" : {

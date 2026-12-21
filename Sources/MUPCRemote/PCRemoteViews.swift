@@ -263,7 +263,7 @@ extension PCRemoteMenuRow {
                 Text(PCPowerText.confirmTitle(c.action, force: c.force, name: pc.name)).font(DS.Font.bodyStrong).foregroundStyle(.dsText)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            ForEach(Array(PCPowerText.consequences(c.action, force: c.force, pc: pc).enumerated()), id: \.offset) { _, line in
+            ForEach(Array(PCPowerText.consequences(c.action, force: c.force, pc: pc, wakeShown: showsWake).enumerated()), id: \.offset) { _, line in
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
                     Image(systemName: line.symbol).font(.system(size: 10, weight: .semibold)).frame(width: 13).accessibilityHidden(true)
                     Text(line.text).fixedSize(horizontal: false, vertical: true)

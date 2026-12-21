@@ -53,7 +53,8 @@ package enum PCPowerText {
     }
 
     /// Последствия — только те, что правда есть (из `status` ПК).
-    package static func consequences(_ action: PCPowerAction, force: Bool, pc: PCRemoteInfo) -> [Line] {
+    /// `wakeShown` — кнопка «Разбудить» видна (включена в Параметрах): без неё не обещаем её, а говорим, где включить.
+    package static func consequences(_ action: PCPowerAction, force: Bool, pc: PCRemoteInfo, wakeShown: Bool = true) -> [Line] {
         var out: [Line] = []
         if let s = pc.session, s.kind == .rdp, s.fromThisMac, s.state == .active || s.state == .locked {
             out.append(Line(symbol: "display", text: L("RDP-сеанс с этого Mac оборвётся"), warns: false))
@@ -68,7 +69,9 @@ package enum PCPowerText {
         }
         if action == .shutdown {
             switch pc.wake {
-            case .ready?, .waking?: out.append(Line(symbol: "wifi", text: L("Включить снова: «Разбудить» из этой сети"), warns: false))
+            case .ready?, .waking?:
+                out.append(Line(symbol: "wifi", text: wakeShown ? L("Включить снова: «Разбудить» из этой сети")
+                    : L("Включить снова: сначала включите «Показывать «Разбудить»» в Параметрах"), warns: false))
             case .otherNetwork?: out.append(Line(symbol: "exclamationmark.triangle", text: L("Включить отсюда не выйдет — Mac не в сети ПК"), warns: true))
             case .noAddress?, nil: out.append(Line(symbol: "exclamationmark.triangle", text: L("Включить отсюда не выйдет — ПК не сообщил MAC-адрес"), warns: true))
             }

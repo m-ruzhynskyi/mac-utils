@@ -22,7 +22,12 @@ final class PCDesktopCenterTests: XCTestCase {
     func testBuiltinSettingsFromPreset() {
         let preset = MoonlightPreset(id: "work", name: "Работа", width: 2560, height: 1664, fps: 60, bitrate: 25_000, displayMode: .fullscreen)
         let full = BuiltinStream.settings(preset, options: BuiltinOptions(codec: .hevc, yuv444: true))
-        XCTAssertEqual(full, StreamWire.Settings(width: 2560, height: 1664, fps: 60, bitrateKbps: 25_000, codec: .hevc, yuv444: true, window: .space))
+        var expected = StreamWire.Settings(width: 2560, height: 1664, fps: 60, bitrateKbps: 25_000, codec: .hevc, yuv444: true, window: .space)
+        expected.customBitrate = true
+        XCTAssertEqual(full, expected, "число в пресете — выбор человека, и 25 000 тоже")
+        var auto = preset
+        auto.bitrate = MoonlightPreset.autoBitrate
+        XCTAssertEqual(BuiltinStream.settings(auto, options: BuiltinOptions()).customBitrate, false, "«авто» — считает MU Stream")
         var other = preset
         other.displayMode = .borderless
         XCTAssertEqual(BuiltinStream.settings(other, options: BuiltinOptions()).window, .cover)

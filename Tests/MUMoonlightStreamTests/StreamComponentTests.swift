@@ -294,6 +294,33 @@ final class StreamComponentTests: XCTestCase {
         XCTAssertFalse(component.isSessionActive)
     }
 
+    /// MU Stream упала, пока держала ⌃Space и ⌥⌘D выключенными (осталась позначка): Mac Utils запускает `--restore-keys`.
+    /// Без позначки — ничего не запускает.
+    func testCrashWithHeldKeysRestoresThem() async throws {
+        let restored = folder.appending(path: "restored.txt"), marker = folder.appending(path: "held-keys.json")
+        let fake = try makeFake("""
+        if [ "$1" = "--restore-keys" ]; then echo "$@" >> '\(restored.path)'; rm -f '\(marker.path)'; exit 0; fi
+        echo '{"event":"hello","version":1}'
+        read -r line
+        echo '{"event":"state","session":1,"state":"streaming"}'
+        sleep 0.2
+        kill -9 $$
+        """)
+        let component = StreamComponent(executable: fake)
+        component.heldKeysMarker = marker
+        try Data("[52,60,61]".utf8).write(to: marker)
+        XCTAssertTrue(component.connect(host: "pc", settings: big))
+        try await wait { !component.isRunning }
+        try await wait { FileManager.default.fileExists(atPath: restored.path) }
+        XCTAssertEqual(try String(contentsOf: restored, encoding: .utf8), "--restore-keys\n")
+
+        try FileManager.default.removeItem(at: restored)
+        XCTAssertTrue(component.connect(host: "pc", settings: big))
+        try await wait { !component.isRunning }
+        try await Task.sleep(for: .milliseconds(300))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: restored.path), "позначки нет — нечего возвращать")
+    }
+
     private func makeFake(_ body: String) throws -> URL {
         let url = folder.appending(path: "MUStream")
         try ("#!/bin/sh\n" + body + "\n").write(to: url, atomically: true, encoding: .utf8)

@@ -36,6 +36,11 @@ package final class StreamComponent: ObservableObject {
     /// Причина конца, когда MU Stream не ответила на `connect`.
     package static let noAnswer = "no-answer"
 
+    /// Позначка MU Stream «сполучення мови й ⌥⌘D вимкнені». Вимкнення живе у WindowServer, а не в процесі:
+    /// лишилася після виходу (збій, примусове завершення) — запускаем `--restore-keys`, и MU Stream возвращает их без окон.
+    package var heldKeysMarker = FileManager.default.homeDirectoryForCurrentUser
+        .appending(path: "Library/Application Support/MU Stream/held-keys.json")
+
     private let executable: URL?
     private let log: (String) -> Void
     private var process: Process?
@@ -259,6 +264,16 @@ package final class StreamComponent: ObservableObject {
         }
     }
 
+    private func restoreHeldKeys() {
+        guard let executable, FileManager.default.fileExists(atPath: heldKeysMarker.path) else { return }
+        log("MU Stream оставила сочетания macOS выключенными — возвращаю")
+        let restore = Process()
+        restore.executableURL = executable
+        restore.arguments = ["--restore-keys"]
+        (restore.standardInput, restore.standardOutput, restore.standardError) = (FileHandle.nullDevice, FileHandle.nullDevice, FileHandle.nullDevice)
+        do { try restore.run() } catch { log("сочетания не возвращены: \(error.localizedDescription)") }
+    }
+
     private func exited(_ ended: Process, status: Int32) {
         guard ended === process else { return }
         process = nil
@@ -268,6 +283,7 @@ package final class StreamComponent: ObservableObject {
         quitting = false
         stats = nil
         log("MU Stream завершилась (код \(status))")
+        restoreHeldKeys()
         if let next = pending {
             // Подключение, пришедшее во время выхода, — новому процессу.
             pending = nil

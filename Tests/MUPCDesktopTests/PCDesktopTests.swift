@@ -90,7 +90,7 @@ final class PCDesktopTests: XCTestCase {
         XCTAssertEqual(DesktopLayout.fit(vdd, to: uhd), VDDResolution(width: 1920, height: 1080), "16:9 — не больше монитора, самое крупное")
         let work = DesktopPreset.defaults[0]
         let onAir = DesktopLayout.resolve(work, vdd: vdd, screen: air, defaultMode: .fullscreen)
-        XCTAssertEqual([onAir.width, onAir.height, onAir.fps, onAir.bitrate], [2560, 1664, 60, 25_000])
+        XCTAssertEqual([onAir.width, onAir.height, onAir.fps, onAir.bitrate], [2560, 1664, 60, MoonlightPreset.autoBitrate], "«Работа» — битрейт «авто»")
         XCTAssertEqual(onAir.displayMode, .fullscreen)
         XCTAssertEqual(DesktopLayout.resolve(work, vdd: vdd, screen: ext, defaultMode: .borderless).width, 1920)
         // Разрешения нет в списке ПК — берётся подходящее монитору, не «мыло».
@@ -101,7 +101,26 @@ final class PCDesktopTests: XCTestCase {
         let slow = DesktopLayout.resolve(work, vdd: [VDDResolution(width: 3840, height: 2160, hz: 30)], screen: air, defaultMode: .windowed)
         XCTAssertEqual(slow.fps, 30)
         XCTAssertEqual(DesktopPreset.defaults[1].summary(defaultMode: .fullscreen), "1920×1080 · 30 к/с · 8 Мбит/с · окном")
-        XCTAssertEqual(work.summary(defaultMode: .fullscreen), "По монитору · 60 к/с · 25 Мбит/с · на весь экран")
+        XCTAssertEqual(work.summary(defaultMode: .fullscreen), "По монитору · 60 к/с · авто · на весь экран")
+        var own = work
+        own.bitrate = 25_000
+        XCTAssertEqual(own.summary(defaultMode: .fullscreen), "По монитору · 60 к/с · 25 Мбит/с · на весь экран")
+    }
+
+    /// Один раз: сохранённые до «авто» 25 000 (прежнее типовое) становятся «авто»; после этого 25 000 — выбор человека.
+    func testOldDefaultBitrateBecomesAutoOnce() throws {
+        let suite = "pcdesktop-bitrate-\(UUID().uuidString)"
+        let d = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { UserDefaults().removePersistentDomain(forName: suite) }
+        var old = DesktopPreset.defaults
+        old[0].bitrate = 25_000
+        old[1].bitrate = 8000
+        d.set(try JSONEncoder().encode(old), forKey: PCDesktopPrefs.presets)
+        XCTAssertEqual(PCDesktopPrefs.presets(in: d).map(\.bitrate), [MoonlightPreset.autoBitrate, 8000, 20_000])
+        var mine = PCDesktopPrefs.presets(in: d)
+        mine[0].bitrate = 25_000
+        PCDesktopPrefs.save(mine, in: d)
+        XCTAssertEqual(PCDesktopPrefs.presets(in: d)[0].bitrate, 25_000, "введённое самим 25 000 не трогаем")
     }
 
     func testWindowTargetAndCoordinates() {
@@ -360,7 +379,7 @@ final class PCDesktopTests: XCTestCase {
         let (session, monitor, _) = make(moonlight)
         XCTAssertEqual(monitor.presets.map(\.name), ["Работа", "Слабый интернет", "Внешний монитор"], "вкладка «ПК» — пресеты рабочего стола")
         let result = session.open()
-        XCTAssertEqual(result, .launched("open -n -a Moonlight --args stream 100.101.102.103 Desktop --resolution 2560x1664 --fps 60 --bitrate 25000 --display-mode fullscreen"))
+        XCTAssertEqual(result, .launched("open -n -a Moonlight --args stream 100.101.102.103 Desktop --resolution 2560x1664 --fps 60 --display-mode fullscreen"), "«авто» — битрейт выбирает Moonlight")
         XCTAssertEqual(session.activePreset?.name, "Работа")
         moonlight.isRunning = true
         XCTAssertEqual(session.open(), .broughtToFront)

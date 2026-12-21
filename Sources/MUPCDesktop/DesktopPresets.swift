@@ -61,7 +61,7 @@ package struct DesktopPreset: Codable, Equatable, Identifiable, Sendable {
     /// nil — по монитору, где откроется стрим.
     package var resolution: VDDResolution?
     package var fps: Int
-    /// Кбит/с.
+    /// Кбит/с; `MoonlightPreset.autoBitrate` (0) — «авто»: считает Moonlight или MU Stream.
     package var bitrate: Int
     /// nil — общий режим из настроек «Окно».
     package var displayMode: MoonlightPreset.DisplayMode?
@@ -74,7 +74,7 @@ package struct DesktopPreset: Codable, Equatable, Identifiable, Sendable {
     /// «Внешний монитор» — 1920×1080, 60, 20, на весь экран. Названия — на языке интерфейса в момент чтения (пока
     /// человек не сохранил свои пресеты).
     package static var defaults: [DesktopPreset] { [
-        DesktopPreset(id: "work", name: L("Работа"), resolution: nil, fps: 60, bitrate: 25_000),
+        DesktopPreset(id: "work", name: L("Работа"), resolution: nil, fps: 60, bitrate: MoonlightPreset.autoBitrate),
         DesktopPreset(id: "weak", name: L("Слабый интернет"), resolution: VDDResolution(width: 1920, height: 1080), fps: 30, bitrate: 8000,
                       displayMode: .windowed),
         DesktopPreset(id: "external", name: L("Внешний монитор"), resolution: VDDResolution(width: 1920, height: 1080), fps: 60, bitrate: 20_000,
@@ -84,16 +84,19 @@ package struct DesktopPreset: Codable, Equatable, Identifiable, Sendable {
     /// «По монитору · 60 к/с · 25 Мбит/с · на весь экран».
     package func summary(defaultMode: MoonlightPreset.DisplayMode) -> String {
         let size = resolution?.size ?? L("По монитору")
+        let modeText0 = Self.modeText(displayMode ?? defaultMode)
+        if bitrate == MoonlightPreset.autoBitrate { return L("%@ · %lld к/с · авто · %@", size, fps, modeText0) }
         let mbit = Double(bitrate) / 1000
         let rate = mbit == mbit.rounded() ? String(Int(mbit)) : String(format: "%.1f", mbit).replacingOccurrences(of: ".", with: MUL10n.locale.decimalSeparator ?? ",")
-        let mode = displayMode ?? defaultMode
-        let modeText: String
+        return L("%@ · %lld к/с · %@ Мбит/с · %@", size, fps, rate, modeText0)
+    }
+
+    private static func modeText(_ mode: MoonlightPreset.DisplayMode) -> String {
         switch mode {
-        case .fullscreen: modeText = L("на весь экран")
-        case .borderless: modeText = L("без рамки")
-        case .windowed: modeText = L("окном")
+        case .fullscreen: L("на весь экран")
+        case .borderless: L("без рамки")
+        case .windowed: L("окном")
         }
-        return L("%@ · %lld к/с · %@ Мбит/с · %@", size, fps, rate, modeText)
     }
 }
 
@@ -184,15 +187,24 @@ package enum PCDesktopPrefs {
     }
 
     package static func presets(in d: UserDefaults = .standard) -> [DesktopPreset] {
-        guard let data = d.data(forKey: presets), let list = try? JSONDecoder().decode([DesktopPreset].self, from: data), !list.isEmpty else {
+        guard let data = d.data(forKey: presets), var list = try? JSONDecoder().decode([DesktopPreset].self, from: data), !list.isEmpty else {
             return DesktopPreset.defaults
+        }
+        // Один раз: до «авто» типовое 25 000 стояло у всех, кто битрейт не трогал. Дальше 25 000 — выбор человека.
+        if !d.bool(forKey: autoBitrateMigrated) {
+            for i in list.indices where list[i].bitrate == 25_000 { list[i].bitrate = MoonlightPreset.autoBitrate }
+            save(list, in: d)
         }
         return list
     }
 
     package static func save(_ list: [DesktopPreset], in d: UserDefaults = .standard) {
         if let data = try? JSONEncoder().encode(list) { d.set(data, forKey: presets) }
+        d.set(true, forKey: autoBitrateMigrated)
     }
+
+    /// Пресеты уже прошли переход «25 000 → авто».
+    package static let autoBitrateMigrated = "pcDesktop.autoBitrateMigrated"
 
     package static func vdd(in d: UserDefaults = .standard) -> [VDDResolution] {
         let list = VDDSettings.parse(list: d.string(forKey: vddList) ?? "")
