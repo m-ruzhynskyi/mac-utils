@@ -2590,19 +2590,19 @@
         }
       }
     },
-    "«Беречь стрим»: пока открыт стрим, файлы сами идут медленнее, если картинке тесно, а ход передачи виден на плашке над стримом. Настройки — «Windows-ПК» → «ПК › Файлы»" : {
+    "«Беречь стрим»: в стриме через Moonlight файлы сами идут медленнее, если картинке тесно, а ход передачи виден на плашке над стримом. Настройки — «Windows-ПК» → «ПК › Файлы»" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "“Protect the stream”: while a stream is open, files slow down by themselves when the picture needs the bandwidth, and progress shows on the bar above the stream. Settings — Windows PC → PC › Files"
+            "value" : "“Protect the stream”: when streaming through Moonlight, files slow down by themselves when the picture needs the bandwidth, and progress shows on the bar above the stream. Settings — Windows PC → PC › Files"
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "«Берегти стрім»: поки відкрито стрім, файли самі йдуть повільніше, якщо картинці тісно, а перебіг передачі видно на плашці над стрімом. Налаштування — «Windows-ПК» → «ПК › Файли»"
+            "value" : "«Берегти стрім»: у стрімі через Moonlight файли самі йдуть повільніше, якщо картинці тісно, а перебіг передачі видно на плашці над стрімом. Налаштування — «Windows-ПК» → «ПК › Файли»"
           }
         }
       }
@@ -19269,19 +19269,19 @@
         }
       }
     },
-    "Приём на Mac можно отменить: «Отменить» в уведомлении о приёме или на плашке над стримом. Выключили «Принимать файлы с ПК» — приём останавливается сразу. Пропадёт связь — докачаем с места обрыва" : {
+    "Приём на Mac можно отменить: «Отменить» в уведомлении о приёме, а в стриме через Moonlight — на плашке над стримом. Выключили «Принимать файлы с ПК» — приём останавливается сразу. Пропадёт связь — докачаем с места обрыва" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Receiving on the Mac can be cancelled: “Cancel” in the receiving notification or on the bar above the stream. Turn off “Receive files from the PC” and receiving stops at once. If the link drops, we resume where it stopped"
+            "value" : "Receiving on the Mac can be cancelled: “Cancel” in the receiving notification, or on the bar above the stream when streaming through Moonlight. Turn off “Receive files from the PC” and receiving stops at once. If the link drops, we resume where it stopped"
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Приймання на Mac можна скасувати: «Скасувати» у сповіщенні про приймання або на плашці над стрімом. Вимкнули «Приймати файли з ПК» — приймання зупиняється одразу. Зникне звʼязок — докачаємо з місця обриву"
+            "value" : "Приймання на Mac можна скасувати: «Скасувати» у сповіщенні про приймання, а в стрімі через Moonlight — на плашці над стрімом. Вимкнули «Приймати файли з ПК» — приймання зупиняється одразу. Зникне звʼязок — докачаємо з місця обриву"
           }
         }
       }

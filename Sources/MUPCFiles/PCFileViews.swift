@@ -238,7 +238,7 @@ package struct PCFilesSettingsView: View {
                         }
                     }
                 }
-                ToggleRow(L("Беречь стрим"), subtitle: L("Пока открыт стрим, файлы идут медленнее, если картинке становится тесно"),
+                ToggleRow(L("Беречь стрим"), subtitle: L("В стриме через Moonlight файлы идут медленнее, если картинке становится тесно"),
                           systemImage: "play.rectangle", isOn: $guardStream)
             }
             if receive {

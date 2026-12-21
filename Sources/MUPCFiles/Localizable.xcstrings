@@ -305,6 +305,23 @@
         }
       }
     },
+    "В стриме через Moonlight файлы идут медленнее, если картинке становится тесно" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "When streaming through Moonlight, files slow down when the picture needs the bandwidth"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "У стрімі через Moonlight файли йдуть повільніше, якщо картинці стає тісно"
+          }
+        }
+      }
+    },
     "Выбрать" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -998,23 +1015,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Перетягніть файли, щоб надіслати їх на ПК"
-          }
-        }
-      }
-    },
-    "Пока открыт стрим, файлы идут медленнее, если картинке становится тесно" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "While a stream is open, files slow down when the picture needs the bandwidth"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Поки відкрито стрім, файли йдуть повільніше, якщо картинці стає тісно"
           }
         }
       }
