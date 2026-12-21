@@ -46,9 +46,37 @@ final class PCPanelTabsTests: XCTestCase {
         let pcs = [PCRemoteInfo(id: "main", name: "Мини", host: "mini-pc"), PCRemoteInfo(id: "pc-2", name: "Рабочий", host: "100.64.0.9")]
         XCTAssertEqual(PCPanelRules.moonlightPC(pcs, targetHost: "100.64.0.9"), "pc-2")
         XCTAssertEqual(PCPanelRules.moonlightPC(pcs, targetHost: "MINI-PC"), "main")
-        XCTAssertEqual(PCPanelRules.moonlightPC(pcs, targetHost: "10.0.0.1"), "main", "адрес не совпал — первый ПК")
+        XCTAssertNil(PCPanelRules.moonlightPC(pcs, targetHost: "10.0.0.1"), "адрес не совпал, у первого свой адрес — это другой ПК")
         XCTAssertNil(PCPanelRules.moonlightPC(pcs, targetHost: nil))
         XCTAssertNil(PCPanelRules.moonlightPC([pcs[1]], targetHost: "10.0.0.1"))
+        // У первого адреса нет (не связан) — его адрес и так из Moonlight.
+        let hostless = [PCRemoteInfo(id: "main", name: "Мини"), pcs[1]]
+        XCTAssertEqual(PCPanelRules.moonlightPC(hostless, targetHost: "10.0.0.1"), "main")
+    }
+
+    /// pc-row-fix1 MEDIUM-1: в Moonlight ПК по имени Tailscale, в MU Link — по IP: узнаём по псевдонимам из Moonlight,
+    /// а чужой ПК (первый) под ним не подставляется.
+    func testMoonlightPCByAliasNotByFallback() {
+        let pcs = [PCRemoteInfo(id: "main", name: "PC", host: "100.64.0.9"), PCRemoteInfo(id: "pc-2", name: "ptah", host: "100.64.0.7")]
+        XCTAssertEqual(PCPanelRules.moonlightPC(pcs, targetHost: "ptah.tail1234.ts.net", aliases: ["100.64.0.7"]), "pc-2")
+        XCTAssertNil(PCPanelRules.moonlightPC(pcs, targetHost: "ptah.tail1234.ts.net"), "без псевдонима — не «PC»")
+        let id = PCPanelRules.moonlightPC(pcs, targetHost: "ptah.tail1234.ts.net")
+        XCTAssertEqual(PCPanelRules.desktopRow(pcs[0], moonlightID: id), .other(PCTarget(host: "100.64.0.9", name: "PC", source: .link)),
+                       "«PC» открывает свой адрес, а не ПК из Moonlight")
+        XCTAssertEqual(PCPanelRules.rosterPC(pcs, host: "100.64.0.7:47989"), "pc-2")
+        XCTAssertEqual(PCPanelRules.rosterPC(pcs, host: "ptah.tail1234.ts.net", aliases: ["100.64.0.7"]), "pc-2")
+        XCTAssertNil(PCPanelRules.rosterPC(pcs, host: "100.64.0.8"), "нет в MU Link — nil, без «первого»")
+    }
+
+    /// Сколько молчит строка (для зависшего стрима другого ПК): только с известного момента и если и RDP молчит.
+    func testOfflineFor() {
+        let now = Date(timeIntervalSince1970: 1_000_000)
+        let gone = PCRemoteInfo(id: "pc-2", name: "ptah", host: "100.64.0.7", link: .offline(since: now.addingTimeInterval(-90)), rdpPort: false)
+        XCTAssertEqual(PCPanelRules.offlineFor(gone, now: now), 90)
+        var rdp = gone; rdp.rdpPort = true
+        XCTAssertNil(PCPanelRules.offlineFor(rdp, now: now), "RDP отвечает — ПК на месте")
+        XCTAssertNil(PCPanelRules.offlineFor(PCRemoteInfo(id: "pc-2", name: "ptah", link: .offline(since: nil)), now: now))
+        XCTAssertNil(PCPanelRules.offlineFor(PCRemoteInfo(id: "pc-2", name: "ptah", link: .online), now: now))
     }
 
     /// «Рабочий стол» у каждого ПК с адресом (pc-row-desk-1221): ПК из Moonlight — основной, другой — по своему адресу.

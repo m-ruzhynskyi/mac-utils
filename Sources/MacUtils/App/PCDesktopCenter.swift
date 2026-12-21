@@ -8,6 +8,7 @@ import MULink
 import MUMoonlightKeys
 import MUMoonlightStream
 import MUPCDesktop
+import MUPCRemote
 import MUPCStatus
 
 /// «Рабочий стол ПК» (MOON-6) в приложении: сессия `MUPCDesktop` поверх статуса ПК, горячая клавиша, плашка стрима,
@@ -55,6 +56,11 @@ enum PCDesktopCenter {
         overlay.onDisconnect = { disconnect() }
         // Пункт «<имя ПК>» в ⌥Tab — рядом с программами Mac, даже когда стрим не запущен.
         AppSwitcher.shared.extraItems = { switcherItems() }
+        // Стрим другого ПК (из его строки): точка на плашке и «пропал» — по строке этого ПК (MU Link и порт RDP).
+        PCRemoteCenter.model.$pcs
+            .receive(on: RunLoop.main)
+            .sink { pcs in MainActor.assumeIsolated { noteRows(pcs) } }
+            .store(in: &cancellables)
         // Сочетание — только пока адрес ПК известен: у кого ПК нет, оно не занято во всей системе.
         PCStatusCenter.monitor.$target
             .map { $0 != nil }
@@ -98,6 +104,14 @@ enum PCDesktopCenter {
         } else {
             HotKeyCenter.shared.unregister(id: HotKeyID.pcDesktop)
         }
+    }
+
+    /// Строки вкладки «ПК» → сессии: на связи ли ПК стрима, если он не основной, и сколько уже молчит.
+    static func noteRows(_ pcs: [PCRemoteInfo], now: Date = Date()) {
+        guard let active = session.activeTarget, !session.activeIsMain,
+              let id = PCPanelRules.rosterPC(pcs, host: active.host, aliases: MoonlightPrefs.aliases(of: active.host)),
+              let pc = pcs.first(where: { $0.id == id }) else { return }
+        session.noteOtherPC(host: active.host, reachable: pc.isReachable, offlineFor: PCPanelRules.offlineFor(pc, now: now))
     }
 
     /// Плашка следит за курсором, только пока Moonlight открыт.
@@ -214,11 +228,13 @@ final class BuiltinStream: BuiltinStreaming {
     }
 }
 
-/// Блокировка Windows через MU Link: `lock` и `ack` за 3 с (`LinkClient.lock`).
+/// Блокировка Windows через MU Link: `lock` и `ack` за 3 с (`LinkClient.lock`) — тому ПК списка, чей стрим открыт
+/// (по адресу или его псевдониму из Moonlight). Такого ПК нет или он не на связи — nil: запасной путь, Win+L в стрим.
 @MainActor
 final class LinkLocker: PCLocking {
-    func lockWithAck() async -> PCLockResult? {
-        let client = LinkCenter.client
+    func lockWithAck(host: String) async -> PCLockResult? {
+        guard let id = PCPanelRules.rosterPC(PCRemoteCenter.model.pcs, host: host, aliases: MoonlightPrefs.aliases(of: host)) else { return nil }
+        let client = PCRemoteCenter.client(for: id)
         guard case .online = client.state else { return nil }
         return Self.map(await client.lock())
     }

@@ -172,7 +172,14 @@ final class PCDesktopTests: XCTestCase {
     @MainActor private final class FakeLocker: PCLocking {
         var result: PCLockResult?
         var calls = 0
-        func lockWithAck() async -> PCLockResult? { calls += 1; return result }
+        /// Какие ПК просили заблокировать (адрес ПК стрима).
+        var hosts: [String] = []
+        /// Эти адреса — не среди связанных по MU Link: nil, как у настоящего `LinkLocker`.
+        var unknown: Set<String> = []
+        func lockWithAck(host: String) async -> PCLockResult? {
+            calls += 1; hosts.append(host)
+            return unknown.contains(host) ? nil : result
+        }
     }
 
     @MainActor private final class FakeKeys: PCStreamKeySending {
@@ -794,5 +801,138 @@ extension PCDesktopTests {
         XCTAssertTrue(DesktopSession.sameHost(nil, nil))
         XCTAssertFalse(DesktopSession.sameHost("100.64.0.7", nil))
         XCTAssertFalse(DesktopSession.sameHost("100.64.0.7", "100.64.0.8"))
+    }
+}
+
+// MARK: - Правки ревью PR #323 (pc-row-fix1-1221)
+
+extension PCDesktopTests {
+    private var ptahPC: PCTarget { PCTarget(host: "100.64.0.7", name: "ptah", source: .link) }
+
+    /// HIGH-1: «Отключиться» блокирует ПК стрима, а не первый ПК MU Link; ПК стрима нет в MU Link — Win+L в стрим.
+    @MainActor
+    func testDisconnectLocksTheStreamedPC() async {
+        let moonlight = FakeMoonlight()
+        var clock = Date()
+        // Между запусками — больше `startingTimeout`: повтор не считается «Moonlight ещё запускается».
+        let (session, monitor, _) = make(moonlight, now: { clock })
+        let locker = FakeLocker(), keys = FakeKeys()
+        session.locker = locker
+        session.keySender = keys
+        locker.result = .confirmed
+        let work = monitor.presets[0]
+
+        _ = session.open(work, pc: ptahPC)
+        moonlight.isRunning = true
+        let r1 = await session.disconnect()
+        XCTAssertEqual(r1, .confirmed)
+        XCTAssertEqual(locker.hosts, ["100.64.0.7"], "блокируется ptah — ПК стрима")
+        XCTAssertEqual(keys.sent, 0)
+
+        // Основной ПК — его адрес.
+        moonlight.isRunning = false
+        clock += DesktopSession.startingTimeout + 1
+        XCTAssertNotEqual(session.open(work), .busy)
+        moonlight.isRunning = true
+        _ = await session.disconnect()
+        XCTAssertEqual(locker.hosts.last, "100.101.102.103")
+
+        // ptah не связан по MU Link — не «подтверждено» чужим ПК, а Win+L в стрим.
+        locker.unknown = ["100.64.0.7"]
+        moonlight.isRunning = false
+        clock += DesktopSession.startingTimeout + 1
+        XCTAssertNotEqual(session.open(work, pc: ptahPC), .busy)
+        moonlight.isRunning = true
+        let r3 = await session.disconnect()
+        XCTAssertEqual(locker.hosts.last, "100.64.0.7")
+        if case .unconfirmed? = r3 {} else { XCTFail("без MU Link — Win+L без подтверждения, а не \(String(describing: r3))") }
+        XCTAssertEqual(keys.sent, 1, "запасной путь — Win+L в стрим")
+    }
+
+    /// LOW-1: точка плашки и зависший стрим Moonlight другого ПК — по его строке; основной — по монитору, как раньше.
+    @MainActor
+    func testOtherPCDotAndHungStream() {
+        let moonlight = FakeMoonlight()
+        var clock = Date()
+        let (session, monitor, _) = make(moonlight, now: { clock })
+        _ = session.open(monitor.presets[0], pc: ptahPC)
+        moonlight.isRunning = true
+        XCTAssertNil(session.otherReachable, "пока строка не пришла — неизвестно")
+        XCTAssertEqual(StreamBar.dotState(main: false, monitor: .online, other: session.otherReachable), .checking, "неизвестно — серая")
+
+        session.noteOtherPC(host: "100.64.0.7", reachable: true, offlineFor: nil)
+        XCTAssertEqual(StreamBar.dotState(main: false, monitor: .gone, other: session.otherReachable), .online, "ptah на связи — зелёная")
+        session.noteOtherPC(host: "100.101.102.103", reachable: false, offlineFor: 600)
+        XCTAssertEqual(session.otherReachable, true, "строка другого ПК — не про стрим")
+        XCTAssertEqual(moonlight.terminated, 0)
+
+        session.noteOtherPC(host: "100.64.0.7", reachable: false, offlineFor: 30)
+        XCTAssertEqual(StreamBar.dotState(main: false, monitor: .online, other: session.otherReachable), .checking, "ptah молчит — серая")
+        XCTAssertEqual(moonlight.terminated, 0, "молчит меньше минуты — не закрываем")
+        session.noteOtherPC(host: "100.64.0.7", reachable: false, offlineFor: DesktopSession.otherGoneAfter)
+        XCTAssertEqual(moonlight.terminated, 1, "ptah пропал — зависший стрим закрыт")
+        XCTAssertNil(session.activeTarget)
+
+        // Основной ПК: строка не решает, только монитор.
+        moonlight.isRunning = false
+        clock += DesktopSession.startingTimeout + 1
+        if case .launched = session.open(monitor.presets[0]) {} else { XCTFail("основной ПК — запуск") }
+        XCTAssertTrue(session.activeIsMain)
+        moonlight.isRunning = true
+        session.noteOtherPC(host: "100.101.102.103", reachable: false, offlineFor: 600)
+        XCTAssertEqual(moonlight.terminated, 1)
+        XCTAssertEqual(StreamBar.dotState(main: true, monitor: .sunshineDown, other: false), .sunshineDown)
+    }
+
+    /// LOW-4: плашка стрима другого ПК — его имя, без пинга основного.
+    @MainActor
+    func testStreamBarForOtherPC() {
+        let moonlight = FakeMoonlight()
+        let (session, monitor, _) = make(moonlight)
+        _ = session.open(monitor.presets[0], pc: ptahPC)
+        XCTAssertFalse(session.activeIsMain)
+        XCTAssertEqual(session.activeTarget?.name, "ptah")
+        XCTAssertEqual(StreamBar.text(name: session.activeTarget?.name ?? "", preset: session.activePreset, pingMs: nil), "ptah · пресет 2560×1664")
+    }
+
+    /// LOW-4: «Moonlight уже открыт» (не Mac Utils) из строки другого ПК — вопрос называет ПК, «Переподключить» — его адрес.
+    @MainActor
+    func testReconnectQuestionForOtherPC() async {
+        let moonlight = FakeMoonlight()
+        moonlight.isRunning = true
+        let (session, monitor, _) = make(moonlight)
+        var asked: [DesktopSession.ReconnectQuestion] = []
+        session.ask = { asked.append($0) }
+        XCTAssertEqual(session.open(monitor.presets[0], pc: ptahPC), .asked)
+        XCTAssertEqual(asked.count, 1)
+        XCTAssertTrue(asked[0].detail.contains("«ptah»"), asked[0].detail)
+        asked[0].reconnect()
+        await session.relaunchTask?.value
+        XCTAssertEqual(moonlight.launched.last?[5], "100.64.0.7")
+        XCTAssertEqual(session.activeTarget, ptahPC)
+
+        // Основной ПК — прежний текст, без имени.
+        let other = FakeMoonlight()
+        other.isRunning = true
+        let (main, mainMonitor, _) = make(other)
+        main.ask = { asked.append($0) }
+        XCTAssertEqual(main.open(mainMonitor.presets[0]), .asked)
+        XCTAssertEqual(asked.last?.detail, "Переподключить с пресетом «Работа · 2560×1664 · 60»? Текущий стрим закроется.")
+    }
+
+    /// LOW-2: ПК нет среди хостов Moonlight — понятный тост до «not paired» от Moonlight; основной (он в Moonlight) — без тоста.
+    @MainActor
+    func testNoticeWhenMoonlightDoesNotKnowPC() {
+        let moonlight = FakeMoonlight()
+        var clock = Date()
+        let (session, monitor, _) = make(moonlight, now: { clock })
+        var notes: [String] = []
+        session.notify = { title, _ in notes.append(title) }
+        _ = session.open(monitor.presets[0])
+        XCTAssertEqual(notes, [], "основной ПК есть в Moonlight")
+        clock += DesktopSession.startingTimeout + 1
+        _ = session.open(monitor.presets[0], pc: ptahPC)
+        XCTAssertEqual(notes, ["ПК «ptah» не добавлен в Moonlight"])
+        XCTAssertEqual(moonlight.launched.count, 2, "всё равно запускаем: адрес мог быть записан в Moonlight иначе")
     }
 }

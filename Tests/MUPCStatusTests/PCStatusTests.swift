@@ -177,6 +177,33 @@ final class PCStatusTests: XCTestCase {
         XCTAssertFalse(MoonlightPrefs.isTailscale("100.128.0.1"))
     }
 
+    /// pc-row-fix1: адреса одного хоста Moonlight — один ПК (имя Tailscale и IP); сравнение нормализованное; только
+    /// разрешённые ключи.
+    func testMoonlightAliasesAndNormalizedHosts() {
+        let prefs = FakePrefs([
+            "hosts.size": NSNumber(value: 2),
+            "hosts.1.manualaddress": "ptah.tail1234.ts.net", "hosts.1.localaddress": "100.64.0.7:47989", "hosts.1.certificate": "SECRET",
+            "hosts.2.localaddress": "192.168.1.20",
+        ])
+        XCTAssertEqual(MoonlightPrefs.aliases(of: "PTAH.tail1234.ts.net.", read: prefs.reader), ["PTAH.tail1234.ts.net.", "100.64.0.7"])
+        XCTAssertEqual(MoonlightPrefs.aliases(of: "100.64.0.7", read: prefs.reader), ["100.64.0.7", "ptah.tail1234.ts.net"])
+        XCTAssertEqual(MoonlightPrefs.aliases(of: "10.0.0.1", read: prefs.reader), ["10.0.0.1"], "Moonlight не знает — только сам адрес")
+        XCTAssertTrue(MoonlightPrefs.knows("192.168.1.20", read: prefs.reader))
+        XCTAssertTrue(MoonlightPrefs.knows("100.64.0.7", read: prefs.reader))
+        XCTAssertFalse(MoonlightPrefs.knows("100.64.0.8", read: prefs.reader))
+        for key in prefs.read {
+            let last = String(key.split(separator: ".").last ?? "")
+            XCTAssertTrue(key == "hosts.size" || MoonlightPrefs.hostKeys.contains(last), "лишний ключ \(key)")
+        }
+
+        XCTAssertTrue(PCTarget.sameHost("Ptah.Tail1234.ts.net.", "ptah.tail1234.ts.net"))
+        XCTAssertTrue(PCTarget.sameHost("100.64.0.7:47989", "100.64.0.7"))
+        XCTAssertTrue(PCTarget.sameHost("[fd7a:115c:a1e0::7]:3389", "FD7A:115C:A1E0::7"))
+        XCTAssertFalse(PCTarget.sameHost("100.64.0.7", "100.64.0.70"))
+        XCTAssertFalse(PCTarget.matches(nil, any: ["100.64.0.7"]))
+        XCTAssertFalse(PCTarget.matches("  ", any: [""]), "пустой адрес ни с чем не совпадает")
+    }
+
     // MARK: - «Подключить»
 
     func testConnectCommandArgumentsAndQuoting() throws {

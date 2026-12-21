@@ -19,6 +19,26 @@ package struct PCTarget: Equatable, Sendable {
     package var source: Source
 
     package init(host: String, name: String, source: Source) { self.host = host; self.name = name; self.source = source }
+
+    /// Адрес для сравнения: без порта и скобок IPv6, без точки в конце имени, без регистра.
+    package static func normalized(_ host: String) -> String {
+        var h = MoonlightPrefs.stripPort(host).lowercased()
+        while h.hasSuffix(".") { h.removeLast() }
+        return h
+    }
+
+    /// Один и тот же адрес ПК (нормализованно); оба nil — тоже один. Имя и IP одного ПК так не сравнить —
+    /// для этого `MoonlightPrefs.aliases`.
+    package static func sameHost(_ a: String?, _ b: String?) -> Bool {
+        guard let a, let b else { return a == nil && b == nil }
+        return normalized(a) == normalized(b)
+    }
+
+    /// Адрес `host` — один из `candidates` (сам адрес и его псевдонимы).
+    package static func matches(_ host: String?, any candidates: [String]) -> Bool {
+        guard let host, !normalized(host).isEmpty else { return false }
+        return candidates.contains { sameHost(host, $0) }
+    }
 }
 
 /// Что известно от MU Link (связка — в приложении: `LinkClient` → сюда). Модуль от MU Link не зависит.

@@ -15,8 +15,9 @@ package enum PCLockResult: Equatable, Sendable {
 
 /// Блокировка Windows с подтверждением — MU Link (`lock` → `ack` за 3 с). Связка — в приложении (`LinkClient.lock`).
 package protocol PCLocking: AnyObject {
-    /// nil — MU Link не на связи; иначе итог за ≤ 3 с.
-    @MainActor func lockWithAck() async -> PCLockResult?
+    /// Заблокировать ПК с этим адресом (ПК стрима). nil — такого ПК нет среди связанных по MU Link или он не на связи:
+    /// тогда запасной путь, Win+L в стрим. Иначе итог за ≤ 3 с.
+    @MainActor func lockWithAck(host: String) async -> PCLockResult?
 }
 
 /// Запасной путь: Win+L в окно стрима (MOON-2, `MUMoonlightKeys`, #231). Подтверждения нет.
@@ -84,7 +85,11 @@ package final class DesktopSession: ObservableObject {
         didSet { if activePreset == nil { activeVia = nil; activeTarget = nil } }
     }
     /// ПК текущего стрима: строка вкладки «ПК» открывает рабочий стол своего ПК, не только основного (`monitor.target`).
-    @Published package private(set) var activeTarget: PCTarget?
+    @Published package private(set) var activeTarget: PCTarget? {
+        didSet { if !PCTarget.sameHost(activeTarget?.host, oldValue?.host) { otherReachable = nil } }
+    }
+    /// На связи ли ПК стрима, если он не основной (о нём знает его строка во вкладке «ПК», а не монитор). nil — неизвестно.
+    @Published package private(set) var otherReachable: Bool?
     /// Чем открыт текущий стрим «Рабочего стола ПК»; nil — ничем (или Moonlight открыт не Mac Utils).
     private var activeVia: DesktopOpener?
     @Published package private(set) var disconnecting = false
@@ -183,7 +188,10 @@ package final class DesktopSession: ObservableObject {
                 return .broughtToFront
             }
             trace("Moonlight открыт не Mac Utils — спрашиваю, переподключить ли с «\(preset.name)»")  // l10n: data — строка журнала
-            ask(ReconnectQuestion(title: L("Moonlight уже открыт"), detail: L("Переподключить с пресетом «%@»? Текущий стрим закроется.", label),
+            let detail = pc.map { !Self.sameHost($0.host, monitor.target?.host) } == true
+                ? L("Переподключить к «%@» с пресетом «%@»? Текущий стрим закроется.", pc?.name ?? "", label)
+                : L("Переподключить с пресетом «%@»? Текущий стрим закроется.", label)
+            ask(ReconnectQuestion(title: L("Moonlight уже открыт"), detail: detail,
                                   reconnect: { [weak self] in self?.confirmReconnect(preset, pc: pc) },
                                   showOnly: { [weak self] in self?.showOnly() }))
             return .asked
@@ -198,11 +206,8 @@ package final class DesktopSession: ObservableObject {
         activePreset == preset && Self.sameHost(activeTarget?.host, pc?.host)
     }
 
-    /// Один и тот же адрес ПК (без учёта регистра); оба nil — тоже один.
-    package nonisolated static func sameHost(_ a: String?, _ b: String?) -> Bool {
-        guard let a, let b else { return a == nil && b == nil }
-        return a.caseInsensitiveCompare(b) == .orderedSame
-    }
+    /// Один и тот же адрес ПК (нормализованно, `PCTarget.sameHost`); оба nil — тоже один.
+    package nonisolated static func sameHost(_ a: String?, _ b: String?) -> Bool { PCTarget.sameHost(a, b) }
 
     /// Стрим открыт для основного ПК (`monitor.target`): плашка показывает его пинг и состояние, «ПК пропал» — о нём.
     package var activeIsMain: Bool { activeTarget == nil || Self.sameHost(activeTarget?.host, monitor.target?.host) }
@@ -366,6 +371,12 @@ package final class DesktopSession: ObservableObject {
         activeTarget = pc
         log("рабочий стол ПК: \(command.line)")
         trace("запуск «\(preset.name)»: \(command.shown)")  // l10n: data — строка журнала
+        if let pc, !MoonlightPrefs.knows(pc.host, read: moonlightPrefs) {
+            // ПК нет среди хостов Moonlight: Moonlight скажет своё «not paired» — объяснить заранее, что делать.
+            trace("ПК нет среди хостов Moonlight — Moonlight может не подключиться")  // l10n: data — строка журнала
+            notify?(L("ПК «%@» не добавлен в Moonlight", pc.name),
+                    L("Добавьте и свяжите его в Moonlight или выберите «Встроенный» в «Чем открывать»"))
+        }
         if let screen = targetScreen {
             let mode = preset.displayMode ?? defaultMode
             Task { await self.placeWhenReady(on: screen, mode: mode) }
@@ -440,7 +451,8 @@ package final class DesktopSession: ObservableObject {
     package func lockWindows() async -> PCLockResult {
         let noLink = L("Нет связи с %@", PCAppName.current)
         var why = noLink
-        if let locker, let result = await locker.lockWithAck() {
+        // Блокируется ПК стрима (строка другого ПК — он, а не основной).
+        if let locker, let host = activeTarget?.host ?? monitor.target?.host, let result = await locker.lockWithAck(host: host) {
             if result == .confirmed { return .confirmed }
             if case .unconfirmed(let text) = result { why = text }
         }
@@ -505,15 +517,33 @@ package final class DesktopSession: ObservableObject {
         activePreset = nil
     }
 
+    /// Строка другого ПК (не основного) поменялась: на связи ли он (точка на плашке) и пропал ли (MU Link молчит дольше
+    /// `otherGoneAfter`) — тогда зависший стрим Moonlight закрыть, как у основного. Не ПК стрима — ничего.
+    package func noteOtherPC(host: String, reachable: Bool, offlineFor: TimeInterval?) {
+        guard let active = activeTarget, !activeIsMain, Self.sameHost(active.host, host) else { return }
+        if otherReachable != reachable { otherReachable = reachable }
+        guard !reachable, let offlineFor, offlineFor >= Self.otherGoneAfter else { return }
+        closeHung(reason: "ПК стрима пропал — закрываю зависший стрим")  // l10n: data — строка журнала
+    }
+
+    /// Сколько ПК из строки молчит, прежде чем его стрим считается зависшим (основной ПК решает монитор).
+    package static let otherGoneAfter: TimeInterval = 60
+
     /// ПК пропал — зависшее окно Moonlight закрыть (настройка «Закрывать зависший стрим»).
     /// Закрывается только стрим, открытый «Рабочим столом ПК» (`activePreset`): Moonlight со списком хостов или стрим
     /// другого ПК не трогаем.
     package func pcGone() {
         // Встроенный сам показывает «ПК пропал»; Moonlight, открытый не нами, не трогаем.
         // Пропал основной ПК (его следит монитор): стрим другого ПК из строки вкладки «ПК» не трогаем.
-        guard PCDesktopPrefs.bool(PCDesktopPrefs.closeHung, in: defaults), moonlight.isRunning, activePreset != nil, activeVia == .moonlight,
-              activeIsMain else { return }
-        log("ПК пропал — закрываю зависший стрим")
+        guard activeIsMain else { return }
+        closeHung(reason: "ПК пропал — закрываю зависший стрим")  // l10n: data — строка журнала
+    }
+
+    /// Закрывается только стрим Moonlight, открытый «Рабочим столом ПК»; встроенный сам показывает «ПК пропал».
+    private func closeHung(reason: String) {
+        guard PCDesktopPrefs.bool(PCDesktopPrefs.closeHung, in: defaults), moonlight.isRunning, activePreset != nil, activeVia == .moonlight
+        else { return }
+        log(reason)
         moonlight.terminate()
         activePreset = nil
     }

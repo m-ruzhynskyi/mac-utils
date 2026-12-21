@@ -477,6 +477,23 @@
         }
       }
     },
+    "Добавьте и свяжите его в Moonlight или выберите «Встроенный» в «Чем открывать»" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add and pair it in Moonlight, or choose “Built-in” under “Open with”"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Додайте й зв’яжіть його в Moonlight або виберіть «Вбудований» у «Чим відкривати»"
+          }
+        }
+      }
+    },
     "Если поддерживает видеокарта ПК; нагрузка на сеть больше" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1044,6 +1061,23 @@
         }
       }
     },
+    "ПК «%@» не добавлен в Moonlight" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "PC “%@” isn’t added to Moonlight"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ПК «%@» не додано в Moonlight"
+          }
+        }
+      }
+    },
     "ПК может быть не заблокирован" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1074,6 +1108,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "ПК зник — вікно Moonlight закривається, замість нього «ПК зник»"
+          }
+        }
+      }
+    },
+    "Переподключить к «%@» с пресетом «%@»? Текущий стрим закроется." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reconnect to “%@” with the “%@” preset? The current stream will close."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Перепідключити до «%@» з пресетом «%@»? Поточний стрим закриється."
           }
         }
       }
