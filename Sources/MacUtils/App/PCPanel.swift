@@ -8,7 +8,7 @@ import MUPower
 
 /// Панель значка ПК (winapp-hidden-1212, вариант 1): вкладки «ПК | Свет», последняя запоминается; точка на неактивной
 /// вкладке — там важное. «ПК» — одна карточка на каждый ПК: состояние (у ПК из Moonlight — монитор Moonlight), ДБЖ,
-/// «Подключиться» с экраном RDP, «Moonlight ▾», «Разбудить»; бывший раздел «Подключение к ПК» влит туда же.
+/// «Подключиться» с экраном RDP, «Рабочий стол ▾», «Разбудить» (если включено в Параметрах); бывший раздел «Подключение к ПК» влит туда же.
 /// «Свет» — раздел «Свет дома» как был. Без общего меню и настроек Mac Utils: настройки — кнопками внутри вкладок.
 struct PCPanelView: View {
     @ObservedObject var power: PowerService
@@ -26,6 +26,7 @@ struct PCPanelView: View {
 
     @AppStorage(Pref.pcPanelTab) private var storedTab = PCPanelTab.pc.rawValue
     @AppStorage(Pref.windowsAppHidden) private var hidesWindowsApp = false
+    @AppStorage(Pref.pcShowWake) private var showsWake = false
 
     private var selected: PCPanelTab { tab ?? PCPanelTab.stored(storedTab) }
 
@@ -61,8 +62,8 @@ struct PCPanelView: View {
                                         return PCPanelRules.moonlightStatus(state: monitor.state, headline: monitor.headline,
                                                                             detail: monitor.detail, pc: pc, now: date)
                                     },
-                                    extra: { pc in pc.id == moonlightID ? AnyView(PCMoonlightButton(monitor: monitor, actions: actions)) : nil },
-                                    hidesWindowsApp: $hidesWindowsApp)
+                                    extra: { pc in pc.id == moonlightID ? AnyView(PCDesktopButton(monitor: monitor, actions: actions)) : nil },
+                                    hidesWindowsApp: $hidesWindowsApp, showsWake: showsWake)
             }
         } else {
             PCStatusPanel(monitor: monitor, actions: actions, showsName: true)
@@ -114,9 +115,10 @@ struct PCPanelTabBar: View {
     }
 }
 
-/// «Moonlight ▾» в карточке ПК — бывшая большая кнопка и чипы пресетов «Подключения к ПК»: нажатие — стрим с выбранным
-/// пресетом (или «Рабочий стол ПК», если так настроено), стрелка — выбор пресета (как чип: ПК на связи — сразу открыть).
-struct PCMoonlightButton: View {
+/// «Рабочий стол ▾» в карточке ПК — бывшая «Moonlight ▾»: нажатие — рабочий стол ПК с выбранным пресетом тем, что
+/// выбрано в Параметрах («Чем открывать»: встроенный или Moonlight — выбора в строке нет, решение 21.12),
+/// стрелка — только пресет (как чип: ПК на связи — сразу открыть).
+struct PCDesktopButton: View {
     @ObservedObject var monitor: PCStatusMonitor
     let actions: PCStatusActions
 
@@ -126,7 +128,7 @@ struct PCMoonlightButton: View {
         // Как «Подключиться» + «Весь экран Retina ⌄»: кнопка — стрим, отдельная стрелка — пресеты (одним нажатием,
         // а не долгим, как у Menu с primaryAction). ПК не готов — кнопка неактивна, пресет выбрать можно.
         HStack(spacing: 2) {
-            Button("Moonlight") { actions.connect(monitor.selectedPreset) }
+            Button(L("Рабочий стол")) { actions.connect(monitor.selectedPreset) }
                 .buttonStyle(.graphite(.secondary, size: .compact))
                 .fixedSize()
                 .disabled(!canConnect)
@@ -144,8 +146,8 @@ struct PCMoonlightButton: View {
             }
             .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
             .font(DS.Font.rowSub)
-            .help(L("Пресет Moonlight: %@", monitor.selectedPreset.name))
-            .accessibilityLabel(L("Пресет Moonlight"))
+            .help(L("Пресет рабочего стола: %@", monitor.selectedPreset.name))
+            .accessibilityLabel(L("Пресет рабочего стола"))
         }
     }
 }

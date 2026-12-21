@@ -27,6 +27,8 @@ package enum Pref {
     package static let windowsAppKeys = "windowsAppKeysEnabled"
     /// «Подключаться без окна Windows App» (winapp-hidden-1212): только окно сеанса, по умолчанию выключено.
     package static let windowsAppHidden = "windowsAppHiddenConnect"
+    /// «Разбудить» (Wake-on-LAN) в строке ПК панели значка: по умолчанию не показывается (решение 21.12).
+    package static let pcShowWake = "pcShowWake"
     /// Вкладка панели значка ПК («ПК» | «Свет»): последняя выбранная — состояние, не настройка.
     package static let pcPanelTab = "pcPanelTab"
     /// ДБЖ ПК (MOON-7): окно «Пропал свет» на Mac при пропаже света у ПК.
@@ -342,6 +344,7 @@ package enum Pref {
             moonlightKeysQuit: "altF4",
             windowsAppKeys: false,
             windowsAppHidden: false,
+            pcShowWake: false,
             pcPowerPanel: true,
             pcClipboard: true,
             pcClipboardAlways: false,

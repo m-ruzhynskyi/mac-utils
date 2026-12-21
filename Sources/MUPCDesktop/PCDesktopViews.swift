@@ -37,6 +37,10 @@ package struct PCDesktopSettingsSheet: View {
     @AppStorage(PCDesktopPrefs.screen) private var screen = DesktopScreenChoice.cursor.rawValue
     @AppStorage(PCDesktopPrefs.mode) private var mode = MoonlightPreset.DisplayMode.fullscreen.rawValue
     @AppStorage(PCDesktopPrefs.vddList) private var vddList = ""
+    @AppStorage(PCDesktopPrefs.opener) private var opener = DesktopOpener.moonlight.rawValue
+    @AppStorage(PCDesktopPrefs.codec) private var codec = BuiltinOptions.Codec.auto.rawValue
+    @AppStorage(PCDesktopPrefs.yuv444) private var yuv444 = false
+    @Environment(\.openURL) private var openURL
     @State private var editing: DesktopPreset?
     @State private var howTo = false
     @State private var vddDraft = ""
@@ -76,6 +80,8 @@ package struct PCDesktopSettingsSheet: View {
         Text(L("Рабочий стол ПК")).font(DS.Font.manrope(20, .heavy, relativeTo: .title2)).foregroundStyle(.dsText)
         Text(L("Mac Utils сам запускает Moonlight с нужным пресетом и ставит окно куда надо. К/с и задержку Moonlight наружу не отдаёт, поэтому на плашке их нет."))
             .font(DS.Font.caption).foregroundStyle(.dsMute).fixedSize(horizontal: false, vertical: true)
+
+        builtinSettings
 
         GroupLabel(L("Как открыть"))
         ListCard {
@@ -136,6 +142,40 @@ package struct PCDesktopSettingsSheet: View {
         }
     }
 
+    /// «Чем открывать» и то, что есть только у встроенного стрима: кодек, 4:4:4, «О компоненте».
+    @ViewBuilder private var builtinSettings: some View {
+        let available = session.builtin?.isAvailable == true
+        GroupLabel(L("Чем открывать"))
+        ListCard {
+            Row(L("Чем открывать"),
+                subtitle: available ? L("Встроенный — окно MU Stream из Mac Utils. Moonlight — отдельная программа, если установлена")
+                                    : L("Встроенного стрима нет в этой сборке Mac Utils — открывает Moonlight"),
+                systemImage: "play.display") {
+                if available {
+                    Segmented(selection: $opener, options: [(DesktopOpener.builtin.rawValue, L("Встроенный")), (DesktopOpener.moonlight.rawValue, "Moonlight")])
+                }
+            }
+            if available, opener == DesktopOpener.builtin.rawValue {
+                Row(L("Кодек"), subtitle: L("Авто выбирает лучший, который поддерживают ПК и этот Mac"), systemImage: "film") {
+                    Segmented(selection: $codec, options: [(BuiltinOptions.Codec.auto.rawValue, L("Авто")), (BuiltinOptions.Codec.hevc.rawValue, "HEVC"),
+                                                           (BuiltinOptions.Codec.h264.rawValue, "H.264")])
+                }
+                ToggleRow(L("Чёткий цветной текст (4:4:4)"), subtitle: L("Если поддерживает видеокарта ПК; нагрузка на сеть больше"),
+                          systemImage: "textformat", isOn: $yuv444)
+                Row(L("О компоненте"), subtitle: L("MU Stream — отдельная открытая программа под лицензией GPLv3, использует moonlight-common-c"),
+                    systemImage: "doc.text") {
+                    if let source = session.builtin?.sourceURL {
+                        Button(L("Исходный код")) { openURL(source) }.buttonStyle(.graphite(.secondary, size: .compact))
+                            .help(source.absoluteString)
+                    }
+                    if let folder = session.builtin?.licensesFolder {
+                        Button(L("Лицензии")) { openURL(folder) }.buttonStyle(.graphite(.secondary, size: .compact))
+                    }
+                }
+            }
+        }
+    }
+
     private func saveVDD() {
         let list = VDDSettings.parse(list: vddDraft)
         guard !list.isEmpty else { return }
@@ -152,6 +192,12 @@ struct PCDesktopPresetEditor: View {
     let defaultMode: MoonlightPreset.DisplayMode
     let save: (DesktopPreset) -> Void
     let cancel: () -> Void
+
+    /// «Авто» — битрейт считает Moonlight или MU Stream; снятая галочка — своё число (по умолчанию 20 Мбит/с).
+    private var autoBitrate: Binding<Bool> {
+        Binding(get: { preset.bitrate == MoonlightPreset.autoBitrate },
+                set: { preset.bitrate = $0 ? MoonlightPreset.autoBitrate : 20_000 })
+    }
 
     private var sizes: [VDDResolution] {
         var seen = Set<String>()
@@ -174,8 +220,11 @@ struct PCDesktopPresetEditor: View {
                     Text(L("К/с")).font(DS.Font.rowTitle).foregroundStyle(.dsText)
                     Segmented(selection: $preset.fps, options: [(30, "30"), (60, "60")])
                     Text(L("Кбит/с")).font(DS.Font.rowTitle).foregroundStyle(.dsText)
-                    TextField("", value: $preset.bitrate, format: .number.grouping(.never))
-                        .textFieldStyle(.graphiteMono).frame(width: 90).accessibilityLabel(L("Битрейт, Кбит/с"))
+                    Toggle(L("Авто"), isOn: autoBitrate).toggleStyle(.checkbox)
+                    if preset.bitrate != MoonlightPreset.autoBitrate {
+                        TextField("", value: $preset.bitrate, format: .number.grouping(.never))
+                            .textFieldStyle(.graphiteMono).frame(width: 90).accessibilityLabel(L("Битрейт, Кбит/с"))
+                    }
                 }
                 Text(L("Режим")).font(DS.Font.rowTitle).foregroundStyle(.dsText)
                 Segmented(selection: $preset.displayMode, options: [(nil, L("Как в «Окне»")), (.fullscreen, L("Весь экран")), (.borderless, L("Без рамки")), (.windowed, L("Окно (режим)"))])
@@ -184,7 +233,7 @@ struct PCDesktopPresetEditor: View {
                 Spacer()
                 Button(L("Отмена"), action: cancel).buttonStyle(.graphite(.secondary))
                 Button(L("Сохранить")) { save(preset) }.buttonStyle(.graphite(.primary)).keyboardShortcut(.defaultAction)
-                    .disabled(preset.name.trimmingCharacters(in: .whitespaces).isEmpty || !(500...500_000).contains(preset.bitrate))
+                    .disabled(preset.name.trimmingCharacters(in: .whitespaces).isEmpty || !(preset.bitrate == MoonlightPreset.autoBitrate || (500...500_000).contains(preset.bitrate)))
             }
         }
         .padding(DS.Space.l)

@@ -1,0 +1,1075 @@
+import AppKit
+import AVFoundation
+import MUStreamCore
+import MUStreamEngine
+
+/// Вікно сеансу. Клавіші отримує саме, без перехоплення й без «Універсального доступу».
+class StreamWindow: NSWindow, NSWindowDelegate {
+    private let content = NSView()
+    private let view = VideoView(frame: .zero)
+    private let panel = SessionPanel()
+    private let overlay = OverlayView()
+    private var translator = KeyTranslator()
+    private(set) var mouse = MouseCapture()
+    /// Де зберігається «захоплювати мишу» (одне налаштування на всі сеанси й обидва вигляди вікна). Тести підміняють.
+    var captureStore: UserDefaults = StreamWindow.captureDefaults
+    /// Звідки нові вікна беруть `captureStore`; тести ставлять свій набір, щоб не чіпати налаштування програми.
+    nonisolated(unsafe) static var captureDefaults: UserDefaults = .standard
+    static let captureKey = "captureMouse"
+    /// Збережене налаштування; уперше — вимкнено: повний екран сам мишу не захоплює.
+    var captureEnabled: Bool { captureStore.object(forKey: Self.captureKey) as? Bool ?? false }
+    /// «Перемикати роздільність екрана Mac» на весь екран (типово так), у тому ж наборі налаштувань.
+    static let switchDisplayKey = "switchDisplayMode"
+    var switchesDisplay: Bool { captureStore.object(forKey: Self.switchDisplayKey) as? Bool ?? true }
+    private var cursorGrabbed = false
+    private var watch = MouseWatch(moves: 0, received: 0), watchTimer: Timer?, ticks = 0
+    /// Останній прочитаний список системних вікон над нашим і номер захоплення, для якого його читали.
+    private var overlays: Set<Int> = [], captureNumber = 0, rereadOnReturn = false
+    /// `keyState` бачить клавіші: без дозволу «Моніторинг введення» він може завжди казати «відпущена».
+    private var keyStateWorks = false
+    private var sender: any InputSink
+    private(set) var mode = StreamSettings.WindowMode.window {
+        didSet {
+            // Хоч би як увійшли чи вийшли (⌃⌥⇧F, зелена кнопка, зміна екрана).
+            guard mode != oldValue else { return }
+            if mode == .window { releaseMouse() } else { captureIfFullScreen() }
+            updateDisplayMode()
+        }
+    }
+    /// Від `begin` до закриття, навіть якщо вікно сховане чи сеанс уже скінчився.
+    private(set) var isOpen = false
+    private var windowedFrame: NSRect?
+    private var hideTimer: Timer?
+    private var lastStats = ""
+    /// «масштаб ×0,82» — пікселі екрана під картинкою не рівні потоку.
+    private var scaleNote = ""
+
+    var onDisconnect: (() -> Void)?
+    var onRetry: (() -> Void)?
+    var onClose: (() -> Void)?
+
+    init(sender: any InputSink = InputSender()) {
+        self.sender = sender
+        super.init(contentRect: NSRect(x: 0, y: 0, width: 1280, height: 800), styleMask: Self.windowStyle,
+                   backing: .buffered, defer: true)
+        title = "MU Stream"
+        isReleasedWhenClosed = false
+        collectionBehavior = [.fullScreenPrimary, .managed]
+        contentMinSize = NSSize(width: 600, height: 375)
+        backgroundColor = .black
+        delegate = self
+        content.autoresizesSubviews = true
+        contentView = content
+        for part in [view, overlay] {
+            part.frame = content.bounds
+            part.autoresizingMask = [.width, .height]
+            content.addSubview(part)
+        }
+        panel.isHidden = true
+        content.addSubview(panel)
+        dropHint.isHidden = true
+        content.addSubview(dropHint)
+        view.onDragFiles = { [weak self] in self?.dragFiles($0, $1, at: $2) ?? [] }
+        view.onDropFiles = { [weak self] in self?.dropFiles($0, at: $1) ?? false }
+        panel.onCancelFiles = { [weak self] in self?.cancelFilesPressed() }
+        view.onMove = { [weak self] in self?.sender.move($0) }
+        view.onMoveBy = { [weak self] in self?.sender.move(dx: $0, dy: $1) }
+        view.onReturn = { [weak self] in
+            // У звичайному вікні рух не захоплює: курсор може просто йти до заголовка чи Dock.
+            guard let self, mode != .window, mouse.isSuspended, canCapture else { return false }
+            if watch.isCovered(by: overlays) {
+                // Можливо, вже закрили: перечитати, не чекаючи таймера.
+                if !rereadOnReturn { rereadOnReturn = true; readOverlays() }
+                return false
+            }
+            mouse.release()
+            screensChanged()  // поки курсор був у macOS, спосіб показу не мінявся
+            captureIfFullScreen()
+            return mouse.isCaptured
+        }
+        view.onCapturingClick = { [weak self] in
+            guard let self, mouse.click(fullScreen: mode != .window, canCapture: canCapture) else { return false }
+            applyMouse()
+            return true
+        }
+        view.onButton = { [weak self] button, down, event in
+            guard let self else { return }
+            if down { send(translator.pointer(mods: Self.mods(event))) }
+            sender.button(button, down: down)
+        }
+        view.onScroll = { [weak self] x, y, event in
+            guard let self else { return }
+            send(translator.pointer(mods: Self.mods(event)))
+            sender.scroll(x: x, y: y)
+        }
+        view.onTopEdge = { [weak self] near in if near { self?.showPanel() } }
+        view.onSurface = { [weak self] in self?.surfaceChanged($0) }
+        panel.onFullScreen = { [weak self] in self?.toggleMode() }
+        panel.onMouse = { [weak self] in self?.toggleMouse() }
+        panel.onDisconnect = { [weak self] in self?.onDisconnect?() }
+        overlay.onRetry = { [weak self] in self?.onRetry?() }
+        overlay.onClose = { [weak self] in self?.close() }
+        NotificationCenter.default.addObserver(self, selector: #selector(screensChanged), name: NSApplication.didChangeScreenParametersNotification, object: nil)
+    }
+
+    // Вікно без рамки інакше не отримує клавіш.
+    override var canBecomeKey: Bool { true }
+    override var canBecomeMain: Bool { true }
+
+    // MARK: Сеанс
+
+    /// Що б не завершило сеанс (панель, рядок меню, вихід, сон, Mac Utils), клавіші відпускаються, поки з’єднання ще живе.
+    func releaseInputBeforeStop(of session: StreamSession) {
+        session.onWillStop = { [weak self] in self?.releaseEverything() }
+    }
+
+    func begin(name: String, settings: StreamSettings) {
+        isOpen = true
+        isActive = true
+        title = name
+        translator.macKeys = settings.macKeys
+        // Сполучення мови могли змінити між сеансами.
+        restoreSystemKeys()
+        languageKeys = readInputSourceKeys()
+        heldHotKeys = languageKeys.shortcuts.map(\.id) + (settings.macKeys ? [SystemHotKeys.dockHiding] : [])
+        translator.language = languageKeys
+        releaseMouse()
+        // Нове підключення (зокрема з Mac Utils) — збережене налаштування, а не «на весь екран захоплювати».
+        mouse = MouseCapture(enabled: captureEnabled)
+        lastStats = ""
+        scaleNote = ""
+        view.streamSize = CGSize(width: settings.width, height: settings.height)
+        if !isVisible {
+            contentAspectRatio = NSSize(width: settings.width, height: settings.height)
+            let area = (screen ?? NSScreen.main)?.visibleFrame ?? .zero
+            let scale = min(1, area.width * 0.85 / CGFloat(settings.width), area.height * 0.85 / CGFloat(settings.height))
+            setContentSize(NSSize(width: CGFloat(settings.width) * scale, height: CGFloat(settings.height) * scale))
+            center()
+        }
+        makeKeyAndOrderFront(nil)
+        if settings.window != .window {
+            fullMode = settings.window
+            if mode == .window { enter(fullMode) }
+        }
+    }
+
+    /// Кадри з потоку декодера.
+    var frameSink: @Sendable (CMSampleBuffer) -> Void {
+        // Єдиний, хто додає кадри, — потік декодера; `flush` з головного потоку клас дозволяє.
+        nonisolated(unsafe) let renderer = view.video.sampleBufferRenderer
+        return { sample in
+            if renderer.status == .failed || renderer.requiresFlushToResumeDecoding { renderer.flush() }
+            renderer.enqueue(sample)
+        }
+    }
+
+    func show(_ state: SessionState, name: String) {
+        title = name
+        let live = state == .streaming
+        if !live, view.isLive { releaseEverything() }
+        view.isLive = live
+        isActive = state.isActive
+        updateSystemKeys()
+        updateDisplayMode()
+        overlay.show(state, name: name)
+        makeFirstResponder(live ? view : nil)
+        if live {
+            refreshPanel()
+            captureIfFullScreen()
+        } else {
+            hidePanel()
+            if case .ended = state {
+                view.video.sampleBufferRenderer.flush(removingDisplayedImage: true)
+                // Скінчилося, поки вікно сховане: повернеться звичайним, а не поверх усього екрана.
+                if hiddenWithApp, mode == .cover { uncover() }
+            }
+        }
+    }
+
+    /// На ПК ту саму програму відкрив інший клієнт: перезапустити з нашими параметрами чи підключитися як є.
+    func askRestart(app: String, answer: @escaping (Bool) -> Void) {
+        overlay.ask(app: app, answer: answer)
+    }
+
+    func show(_ stats: StreamStats) {
+        lastStats = stats.line
+        updatePanel()
+        if !panel.isHidden { placePanel() }
+    }
+
+    // MARK: Клавіші
+
+    /// true — подію оброблено, далі вона не йде.
+    func handleKey(_ event: NSEvent) -> Bool {
+        let mods = Self.mods(event)
+        let chord = event.type == .keyDown && mods == [.control, .option, .shift]
+        // Повний екран перемикається й без картинки: інакше з вікна без рамки після кінця сеансу не вийти.
+        if chord, event.keyCode == 3, !view.isLive {
+            if !event.isARepeat { toggleMode() }
+            return true
+        }
+        guard view.isLive else { return false }
+        // Вихід, повний екран і захоплення миші — як у Moonlight: ⌃⌥⇧Q, ⌃⌥⇧F і ⌃⌥⇧M.
+        if chord, [12, 3, 46].contains(event.keyCode) {
+            if event.isARepeat { return true }
+            if event.keyCode == 46 {
+                releaseKeys()
+                toggleMouse()
+                return true
+            }
+            releaseEverything()
+            if event.keyCode == 12 { onDisconnect?() } else { toggleMode() }
+            return true
+        }
+        if !keyStateWorks, event.type == .keyDown, !event.isARepeat, keyIsDown(event.keyCode) { keyStateWorks = true }
+        switch event.type {
+        case .keyDown: send(translator.keyDown(event.keyCode, mods: mods, isRepeat: event.isARepeat))
+        case .keyUp: send(translator.keyUp(event.keyCode))
+        default: send(translator.flagsChanged(event.keyCode, mods: mods, time: event.timestamp, keys: systemKeyDowns()))
+        }
+        return true
+    }
+
+    /// Win+L на ПК (запасне блокування від Mac Utils): лише поки йде картинка. Утримувані клавіші спершу відпускаються.
+    @discardableResult
+    func sendWinL() -> Bool {
+        guard isOpen, isActive else { return false }
+        releaseEverything()
+        for (key, down) in [(PCKey.win, true), (PCKey.l, true), (PCKey.l, false), (PCKey.win, false)] { sender.send(key, down: down) }
+        return true
+    }
+
+    private func send(_ outputs: [KeyTranslator.Output]) {
+        for output in outputs {
+            switch output {
+            case let .press(key): sender.send(key, down: true)
+            case let .release(key): sender.send(key, down: false)
+            case .mac(.hide):
+                releaseEverything()
+                hideWithApp()
+            case .mac(.minimize):
+                releaseEverything()
+                if mode == .window { miniaturize(nil) } else { hideWithApp() }
+            }
+        }
+    }
+
+    private var isActive = false
+    private var hiddenWithApp = false
+    private func hideWithApp() {
+        hiddenWithApp = true
+        orderOut(nil)
+        if mode == .cover, !isActive { uncover() }  // сеансу вже немає: повернеться звичайним
+        hideApp()
+    }
+
+    /// ⌘Tab і значок у Dock показують програму, але не вікно, прибране через `orderOut`: повертаємо його самі.
+    func appBecameActive() {
+        let ended = endedInHiddenSpace
+        if hiddenWithApp { makeKeyAndOrderFront(nil) }
+        if ended { return }  // вікно вже виходить із власного простору
+        screensChanged()  // екрани могли змінитися, поки попереду була інша програма
+        // Вікно могло стати ключовим раніше, ніж програма — активною: тоді курсор, сполучення й режим екрана — тут.
+        captureIfFullScreen()
+        updateSystemKeys()
+        updateDisplayMode()
+    }
+
+    /// Сеанс скінчився, поки вікно сховане у власному просторі, і вихід звідти ще не почався.
+    private var endedInHiddenSpace: Bool { hiddenWithApp && mode == .space && !isActive && !closing && !leavingSpace }
+
+    /// Будь-який показ скасовує «приховано», хоч би звідки він прийшов. Якщо сеанс тим часом скінчився, вікно повертається звичайним.
+    override func makeKeyAndOrderFront(_: Any?) {
+        let ended = endedInHiddenSpace
+        hiddenWithApp = false
+        bringToFront()
+        if ended { leave() }
+    }
+
+    /// Клавіші, кнопки й курсор. Викликається за будь-якої втрати фокуса, приховування й кінця сеансу.
+    private func releaseEverything() {
+        releaseKeys()
+        releaseMouse()
+        updateSystemKeys()
+        updateDisplayMode()
+    }
+
+    // MARK: Мова
+
+    /// Сполучення перемикання мови на Mac (типово ⌃Space): читаються на початку сеансу.
+    private var languageKeys = InputSourceKeys(shortcuts: [])
+    /// Номери сполучень macOS, які на час фокуса забираємо: мова і ⌥⌘D (Win+D на ПК).
+    private var heldHotKeys: [Int] = []
+    /// Сполучення macOS вимкнено, поки фокус у вікні з картинкою: натискання приходить сюди — мова йде на ПК як Win+Space.
+    private(set) var holdsSystemKeys = false
+    /// Що саме вимкнули (лише ті, що були ввімкнені) — це й повертаємо.
+    private var takenHotKeys: [Int] = []
+
+    private func updateSystemKeys() {
+        let want = view.isLive && isOpen && isKey && isAppActive && !hiddenWithApp && !closing && !systemAway && !heldHotKeys.isEmpty
+        guard want != holdsSystemKeys else { return }
+        holdsSystemKeys = want
+        if want { takenHotKeys = takeHotKeys(heldHotKeys) } else { giveHotKeys(takenHotKeys); takenHotKeys = [] }
+        StreamLog.shared.write(want ? "сполучення Mac (мова → Win+Space, ⌥⌘D → Win+D) — на ПК" : "сполучення мови й ⌥⌘D повернено Mac")
+    }
+
+    /// Повернути macOS забрані сполучення (вихід із програми, нове підключення).
+    func restoreSystemKeys() {
+        guard holdsSystemKeys else { return }
+        holdsSystemKeys = false
+        giveHotKeys(takenHotKeys)
+        takenHotKeys = []
+    }
+
+    private func releaseKeys() {
+        send(translator.releaseAll())
+        view.releaseButtons { sender.button($0, down: false) }
+    }
+
+    // MARK: Захоплення миші
+
+    private var canCapture: Bool { view.isLive && isKey && isAppActive && !hiddenWithApp && !leavingSpace && !closing }
+
+    func toggleMouse() {
+        mouse.toggle(canCapture: canCapture)
+        captureStore.set(mouse.isEnabled, forKey: Self.captureKey)
+        applyMouse()
+        StreamLog.shared.write("захоплення миші: \(mouse.isEnabled ? "увімкнено" : "вимкнено")")
+        refreshPanel()
+    }
+
+    private func refreshPanel() {
+        showPanel()
+        updatePanel()
+        placePanel()
+    }
+
+    private func updatePanel() {
+        panel.update(name: title, stats: [lastStats, scaleNote].filter { !$0.isEmpty }.joined(separator: " · "), captured: mouse.isCaptured)
+    }
+
+    // MARK: Чіткість: пікселі екрана й потоку
+
+    private func surfaceChanged(_ surface: CGSize) {
+        let stream = view.streamSize
+        let note = Self.scaleNote(surface: surface, stream: stream)
+        let points = view.mapper.video.size
+        StreamLog.shared.write("поверхня \(Int(surface.width))×\(Int(surface.height)) px (\(Int(points.width.rounded()))×\(Int(points.height.rounded())) pt ×\(Int(backingScaleFactor))), "
+            + "потік \(Int(stream.width))×\(Int(stream.height)), " + (note.isEmpty ? "1:1" : note))
+        guard note != scaleNote else { return }
+        scaleNote = note
+        updatePanel()
+    }
+
+    // MARK: Файли з Finder
+
+    /// Файли передає Mac Utils (MU Link); окрема MU Stream їх не приймає — лише підказує. Межа GPL: тут лише шляхи.
+    var acceptsFiles = false
+    var onFiles: ((ControlEvent) -> Void)?
+    /// Поточне перетягування: чи Mac Utils сказала «приймаю», скільки елементів і що вже пішло подією `move`.
+    private struct Drag { var accepted = false, count: Int, point: StreamPoint?, time: Double }
+    private var drag: Drag?
+    let dropHint = DropHint()
+    /// Годинник подій `move` (тести підміняють).
+    var now: () -> Double = { ProcessInfo.processInfo.systemUptime }
+
+    func dragFiles(_ phase: ControlEvent.DragPhase, _ files: [URL], at p: NSPoint) -> NSDragOperation {
+        if phase == .exit {
+            if let drag { onFiles?(.filesDrag(phase: .exit, count: drag.count, point: nil)) }
+            endDrag()
+            return []
+        }
+        guard view.isLive, !files.isEmpty else { return [] }
+        guard acceptsFiles else {
+            showHint("Файли на ПК передає Mac Utils: відкрийте робочий стіл ПК з неї")
+            return []
+        }
+        // Спершу ввід (курсор ПК за мишею: за ним MU Station вибирає папку), потім подія.
+        let point = follow(p)
+        if phase == .enter || drag == nil {
+            drag = Drag(count: files.count, point: point, time: now())
+            onFiles?(.filesDrag(phase: .enter, count: files.count, point: point))
+            return []
+        }
+        guard var current = drag else { return [] }
+        let moved = switch (current.point, point) {
+        case let (a?, b?): max(abs(a.x - b.x), abs(a.y - b.y)) >= 8
+        case (nil, nil): false
+        default: true
+        }
+        if moved, now() - current.time >= 0.2 {
+            (current.point, current.time) = (point, now())
+            onFiles?(.filesDrag(phase: .move, count: current.count, point: point))
+        }
+        drag = current
+        return current.accepted ? .copy : []
+    }
+
+    /// Кидок — лише якщо в цьому перетягуванні Mac Utils уже сказала «приймаю»; інакше Finder поверне значки.
+    func dropFiles(_ files: [URL], at p: NSPoint) -> Bool {
+        defer { endDrag() }
+        guard let drag, drag.accepted, view.isLive, !files.isEmpty else { return false }
+        let point = follow(p)
+        onFiles?(ControlEvent.filesDropped(files.map(\.path), point: point, session: nil))
+        return true
+    }
+
+    /// `files-target` від Mac Utils.
+    func filesTarget(on: Bool, text: String?) {
+        guard drag != nil else { return }
+        drag?.accepted = on
+        showHint(text)
+    }
+
+    /// `files-progress` від Mac Utils: рядок і смужка на панелі; `text == nil` — сховати.
+    func filesProgress(text: String?, fraction: Double?, cancel: Bool) {
+        panel.files(text: text, fraction: fraction, cancel: cancel)
+        if text != nil, view.isLive { refreshPanel() } else if !panel.isHidden { placePanel(); showPanel() }
+    }
+
+    var showsFilesProgress: Bool { panel.showsFiles }
+    func cancelFilesPressed() { onFiles?(.filesCancel) }
+
+    /// Остання точка, куди вже пішов курсор ПК: періодичні оновлення без руху вводу не дублюють.
+    private var followed: NSPoint?
+
+    private func follow(_ p: NSPoint) -> StreamPoint? {
+        if p != followed, let position = view.mapper.position(p) {
+            sender.move(position)
+            followed = p
+        }
+        return view.mapper.streamPoint(p, stream: view.streamSize)
+    }
+
+    private func endDrag() {
+        drag = nil
+        followed = nil
+        showHint(nil)
+    }
+
+    private func showHint(_ text: String?) {
+        dropHint.show(text)
+        guard text != nil else { return }
+        let size = dropHint.fittingSize
+        let width = min(size.width, content.bounds.width - 40)
+        dropHint.frame = NSRect(x: ((content.bounds.width - width) / 2).rounded(), y: 24, width: width, height: size.height)
+    }
+
+    // MARK: Режим екрана
+
+    /// Режими екрана; тести підміняють цілком — справжній екран у тестах не перемикається.
+    struct DisplaySystem {
+        var current: (CGDirectDisplayID) -> DisplayModes.Mode?
+        var modes: (CGDirectDisplayID) -> [DisplayModes.Mode]
+        var apply: (CGDirectDisplayID, Int32) -> Bool
+        /// Екран зараз є серед активних (`CGGetActiveDisplayList`).
+        var isOnline: (CGDirectDisplayID) -> Bool = { _ in true }
+    }
+    nonisolated(unsafe) static var displaySystem = DisplaySystem(current: DisplayModeSystem.current, modes: DisplayModeSystem.modes, apply: DisplayModeSystem.apply,
+                                                                 isOnline: DisplayModeSystem.isOnline)
+    /// Скільки разів пробувати повернути режим, перш ніж забути запис.
+    static let restoreAttempts = 3
+    private var failedRestores = 0
+    /// Екран перемкнуто на час сеансу: який і з якого режиму.
+    private(set) var switchedDisplay: (id: CGDirectDisplayID, original: Int32)?
+
+    var displayID: CGDirectDisplayID? {
+        (screen ?? NSScreen.main)?.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? CGDirectDisplayID
+    }
+
+    /// На весь екран, з картинкою й фокусом — екран у режимі, де пікселі екрана = пікселі потоку (як Moonlight).
+    /// Вихід із повного екрана, втрата фокуса, сховане вікно, кінець картинки чи вікна — колишній режим.
+    private func updateDisplayMode() {
+        let want = switchesDisplay && mode != .window && !leavingSpace && view.isLive && isOpen && isKey && isAppActive && !hiddenWithApp && !closing && !systemAway
+        let system = Self.displaySystem
+        if let switched = switchedDisplay, !want || switched.id != displayID {
+            // Запис стирається після повернення; не вдалося — ще раз на зміну екранів, пробудження й активацію, але не
+            // безмежно. Екрана вже немає — забуваємо одразу: його `forAppOnly` зникло разом із ним.
+            if !restore(switched, system) {
+                failedRestores += 1
+                guard failedRestores >= Self.restoreAttempts else {
+                    return StreamLog.shared.write("екран: колишній режим поки не повернувся, спробую ще")
+                }
+                StreamLog.shared.write("екран: колишній режим не повернувся за \(Self.restoreAttempts) спроби — повернеться з виходом із програми")
+            }
+            switchedDisplay = nil
+            failedRestores = 0
+        }
+        guard want, switchedDisplay == nil, let id = displayID, let current = system.current(id),
+              let target = DisplayModes.pick(current: current, modes: system.modes(id), stream: (Int(view.streamSize.width), Int(view.streamSize.height)))
+        else { return }
+        guard system.apply(id, target.id) else { return StreamLog.shared.write("екран: режим \(target.pixelWidth)×\(target.pixelHeight) не ввімкнувся") }
+        switchedDisplay = (id, current.id)
+        StreamLog.shared.write("екран: \(target.width)×\(target.height) pt = \(target.pixelWidth)×\(target.pixelHeight) px на час сеансу "
+            + "(було \(current.width)×\(current.height) pt = \(current.pixelWidth)×\(current.pixelHeight) px)")
+    }
+
+    /// Колишній режим — лише цього екрана й за id: загальне `CGRestorePermanentDisplayConfiguration` зачепило б інші
+    /// екрани й дзеркало прихованого екрана Mac Utils. Екрана вже немає — повертати нічого (true).
+    private func restore(_ switched: (id: CGDirectDisplayID, original: Int32), _ system: DisplaySystem) -> Bool {
+        guard system.isOnline(switched.id) else {
+            StreamLog.shared.write("екран: його вже немає — режим повертати нікуди")
+            return true
+        }
+        return system.apply(switched.id, switched.original)
+    }
+
+    /// Зміна екранів, пробудження: повернути режим, якщо минулого разу не вдалося.
+    func retryDisplayMode() { updateDisplayMode() }
+
+    /// Екран блокування чи інший користувач (`true`) і повернення (`false`).
+    private(set) var systemAway = false
+    func setSystemAway(_ away: Bool) {
+        guard away != systemAway else { return }
+        systemAway = away
+        updateSystemKeys()
+        updateDisplayMode()
+    }
+
+    @objc func toggleDisplaySwitching(_: Any?) {
+        captureStore.set(!switchesDisplay, forKey: Self.switchDisplayKey)
+        StreamLog.shared.write(switchesDisplay ? "роздільність екрана Mac перемикається на весь екран" : "роздільність екрана Mac не перемикається")
+        updateDisplayMode()
+    }
+
+    /// Вихід із програми: повернути все, що забрали на час сеансу.
+    func restoreSessionHolds() {
+        restoreSystemKeys()
+        if let switched = switchedDisplay, restore(switched, Self.displaySystem) { switchedDisplay = nil; failedRestores = 0 }
+    }
+
+    /// Порожньо — 1:1 (до пікселя); інакше «масштаб ×1,34».
+    static func scaleNote(surface: CGSize, stream: CGSize) -> String {
+        guard stream.width > 0, abs(surface.width - stream.width) > 1 || abs(surface.height - stream.height) > 1 else { return "" }
+        let ratio = surface.width / stream.width
+        return "масштаб ×" + String(format: "%.2f", Double(ratio)).replacingOccurrences(of: ".", with: ",")
+    }
+
+    /// «Реальний розмір (1:1)»: вікно, у якому кожен піксель потоку — піксель екрана. Не влазить — найбільше, що влазить.
+    @objc func actualSize(_: Any?) {
+        guard mode == .window, let visible = currentScreen?.visible else { return }
+        let points = CGSize(width: view.streamSize.width / backingScaleFactor, height: view.streamSize.height / backingScaleFactor)
+        let title = frame.height - contentLayoutRect.height
+        let fit = min(1, visible.width / points.width, (visible.height - title) / points.height)
+        let size = NSSize(width: (points.width * fit).rounded(.down), height: (points.height * fit).rounded(.down))
+        var next = frameRect(forContentRect: NSRect(origin: .zero, size: size))
+        next.origin = NSPoint(x: min(max(frame.midX - next.width / 2, visible.minX), visible.maxX - next.width),
+                              y: min(max(frame.maxY - next.height, visible.minY), visible.maxY - next.height))
+        setFrame(next, display: true)
+        if fit < 1 { StreamLog.shared.write("реальний розмір не влазить в екран: ×" + String(format: "%.2f", Double(fit))) }
+    }
+
+
+    private func captureIfFullScreen() {
+        mouse.windowReady(fullScreen: mode != .window, canCapture: canCapture)
+        applyMouse()
+    }
+
+    private func releaseMouse() {
+        mouse.release()
+        applyMouse()
+    }
+
+    private func applyMouse() {
+        view.isCaptured = mouse.isCaptured
+        watchWhileNeeded()
+        guard mouse.isCaptured != cursorGrabbed else { return }
+        cursorGrabbed = mouse.isCaptured
+        grabCursor(cursorGrabbed)
+        if cursorGrabbed {
+            watch = MouseWatch(moves: systemMoves(), received: view.moves)
+            (overlays, captureNumber) = ([], captureNumber + 1)
+            readOverlays()
+        }
+        refreshPanel()  // захоплено — нагадати, як відпустити; відпущено — повернути кнопки
+    }
+
+    /// Сторож працює, поки курсор захоплено або віддано macOS: інакше не дізнатися, що Mission Control закрито.
+    /// Відпустили з будь-якого стану — зупиняється.
+    private func watchWhileNeeded() {
+        let watching = mouse.isCaptured || mouse.isSuspended
+        if watching, watchTimer == nil {
+            let timer = Timer(timeInterval: 0.25, repeats: true) { [weak self] _ in MainActor.assumeIsolated { self?.checkMouse() } }
+            RunLoop.main.add(timer, forMode: .common)
+            watchTimer = timer
+        } else if !watching {
+            watchTimer?.invalidate()
+            watchTimer = nil
+        }
+    }
+    var isWatching: Bool { watchTimer != nil }
+
+    /// Рухи миші не доходять до вікна або його накрила система.
+    func checkMouse() {
+        ticks += 1
+        if ticks % 2 == 0 { readOverlays() }  // двічі на секунду досить
+        if cursorGrabbed, watch.isLost(moves: systemMoves(), received: view.moves, overlays: overlays) { suspendMouse() }
+        if mouse.isSuspended { releaseLiftedKeys() }
+    }
+
+    /// Поки курсор у macOS, клавіші можуть відпустити там, де нас не чути (Mission Control забирає клавіатуру).
+    private func releaseLiftedKeys() {
+        if keyStateWorks {
+            send(translator.releaseLifted(isDown: keyIsDown, mods: heldMods()))
+        } else if watch.isCovered(by: overlays) {
+            // Перевірити нема чим, але вікно точно накрите: клавіатура однаково не в нас.
+            send(translator.releaseAll())
+        }
+    }
+
+    private func readOverlays() {
+        let number = captureNumber
+        systemOverlays { [weak self] found in
+            guard let self, number == captureNumber else { return }
+            (overlays, rereadOnReturn) = (found, false)
+            watch.saw(found)
+        }
+    }
+
+    /// Сторож: курсор віддати, клавіші лишити. Якщо він помилився, затиснута в грі клавіша не має відпуститися на ПК.
+    /// Кнопки миші відпускаються: їх відпускання однаково прийде не до нас.
+    private func suspendMouse() {
+        guard cursorGrabbed else { return }
+        view.releaseButtons { sender.button($0, down: false) }
+        mouse.suspend()
+        applyMouse()
+        StreamLog.shared.write("курсор віддано macOS")
+    }
+
+    /// Блокування екрана, заставка, сон екрана, інший користувач чи простір: macOS повідомила сама, і відпускання клавіш
+    /// до нас уже не дійде.
+    func systemNeedsCursor() {
+        guard cursorGrabbed else { return }
+        releaseKeys()
+        suspendMouse()
+    }
+
+    /// Простір змінився. Якщо вікно на ньому, це ми самі зайшли на весь екран.
+    func spaceChanged() { if !isOnActiveSpace { systemNeedsCursor() } }
+
+    private static func mods(_ event: NSEvent) -> MacMods {
+        let f = event.modifierFlags
+        var out: MacMods = []
+        if f.contains(.command) { out.insert(.command) }
+        if f.contains(.shift) { out.insert(.shift) }
+        if f.contains(.control) { out.insert(.control) }
+        if f.contains(.option) { out.insert(.option) }
+        return out
+    }
+
+    func windowDidResignKey(_: Notification) { releaseEverything() }
+    /// Програма неактивна: курсор потрібен Mac, хоч би чи встигло вікно втратити фокус.
+    func appResignedActive() { releaseEverything() }
+    func windowDidBecomeKey(_: Notification) {
+        captureIfFullScreen()
+        updateSystemKeys()
+        updateDisplayMode()
+    }
+
+    // MARK: Панель
+
+    private func placePanel() {
+        let size = panel.fittingSize
+        let top = 10 + (mode == .cover ? currentScreen?.safeTop ?? 0 : 0)  // нижче вирізу, інакше панель сховається за ним
+        panel.frame = NSRect(x: ((content.bounds.width - size.width) / 2).rounded(), y: content.bounds.height - size.height - top, width: size.width, height: size.height)
+        view.panelFrame = view.convert(panel.frame, from: content)
+    }
+
+    private func showPanel() {
+        hideTimer?.invalidate()
+        hideTimer = Timer.scheduledTimer(withTimeInterval: 2.5, repeats: false) { [weak self] _ in
+            MainActor.assumeIsolated { if self?.panel.showsFiles != true { self?.hidePanel() } }  // прогрес файлів — видно, доки йде
+        }
+        guard panel.isHidden else { return }
+        panel.isHidden = false
+        updatePanel()
+        placePanel()
+    }
+
+    private func hidePanel() {
+        hideTimer?.invalidate()
+        panel.isHidden = true
+        view.panelFrame = nil
+    }
+
+    func windowDidResize(_: Notification) {
+        if !panel.isHidden { placePanel() }
+        if cursorGrabbed, centerCursor() { view.skipsNextMove = true }
+    }
+
+    // MARK: Повний екран
+
+    /// Вибраний у параметрах спосіб для ⌃⌥⇧F.
+    private var fullMode = StreamSettings.WindowMode.space
+    /// Спосіб, яким увійшли зараз: зелена кнопка просить власний простір, вибору в параметрах не змінює.
+    private var wanted = StreamSettings.WindowMode.space
+
+    func toggleMode() {
+        if mode == .window { enter(fullMode) } else { leave() }
+    }
+
+    private func enter(_ new: StreamSettings.WindowMode) {
+        wanted = new
+        guard let area = currentScreen else { return }
+        if !Self.needsCover(new, safeTop: area.safeTop) {
+            if !inSpace { toggleSpace() }
+            return
+        }
+        mode = .cover
+        windowedFrame = frame
+        coverSystemBars(true)
+        fill(area.frame)
+        makeKeyAndOrderFront(nil)
+    }
+
+    /// Власний простір macOS завжди лишає смугу вирізу чорною; під виріз заходить лише вікно без рамки (так само робить Moonlight).
+    static func needsCover(_ wanted: StreamSettings.WindowMode, safeTop: CGFloat) -> Bool { wanted == .cover || safeTop > 0 }
+
+    /// Весь екран разом зі смугою вирізу.
+    func fill(_ area: NSRect) {
+        freeAspect()
+        styleMask = [.borderless]
+        setFrame(area, display: true)
+    }
+
+    /// Під’єднали чи від’єднали монітор, закрили кришку, змінили масштаб: вікно займає новий екран цілком, а спосіб
+    /// вибирається заново. Зі схованим вікном чи з іншою програмою попереду спосіб зміниться після повернення.
+    @objc func screensChanged() {
+        updateDisplayMode()  // повернути режим, якщо минулого разу екран зник
+        if let (saved, time) = placeAfterRestore {
+            // Щойно повернули режим екрана: тепер розміри екранів справжні — місце вікна рахуємо ще раз.
+            // Лише першу зміну екранів і лише одразу: пізніше людина могла вже пересунути вікно.
+            placeAfterRestore = nil
+            if mode == .window, now() - time < 2 { setFrame(reachable(saved), display: true) }
+        }
+        guard mode != .window, let area = currentScreen else { return }
+        let cover = Self.needsCover(wanted, safeTop: area.safeTop)
+        if mode == .cover {
+            setFrame(area.frame, display: true)
+            if !panel.isHidden { placePanel() }
+        }
+        // Курсор у macOS (екран блокування): зміна способу захопила б його знову. Повернеться — перевіримо.
+        guard cover != (mode == .cover), isAppActive, !hiddenWithApp, !closing, !leavingSpace, !mouse.isSuspended else { return }
+        if cover {
+            coverAfterExit = true
+            toggleSpace()
+        } else {
+            leave()
+            enter(wanted)
+        }
+    }
+
+    /// Зелена кнопка й меню «Вікно» приходять сюди напряму.
+    override func toggleFullScreen(_: Any?) {
+        if mode == .cover { leave() } else if inSpace { toggleSpace() } else { enter(.space) }
+    }
+
+    private func leave() {
+        if inSpace { toggleSpace(); return }
+        guard mode == .cover else { return }
+        uncover()
+        makeKeyAndOrderFront(nil)
+    }
+
+    /// Звичайне вікно на колишньому місці; на екран не виводить.
+    private func uncover() {
+        coverSystemBars(false)
+        let switched = switchedDisplay != nil
+        mode = .window
+        styleMask = Self.windowStyle
+        contentAspectRatio = view.streamSize
+        if let windowedFrame {
+            setFrame(reachable(windowedFrame), display: true)
+            // Режим екрана щойно повернуто, а AppKit дізнається про це пізніше (`didChangeScreenParameters`).
+            if switched, switchedDisplay == nil { placeAfterRestore = (windowedFrame, now()) }
+        }
+    }
+
+    /// Звичайне вікно після повернення режиму екрана: поставити на місце, коли AppKit оновить екрани.
+    private var placeAfterRestore: (NSRect, Double)?
+
+    private static let windowStyle: NSWindow.StyleMask = [.titled, .closable, .miniaturizable, .resizable]
+
+    /// Те саме місце, а якщо його екрана вже немає — посередині поточного.
+    private func reachable(_ saved: NSRect) -> NSRect {
+        guard let current = currentScreen?.visible else { return saved }
+        return Self.reachable(saved, titleBar: saved.height - contentRect(forFrameRect: saved).height, screens: screenAreas.map(\.visible), current: current)
+    }
+
+    static func reachable(_ saved: NSRect, titleBar: CGFloat, screens: [NSRect], current: NSRect) -> NSRect {
+        // Рахується рядок заголовка: без нього вікно не перетягнути, навіть якщо знизу видно його край.
+        let bar = NSRect(x: saved.minX, y: saved.maxY - titleBar, width: saved.width, height: titleBar)
+        if screens.contains(where: { let part = $0.intersection(bar); return part.width >= min(100, bar.width) && part.height >= titleBar / 2 }) { return saved }
+        let content = NSSize(width: saved.width, height: saved.height - titleBar)
+        let scale = min(1, current.width * 0.85 / content.width, current.height * 0.85 / content.height)
+        let size = NSSize(width: (content.width * scale).rounded(), height: (content.height * scale).rounded() + titleBar)
+        return NSRect(x: (current.midX - size.width / 2).rounded(), y: (current.midY - size.height / 2).rounded(), width: size.width, height: size.height)
+    }
+
+    /// Знімає прив’язку до пропорцій ПК: на весь екран вікно має заповнити екран, картинку вписує `PointerMapper`.
+    private func freeAspect() { resizeIncrements = NSSize(width: 1, height: 1) }
+
+    func windowWillEnterFullScreen(_: Notification) { freeAspect() }
+
+    private var coverAfterExit = false, leavingSpace = false
+    func windowDidEnterFullScreen(_: Notification) {
+        mode = .space
+        wanted = .space  // хоч би як увійшли: інакше наступна перевірка екрана перевела б вікно в режим без рамки
+        StreamLog.shared.write("повний екран: власний простір")
+        // macOS увімкнула його в обхід `toggleFullScreen` на екрані з вирізом — переходимо на весь екран самі.
+        guard !closing, let area = currentScreen, Self.needsCover(.space, safeTop: area.safeTop) else { return }
+        coverAfterExit = true
+        toggleSpace()
+    }
+    func windowWillExitFullScreen(_: Notification) {
+        leavingSpace = true
+        releaseMouse()
+        updateDisplayMode()
+    }
+    func windowDidExitFullScreen(_: Notification) {
+        mode = .window
+        contentAspectRatio = view.streamSize
+        let cover = coverAfterExit
+        (coverAfterExit, leavingSpace) = (false, false)
+        if closing { super.close(); return }
+        let place = reachable(frame)
+        if place != frame { setFrame(place, display: true) }
+        if cover { enter(wanted) } else { makeKeyAndOrderFront(nil) }
+    }
+    func windowDidFailToExitFullScreen(_: NSWindow) {
+        (coverAfterExit, leavingSpace) = (false, false)
+        if closing { super.close() }
+    }
+
+    /// З власного простору спершу вийти: інакше після закриття macOS повертає вікно на екран.
+    private var closing = false
+    override func close() {
+        guard inSpace else { return super.close() }
+        guard !closing else { return }
+        closing = true
+        releaseEverything()
+        toggleSpace()
+    }
+    func windowDidFailToEnterFullScreen(_: NSWindow) {
+        StreamLog.shared.write("повний екран: macOS відмовила, відкриваю поверх екрана")
+        enter(.cover)
+    }
+
+    /// Вікно без рамки для macOS «невідоме» (`AXUnknown`), і перемикачі вікон (⌥Tab у Mac Utils, AltTab) його пропускають.
+    /// Це звичайне вікно програми, лише на весь екран.
+    override func accessibilitySubrole() -> NSAccessibility.Subrole? { mode == .cover ? .standardWindow : super.accessibilitySubrole() }
+
+    /// Вікну без рамки macOS сама не дозволяє ні ⌘W, ні ⌘M, ні вихід із повного екрана. ⌘M ховає програму, як і під час сеансу.
+    override func performClose(_ sender: Any?) {
+        if mode == .cover { close() } else { super.performClose(sender) }
+    }
+    override func performMiniaturize(_ sender: Any?) {
+        if mode == .cover { hideWithApp() } else { super.performMiniaturize(sender) }
+    }
+    override func validateMenuItem(_ item: NSMenuItem) -> Bool {
+        if item.action == #selector(actualSize(_:)) { return mode == .window && isOpen }
+        if item.action == #selector(toggleDisplaySwitching(_:)) {
+            item.state = switchesDisplay ? .on : .off
+            return true
+        }
+        if mode == .cover, [#selector(performClose(_:)), #selector(performMiniaturize(_:)), #selector(toggleFullScreen(_:))].contains(item.action) { return true }
+        return super.validateMenuItem(item)
+    }
+
+    func windowShouldClose(_: NSWindow) -> Bool { true }
+    func windowWillClose(_: Notification) {
+        closing = false
+        hiddenWithApp = false
+        isOpen = false
+        releaseEverything()
+        if mode == .cover { coverSystemBars(false); mode = .window; styleMask = Self.windowStyle }
+        onClose?()
+    }
+
+    // MARK: Система — те, що видно на екрані; тести це підміняють
+
+    struct ScreenArea: Equatable { var frame, visible: NSRect, safeTop: CGFloat }
+    private static func area(_ screen: NSScreen) -> ScreenArea { ScreenArea(frame: screen.frame, visible: screen.visibleFrame, safeTop: screen.safeAreaInsets.top) }
+
+    var currentScreen: ScreenArea? { (screen ?? NSScreen.main).map(Self.area) }
+    var screenAreas: [ScreenArea] { NSScreen.screens.map(Self.area) }
+    var isAppActive: Bool { NSApp.isActive }
+    var inSpace: Bool { styleMask.contains(.fullScreen) }
+    func toggleSpace() { super.toggleFullScreen(nil) }
+    /// Без `disableProcessSwitching` і `disableHideApplication`: ⌘Tab і ⌘H мають працювати й тут.
+    static let coverOptions: NSApplication.PresentationOptions = [.hideDock, .hideMenuBar]
+    func coverSystemBars(_ on: Bool) { NSApp.presentationOptions = on ? Self.coverOptions : [] }
+    var isKey: Bool { isKeyWindow }
+    /// Курсор стоїть посередині картинки, поки його захоплено: клацання не потрапить в інше вікно.
+    func grabCursor(_ on: Bool) {
+        if on {
+            NSCursor.hide()
+            view.skipsNextMove = centerCursor()
+            CGAssociateMouseAndMouseCursorPosition(0)
+        } else {
+            CGAssociateMouseAndMouseCursorPosition(1)
+            NSCursor.unhide()
+        }
+    }
+    /// true — курсор переставлено.
+    func centerCursor() -> Bool {
+        // Екран 0 — той, від якого рахує CoreGraphics; у нього вісь Y згори вниз.
+        guard let top = NSScreen.screens.first?.frame.maxY, MouseCapture.needsWarp(NSEvent.mouseLocation, in: frame) else { return false }
+        CGWarpMouseCursorPosition(CGPoint(x: frame.midX, y: top - frame.midY))
+        // Після перестановки macOS чверть секунди не пускає рухи миші; повторна прив’язка знімає паузу (так роблять GLFW і Wine).
+        CGAssociateMouseAndMouseCursorPosition(1)
+        if cursorGrabbed { CGAssociateMouseAndMouseCursorPosition(0) }
+        return true
+    }
+    func keyIsDown(_ code: UInt16) -> Bool { CGEventSource.keyState(.combinedSessionState, key: CGKeyCode(code)) }
+    func heldMods() -> MacMods {
+        let flags = CGEventSource.flagsState(.combinedSessionState)
+        var mods: MacMods = []
+        if flags.contains(.maskCommand) { mods.insert(.command) }
+        if flags.contains(.maskShift) { mods.insert(.shift) }
+        if flags.contains(.maskControl) { mods.insert(.control) }
+        if flags.contains(.maskAlternate) { mods.insert(.option) }
+        return mods
+    }
+    /// Скільки рухів миші побачила macOS. Дозволів не потребує.
+    /// Скільки клавіш натиснуто в системі: ⌘Tab чи глобальне сполучення Mac Utils вікно не бачить, але лічильник росте.
+    func systemKeyDowns() -> UInt64 { UInt64(CGEventSource.counterForEventType(.hidSystemState, eventType: .keyDown)) }
+    /// Сполучення macOS; тести підміняють цілком, щоб не чіпати справжні.
+    struct HotKeySystem {
+        var read: () -> InputSourceKeys
+        var take: ([Int]) -> [Int]
+        var give: ([Int]) -> Void
+    }
+    nonisolated(unsafe) static var hotKeySystem = HotKeySystem(read: SystemHotKeys.inputSourceKeys, take: SystemHotKeys.take, give: SystemHotKeys.give)
+    private func readInputSourceKeys() -> InputSourceKeys { Self.hotKeySystem.read() }
+    private func takeHotKeys(_ ids: [Int]) -> [Int] { Self.hotKeySystem.take(ids) }
+    private func giveHotKeys(_ ids: [Int]) { Self.hotKeySystem.give(ids) }
+    func systemMoves() -> UInt32 {
+        [CGEventType.mouseMoved, .leftMouseDragged, .rightMouseDragged, .otherMouseDragged]
+            .reduce(0) { $0 &+ CGEventSource.counterForEventType(.hidSystemState, eventType: $1) }
+    }
+    /// Вікна Dock і Центру сповіщень над нашим (`MouseWatch.overlays`). Читаються у фоні, відповідь — на головному потоці.
+    func systemOverlays(_ done: @escaping (Set<Int>) -> Void) {
+        guard let top = NSScreen.screens.first?.frame.maxY, windowNumber > 0 else { return done([]) }
+        let number = CGWindowID(windowNumber), area = CGRect(x: frame.minX, y: top - frame.maxY, width: frame.width, height: frame.height)
+        Self.overlayQueue.async {
+            let found = Self.readOverlays(above: number, area: area)
+            DispatchQueue.main.async { done(found) }
+        }
+    }
+    private static let overlayQueue = DispatchQueue(label: "MU Stream: вікна системи", qos: .utility)
+    private nonisolated static func readOverlays(above number: CGWindowID, area: CGRect) -> Set<Int> {
+        let owners = Set(["com.apple.dock", "com.apple.notificationcenterui"].flatMap {
+            NSRunningApplication.runningApplications(withBundleIdentifier: $0).map(\.processIdentifier)
+        })
+        guard !owners.isEmpty, let list = CGWindowListCopyWindowInfo(.optionOnScreenAboveWindow, number) as? [[CFString: Any]] else { return [] }
+        let windows = list.compactMap { info -> MouseWatch.Window? in
+            guard let number = info[kCGWindowNumber] as? Int, let owner = info[kCGWindowOwnerPID] as? Int32,
+                  let bounds = (info[kCGWindowBounds] as? NSDictionary).flatMap({ CGRect(dictionaryRepresentation: $0) }) else { return nil }
+            return MouseWatch.Window(number: number, owner: owner, layer: info[kCGWindowLayer] as? Int ?? 0,
+                                     alpha: info[kCGWindowAlpha] as? Double ?? 1, bounds: bounds)
+        }
+        return MouseWatch.overlays(windows, owners: owners, over: area)
+    }
+    func bringToFront() { super.makeKeyAndOrderFront(nil) }
+    func hideApp() { NSApp.hide(nil) }
+}
+
+/// Поверх картинки: що відбувається або чому скінчилося.
+final class OverlayView: NSView {
+    private let heading = NSTextField(labelWithString: ""), detail = NSTextField(wrappingLabelWithString: "")
+    private let pin = NSTextField(labelWithString: ""), spinner = NSProgressIndicator()
+    private lazy var retry = NSButton(title: "Спробувати ще раз", target: self, action: #selector(retryPressed))
+    private lazy var closeButton = NSButton(title: "Закрити", target: self, action: #selector(closePressed))
+    var onRetry: (() -> Void)?
+    var onClose: (() -> Void)?
+    /// Поки питаємо, кнопки відповідають на питання.
+    private var asking: ((Bool) -> Void)?
+
+    init() {
+        super.init(frame: .zero)
+        wantsLayer = true
+        layer?.backgroundColor = NSColor(srgbRed: 0x1B / 255, green: 0x20 / 255, blue: 0x26 / 255, alpha: 1).cgColor
+        appearance = NSAppearance(named: .darkAqua)
+        heading.font = .systemFont(ofSize: 18, weight: .bold)
+        detail.font = .systemFont(ofSize: 13)
+        detail.textColor = .secondaryLabelColor
+        detail.alignment = .center
+        detail.preferredMaxLayoutWidth = 400
+        pin.font = .monospacedDigitSystemFont(ofSize: 44, weight: .bold)
+        pin.setAccessibilityLabel("Код для Sunshine")
+        spinner.style = .spinning
+        spinner.controlSize = .small
+        retry.keyEquivalent = "\r"
+        let buttons = NSStackView(views: [closeButton, retry])
+        buttons.setHuggingPriority(.required, for: .horizontal)
+        let stack = NSStackView(views: [spinner, heading, pin, detail, buttons])
+        stack.orientation = .vertical
+        stack.spacing = 12
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(stack)
+        NSLayoutConstraint.activate([stack.centerXAnchor.constraint(equalTo: centerXAnchor), stack.centerYAnchor.constraint(equalTo: centerYAnchor),
+                                     stack.widthAnchor.constraint(lessThanOrEqualTo: widthAnchor, constant: -40)])
+    }
+
+    @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
+    override func mouseDown(with event: NSEvent) {}
+
+    func show(_ state: SessionState, name: String) {
+        asking = nil
+        retry.keyEquivalent = "\r"
+        isHidden = state == .streaming
+        var code = "", title = "Підключаюся до «\(name)»", text = "", ended = false, failed = false
+        switch state {
+        case .idle, .checking: text = "Перевіряю, чи ПК на місці…"
+        case let .pairing(value): (title, code, text) = ("Зв’язати з «\(name)»", value, "Відкрийте Sunshine на ПК → PIN і введіть цей код. Ім’я пристрою — будь-яке, наприклад MU Stream.")
+        case .launching: text = "ПК відкриває робочий стіл…"
+        case let .connecting(stage): text = "З’єднуюся: \(stage)…"
+        case .waitingForVideo: text = "Чекаю на перший кадр…"
+        case .streaming: break
+        case let .ended(reason):
+            ended = true
+            switch reason {
+            case .user: title = "Відключено"
+            case .host: (title, text) = ("ПК завершив сеанс", "Робочий стіл закрито на ПК.")
+            case let .failed(failure): (title, text, failed) = ("Сеанс перервано", failure.message, true)
+            }
+        }
+        heading.stringValue = title
+        detail.stringValue = text
+        detail.isHidden = text.isEmpty
+        pin.stringValue = code
+        pin.isHidden = code.isEmpty
+        spinner.isHidden = ended
+        if ended { spinner.stopAnimation(nil) } else { spinner.startAnimation(nil) }
+        retry.isHidden = !ended
+        retry.title = failed ? "Спробувати ще раз" : "Підключитися знову"
+        closeButton.title = ended ? "Закрити" : "Скасувати"
+    }
+
+    func ask(app: String, answer: @escaping (Bool) -> Void) {
+        asking = answer
+        isHidden = false
+        heading.stringValue = "На ПК уже відкрито з іншими параметрами. Перезапустити?"
+        detail.stringValue = "«\(app)» на ПК відкрив інший клієнт, наприклад Moonlight. Перезапуск поставить роздільність MU Stream, але закриє програму на ПК: незбережене в ній загубиться."
+        (detail.isHidden, pin.isHidden, spinner.isHidden) = (false, true, true)
+        spinner.stopAnimation(nil)
+        (retry.isHidden, retry.title, closeButton.title) = (false, "Перезапустити", "Підключитися як є")
+        retry.keyEquivalent = ""  // закриття програми на ПК — лише свідомим натисканням
+    }
+
+    @objc private func retryPressed() { answered(true) ?? onRetry?() }
+    @objc private func closePressed() { answered(false) ?? onClose?() }
+
+    /// nil — питання немає.
+    private func answered(_ restart: Bool) -> Void? {
+        guard let asking else { return nil }
+        self.asking = nil
+        (heading.stringValue, detail.stringValue, retry.isHidden, spinner.isHidden) = ("Запускаю", restart ? "Закриваю програму на ПК і відкриваю знову…" : "Під’єднуюся…", true, false)
+        spinner.startAnimation(nil)
+        closeButton.title = "Скасувати"
+        retry.keyEquivalent = "\r"
+        asking(restart)
+        return ()
+    }
+}

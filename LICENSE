@@ -1,5 +1,10 @@
 Copyright (c) 2026 Maksym Ruzhynskyi. All rights reserved.
 
+Exception: the MUStream/ directory is a separate program and is not covered by
+this license. It is licensed under the GNU General Public License, version 3;
+see MUStream/LICENSE. Third-party components in it keep their own licenses; see
+MUStream/THIRD_PARTY.md. The text below applies to everything else.
+
 This software and its source code are proprietary.
 
 The source code is published for viewing only. Without prior written

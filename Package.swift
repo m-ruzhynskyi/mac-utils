@@ -205,6 +205,11 @@ let package = Package(
             path: "Sources/MUPCLinks",
             resources: [.copy("Localizable.xcstrings")]
         ),
+        // Скрытый запуск MU Stream (отдельная программа под GPL-3.0, папка MUStream/). Её код сюда не линкуется.
+        .target(
+            name: "MUMoonlightStream",
+            path: "Sources/MUMoonlightStream"
+        ),
         .target(
             name: "MUPCClipboard",
             dependencies: ["MUL10n", "MUCore"],
@@ -308,7 +313,7 @@ let package = Package(
         ),
         .executableTarget(
             name: "MacUtils",
-            dependencies: ["MUL10n", "MUCore", "MUDesign", "MUFeatureCatalog", "MUCutPaste", "MUWinKeys", "MUCopilot", "MUFocus", "MUSmoothScroll", "MUAppSwitcher", "MUUninstaller", "MUMusic", "MUWellbeing", "MUAppInputSource", "MUMeetings", "MUQR", "MUUpdate", "MUAudio", "MULayoutFix", "MUAppVolume", "MUWindowSnap", "MUAI", "MUDownloadsSorter", "MUDropShelf", "MURemoteConnections", "MUCheatSheet", "MUAnnotate", "MUScreenShare", "MUScreenshot", "MUVideoPlayer", "MUTextEditor", "MUGaze", "MULink", "MUAIBackend", "MUHiddenScreen", "MUMoonlightKeys", "MUPCStatus", "MUPCPower", "MUPCDesktop", "MUPCClipboard", "MUPCFiles", "MUPCLinks", "MUPCRemote", "MUWindowsAppQuiet", "MUPower", "MUWinter", "MUTheme"],
+            dependencies: ["MUL10n", "MUCore", "MUDesign", "MUFeatureCatalog", "MUCutPaste", "MUWinKeys", "MUCopilot", "MUFocus", "MUSmoothScroll", "MUAppSwitcher", "MUUninstaller", "MUMusic", "MUWellbeing", "MUAppInputSource", "MUMeetings", "MUQR", "MUUpdate", "MUAudio", "MULayoutFix", "MUAppVolume", "MUWindowSnap", "MUAI", "MUDownloadsSorter", "MUDropShelf", "MURemoteConnections", "MUCheatSheet", "MUAnnotate", "MUScreenShare", "MUScreenshot", "MUVideoPlayer", "MUTextEditor", "MUGaze", "MULink", "MUAIBackend", "MUHiddenScreen", "MUMoonlightKeys", "MUPCStatus", "MUPCPower", "MUPCDesktop", "MUPCClipboard", "MUPCFiles", "MUPCLinks", "MUPCRemote", "MUWindowsAppQuiet", "MUPower", "MUWinter", "MUTheme", "MUMoonlightStream"],
             path: "Sources/MacUtils",
             // Каталог строк — как есть: MUL10n читает его сам (компиляция в .lproj зависит от версии SwiftPM).
             resources: [.copy("Localizable.xcstrings")]
@@ -333,6 +338,11 @@ let package = Package(
             name: "MUFeatureCatalogTests",
             dependencies: ["MUFeatureCatalog", "MUDesign"],
             path: "Tests/MUFeatureCatalogTests"
+        ),
+        .testTarget(
+            name: "MUMoonlightStreamTests",
+            dependencies: ["MUMoonlightStream"],
+            path: "Tests/MUMoonlightStreamTests"
         ),
         .testTarget(
             name: "MUPCLinksTests",
@@ -412,7 +422,7 @@ let package = Package(
         ),
         .testTarget(
             name: "MacUtilsTests",
-            dependencies: ["MacUtils", "MUCore", "MUL10n", "MUDesign", "MUFeatureCatalog", "MUCutPaste", "MUWinKeys", "MUHiddenScreen", "MUCopilot", "MUFocus", "MUSmoothScroll", "MUAppSwitcher", "MUUninstaller", "MUMusic", "MUWellbeing", "MUAppInputSource", "MUMeetings", "MUQR", "MUUpdate", "MUAudio", "MULayoutFix", "MUAppVolume", "MUWindowSnap", "MUAI", "MUDownloadsSorter", "MUDropShelf", "MURemoteConnections", "MUCheatSheet", "MUAnnotate", "MUScreenShare", "MUScreenshot", "MUVideoPlayer", "MUTextEditor", "MUGaze", "MUAIBackend", "MULink", "MUPCStatus", "MUPCPower", "MUPCDesktop", "MUPCClipboard", "MUPCFiles", "MUPCLinks", "MUPCRemote", "MUMoonlightKeys", "MUPower", "MUWinter"],
+            dependencies: ["MacUtils", "MUCore", "MUL10n", "MUDesign", "MUFeatureCatalog", "MUCutPaste", "MUWinKeys", "MUHiddenScreen", "MUCopilot", "MUFocus", "MUSmoothScroll", "MUAppSwitcher", "MUUninstaller", "MUMusic", "MUWellbeing", "MUAppInputSource", "MUMeetings", "MUQR", "MUUpdate", "MUAudio", "MULayoutFix", "MUAppVolume", "MUWindowSnap", "MUAI", "MUDownloadsSorter", "MUDropShelf", "MURemoteConnections", "MUCheatSheet", "MUAnnotate", "MUScreenShare", "MUScreenshot", "MUVideoPlayer", "MUTextEditor", "MUGaze", "MUAIBackend", "MULink", "MUPCStatus", "MUPCPower", "MUPCDesktop", "MUPCClipboard", "MUPCFiles", "MUPCLinks", "MUPCRemote", "MUMoonlightKeys", "MUPower", "MUWinter", "MUMoonlightStream"],
             path: "Tests/MacUtilsTests"
         ),
     ]
