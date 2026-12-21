@@ -28,6 +28,10 @@ package final class StreamComponent: ObservableObject {
     /// События текущего сеанса для приложения: тосты (`notice`), «Отключиться» (`disconnectRequested`), конец (`closed`).
     package var onEvent: ((StreamWire.Event) -> Void)?
 
+    /// Файлы в окне сеанса (pc-files §6): `files-drag`, `files-dropped`, `files-cancel` текущего сеанса с его номером.
+    /// Только они; остальные события — в `onEvent`.
+    package var onFiles: ((StreamWire.Event, Int) -> Void)?
+
     /// Сколько ждать выхода после `quit`, потом — завершить процесс. Тесты укорачивают.
     package var quitTimeout: TimeInterval = 8
     /// Сколько ждать первого события нового сеанса. MU Stream отвечает `checking` сразу; молчит — сеанса не будет
@@ -220,6 +224,23 @@ package final class StreamComponent: ObservableObject {
         return true
     }
 
+    /// Ответ на `files-drag` текущему сеансу (pc-files §6.2). false — некому (процесса нет или выходит).
+    @discardableResult
+    package func sendFilesTarget(on: Bool, text: String) -> Bool {
+        guard isRunning, !quitting, sessionID > 0 else { return false }
+        return send(.filesTarget(session: sessionID, on: on, text: text))
+    }
+
+    /// Строка передачи на панели сеанса (pc-files §6.4); `text` nil — спрятать.
+    @discardableResult
+    package func sendFilesProgress(_ text: String?, fraction: Double?, cancel: Bool) -> Bool {
+        guard isRunning, !quitting, sessionID > 0 else { return false }
+        return send(.filesProgress(session: sessionID, text: text, fraction: fraction, cancel: cancel))
+    }
+
+    /// Номер текущего сеанса (последнего `connect`).
+    package var currentSession: Int { sessionID }
+
     @discardableResult
     private func send(_ command: StreamWire.Command) -> Bool {
         guard let input else { return false }
@@ -249,6 +270,13 @@ package final class StreamComponent: ObservableObject {
                 continue
             }
             heard = true
+            // Файлы (pc-files §6) — отдельно и только с номером сеанса: без него непонятно, к какому окну бросок.
+            switch event {
+            case .filesDrag, .filesDropped, .filesCancel:
+                if let session { onFiles?(event, session) }
+                continue
+            default: break
+            }
             switch event {
             case let .state(new):
                 state = new
@@ -258,7 +286,7 @@ package final class StreamComponent: ObservableObject {
                 // Окно сеанса закрыто — значок больше не нужен. Уже выходит — не трогать подключение в очереди.
                 closedSent = true
                 if !quitting { quit() }
-            case .hello, .notice, .disconnectRequested: break
+            case .hello, .notice, .disconnectRequested, .filesDrag, .filesDropped, .filesCancel: break
             }
             onEvent?(event)
         }

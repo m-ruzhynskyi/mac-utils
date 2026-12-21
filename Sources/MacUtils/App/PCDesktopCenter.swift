@@ -166,7 +166,8 @@ enum BuiltinEvents {
             ended()
             notify(L("MU Stream не ответила, и сеанс не начался. Попробуйте ещё раз"))
         case .closed, .state(.ended): ended()
-        case .hello, .state, .stats: break
+        // Файлы в окне (pc-files §6) идут в `StreamComponent.onFiles`, сюда не попадают.
+        case .hello, .state, .stats, .filesDrag, .filesDropped, .filesCancel: break
         }
     }
 }

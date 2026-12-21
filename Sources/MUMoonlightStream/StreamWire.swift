@@ -39,6 +39,10 @@ package enum StreamWire {
         case quit
         /// Win+L в сеанс — запасная блокировка Windows без MU Link.
         case lock
+        /// Ответ на `files-drag` (pc-files §6.2): принимать ли бросок и что написать в подсказке (уже переведено).
+        case filesTarget(session: Int, on: Bool, text: String)
+        /// Строка передачи на панели сеанса (pc-files §6.4); `text` nil — спрятать.
+        case filesProgress(session: Int, text: String?, fraction: Double?, cancel: Bool)
 
         private struct Line: Encodable { var cmd: String; var host: String?; var id: Int?; var settings: Settings? }
 
@@ -46,6 +50,12 @@ package enum StreamWire {
         package var line: Data {
             let wire: Line
             switch self {
+            case let .filesTarget(session, on, text):
+                return Self.encode(FilesLine(cmd: "files-target", session: session, on: on, text: text))
+            case let .filesProgress(session, text, fraction, cancel):
+                // `text: null` — спрятать строку; при тексте `fraction` есть всегда (null — без полосы).
+                let share = fraction.map { (min(1, max(0, $0)) * 1000).rounded() / 1000 }
+                return Self.encode(FilesLine(cmd: "files-progress", session: session, text: text, progress: text == nil ? nil : (share, cancel)))
             case let .connect(host, settings, id): wire = Line(cmd: "connect", host: host, id: id, settings: settings)
             case .disconnect: wire = Line(cmd: "disconnect")
             case .lock: wire = Line(cmd: "lock")
@@ -56,7 +66,46 @@ package enum StreamWire {
             encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
             return (try? encoder.encode(wire)) ?? Data("{}".utf8)
         }
+
+        /// `files-target` и `files-progress`: `text` пишется всегда (и null), `fraction` — null, если полосы нет.
+        private struct FilesLine: Encodable {
+            var cmd: String
+            var session: Int
+            var on: Bool?
+            var text: String?
+            var progress: (fraction: Double?, cancel: Bool)?
+
+            enum Key: String, CodingKey { case cmd, session, on, text, fraction, cancel }
+
+            func encode(to encoder: Encoder) throws {
+                var c = encoder.container(keyedBy: Key.self)
+                try c.encode(cmd, forKey: .cmd)
+                try c.encode(session, forKey: .session)
+                try c.encodeIfPresent(on, forKey: .on)
+                try c.encode(text, forKey: .text)
+                if let progress {
+                    try c.encode(progress.fraction, forKey: .fraction)
+                    try c.encode(progress.cancel, forKey: .cancel)
+                }
+            }
+        }
+
+        private static func encode(_ line: some Encodable) -> Data {
+            let encoder = JSONEncoder()
+            encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
+            return (try? encoder.encode(line)) ?? Data("{}".utf8)
+        }
     }
+
+    /// Точка на картинке потока, пиксели сеанса; начало — левый верхний угол (pc-files §6).
+    package struct Point: Codable, Equatable, Sendable {
+        package var x: Int
+        package var y: Int
+        package init(x: Int, y: Int) { self.x = x; self.y = y }
+    }
+
+    /// Перетаскивание файлов над окном (pc-files §6.1).
+    package enum DragPhase: String, Codable, Sendable { case enter, move, exit }
 
     package enum State: Equatable, Sendable {
         case idle, checking, launching, connecting, waitingForVideo, streaming
@@ -92,6 +141,12 @@ package enum StreamWire {
         case closed
         /// «Отключиться» в окне: Mac Utils сначала блокирует Windows, потом шлёт `disconnect`.
         case disconnectRequested
+        /// Над окном тянут файлы (pc-files §6.1): `count` элементов, точка на картинке или nil (чёрная полоса).
+        case filesDrag(phase: DragPhase, count: Int, point: Point?)
+        /// Файлы брошены (pc-files §6.3): пути POSIX, точка броска, `truncated` — не все пути влезли в строку.
+        case filesDropped(paths: [String], point: Point?, truncated: Bool)
+        /// «Отменить» передачу на панели сеанса (pc-files §6.4).
+        case filesCancel
 
         private struct Line: Decodable {
             var event: String
@@ -99,6 +154,8 @@ package enum StreamWire {
             var state: String?, pin: String?, reason: String?, message: String?
             var stats: Stats?
             var session: Int?
+            var phase: String?, count: Int?, point: Point?
+            var paths: [String]?, truncated: Bool?
         }
 
         /// nil — испорченная строка или событие, которого эта версия Mac Utils не знает.
@@ -125,6 +182,13 @@ package enum StreamWire {
                 result = .notice(message)
             case "closed": result = .closed
             case "disconnect-requested": result = .disconnectRequested
+            case "files-drag":
+                guard let phase = wire.phase.flatMap(DragPhase.init(rawValue:)) else { return nil }
+                result = .filesDrag(phase: phase, count: max(0, wire.count ?? 0), point: wire.point)
+            case "files-dropped":
+                guard let paths = wire.paths else { return nil }
+                result = .filesDropped(paths: paths, point: wire.point, truncated: wire.truncated ?? false)
+            case "files-cancel": result = .filesCancel
             case "state":
                 switch wire.state {
                 case "idle": result = .state(.idle)
