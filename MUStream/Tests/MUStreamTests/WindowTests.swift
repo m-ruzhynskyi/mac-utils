@@ -670,6 +670,9 @@ final class WindowTests: XCTestCase {
         let window = try XCTUnwrap(app.streamWindow as? Offscreen)
         app.disconnectFallback = 0.2
         app.run(.connect(host: "pc", settings: settings(.window), id: 7))
+        // У тестах файла зв’язування немає (сеансу немає) — Mac Utils дізнається чому, а не чекає мовчки.
+        XCTAssertEqual(app.delivered.map(\.event), [.notice(StreamFailure.pairingStore.message), .state(.ended(.failed(.pairingStore)))])
+        XCTAssertEqual(app.delivered.map(\.session), [7, 7])
         window.begin(name: "ПК", settings: settings(.window))
         window.show(.streaming, name: "ПК")
 

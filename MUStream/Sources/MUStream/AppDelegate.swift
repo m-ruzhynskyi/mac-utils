@@ -109,7 +109,13 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     private func connect(_ host: String, _ settings: StreamSettings, id: Int? = nil) {
         session?.stop()  // команда `connect` під час сеансу: спершу завершити його (його `ended` — ще зі старим номером)
         sessionID = id
-        guard let session else { return }
+        guard let session else {
+            // Під керуванням вікна з помилкою не видно: сказати Mac Utils, чому сеансу не буде.
+            let failure = StreamFailure.pairingStore
+            report(.notice(failure.message))
+            report(.state(.ended(.failed(failure))))
+            return
+        }
         (lastHost, lastSettings) = (host, settings)
         if !controlled {
             defaults.set(host, forKey: "host")
