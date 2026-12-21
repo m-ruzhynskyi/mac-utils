@@ -17,9 +17,10 @@ public struct MouseCapture: Equatable, Sendable {
 
     public init(enabled: Bool = false) { isEnabled = enabled }
 
-    /// ⌃⌥⇧M: захоплений курсор відпустити й вимкнути, вільний — увімкнути й захопити (у вікні теж, одразу).
+    /// ⌃⌥⇧M перемикає налаштування: увімкнене — вимкнути й відпустити курсор (і тоді, коли його ще не захоплено:
+    /// у вікні до клацання чи після Mission Control); вимкнене — увімкнути й захопити (у вікні теж, одразу).
     public mutating func toggle(canCapture: Bool) {
-        let on = !isCaptured
+        let on = !isEnabled
         isEnabled = on
         (isCaptured, isSuspended) = (on && canCapture, false)
     }

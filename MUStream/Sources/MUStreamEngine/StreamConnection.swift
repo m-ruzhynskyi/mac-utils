@@ -73,10 +73,11 @@ public final class StreamConnection: StreamLink, @unchecked Sendable {
             config.audioConfiguration = Self.stereo
             config.supportedVideoFormats = Self.formats(settings, server: info.codecModes)
             StreamLog.shared.write("ПК: кодеки 0x\(String(info.codecModes, radix: 16)) (\(Self.describe(codecModes: info.codecModes))), просимо 0x\(String(config.supportedVideoFormats, radix: 16)), "
-                + "\(config.bitrate) кбіт/с, повний діапазон")
+                + "\(config.bitrate) кбіт/с, обмежений діапазон")
             config.colorSpace = COLORSPACE_REC_709
-            // Повний діапазон, як у Moonlight-qt (VideoToolbox-рендерери): чорний і білий тексту — точні, без стиску до 16–235.
-            config.colorRange = COLOR_RANGE_FULL
+            // Обмежений діапазон (16–235), як просить Moonlight-qt для AVSampleBufferDisplayLayer (vt_avsamplelayer.mm):
+            // цей шар — і в MU Stream. Повний просять лише рендерери, що самі перетворюють кольори шейдером (Metal, libplacebo).
+            config.colorRange = COLOR_RANGE_LIMITED
             config.encryptionFlags = Int32(bitPattern: 0xFFFF_FFFF)
             withUnsafeMutableBytes(of: &config.remoteInputAesKey) { $0.copyBytes(from: key.prefix(16)) }
             withUnsafeMutableBytes(of: &config.remoteInputAesIv) { $0.copyBytes(from: iv.prefix(16)) }

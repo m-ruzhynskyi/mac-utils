@@ -17,6 +17,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     private var lastHost = "", lastSettings = StreamSettings()
     /// Іде «Завершити сеанс на ПК»: закрите вікно ще не кінець, Mac Utils не має завершувати MU Stream.
     private var quittingOnPC = false
+    private var signalSources: [any DispatchSourceSignal] = []
     /// Останні адреса й параметри прототипу.
     private let defaults = UserDefaults.standard
 
@@ -25,7 +26,22 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_: Notification) {
         StreamLog.shared.start()
         // Попередній запуск міг упасти, поки сполучення мови були в нас: повернути macOS ті, що ввімкнені в налаштуваннях.
-        SystemHotKeys.give(SystemHotKeys.enabledInSettings())
+        SystemHotKeys.restoreAfterExit()
+        // SIGTERM (Mac Utils завершує процес, що не вийшов сам) і SIGINT оминають `applicationShouldTerminate`:
+        // сполучення мови й ⌥⌘D та режим екрана повертаємо тут, потім вихід.
+        for number in [SIGTERM, SIGINT] {
+            signal(number, SIG_IGN)
+            let source = DispatchSource.makeSignalSource(signal: number, queue: .main)
+            source.setEventHandler { [weak self] in
+                MainActor.assumeIsolated {
+                    StreamLog.shared.write("сигнал \(number): повертаю сполучення й режим екрана, виходжу")
+                    self?.streamWindow.restoreSessionHolds()
+                    exit(0)
+                }
+            }
+            source.resume()
+            signalSources.append(source)
+        }
         NSApp.mainMenu = Self.menu()
         lastHost = defaults.string(forKey: "host") ?? ""
         // Остання вибрана роздільність; уперше — рідна роздільність панелі.
@@ -60,6 +76,17 @@ class AppDelegate: NSObject, NSApplicationDelegate {
             DistributedNotificationCenter.default().addObserver(self, selector: #selector(systemNeedsCursor), name: Notification.Name(name), object: nil,
                                                                 suspensionBehavior: .deliverImmediately)
         }
+        // Екран блокування й інший користувач: сполучення мови й режим екрана — знову macOS (пароль набирають її мовою).
+        DistributedNotificationCenter.default().addObserver(self, selector: #selector(systemAway), name: Notification.Name("com.apple.screenIsLocked"), object: nil,
+                                                            suspensionBehavior: .deliverImmediately)
+        DistributedNotificationCenter.default().addObserver(self, selector: #selector(systemBack), name: Notification.Name("com.apple.screenIsUnlocked"), object: nil,
+                                                            suspensionBehavior: .deliverImmediately)
+        workspace.addObserver(self, selector: #selector(systemAway), name: NSWorkspace.sessionDidResignActiveNotification, object: nil)
+        workspace.addObserver(self, selector: #selector(systemBack), name: NSWorkspace.sessionDidBecomeActiveNotification, object: nil)
+        // Невдале повернення режиму екрана (екран зник) — ще раз, коли екрани повернуться.
+        for name in [NSWorkspace.screensDidWakeNotification, NSWorkspace.didWakeNotification] {
+            workspace.addObserver(self, selector: #selector(retryDisplayMode), name: name, object: nil)
+        }
         if controlled {
             report(.hello)
             readCommands()
@@ -71,6 +98,9 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     @objc private func systemNeedsCursor() { streamWindow.systemNeedsCursor() }
+    @objc private func systemAway() { streamWindow.setSystemAway(true) }
+    @objc private func systemBack() { streamWindow.setSystemAway(false) }
+    @objc private func retryDisplayMode() { streamWindow.retryDisplayMode() }
     @objc private func spaceChanged() { streamWindow.spaceChanged() }
 
     // MARK: Вікна
@@ -331,6 +361,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         window.addItem(withTitle: "Повний екран", action: #selector(NSWindow.toggleFullScreen(_:)), keyEquivalent: "")
         // Без клавіші: під час сеансу клавіші йдуть на ПК.
         window.addItem(withTitle: "Реальний розмір (1:1)", action: #selector(StreamWindow.actualSize(_:)), keyEquivalent: "")
+        window.addItem(withTitle: "Перемикати роздільність екрана Mac", action: #selector(StreamWindow.toggleDisplaySwitching(_:)), keyEquivalent: "")
         for menu in [app, edit, window] {
             let item = NSMenuItem()
             item.submenu = menu

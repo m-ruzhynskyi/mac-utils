@@ -22,6 +22,8 @@ final class WindowTests: XCTestCase {
         static let native = DisplayModes.Mode(id: 2, width: 1280, height: 832, pixelWidth: 2560, pixelHeight: 1664, refresh: 60)
         var modes = [scaled, native, DisplayModes.Mode(id: 3, width: 1470, height: 956, pixelWidth: 2940, pixelHeight: 1912, refresh: 60)]
         var current = scaled, applied: [Int32] = []
+        /// Екран зник (кришка закрита, монітор від’єднано): режим не ставиться.
+        var failing = false, restoredAll = 0
     }
     private var display = Display()
 
@@ -39,10 +41,10 @@ final class WindowTests: XCTestCase {
         self.display = display
         StreamWindow.displaySystem = .init(current: { _ in display.current }, modes: { _ in display.modes }, apply: { _, id in
             display.applied.append(id)
-            guard let mode = display.modes.first(where: { $0.id == id }) else { return false }
+            guard !display.failing, let mode = display.modes.first(where: { $0.id == id }) else { return false }
             display.current = mode
             return true
-        })
+        }, restoreAll: { display.restoredAll += 1 })
         StreamWindow.hotKeySystem = .init(read: { hotKeys.keys },
                                           take: { ids in
                                               hotKeys.calls.append("-" + ids.map(String.init).joined(separator: ","))
@@ -387,6 +389,52 @@ final class WindowTests: XCTestCase {
 
     /// Подвійне клацання з вільним курсором: рука здригнулася на 1–2 точки (3 пікселі ПК) — Windows однаково має
     /// побачити обидва натискання в одному місці, інакше тека не відкриється.
+    /// Клацання для фокуса (до вікна не дійшло) і подвійне в іншому місці: macOS рахує їх 2 і 3, але стара точка — не «перша».
+    /// Так само після відфільтрованого клацання й після паузи: натискання йдуть туди, де миша, а не перетягуванням зі старої точки.
+    func testDoubleClickElsewhereIsNotADrag() throws {
+        StreamWindow.captureDefaults.set(false, forKey: StreamWindow.captureKey)
+        let journal = Journal(), window = Offscreen(sender: Sink(journal: journal))
+        window.begin(name: "ПК", settings: settings(.window))
+        window.show(.streaming, name: "ПК")
+        let view = try XCTUnwrap(window.contentView?.subviews.first { $0 is VideoView } as? VideoView)
+        view.layoutSubtreeIfNeeded()
+        func click(_ type: NSEvent.EventType, _ p: NSPoint, count: Int, at time: TimeInterval) throws -> NSEvent {
+            try XCTUnwrap(NSEvent.mouseEvent(with: type, location: view.convert(p, to: nil), modifierFlags: [], timestamp: time,
+                                             windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: count, pressure: 1))
+        }
+        let a = NSPoint(x: view.mapper.video.midX - 200, y: view.mapper.video.midY), b = NSPoint(x: view.mapper.video.midX + 150, y: view.mapper.video.midY + 80)
+        // Учора: клацання в A.
+        view.mouseDown(with: try click(.leftMouseDown, a, count: 1, at: 1000))
+        view.mouseUp(with: try click(.leftMouseUp, a, count: 1, at: 1000.1))
+        // Сьогодні: клацання для фокуса в B до нас не дійшло; одразу подвійне в B — для macOS це 2 і 3.
+        journal.positions = []
+        for (count, t) in [(2, 90000.3), (3, 90000.5)] {
+            view.mouseDown(with: try click(.leftMouseDown, b, count: count, at: t))
+            view.mouseUp(with: try click(.leftMouseUp, b, count: count, at: t + 0.05))
+        }
+        XCTAssertTrue(journal.positions.allSatisfy { $0 == journal.positions.first }, "усі натискання й відпускання — у B, без перетягування з A: \(journal.positions)")
+
+        // Свіже, але далеко (клацання в A пішло на ПК, наступне — в B за мить, macOS рахує як друге): теж не переносимо.
+        view.mouseDown(with: try click(.leftMouseDown, a, count: 1, at: 90001))
+        view.mouseUp(with: try click(.leftMouseUp, a, count: 1, at: 90001.05))
+        journal.positions = []
+        view.mouseDown(with: try click(.leftMouseDown, b, count: 2, at: 90001.2))
+        view.mouseUp(with: try click(.leftMouseUp, b, count: 2, at: 90001.25))
+        XCTAssertTrue(journal.positions.allSatisfy { $0 == journal.positions.first }, "\(journal.positions)")
+
+        // Відфільтроване натискання (чорна смуга) скидає точку.
+        view.mouseDown(with: try click(.leftMouseDown, b, count: 1, at: 90002))
+        view.mouseUp(with: try click(.leftMouseUp, b, count: 1, at: 90002.05))
+        if view.mapper.video.minY > 2 {
+            view.mouseDown(with: try click(.leftMouseDown, NSPoint(x: b.x, y: 1), count: 2, at: 90002.1))
+            journal.positions = []
+            let c = NSPoint(x: b.x + 1, y: b.y)
+            view.mouseDown(with: try click(.leftMouseDown, c, count: 3, at: 90002.2))
+            view.mouseUp(with: try click(.leftMouseUp, c, count: 3, at: 90002.25))
+            XCTAssertTrue(journal.positions.allSatisfy { $0 == journal.positions.first })
+        }
+    }
+
     func testDoubleClickLandsOnTheSameSpot() throws {
         StreamWindow.captureDefaults.set(false, forKey: StreamWindow.captureKey)
         let journal = Journal(), window = Offscreen(sender: Sink(journal: journal))
@@ -399,7 +447,9 @@ final class WindowTests: XCTestCase {
             try XCTUnwrap(NSEvent.mouseEvent(with: type, location: view.convert(p, to: nil), modifierFlags: [], timestamp: 0,
                                              windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: count, pressure: 1))
         }
-        let a = NSPoint(x: view.bounds.midX, y: view.bounds.midY), b = NSPoint(x: a.x + 1.5, y: a.y - 1)
+        // Тремтіння руки: 3 пікселі ПК убік (у межах ~4, де Windows ще не бачить перетягування).
+        let perPoint = view.streamSize.width / view.mapper.video.width
+        let a = NSPoint(x: view.bounds.midX, y: view.bounds.midY), b = NSPoint(x: a.x + 3 / perPoint, y: a.y - 2 / perPoint)
         journal.entries = []
         journal.positions = []
         view.mouseDown(with: try click(.leftMouseDown, a, count: 1))
@@ -417,6 +467,81 @@ final class WindowTests: XCTestCase {
     }
 
     /// На весь екран — рідний режим панелі на час сеансу (пікселі екрана = пікселі потоку); будь-який вихід — колишній.
+    /// Повернення не вдалося (екран зник): запис лишається, і режим повертається, щойно екрани повернулися.
+    func testFailedDisplayRestoreIsRetried() {
+        let window = Offscreen()
+        var s = settings(.cover)
+        (s.width, s.height) = (2560, 1664)
+        window.begin(name: "ПК", settings: s)
+        window.show(.streaming, name: "ПК")
+        XCTAssertEqual(display.applied, [2])
+        display.failing = true
+        window.show(.ended(.failed(.noVideo)), name: "ПК")
+        XCTAssertEqual(display.applied, [2, 1])
+        XCTAssertEqual(display.restoredAll, 1, "запасне повернення — збережена конфігурація людини")
+        XCTAssertNotNil(window.switchedDisplay, "не повернувся — не забуваємо")
+        window.retryDisplayMode()
+        XCTAssertNotNil(window.switchedDisplay)
+        display.failing = false
+        window.screensChanged()
+        XCTAssertEqual(display.applied.last, 1)
+        XCTAssertNil(window.switchedDisplay, "екран повернувся — режим теж")
+        XCTAssertEqual(display.current, Display.scaled)
+    }
+
+    /// Екран блокування, інший користувач: сполучення мови й режим екрана — macOS; після повернення — знову сеансу.
+    func testLockScreenGivesKeysAndDisplayBack() {
+        let window = Offscreen()
+        var s = settings(.cover)
+        (s.width, s.height) = (2560, 1664)
+        window.begin(name: "ПК", settings: s)
+        window.show(.streaming, name: "ПК")
+        XCTAssertTrue(window.holdsSystemKeys)
+        XCTAssertEqual(display.current, Display.native)
+        window.setSystemAway(true)
+        XCTAssertFalse(window.holdsSystemKeys, "пароль набирають мовою Mac: ⌃Space — macOS")
+        XCTAssertTrue(hotKeys.off.isEmpty)
+        XCTAssertEqual(display.current, Display.scaled)
+        window.setSystemAway(false)
+        XCTAssertTrue(window.holdsSystemKeys)
+        XCTAssertEqual(display.current, Display.native)
+    }
+
+    /// Вікно стало ключовим раніше, ніж програма активною (⌘Tab назад): сполучення й режим — з активацією.
+    func testActivationAfterKeyTakesKeysAndDisplay() {
+        let window = Offscreen(), note = Notification(name: Notification.Name("тест"))
+        var s = settings(.cover)
+        (s.width, s.height) = (2560, 1664)
+        window.begin(name: "ПК", settings: s)
+        window.show(.streaming, name: "ПК")
+        window.active = false
+        window.appResignedActive()
+        XCTAssertFalse(window.holdsSystemKeys)
+        XCTAssertEqual(display.current, Display.scaled)
+        window.windowDidBecomeKey(note)
+        XCTAssertFalse(window.holdsSystemKeys, "програма ще неактивна")
+        window.active = true
+        window.appBecameActive()
+        XCTAssertTrue(window.holdsSystemKeys)
+        XCTAssertEqual(display.current, Display.native)
+    }
+
+    /// «Перемикати роздільність екрана Mac»: вимкнено — екран не чіпаємо; ввімкнули під час сеансу — перемикаємо.
+    func testDisplaySwitchingSetting() {
+        StreamWindow.captureDefaults.set(false, forKey: StreamWindow.switchDisplayKey)
+        let window = Offscreen()
+        var s = settings(.cover)
+        (s.width, s.height) = (2560, 1664)
+        window.begin(name: "ПК", settings: s)
+        window.show(.streaming, name: "ПК")
+        XCTAssertEqual(display.applied, [])
+        window.toggleDisplaySwitching(nil)
+        XCTAssertEqual(display.applied, [2])
+        window.toggleDisplaySwitching(nil)
+        XCTAssertEqual(display.applied, [2, 1])
+        XCTAssertNil(window.switchedDisplay)
+    }
+
     func testFullScreenSwitchesDisplayToNativeAndBack() {
         let window = Offscreen(), note = Notification(name: Notification.Name("тест"))
         var s = settings(.cover)
@@ -529,7 +654,7 @@ final class WindowTests: XCTestCase {
         window.show(.streaming, name: "ПК")
         let view = try XCTUnwrap(window.contentView?.subviews.first { $0 is VideoView } as? VideoView)
         view.layoutSubtreeIfNeeded()
-        let files = [URL(fileURLWithPath: "/Users/u/Desktop/Звіт.xlsx"), URL(fileURLWithPath: "/Users/u/Desktop/Фото")]
+        let files = [URL(fileURLWithPath: "/Volumes/Диск/Desktop/Звіт.xlsx"), URL(fileURLWithPath: "/Volumes/Диск/Desktop/Фото")]
         let centre = NSPoint(x: view.mapper.video.midX, y: view.mapper.video.midY)
         journal.entries = []
         XCTAssertEqual(window.dragFiles(.enter, files, at: centre), [])
@@ -707,7 +832,9 @@ final class WindowTests: XCTestCase {
         window.spaceChanged()
         XCTAssertFalse(window.grabbed, "інший простір")
         _ = window.handleKey(mouseChord())
-        XCTAssertTrue(window.grabbed, "⌃⌥⇧M теж повертає")
+        XCTAssertFalse(window.grabbed, "увімкнене, але віддане macOS — ⌃⌥⇧M вимикає")
+        _ = window.handleKey(mouseChord())
+        XCTAssertTrue(window.grabbed, "ще раз — вмикає й захоплює")
 
         _ = window.handleKey(key(.keyDown, 13))  // ⌃⌥⇧M відпустив клавіші; знову W
         journal.entries = []
@@ -865,14 +992,16 @@ final class WindowTests: XCTestCase {
         let journal = Journal(), window = Offscreen(sender: Sink(journal: journal))
         window.begin(name: "ПК", settings: settings(.window))
         window.show(.streaming, name: "ПК")
-        _ = window.handleKey(mouseChord())
-        window.systemNeedsCursor()
         let view = try XCTUnwrap(window.contentView?.subviews.first { $0 is VideoView })
         view.layoutSubtreeIfNeeded()
         let center = NSPoint(x: view.bounds.midX, y: view.bounds.midY)
         func event(_ type: NSEvent.EventType) throws -> NSEvent {
             try XCTUnwrap(NSEvent.mouseEvent(with: type, location: center, modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
         }
+        view.mouseDown(with: try event(.leftMouseDown))  // у вікні захоплення ввімкнене — захоплює клацання
+        view.mouseUp(with: try event(.leftMouseUp))
+        XCTAssertTrue(window.grabbed)
+        window.systemNeedsCursor()
         view.mouseMoved(with: try event(.mouseMoved))
         XCTAssertFalse(window.grabbed)
         journal.entries = []
@@ -960,7 +1089,8 @@ final class WindowTests: XCTestCase {
         }
         check("звичайне вікно")
         XCTAssertEqual(window.contentAspectRatio, NSSize(width: 3420, height: 2224))
-        _ = window.handleKey(mouseChord())
+        _ = window.handleKey(mouseChord())  // захоплення ввімкнене, але курсор вільний — ⌃⌥⇧M вимикає
+        _ = window.handleKey(mouseChord())  // і знову вмикає, захоплюючи
         XCTAssertTrue(window.grabbed)
         check("миша захоплена")
         window.setContentSize(NSSize(width: 900, height: 585))

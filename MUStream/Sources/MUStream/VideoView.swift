@@ -10,7 +10,12 @@ final class VideoView: NSView {
     var streamSize = CGSize(width: 1920, height: 1080) { didSet { needsLayout = true } }
 
     /// Миша йде на ПК, лише поки сеанс живий.
-    var isLive = false { didSet { window?.invalidateCursorRects(for: self) } }
+    var isLive = false {
+        didSet {
+            window?.invalidateCursorRects(for: self)
+            if isLive != oldValue { lastPress = nil }  // новий сеанс — без старої точки
+        }
+    }
     /// Курсор Mac захоплено, йдуть лише зсуви.
     var isCaptured = false { didSet { if isCaptured != oldValue { delta = MouseDelta() } } }
     /// Курсор щойно переставили: перший зсув від macOS містить цей стрибок, і камера смикнулася б.
@@ -33,7 +38,8 @@ final class VideoView: NSView {
     private var scroll = ScrollAccumulator(), delta = MouseDelta()
     private var pressed: Set<InputSender.Button> = []
     /// Де ПК побачив останнє натискання кнопки (вільний курсор).
-    private var lastPress: (button: InputSender.Button, position: PointerMapper.Position)?
+    /// Останнє натискання, що пішло на ПК: кнопка, точка ПК, точка у вікні й час події.
+    private var lastPress: (button: InputSender.Button, position: PointerMapper.Position, at: NSPoint, time: TimeInterval)?
     private static let hiddenCursor = NSCursor(image: NSImage(size: NSSize(width: 16, height: 16)), hotSpot: .zero)
 
     override init(frame: NSRect) {
@@ -133,26 +139,40 @@ final class VideoView: NSView {
         guard isLive else { return }
         // Відпускання — лише для натиснутої тут кнопки: клацання, що активувало вікно, на ПК не йде.
         if down {
-            guard isCaptured || mapper.contains(point(event)) else { return }
-            if onCapturingClick?() == true { return }
+            // Відфільтроване натискання (чорна смуга, захоплення курсора) — теж клацання для macOS: стара точка вже не «перша».
+            guard isCaptured || mapper.contains(point(event)) else { lastPress = nil; return }
+            if onCapturingClick?() == true { lastPress = nil; return }
             pressed.insert(button)
         } else if pressed.remove(button) == nil { return }
         // Подвійне клацання вирішує macOS (`clickCount`), а Windows — сама, за місцем: друге натискання далі ніж на ±2
         // пікселі від першого для неї вже окреме. Точка Mac — це 1,5–2 пікселі ПК, і тремтіння руки його ламає;
         // тому друге натискання — туди ж, де було перше.
-        if down, !isCaptured, event.clickCount > 1, let last = lastPress, last.button == button {
+        // Лише свіже (в межах інтервалу подвійного клацання) й поруч (до ~4 пікселів ПК): `clickCount` рахує macOS, і
+        // попереднє клацання могло піти повз нас (активувало вікно, панель) — тоді стара точка дала б перетягування на ПК.
+        if down, !isCaptured, event.clickCount > 1, let last = lastPress, last.button == button,
+           event.timestamp - last.time <= NSEvent.doubleClickInterval, pcPixels(from: last.at, to: point(event)) <= 4 {
             onMove?(last.position)
         } else {
             move(event)
-            if down { lastPress = isCaptured ? nil : mapper.position(point(event)).map { (button, $0) } }
+            if down {
+                let p = point(event)
+                lastPress = isCaptured ? nil : mapper.position(p).map { (button, $0, p, event.timestamp) }
+            }
         }
         onButton?(button, down, event)
+    }
+
+    /// Відстань між точками вікна в пікселях ПК.
+    private func pcPixels(from a: NSPoint, to b: NSPoint) -> CGFloat {
+        guard mapper.video.width > 0, mapper.video.height > 0 else { return .infinity }
+        return max(abs(a.x - b.x) * streamSize.width / mapper.video.width, abs(a.y - b.y) * streamSize.height / mapper.video.height)
     }
 
     /// Відпустити кнопки миші (втрата фокуса).
     func releaseButtons(_ send: (InputSender.Button) -> Void) {
         pressed.forEach(send)
         pressed = []
+        lastPress = nil
     }
 
     override func mouseMoved(with event: NSEvent) { move(event) }

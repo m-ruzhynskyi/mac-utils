@@ -63,7 +63,8 @@ public struct StreamSettings: Codable, Equatable, Sendable {
     /// Що просити в ПК. `host444` — чи ПК вміє 4:4:4: не вміє — «авто» рахується без нього (як у Moonlight).
     public func bitrate(host444: Bool = true) -> Int {
         guard !customBitrate else { return bitrateKbps }
-        return Self.autoBitrate(width: width, height: height, fps: fps, yuv444: yuv444 && host444)
+        // H.264 4:4:4 у ПК не просимо — і бітрейт для нього не подвоюємо.
+        return Self.autoBitrate(width: width, height: height, fps: fps, yuv444: yuv444 && host444 && codec != .h264)
     }
 
     /// У межах, які витримує кодер; сторони парні.

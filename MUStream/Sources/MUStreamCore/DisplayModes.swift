@@ -20,6 +20,10 @@ public enum DisplayModes {
     /// HiDPI (Retina, панель сеансу звичного розміру) — перший; частота — та сама, інакше найвища.
     public static func pick(current: Mode, modes: [Mode], stream: (width: Int, height: Int)) -> Mode? {
         guard current.pixelWidth != stream.width || current.pixelHeight != stream.height else { return nil }
+        // Лише рідна панель — найбільший режим 1x (у масштабованих HiDPI буфер буває більшим за панель): 1920×1080 на
+        // 4K-моніторі — не 1:1 (панель однаково масштабує), а вікна Mac перевпорядкувалися б даремно.
+        if let native = modes.filter({ $0.pixelWidth == $0.width }).map({ $0.pixelWidth * $0.pixelHeight }).max(),
+           stream.width * stream.height != native { return nil }
         let fits = modes.filter { $0.pixelWidth == stream.width && $0.pixelHeight == stream.height && ($0.isHiDPI || $0.pixelWidth == $0.width) }
         return fits.max { a, b in
             (a.isHiDPI ? 1 : 0, a.refresh == current.refresh ? 1 : 0, a.refresh) < (b.isHiDPI ? 1 : 0, b.refresh == current.refresh ? 1 : 0, b.refresh)

@@ -53,7 +53,13 @@ public final class VideoDecoder: @unchecked Sendable {
                 return
             }
             onDecoded(CFAbsoluteTimeGetCurrent() - started)
-            if !pixelsLogged.withLock({ defer { $0 = true }; return $0 }) {
+            // Без `$0` у `defer`: компілятор CI (Swift 6.4) не бачить там аргументу замикання.
+            let first = pixelsLogged.withLock { (logged: inout Bool) -> Bool in
+                let was = logged
+                logged = true
+                return !was
+            }
+            if first {
                 StreamLog.shared.write("кадри: \(Self.describe(CVPixelBufferGetPixelFormatType(image))) \(CVPixelBufferGetWidth(image))×\(CVPixelBufferGetHeight(image))")
             }
             onFrame(out)

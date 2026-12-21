@@ -121,6 +121,13 @@ final class ControlProtocolTests: XCTestCase {
         XCTAssertNil(DisplayModes.pick(current: scaled, modes: modes, stream: (3420, 2224)), "уже 1:1")
         XCTAssertNil(DisplayModes.pick(current: native, modes: modes, stream: (2560, 1664)))
         XCTAssertNil(DisplayModes.pick(current: scaled, modes: modes, stream: (1920, 1080)), "такого режиму немає — вибір людини")
+        // 4K-монітор і потік 1920×1080: режими з таким буфером є, але панель однаково масштабує — не перемикаємо.
+        let k4 = M(id: 10, width: 3840, height: 2160, pixelWidth: 3840, pixelHeight: 2160, refresh: 60)
+        let k4Looks = M(id: 11, width: 1920, height: 1080, pixelWidth: 3840, pixelHeight: 2160, refresh: 60)
+        let hd = M(id: 12, width: 1920, height: 1080, pixelWidth: 1920, pixelHeight: 1080, refresh: 60)
+        let hdHiDPI = M(id: 13, width: 960, height: 540, pixelWidth: 1920, pixelHeight: 1080, refresh: 60)
+        XCTAssertNil(DisplayModes.pick(current: k4Looks, modes: [k4, k4Looks, hd, hdHiDPI], stream: (1920, 1080)), "лише рідна панель")
+        XCTAssertEqual(DisplayModes.pick(current: k4, modes: [k4, k4Looks, hd, hdHiDPI], stream: (3840, 2160)), nil, "уже 1:1")
     }
 
     /// Краї картинки — на межах пікселів: без пів пікселя, що розмазує рядки.
@@ -156,17 +163,17 @@ final class ControlProtocolTests: XCTestCase {
         XCTAssertEqual(enter["point"] as? [String: Int], ["x": 1234, "y": 567])
         let exit = String(decoding: ControlEvent.filesDrag(phase: .exit, count: 3, point: nil).line(session: 7), as: UTF8.self)
         XCTAssertTrue(exit.contains(#""point":null"#), "поза картинкою — явний null: \(exit)")
-        let dropped = ControlEvent.filesDropped(["/Users/u/Desktop/Звіт.xlsx", "/Users/u/Desktop/Фото", "/Users/u/Desktop/Звіт.xlsx"], point: nil, session: 7)
-        XCTAssertEqual(dropped, .filesDropped(paths: ["/Users/u/Desktop/Звіт.xlsx", "/Users/u/Desktop/Фото"], point: nil, truncated: false), "без повторів, у порядку")
+        let dropped = ControlEvent.filesDropped(["/Volumes/Диск/Desktop/Звіт.xlsx", "/Volumes/Диск/Desktop/Фото", "/Volumes/Диск/Desktop/Звіт.xlsx"], point: nil, session: 7)
+        XCTAssertEqual(dropped, .filesDropped(paths: ["/Volumes/Диск/Desktop/Звіт.xlsx", "/Volumes/Диск/Desktop/Фото"], point: nil, truncated: false), "без повторів, у порядку")
         let line = String(decoding: dropped.line(session: 7), as: UTF8.self)
-        XCTAssertTrue(line.contains(#""paths":["/Users/u/Desktop/Звіт.xlsx","/Users/u/Desktop/Фото"]"#), line)
+        XCTAssertTrue(line.contains(#""paths":["/Volumes/Диск/Desktop/Звіт.xlsx","/Volumes/Диск/Desktop/Фото"]"#), line)
         XCTAssertTrue(line.contains(#""truncated":false"#) && line.contains(#""point":null"#), line)
         XCTAssertEqual(json(.filesCancel, session: 7)["event"] as? String, "files-cancel")
     }
 
     /// Рядок не довший за межу Mac Utils: що не влізло, не шлеться, і стоїть `truncated`.
     func testDroppedLineFitsTheLimit() {
-        let many = (0..<5000).map { "/Users/u/Фото/знімок-\($0).heic" }
+        let many = (0..<5000).map { "/Volumes/Диск/Фото/знімок-\($0).heic" }
         guard case let .filesDropped(paths, _, truncated) = ControlEvent.filesDropped(many, point: StreamPoint(x: 1, y: 2), session: 123_456) else { return XCTFail() }
         XCTAssertTrue(truncated)
         XCTAssertEqual(paths, Array(many.prefix(paths.count)))
@@ -426,7 +433,9 @@ final class MediaTests: XCTestCase {
         mouse.release()
         XCTAssertTrue(mouse.isEnabled, "втрата фокуса вибору не змінює")
         mouse.toggle(canCapture: true)
-        XCTAssertTrue(mouse.isCaptured && mouse.isEnabled, "вільний курсор ⌃⌥⇧M захоплює, а не вимикає")
+        XCTAssertFalse(mouse.isCaptured || mouse.isEnabled, "увімкнено, але ще не захоплено (вікно до клацання) — ⌃⌥⇧M вимикає")
+        mouse.toggle(canCapture: true)
+        XCTAssertTrue(mouse.isCaptured && mouse.isEnabled, "вимкнено — ⌃⌥⇧M вмикає й захоплює")
         mouse.release()
         XCTAssertFalse(mouse.click(fullScreen: false, canCapture: false))
         XCTAssertTrue(mouse.click(fullScreen: false, canCapture: true))

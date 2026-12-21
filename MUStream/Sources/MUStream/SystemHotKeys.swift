@@ -1,5 +1,6 @@
 import Foundation
 import MUStreamCore
+import MUStreamEngine
 
 /// Сполучення macOS із `com.apple.symbolichotkeys`: прочитати й на час фокуса вимкнути. Налаштувань не змінює: вимкнення
 /// живе лише у WindowServer до повернення (так само Mac Utils забирає ⌘Tab), дозволів не потребує.
@@ -27,14 +28,29 @@ enum SystemHotKeys {
     private nonisolated(unsafe) static let getter: IsEnabled? = dlsym(handle, "CGSIsSymbolicHotKeyEnabled").map { unsafeBitCast($0, to: IsEnabled.self) }
 
     /// Вимкнути ті з `ids`, що зараз увімкнені; повертає їх — саме їх і треба потім увімкнути.
+    /// Вимкнення живе у WindowServer і з процесом не зникає: поки вони вимкнені, лежить позначка `marker` —
+    /// за нею Mac Utils після виходу MU Stream (зокрема збою) запускає `--restore-keys`.
     static func take(_ ids: [Int]) -> [Int] {
         guard let setter, let getter else { return [] }
         let on = ids.filter { getter(Int32($0)) }
+        guard !on.isEmpty else { return [] }
+        HeldKeysMarker.write(Array(Set(HeldKeysMarker.read(marker) + on)).sorted(), to: marker)
         for id in on { _ = setter(Int32(id), false) }
         return on
     }
 
     static func give(_ ids: [Int]) {
         for id in ids { _ = setter?(Int32(id), true) }
+        guard !ids.isEmpty else { return }
+        HeldKeysMarker.write(HeldKeysMarker.read(marker).filter { !ids.contains($0) }, to: marker)
+    }
+
+    /// `~/Library/Application Support/MU Stream/held-keys.json`.
+    static let marker = HostStore.defaultFolder.appending(path: HeldKeysMarker.fileName)
+
+    /// Повернути все, що вимкнула минула копія (позначка) і що ввімкнено в налаштуваннях: запуск і `--restore-keys`.
+    static func restoreAfterExit() {
+        give(Array(Set(HeldKeysMarker.read(marker) + enabledInSettings())).sorted())
+        HeldKeysMarker.write([], to: marker)
     }
 }
