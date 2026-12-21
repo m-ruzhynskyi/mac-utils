@@ -510,6 +510,89 @@ final class WindowTests: XCTestCase {
         XCTAssertEqual(window.contentLayoutRect.width / window.contentLayoutRect.height, 16.0 / 9, accuracy: 0.01)
     }
 
+    /// Файли з Finder під керуванням Mac Utils: курсор ПК за мишею, спершу ввід, потім подія; кидок — лише після «приймаю».
+    func testFilesDragAndDrop() throws {
+        let journal = Journal(), window = Offscreen(sender: Sink(journal: journal))
+        var clock = 100.0
+        window.now = { clock }
+        window.acceptsFiles = true
+        window.onFiles = { event in
+            switch event {
+            case let .filesDrag(phase, count, point): journal.entries.append("drag \(phase.rawValue) \(count) \(point.map { "\($0.x),\($0.y)" } ?? "—")")
+            case let .filesDropped(paths, point, truncated): journal.entries.append("dropped \(paths.count) \(point.map { "\($0.x),\($0.y)" } ?? "—") \(truncated)")
+            default: journal.entries.append("\(event)")
+            }
+        }
+        var s = settings(.window)
+        (s.width, s.height) = (2560, 1600)
+        window.begin(name: "ПК", settings: s)
+        window.show(.streaming, name: "ПК")
+        let view = try XCTUnwrap(window.contentView?.subviews.first { $0 is VideoView } as? VideoView)
+        view.layoutSubtreeIfNeeded()
+        let files = [URL(fileURLWithPath: "/Users/u/Desktop/Звіт.xlsx"), URL(fileURLWithPath: "/Users/u/Desktop/Фото")]
+        let centre = NSPoint(x: view.mapper.video.midX, y: view.mapper.video.midY)
+        journal.entries = []
+        XCTAssertEqual(window.dragFiles(.enter, files, at: centre), [])
+        XCTAssertEqual(journal.entries, ["місце", "drag enter 2 1280,800"], "спершу курсор ПК, потім подія")
+        XCTAssertFalse(window.dropFiles(files, at: centre), "Mac Utils ще не сказала «приймаю»")
+        XCTAssertFalse(journal.entries.contains { $0.hasPrefix("dropped") })
+
+        XCTAssertEqual(window.dragFiles(.enter, files, at: centre), [])
+        window.filesTarget(on: true, text: "Відпустіть: 2 файли в «Звіти» на ПК")
+        XCTAssertEqual(window.dropHint.text, "Відпустіть: 2 файли в «Звіти» на ПК")
+        journal.entries = []
+        XCTAssertEqual(window.dragFiles(.move, files, at: NSPoint(x: centre.x + 1, y: centre.y)), .copy)
+        XCTAssertEqual(journal.entries, ["місце"], "курсор — завжди; подія — лише коли зсув ≥ 8 px і не частіше 5 разів на секунду")
+        _ = window.dragFiles(.move, files, at: NSPoint(x: centre.x + 40, y: centre.y))
+        XCTAssertEqual(journal.entries.last, "місце", "ще й 0,2 с не минуло")
+        clock += 0.25
+        _ = window.dragFiles(.move, files, at: NSPoint(x: centre.x + 40, y: centre.y))
+        XCTAssertTrue(journal.entries.last?.hasPrefix("drag move 2 ") == true, "\(journal.entries)")
+        journal.entries = []
+        XCTAssertTrue(window.dropFiles(files, at: centre))
+        XCTAssertEqual(journal.entries, ["місце", "dropped 2 1280,800 false"])
+        XCTAssertNil(window.dropHint.text, "після кидка підказки немає")
+
+        // Відвели назад до Finder: exit без точки, підказка зникає; target без перетягування — нічого.
+        _ = window.dragFiles(.enter, files, at: centre)
+        window.filesTarget(on: true, text: "…")
+        journal.entries = []
+        _ = window.dragFiles(.exit, [], at: .zero)
+        XCTAssertEqual(journal.entries, ["drag exit 2 —"])
+        XCTAssertNil(window.dropHint.text)
+        window.filesTarget(on: true, text: "запізніле")
+        XCTAssertNil(window.dropHint.text)
+
+        // Mac Utils: «файли зараз недоступні» — кидок не приймається.
+        _ = window.dragFiles(.enter, files, at: centre)
+        window.filesTarget(on: false, text: "Файли зараз недоступні")
+        XCTAssertEqual(window.dragFiles(.move, files, at: centre), [])
+        XCTAssertFalse(window.dropFiles(files, at: centre))
+
+        // Прогрес передачі на панелі; «Скасувати» — подія.
+        window.filesProgress(text: "Фото.zip → «Звіти» · 2 з 3", fraction: 0.4, cancel: true)
+        XCTAssertTrue(window.showsFilesProgress)
+        journal.entries = []
+        window.cancelFilesPressed()
+        XCTAssertEqual(journal.entries, ["filesCancel"])
+        window.filesProgress(text: nil, fraction: nil, cancel: false)
+        XCTAssertFalse(window.showsFilesProgress)
+    }
+
+    /// Окрема MU Stream (без Mac Utils) файлів не приймає й подій не шле — лише підказка.
+    func testFilesWithoutMacUtils() throws {
+        let journal = Journal(), window = Offscreen(sender: Sink(journal: journal))
+        window.onFiles = { journal.entries.append("\($0)") }
+        window.begin(name: "ПК", settings: settings(.window))
+        window.show(.streaming, name: "ПК")
+        let files = [URL(fileURLWithPath: "/tmp/a.txt")]
+        journal.entries = []
+        XCTAssertEqual(window.dragFiles(.enter, files, at: NSPoint(x: 10, y: 10)), [])
+        XCTAssertTrue(window.dropHint.text?.contains("Mac Utils") == true)
+        XCTAssertFalse(window.dropFiles(files, at: NSPoint(x: 10, y: 10)))
+        XCTAssertEqual(journal.entries, [])
+    }
+
     func testCursorIsReleased() {
         func captured() -> Offscreen {
             let window = Offscreen()
@@ -805,7 +888,8 @@ final class WindowTests: XCTestCase {
         window.show(.streaming, name: "ПК")
         let panel = try XCTUnwrap(window.contentView?.subviews.first { $0 is SessionPanel })
         func parts(_ view: NSView) -> [NSView] { view.subviews.flatMap { [$0] + parts($0) } }
-        let buttons = parts(panel).compactMap { $0 as? NSButton }
+        // «Скасувати» — рядка прогресу файлів, його видно лише під час передачі.
+        let buttons = parts(panel).compactMap { $0 as? NSButton }.filter { $0.title != "Скасувати" }
         XCTAssertEqual(buttons.count, 3)
         XCTAssertTrue(buttons.allSatisfy(\.isHidden))
         XCTAssertTrue(parts(panel).contains { ($0 as? NSTextField)?.stringValue.contains("⌃⌥⇧M") == true })

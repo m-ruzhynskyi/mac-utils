@@ -53,7 +53,9 @@ final class SessionMachineTests: XCTestCase {
 
 final class ControlProtocolTests: XCTestCase {
     private func command(_ text: String) -> ControlCommand? { ControlCommand(line: Data(text.utf8)) }
-    private func json(_ event: ControlEvent) -> [String: Any] { (try? JSONSerialization.jsonObject(with: event.line)) as? [String: Any] ?? [:] }
+    private func json(_ event: ControlEvent, session: Int? = nil) -> [String: Any] {
+        (try? JSONSerialization.jsonObject(with: event.line(session: session))) as? [String: Any] ?? [:]
+    }
 
     func testCommands() {
         XCTAssertEqual(command(#"{"cmd":"disconnect"}"#), .disconnect)
@@ -133,6 +135,52 @@ final class ControlProtocolTests: XCTestCase {
         let window = PointerMapper(view: CGSize(width: 1405, height: 913.3), stream: CGSize(width: 2560, height: 1664), pixelsPerPoint: 2)
         XCTAssertLessThanOrEqual(window.video.maxY, 913.3)
         XCTAssertEqual(window.video.width / window.video.height, 2560.0 / 1664, accuracy: 0.002)
+    }
+
+    /// Файли з Finder: команди від Mac Utils і події для неї (контракт pc-files-1221/plan.md §6).
+    func testFilesCommands() {
+        XCTAssertEqual(command(#"{"cmd":"files-target","session":7,"on":true,"text":"Відпустіть: 3 файли в «Звіти»"}"#),
+                       .filesTarget(on: true, text: "Відпустіть: 3 файли в «Звіти»", session: 7))
+        XCTAssertEqual(command(#"{"cmd":"files-target","session":7,"on":false}"#), .filesTarget(on: false, text: nil, session: 7))
+        XCTAssertEqual(command(#"{"cmd":"files-progress","session":7,"text":"2 з 3","fraction":1.7,"cancel":true}"#),
+                       .filesProgress(text: "2 з 3", fraction: 1, cancel: true, session: 7))
+        XCTAssertEqual(command(#"{"cmd":"files-progress","session":7,"text":null}"#), .filesProgress(text: nil, fraction: nil, cancel: false, session: 7))
+    }
+
+    func testFilesEvents() throws {
+        let enter = json(.filesDrag(phase: .enter, count: 3, point: StreamPoint(x: 1234, y: 567)), session: 7)
+        XCTAssertEqual(enter["event"] as? String, "files-drag")
+        XCTAssertEqual(enter["phase"] as? String, "enter")
+        XCTAssertEqual(enter["count"] as? Int, 3)
+        XCTAssertEqual(enter["session"] as? Int, 7)
+        XCTAssertEqual(enter["point"] as? [String: Int], ["x": 1234, "y": 567])
+        let exit = String(decoding: ControlEvent.filesDrag(phase: .exit, count: 3, point: nil).line(session: 7), as: UTF8.self)
+        XCTAssertTrue(exit.contains(#""point":null"#), "поза картинкою — явний null: \(exit)")
+        let dropped = ControlEvent.filesDropped(["/Users/u/Desktop/Звіт.xlsx", "/Users/u/Desktop/Фото", "/Users/u/Desktop/Звіт.xlsx"], point: nil, session: 7)
+        XCTAssertEqual(dropped, .filesDropped(paths: ["/Users/u/Desktop/Звіт.xlsx", "/Users/u/Desktop/Фото"], point: nil, truncated: false), "без повторів, у порядку")
+        let line = String(decoding: dropped.line(session: 7), as: UTF8.self)
+        XCTAssertTrue(line.contains(#""paths":["/Users/u/Desktop/Звіт.xlsx","/Users/u/Desktop/Фото"]"#), line)
+        XCTAssertTrue(line.contains(#""truncated":false"#) && line.contains(#""point":null"#), line)
+        XCTAssertEqual(json(.filesCancel, session: 7)["event"] as? String, "files-cancel")
+    }
+
+    /// Рядок не довший за межу Mac Utils: що не влізло, не шлеться, і стоїть `truncated`.
+    func testDroppedLineFitsTheLimit() {
+        let many = (0..<5000).map { "/Users/u/Фото/знімок-\($0).heic" }
+        guard case let .filesDropped(paths, _, truncated) = ControlEvent.filesDropped(many, point: StreamPoint(x: 1, y: 2), session: 123_456) else { return XCTFail() }
+        XCTAssertTrue(truncated)
+        XCTAssertEqual(paths, Array(many.prefix(paths.count)))
+        let line = ControlEvent.filesDropped(paths: paths, point: StreamPoint(x: 1, y: 2), truncated: true).line(session: 123_456)
+        XCTAssertLessThanOrEqual(line.count, ControlEvent.lineLimit)
+        XCTAssertGreaterThan(line.count, ControlEvent.lineLimit - 200, "влазить стільки, скільки можна")
+    }
+
+    func testStreamPoint() {
+        let m = PointerMapper(view: CGSize(width: 1000, height: 700), stream: CGSize(width: 2560, height: 1600))  // смуги зверху й знизу
+        XCTAssertEqual(m.streamPoint(CGPoint(x: 500, y: 350), stream: CGSize(width: 2560, height: 1600)), StreamPoint(x: 1280, y: 800))
+        XCTAssertEqual(m.streamPoint(CGPoint(x: 0, y: m.video.minY), stream: CGSize(width: 2560, height: 1600)), StreamPoint(x: 0, y: 0))
+        XCTAssertEqual(m.streamPoint(CGPoint(x: 1000, y: m.video.maxY), stream: CGSize(width: 2560, height: 1600)), StreamPoint(x: 2559, y: 1599))
+        XCTAssertNil(m.streamPoint(CGPoint(x: 500, y: m.video.minY - 5), stream: CGSize(width: 2560, height: 1600)), "чорна смуга")
     }
 
     func testEvents() {

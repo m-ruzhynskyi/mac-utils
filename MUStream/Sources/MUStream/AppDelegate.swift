@@ -86,6 +86,9 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     private func makeStreamWindow() -> StreamWindow {
         let window = newStreamWindow()
         window.onDisconnect = { [weak self] in self?.disconnectPressed() }
+        // Файли з Finder — лише під керуванням Mac Utils: передає вона.
+        window.acceptsFiles = controlled
+        window.onFiles = { [weak self] in self?.report($0) }
         window.onRetry = { [weak self] in
             guard let self else { return }
             session?.start(host: lastHost, settings: lastSettings)
@@ -275,6 +278,12 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         case .disconnect: disconnect()
         case .show: showCurrent()
         case .quit: NSApp.terminate(nil)
+        case let .filesTarget(on, text, session):
+            guard session == nil || session == sessionID else { return }
+            streamWindow.filesTarget(on: on, text: text)
+        case let .filesProgress(text, fraction, cancel, session):
+            guard session == nil || session == sessionID else { return }
+            streamWindow.filesProgress(text: text, fraction: fraction, cancel: cancel)
         }
     }
 

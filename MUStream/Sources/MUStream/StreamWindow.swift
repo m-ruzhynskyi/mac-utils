@@ -64,6 +64,11 @@ class StreamWindow: NSWindow, NSWindowDelegate {
         }
         panel.isHidden = true
         content.addSubview(panel)
+        dropHint.isHidden = true
+        content.addSubview(dropHint)
+        view.onDragFiles = { [weak self] in self?.dragFiles($0, $1, at: $2) ?? [] }
+        view.onDropFiles = { [weak self] in self?.dropFiles($0, at: $1) ?? false }
+        panel.onCancelFiles = { [weak self] in self?.cancelFilesPressed() }
         view.onMove = { [weak self] in self?.sender.move($0) }
         view.onMoveBy = { [weak self] in self?.sender.move(dx: $0, dy: $1) }
         view.onReturn = { [weak self] in
@@ -350,6 +355,93 @@ class StreamWindow: NSWindow, NSWindowDelegate {
         updatePanel()
     }
 
+    // MARK: Файли з Finder
+
+    /// Файли передає Mac Utils (MU Link); окрема MU Stream їх не приймає — лише підказує. Межа GPL: тут лише шляхи.
+    var acceptsFiles = false
+    var onFiles: ((ControlEvent) -> Void)?
+    /// Поточне перетягування: чи Mac Utils сказала «приймаю», скільки елементів і що вже пішло подією `move`.
+    private struct Drag { var accepted = false, count: Int, point: StreamPoint?, time: Double }
+    private var drag: Drag?
+    let dropHint = DropHint()
+    /// Годинник подій `move` (тести підміняють).
+    var now: () -> Double = { ProcessInfo.processInfo.systemUptime }
+
+    func dragFiles(_ phase: ControlEvent.DragPhase, _ files: [URL], at p: NSPoint) -> NSDragOperation {
+        if phase == .exit {
+            if let drag { onFiles?(.filesDrag(phase: .exit, count: drag.count, point: nil)) }
+            endDrag()
+            return []
+        }
+        guard view.isLive, !files.isEmpty else { return [] }
+        guard acceptsFiles else {
+            showHint("Файли на ПК передає Mac Utils: відкрийте робочий стіл ПК з неї")
+            return []
+        }
+        // Спершу ввід (курсор ПК за мишею: за ним MU Station вибирає папку), потім подія.
+        let point = follow(p)
+        if phase == .enter || drag == nil {
+            drag = Drag(count: files.count, point: point, time: now())
+            onFiles?(.filesDrag(phase: .enter, count: files.count, point: point))
+            return []
+        }
+        guard var current = drag else { return [] }
+        let moved = switch (current.point, point) {
+        case let (a?, b?): max(abs(a.x - b.x), abs(a.y - b.y)) >= 8
+        case (nil, nil): false
+        default: true
+        }
+        if moved, now() - current.time >= 0.2 {
+            (current.point, current.time) = (point, now())
+            onFiles?(.filesDrag(phase: .move, count: current.count, point: point))
+        }
+        drag = current
+        return current.accepted ? .copy : []
+    }
+
+    /// Кидок — лише якщо в цьому перетягуванні Mac Utils уже сказала «приймаю»; інакше Finder поверне значки.
+    func dropFiles(_ files: [URL], at p: NSPoint) -> Bool {
+        defer { endDrag() }
+        guard let drag, drag.accepted, view.isLive, !files.isEmpty else { return false }
+        let point = follow(p)
+        onFiles?(ControlEvent.filesDropped(files.map(\.path), point: point, session: nil))
+        return true
+    }
+
+    /// `files-target` від Mac Utils.
+    func filesTarget(on: Bool, text: String?) {
+        guard drag != nil else { return }
+        drag?.accepted = on
+        showHint(text)
+    }
+
+    /// `files-progress` від Mac Utils: рядок і смужка на панелі; `text == nil` — сховати.
+    func filesProgress(text: String?, fraction: Double?, cancel: Bool) {
+        panel.files(text: text, fraction: fraction, cancel: cancel)
+        if text != nil, view.isLive { refreshPanel() } else if !panel.isHidden { placePanel(); showPanel() }
+    }
+
+    var showsFilesProgress: Bool { panel.showsFiles }
+    func cancelFilesPressed() { onFiles?(.filesCancel) }
+
+    private func follow(_ p: NSPoint) -> StreamPoint? {
+        if let position = view.mapper.position(p) { sender.move(position) }
+        return view.mapper.streamPoint(p, stream: view.streamSize)
+    }
+
+    private func endDrag() {
+        drag = nil
+        showHint(nil)
+    }
+
+    private func showHint(_ text: String?) {
+        dropHint.show(text)
+        guard text != nil else { return }
+        let size = dropHint.fittingSize
+        let width = min(size.width, content.bounds.width - 40)
+        dropHint.frame = NSRect(x: ((content.bounds.width - width) / 2).rounded(), y: 24, width: width, height: size.height)
+    }
+
     // MARK: Режим екрана
 
     /// Режими екрана; тести підміняють цілком — справжній екран у тестах не перемикається.
@@ -533,7 +625,9 @@ class StreamWindow: NSWindow, NSWindowDelegate {
 
     private func showPanel() {
         hideTimer?.invalidate()
-        hideTimer = Timer.scheduledTimer(withTimeInterval: 2.5, repeats: false) { [weak self] _ in MainActor.assumeIsolated { self?.hidePanel() } }
+        hideTimer = Timer.scheduledTimer(withTimeInterval: 2.5, repeats: false) { [weak self] _ in
+            MainActor.assumeIsolated { if self?.panel.showsFiles != true { self?.hidePanel() } }  // прогрес файлів — видно, доки йде
+        }
         guard panel.isHidden else { return }
         panel.isHidden = false
         updatePanel()

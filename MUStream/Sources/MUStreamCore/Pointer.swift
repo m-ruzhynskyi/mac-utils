@@ -21,6 +21,13 @@ public struct PointerMapper: Equatable, Sendable {
 
     public struct Position: Equatable, Sendable { public let x, y, width, height: Int16 }
 
+    /// Точка у вікні → піксель картинки ПК (`stream` — роздільність потоку). Поза картинкою — nil (чорні смуги).
+    public func streamPoint(_ p: CGPoint, stream: CGSize) -> StreamPoint? {
+        guard video.width > 0, video.height > 0, p.x >= video.minX, p.x <= video.maxX, p.y >= video.minY, p.y <= video.maxY else { return nil }
+        let x = Int(((p.x - video.minX) / video.width * stream.width).rounded(.down)), y = Int(((p.y - video.minY) / video.height * stream.height).rounded(.down))
+        return StreamPoint(x: min(x, Int(stream.width) - 1), y: min(y, Int(stream.height) - 1))
+    }
+
     /// Початок координат угорі ліворуч. Поза картинкою — притиснуто до краю.
     public func position(_ p: CGPoint) -> Position? {
         guard video.width >= 2, video.height >= 2 else { return nil }

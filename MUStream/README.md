@@ -40,7 +40,8 @@ OpenSSL і Opus з Homebrew зібрані під версію macOS, на як�
 - без аргументів — вікно підключення;
 - `--connect <адреса>` — одразу, з останніми параметрами;
 - `--help`, `--self-test` — відповідь у термінал, без вікон, мережі та звуку;
-- `--control` — рядки JSON через stdin/stdout: команди `connect`, `disconnect`, `show`, `quit`, `lock`; події `hello`, `state`, `stats`, `notice`, `closed`, `disconnect-requested`
+- `--control` — рядки JSON через stdin/stdout: команди `connect`, `disconnect`, `show`, `quit`, `lock`, `files-target`, `files-progress`; події `hello`, `state`, `stats`, `notice`, `closed`, `disconnect-requested`, `files-drag`, `files-dropped`, `files-cancel`
+  - Файли з Finder: вікно сеансу передає Mac Utils лише шляхи й точку в координатах потоку (`files-drag`, `files-dropped`); підказку й прогрес пише Mac Utils (`files-target`, `files-progress`). Саму передачу робить Mac Utils, у MU Stream її немає. Окрема MU Stream файлів не приймає, лише підказує «Файли на ПК передає Mac Utils».
   (`Sources/MUStreamCore/ControlProtocol.swift`).
 
 Під час сеансу ⌃⌥⇧Q відключає, ⌃⌥⇧F перемикає повний екран, ⌃⌥⇧M вмикає й вимикає захоплення миші — одне налаштування, воно зберігається (увімкнено: на весь екран захоплено одразу, у вікні — клацанням; повний екран сам його не вмикає). «Завершити сеанс на ПК» у меню закриває робочий стіл на ПК.

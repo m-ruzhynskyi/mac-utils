@@ -44,7 +44,25 @@ final class VideoView: NSView {
         video.actions = ["bounds": NSNull(), "position": NSNull(), "contents": NSNull()]
         layer?.addSublayer(video)
         addTrackingArea(NSTrackingArea(rect: .zero, options: [.activeInKeyWindow, .mouseMoved, .mouseEnteredAndExited, .inVisibleRect], owner: self))
+        registerForDraggedTypes([.fileURL])
     }
+
+    // MARK: Файли з Finder: лише шляхи й точка, вирішує вікно
+
+    /// Файли й теки верхнього рівня, як їх тягнуть.
+    var onDragFiles: ((_ phase: ControlEvent.DragPhase, _ files: [URL], _ at: NSPoint) -> NSDragOperation)?
+    var onDropFiles: ((_ files: [URL], _ at: NSPoint) -> Bool)?
+
+    private func files(_ info: NSDraggingInfo) -> [URL] {
+        info.draggingPasteboard.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL] ?? []
+    }
+    private func at(_ info: NSDraggingInfo) -> NSPoint { convert(info.draggingLocation, from: nil) }
+
+    override func draggingEntered(_ info: NSDraggingInfo) -> NSDragOperation { onDragFiles?(.enter, files(info), at(info)) ?? [] }
+    override func draggingUpdated(_ info: NSDraggingInfo) -> NSDragOperation { onDragFiles?(.move, files(info), at(info)) ?? [] }
+    override func draggingExited(_ info: NSDraggingInfo?) { _ = onDragFiles?(.exit, [], .zero) }
+    override func wantsPeriodicDraggingUpdates() -> Bool { false }
+    override func performDragOperation(_ info: NSDraggingInfo) -> Bool { onDropFiles?(files(info), at(info)) ?? false }
 
     @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
 
