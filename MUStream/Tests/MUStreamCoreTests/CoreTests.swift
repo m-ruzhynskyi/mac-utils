@@ -496,6 +496,23 @@ final class MediaTests: XCTestCase {
         XCTAssertEqual(MouseWatch.overlays(windows, owners: [dock], over: frame), [1, 2])
     }
 
+    /// Картинку закрило звичайне вікно іншої програми (⌘Tab у браузер); оверлеї, Dock, напівпрозоре, своє, інший
+    /// монітор, невелике вікно — ні.
+    func testPictureCoveredByOtherApp() {
+        let frame = CGRect(x: 0, y: 0, width: 1710, height: 1112), own: Int32 = 7, other: Int32 = 8
+        func w(_ owner: Int32, _ bounds: CGRect, layer: Int = 0, alpha: Double = 1) -> MouseWatch.Window {
+            MouseWatch.Window(number: 1, owner: owner, layer: layer, alpha: alpha, bounds: bounds)
+        }
+        let browser = CGRect(x: 0, y: 37, width: 1710, height: 1000)
+        XCTAssertTrue(MouseWatch.covered([w(other, browser)], except: own, over: frame))
+        XCTAssertFalse(MouseWatch.covered([w(other, frame, layer: 2000)], except: own, over: frame), "оверлей скриншота")
+        XCTAssertFalse(MouseWatch.covered([w(other, CGRect(x: 0, y: 0, width: 1710, height: 37), layer: 24)], except: own, over: frame), "рядок меню")
+        XCTAssertFalse(MouseWatch.covered([w(other, browser, alpha: 0.2)], except: own, over: frame))
+        XCTAssertFalse(MouseWatch.covered([w(own, browser)], except: own, over: frame), "своє вікно")
+        XCTAssertFalse(MouseWatch.covered([w(other, CGRect(x: 1710, y: 0, width: 2560, height: 1440))], except: own, over: frame), "інший монітор")
+        XCTAssertFalse(MouseWatch.covered([w(other, CGRect(x: 100, y: 100, width: 600, height: 400))], except: own, over: frame), "невелике вікно")
+    }
+
     func testWarpOnlyNearTheEdges() {
         let window = CGRect(x: 100, y: 0, width: 1600, height: 1000)
         XCTAssertFalse(MouseCapture.needsWarp(CGPoint(x: 800, y: 400), in: window))

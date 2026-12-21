@@ -90,6 +90,16 @@ public struct MouseWatch: Sendable {
             return owners.contains(w.owner) && w.layer >= 0 && w.alpha > 0.01 && part.width > 1 && part.height >= frame.height * 0.9
         }.map(\.number))
     }
+
+    /// Звичайне вікно іншої програми (рівень 0, непрозоре) закриває щонайменше половину картинки: ⌘Tab у браузер на тому ж
+    /// екрані. Оверлеї скриншота, рядок меню й Dock — вищі рівні, вікна на іншому моніторі — не над картинкою.
+    public static func covered(_ windows: [Window], except own: Int32, over frame: CGRect) -> Bool {
+        guard frame.width > 0, frame.height > 0 else { return false }
+        return windows.contains { w in
+            let part = w.bounds.intersection(frame)
+            return w.owner != own && w.layer == 0 && w.alpha > 0.5 && !part.isNull && part.width * part.height >= frame.width * frame.height * 0.5
+        }
+    }
 }
 
 /// Зсуви миші → цілі одиниці для ПК. Дробова решта накопичується, щоб повільний рух не губився.

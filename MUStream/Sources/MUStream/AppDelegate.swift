@@ -96,6 +96,9 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         for name in [NSWorkspace.screensDidWakeNotification, NSWorkspace.didWakeNotification] {
             workspace.addObserver(self, selector: #selector(retryDisplayMode), name: name, object: nil)
         }
+        // Екрани сплять: вікно «не видно», але режим не чіпаємо — інакше на пробудженні екран перемкнувся б ще раз.
+        workspace.addObserver(self, selector: #selector(screensSlept), name: NSWorkspace.screensDidSleepNotification, object: nil)
+        workspace.addObserver(self, selector: #selector(screensWoke), name: NSWorkspace.screensDidWakeNotification, object: nil)
         if controlled {
             report(.hello)
             readCommands()
@@ -110,6 +113,8 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     @objc private func systemAway() { streamWindow.setSystemAway(true) }
     @objc private func systemBack() { streamWindow.setSystemAway(false) }
     @objc private func retryDisplayMode() { streamWindow.retryDisplayMode() }
+    @objc private func screensSlept() { streamWindow.setScreensAsleep(true) }
+    @objc private func screensWoke() { streamWindow.setScreensAsleep(false) }
     @objc private func spaceChanged() { streamWindow.spaceChanged() }
 
     // MARK: Вікна
@@ -217,6 +222,10 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidBecomeActive(_: Notification) { if streamWindow.isOpen { streamWindow.appBecameActive() } }
 
     func applicationDidResignActive(_: Notification) { if streamWindow.isOpen { streamWindow.appResignedActive() } }
+
+    /// Сховала система («Сховати» з Dock, ⌘⌥H з іншої програми) чи показала: режим екрана — за видимістю картинки.
+    func applicationDidHide(_: Notification) { streamWindow.appHiddenChanged() }
+    func applicationDidUnhide(_: Notification) { streamWindow.appHiddenChanged() }
 
     @objc func showCurrent() {
         unhideApp()
