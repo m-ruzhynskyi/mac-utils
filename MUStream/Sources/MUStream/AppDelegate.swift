@@ -28,6 +28,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_: Notification) {
         StreamLog.shared.start()
         // Попередній запуск міг упасти, поки сполучення мови були в нас: повернути macOS ті, що ввімкнені в налаштуваннях.
+        SystemHotKeys.marker = SystemHotKeys.markerURL(controlled: controlled)
         SystemHotKeys.restoreAfterExit()
         // SIGTERM (Mac Utils завершує процес, що не вийшов сам) і SIGINT оминають `applicationShouldTerminate`:
         // сполучення мови й ⌥⌘D та режим екрана повертаємо тут, потім вихід.

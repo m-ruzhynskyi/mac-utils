@@ -25,7 +25,7 @@ case "$ROOT_REAL/" in
 esac
 ORIGIN="$(git -C "$CLONE" remote get-url origin 2>/dev/null || true)"
 if [[ -n "$ORIGIN" ]]; then
-    [[ "$ORIGIN" =~ (^|[:/])m-ruzhynskyi/mu-stream(\.git)?$ ]] || { echo "origin клона — $ORIGIN, а не m-ruzhynskyi/mu-stream" >&2; exit 1; }
+    [[ "$ORIGIN" =~ ^(https://github\.com/|git@github\.com:|ssh://git@github\.com/)m-ruzhynskyi/mu-stream(\.git)?$ ]] || { echo "origin клона — $ORIGIN, а не github.com/m-ruzhynskyi/mu-stream" >&2; exit 1; }
 elif [[ -n "$(git -C "$CLONE" rev-parse -q --verify HEAD 2>/dev/null)" ]]; then
     echo "У клона нет origin, но есть история: это не новый клон mu-stream" >&2; exit 1
 fi

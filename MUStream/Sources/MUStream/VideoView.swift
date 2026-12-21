@@ -67,7 +67,9 @@ final class VideoView: NSView {
     override func draggingEntered(_ info: NSDraggingInfo) -> NSDragOperation { onDragFiles?(.enter, files(info), at(info)) ?? [] }
     override func draggingUpdated(_ info: NSDraggingInfo) -> NSDragOperation { onDragFiles?(.move, files(info), at(info)) ?? [] }
     override func draggingExited(_ info: NSDraggingInfo?) { _ = onDragFiles?(.exit, [], .zero) }
-    override func wantsPeriodicDraggingUpdates() -> Bool { false }
+    /// Так: «приймаю» від Mac Utils може прийти, коли миша вже стоїть — оновлення без руху віддає AppKit `.copy`, і кидок
+    /// не повертається у Finder. Подій `move` від цього не більшає (ліміт і поріг у вікні).
+    override func wantsPeriodicDraggingUpdates() -> Bool { true }
     override func performDragOperation(_ info: NSDraggingInfo) -> Bool { onDropFiles?(files(info), at(info)) ?? false }
 
     @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }

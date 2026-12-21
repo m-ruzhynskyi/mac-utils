@@ -43,7 +43,7 @@ OpenSSL і Opus з Homebrew зібрані під версію macOS, на як�
   Перший запуск із цим списком переносить збережену адресу й уже зв’язані ПК. Під керуванням Mac Utils списку немає;
 - `--connect <адреса>` — одразу, з останніми параметрами;
 - `--help`, `--self-test` — відповідь у термінал, без вікон, мережі та звуку;
-- `--restore-keys` — повернути macOS сполучення мови й ⌥⌘D, якщо минулий запуск завершився, не повернувши їх (збій, примусове завершення), і вийти без вікон. Його запускає Mac Utils, коли після виходу MU Stream лишилася позначка `held-keys.json`;
+- `--restore-keys` — повернути macOS сполучення мови й ⌥⌘D, якщо минулий запуск завершився, не повернувши їх (збій, примусове завершення), і вийти без вікон. Позначки свої в окремої копії (`held-keys.json`) і в копії під Mac Utils (`held-keys-mac-utils.json`, `--restore-keys --control`): одна копія не повертає сполучень, які тримає інша. Mac Utils запускає `--restore-keys --control`, коли після виходу MU Stream лишилася її позначка;
 - `--control` — рядки JSON через stdin/stdout: команди `connect`, `disconnect`, `show`, `quit`, `lock`, `files-target`, `files-progress`; події `hello`, `state`, `stats`, `notice`, `closed`, `disconnect-requested`, `files-drag`, `files-dropped`, `files-cancel`
   - Файли з Finder: вікно сеансу передає Mac Utils лише шляхи й точку в координатах потоку (`files-drag`, `files-dropped`); підказку й прогрес пише Mac Utils (`files-target`, `files-progress`). Саму передачу робить Mac Utils, у MU Stream її немає. Окрема MU Stream файлів не приймає, лише підказує «Файли на ПК передає Mac Utils».
   (`Sources/MUStreamCore/ControlProtocol.swift`).

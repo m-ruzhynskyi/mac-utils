@@ -45,12 +45,20 @@ enum SystemHotKeys {
         HeldKeysMarker.write(HeldKeysMarker.read(marker).filter { !ids.contains($0) }, to: marker)
     }
 
-    /// `~/Library/Application Support/MU Stream/held-keys.json`.
-    static let marker = HostStore.defaultFolder.appending(path: HeldKeysMarker.fileName)
+    /// Своя позначка в окремої MU Stream і в тієї, що під Mac Utils (`--control`): одна копія не повертає сполучень,
+    /// які тримає інша. `~/Library/Application Support/MU Stream/held-keys(-mac-utils).json`.
+    nonisolated(unsafe) static var marker = markerURL(controlled: false)
 
-    /// Повернути все, що вимкнула минула копія (позначка) і що ввімкнено в налаштуваннях: запуск і `--restore-keys`.
+    static func markerURL(controlled: Bool) -> URL {
+        HostStore.defaultFolder.appending(path: controlled ? HeldKeysMarker.macUtilsFileName : HeldKeysMarker.fileName)
+    }
+
+    /// Повернути те, що вимкнула минула копія того ж режиму (за її позначкою): запуск і `--restore-keys`.
+    /// Лише ці номери — не «все ввімкнене в налаштуваннях»: друга копія могла тримати свої.
     static func restoreAfterExit() {
-        give(Array(Set(HeldKeysMarker.read(marker) + enabledInSettings())).sorted())
+        let held = HeldKeysMarker.read(marker)
+        guard !held.isEmpty else { return }
+        give(held)
         HeldKeysMarker.write([], to: marker)
     }
 }

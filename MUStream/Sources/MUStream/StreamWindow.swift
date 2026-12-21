@@ -430,13 +430,20 @@ class StreamWindow: NSWindow, NSWindowDelegate {
     var showsFilesProgress: Bool { panel.showsFiles }
     func cancelFilesPressed() { onFiles?(.filesCancel) }
 
+    /// Остання точка, куди вже пішов курсор ПК: періодичні оновлення без руху вводу не дублюють.
+    private var followed: NSPoint?
+
     private func follow(_ p: NSPoint) -> StreamPoint? {
-        if let position = view.mapper.position(p) { sender.move(position) }
+        if p != followed, let position = view.mapper.position(p) {
+            sender.move(position)
+            followed = p
+        }
         return view.mapper.streamPoint(p, stream: view.streamSize)
     }
 
     private func endDrag() {
         drag = nil
+        followed = nil
         showHint(nil)
     }
 
@@ -455,11 +462,14 @@ class StreamWindow: NSWindow, NSWindowDelegate {
         var current: (CGDirectDisplayID) -> DisplayModes.Mode?
         var modes: (CGDirectDisplayID) -> [DisplayModes.Mode]
         var apply: (CGDirectDisplayID, Int32) -> Bool
-        /// `CGRestorePermanentDisplayConfiguration`: запасне повернення, коли за id не вийшло.
-        var restoreAll: () -> Void = {}
+        /// Екран зараз є серед активних (`CGGetActiveDisplayList`).
+        var isOnline: (CGDirectDisplayID) -> Bool = { _ in true }
     }
     nonisolated(unsafe) static var displaySystem = DisplaySystem(current: DisplayModeSystem.current, modes: DisplayModeSystem.modes, apply: DisplayModeSystem.apply,
-                                                                 restoreAll: { CGRestorePermanentDisplayConfiguration() })
+                                                                 isOnline: DisplayModeSystem.isOnline)
+    /// Скільки разів пробувати повернути режим, перш ніж забути запис.
+    static let restoreAttempts = 3
+    private var failedRestores = 0
     /// Екран перемкнуто на час сеансу: який і з якого режиму.
     private(set) var switchedDisplay: (id: CGDirectDisplayID, original: Int32)?
 
@@ -473,13 +483,17 @@ class StreamWindow: NSWindow, NSWindowDelegate {
         let want = switchesDisplay && mode != .window && !leavingSpace && view.isLive && isOpen && isKey && isAppActive && !hiddenWithApp && !closing && !systemAway
         let system = Self.displaySystem
         if let switched = switchedDisplay, !want || switched.id != displayID {
-            // Запис стирається лише після повернення: не вдалося (екран зник) — ще раз на зміну екранів, пробудження й активацію.
-            if restore(switched, system) {
-                switchedDisplay = nil
-                StreamLog.shared.write("екран: колишній режим повернено")
-            } else {
-                return StreamLog.shared.write("екран: колишній режим поки не повернувся, спробую ще")
+            // Запис стирається після повернення; не вдалося — ще раз на зміну екранів, пробудження й активацію, але не
+            // безмежно. Екрана вже немає — забуваємо одразу: його `forAppOnly` зникло разом із ним.
+            if !restore(switched, system) {
+                failedRestores += 1
+                guard failedRestores >= Self.restoreAttempts else {
+                    return StreamLog.shared.write("екран: колишній режим поки не повернувся, спробую ще")
+                }
+                StreamLog.shared.write("екран: колишній режим не повернувся за \(Self.restoreAttempts) спроби — повернеться з виходом із програми")
             }
+            switchedDisplay = nil
+            failedRestores = 0
         }
         guard want, switchedDisplay == nil, let id = displayID, let current = system.current(id),
               let target = DisplayModes.pick(current: current, modes: system.modes(id), stream: (Int(view.streamSize.width), Int(view.streamSize.height)))
@@ -490,11 +504,14 @@ class StreamWindow: NSWindow, NSWindowDelegate {
             + "(було \(current.width)×\(current.height) pt = \(current.pixelWidth)×\(current.pixelHeight) px)")
     }
 
-    /// Колишній режим: за id, а якщо так не вийшло — збережена конфігурація людини (знімає всі наші `forAppOnly`).
+    /// Колишній режим — лише цього екрана й за id: загальне `CGRestorePermanentDisplayConfiguration` зачепило б інші
+    /// екрани й дзеркало прихованого екрана Mac Utils. Екрана вже немає — повертати нічого (true).
     private func restore(_ switched: (id: CGDirectDisplayID, original: Int32), _ system: DisplaySystem) -> Bool {
-        if system.apply(switched.id, switched.original) { return true }
-        system.restoreAll()
-        return system.current(switched.id)?.id == switched.original
+        guard system.isOnline(switched.id) else {
+            StreamLog.shared.write("екран: його вже немає — режим повертати нікуди")
+            return true
+        }
+        return system.apply(switched.id, switched.original)
     }
 
     /// Зміна екранів, пробудження: повернути режим, якщо минулого разу не вдалося.
@@ -518,7 +535,7 @@ class StreamWindow: NSWindow, NSWindowDelegate {
     /// Вихід із програми: повернути все, що забрали на час сеансу.
     func restoreSessionHolds() {
         restoreSystemKeys()
-        if let switched = switchedDisplay, restore(switched, Self.displaySystem) { switchedDisplay = nil }
+        if let switched = switchedDisplay, restore(switched, Self.displaySystem) { switchedDisplay = nil; failedRestores = 0 }
     }
 
     /// Порожньо — 1:1 (до пікселя); інакше «масштаб ×1,34».
@@ -719,10 +736,11 @@ class StreamWindow: NSWindow, NSWindowDelegate {
     /// вибирається заново. Зі схованим вікном чи з іншою програмою попереду спосіб зміниться після повернення.
     @objc func screensChanged() {
         updateDisplayMode()  // повернути режим, якщо минулого разу екран зник
-        if mode == .window, let saved = placeAfterRestore {
+        if let (saved, time) = placeAfterRestore {
             // Щойно повернули режим екрана: тепер розміри екранів справжні — місце вікна рахуємо ще раз.
+            // Лише першу зміну екранів і лише одразу: пізніше людина могла вже пересунути вікно.
             placeAfterRestore = nil
-            setFrame(reachable(saved), display: true)
+            if mode == .window, now() - time < 2 { setFrame(reachable(saved), display: true) }
         }
         guard mode != .window, let area = currentScreen else { return }
         let cover = Self.needsCover(wanted, safeTop: area.safeTop)
@@ -763,12 +781,12 @@ class StreamWindow: NSWindow, NSWindowDelegate {
         if let windowedFrame {
             setFrame(reachable(windowedFrame), display: true)
             // Режим екрана щойно повернуто, а AppKit дізнається про це пізніше (`didChangeScreenParameters`).
-            if switched, switchedDisplay == nil { placeAfterRestore = windowedFrame }
+            if switched, switchedDisplay == nil { placeAfterRestore = (windowedFrame, now()) }
         }
     }
 
     /// Звичайне вікно після повернення режиму екрана: поставити на місце, коли AppKit оновить екрани.
-    private var placeAfterRestore: NSRect?
+    private var placeAfterRestore: (NSRect, Double)?
 
     private static let windowStyle: NSWindow.StyleMask = [.titled, .closable, .miniaturizable, .resizable]
 

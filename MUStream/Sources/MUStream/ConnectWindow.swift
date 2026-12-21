@@ -350,7 +350,9 @@ final class ConnectWindow: NSWindow, NSTextFieldDelegate {
         guard let selected else { return }
         endRename(save: true)
         confirmTitle.stringValue = "Видалити «\(displayName(hosts.hosts[selected]))»?"
-        confirmText.stringValue = "Зникне зі списку разом із ключем зв’язування: наступного разу знадобиться PIN. Sunshine на ПК не змінюється."
+        // Ключ зв’язування один на обидва режими: «Робочий стіл» у Mac Utils теж попросить PIN.
+        confirmText.stringValue = "Зникне зі списку разом із ключем зв’язування — і для «Робочого столу» в Mac Utils: "
+            + "наступного разу знадобиться PIN. Sunshine на ПК не змінюється."
         confirm.isHidden = false
     }
 

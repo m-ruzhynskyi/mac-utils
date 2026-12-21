@@ -18,6 +18,14 @@ enum DisplayModeSystem {
 
     static func modes(_ display: CGDirectDisplayID) -> [DisplayModes.Mode] { all(display).map(mode) }
 
+    static func isOnline(_ display: CGDirectDisplayID) -> Bool {
+        var count: UInt32 = 0
+        guard CGGetActiveDisplayList(0, nil, &count) == .success, count > 0 else { return false }
+        var list = [CGDirectDisplayID](repeating: 0, count: Int(count))
+        guard CGGetActiveDisplayList(count, &list, &count) == .success else { return false }
+        return list.prefix(Int(count)).contains(display)
+    }
+
     static func apply(_ display: CGDirectDisplayID, _ id: Int32) -> Bool {
         guard let target = all(display).first(where: { $0.ioDisplayModeID == id }) else { return false }
         var config: CGDisplayConfigRef?

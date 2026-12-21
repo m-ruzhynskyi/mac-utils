@@ -13,11 +13,14 @@ if CommandLine.arguments.contains("--help") || CommandLine.arguments.contains("-
       --control             керування рядками JSON через stdin/stdout
       --self-test           перевірити складники без вікон, мережі та звуку
       --restore-keys        повернути macOS сполучення мови й ⌥⌘D після збою і вийти
+                            (з --control — ті, що тримала копія під Mac Utils)
       --help                ця довідка
     """)
     exit(0)
 }
 if CommandLine.arguments.contains("--restore-keys") {
+    // `--restore-keys --control` — позначка копії під Mac Utils.
+    SystemHotKeys.marker = SystemHotKeys.markerURL(controlled: CommandLine.arguments.contains("--control"))
     SystemHotKeys.restoreAfterExit()
     exit(0)
 }

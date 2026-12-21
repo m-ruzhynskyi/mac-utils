@@ -23,7 +23,7 @@ final class WindowTests: XCTestCase {
         var modes = [scaled, native, DisplayModes.Mode(id: 3, width: 1470, height: 956, pixelWidth: 2940, pixelHeight: 1912, refresh: 60)]
         var current = scaled, applied: [Int32] = []
         /// Екран зник (кришка закрита, монітор від’єднано): режим не ставиться.
-        var failing = false, restoredAll = 0
+        var failing = false, online = true
     }
     private var display = Display()
 
@@ -44,7 +44,7 @@ final class WindowTests: XCTestCase {
             guard !display.failing, let mode = display.modes.first(where: { $0.id == id }) else { return false }
             display.current = mode
             return true
-        }, restoreAll: { display.restoredAll += 1 })
+        }, isOnline: { _ in display.online })
         StreamWindow.hotKeySystem = .init(read: { hotKeys.keys },
                                           take: { ids in
                                               hotKeys.calls.append("-" + ids.map(String.init).joined(separator: ","))
@@ -478,7 +478,6 @@ final class WindowTests: XCTestCase {
         display.failing = true
         window.show(.ended(.failed(.noVideo)), name: "ПК")
         XCTAssertEqual(display.applied, [2, 1])
-        XCTAssertEqual(display.restoredAll, 1, "запасне повернення — збережена конфігурація людини")
         XCTAssertNotNil(window.switchedDisplay, "не повернувся — не забуваємо")
         window.retryDisplayMode()
         XCTAssertNotNil(window.switchedDisplay)
@@ -487,6 +486,30 @@ final class WindowTests: XCTestCase {
         XCTAssertEqual(display.applied.last, 1)
         XCTAssertNil(window.switchedDisplay, "екран повернувся — режим теж")
         XCTAssertEqual(display.current, Display.scaled)
+    }
+
+    /// Повтори обмежені, і лише цей екран за id. Екрана немає — запис забуто одразу, нове перемикання не заблоковане.
+    func testDisplayRestoreGivesUp() {
+        let window = Offscreen()
+        var s = settings(.cover)
+        (s.width, s.height) = (2560, 1664)
+        window.begin(name: "ПК", settings: s)
+        window.show(.streaming, name: "ПК")
+        display.failing = true
+        window.show(.ended(.failed(.noVideo)), name: "ПК")
+        for _ in 0..<10 { window.retryDisplayMode() }
+        XCTAssertEqual(display.applied, [2] + Array(repeating: 1, count: StreamWindow.restoreAttempts), "не більше \(StreamWindow.restoreAttempts) спроб")
+        XCTAssertNil(window.switchedDisplay, "здалися — запис забуто")
+
+        display.failing = false
+        display.current = Display.scaled
+        display.applied = []
+        window.show(.streaming, name: "ПК")
+        XCTAssertEqual(display.applied, [2], "нове перемикання не заблоковане")
+        display.online = false
+        window.show(.ended(.failed(.noVideo)), name: "ПК")
+        XCTAssertEqual(display.applied, [2], "екрана немає — не пробуємо")
+        XCTAssertNil(window.switchedDisplay)
     }
 
     /// Екран блокування, інший користувач: сполучення мови й режим екрана — macOS; після повернення — знову сеансу.
@@ -687,6 +710,14 @@ final class WindowTests: XCTestCase {
         XCTAssertNil(window.dropHint.text)
         window.filesTarget(on: true, text: "запізніле")
         XCTAssertNil(window.dropHint.text)
+
+        // «Приймаю» прийшло, коли миша вже стоїть: періодичне оновлення без руху дає `.copy`, а вводу не дублює.
+        _ = window.dragFiles(.enter, files, at: centre)
+        journal.entries = []
+        window.filesTarget(on: true, text: "Відпустіть")
+        XCTAssertEqual(window.dragFiles(.move, files, at: centre), .copy)
+        XCTAssertEqual(journal.entries, [], "миша стоїть — ні курсора, ні події")
+        XCTAssertTrue(window.dropFiles(files, at: centre))
 
         // Mac Utils: «файли зараз недоступні» — кидок не приймається.
         _ = window.dragFiles(.enter, files, at: centre)

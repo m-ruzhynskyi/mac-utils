@@ -312,13 +312,45 @@ final class StreamComponentTests: XCTestCase {
         XCTAssertTrue(component.connect(host: "pc", settings: big))
         try await wait { !component.isRunning }
         try await wait { FileManager.default.fileExists(atPath: restored.path) }
-        XCTAssertEqual(try String(contentsOf: restored, encoding: .utf8), "--restore-keys\n")
+        XCTAssertEqual(try String(contentsOf: restored, encoding: .utf8), "--restore-keys --control\n")
 
         try FileManager.default.removeItem(at: restored)
         XCTAssertTrue(component.connect(host: "pc", settings: big))
         try await wait { !component.isRunning }
         try await Task.sleep(for: .milliseconds(300))
         XCTAssertFalse(FileManager.default.fileExists(atPath: restored.path), "позначки нет — нечего возвращать")
+    }
+
+    /// Зависшая MU Stream: `quit` и SIGTERM не помогают (главная очередь стоит) — через `killTimeout` SIGKILL; затем
+    /// `--restore-keys --control`, а подключение, пришедшее во время выхода, — лишь после него.
+    func testHungProcessIsKilledAndKeysRestoredBeforeNextSession() async throws {
+        let restored = folder.appending(path: "restored.txt"), marker = folder.appending(path: "held-keys-mac-utils.json")
+        let fake = try makeFake("""
+        if [ "$1" = "--restore-keys" ]; then sleep 0.3; echo "$@" >> '\(restored.path)'; rm -f '\(marker.path)'; exit 0; fi
+        trap '' TERM
+        echo '{"event":"hello","version":1}'
+        while IFS= read -r line; do
+          case "$line" in
+            *'"cmd":"connect"'*)
+              id=$(printf '%s' "$line" | sed -n 's/.*"id":\\([0-9]*\\).*/\\1/p')
+              if [ -f '\(marker.path)' ]; then echo "ранний" >> '\(restored.path).early'; fi
+              echo "{\\"event\\":\\"state\\",\\"session\\":$id,\\"state\\":\\"streaming\\"}" ;;
+            *'"cmd":"quit"'*) while :; do sleep 1; done ;;
+          esac
+        done
+        """)
+        let component = StreamComponent(executable: fake)
+        component.heldKeysMarker = marker
+        (component.quitTimeout, component.killTimeout) = (0.2, 0.3)
+        XCTAssertTrue(component.connect(host: "pc", settings: big))
+        try await wait { component.state == .streaming }
+        try Data("[60]".utf8).write(to: marker)  // сеанс забрал ⌃Space
+        component.quit()
+        XCTAssertTrue(component.connect(host: "pc", settings: big), "во время выхода — в очередь")
+        try await wait { FileManager.default.fileExists(atPath: restored.path) }
+        try await wait { component.state == .streaming && component.isRunning }
+        XCTAssertFalse(FileManager.default.fileExists(atPath: restored.path + ".early"), "новый сеанс — лишь после --restore-keys")
+        component.quit()
     }
 
     private func makeFake(_ body: String) throws -> URL {

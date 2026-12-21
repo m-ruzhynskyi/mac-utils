@@ -34,6 +34,8 @@ package final class StreamComponent: ObservableObject {
 
     /// Сколько ждать выхода после `quit`, потом — завершить процесс. Тесты укорачивают.
     package var quitTimeout: TimeInterval = 8
+    /// Сколько ждать после SIGTERM, потом — SIGKILL. Тесты укорачивают.
+    package var killTimeout: TimeInterval = 2.5
     /// Сколько ждать первого события нового сеанса. MU Stream отвечает `checking` сразу; молчит — сеанса не будет
     /// (зависла или не может начать): тогда конец с причиной `noAnswer`, процесс завершается.
     package var firstEventTimeout: TimeInterval = 15
@@ -43,7 +45,9 @@ package final class StreamComponent: ObservableObject {
     /// Позначка MU Stream «сполучення мови й ⌥⌘D вимкнені». Вимкнення живе у WindowServer, а не в процесі:
     /// лишилася після виходу (збій, примусове завершення) — запускаем `--restore-keys`, и MU Stream возвращает их без окон.
     package var heldKeysMarker = FileManager.default.homeDirectoryForCurrentUser
-        .appending(path: "Library/Application Support/MU Stream/held-keys.json")
+        .appending(path: "Library/Application Support/MU Stream/held-keys-mac-utils.json")
+    /// Идёт `--restore-keys`: новый процесс — после него.
+    private var restoringKeys = false
 
     private let executable: URL?
     private let log: (String) -> Void
@@ -106,8 +110,9 @@ package final class StreamComponent: ObservableObject {
     @discardableResult
     package func connect(host: String, settings: StreamWire.Settings) -> Bool {
         guard isAvailable else { return false }
-        if quitting {
-            // Процесс ещё закрывает прежний сеанс: команда потерялась бы. Запустим новый, когда он выйдет.
+        if quitting || restoringKeys {
+            // Процесс ещё закрывает прежний сеанс (или возвращаем сочетания за упавшим): команда потерялась бы
+            // или новый сеанс забрал бы сочетания раньше, чем их вернули. Запустим новый, когда закончится.
             pending = (host, settings)
             log("MU Stream ещё выходит — подключение после выхода")
             return true
@@ -147,6 +152,13 @@ package final class StreamComponent: ObservableObject {
             guard let self, let mine, mine === self.process, mine.isRunning else { return }
             self.log("MU Stream не вышла за \(Int(self.quitTimeout)) с — завершаю")
             mine.terminate()
+            // SIGTERM MU Stream обрабатывает на главной очереди: если та зависла, он не дойдёт. Тогда — SIGKILL,
+            // а сочетания вернёт `--restore-keys` (режим экрана macOS возвращает сама).
+            DispatchQueue.main.asyncAfter(deadline: .now() + self.killTimeout) { [weak self] in
+                guard let self, mine === self.process, mine.isRunning else { return }
+                self.log("MU Stream не завершилась и по SIGTERM — SIGKILL")
+                kill(mine.processIdentifier, SIGKILL)
+            }
         }
     }
 
@@ -292,14 +304,36 @@ package final class StreamComponent: ObservableObject {
         }
     }
 
-    private func restoreHeldKeys() {
-        guard let executable, FileManager.default.fileExists(atPath: heldKeysMarker.path) else { return }
+    /// Позначка осталась — `--restore-keys --control` (позначка копии под Mac Utils); когда он закончил (не дольше 3 с) —
+    /// `afterExit`. false — возвращать нечего.
+    private func restoreHeldKeys() -> Bool {
+        guard let executable, FileManager.default.fileExists(atPath: heldKeysMarker.path) else { return false }
         log("MU Stream оставила сочетания macOS выключенными — возвращаю")
         let restore = Process()
         restore.executableURL = executable
-        restore.arguments = ["--restore-keys"]
+        restore.arguments = ["--restore-keys", "--control"]
         (restore.standardInput, restore.standardOutput, restore.standardError) = (FileHandle.nullDevice, FileHandle.nullDevice, FileHandle.nullDevice)
-        do { try restore.run() } catch { log("сочетания не возвращены: \(error.localizedDescription)") }
+        restoringKeys = true
+        restoreToken += 1
+        let token = restoreToken
+        restore.terminationHandler = { _ in
+            DispatchQueue.main.async { MainActor.assumeIsolated { [weak self] in self?.restored(token) } }
+        }
+        do { try restore.run() } catch {
+            log("сочетания не возвращены: \(error.localizedDescription)")
+            restored(token)
+            return true
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in self?.restored(token) }
+        return true
+    }
+
+    private var restoreToken = 0
+
+    private func restored(_ token: Int) {
+        guard restoringKeys, token == restoreToken else { return }
+        restoringKeys = false
+        afterExit()
     }
 
     private func exited(_ ended: Process, status: Int32) {
@@ -311,7 +345,13 @@ package final class StreamComponent: ObservableObject {
         quitting = false
         stats = nil
         log("MU Stream завершилась (код \(status))")
-        restoreHeldKeys()
+        // Новый сеанс — лишь после того, как сочетания вернули: иначе он забрал бы их, а `--restore-keys` отдал бы обратно.
+        if restoreHeldKeys() { return }
+        afterExit()
+    }
+
+    private func afterExit() {
+        guard !isRunning else { return }  // пока возвращали сочетания, уже запустили новый
         if let next = pending {
             // Подключение, пришедшее во время выхода, — новому процессу.
             pending = nil

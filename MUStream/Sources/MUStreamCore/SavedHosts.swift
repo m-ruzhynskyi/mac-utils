@@ -20,7 +20,7 @@ public struct SavedHosts: Codable, Equatable, Sendable {
 
     public init(hosts: [SavedHost] = []) {
         self.hosts = []
-        for host in hosts where index(of: host.address) == nil { self.hosts.append(host) }
+        for host in hosts where HostAddress(host.address) != nil && index(of: host.address) == nil { self.hosts.append(host) }
         sort()
     }
 
@@ -52,9 +52,11 @@ public struct SavedHosts: Codable, Equatable, Sendable {
     public var last: SavedHost? { hosts.first }
 
     /// Новий ПК бере параметри останнього. Уже є — лишається як був (назву можна дати нову).
+    /// Не адреса (`--connect "Work PC"`) — у список не потрапляє.
     @discardableResult
     public mutating func add(_ address: String, name: String = "", fallback: StreamSettings = StreamSettings()) -> SavedHost {
         let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard HostAddress(address) != nil else { return SavedHost(name: name, address: address, settings: last?.settings ?? fallback) }
         if let i = index(of: address) {
             if !name.isEmpty { hosts[i].name = name }
             return hosts[i]
@@ -67,6 +69,7 @@ public struct SavedHosts: Codable, Equatable, Sendable {
 
     /// Підключилися: параметри цього ПК і час; ПК стає першим. Немає в списку — додається.
     public mutating func used(_ address: String, settings: StreamSettings, at time: Date) {
+        guard HostAddress(address) != nil else { return }
         if index(of: address) == nil { add(address, fallback: settings) }
         guard let i = index(of: address) else { return }
         hosts[i].settings = settings
@@ -92,7 +95,7 @@ public struct SavedHosts: Codable, Equatable, Sendable {
     }
 
     private mutating func sort() {
-        let order = Dictionary(uniqueKeysWithValues: hosts.enumerated().map { ($0.element.address.lowercased(), $0.offset) })
+        let order = Dictionary(hosts.enumerated().map { ($0.element.address.lowercased(), $0.offset) }, uniquingKeysWith: { first, _ in first })
         hosts.sort { a, b in
             switch (a.lastUsed, b.lastUsed) {
             case let (x?, y?): x > y

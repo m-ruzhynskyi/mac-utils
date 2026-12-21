@@ -135,7 +135,10 @@ final class HostTests: XCTestCase {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o755])
         _ = try HostStore(folder: folder).identity()
         XCTAssertEqual(try FileManager.default.attributesOfItem(atPath: folder.path)[.posixPermissions] as? Int, 0o700)
-        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: folder.path), ["pairing.json"])
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: folder.path).sorted(), ["pairing.json", "pairing.lock"], "без тимчасових файлів")
+        for name in ["pairing.json", "pairing.lock"] {
+            XCTAssertEqual(try FileManager.default.attributesOfItem(atPath: folder.appending(path: name).path)[.posixPermissions] as? Int, 0o600, name)
+        }
     }
 
     func testLog() throws {

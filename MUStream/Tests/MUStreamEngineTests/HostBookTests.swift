@@ -92,6 +92,44 @@ final class HostBookTests: XCTestCase {
         XCTAssertEqual(again.list.hosts.map(\.address), ["192.0.2.10"])
     }
 
+    /// Дві копії (окрема й під Mac Utils) пишуть один pairing.json: кожна зміна — від свіжого файла, нічого не губиться.
+    func testTwoStoresMergeChanges() throws {
+        let standalone = try HostStore(folder: folder), embedded = try HostStore(folder: folder)
+        let a = HostAddress("192.0.2.10")!, b = HostAddress("203.0.113.25")!
+        try standalone.remember(a, certificate: "A", name: "A")
+        try embedded.remember(b, certificate: "B", name: "B")  // знімок embedded — без A
+        XCTAssertNotNil(standalone.host(b), "окрема бачить зв’язаний через Mac Utils без перезапуску")
+        XCTAssertEqual(Set(standalone.paired().map(\.address)), ["192.0.2.10", "203.0.113.25"])
+        try standalone.setLaunched(a, LaunchedMode(appID: 881448767, settings: StreamSettings()))  // знімок окремої — без B
+        let fresh = try HostStore(folder: folder)
+        XCTAssertEqual(fresh.host(b)?.certificate, "B", "ключ B не стерто записом іншої копії")
+        XCTAssertNotNil(fresh.host(a)?.launched)
+        try embedded.forget(a)
+        XCTAssertNil(try HostStore(folder: folder).host(a))
+        XCTAssertNotNil(try HostStore(folder: folder).host(b))
+        XCTAssertEqual(try standalone.identity(), try embedded.identity(), "ключ клієнта один")
+    }
+
+    /// Адреси, що різняться лише регістром, і не адреси (`--connect "Work PC"`) не ламають список.
+    func testCaseOnlyAndInvalidAddresses() throws {
+        var list = SavedHosts()
+        list.used("Work PC", settings: StreamSettings(), at: Date())
+        list.used("work pc", settings: StreamSettings(), at: Date())
+        XCTAssertEqual(list.hosts, [], "не адреса — у список не потрапляє")
+        list.used("PC.example.ts.net", settings: StreamSettings(), at: Date())
+        list.used("pc.example.ts.net", settings: StreamSettings(), at: Date())
+        XCTAssertEqual(list.hosts.count, 1)
+        // Збережене старою збіркою з повторами: декодування й сортування не падають.
+        let saved = SavedHosts(hosts: [SavedHost(address: "a.example", settings: StreamSettings()), SavedHost(address: "A.example", settings: StreamSettings())])
+        var copy = try JSONDecoder().decode(SavedHosts.self, from: JSONEncoder().encode(saved))
+        copy.add("b.example")
+        XCTAssertEqual(copy.hosts.map { $0.address.lowercased() }, ["a.example", "b.example"])
+        let raw = #"{"hosts":[{"name":"","address":"x.example","settings":{}},{"name":"","address":"X.example","settings":{}}]}"#
+        var dup = try JSONDecoder().decode(SavedHosts.self, from: Data(raw.utf8))
+        dup.add("y.example")
+        XCTAssertEqual(dup.hosts.count, 3, "повтор зі старого файла лишився, але нічого не впало")
+    }
+
     /// Зв’язаний пізніше через Mac Utils (ключ один на обидва режими) з’являється в списку окремої MU Stream.
     func testPairedLaterAppears() throws {
         let store = try HostStore(folder: folder)
