@@ -22,8 +22,12 @@ package struct PCRemoteInfo: Equatable, Identifiable, Sendable {
         package var client: String
         /// Буфер переносит RDP — общий буфер MU Link на паузе.
         package var clipboardViaRDP: Bool
-        package init(kind: Kind, state: State, fromThisMac: Bool = false, client: String = "", clipboardViaRDP: Bool = false) {
+        /// Сколько секунд без ввода в этом сеансе (`idleSec`, §6.6); nil — неизвестно.
+        package var idleSec: Int?
+        package init(kind: Kind, state: State, fromThisMac: Bool = false, client: String = "", clipboardViaRDP: Bool = false,
+                     idleSec: Int? = nil) {
             self.kind = kind; self.state = state; self.fromThisMac = fromThisMac; self.client = client; self.clipboardViaRDP = clipboardViaRDP
+            self.idleSec = idleSec
         }
     }
 
@@ -85,6 +89,12 @@ package struct PCRemoteInfo: Equatable, Identifiable, Sendable {
     package var wake: Wake?
     /// Последние события ПК, новые сверху (не больше трёх, за сутки).
     package var events: [Event] = []
+    /// Перезагрузка, выключение и сон с Mac (§6.8): nil — ПК не на связи (кнопки ⏻ нет).
+    package var powerSupport: PCPowerSupport?
+    /// «Заблокировать» в меню ⏻ (`lock` — давно в протоколе).
+    package var canLock = false
+    /// Что с ПК после команды питания с этого Mac.
+    package var powerState: PCPowerState?
 
     package init(id: String, name: String, host: String? = nil, appName: String? = nil, link: Link = .notPaired, rdpPort: Bool? = nil,
                  session: Session? = nil, cpu: Int? = nil, mem: Int? = nil, updatePending: String? = nil, uptime: Int? = nil,

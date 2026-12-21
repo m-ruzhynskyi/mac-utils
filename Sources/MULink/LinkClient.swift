@@ -265,6 +265,38 @@ package final class LinkClient: ObservableObject, @unchecked Sendable {
         await withCheckedContinuation { c in lock { c.resume(returning: $0) } }
     }
 
+    // MARK: живлення ПК (§6.8)
+
+    /// Что сделать с питанием ПК. Шлётся только ПК с `"power-ctl"`, иначе сразу `.unsupported`.
+    package enum PowerCommand: Equatable, Sendable {
+        case restart(force: Bool)
+        case shutdown(force: Bool)
+        case sleep
+
+        var message: LinkMessage {
+            switch self {
+            case .restart(let force): return .restart(force: force)
+            case .shutdown(let force): return .shutdown(force: force)
+            case .sleep: return .sleep
+            }
+        }
+    }
+
+    /// ПК на связи и умеет перезагрузку, выключение и сон по команде Mac.
+    package var canControlPower: Bool {
+        if case .online = state { return capabilities.contains(LinkWire.Cap.powerCtl) }
+        return false
+    }
+
+    /// Перезагрузить, выключить или усыпить ПК. `ack` ПК — после запуска `shutdown.exe`, ждём вдвое дольше обычной команды.
+    package func power(_ command: PowerCommand, completion: @escaping @Sendable (CommandResult) -> Void) {
+        self.command(command.message, cap: LinkWire.Cap.powerCtl, timeout: commandTimeout * 2, completion: completion)
+    }
+
+    package func power(_ command: PowerCommand) async -> CommandResult {
+        await withCheckedContinuation { c in power(command) { c.resume(returning: $0) } }
+    }
+
     // MARK: общий буфер (§6.4)
 
     /// Mac решает, когда синхронизировать (по умолчанию — пока открыт стрим): ПК шлёт свой буфер только при `on`.
@@ -347,14 +379,15 @@ package final class LinkClient: ObservableObject, @unchecked Sendable {
         handler(job.data) { [weak self] error in self?.reply(id, error) }
     }
 
-    private func command(_ message: LinkMessage, cap: String, completion: @escaping @Sendable (CommandResult) -> Void) {
+    private func command(_ message: LinkMessage, cap: String, timeout: TimeInterval? = nil,
+                         completion: @escaping @Sendable (CommandResult) -> Void) {
         queue.async { [self] in
             guard isReady, let c = connection else { DispatchQueue.main.async { completion(.notConnected) }; return }
             guard pcCaps.contains(cap) else { DispatchQueue.main.async { completion(.unsupported) }; return }
             let id = LinkCodec.newID()
             let timer = DispatchWorkItem { [weak self] in self?.finishCommand(id, .noAnswer) }
             commands[id] = (timer, { r in DispatchQueue.main.async { completion(r) } })
-            queue.asyncAfter(deadline: .now() + commandTimeout, execute: timer)
+            queue.asyncAfter(deadline: .now() + (timeout ?? commandTimeout), execute: timer)
             log("команда \(message.type) отправлена")
             c.send(LinkCodec.encode(message, id: id))
         }

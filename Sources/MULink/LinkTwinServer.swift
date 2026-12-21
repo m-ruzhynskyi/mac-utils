@@ -76,6 +76,16 @@ package final class LinkPCCore: @unchecked Sendable {
     package func forgetAll() { lock.withLock { knownMacs = [:] } }
     package func forget(_ pub: String) { lock.withLock { knownMacs[pub] = nil } }
     package func performLock() -> String? { lock.withLock { lockCount += 1; return lockError } }
+    /// Команды питания (§6.8), которые «выполнил» двойник: ПК он, понятно, не выключает.
+    package var powerCommands: [LinkClient.PowerCommand] { lock.withLock { powerLog } }
+    private var powerLog: [LinkClient.PowerCommand] = []
+    /// Тесты: что ответит ПК на `restart` / `shutdown` / `sleep` (nil — успех).
+    package var powerError: String?
+    /// Тесты: ПК молчит на команды питания (старый Share без §6.8 незнакомое пропускает).
+    package var ignoresPower = false
+    package func performPower(_ command: LinkClient.PowerCommand) -> String? {
+        lock.withLock { powerLog.append(command); return powerError }
+    }
     package func noteClipSync(on: Bool, secrets: Bool) { lock.withLock { clipSync = (on, secrets) } }
     package func receiveClipText(_ text: String) -> String? {
         lock.withLock {
@@ -262,12 +272,24 @@ package struct LinkPCSession {
             let error = core.performLock()
             return [.send(LinkCodec.encode(.ack(ok: error == nil, error: error), id: frame.id))]
 
-        case .unknown(type: "shutdown"):
-            // Команда ранних бет (§6.3): Share ПК не выключает — как новый Share, `ack` `unsupported`.
+        case .restart, .shutdown, .sleep:
+            // §6.8: только связанному Mac после `ready`. ПК без `"power-ctl"` — как MU Station до §6.8: на `shutdown`
+            // `ack` `unsupported`, остальное — незнакомый тип, без ответа.
             guard isReady, let mac = macHello, core.isKnown(mac.pub) else {
                 return [.send(LinkCodec.encode(.error(code: "not-paired", message: "Команда только от связанного Mac", attemptsLeft: nil)))]
             }
-            return [.send(LinkCodec.encode(.ack(ok: false, error: "unsupported"), id: frame.id))]
+            guard core.caps.contains(LinkWire.Cap.powerCtl), !core.ignoresPower else {
+                if case .shutdown = frame.message { return [.send(LinkCodec.encode(.ack(ok: false, error: "unsupported"), id: frame.id))] }
+                return []
+            }
+            let command: LinkClient.PowerCommand
+            switch frame.message {
+            case .restart(let force): command = .restart(force: force)
+            case .shutdown(let force): command = .shutdown(force: force)
+            default: command = .sleep
+            }
+            let error = core.performPower(command)
+            return [.send(LinkCodec.encode(.ack(ok: error == nil, error: error), id: frame.id))]
 
         case let .clipImage(transfer, size, sha256, width, height):
             guard isReady, let mac = macHello, core.isKnown(mac.pub) else {

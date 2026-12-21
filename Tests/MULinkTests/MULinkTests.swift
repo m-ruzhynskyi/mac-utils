@@ -66,7 +66,7 @@ final class MULinkTests: XCTestCase {
         guard case .status(let s) = try LinkCodec.decode(frame("status")).message else { return XCTFail("status") }
         XCTAssertEqual(s.uptime, 11520)
         XCTAssertEqual(s.power, LinkPower(source: .unknown))
-        XCTAssertNil(frames["shutdown"], "команда shutdown удалена из протокола (§6.3)")
+        XCTAssertEqual(try LinkCodec.decode(frame("shutdown")).message, .shutdown(force: false), "§6.8: shutdown снова команда — по \"power-ctl\"")
         XCTAssertEqual(try LinkCodec.decode(frame("clipSync")).message, .clipSync(on: true, secrets: false))
         XCTAssertEqual(try LinkCodec.decode(frame("clipText")).message, .clipText(text: "SELECT * FROM orders;\nпривет 👋"))
         XCTAssertEqual(try LinkCodec.decode(frame("clipTextBusy")).message, .ack(ok: false, error: "clipboard-busy"))
@@ -91,7 +91,7 @@ final class MULinkTests: XCTestCase {
     }
 
     /// Старый Share (ранние беты): `shutdown` в caps и поля выключения в `status` — Mac разбирает без ошибки и их не читает;
-    /// сам Mac `shutdown` не кодирует (`.unknown`), а свой кадр `status` шлёт без полей выключения.
+    /// `shutdown` в caps ранних бет Mac не читает (выключение — только по `"power-ctl"`, §6.8), свой `status` шлёт без полей выключения.
     func testOldShareShutdownFieldsAreIgnored() throws {
         let hello = #"{"v":1,"type":"hello","id":"h","role":"pc","app":"Mac Utils Share","version":"1","caps":["lock","clip-image","shutdown"],"pub":"p","nonce":"n","sig":"s"}"#
         guard case .hello(let h) = try LinkCodec.decode(hello).message else { return XCTFail("hello") }
@@ -101,7 +101,7 @@ final class MULinkTests: XCTestCase {
         XCTAssertEqual(s.power, LinkPower(source: .battery, percent: 62, via: .viewpower, onBatterySec: 40))
         let back = LinkCodec.encode(.status(s), id: "s")
         XCTAssertFalse(back.contains("shutdown") || back.contains("shuttingDown"), back)
-        XCTAssertEqual(try LinkCodec.decode(#"{"v":1,"type":"shutdown","id":"c4"}"#).message, .unknown(type: "shutdown"))
+        XCTAssertEqual(try LinkCodec.decode(#"{"v":1,"type":"shutdown","id":"c4"}"#).message, .shutdown(force: false), "без force — мягко")
     }
 
     func testCodecRoundTripAndMalformed() throws {
