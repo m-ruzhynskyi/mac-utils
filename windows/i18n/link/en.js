@@ -41,4 +41,11 @@ module.exports = {
   "link.ups.battery": "UPS: on battery",
   "link.ups.low": "running low",
   "link.ups.noData": "UPS: no data",
+
+  // ---------- «Файли» (§7.2, §7.3) ----------
+  "link.sendToMac.menu": "Send to Mac",
+  "link.sendToMac.largeTitle": "Send {size} to the Mac?",
+  "link.sendToMac.largeBody": "Files: {n}, {size} in total. It will take a while and run in the background.",
+  "link.sendToMac.largeSend": "Send",
+  "link.sendToMac.largeCancel": "Cancel",
 };

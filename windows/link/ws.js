@@ -34,7 +34,8 @@ class WsConnection extends EventEmitter {
   }
 
   send(text) { this._frame(OP.text, Buffer.from(String(text), "utf8")); }
-  sendBinary(buf) { this._frame(OP.binary, Buffer.from(buf)); }
+  /** Двоичный кадр; `sent` — когда кадр ушёл в сокет (файлы §7: следующий кусок — после предыдущего). */
+  sendBinary(buf, sent) { this._frame(OP.binary, Buffer.from(buf), false, sent); }
 
   /** Закрыть с кодом: кадр close, затем разрыв (через 1 с, если другая сторона не ответила). */
   close(code = 1000) {
@@ -51,8 +52,8 @@ class WsConnection extends EventEmitter {
   /** Разрыв без кадра close (обрыв сети в тестах). */
   destroy() { this.socket.destroy(); }
 
-  _frame(op, payload, force = false) {
-    if (this.closed || (this.closeSent && !force)) return;
+  _frame(op, payload, force = false, sent = null) {
+    if (this.closed || (this.closeSent && !force)) { if (sent) setImmediate(() => sent(new Error("closed"))); return; }
     const mask = this.role === "client";
     const len = payload.length;
     const head = [0x80 | op];
@@ -71,7 +72,7 @@ class WsConnection extends EventEmitter {
       body = Buffer.alloc(len);
       for (let i = 0; i < len; i++) body[i] = payload[i] ^ key[i & 3];
     }
-    try { this.socket.write(Buffer.concat([Buffer.from(head), body])); } catch (_) {}
+    try { this.socket.write(Buffer.concat([Buffer.from(head), body]), sent ? (e) => sent(e || null) : undefined); } catch (e) { if (sent) setImmediate(() => sent(e)); }
   }
 
   _data(d) {

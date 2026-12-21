@@ -19,7 +19,9 @@ const CATEGORIES = [
 // Названия и описания — station.feature.<id>.name|desc, категории — station.cat.<id> (i18n/station/<язык>.js).
 const FEATURES = [
   { id: "clip", cat: "link", icon: "clip" },
-  { id: "files", cat: "link", icon: "file" },
+  { id: "files", cat: "link", icon: "file", section: "files" },
+  // §7.3: «Отправить на Mac» в Проводнике (HKCU, link/send-to-mac.js) и зона в разделе «Файлы».
+  { id: "sendToMac", cat: "link", icon: "send", isNew: true, section: "files" },
   { id: "links", cat: "link", icon: "globe" },
   { id: "autostart", cat: "server", icon: "power", isNew: true },
   { id: "rdpRules", cat: "server", icon: "rdp", isNew: true, configure: "server" },
@@ -32,7 +34,7 @@ const FEATURES = [
 ];
 const IDS = FEATURES.map((f) => f.id);
 // Свои выключатели каталога (остальные — у модулей). По умолчанию всё включено: так работало до каталога.
-const OWN = ["clip", "files", "ups", "remote", "power"];
+const OWN = ["clip", "files", "sendToMac", "ups", "remote", "power"];
 const THEMES = ["system", "light", "dark"];
 
 class StationPrefs {

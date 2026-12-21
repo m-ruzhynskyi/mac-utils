@@ -51,7 +51,7 @@ test("файл целиком: временное .mu-part, ack каждые 4 �
   const { r, folder } = receiver(t);
   const data = crypto.randomBytes(9 * 1024 * 1024 + 123);
   const res = await r.offer({ file: "F1", name: "Отчёты/март.xlsx", size: data.length, sha256: sha(data), batchSize: data.length });
-  assert.deepEqual(res.accept, { offset: 0, name: "Отчёты/март.xlsx" });
+  assert.deepEqual(res.accept, { offset: 0, name: "Отчёты/март.xlsx", kind: "default" }, "§7.2: kind у ПК с \"files-drop\"");
   assert.ok(res.state.temp.endsWith(".mu-part"));
   assert.ok(fs.existsSync(res.state.temp), "временный файл рядом");
   const out = await sendAll(r, res.state, data);
@@ -221,4 +221,67 @@ test("сервер: отменили без связи — file-cancel с sha256
   await m2.waitFor((f) => f.type === "ready", 3000, "ready 2");
   m2.send("file-cancel", { file, reason: "cancelled", sha256: sha(data), size: data.length });
   await until(() => parts().length === 0, 3000, ".mu-part убран");
+});
+
+test("§7.2 папка под курсором: пакет с запомненной папкой — туда, kind/folder в accept; незнакомый batch и пропавшая папка — «С Mac»", async (t) => {
+  const { r, folder, dir } = receiver(t, { batchFile: null });
+  const target = path.join(dir, "Документы", "Звіти");
+  fs.mkdirSync(target, { recursive: true });
+  const data = Buffer.from("привет, ПК\n");
+  await r.setBatchTarget("6BA7B811-9DAD-11D1-80B4-00C04FD430C8", { kind: "folder", dir: target, folder: "Звіти" });
+  const res = await r.offer({ file: "F1", name: "Квартал/март.xlsx", size: data.length, sha256: sha(data), batch: "6ba7b811-9dad-11d1-80b4-00c04fd430c8", batchSize: data.length });
+  assert.deepEqual(res.accept, { offset: 0, name: "Квартал/март.xlsx", kind: "folder", folder: "Звіти" });
+  const out = await sendAll(r, res.state, data);
+  assert.equal(out.at(-1).type, "file-done");
+  assert.ok(fs.readFileSync(path.join(target, "Квартал", "март.xlsx")).equals(data), "в папке под курсором, со структурой пакета");
+  // Не та папка (незнакомый batch) — «С Mac».
+  const other = await r.offer({ file: "F2", name: "a.txt", size: data.length, sha256: sha(data), batch: "00000000-0000-0000-0000-000000000000", batchSize: data.length });
+  assert.equal(other.accept.kind, "default");
+  assert.ok(other.state.target.startsWith(path.resolve(folder)));
+  // «default» не запоминается; папку удалили — «С Mac».
+  await r.setBatchTarget("11111111-1111-1111-1111-111111111111", { kind: "default", dir: null });
+  assert.equal(r.batches["11111111-1111-1111-1111-111111111111"], undefined);
+  await r.setBatchTarget("22222222-2222-2222-2222-222222222222", { kind: "desktop", dir: path.join(dir, "нет такой"), folder: "" });
+  const gone = await r.offer({ file: "F3", name: "b.txt", size: 1, sha256: sha(Buffer.from("x")), batch: "22222222-2222-2222-2222-222222222222", batchSize: 1 });
+  assert.equal(gone.accept.kind, "default");
+});
+
+test("§7.2: папка пакета хранится 7 дней (и после перезапуска); метка «из интернета» на готовом файле; тост — один на пакет", async (t) => {
+  let now = 1_000_000;
+  const marked = [], batches = [];
+  const { r, dir } = receiver(t, { batchFile: null, now: () => now, markWeb: async (f) => { marked.push(f); throw new Error("FAT32"); }, onBatch: (b) => batches.push(b) });
+  const batchFile = path.join(dir, "batches.json");
+  r.batchFile = batchFile;
+  const target = path.join(dir, "Рабочий стол");
+  fs.mkdirSync(target);
+  await r.setBatchTarget("6ba7b811-9dad-11d1-80b4-00c04fd430c8", { kind: "desktop", dir: target, folder: "" });
+  const again = new FileReceiver({ folder: () => path.join(dir, "С Mac"), batchFile, now: () => now });
+  assert.equal(again.batches["6ba7b811-9dad-11d1-80b4-00c04fd430c8"].kind, "desktop", "после перезапуска MU Station");
+  // Два файла пакета: batchSize — сколько осталось вместе с этим файлом.
+  const a = Buffer.from("первый"), b = Buffer.from("второй файл");
+  const batch = "6ba7b811-9dad-11d1-80b4-00c04fd430c8";
+  const r1 = await r.offer({ file: "A", name: "a.txt", size: a.length, sha256: sha(a), batch, batchSize: a.length + b.length });
+  await sendAll(r, r1.state, a);
+  assert.equal(batches.length, 0, "пакет ещё не весь");
+  const r2 = await r.offer({ file: "B", name: "b.txt", size: b.length, sha256: sha(b), batch, batchSize: b.length });
+  const out = await sendAll(r, r2.state, b);
+  assert.equal(out.at(-1).type, "file-done", "метка не записалась — файл всё равно принят");
+  assert.equal(marked.length, 2);
+  assert.ok(marked.every((f) => f.startsWith(target)));
+  assert.equal(batches.length, 1);
+  assert.equal(batches[0].count, 2); assert.equal(batches[0].bytes, a.length + b.length); assert.equal(batches[0].kind, "desktop");
+  // Через 7 дней папка пакета забыта.
+  now += 8 * 86400000;
+  await r.cleanup();
+  assert.deepEqual(r.batches, {});
+});
+
+test("markFromInternet: только Windows — поток Zone.Identifier с ZoneId=3; на других системах ничего не пишет", async (t) => {
+  const { markFromInternet, ZONE_IDENTIFIER } = require("../../link/files");
+  assert.equal(ZONE_IDENTIFIER, "[ZoneTransfer]\r\nZoneId=3\r\n");
+  const d = tmp(t);
+  const f = path.join(d, "x.txt");
+  fs.writeFileSync(f, "x");
+  assert.equal(await markFromInternet(f, "darwin"), false);
+  assert.deepEqual(fs.readdirSync(d), ["x.txt"], "без лишних файлов «x.txt:Zone.Identifier»");
 });

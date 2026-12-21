@@ -41,4 +41,11 @@ module.exports = {
   "link.ups.battery": "ДБЖ: на батарее",
   "link.ups.low": "садится",
   "link.ups.noData": "ДБЖ: нет данных",
+
+  // ---------- «Файли» (§7.2, §7.3) ----------
+  "link.sendToMac.menu": "Отправить на Mac",
+  "link.sendToMac.largeTitle": "Отправить на Mac {size}?",
+  "link.sendToMac.largeBody": "Файлов: {n}, всего {size}. Отправка займёт время и пойдёт в фоне.",
+  "link.sendToMac.largeSend": "Отправить",
+  "link.sendToMac.largeCancel": "Отменить",
 };
