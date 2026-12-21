@@ -86,6 +86,7 @@ function startPipe({ name, onPaths, log = () => {}, netModule = net }) {
   });
   server.on("error", (e) => log(`files-out: канал «Отправить на Mac» не открыт: ${e && e.code || e && e.message}`));
   server.listen(name);
+  server.unref(); // канал не держит процесс живым
   return server;
 }
 

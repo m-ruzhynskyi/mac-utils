@@ -160,7 +160,10 @@ class DropHelper {
     this.ready = new Promise((resolve) => {
       this.readyResolve = resolve;
       this.readyTimer = this.timers.setTimeout(() => { if (this.child === child && !this.readyAt) { this.log("files: помощник курсора не готов вовремя"); resolve(false); } }, this.startMs);
+      this.readyTimer?.unref?.();
     });
+    // Помощник не держит процесс MU Station (и тестов) живым: выход — когда больше нечего делать.
+    child.unref?.(); child.stdin?.unref?.(); child.stdout?.unref?.();
     child.stdout.setEncoding?.("utf8");
     child.stdout.on("data", (d) => this.data(child, String(d), started));
     child.stdin?.on?.("error", () => {});
