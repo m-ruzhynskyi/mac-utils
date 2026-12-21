@@ -46,8 +46,8 @@ public enum StreamFailure: Error, Equatable, Sendable {
     case connectionLost(Int)
     case stageFailed(String, Int)
     case slept
-    /// Файл зв’язування MU Stream не прочитався — без нього до ПК не підключитися.
-    case pairingStore
+    /// Файл зв’язування MU Stream (шлях) не прочитався або його теку не відкрити — без нього до ПК не підключитися.
+    case pairingStore(String)
 
     /// Назва для протоколу керування (стала, не перекладається).
     public var code: String {
@@ -91,7 +91,7 @@ public enum StreamFailure: Error, Equatable, Sendable {
         case let .connectionLost(code): "Зв’язок обірвався (\(code))."
         case let .stageFailed(stage, code): "Не вдалося з’єднатися: \(stage) (\(code))."
         case .slept: "Mac засинав, тож сеанс закрито."
-        case .pairingStore: "Файл зв’язування MU Stream пошкоджено, тож підключитися не можна. Видаліть його й зв’яжіть ПК заново."
+        case let .pairingStore(path): "Не вдалося відкрити файл зв’язування MU Stream (\(path)): він пошкоджений або тека недоступна, тож підключитися не можна. Видаліть файл і зв’яжіть ПК заново."
         }
     }
 }

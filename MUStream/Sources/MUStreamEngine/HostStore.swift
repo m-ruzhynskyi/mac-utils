@@ -20,6 +20,13 @@ public final class HostStore: @unchecked Sendable {
         FileManager.default.homeDirectoryForCurrentUser.appending(path: "Library/Application Support/MU Stream")
     }
 
+    /// Файл зв’язування для повідомлень людині: `~/Library/Application Support/MU Stream/pairing.json`.
+    public static var defaultFilePath: String {
+        let path = defaultFolder.appending(path: "pairing.json").path
+        let home = FileManager.default.homeDirectoryForCurrentUser.path
+        return path.hasPrefix(home + "/") ? "~" + path.dropFirst(home.count) : path
+    }
+
     public init(folder: URL = HostStore.defaultFolder) throws {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
         // Тека могла існувати раніше з ширшими правами, а в ній ключ.

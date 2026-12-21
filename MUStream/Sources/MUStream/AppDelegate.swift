@@ -6,7 +6,8 @@ import MUStreamEngine
 class AppDelegate: NSObject, NSApplicationDelegate {
     private let arguments: [String]
     private var controlled: Bool { arguments.contains("--control") }
-    private var session: StreamSession?
+    /// Тести підставляють свій сеанс.
+    var session: StreamSession?
     private lazy var connectWindow = makeConnectWindow()
     private(set) lazy var streamWindow = makeStreamWindow()
     private var statusItem: NSStatusItem?
@@ -110,10 +111,12 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         session?.stop()  // команда `connect` під час сеансу: спершу завершити його (його `ended` — ще зі старим номером)
         sessionID = id
         guard let session else {
-            // Під керуванням вікна з помилкою не видно: сказати Mac Utils, чому сеансу не буде.
-            let failure = StreamFailure.pairingStore
+            // Під керуванням вікна з помилкою не видно: сказати Mac Utils, чому сеансу не буде, і що вікна немає —
+            // тоді Mac Utils завершить процес, а не лишить значок у Dock без вікна.
+            let failure = StreamFailure.pairingStore(HostStore.defaultFilePath)
             report(.notice(failure.message))
             report(.state(.ended(.failed(failure))))
+            report(.closed)
             return
         }
         (lastHost, lastSettings) = (host, settings)
@@ -124,8 +127,11 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         connectWindow.orderOut(nil)
         session.onFrame = streamWindow.frameSink
         streamWindow.begin(name: host, settings: settings)
-        NSApp.activate()
+        activateApp()
         session.start(host: host, settings: settings)
+        // Відкладений запуск (попереднє з’єднання ще зупиняється, іде «Завершити сеанс на ПК») мовчить, доки не почнеться.
+        // Mac Utils чекає першої події нового сеансу — підтвердити, що `connect` прийнято.
+        if session.isStartPending { report(.state(.checking)) }
     }
 
     private func disconnect() {

@@ -47,6 +47,9 @@ public final class StreamSession {
         self.link = link
     }
 
+    /// Запуск відкладено до зупинки попереднього з’єднання або кінця «Завершити сеанс на ПК».
+    public var isStartPending: Bool { pendingStart != nil }
+
     public func start(host text: String, settings: StreamSettings) {
         // Попереднє з’єднання ще зупиняється — почати після нього.
         if stopping || quitting > 0 { pendingStart = { [weak self] in self?.start(host: text, settings: settings) }; return }

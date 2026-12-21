@@ -671,8 +671,11 @@ final class WindowTests: XCTestCase {
         app.disconnectFallback = 0.2
         app.run(.connect(host: "pc", settings: settings(.window), id: 7))
         // У тестах файла зв’язування немає (сеансу немає) — Mac Utils дізнається чому, а не чекає мовчки.
-        XCTAssertEqual(app.delivered.map(\.event), [.notice(StreamFailure.pairingStore.message), .state(.ended(.failed(.pairingStore)))])
-        XCTAssertEqual(app.delivered.map(\.session), [7, 7])
+        let broken = StreamFailure.pairingStore(HostStore.defaultFilePath)
+        XCTAssertEqual(app.delivered.map(\.event), [.notice(broken.message), .state(.ended(.failed(broken))), .closed],
+                       "вікна немає — closed, щоб Mac Utils завершила процес")
+        XCTAssertEqual(app.delivered.map(\.session), [7, 7, 7])
+        XCTAssertTrue(broken.message.contains("~/Library/Application Support/MU Stream/pairing.json"), broken.message)
         window.begin(name: "ПК", settings: settings(.window))
         window.show(.streaming, name: "ПК")
 
@@ -713,6 +716,36 @@ final class WindowTests: XCTestCase {
         plain.streamWindow.begin(name: "ПК", settings: settings(.window))
         plain.streamWindow.close()
         XCTAssertTrue(plain.delivered.isEmpty)
+    }
+
+    /// Під керуванням відкладений запуск (іде «Завершити сеанс на ПК») одразу підтверджується `checking` з номером
+    /// сеансу: інакше Mac Utils за 15 с без подій вирішила б, що MU Stream не відповідає, і завершила б її (review15 п. 1).
+    func testDeferredConnectIsAcknowledged() async throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: "mustream-ack-\(UUID().uuidString)")
+        addTeardownBlock { try? FileManager.default.removeItem(at: folder) }
+        let store = try HostStore(folder: folder)
+        // Закритий порт: «Завершити» і відкладений запуск швидко отримають відмову, без мережі назовні.
+        let pc = "127.0.0.1:1"
+        try store.remember(try XCTUnwrap(HostAddress(pc)), certificate: "немає", name: "ПК")
+        let app = App(arguments: ["--control"]), session = StreamSession(store: store)
+        app.session = session
+        session.quitOnHost(pc)
+        app.run(.connect(host: pc, settings: settings(.window), id: 3))
+        XCTAssertTrue(session.isStartPending, "«Завершити сеанс на ПК» ще йде")
+        XCTAssertEqual(app.delivered.last?.event, .state(.checking))
+        XCTAssertEqual(app.delivered.last?.session, 3)
+
+        // Без відкладення — жодного зайвого `checking` від AppDelegate (стан повідомляє сам сеанс).
+        var waited = 0
+        while session.isStartPending || session.state.isActive, waited < 500 {
+            try await Task.sleep(for: .milliseconds(20))
+            waited += 1
+        }
+        XCTAssertFalse(session.isStartPending)
+        let before = app.delivered.count
+        app.run(.connect(host: "не адреса", settings: settings(.window), id: 4))
+        XCTAssertEqual(app.delivered.count, before, "запуск не відкладено — AppDelegate нічого не додає")
+        XCTAssertFalse(session.state.isActive)
     }
 
     /// Збережена роздільність, якої немає в списку (інший екран, старіша збірка), лишається вибраною.

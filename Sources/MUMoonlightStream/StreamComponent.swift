@@ -235,9 +235,9 @@ package final class StreamComponent: ObservableObject {
                 if !new.isActive { stats = nil }
             case let .stats(new): stats = new
             case .closed:
-                // Окно сеанса закрыто — значок больше не нужен.
+                // Окно сеанса закрыто — значок больше не нужен. Уже выходит — не трогать подключение в очереди.
                 closedSent = true
-                quit()
+                if !quitting { quit() }
             case .hello, .notice, .disconnectRequested: break
             }
             onEvent?(event)
