@@ -15,6 +15,9 @@ const FILES = {
   maxSegment: 255,
   maxName: 1024,
   maxBatches: 200, // папок пакетов в mu-link-batches.json — старые выкидываются
+  // Новые файлы в папку пакета — только пока пакет живой: не дольше 10 мин после file-target или прошлого файла пакета,
+  // и только от того Mac, что его бросил (ревью pc-files №2, Р2-1). Докачка по ключу sha256 + size — как раньше, 7 дней.
+  bindMs: 10 * 60 * 1000,
 };
 const RESERVED = /^(con|prn|aux|nul|com[1-9¹²³]|lpt[1-9¹²³]|conin\$|conout\$)(\..*)?$/i;
 
@@ -123,8 +126,12 @@ class FileReceiver {
     // Пакет принят целиком ({ count, bytes, dir, kind, folder }): один тост «Получено с Mac: N файлов → папка».
     this.onBatch = o.onBatch || (() => {});
     this.markWeb = o.markWeb || ((file) => markFromInternet(file));
+    // Папка пакета всё ещё годится (разрешённое место, не запретное, без скрытых на пути) — повтор проверки
+    // drop-target при каждом file-offer (Р2-9). Нет — пакет идёт в «С Mac».
+    this.placeOk = o.placeOk || (async () => true);
     this.index = this.loadIndex();
-    // Папки пакетов (`file-target` с `batch`, §7.2 «Папка под курсором»): batch → { dir, kind, folder, at }, 7 дней.
+    // Папки пакетов (`file-target` с `batch`, §7.2 «Папка под курсором»): batch → { dir, real, kind, folder, at, last, pub, tops },
+    // 7 дней; новые файлы — только bindMs после last и от того же Mac (pub).
     this.batchFile = o.batchFile || null;
     this.batches = this.loadBatches();
     // Сколько файлов пакета уже на месте (для тоста в конце пакета) — только в памяти.
@@ -141,15 +148,21 @@ class FileReceiver {
     try { await fsp.writeFile(this.batchFile, JSON.stringify(this.batches)); } catch (_) {}
   }
 
-  /** Запомнить папку пакета: target — { kind: "folder"|"desktop"|"default", dir, folder }. «default» не запоминаем. */
-  async setBatchTarget(batch, target) {
+  /**
+   * Запомнить папку пакета: target — { kind: "folder"|"desktop"|"default", dir, folder }. «default» не запоминаем.
+   * pub — ключ Mac, бросившего пакет: новые файлы пакета принимаются в эту папку только от него (Р2-1).
+   */
+  async setBatchTarget(batch, target, { pub = null } = {}) {
     const id = String(batch || "").toLowerCase();
     if (!/^[0-9a-f-]{8,64}$/.test(id) || !target) return;
     if (target.kind === "default" || !target.dir) {
       if (!(id in this.batches)) return;
       delete this.batches[id];
     } else {
-      this.batches[id] = { dir: String(target.dir), kind: target.kind, folder: target.folder || "", at: this.now(), tops: {} };
+      const at = this.now();
+      // real — настоящий путь в момент привязки: потом папка не должна вести в другое место (Р2-9).
+      const real = await fsp.realpath(String(target.dir)).then(String, () => String(target.dir));
+      this.batches[id] = { dir: String(target.dir), real, kind: target.kind, folder: target.folder || "", at, last: at, pub: pub ? String(pub) : null, tops: {} };
       const ids = Object.keys(this.batches);
       if (ids.length > FILES.maxBatches) {
         ids.sort((a, b) => (this.batches[a].at || 0) - (this.batches[b].at || 0));
@@ -175,14 +188,36 @@ class FileReceiver {
     return free;
   }
 
-  /** Куда писать файл пакета: запомненная папка (если ещё есть) или «С Mac». */
-  async baseFor(batch) {
+  /**
+   * Куда писать файл пакета: запомненная папка или «С Mac». Папка пакета — только если она ещё есть и по-прежнему та
+   * самая (realpath совпадает с запомненным: сама папка не стала точкой соединения) и годится (placeOk); новый файл
+   * (не докачка) — ещё и пока пакет живой (bindMs) и от того же Mac (pub).
+   */
+  async baseFor(batch, { pub = null, resume = false } = {}) {
+    const def = { dir: this.folder(), kind: "default", folder: "" };
     const e = batch ? this.batches[String(batch).toLowerCase()] : null;
-    if (e && e.dir) {
-      const st = await fsp.stat(e.dir).catch(() => null);
-      if (st && st.isDirectory()) return { dir: e.dir, kind: e.kind, folder: e.folder || "" };
+    if (!e || !e.dir) return def;
+    if (!resume) {
+      const fresh = this.now() - (e.last || e.at || 0) <= FILES.bindMs;
+      if (!fresh || !e.pub || !pub || e.pub !== String(pub)) {
+        this.log(`files: пакет ${fresh ? "брошен другим Mac" : "давно не живой"} — новый файл в «С Mac»`);
+        return def;
+      }
     }
-    return { dir: this.folder(), kind: "default", folder: "" };
+    const st = await fsp.stat(e.dir).catch(() => null);
+    if (!st || !st.isDirectory()) return def;
+    const real = await fsp.realpath(e.dir).then(String, () => null);
+    if (!real || real.toLowerCase() !== String(e.real || e.dir).toLowerCase()) { this.log("files: папка пакета теперь ведёт в другое место — «С Mac»"); return def; }
+    let ok = false;
+    try { ok = !!(await this.placeOk(real.replace(/^\\\\\?\\/, ""))); } catch (_) { ok = false; }
+    if (!ok) { this.log("files: папка пакета больше не годится — «С Mac»"); return def; }
+    return { dir: e.dir, kind: e.kind, folder: e.folder || "" };
+  }
+
+  /** Пакет жив: файл пакета принят или докачан в его папку — окно bindMs считается заново. */
+  touchBatch(batch) {
+    const e = batch ? this.batches[String(batch).toLowerCase()] : null;
+    if (e) e.last = this.now();
   }
 
   loadIndex() {
@@ -215,15 +250,23 @@ class FileReceiver {
    * `file-offer` → { accept: { offset, name } , state } | { cancel: reason }.
    * state — для кусков этого файла (держит сессия).
    */
-  async offer(f, { forceDefault = false } = {}) {
+  async offer(f, { forceDefault = false, pub = null } = {}) {
     if (!this.enabled()) return { cancel: "disabled" };
     const size = Number(f.size), batchSize = Number.isFinite(Number(f.batchSize)) ? Number(f.batchSize) : size;
     if (!Number.isSafeInteger(size) || size < 0 || typeof f.file !== "string" || !/^[0-9a-f]{64}$/i.test(String(f.sha256 || ""))) {
       return { cancel: "bad-name" };
     }
     let segments = safeRelative(f.name);
-    const where = forceDefault ? { dir: this.folder(), kind: "default", folder: "" } : await this.baseFor(f.batch);
+    const sha = String(f.sha256).toLowerCase();
+    const key = `${sha}-${size}`;
+    const batchId = typeof f.batch === "string" ? f.batch.toLowerCase() : null;
+    // Докачка — недокачанное этого ключа лежит в папке этого же пакета (а не просто тот же sha256 + size где-то ещё).
+    const resume = !!(batchId && this.index[key] && this.index[key].batch === batchId);
+    const where = forceDefault ? { dir: this.folder(), kind: "default", folder: "" } : await this.baseFor(f.batch, { pub, resume });
     const base = where.dir;
+    // Под курсором верхний сегмент на «.» («.config/git/config», «.bashrc») — с «_» в начале: в профиле и папках
+    // пользователя такие имена читают программы (Р2-3).
+    if (segments && where.kind !== "default" && segments[0].startsWith(".")) segments = ["_" + segments[0], ...segments.slice(1)];
     // Под курсором — в существующие папки цели не пишем: файл с папкой идёт в новую верхнюю папку пакета.
     if (segments && segments.length > 1 && where.kind !== "default") {
       const top = await this.topFor(f.batch, base, segments[0]);
@@ -232,12 +275,11 @@ class FileReceiver {
     }
     const target = segments && inside(base, segments);
     if (!target) return { cancel: "bad-name" };
-    const sha = String(f.sha256).toLowerCase();
-    const key = `${sha}-${size}`;
     try {
-      await fsp.mkdir(path.dirname(target), { recursive: true });
-      // Созданные папки — настоящие и внутри цели: точка соединения или ссылка на пути — bad-name.
-      if (!(await this.realInside(base, path.dirname(target)))) {
+      // Папки — по одной, каждая сразу проверяется (Р2-9): точка соединения или ссылка на пути — bad-name, и по ту
+      // сторону ссылки ничего не создаётся.
+      if (where.kind === "default") await fsp.mkdir(base, { recursive: true });
+      if (!(await this.mkdirInside(base, path.dirname(target))) || !(await this.realInside(base, path.dirname(target)))) {
         this.log(`files: «${f.name}» — путь уводит за папку (ссылка или точка соединения)`);
         return { cancel: "bad-name" };
       }
@@ -261,6 +303,7 @@ class FileReceiver {
       }
       entry.target = target;
       entry.at = this.now();
+      if (where.kind !== "default" && batchId) entry.batch = batchId; else delete entry.batch;
       // batchSize меньше size не уменьшает запас (§7.2).
       if ((await this.free(path.dirname(target))) < Math.max(0, Math.max(batchSize, size) - have) + FILES.reserve) {
         if (have === 0) { await fsp.rm(entry.temp, { force: true }); delete this.index[key]; }
@@ -270,6 +313,7 @@ class FileReceiver {
       await this.saveIndex();
       const name = path.relative(path.resolve(base), target).split(path.sep).join("/");
       const batch = typeof f.batch === "string" ? f.batch.toLowerCase() : null;
+      if (where.kind !== "default") { this.touchBatch(batch); await this.saveBatches(); }
       return { accept: { offset: have, name, kind: where.kind, ...(where.kind === "folder" ? { folder: where.folder } : {}) },
         state: { file: String(f.file).toLowerCase(), key, sha, size, temp: entry.temp, target, got: have, acked: have, base,
           batch, last: batchSize === size, where } };
@@ -282,6 +326,31 @@ class FileReceiver {
       }
       this.log(`files: не принять «${f.name}»: ${e && e.message}`);
       return { cancel: "io" };
+    }
+  }
+
+  /**
+   * Создать dir внутри base по одной папке: после каждой — lstat (не ссылка, не точка соединения, папка) и realpath
+   * внутри настоящей base. Нет — false (дальше не создаётся).
+   */
+  async mkdirInside(base, dir) {
+    try {
+      const rb = await fsp.realpath(base);
+      const rel = path.relative(path.resolve(base), path.resolve(dir));
+      if (rel.startsWith("..") || path.isAbsolute(rel)) return false;
+      let p = path.resolve(base);
+      for (const seg of rel ? rel.split(path.sep) : []) {
+        p = path.join(p, seg);
+        await fsp.mkdir(p).catch((e) => { if (!e || e.code !== "EEXIST") throw e; });
+        const st = await fsp.lstat(p);
+        if (st.isSymbolicLink() || !st.isDirectory()) return false;
+        const r = path.relative(rb, await fsp.realpath(p));
+        if (!r || r.startsWith("..") || path.isAbsolute(r)) return false;
+      }
+      return true;
+    } catch (e) {
+      if (e && (e.code === "EACCES" || e.code === "EPERM")) throw e;
+      return false;
     }
   }
 
@@ -337,6 +406,7 @@ class FileReceiver {
       try { await this.markWeb(final); } catch (_) {}
       const name = path.relative(path.resolve(st.base), final).split(path.sep).join("/");
       const where = st.where || { kind: "default", folder: "" };
+      if (where.kind !== "default") { this.touchBatch(st.batch); await this.saveBatches(); }
       this.log(`files: «${name}» (${st.size} байт) — в ${where.kind === "default" ? "«С Mac»" : where.kind === "desktop" ? "«Рабочий стол»" : "папку под курсором"}`);
       try { this.onReceived({ name, path: final, size: st.size, kind: where.kind, folder: where.folder || "", dir: st.base }); } catch (_) {}
       this.countBatch(st, final);

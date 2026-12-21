@@ -77,6 +77,7 @@ class LinkServer extends EventEmitter {
     // Файлы Mac → ПК (§7.2): папка «Рабочий стол\С Mac», индекс недокачанного, включён ли приём.
     this.files = o.files || new FileReceiver({ folder: o.filesFolder || (() => require("path").join(os.homedir(), "Desktop", "С Mac")),
       indexFile: o.filesIndex || null, batchFile: o.filesBatches || null, enabled: o.filesEnabled, onReceived: o.onFileReceived,
+      placeOk: o.filesPlaceOk,
       onBatch: o.onFileBatch, markWeb: o.markWeb, log: (m) => this.log(`link: ${m}`) });
     // §7.2 «Папка под курсором»: куда лягут файлы, если бросить сейчас.
     this.dropTarget = o.dropTarget || (async () => dropTarget.DEFAULT);
@@ -336,7 +337,7 @@ class LinkServer extends EventEmitter {
         s.file = null;
         s.fileChain = (s.fileChain || Promise.resolve()).then(async () => {
           if (s.closed) return;
-          const r = await this.files.offer(f);
+          const r = await this.files.offer(f, { pub: s.hello.pub });
           if (s.closed) return;
           if (r.cancel) return this.send(s, "file-cancel", { file: f.file, reason: r.cancel });
           s.file = r.state;
@@ -356,12 +357,12 @@ class LinkServer extends EventEmitter {
         const work = (async () => {
           let t = dropTarget.DEFAULT;
           let why = gate;
-          if (!why) { let on = false; try { on = !!(await this.streamActive()); } catch (_) { on = false; } if (!on) why = "нет стрима Sunshine"; }
+          if (!why) { let on = false; try { on = !!(await this.streamActive(s.address)); } catch (_) { on = false; } if (!on) why = "нет стрима Sunshine с этого Mac"; }
           if (!why) { try { t = (await this.dropTarget()) || dropTarget.DEFAULT; } catch (_) { t = dropTarget.DEFAULT; } }
           if (!dropTarget.KINDS.includes(t.kind)) t = dropTarget.DEFAULT;
           if (why && batch) this.log(`link: папка под курсором не спрошена (${why}) — «С Mac»`);
           if (batch) {
-            await this.files.setBatchTarget(batch, t);
+            await this.files.setBatchTarget(batch, t, { pub: s.hello.pub });
             this.log(`link: файлы от «${s.hello.name}» лягут в ${t.kind === "folder" ? `«${t.folder}»` : t.kind === "desktop" ? "«Рабочий стол»" : "«С Mac»"}`);
           }
           if (!s.closed) this.send(s, "file-target", { kind: t.kind, ...(t.kind === "folder" ? { folder: t.folder } : {}) }, f.id);

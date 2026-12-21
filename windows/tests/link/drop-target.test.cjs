@@ -72,9 +72,9 @@ test("resolve: путь разворачивается до настоящего
   // Скрытая папка на пути (0x2) или системная (0x4) — default; корень диска («скрытый, системный» всегда) не считается.
   assert.equal((await D.resolve({ helper: helperOf({ cls: "CabinetWClass", path: "C:\\Users\\u\\.cfg\\x", name: "x" }, { attrs: { "C:\\Users\\u\\.cfg": 0x12 } }), env: ENV, canWrite: ok, realpath: same })).kind, "default");
   assert.equal((await D.resolve({ helper: helperOf({ cls: "CabinetWClass", path: "D:\\Sys\\x", name: "x" }, { attrs: { "D:\\Sys": 0x14 } }), env: ENV, canWrite: ok, realpath: same })).kind, "default");
-  assert.equal((await D.resolve({ helper: helperOf({ cls: "CabinetWClass", path: "D:\\Фото", name: "Фото" }, { attrs: { "D:\\": 0x16 } }), env: ENV, canWrite: ok, realpath: same })).kind, "folder");
+  assert.equal((await D.resolve({ helper: helperOf({ cls: "CabinetWClass", path: "C:\\Users\\u\\Фото", name: "Фото" }, { attrs: { "C:\\": 0x16 } }), env: ENV, canWrite: ok, realpath: same })).kind, "folder");
   // Настоящий путь — на сетевом диске (точка соединения на \\nas) — default.
-  assert.equal((await D.resolve({ helper: helperOf({ cls: "CabinetWClass", path: "D:\\Фото", name: "Фото" }, { drive: "Network" }), env: ENV, canWrite: ok, realpath: same })).kind, "default");
+  assert.equal((await D.resolve({ helper: helperOf({ cls: "CabinetWClass", path: "C:\\Users\\u\\Фото", name: "Фото" }, { drive: "Network" }), env: ENV, canWrite: ok, realpath: same })).kind, "default");
   // Нет записи, запрет, ошибки помощника и realpath — default.
   assert.equal((await D.resolve({ helper: helperOf({ cls: "CabinetWClass", path: "C:\\Users\\u\\RO", name: "RO" }), env: ENV, canWrite: async () => false, realpath: same })).kind, "default");
   assert.equal((await D.resolve({ helper: helperOf({ cls: "CabinetWClass", path: "C:\\Program Files\\X", name: "X" }), env: ENV, canWrite: ok, realpath: same })).kind, "default");
@@ -83,6 +83,26 @@ test("resolve: путь разворачивается до настоящего
   assert.equal((await D.resolve({ helper: helperOf(null), env: ENV, canWrite: ok })).kind, "default");
   assert.equal((await D.resolve({ helper: { known: KNOWN, query: async () => ({ cls: "CabinetWClass", path: "C:\\x\\y", name: "y" }), attrs: async () => null }, env: ENV, canWrite: ok, realpath: same })).kind, "default", "атрибутов нет — default");
   assert.equal((await D.resolve({ helper: null })).kind, "default");
+});
+
+test("ревью pc-files №2 (Р2-3): годится только разрешённое — папки пользователя и подпапки профиля; корень профиля, «.»/«_» в нём, другие диски — default", async () => {
+  const ok = async () => true;
+  const same = async (p) => p;
+  const at = async (p, extra = {}) => (await D.resolve({ helper: helperOf({ cls: "CabinetWClass", path: p, name: path.win32.basename(p) }, extra), env: ENV, canWrite: ok, realpath: same }));
+  assert.equal((await at("C:\\Users\\u\\Documents\\Отчёты")).kind, "folder");
+  assert.equal((await at("C:\\Users\\u\\Projects\\site")).kind, "folder", "подпапка профиля");
+  for (const p of ["C:\\Users\\u", "C:\\Users\\u\\.config", "C:\\Users\\u\\.config\\git", "C:\\Users\\u\\_vim", "C:\\tools", "D:\\Games\\x", "C:\\Users\\other\\Documents"]) {
+    assert.equal((await at(p)).kind, "default", p);
+  }
+  // Папка пользователя перенаправлена (OneDrive, другой диск) — годится её дерево.
+  const known = { ...KNOWN, documents: "D:\\OneDrive\\Документы", oneDrive: "D:\\OneDrive" };
+  assert.equal((await D.resolve({ helper: helperOf({ cls: "CabinetWClass", path: "D:\\OneDrive\\Документы\\Счета", name: "Счета" }, { known }), env: ENV, canWrite: ok, realpath: same })).kind, "folder");
+  assert.equal((await D.resolve({ helper: helperOf({ cls: "CabinetWClass", path: "D:\\OneDrive\\Фото", name: "Фото" }, { known }), env: ENV, canWrite: ok, realpath: same })).kind, "folder");
+  // «Документы» — точка соединения на D:\Docs: разрешено по настоящему пути.
+  const real = async (p) => (p === "C:\\Users\\u\\Documents" ? "D:\\Docs" : p);
+  assert.equal((await D.resolve({ helper: helperOf({ cls: "CabinetWClass", path: "D:\\Docs\\x", name: "x" }), env: ENV, canWrite: ok, realpath: real })).kind, "folder");
+  assert.equal(D.allowed("C:\\Users\\u\\AppData\\Local\\x", KNOWN), false);
+  assert.equal(D.allowed("C:\\Users\\uu\\x", KNOWN), false, "соседний профиль с тем же началом имени — не профиль");
 });
 
 test("writable: проба записи (создать и удалить); папки нет или запись запрещена — false; кэш на 30 с", async (t) => {
@@ -128,11 +148,15 @@ function fakeRun(answer, calls, { readyMs = 0, known = KNOWN } = {}) {
 test("DropHelper: один процесс mu-drop.exe watch на все вопросы, без окна; known из ready; атрибуты и Sunshine", async () => {
   const calls = [];
   const h = new D.DropHelper({ exe: "C:\\MU\\resources\\mu-drop.exe", platform: "win32", exists: () => true, answerMs: 200,
-    run: fakeRun((cmd, id, arg) => (cmd === "q" ? { cls: "Progman", drive: "Fixed" } : cmd === "a" ? { attrs: arg.endsWith("Скрытая") ? 0x12 : 0x10, drive: "Fixed" } : { sun: 1 }), calls) });
+    run: fakeRun((cmd, id, arg) => (cmd === "q" ? { cls: "Progman", drive: "Fixed" } : cmd === "a" ? { attrs: arg.endsWith("Скрытая") ? 0x12 : 0x10, drive: "Fixed" } : { sun: 1, peers: ["100.64.0.2", "fd7a:115c:a1e0::5"] }), calls) });
   h.start();
   assert.equal((await h.query()).cls, "Progman");
   assert.equal((await h.attrs("C:\\Users\\u\\Скрытая")).attrs, 0x12);
-  assert.equal(await h.sunshine(), true);
+  // Р2-2: стрим — только с адреса этого Mac (адрес сеанса MU Link; Node даёт IPv4 как «::ffff:…»).
+  assert.equal(await h.sunshine("::ffff:100.64.0.2"), true);
+  assert.equal(await h.sunshine("FD7A:115C:A1E0::5"), true);
+  assert.equal(await h.sunshine("100.64.0.9"), false, "стрим с другого адреса (телевизор, телефон) — нет");
+  assert.equal(await h.sunshine(), false, "адреса Mac нет — нет");
   assert.equal(calls.length, 1, "помощник живёт между вопросами");
   assert.deepEqual(calls[0].args, ["watch"]);
   assert.equal(calls[0].file, "C:\\MU\\resources\\mu-drop.exe");
@@ -189,4 +213,23 @@ test("DropHelper: 3 ответа подряд не пришли — переза
     run: fakeRun(() => ({ cls: "x" }), [], { readyMs: 60_000 }) });
   assert.equal(await never.query(), null);
   never.stop();
+});
+
+test("ревью pc-files №2 (Р2-4): не готов за startMs — процесс убран, следующий вопрос запускает новый и получает ответ", async () => {
+  const calls = [];
+  const h = new D.DropHelper({ exe: "C:\\mu-drop.exe", platform: "win32", exists: () => true, startMs: 100, answerMs: 200,
+    run: (file, args, opts) => fakeRun(() => ({ cls: "WorkerW" }), calls, { readyMs: calls.length === 0 ? 60_000 : 0 })(file, args, opts) });
+  assert.equal(await h.query(), null, "первый не стал готов — null");
+  assert.equal(calls.length, 1);
+  assert.equal(h.child, null, "залипший помощник убран");
+  assert.equal((await h.query()).cls, "WorkerW", "второй запуск отвечает");
+  assert.equal(calls.length, 2);
+  h.stop();
+});
+
+test("ревью pc-files №2 (Р2-2): sameAddr — IPv4 в IPv6, зона, скобки, регистр; пустое — не совпадает", () => {
+  assert.equal(D.sameAddr("::ffff:100.64.0.2", "100.64.0.2"), true);
+  assert.equal(D.sameAddr("[fd7a::1%12]", "FD7A::1"), true);
+  assert.equal(D.sameAddr("100.64.0.2", "100.64.0.20"), false);
+  assert.equal(D.sameAddr("", ""), false);
 });

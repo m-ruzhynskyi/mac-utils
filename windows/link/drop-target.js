@@ -7,8 +7,11 @@
 // Окно, папку, атрибуты и сеанс Sunshine даёт постоянный помощник mu-drop.exe (native/mu-drop.cpp): запускается вместе с
 // MU Station, готов — строка {"ready":1,"known":{…}}; на каждый вопрос с номером — ответ с тем же номером (поздний ответ
 // не перепутается). Правило «1 с на ответ» — только после ready: пока помощник стартует, его не убиваем.
-// Проверки (classify, forbidden, resolve) — чистые функции с тестами: путь сначала разворачивается до настоящего
-// (realpath: точки соединения, ссылки), запреты — по нему; право записи — пробой записи (fs.access на Windows ACL не видит).
+// Проверки (classify, allowed, forbidden, resolve) — чистые функции с тестами: путь сначала разворачивается до настоящего
+// (realpath: точки соединения, ссылки), проверки — по нему; право записи — пробой записи (fs.access на Windows ACL не видит).
+// Годится только список разрешённых мест (allowed): папки пользователя и подпапки профиля; запреты (forbidden) — вторая линия.
+// Курсор спрашивается, только пока идёт стрим Sunshine с этого Mac (sunshine(addr): помощник помнит, с каких адресов
+// подключались к Sunshine перед началом сеанса).
 
 const path = require("path");
 const fs = require("fs");
@@ -49,6 +52,37 @@ function forbidden(dir, drive, env = {}, known = {}) {
   const parsed = path.win32.parse(path.win32.resolve(dir));
   if (norm(parsed.root) === norm(dir)) return true;
   return forbiddenRoots(env, known).some((b) => under(dir, b));
+}
+
+/** Папки пользователя (known от помощника), чьё дерево годится целиком: перенаправленные в OneDrive — как есть. */
+const ALLOWED_KNOWN = ["desktop", "documents", "downloads", "pictures", "music", "videos", "oneDrive"];
+
+/**
+ * Разрешённое место? dir — настоящий путь. Да — внутри папки пользователя (ALLOWED_KNOWN) или в подпапке профиля, кроме
+ * самого корня профиля, AppData и папок на «.» и «_» в корне профиля («.config», «.ssh», «_vimrc»…). Остальное (корень
+ * профиля, другие диски, «C:\tools») — нет. known — уже настоящие пути (realKnown).
+ */
+function allowed(dir, known = {}, env = {}) {
+  if (!isFsPath(dir)) return false;
+  if (ALLOWED_KNOWN.some((k) => isFsPath(known[k]) && under(dir, known[k]))) return true;
+  const profile = known.profile || env.USERPROFILE || "";
+  if (!isFsPath(profile) || !under(dir, profile)) return false;
+  const rel = norm(dir).slice(norm(profile).length + 1);
+  if (!rel) return false;
+  const first = rel.split("\\")[0];
+  return !(first === "appdata" || first.startsWith(".") || first.startsWith("_"));
+}
+
+const stripLong = (p) => String(p).replace(/^\\\\\?\\/, "");
+
+/** known с разрешёнными папками и профилем, развёрнутыми до настоящих (точка соединения на «Документы» → её цель). */
+async function realKnown(known = {}, realpath = (p) => fsp.realpath(p)) {
+  const out = { ...known };
+  for (const k of [...ALLOWED_KNOWN, "profile"]) {
+    if (!isFsPath(known[k])) continue;
+    try { out[k] = stripLong(await realpath(known[k])); } catch (_) { out[k] = known[k]; }
+  }
+  return out;
 }
 
 /** Окружение из переменных Windows (для forbidden). */
@@ -111,9 +145,25 @@ async function hiddenOnPath(dir, attrs) {
 }
 
 /**
+ * Годится ли настоящий путь real как цель: разрешённое место (allowed), не запретное (forbidden, по типу диска от
+ * помощника), без скрытых и системных папок на пути. Право записи — отдельно (canWrite). Ошибка — нет.
+ */
+async function placeOk(real, { helper, env = envOf(), realpath = (p) => fsp.realpath(p) } = {}) {
+  if (!helper || !isFsPath(real)) return false;
+  const known = helper.known || {};
+  let a = null;
+  try { a = await helper.attrs(real); } catch (_) { a = null; }
+  if (!a || !Number.isInteger(a.attrs) || a.attrs < 0) return false;
+  if (forbidden(real, a.drive || "", env, known)) return false;
+  if (!allowed(real, await realKnown(known, realpath), env)) return false;
+  try { if (await hiddenOnPath(real, (p) => helper.attrs(p))) return false; } catch (_) { return false; }
+  return true;
+}
+
+/**
  * Куда лягут файлы сейчас: { kind, dir, folder }. helper — { query(), attrs(path), known }; ошибки и запреты — «default».
- * dir — настоящий путь (после realpath). Годится: рабочий стол и папка открытого окна Проводника (в том числе
- * «Документы», «Загрузки» и т. п.), кроме запретных мест, скрытых и системных папок и папок без права записи.
+ * dir — настоящий путь (после realpath). Годится: рабочий стол и папка открытого окна Проводника внутри разрешённых мест
+ * (allowed), кроме запретных мест, скрытых и системных папок и папок без права записи.
  */
 async function resolve({ helper, env = envOf(), canWrite = writable, realpath = (p) => fsp.realpath(p) } = {}) {
   if (!helper) return DEFAULT;
@@ -123,15 +173,18 @@ async function resolve({ helper, env = envOf(), canWrite = writable, realpath = 
   const c = classify(info, known);
   if (c.kind === "default") return DEFAULT;
   let real;
-  try { real = await realpath(c.dir); } catch (_) { return DEFAULT; }
-  real = String(real).replace(/^\\\\\?\\/, "");
-  let a = null;
-  try { a = await helper.attrs(real); } catch (_) { a = null; }
-  if (!a || !Number.isInteger(a.attrs) || a.attrs < 0) return DEFAULT;
-  if (forbidden(real, a.drive || "", env, known)) return DEFAULT;
-  try { if (await hiddenOnPath(real, (p) => helper.attrs(p))) return DEFAULT; } catch (_) { return DEFAULT; }
+  try { real = stripLong(await realpath(c.dir)); } catch (_) { return DEFAULT; }
+  if (!(await placeOk(real, { helper, env, realpath }))) return DEFAULT;
   if (!(await canWrite(real))) return DEFAULT;
   return { kind: c.kind, dir: real, folder: c.kind === "folder" ? c.folder : "" };
+}
+
+/** Один адрес? Без «::ffff:» у IPv4, зоны «%…» и скобок, без учёта регистра. Пустой — нет. */
+function sameAddr(a, b) {
+  const n = (x) => String(x || "").trim().replace(/^\[|\]$/g, "").replace(/%.*$/, "").toLowerCase()
+    .replace(/^::ffff:(?=\d+\.\d+\.\d+\.\d+$)/, "");
+  const x = n(a);
+  return !!x && x === n(b);
 }
 
 /**
@@ -144,7 +197,7 @@ class DropHelper {
     answerMs = ANSWER_MS, startMs = START_MS, timers = { setTimeout, clearTimeout } } = {}) {
     Object.assign(this, { exe, run, platform, exists, log, answerMs, startMs, timers });
     this.child = null; this.buf = ""; this.pending = new Map(); this.nextId = 1; this.misses = 0;
-    this.ready = null; this.known = {}; this.readyAt = 0;
+    this.ready = null; this.known = {}; this.readyAt = 0; this.sid = "";
   }
 
   get available() { return this.platform === "win32" && !!this.exe && this.exists(this.exe); }
@@ -159,7 +212,13 @@ class DropHelper {
     const started = Date.now();
     this.ready = new Promise((resolve) => {
       this.readyResolve = resolve;
-      this.readyTimer = this.timers.setTimeout(() => { if (this.child === child && !this.readyAt) { this.log("files: помощник курсора не готов вовремя"); resolve(false); } }, this.startMs);
+      // Не готов за startMs — убрать: следующий вопрос запустит помощника заново (иначе он залипает до перезапуска MU Station).
+      this.readyTimer = this.timers.setTimeout(() => {
+        if (this.child !== child || this.readyAt) return;
+        this.log("files: помощник курсора не готов вовремя — запущу заново при следующем вопросе");
+        resolve(false);
+        this.stop();
+      }, this.startMs);
       this.readyTimer?.unref?.();
     });
     // Помощник не держит процесс MU Station (и тестов) живым: выход — когда больше нечего делать.
@@ -195,6 +254,8 @@ class DropHelper {
       if (!v || typeof v !== "object") continue;
       if (v.ready) {
         this.known = v.known && typeof v.known === "object" ? v.known : {};
+        // SID пользователя — для имени канала «Отправить на Mac» (Р2-5).
+        if (typeof v.sid === "string" && /^S-1-[0-9-]+$/.test(v.sid)) this.sid = v.sid;
         this.readyAt = Date.now();
         this.timers.clearTimeout(this.readyTimer);
         this.log(`files: помощник курсора готов за ${this.readyAt - started} мс`);
@@ -232,8 +293,16 @@ class DropHelper {
 
   query() { return this.ask("q"); }
   attrs(p) { return /[\r\n]/.test(String(p)) ? Promise.resolve(null) : this.ask("a", String(p)); }
-  /** Идёт ли сеанс Sunshine (стрим на Moonlight / MU Stream). Не знаем — false. */
-  async sunshine() { const v = await this.ask("s"); return !!(v && v.sun === 1); }
+  /**
+   * Идёт ли сеанс Sunshine с этого Mac: addr — адрес Mac (сеанс MU Link). Помощник отдаёт адреса, подключавшиеся к
+   * Sunshine (TCP 47984, 48010) около начала сеанса; адреса Mac среди них нет или они неизвестны — false.
+   */
+  async sunshine(addr) {
+    if (!addr) return false;
+    const v = await this.ask("s");
+    if (!v || v.sun !== 1 || !Array.isArray(v.peers)) return false;
+    return v.peers.some((p) => sameAddr(p, addr));
+  }
 
   stop() {
     const c = this.child;
@@ -242,4 +311,5 @@ class DropHelper {
   }
 }
 
-module.exports = { ANSWER_MS, START_MS, KINDS, DEFAULT, ATTR, isFsPath, forbidden, forbiddenRoots, envOf, classify, writable, cachedWritable, hiddenOnPath, resolve, DropHelper };
+module.exports = { ANSWER_MS, START_MS, KINDS, DEFAULT, ATTR, ALLOWED_KNOWN, isFsPath, allowed, realKnown, forbidden, forbiddenRoots,
+  envOf, classify, writable, cachedWritable, hiddenOnPath, placeOk, resolve, sameAddr, DropHelper };

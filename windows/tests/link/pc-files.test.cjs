@@ -302,3 +302,37 @@ test("§7.3: Mac отменил приём посреди пакета (fileCanc
   await until(() => events.at(-1)?.type === "done", 5000, "done");
   assert.equal(events.at(-1).mac, "MacBook Тест");
 });
+
+test("ревью pc-files №2 (Р2-1, Р2-2): курсор — только при стриме с адреса этого Mac; папка пакета одного Mac не открыта другому", async (t) => {
+  const dir = tmp(t);
+  const target = path.join(dir, "Загрузки");
+  fs.mkdirSync(target);
+  const addrs = [];
+  let streamFrom = "127.0.0.1";
+  const { server } = makeServer({ filesFolder: () => path.join(dir, "С Mac"), filesIndex: path.join(dir, "index.json"),
+    streamActive: async (addr) => { addrs.push(addr); return String(addr).replace(/^::ffff:/, "") === streamFrom; },
+    dropTarget: async () => ({ kind: "folder", dir: target, folder: "Загрузки" }) });
+  t.after(() => server.stop());
+  const a = await mac(server, { code: server.openPairing(), caps: V.helloMacFiles.caps });
+  await a.waitFor((f) => f.type === "ready", 3000, "ready A");
+  const b = await mac(server, { code: server.openPairing(), caps: V.helloMacFiles.caps, name: "Другой Mac" });
+  await b.waitFor((f) => f.type === "ready", 3000, "ready B");
+  const drag = crypto.randomUUID(), batch = crypto.randomUUID();
+  const ask = async (m, extra, id) => { m.send("file-target", { at: "cursor", drag, ...extra }, id); return (await m.waitFor((f) => f.type === "file-target" && f.id === id, 3000, id)).kind; };
+  // Стрим идёт с другого адреса — default.
+  streamFrom = "100.64.0.9";
+  assert.equal(await ask(a, {}, "p0"), "default");
+  assert.match(String(addrs.at(-1)), /127\.0\.0\.1$/, "сервер передаёт адрес сеанса MU Link");
+  streamFrom = "127.0.0.1";
+  assert.equal(await ask(a, {}, "p1"), "folder");
+  assert.equal(await ask(a, { batch }, "p2"), "folder");
+  // Mac B шлёт file-offer в чужой batch — «С Mac».
+  const d = Buffer.from("dll");
+  const shaD = crypto.createHash("sha256").update(d).digest("hex");
+  b.send("file-offer", { file: "f-b", name: "version.dll", size: d.length, sha256: shaD, batch, batchSize: d.length });
+  const accB = await b.waitFor((f) => f.type === "file-accept" && f.file === "f-b", 3000, "accept B");
+  assert.equal(accB.kind, "default");
+  a.send("file-offer", { file: "f-a", name: "a.txt", size: d.length, sha256: shaD, batch, batchSize: d.length });
+  const accA = await a.waitFor((f) => f.type === "file-accept" && f.file === "f-a", 3000, "accept A");
+  assert.equal(accA.kind, "folder");
+});

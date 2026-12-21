@@ -157,6 +157,39 @@ class SendQueue {
 }
 
 /**
+ * Пути (Проводник, «Отправить», зона в окне) → пакет на Mac. sendPaths(paths): строка — почему нельзя: "off" (функция
+ * выключена), "not-paired", "busy", "empty", "declined" (больше warnBytes — человек отказался); { queued } — в очереди.
+ * Пока пакет готовится (collect, вопрос «больше 2 ГБ?») — новые пути тоже в очередь, а не «занято» (ревью pc-files №2,
+ * Р2-6); готовка кончилась — очередь уходит, если отправка не началась.
+ */
+function sendPipeline({ enabled, paired, busy, collect, warnBytes, confirmLarge, sendFiles, onResult = () => {}, log = () => {} }) {
+  let preparing = 0;
+  const isBusy = () => !!busy() || preparing > 0;
+  const queue = new SendQueue({ busy: isBusy, send: (paths) => sendPaths(paths), onResult, log });
+  async function sendPaths(paths) {
+    if (!enabled()) return "off";
+    if (!paired()) return "not-paired";
+    if (isBusy()) return queue.push(paths);
+    preparing++;
+    try {
+      const { items, total } = await collect(paths);
+      if (!items.length) return "empty";
+      if (total > warnBytes && typeof confirmLarge === "function") {
+        let ok = false;
+        try { ok = await confirmLarge({ count: items.length, total }); } catch (_) { ok = false; }
+        if (!ok) return "declined";
+      }
+      log(`files-out: на Mac — ${items.length} файл(ов), ${total} байт`);
+      return sendFiles(items);
+    } finally {
+      preparing--;
+      setImmediate(() => queue.next());
+    }
+  }
+  return { sendPaths, queue, get preparing() { return preparing > 0; } };
+}
+
+/**
  * Применить: on — пункт нужен (Mac связан и функция включена). Не Windows или не установленная копия (exe — electron.exe
  * разработчика) — ничего не делаем. Повтор с тем же состоянием — без reg.exe. run — execFile (тесты).
  */
@@ -195,5 +228,5 @@ class ExplorerMenu {
   }
 }
 
-module.exports = { VERB, KEYS, ARG, SENDTO_NAME, GATHER_MS, GATHER_MAX_MS, registryPlan, regArgs, sendToShortcut, pathsFromArgv, pipeName, pathsFromPipe,
+module.exports = { sendPipeline, VERB, KEYS, ARG, SENDTO_NAME, GATHER_MS, GATHER_MAX_MS, registryPlan, regArgs, sendToShortcut, pathsFromArgv, pipeName, pathsFromPipe,
   startPipe, Gatherer, SendQueue, ExplorerMenu };

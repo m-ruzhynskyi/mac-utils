@@ -3,15 +3,20 @@
 //
 //   mu-drop.exe watch
 //     Постоянный помощник «папки под курсором». Готов — строка {"ready":1,"known":{…}} (папки пользователя и системы по
-//     SHGetKnownFolderPath: перенаправленные в OneDrive — как есть). Дальше на каждую строку stdin — одна строка JSON:
+//     SHGetKnownFolderPath: перенаправленные в OneDrive — как есть; "sid" — SID пользователя для имени канала).
+//     Дальше на каждую строку stdin — одна строка JSON:
 //       q <id>          → {"id":…,"cls":…,"path":…,"name":…,"drive":…}  окно под курсором и его папка (Проводник)
 //       a <id> <путь>   → {"id":…,"attrs":N,"drive":…}                  атрибуты папки (−1 — нет) и тип диска
-//       s <id>          → {"id":…,"sun":0|1}                             идёт ли сеанс Sunshine (как в mu-winter.exe)
+//       s <id>          → {"id":…,"sun":0|1,"peers":[…]}                 идёт ли сеанс Sunshine (как в mu-winter.exe) и
+//                         с каких адресов к Sunshine подключались (TCP 47984, 48010) около начала сеанса: MU Station
+//                         сверяет их с адресом Mac (ревью pc-files №2, Р2-2). Фоновый поток смотрит таблицу TCP раз в
+//                         200 мс, пока sunshine.exe запущен: HTTPS /launch и RTSP идут только в начале сеанса.
 //     Конец stdin — выход.
 //
 //   mu-drop.exe send --app "<MU Station.exe>" <пути…>
-//     «Отправить на Mac» из Проводника: пути — в канал \\.\pipe\mu-station-send-<пользователь> уже запущенной MU Station
-//     (одна строка на путь). Канал принадлежит чужому пользователю — отказ. MU Station не запущена — запускает её с этими
+//     «Отправить на Mac» из Проводника: пути — в канал \\.\pipe\mu-station-send-<SID> (или -<пользователь>, если MU Station
+//     не узнала SID) уже запущенной MU Station (одна строка на путь). Канал чужого пользователя — не пишем, а запускаем
+//     MU Station с путями (второй экземпляр отдаст их первому). MU Station не запущена — запускает её с этими
 //     путями (--send-to-mac) и держит именованный мьютекс, пока канал не появится: остальные запуски ждут и пишут в канал,
 //     а не поднимают каждый свою MU Station.
 //
@@ -36,8 +41,11 @@
 #include <cstdio>
 #include <cstring>
 #include <iostream>
+#include <map>
+#include <mutex>
 #include <set>
 #include <string>
+#include <thread>
 #include <vector>
 
 #pragma comment(lib, "ole32.lib")
@@ -118,6 +126,7 @@ static std::string knownJson() {
     { "profile", &FOLDERID_Profile }, { "appData", &FOLDERID_RoamingAppData }, { "localAppData", &FOLDERID_LocalAppData },
     { "startup", &FOLDERID_Startup }, { "commonStartup", &FOLDERID_CommonStartup }, { "programData", &FOLDERID_ProgramData },
     { "windows", &FOLDERID_Windows }, { "programFiles", &FOLDERID_ProgramFiles }, { "programFilesX86", &FOLDERID_ProgramFilesX86 },
+    { "oneDrive", &FOLDERID_SkyDrive },
   };
   std::string out = "{";
   bool first = true;
@@ -250,28 +259,134 @@ static void udpPorts(ULONG family, const std::set<DWORD>& pids, std::set<int>& p
   }
 }
 
+// ---------- кто подключался к Sunshine (ревью pc-files №2, Р2-2) ----------
+
+static std::set<DWORD> sunshinePids() {
+  std::set<DWORD> pids;
+  HANDLE snap = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+  if (snap == INVALID_HANDLE_VALUE) return pids;
+  PROCESSENTRY32W pe = {};
+  pe.dwSize = sizeof(pe);
+  for (BOOL ok = Process32FirstW(snap, &pe); ok; ok = Process32NextW(snap, &pe))
+    if (!_wcsicmp(pe.szExeFile, L"sunshine.exe")) pids.insert(pe.th32ProcessID);
+  CloseHandle(snap);
+  return pids;
+}
+
+// HTTPS (запуск сеанса, нужен сертификат связанного клиента) и RTSP (настройка сеанса). HTTP 47989 без проверки — не в счёт.
+static bool sunshineTcpPort(int p) { return p == 47984 || p == 48010; }
+
+static std::string ipText(int family, const void* addr) {
+  char buf[64] = {};
+  if (!inet_ntop(family, addr, buf, sizeof(buf))) return std::string();
+  return buf;
+}
+
+// Удалённые адреса TCP-соединений к портам Sunshine: свои — по PID, TIME_WAIT (PID 0) — по порту.
+static void tcpPeers(ULONG family, const std::set<DWORD>& pids, std::set<std::string>& out) {
+  ULONG size = 0;
+  if (GetExtendedTcpTable(nullptr, &size, FALSE, family, TCP_TABLE_OWNER_PID_ALL, 0) != ERROR_INSUFFICIENT_BUFFER || !size) return;
+  std::vector<unsigned char> buf(size + 4096);
+  size = (ULONG)buf.size();
+  if (GetExtendedTcpTable(buf.data(), &size, FALSE, family, TCP_TABLE_OWNER_PID_ALL, 0) != NO_ERROR) return;
+  auto port = [](DWORD p) { return (int)(((p & 0xff) << 8) | ((p >> 8) & 0xff)); };
+  if (family == AF_INET) {
+    auto* t = (MIB_TCPTABLE_OWNER_PID*)buf.data();
+    for (DWORD i = 0; i < t->dwNumEntries; i++) {
+      const auto& r = t->table[i];
+      if (!sunshineTcpPort(port(r.dwLocalPort)) || r.dwState == MIB_TCP_STATE_LISTEN || !r.dwRemoteAddr) continue;
+      if (!pids.count(r.dwOwningPid) && r.dwState != MIB_TCP_STATE_TIME_WAIT) continue;
+      IN_ADDR a = {};
+      a.S_un.S_addr = r.dwRemoteAddr;
+      std::string s = ipText(AF_INET, &a);
+      if (!s.empty()) out.insert(s);
+    }
+  } else {
+    auto* t = (MIB_TCP6TABLE_OWNER_PID*)buf.data();
+    for (DWORD i = 0; i < t->dwNumEntries; i++) {
+      const auto& r = t->table[i];
+      if (!sunshineTcpPort(port(r.dwLocalPort)) || r.dwState == MIB_TCP_STATE_LISTEN) continue;
+      if (!pids.count(r.dwOwningPid) && r.dwState != MIB_TCP_STATE_TIME_WAIT) continue;
+      bool zero = true;
+      for (int b = 0; b < 16; b++) if (r.ucRemoteAddr[b]) zero = false;
+      if (zero) continue;
+      IN6_ADDR a = {};
+      memcpy(a.u.Byte, r.ucRemoteAddr, 16);
+      std::string s = ipText(AF_INET6, &a);
+      if (!s.empty()) out.insert(s);
+    }
+  }
+}
+
+static bool streamPortsOf(const std::set<DWORD>& pids);
+
+static std::mutex g_peerMu;
+static std::map<std::string, ULONGLONG> g_recent;  // адрес → когда видели последний раз
+static std::set<std::string> g_session;            // адреса около начала текущего сеанса
+static bool g_sessionOn = false;
+static ULONGLONG g_sessionAt = 0;
+
+// Сеанс начался (три UDP-порта) — его адреса: видевшиеся за 60 с до начала и в первые 30 с. Позже не добавляем: опрос
+// портов Sunshine посреди чужого сеанса не делает адрес «своим».
+static void samplePeers() {
+  std::set<DWORD> pids;
+  ULONGLONG pidsAt = 0, portsAt = 0;
+  bool ports = false;
+  for (;;) {
+    ULONGLONG now = GetTickCount64();
+    if (!pidsAt || now - pidsAt > 2000) { pids = sunshinePids(); pidsAt = now; }
+    if (pids.empty()) {
+      std::lock_guard<std::mutex> lock(g_peerMu);
+      g_recent.clear(); g_session.clear(); g_sessionOn = false;
+    } else {
+      std::set<std::string> seen;
+      tcpPeers(AF_INET, pids, seen);
+      tcpPeers(AF_INET6, pids, seen);
+      if (!portsAt || now - portsAt > 1000) { ports = streamPortsOf(pids); portsAt = now; }
+      std::lock_guard<std::mutex> lock(g_peerMu);
+      for (const auto& a : seen) g_recent[a] = now;
+      for (auto it = g_recent.begin(); it != g_recent.end();) it = now - it->second > 120000 ? g_recent.erase(it) : std::next(it);
+      while (g_recent.size() > 64) g_recent.erase(g_recent.begin());
+      if (ports && !g_sessionOn) {
+        g_sessionOn = true; g_sessionAt = now; g_session.clear();
+        for (const auto& kv : g_recent) if (now - kv.second <= 60000) g_session.insert(kv.first);
+      } else if (ports && now - g_sessionAt <= 30000) {
+        for (const auto& a : seen) if (g_session.size() < 16) g_session.insert(a);
+      } else if (!ports && g_sessionOn) {
+        g_sessionOn = false; g_session.clear();
+      }
+    }
+    Sleep(pids.empty() ? 1000 : 200);
+  }
+}
+
+static std::string peersJson() {
+  std::lock_guard<std::mutex> lock(g_peerMu);
+  std::string out = "[";
+  bool first = true;
+  if (g_sessionOn) for (const auto& a : g_session) { if (!first) out += ","; first = false; out += jsonStr(wide(a)); }
+  return out + "]";
+}
+
 static ULONGLONG g_sunIo = 0;
 static ULONGLONG g_sunAt = 0;
 static bool g_sunOn = false;
 
 // Сеанс — у sunshine.exe три подряд UDP-порта и через процесс идёт поток (≥ 128 КБ/с с прошлого вопроса). Вопросы
 // приходят не по таймеру: прошлый замер старше 3 с — замер на 250 мс прямо сейчас.
-static bool sunshineSession() {
-  std::set<DWORD> pids;
-  HANDLE snap = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
-  if (snap == INVALID_HANDLE_VALUE) return false;
-  PROCESSENTRY32W pe = {};
-  pe.dwSize = sizeof(pe);
-  for (BOOL ok = Process32FirstW(snap, &pe); ok; ok = Process32NextW(snap, &pe))
-    if (!_wcsicmp(pe.szExeFile, L"sunshine.exe")) pids.insert(pe.th32ProcessID);
-  CloseHandle(snap);
-  if (pids.empty()) { g_sunIo = 0; g_sunOn = false; return false; }
+// У sunshine.exe три подряд UDP-порта — идёт сеанс (видео, звук, управление).
+static bool streamPortsOf(const std::set<DWORD>& pids) {
   std::set<int> ports;
   udpPorts(AF_INET, pids, ports);
   udpPorts(AF_INET6, pids, ports);
-  bool streamPorts = false;
-  for (int p : ports) if (ports.count(p + 1) && ports.count(p + 2)) { streamPorts = true; break; }
-  if (!streamPorts) { g_sunIo = 0; g_sunOn = false; return false; }
+  for (int p : ports) if (ports.count(p + 1) && ports.count(p + 2)) return true;
+  return false;
+}
+
+static bool sunshineSession() {
+  std::set<DWORD> pids = sunshinePids();
+  if (pids.empty()) { g_sunIo = 0; g_sunOn = false; return false; }
+  if (!streamPortsOf(pids)) { g_sunIo = 0; g_sunOn = false; return false; }
   auto ioOf = [&pids](bool& known) {
     ULONGLONG io = 0;
     known = false;
@@ -310,10 +425,13 @@ static bool sunshineSession() {
 
 // ---------- watch ----------
 
+static std::wstring processSid(HANDLE process);
+
 static int watch() {
   CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
   _setmode(_fileno(stdin), _O_BINARY);
-  if (!emit("{\"ready\":1,\"known\":" + knownJson() + "}")) return 0;
+  std::thread(samplePeers).detach();
+  if (!emit("{\"ready\":1,\"known\":" + knownJson() + ",\"sid\":" + jsonStr(processSid(GetCurrentProcess())) + "}")) return 0;
   std::string line;
   while (std::getline(std::cin, line)) {
     if (!line.empty() && line.back() == '\r') line.pop_back();
@@ -327,7 +445,7 @@ static int watch() {
     std::string out;
     if (cmd == 'q') out = cursorJson(id);
     else if (cmd == 'a') out = attrsJson(id, sp == std::string::npos ? std::wstring() : wide(line.substr(sp + 1)));
-    else if (cmd == 's') out = "{\"id\":" + id + ",\"sun\":" + (sunshineSession() ? "1" : "0") + "}";
+    else if (cmd == 's') out = "{\"id\":" + id + ",\"sun\":" + (sunshineSession() ? "1" : "0") + ",\"peers\":" + peersJson() + "}";
     else continue;
     if (!emit(out)) break;
   }
@@ -337,11 +455,11 @@ static int watch() {
 
 // ---------- send ----------
 
-static std::wstring pipeName() {
+// Канал по имени пользователя — запасной: MU Station без SID от помощника берёт os.userInfo() (тоже GetUserNameW).
+static std::wstring userPipeName() {
   wchar_t user[257] = {};
   DWORD n = 257;
   if (!GetUserNameW(user, &n)) user[0] = 0;
-  // Как есть (имена каналов без учёта регистра); MU Station берёт то же из os.userInfo() — тоже GetUserNameW.
   return std::wstring(L"\\\\.\\pipe\\mu-station-send-") + user;
 }
 
@@ -447,19 +565,31 @@ static int sendPaths(int argc, wchar_t** argv) {
   if (paths.empty()) return 0;
   std::string payload;
   for (const auto& p : paths) payload += utf8(p) + "\n";
-  std::wstring name = pipeName();
-  int r = writePipe(name, payload);
-  if (r != 0) return r > 0 ? 0 : 3;
+  // Канал по SID (основной), потом по имени пользователя (MU Station без SID от помощника). Чужой (−1) — не пишем, а
+  // запускаем MU Station с путями: второй экземпляр отдаст их первому (second-instance), без тихого «ничего не случилось».
+  std::wstring sid = processSid(GetCurrentProcess());
+  std::vector<std::wstring> names;
+  if (!sid.empty()) names.push_back(std::wstring(L"\\\\.\\pipe\\mu-station-send-") + sid);
+  names.push_back(userPipeName());
+  auto write = [&]() {
+    int out = 0;
+    for (const auto& n : names) { out = writePipe(n, payload); if (out != 0) break; }
+    return out;
+  };
+  auto exists = [&]() { for (const auto& n : names) if (pipeExists(n)) return true; return false; };
+  int r = write();
+  if (r > 0) return 0;
+  if (r < 0) return launchApp(app, paths) ? 0 : 3;
   // MU Station не запущена: один запуск поднимает её, остальные ждут канала.
   // Ждал мьютекса другой запуск и канала всё равно нет (канал не открылся) — не ждать 30 с каждому: сразу запуск MU Station
   // (второй экземпляр отдаст пути первому через second-instance).
   HANDLE m = CreateMutexW(nullptr, FALSE, L"Local\\MUStationSendToMac");
   bool contended = false;
   if (m && WaitForSingleObject(m, 0) == WAIT_TIMEOUT) { contended = true; WaitForSingleObject(m, 60000); }
-  r = writePipe(name, payload);
-  if (r == 0) {
-    if (launchApp(app, paths) && !contended) {
-      for (int i = 0; i < 150 && !pipeExists(name); i++) Sleep(200);
+  r = write();
+  if (r <= 0) {
+    if (launchApp(app, paths) && !contended && r == 0) {
+      for (int i = 0; i < 150 && !exists(); i++) Sleep(200);
     }
     r = 1;
   }
