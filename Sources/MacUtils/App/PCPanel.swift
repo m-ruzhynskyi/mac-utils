@@ -56,7 +56,7 @@ struct PCPanelView: View {
             TimelineView(.periodic(from: .now, by: 30)) { context in
                 let date = clock?() ?? context.date
                 let moonlightID = PCPanelRules.moonlightPC(remote.pcs, targetHost: monitor.target?.host,
-                                                           aliases: monitor.target.map { MoonlightPrefs.aliases(of: $0.host) } ?? [])
+                                                           aliases: monitor.target.map { monitor.aliases(of: $0.host) } ?? [])
                 PCRemoteMenuSection(model: remote, now: { date }, willConnect: closePanel, showsTitle: false,
                                     status: { pc in
                                         guard pc.id == moonlightID else { return nil }

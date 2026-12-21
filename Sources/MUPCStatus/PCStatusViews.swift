@@ -160,7 +160,7 @@ package struct PCStatusSettingsView: View {
                 Row(target.name, subtitle: "\(monitor.headline) · \(monitor.detail)", systemImage: "pc") {
                     HStack(spacing: 8) {
                         // С MU Link имя меняется в блоке «Связь с ПК»; без него — здесь.
-                        if monitor.link.host == nil {
+                        if !monitor.linkMatches(target.host) {
                             Button(L("Переименовать")) { newName = target.name; renaming = true }
                                 .buttonStyle(.graphite(.secondary, size: .compact))
                         }

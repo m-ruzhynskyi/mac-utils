@@ -68,6 +68,18 @@ final class PCPanelTabsTests: XCTestCase {
         XCTAssertNil(PCPanelRules.rosterPC(pcs, host: "100.64.0.8"), "нет в MU Link — nil, без «первого»")
     }
 
+    /// pc-row-fix2: монитор слушает MU Link того ПК, чей адрес проверяет (ptah), а не всегда первого («PC»).
+    func testStatusMonitorListensToLinkOfItsOwnPC() {
+        let pcs = [PCRemoteInfo(id: "main", name: "PC", host: "100.110.229.14"), PCRemoteInfo(id: "pc-2", name: "ptah", host: "100.83.27.65")]
+        let ptah = PCTarget(host: "100.83.27.65", name: "ptah", source: .moonlight)
+        XCTAssertEqual(PCStatusCenter.linkID(target: ptah, pcs: pcs, aliases: { [$0] }), "pc-2")
+        let byName = PCTarget(host: "ptah.tail1234.ts.net", name: "ptah", source: .moonlight)
+        XCTAssertEqual(PCStatusCenter.linkID(target: byName, pcs: pcs, aliases: { [$0, "100.83.27.65"] }), "pc-2", "другой адрес того же хоста Moonlight")
+        XCTAssertEqual(PCStatusCenter.linkID(target: byName, pcs: pcs, aliases: { [$0] }), "main",
+                       "не нашёлся — первый (монитор сам не примешает его сведения к чужому адресу)")
+        XCTAssertEqual(PCStatusCenter.linkID(target: nil, pcs: pcs, aliases: { [$0] }), "main")
+    }
+
     /// Сколько молчит строка (для зависшего стрима другого ПК): только с известного момента и если и RDP молчит.
     func testOfflineFor() {
         let now = Date(timeIntervalSince1970: 1_000_000)

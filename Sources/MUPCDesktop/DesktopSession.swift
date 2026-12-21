@@ -97,6 +97,8 @@ package final class DesktopSession: ObservableObject {
     @Published package var settingsShown = false
     /// Перезапуск Moonlight с новым пресетом (закрыть → дождаться → открыть); тесты ждут его.
     package private(set) var relaunchTask: Task<Void, Never>?
+    /// ПК (нормализованный адрес), о которых уже сказали «не найден в Moonlight» — не повторять при каждом ⌃⌥⌘W.
+    private var noticedUnknown: Set<String> = []
     /// Когда ушёл `open -n`: пока Moonlight не появился среди запущенных (≤ `startingTimeout`), запуск идёт.
     private var startedAt: Date?
     /// Спросить человека в окне Mac Utils (тост с двумя кнопками). nil — не спрашиваем, только выводим Moonlight вперёд.
@@ -371,11 +373,12 @@ package final class DesktopSession: ObservableObject {
         activeTarget = pc
         log("рабочий стол ПК: \(command.line)")
         trace("запуск «\(preset.name)»: \(command.shown)")  // l10n: data — строка журнала
-        if let pc, !MoonlightPrefs.knows(pc.host, read: moonlightPrefs) {
-            // ПК нет среди хостов Moonlight: Moonlight скажет своё «not paired» — объяснить заранее, что делать.
-            trace("ПК нет среди хостов Moonlight — Moonlight может не подключиться")  // l10n: data — строка журнала
-            notify?(L("ПК «%@» не добавлен в Moonlight", pc.name),
-                    L("Добавьте и свяжите его в Moonlight или выберите «Встроенный» в «Чем открывать»"))
+        if let pc, !MoonlightPrefs.knows(pc.host, read: moonlightPrefs),
+           noticedUnknown.insert(PCTarget.normalized(pc.host)).inserted {
+            // Адреса нет среди хостов Moonlight: может быть записан там иначе — не утверждать, а подсказать. Раз на ПК.
+            trace("адреса ПК нет среди хостов Moonlight — Moonlight может не подключиться")  // l10n: data — строка журнала
+            notify?(L("ПК «%@» не найден в Moonlight", pc.name),
+                    L("Если Moonlight не подключится, добавьте и свяжите ПК в нём или выберите «Встроенный» в «Чем открывать»"))
         }
         if let screen = targetScreen {
             let mode = preset.displayMode ?? defaultMode

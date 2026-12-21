@@ -932,7 +932,13 @@ extension PCDesktopTests {
         XCTAssertEqual(notes, [], "основной ПК есть в Moonlight")
         clock += DesktopSession.startingTimeout + 1
         _ = session.open(monitor.presets[0], pc: ptahPC)
-        XCTAssertEqual(notes, ["ПК «ptah» не добавлен в Moonlight"])
+        XCTAssertEqual(notes, ["ПК «ptah» не найден в Moonlight"])
         XCTAssertEqual(moonlight.launched.count, 2, "всё равно запускаем: адрес мог быть записан в Moonlight иначе")
+        // Ещё раз тот же ПК — без повторного тоста.
+        moonlight.isRunning = false
+        clock += DesktopSession.startingTimeout + 1
+        _ = session.open(monitor.presets[1], pc: ptahPC)
+        XCTAssertEqual(moonlight.launched.count, 3)
+        XCTAssertEqual(notes, ["ПК «ptah» не найден в Moonlight"], "раз на ПК")
     }
 }

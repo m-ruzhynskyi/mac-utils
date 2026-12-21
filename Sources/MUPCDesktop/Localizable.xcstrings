@@ -477,19 +477,19 @@
         }
       }
     },
-    "Добавьте и свяжите его в Moonlight или выберите «Встроенный» в «Чем открывать»" : {
+    "Если Moonlight не подключится, добавьте и свяжите ПК в нём или выберите «Встроенный» в «Чем открывать»" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Add and pair it in Moonlight, or choose “Built-in” under “Open with”"
+            "value" : "If Moonlight can’t connect, add and pair the PC in it, or choose “Built-in” under “Open with”"
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Додайте й зв’яжіть його в Moonlight або виберіть «Вбудований» у «Чим відкривати»"
+            "value" : "Якщо Moonlight не підключиться, додайте й зв’яжіть ПК у ньому або виберіть «Вбудований» у «Чим відкривати»"
           }
         }
       }
@@ -1061,19 +1061,19 @@
         }
       }
     },
-    "ПК «%@» не добавлен в Moonlight" : {
+    "ПК «%@» не найден в Moonlight" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "PC “%@” isn’t added to Moonlight"
+            "value" : "PC “%@” wasn’t found in Moonlight"
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "ПК «%@» не додано в Moonlight"
+            "value" : "ПК «%@» не знайдено в Moonlight"
           }
         }
       }

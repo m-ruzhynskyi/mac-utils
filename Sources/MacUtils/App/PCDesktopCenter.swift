@@ -61,6 +61,12 @@ enum PCDesktopCenter {
             .receive(on: RunLoop.main)
             .sink { pcs in MainActor.assumeIsolated { noteRows(pcs) } }
             .store(in: &cancellables)
+        // ПК стрима сменился — точка сразу по его строке, не ждать следующего `status` (после присвоения: `receive(on:)`).
+        session.$activeTarget
+            .removeDuplicates()
+            .receive(on: RunLoop.main)
+            .sink { _ in MainActor.assumeIsolated { noteRows(PCRemoteCenter.model.pcs) } }
+            .store(in: &cancellables)
         // Сочетание — только пока адрес ПК известен: у кого ПК нет, оно не занято во всей системе.
         PCStatusCenter.monitor.$target
             .map { $0 != nil }
@@ -109,7 +115,7 @@ enum PCDesktopCenter {
     /// Строки вкладки «ПК» → сессии: на связи ли ПК стрима, если он не основной, и сколько уже молчит.
     static func noteRows(_ pcs: [PCRemoteInfo], now: Date = Date()) {
         guard let active = session.activeTarget, !session.activeIsMain,
-              let id = PCPanelRules.rosterPC(pcs, host: active.host, aliases: MoonlightPrefs.aliases(of: active.host)),
+              let id = PCPanelRules.rosterPC(pcs, host: active.host, aliases: PCStatusCenter.monitor.aliases(of: active.host)),
               let pc = pcs.first(where: { $0.id == id }) else { return }
         session.noteOtherPC(host: active.host, reachable: pc.isReachable, offlineFor: PCPanelRules.offlineFor(pc, now: now))
     }
@@ -233,9 +239,16 @@ final class BuiltinStream: BuiltinStreaming {
 @MainActor
 final class LinkLocker: PCLocking {
     func lockWithAck(host: String) async -> PCLockResult? {
-        guard let id = PCPanelRules.rosterPC(PCRemoteCenter.model.pcs, host: host, aliases: MoonlightPrefs.aliases(of: host)) else { return nil }
+        guard let id = PCPanelRules.rosterPC(PCRemoteCenter.model.pcs, host: host, aliases: PCStatusCenter.monitor.aliases(of: host)) else {
+            // Адрес стрима записан не так, как у пары MU Link (или ПК не связан): видно в журнале, без адресов.
+            Log.pcStatus.info("блокировка: ПК стрима не найден среди ПК MU Link — Win+L в стрим")  // l10n: data — строка журнала
+            return nil
+        }
         let client = PCRemoteCenter.client(for: id)
-        guard case .online = client.state else { return nil }
+        guard case .online = client.state else {
+            Log.pcStatus.info("блокировка: ПК стрима не на связи MU Link — Win+L в стрим")  // l10n: data — строка журнала
+            return nil
+        }
         return Self.map(await client.lock())
     }
 

@@ -195,7 +195,7 @@ package final class PCStatusMonitor: ObservableObject {
     package func noteLink(_ snapshot: PCLinkSnapshot) {
         let old = link
         link = snapshot
-        pingMs = snapshot.pingMs ?? tcpMs
+        if state == .online || state == .sunshineDown { pingMs = targetLink.pingMs ?? tcpMs }
         if old.online != snapshot.online || old.host != snapshot.host || old.name != snapshot.name {
             if old.host != snapshot.host || old.name != snapshot.name { retarget() }
             checkNow()
@@ -209,16 +209,37 @@ package final class PCStatusMonitor: ObservableObject {
     }
 
     /// Адрес: вручную → Moonlight → MU Link. Имя: MU Link («Переименовать» там) → своё («Переименовать» здесь,
-    /// без MU Link) → `customname` Moonlight → «ПК».
+    /// без MU Link) → `customname` Moonlight → «ПК». Имя, пинг, аптайм и ДБЖ от MU Link — только если MU Link говорит
+    /// о ПК с этим же адресом (`linkMatches`): иначе это другой ПК, и его сведения к этому адресу не примешиваются.
     package func resolveTarget() -> PCTarget? {
         let manual = (defaults.string(forKey: PCStatusPrefs.address) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         let moon = MoonlightPrefs.defaultHost(read: moonlight)
         let own = (defaults.string(forKey: PCStatusPrefs.name) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-        let name = link.name ?? (own.isEmpty ? nil : String(own.prefix(60))) ?? moon?.name ?? L("ПК")
-        if !manual.isEmpty { return PCTarget(host: MoonlightPrefs.stripPort(manual), name: name, source: .manual) }
-        if let moon { return PCTarget(host: moon.address, name: name, source: .moonlight) }
-        if let host = link.host, !host.isEmpty { return PCTarget(host: host, name: name, source: .link) }
-        return nil
+        let found: (host: String, source: PCTarget.Source)
+        if !manual.isEmpty { found = (MoonlightPrefs.stripPort(manual), .manual) }
+        else if let moon { found = (moon.address, .moonlight) }
+        else if let host = link.host, !host.isEmpty { found = (host, .link) }
+        else { return nil }
+        let linkName = linkMatches(found.host) ? link.name : nil
+        // Имя Moonlight — только у того хоста, чей адрес и проверяем.
+        let moonName = moon.flatMap { PCTarget.sameHost($0.address, found.host) ? $0.name : nil }
+        let name = linkName ?? (own.isEmpty ? nil : String(own.prefix(60))) ?? moonName ?? L("ПК")
+        return PCTarget(host: found.host, name: name, source: found.source)
+    }
+
+    /// MU Link говорит о ПК с этим адресом: адрес пары — он сам или другой адрес того же хоста Moonlight (имя ↔ IP).
+    package func linkMatches(_ host: String) -> Bool {
+        guard let linkHost = link.host, !linkHost.isEmpty else { return false }
+        return PCTarget.matches(linkHost, any: MoonlightPrefs.aliases(of: host, read: moonlight))
+    }
+
+    /// Адрес и другие адреса того же ПК в Moonlight — тем же чтением настроек, что у монитора (под тестами — ничем).
+    package func aliases(of host: String) -> [String] { MoonlightPrefs.aliases(of: host, read: moonlight) }
+
+    /// Сведения MU Link о проверяемом ПК; MU Link о другом ПК (или его нет) — пусто.
+    package var targetLink: PCLinkSnapshot {
+        guard let target, linkMatches(target.host) else { return PCLinkSnapshot() }
+        return link
     }
 
     private func retarget() {
@@ -249,7 +270,7 @@ package final class PCStatusMonitor: ObservableObject {
             state = .noAddress; since = nil; pingMs = nil; lastProbe = nil
             return
         }
-        var p = PCProbe(macOnline: network?.isOnline ?? true, sunshine: false, tailscale: nil, link: link.online)
+        var p = PCProbe(macOnline: network?.isOnline ?? true, sunshine: false, tailscale: nil, link: targetLink.online)
         if p.macOnline {
             let ms = await probe.probe(host: target.host, port: PCPorts.moonlight, timeout: Self.probeTimeout)
             tcpMs = ms
@@ -265,7 +286,7 @@ package final class PCStatusMonitor: ObservableObject {
         }
         // Пока шла проверка, адрес могли сменить — результат не про тот ПК.
         guard target == self.target else { return }
-        p.link = link.online
+        p.link = targetLink.online
         lastProbe = p
         let before = machine.state
         let events = machine.update(p, now: now())
@@ -280,7 +301,7 @@ package final class PCStatusMonitor: ObservableObject {
         // «В сети N» — только когда начало видели: после пробуждения Mac это было бы «меньше минуты» при ПК, работающем часами.
         since = machine.state == .online && !machine.sawComingOnline ? nil : machine.since
         lastHeard = machine.lastHeard
-        pingMs = state == .online || state == .sunshineDown ? (link.pingMs ?? tcpMs) : nil
+        pingMs = state == .online || state == .sunshineDown ? (targetLink.pingMs ?? tcpMs) : nil
     }
 
     // MARK: - Тексты
@@ -330,6 +351,7 @@ package final class PCStatusMonitor: ObservableObject {
         case .online:
             var parts: [String] = []
             if let pingMs { parts.append(L("пинг %lld мс", pingMs)) }
+            let link = targetLink
             if link.online, let uptime = link.uptime { parts.append(L("работает %@", pcDuration(TimeInterval(uptime)))) }
             if link.online, let power = link.power { parts.append(L("ДБЖ: %@", power)) }
             return parts.isEmpty ? L("Moonlight может подключиться") : parts.joined(separator: " · ")
