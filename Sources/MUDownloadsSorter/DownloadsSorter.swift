@@ -93,7 +93,7 @@ package enum DownloadsRules {
     package static func isPartial(_ url: URL) -> Bool {
         let name = url.lastPathComponent
         if name.hasPrefix(".") || name.hasPrefix("~$") { return true }
-        let partial: Set<String> = ["crdownload", "download", "part", "partial", "opdownload", "tmp"]
+        let partial: Set<String> = ["crdownload", "download", "part", "partial", "opdownload", "tmp", "mu-part"]
         return partial.contains(url.pathExtension.lowercased())
     }
 

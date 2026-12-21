@@ -58,6 +58,26 @@ package final class LinkPCCore: @unchecked Sendable {
     package var clipError: String?
     /// Тесты: не отвечать на картинку (Mac должен дождаться 10 с и сказать «не подтвердил»).
     package var ignoresClip = false
+    /// §7.2 «Папка под курсором» (с `files-drop` в `caps`): что под курсором сейчас.
+    package var dropTarget = LinkDropTarget(kind: .folder, folder: "Отчёты")
+    /// Тесты (§7.3): ПК отдаёт куски файла на Mac только до этого байта (дальше — «обрыв»).
+    package var stopOutgoingAt: Int?
+    /// Тесты: не отвечать на `file-target` (Mac должен обойтись без ответа).
+    package var ignoresTarget = false
+    /// Запросы `file-target`: `batch` (nil — проба).
+    package var targetRequests: [String?] { lock.withLock { targets } }
+    private var targets: [String?] = []
+    /// Папки пакетов, запомненные по `file-target` с `batch`.
+    private var batchTargets: [String: LinkDropTarget] = [:]
+    /// `caps` из hello Mac (§7.3: `files-in`).
+    package internal(set) var macCaps: [String] {
+        get { lock.withLock { macCapsValue } }
+        set { lock.withLock { macCapsValue = newValue } }
+    }
+    private var macCapsValue: [String] = []
+    /// Ответы Mac на файлы ПК → Mac (§7.3): `file-accept`, `file-ack`, `file-done`, `file-cancel` по порядку.
+    package var macFileReplies: [LinkMessage] { lock.withLock { macReplies } }
+    private var macReplies: [LinkMessage] = []
 
     package init(key: LinkSigner, name: String, version: String) { self.key = key; self.name = name; self.version = version }
 
@@ -156,6 +176,23 @@ package final class LinkPCCore: @unchecked Sendable {
 
     package func dropPart(key: String) { lock.withLock { partials[key] = nil } }
 
+    /// `file-target`: запомнить запрос; с `batch` — и папку пакета. nil — не отвечать.
+    package func target(batch: String?) -> LinkDropTarget? {
+        lock.withLock {
+            targets.append(batch)
+            if ignoresTarget { return nil }
+            if let batch { batchTargets[batch] = dropTarget }
+            return dropTarget
+        }
+    }
+
+    /// Куда ляжет файл пакета: запомненная папка или «С Mac» (`file-offer` с незнакомым `batch`).
+    package func target(forBatch batch: String?) -> LinkDropTarget {
+        lock.withLock { batch.flatMap { batchTargets[$0] } ?? .fallback }
+    }
+
+    package func noteMacFileReply(_ message: LinkMessage) { lock.withLock { macReplies.append(message) } }
+
     package func isKnown(_ pub: String) -> Bool { lock.withLock { knownMacs[pub] != nil } }
 
     package enum PairCheck: Equatable { case ok, closed, burned, badCode(attemptsLeft: Int) }
@@ -194,6 +231,30 @@ package struct LinkPCSession {
         case close(UInt16)
         /// Рукопожатие закончено: Mac на связи (ключ, имя).
         case ready(macPub: String, macName: String)
+        /// Двоичный кадр (кусок файла ПК → Mac).
+        case binary(Data)
+    }
+
+    /// Тесты (§7.3): предложить Mac файл. Куски — после его `file-accept`, не больше 16 МиБ без `file-ack`.
+    package mutating func offerFile(name: String, data: Data, file: UUID = UUID(), batch: String? = nil, batchSize: Int? = nil,
+                                    sha256: String? = nil) -> [Output] {
+        outgoing = (file, data, 0, 0)
+        let sha = sha256 ?? LinkClipImage.sha256Hex(data)
+        return [.send(LinkCodec.encode(.fileOffer(file: file.uuidString.lowercased(), name: name, size: data.count, sha256: sha, mime: nil,
+                                                  batch: batch ?? file.uuidString.lowercased(), batchSize: batchSize ?? data.count)))]
+    }
+
+    private mutating func pumpOutgoing() -> [Output] {
+        guard var o = outgoing else { return [] }
+        var out: [Output] = []
+        let limit = min(o.data.count, core.stopOutgoingAt ?? o.data.count)
+        while o.next < limit, o.next - o.acked < LinkFile.window {
+            let end = min(limit, o.next + LinkChunk.maxData)
+            out.append(.binary(LinkChunk(kind: .file, transfer: o.id, offset: UInt64(o.next), data: o.data.subdata(in: o.next..<end)).encoded))
+            o.next = end
+        }
+        outgoing = o
+        return out
     }
 
     private let core: LinkPCCore
@@ -207,6 +268,8 @@ package struct LinkPCSession {
     private var clip: (id: String, transfer: UUID, size: Int, sha256: String, data: Data)?
     /// Принимаемый файл: UUID, ключ недокачанного, sha256, размер, имя, сколько подтверждено.
     private var file: (id: UUID, key: String, sha256: String, size: Int, name: String, acked: Int)?
+    /// Файл ПК → Mac (§7.3): UUID, байты, сколько отдано и сколько Mac подтвердил.
+    private var outgoing: (id: UUID, data: Data, next: Int, acked: Int)?
     private let uptime: () -> Int
 
     package init(core: LinkPCCore, uptime: @escaping () -> Int = { Int(ProcessInfo.processInfo.systemUptime) }) {
@@ -228,7 +291,7 @@ package struct LinkPCSession {
             guard LinkCrypto.data(fromBase64url: hello.pub)?.count == 32, LinkCrypto.data(fromBase64url: hello.nonce) != nil else {
                 return fail("protocol", "Нет ключа или nonce", close: LinkWire.Close.protocolError)
             }
-            macHello = hello
+            macHello = hello; core.macCaps = hello.caps
             let message = LinkCrypto.message(.server, macPub: hello.pub, pcPub: core.key.publicKey, clientNonce: hello.nonce, serverNonce: serverNonce)
             // Без имени ПК и без «знаю ли этот ключ»: это — только после проверки Mac (ready, error).
             let reply = LinkHello(role: "pc", app: "Mac Utils Share", version: core.version, caps: core.caps, pub: core.key.publicKey,
@@ -337,7 +400,7 @@ package struct LinkPCSession {
             core.noteMacAck(frame.id, error: ok ? nil : (error ?? "failed"))
             return []
 
-        case let .fileOffer(fileID, name, size, sha256, _, _, batchSize):
+        case let .fileOffer(fileID, name, size, sha256, _, batch, batchSize):
             guard isReady, let mac = macHello, core.isKnown(mac.pub) else {
                 return [.send(LinkCodec.encode(.fileCancel(file: fileID, reason: "not-paired")))]
             }
@@ -348,15 +411,48 @@ package struct LinkPCSession {
             guard let accepted = core.acceptFile(name: name, size: size, sha256: sha256.lowercased(), batchSize: batchSize) else { return [] }
             let key = "\(sha256.lowercased())-\(size)"
             file = (id, key, sha256.lowercased(), size, accepted.name, accepted.offset)
-            var out: [Output] = [.send(LinkCodec.encode(.fileAccept(file: fileID, offset: accepted.offset, name: accepted.name)))]
+            // ПК с `files-drop` говорит, куда ляжет файл: запомненная по `file-target` папка пакета или «С Mac».
+            let target = core.caps.contains(LinkWire.Cap.filesDrop) ? core.target(forBatch: batch) : nil
+            var out: [Output] = [.send(LinkCodec.encode(.fileAccept(file: fileID, offset: accepted.offset, name: accepted.name, target: target)))]
             if accepted.offset == size { out += finishFile() }
             return out
 
         case let .fileCancel(fileID, _, sha256, size):
             guard isReady, let mac = macHello, core.isKnown(mac.pub) else { return [] }
+            if let o = outgoing, o.id.uuidString.lowercased() == fileID.lowercased() {
+                core.noteMacFileReply(frame.message)
+                outgoing = nil
+                return []
+            }
             if let f = file, f.id.uuidString.lowercased() == fileID.lowercased() { core.dropPart(key: f.key); file = nil }
             // Отменили без связи — недокачанное по ключу, даже если в этом подключении файл не шёл.
             if let sha256, let size { core.dropPart(key: "\(sha256.lowercased())-\(size)") }
+            return []
+
+        case let .fileTarget(batch, nil):
+            guard isReady, let mac = macHello, core.isKnown(mac.pub), core.caps.contains(LinkWire.Cap.filesDrop),
+                  let target = core.target(batch: batch) else { return [] }
+            return [.send(LinkCodec.encode(.fileTarget(batch: nil, target: target), id: frame.id))]
+
+        case let .fileAccept(fileID, offset, _, _):
+            // Mac принял файл ПК (§7.3): куски с `offset`.
+            guard isReady, var o = outgoing, o.id.uuidString.lowercased() == fileID.lowercased() else { return [] }
+            core.noteMacFileReply(frame.message)
+            o.next = offset; o.acked = offset
+            outgoing = o
+            return pumpOutgoing()
+
+        case let .fileAck(fileID, offset):
+            guard isReady, var o = outgoing, o.id.uuidString.lowercased() == fileID.lowercased() else { return [] }
+            core.noteMacFileReply(frame.message)
+            o.acked = max(o.acked, offset)
+            outgoing = o
+            return pumpOutgoing()
+
+        case let .fileDone(fileID, _):
+            guard isReady, let o = outgoing, o.id.uuidString.lowercased() == fileID.lowercased() else { return [] }
+            core.noteMacFileReply(frame.message)
+            outgoing = nil
             return []
 
         case .unpair:
@@ -516,6 +612,27 @@ package final class LinkTwinServer: @unchecked Sendable {
         return id
     }
 
+    /// Тесты (§7.3): ПК шлёт файл Mac на связи. Ответы Mac — в `core.macFileReplies`.
+    package func pushFile(name: String, data: Data, file: UUID = UUID(), batch: String? = nil, batchSize: Int? = nil, sha256: String? = nil) {
+        queue.sync {
+            for (id, (c, s)) in sessions where s.isReady {
+                var session = s
+                let outputs = session.offerFile(name: name, data: data, file: file, batch: batch, batchSize: batchSize, sha256: sha256)
+                sessions[id] = (c, session)
+                for case .send(let text) in outputs { c.send(text) }
+            }
+        }
+    }
+
+    /// Тесты (§7.3): ПК отменяет файл; с `sha256` и `size` — Mac убирает недокачанное с этим ключом.
+    package func pushCancel(file: UUID, reason: String = "cancelled", sha256: String? = nil, size: Int? = nil) {
+        queue.sync {
+            for (c, s) in sessions.values where s.isReady {
+                c.send(LinkCodec.encode(.fileCancel(file: file.uuidString.lowercased(), reason: reason, sha256: sha256, size: size)))
+            }
+        }
+    }
+
     /// «Отвязать» на ПК: Mac на связи получает `unpair`, ключ забывается.
     package func unpair(_ macPub: String) {
         queue.sync {
@@ -557,6 +674,7 @@ package final class LinkTwinServer: @unchecked Sendable {
         let outputs = entry.1.handleBinary(data)
         sessions[id] = entry
         for case .send(let s) in outputs { entry.0.send(s) }
+        for case .binary(let d) in outputs { entry.0.sendBinary(d) }
     }
 
     private func handle(_ text: String, id: ObjectIdentifier) {
@@ -572,6 +690,7 @@ package final class LinkTwinServer: @unchecked Sendable {
         for output in outputs {
             switch output {
             case .send(let s): connection.send(s)
+            case .binary(let d): connection.sendBinary(d)
             case .close(let code): connection.close(code: code)
             case .ready(let pub, _):
                 readyCount += 1
