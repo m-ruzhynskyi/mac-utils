@@ -64,6 +64,7 @@ addLinks(out);
 addServer(out);
 addWol(out);
 addPower(out);
+addFiles2(out);
 process.stdout.write(JSON.stringify(out, null, 2) + "\n");
 
 // MOON-4: файлы Mac → ПК (§7). Своя функция — см. .audit/mu-link-protocol-plan.md.
@@ -150,5 +151,23 @@ function addPower(o) {
     sleep: { v: 1, type: "sleep", id: "c8" },
     ackDisabled: { v: 1, type: "ack", id: "c5", ok: false, error: "disabled" },
     ackWinError: { v: 1, type: "ack", id: "c6", ok: false, error: "win-5" },
+  });
+}
+
+// pc-files (§7.2 «папка под курсором», §7.3 файлы ПК → Mac). Поля и типы добавочные: прежние кадры не меняются.
+// ПК с этими функциями — helloPcFiles2, Mac с приёмом — helloMacFiles. Кусок ПК → Mac — тот же chunkFile (вид 1).
+function addFiles2(o) {
+  const file = "6ba7b812-9dad-11d1-80b4-00c04fd430c8", batch = "6ba7b813-9dad-11d1-80b4-00c04fd430c8";
+  const sha = crypto.createHash("sha256").update(Buffer.from("привет, Mac\n")).digest("hex");
+  Object.assign(o.frames, {
+    helloPcFiles2: { ...o.frames.helloPcPower, caps: [...o.frames.helloPcPower.caps, "files-drop", "files-out"] },
+    helloMacFiles: { ...o.frames.helloMac, caps: ["files-in"] },
+    fileTarget: { v: 1, type: "file-target", id: "t1", at: "cursor" },
+    fileTargetBatch: { v: 1, type: "file-target", id: "t2", at: "cursor", batch },
+    fileTargetReply: { v: 1, type: "file-target", id: "t2", kind: "folder", folder: "Отчёты" },
+    fileAcceptFolder: { v: 1, type: "file-accept", id: "t3", file: o.frames.fileOffer.file, offset: 0, name: "март.xlsx", kind: "folder", folder: "Отчёты" },
+    fileOfferToMac: { v: 1, type: "file-offer", id: "t4", file, name: "Смета/v3.pdf", size: 18, sha256: sha, batch, batchSize: 18 },
+    fileAcceptOnMac: { v: 1, type: "file-accept", id: "t5", file, offset: 0, name: "Смета/v3.pdf" },
+    fileCancelDisabled: { v: 1, type: "file-cancel", id: "t6", file, reason: "disabled" },
   });
 }
