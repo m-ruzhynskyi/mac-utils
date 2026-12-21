@@ -35,12 +35,15 @@ async function portOf(server) {
 }
 
 /** Mac: hello → (pair | auth) → ready. Возвращает { conn, frames, pc, closed, send, waitFor }. */
-async function mac(server, { key = fromSeed(crypto.randomBytes(32)), code = null, name = "Тестовый Mac", raw = false } = {}) {
+async function mac(server, { key = fromSeed(crypto.randomBytes(32)), code = null, name = "Тестовый Mac", raw = false, caps = [] } = {}) {
   const port = await portOf(server);
   const conn = await ws.connect({ host: "127.0.0.1", port, path: P.PATH });
   const frames = [];
   const state = { conn, frames, key, closed: null, pc: null };
   conn.on("text", (t) => frames.push(JSON.parse(t)));
+  // Двоичные кадры от ПК (§7.3: куски файлов ПК → Mac).
+  state.chunks = [];
+  conn.on("binary", (b) => state.chunks.push(P.decodeChunk(b)));
   conn.on("close", (code) => { state.closed = code; });
   state.send = (type, fields = {}, id) => conn.send(P.encode(type, fields, id));
   state.waitFor = async (pred, ms = 3000, what) => {
@@ -52,7 +55,7 @@ async function mac(server, { key = fromSeed(crypto.randomBytes(32)), code = null
   if (raw) return state;
   const nonce = P.newNonce();
   state.nonce = nonce;
-  state.send("hello", { role: "mac", app: "Mac Utils", version: "1.0.0", caps: [], pub: key.publicKey, nonce });
+  state.send("hello", { role: "mac", app: "Mac Utils", version: "1.0.0", caps, pub: key.publicKey, nonce });
   const pc = await state.waitFor((f) => f.type === "hello", 3000, "hello ПК");
   state.pc = pc;
   if (!P.verify(pc.pub, pc.sig, P.message("server", key.publicKey, pc.pub, nonce, pc.nonce))) throw new Error("подпись ПК");

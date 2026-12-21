@@ -12,5 +12,9 @@
     DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run" "MU Station"
     DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "Mac Utils Share"
     DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run" "Mac Utils Share"
+    ; «Отправить на Mac» в Проводнике (link/send-to-mac.js): пункт меню файлов и папок и ярлык в «Отправить».
+    DeleteRegKey HKCU "Software\Classes\*\shell\MUStation.SendToMac"
+    DeleteRegKey HKCU "Software\Classes\Directory\shell\MUStation.SendToMac"
+    Delete "$APPDATA\Microsoft\Windows\SendTo\Mac (MU Station).lnk"
   ${endIf}
 !macroend

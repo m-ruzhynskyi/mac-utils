@@ -12,7 +12,10 @@ const CLOSE = { normal: 1000, protocol: 4400, auth: 4401, pairing: 4403, timeout
 // §6.8: перезагрузка, выключение и сон по команде человека с Mac — "power-ctl" (не "shutdown": так ранние беты объявляли
 // удалённое автовыключение, Mac эту строку не читает). Объявляется и когда «Питание с Mac» выключено: Mac получит `ack`
 // `disabled` и скажет, где включить.
-const CAPS = ["lock", "clip-image", "files", "clip-text", "open-url", "session", "load", "wol", "power-ctl"];
+// pc-files (§7.2, §7.3): "files-drop" — папка под курсором (`file-target`), "files-out" — ПК шлёт файлы Mac.
+const CAPS = ["lock", "clip-image", "files", "clip-text", "open-url", "session", "load", "wol", "power-ctl", "files-drop", "files-out"];
+// Что умеет Mac (его hello, §7.3): "files-in" — принимает файлы с ПК. Без него ПК файлы не шлёт.
+const MAC_CAPS = { filesIn: "files-in" };
 // Этап «Сервер» (§6.6): добавочные поля status — session (сеанс Windows), load (нагрузка), update (скачанное обновление).
 // Этап ④ (§6.7): wol — MAC-адрес и адрес ПК в его сети, чтобы Mac из той же сети мог разбудить ПК.
 const SERVER_STATUS_FIELDS = ["session", "load", "update", "wol"];
@@ -146,7 +149,7 @@ function tailscaleAddresses(interfaces) {
 }
 
 module.exports = {
-  VERSION, PORT, PATH, MAX_FRAME, CLOSE, CAPS, CLIP, CHUNK, decodeChunk, encodeChunk, SILENCE_MS, HANDSHAKE_MS,
+  VERSION, PORT, PATH, MAX_FRAME, CLOSE, CAPS, MAC_CAPS, CLIP, CHUNK, decodeChunk, encodeChunk, SILENCE_MS, HANDSHAKE_MS,
   b64u, fromB64u, privateKeyFromSeed, publicKeyOf, sign, verify, message, proof, proofMatches,
   newNonce, newCode, newId, fingerprint, decode, encode, isTailscale, tailscaleAddresses, SERVER_STATUS_FIELDS,
 };

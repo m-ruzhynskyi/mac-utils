@@ -24,7 +24,7 @@ const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), "station-"));
 test("каталог: свои выключатели по умолчанию вкл, сохраняются в station.json; битый файл — как по умолчанию", () => {
   const file = path.join(tmp(), "station.json");
   const p = new catalog.StationPrefs(file);
-  assert.deepEqual(p.data.features, { clip: true, files: true, ups: true, remote: true, power: true });
+  assert.deepEqual(p.data.features, { clip: true, files: true, sendToMac: true, ups: true, remote: true, power: true });
   p.set({ features: { clip: false }, theme: "dark" });
   const again = new catalog.StationPrefs(file);
   assert.equal(again.data.features.clip, false);
@@ -58,7 +58,7 @@ test("каталог: функции модулей — через adapters (в�
   assert.equal(c.set("nope", true), false);
   assert.equal(c.set("clip", false), true, "то же значение — без onChange");
   assert.equal(calls.length, 2);
-  assert.equal(catalog.FEATURES.length, 11);
+  assert.equal(catalog.FEATURES.length, 12);
   assert.equal(c.isOn("power"), true, "«Питание с Mac» по умолчанию включено (§6.8)");
   for (const f of catalog.FEATURES) assert.ok(catalog.CATEGORIES.some((k) => k.id === f.cat), f.id);
 });
@@ -143,15 +143,15 @@ function snap(extra = {}) {
 test("модель окна: разделы «Обзор · Функции · Сервер и RDP · Параметры», выключенная функция — без раздела и без пунктов", () => {
   const m = view.build(snap());
   assert.equal(m.overview.chip.text, "Всё работает");
-  assert.equal(m.nav.featuresTail, "11 из 11");
-  assert.deepEqual(m.nav.sections.map((s) => s.id), ["link", "remote", "broadcast", "winter"]);
+  assert.equal(m.nav.featuresTail, "12 из 12");
+  assert.deepEqual(m.nav.sections.map((s) => s.id), ["link", "files", "remote", "broadcast", "winter"]);
   assert.ok(m.overview.tiles.length >= 6);
-  assert.equal(m.features.categories.flatMap((c) => c.cards).length, 11);
+  assert.equal(m.features.categories.flatMap((c) => c.cards).length, 12);
   const off = snap();
   off.features = { ...off.features, remote: false, winter: false, broadcast: false };
   const m2 = view.build(off);
-  assert.deepEqual(m2.nav.sections.map((s) => s.id), ["link"]);
-  assert.equal(m2.nav.featuresTail, "8 из 11");
+  assert.deepEqual(m2.nav.sections.map((s) => s.id), ["link", "files"]);
+  assert.equal(m2.nav.featuresTail, "9 из 12");
   assert.ok(m2.server.rules.rows.find((r) => r.name === "Зима").dim, "строка правил выключенной функции приглушена");
   const away = view.build(snap({ link: { macs: [{ name: "MacBook", online: false }], paired: true }, update: { pending: "1.4.9", mode: "manual" } }));
   assert.equal(away.overview.chip.kind, "warn");
@@ -270,4 +270,56 @@ test("страница окна: CSP без внешних адресов и inl
     const js = fs.readFileSync(path.join(ROOT, "ui", "page", f), "utf8");
     for (const m of js.matchAll(/innerHTML\s*=\s*([^;]+);/g)) assert.match(m[1].trim(), /^(icon\(|LOGO|`<span class="i" data-i>\$\{icon\()/, `${f}: ${m[1]}`);
   }
+});
+
+test("раздел «Файлы»: два выключателя, зона — только со связанным Mac с files-in; идёт отправка — строка, полоса, «Отменить», процент в навигации", () => {
+  const tr = require("../../i18n").translator("ru");
+  const base = { sender: { online: true, name: "MacBook", accepts: true, busy: false }, progress: null };
+  let f = view.build(snap({ files: base })).sections.files;
+  assert.deepEqual(f.toggles.map((x) => [x.id, x.on]), [["files", true], ["sendToMac", true]]);
+  assert.equal(f.toggles[0].name, "Принимать файлы с Mac");
+  assert.equal(f.toggles[1].name, "Отправить на Mac в меню Проводника");
+  assert.equal(f.drop.enabled, true);
+  assert.equal(f.sending, null);
+
+  f = view.build(snap({ files: { ...base, sender: { ...base.sender, accepts: false } } })).sections.files;
+  assert.equal(f.drop.enabled, false);
+  assert.match(f.drop.line, /Обновите Mac Utils на Mac/);
+  const off = snap({ files: base });
+  off.features = { ...off.features, sendToMac: false };
+  assert.equal(view.build(off).sections.files.drop.enabled, false);
+  assert.equal(view.build(snap({ files: base, link: { macs: [], paired: false } })).sections.files.drop.line, tr("station.files.why.notPaired"));
+  assert.equal(view.build(snap({ files: { ...base, sender: { ...base.sender, online: false } } })).sections.files.drop.line, tr("station.files.dropSubOffline"));
+
+  const m = view.build(snap({ files: { sender: { ...base.sender, busy: true }, progress: { bytes: 50, total: 200, count: 3, index: 1, name: "Смета/v3.pdf", waiting: false } } }));
+  assert.equal(m.sections.files.sending.pct, 25);
+  assert.equal(m.sections.files.sending.line, "Отправляю Смета/v3.pdf (2 из 3) · 25 %");
+  assert.deepEqual(m.sections.files.sending.cancel, { act: "cancelSend", label: "Отменить", kind: "g" });
+  assert.equal(m.sections.files.drop.enabled, false, "один пакет за раз");
+  assert.equal(m.nav.sections.find((s) => s.id === "files").tail, "25 %");
+  const w = view.build(snap({ files: { sender: { ...base.sender, online: false, busy: true }, progress: { bytes: 50, total: 200, count: 3, index: 1, name: "a", waiting: true } } }));
+  assert.equal(w.sections.files.sending.line, tr("station.files.waiting"));
+  assert.equal(w.nav.sections.find((s) => s.id === "files").tail, "");
+
+  // Последние передачи — файлы из журнала, туда и обратно.
+  const j = view.build(snap({ files: base, journal: { away: false, items: [
+    { at: Date.now(), kind: "file", key: "station.ev.sent", params: { n: 2, size: "3 МБ" } },
+    { at: Date.now(), kind: "file", key: "station.ev.file", params: { name: "a.pdf", size: "" } },
+    { at: Date.now(), kind: "rdp", key: "station.ev.rdpOffWinter" }] } })).sections.files.recent;
+  assert.deepEqual(j.map((e) => [e.title, e.out]), [["Отправлено на Mac: 2 файла", true], ["Файл с Mac: a.pdf", false]]);
+  // Обе функции выключены — раздела нет.
+  const none = snap({ files: base });
+  none.features = { ...none.features, files: false, sendToMac: false };
+  assert.ok(!view.build(none).nav.sections.some((s) => s.id === "files"));
+});
+
+test("причины «не отправилось» — у каждой есть текст на трёх языках", () => {
+  const { SEND_REASONS } = require("../../ui");
+  const i18n = require("../../i18n");
+  for (const lang of i18n.LANGS) {
+    const tr = i18n.translator(lang);
+    for (const r of SEND_REASONS) assert.ok(tr.has(`station.ev.sendFailed.${r}.title`), `${lang}: ${r}`);
+  }
+  // Причины Mac из протокола (§7.3) — все известны.
+  for (const r of ["not-paired", "disabled", "no-space", "bad-name", "io", "busy", "bad-hash"]) assert.ok(r === "bad-name" || SEND_REASONS.includes(r), r);
 });

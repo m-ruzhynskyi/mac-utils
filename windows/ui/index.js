@@ -27,6 +27,9 @@ function inside(base, file) {
   return !!base && !!file && !!rel && !rel.startsWith("..") && !path.isAbsolute(rel);
 }
 
+// Почему не отправилось на Mac: причины Mac (§7.3 file-cancel) и ПК (old-mac — нет "files-in", off, declined, empty).
+const SEND_REASONS = ["not-paired", "disabled", "no-space", "io", "busy", "bad-hash", "old-mac", "off", "declined", "empty", "cancelled"];
+
 /** «2 КБ», «1,5 МБ» — на языке интерфейса (десятичный знак — запятая у uk/ru, точка у en). */
 function fmtSize(n, tr = i18n.translator("ru")) {
   const [v, unit] = n >= 1e9 ? [(n / 1e9).toFixed(1), "gb"] : n >= 1e6 ? [(n / 1e6).toFixed(1), "mb"] : n >= 1e3 ? [String(Math.round(n / 1e3)), "kb"] : [String(n), "b"];
@@ -71,7 +74,7 @@ function init(electron, deps) {
   };
   const catalog = createCatalog(prefs, adapters, { log, onChange: (id, on) => {
     // Свои выключатели: модулю — применить (буфер, файлы, ДБЖ — MU Link; «Удалённые подключения» — клавиша и окна).
-    if (["clip", "files", "ups"].includes(id)) mod("link")?.applyFeatures?.();
+    if (["clip", "files", "sendToMac", "ups"].includes(id)) mod("link")?.applyFeatures?.();
     if (id === "remote") mod("remote")?.setActive?.(on);
     refresh();
   } });
@@ -113,6 +116,7 @@ function init(electron, deps) {
       broadcast: deps.screen ? { open: deps.screen.isOpen(), live: deps.screen.live() } : {},
       winter: w ? { state: w.state?.state || "off", lines: (() => { try { return w.statusLines?.() || []; } catch (_) { return []; } })() } : null,
       remote: remoteState(),
+      files: { sender: (() => { try { return l?.senderState?.() || null; } catch (_) { return null; } })(), progress: sendProgress },
       journal: journal.view(awayFrom),
     };
   }
@@ -135,9 +139,19 @@ function init(electron, deps) {
     openFilesFolder: () => { const f = deps.filesFolder?.(); if (f && fs.existsSync(f)) shell.openPath(f); return true; },
     showFile: (p) => {
       const f = deps.filesFolder?.();
-      if (typeof p !== "string" || !inside(f, p) || !fs.existsSync(p)) return false;
+      if (typeof p !== "string" || !(inside(f, p) || received.has(p)) || !fs.existsSync(p)) return false;
       shell.showItemInFolder(p); return true;
     },
+    // Папка, куда только что легли файлы с Mac (под курсором, рабочий стол или «С Mac»): только те, что знает этот запуск.
+    openReceived: (dir) => { if (typeof dir !== "string" || !receivedDirs.has(dir) || !fs.existsSync(dir)) return false; shell.openPath(dir); return true; },
+    // «Перетащите сюда» (раздел «Файлы»): абсолютные пути; дальше — link/index.js sendPaths (collect, > 2 ГБ — спросить).
+    sendFiles: async (paths) => {
+      if (!Array.isArray(paths) || !paths.length || paths.length > 1000 || !paths.every((p) => typeof p === "string" && p.length < 4096 && path.isAbsolute(p))) return false;
+      const r = await need("link").sendPaths(paths);
+      if (r) sendRejected(r);
+      return !r;
+    },
+    cancelSend: () => { mod("link")?.cancelSend?.(); return true; },
     openLogs: () => { const d = deps.logsFolder?.(); if (d && fs.existsSync(d)) shell.openPath(d); return true; },
     refreshChecklist: () => { readChecklist(); return true; },
     quit: () => { deps.quit?.("«Выйти» в окне MU Station"); return true; },
@@ -182,12 +196,76 @@ function init(electron, deps) {
     refresh();
   }
 
+  // ---------- файлы ----------
+  // Принятые этим запуском (папка под курсором — не «С Mac»): «Показать файл» и «Открыть папку» — только для них.
+  const received = new Set(), receivedDirs = new Set();
+  const remember = (set, v) => { if (typeof v === "string" && v) { set.add(v); if (set.size > 200) set.delete(set.values().next().value); } };
+  /** Файл с Mac — в журнал; тост — один на пакет (batchReceived). */
   function fileReceived(f) {
     const name = String(f?.name || "") || t("station.ev.file.noName");
+    remember(received, f?.path);
     notify({ key: "station.ev.file", params: { name, size: Number.isFinite(f?.size) ? ` · ${fmtSize(f.size, i18n.translator(i18n.getLang()))}` : "" } }, {
-      kind: "file", group: "station.nav.link", path: f?.path,
-      actions: [{ label: "station.common.openFolder", act: "openFilesFolder" }, ...(f?.path ? [{ label: "station.common.showFile", act: "showFile", arg: f.path }] : [])],
+      kind: "file", group: "station.nav.files", path: f?.path, toast: false,
     });
+  }
+  /** «Получено с Mac: N файлов → <папка>» с «Открыть папку» (§7.2: папка под курсором, рабочий стол или «С Mac»). */
+  function batchReceived(b) {
+    if (!b || !Number.isFinite(b.count) || b.count < 1 || sessionAway()) return;
+    remember(receivedDirs, b.dir);
+    const tr = i18n.translator(i18n.getLang());
+    const where = b.kind === "folder" && b.folder ? b.folder : tr(b.kind === "desktop" ? "station.files.whereDesktop" : "station.files.whereDefault");
+    const actions = [{ label: t("station.common.openFolder"), act: "openReceived", arg: b.dir }];
+    if (b.count === 1 && b.first) actions.push({ label: t("station.common.showFile"), act: "showFile", arg: b.first });
+    toaster.show({ title: tr("station.toast.received", { n: b.count, where }), body: fmtSize(b.bytes || 0, tr), group: `MU Station · ${t("station.nav.files")}`,
+      closeLabel: t("station.toast.close"), actions });
+  }
+  // Отправка на Mac (§7.3): что идёт сейчас — в разделе «Файлы» (прогресс), начало и итог — тихие тосты.
+  let sendProgress = null;
+  function sendEvent(e) {
+    if (!e || typeof e.type !== "string") return;
+    const tr = i18n.translator(i18n.getLang());
+    switch (e.type) {
+      case "start":
+        sendProgress = { bytes: 0, total: e.total, count: e.count, index: 0, name: "", waiting: false };
+        if (e.count && !sessionAway()) toaster.show({ title: tr("station.toast.sending", { n: e.count }), body: fmtSize(e.total || 0, tr) + (e.mac ? ` · ${String(e.mac).slice(0, 64)}` : ""), group: `MU Station · ${t("station.nav.files")}`,
+          closeLabel: t("station.toast.close"), actions: [{ label: t("station.files.cancel"), act: "cancelSend" }] });
+        break;
+      case "progress":
+        if (sendProgress) Object.assign(sendProgress, { bytes: e.bytes, total: e.total, index: e.index, name: e.name, waiting: false });
+        break;
+      case "waiting":
+        if (sendProgress) sendProgress.waiting = true;
+        break;
+      case "done":
+        sendProgress = null;
+        // На какой Mac ушло (связанных может быть несколько).
+        if (e.count) notify(e.mac ? { key: "station.ev.sentTo", params: { n: e.count, mac: String(e.mac).slice(0, 64), size: fmtSize(e.bytes || 0, tr) } }
+          : { key: "station.ev.sent", params: { n: e.count, size: fmtSize(e.bytes || 0, tr) } }, { kind: "file", group: "station.nav.files" });
+        if (e.skipped?.length) notify({ key: "station.ev.sendSkipped", params: { n: e.skipped.length, name: String(e.skipped[0]).slice(0, 120) } }, { kind: "file", group: "station.nav.files" });
+        break;
+      case "cancelled":
+        sendProgress = null;
+        notify({ key: "station.ev.sendCancelled" }, { kind: "file", group: "station.nav.files", toast: false });
+        break;
+      case "unsupported":
+      case "failed":
+        sendProgress = null;
+        sendRejected(e.type === "unsupported" ? "old-mac" : e.reason);
+        break;
+      default: break;
+    }
+    refresh();
+  }
+  /** Почему не отправилось — тост с причиной (Mac: §7.3 reasons; ПК: off, declined, empty). */
+  function sendRejected(reason) {
+    // В очереди — не отказ: отправится после текущей передачи (вызов «Отправить на Mac», пока идёт пакет).
+    if (reason && typeof reason === "object" && reason.queued) {
+      notify({ key: "station.ev.sendQueued", params: { n: reason.queued } }, { kind: "file", group: "station.nav.files" });
+      return;
+    }
+    const r = SEND_REASONS.includes(reason) ? reason : "io";
+    if (r === "declined") return;
+    notify({ key: `station.ev.sendFailed.${r}` }, { kind: "file", group: "station.nav.files" });
   }
 
   /** Сеанс сменился (server/): RDP закрыли — в журнал, что стало с функциями. */
@@ -308,10 +386,10 @@ function init(electron, deps) {
   const offLang = i18n.onChange(() => { try { tray?.refresh?.(); } catch (_) {} i18n.broadcast(electron.BrowserWindow); refresh(); });
 
   return {
-    catalog, featureOn, journal, prefs, menu, trayIcon, attachTray, refresh, notify, fileReceived, sessionChanged,
+    catalog, featureOn, journal, prefs, menu, trayIcon, attachTray, refresh, notify, fileReceived, batchReceived, sendEvent, sendRejected, sessionChanged,
     open: (section) => win.open(section), isOpen: () => win.isOpen(), model,
     dispose() { disposed = true; offLang(); timers.forEach(clearInterval); clearTimeout(pending); toaster.dispose(); win.dispose(); },
   };
 }
 
-module.exports = { init, inside, fmtSize };
+module.exports = { init, inside, fmtSize, SEND_REASONS };

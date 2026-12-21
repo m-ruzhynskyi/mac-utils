@@ -197,7 +197,7 @@ test("модель окна и трей на en и uk: всё по словар�
 // en без кириллицы — кроме явных исключений: имя папки на диске «С Mac» и цитаты интерфейса Mac Utils (он только по-русски,
 // человек ищет на Mac ровно эти слова).
 test("en: кириллица только в исключениях — папка «С Mac» и цитаты меню Mac Utils", () => {
-  const ALLOWED = new Set(["station.ev.file.body", "station.feature.files.desc", "station.linkPage.noteFiles",
+  const ALLOWED = new Set(["station.ev.file.body", "station.feature.files.desc", "station.linkPage.noteFiles", "station.files.receiveSub", "station.files.whereDefault",
     "link.pair.howBefore", "link.pair.howPc", "link.pair.howAfter", "link.pair.helpTitle"]);
   for (const area of i18n.AREAS) { // relay — тоже: ключи там русские (исходный текст страницы), значения — нет
     const en = areaDict(area, "en");

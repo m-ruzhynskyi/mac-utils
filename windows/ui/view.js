@@ -166,7 +166,8 @@ function featureCards(s, t) {
   const winterMode = WINTER_MODES.includes(s.server?.winterRdp) ? s.server.winterRdp : "eco";
   const extra = {
     clip: () => ({ pill: { kind: "rdp", text: t(s.rules?.clipboardViaRdp ? "station.card.clipRdpNow" : "station.card.clipRdp") } }),
-    files: () => ({ pill: { kind: "ok", text: t("station.card.filesRdp") } }),
+    files: () => ({ pill: { kind: "ok", text: t("station.card.filesRdp") }, configure: s.features.files ? "files" : null }),
+    sendToMac: () => ({ configure: s.features.sendToMac ? "files" : null }),
     autostart: () => (s.features.autostart && s.server?.autostartActive === false ? { pill: { kind: "warn", text: t("station.card.autostartBlocked") } } : {}),
     rdpRules: () => ({ configure: "server" }),
     updates: () => ({ note: t(`station.card.updates.${UPDATE_MODES.includes(s.update?.mode) ? s.update.mode : "night"}`) }),
@@ -203,9 +204,39 @@ function rulesRows(s, t) {
   };
 }
 
+/** Раздел «Файлы» (§7.2, §7.3): приём с Mac, «Отправить на Mac», зона перетаскивания, что идёт сейчас, последние передачи. */
+function filesView(s, t) {
+  const f = s.files || {}, snd = f.sender || {}, p = f.progress || null;
+  const on = !!s.features.sendToMac, paired = !!s.link?.paired;
+  // Почему сейчас нельзя отправить (зона серая, строка под ней).
+  const why = !on ? "off" : !paired ? "notPaired" : snd.online && !snd.accepts ? "oldMac" : null;
+  let sending = null;
+  if (snd.busy && p) {
+    const pctN = p.total > 0 ? Math.min(100, Math.floor((p.bytes / p.total) * 100)) : 0;
+    sending = { pct: pctN, waiting: !!p.waiting,
+      line: p.waiting ? t("station.files.waiting") : t("station.files.sending", { name: p.name || "", n: p.index + 1, total: p.count, pct: pctN }),
+      cancel: { act: "cancelSend", label: t("station.files.cancel"), kind: "g" } };
+  }
+  const recent = (s.journal?.items || []).filter((e) => e.kind === "file").slice(0, 6)
+    .map((e) => ({ when: when(e.at, s.now, t), ...eventText(e, t), out: e.key === "station.ev.sent" || e.key === "station.ev.sentTo" }));
+  return {
+    toggles: [
+      { id: "files", name: t("station.files.receive"), sub: t("station.files.receiveSub"), on: !!s.features.files },
+      { id: "sendToMac", name: t("station.files.explorer"), sub: t("station.files.explorerSub"), on },
+    ],
+    drop: { enabled: !why && !snd.busy, line: why ? t(`station.files.why.${why}`) : snd.busy ? t("station.files.busy") : t(snd.online ? "station.files.dropSub" : "station.files.dropSubOffline") },
+    sending, recent, empty: t("station.files.noRecent"),
+  };
+}
+
 function navSections(s, t) {
   const l = s.link || { macs: [] };
   const out = [{ id: "link", title: t("station.nav.link"), icon: "link", dot: l.paired ? (l.macs.some((m) => m.online) ? "ok" : "warn") : null }];
+  if (s.features.files || s.features.sendToMac) {
+    const p = s.files?.sender?.busy ? s.files?.progress : null;
+    out.push({ id: "files", title: t("station.nav.files"), icon: "file", dot: p ? "ok" : null,
+      tail: p && p.total > 0 && !p.waiting ? `${Math.min(100, Math.floor((p.bytes / p.total) * 100))} %` : "" });
+  }
   if (s.features.remote) out.push({ id: "remote", title: t("station.nav.remote"), icon: "list" });
   if (s.features.broadcast) out.push({ id: "broadcast", title: t("station.nav.broadcast"), icon: "cast", dot: s.broadcast?.live ? "ok" : null, tail: s.broadcast?.live ? t("station.nav.live") : "" });
   if (s.features.winter) out.push({ id: "winter", title: t("station.nav.winter"), icon: "snow", tail: ["eco", "pause", "hide"].includes(s.rules?.winter) ? t(`station.nav.winter.${s.rules.winter}`) : "" });
@@ -225,6 +256,7 @@ function sectionsView(s, t) {
         s.features.files ? t("station.linkPage.noteFiles") : null,
       ].filter(Boolean),
     },
+    files: filesView(s, t),
     remote: {
       hotkey: s.remote?.hotkey || "", hotkeyOk: s.remote?.hotkeyOk !== false, hasFile: !!s.remote?.hasFile, fileName: s.remote?.fileName || "",
       counts: s.remote?.counts || null,

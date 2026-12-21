@@ -10,9 +10,13 @@ const { acceptUpgrade } = require("./ws");
 const { Pairing } = require("./pairing");
 const { cleanName } = require("./store");
 const { FileReceiver } = require("./files");
+const { FileSender } = require("./files-out");
+const dropTarget = require("./drop-target");
 const i18n = require("../i18n");
 
 const STATUS_EVERY_MS = 30000;
+// §7.2: проба того же `drag` — не раньше чем за 5 с до `file-target` с `batch`; проб — не больше 4 в секунду.
+const TARGET = { dragMs: 5000, probesPerSec: 4 };
 // Одновременно не больше 16 соединений без законченного рукопожатия (каждое держит сокет до 10 с).
 const MAX_PENDING = 16;
 const PING_EVERY_MS = 5000;
@@ -35,6 +39,8 @@ class LinkServer extends EventEmitter {
    * power(): объект `power` для `status` (§6.3); по умолчанию ДБЖ не найден.
    * clipText(text): Promise<null | string> — `clip-text` с Mac (§6.4): null — в буфере Windows.
    * onClipSync({ on, secrets }) — Mac включил или выключил общий буфер (§6.4).
+   * dropTarget(): Promise<{ kind, dir, folder }> — папка под курсором (§7.2, drop-target.js); по умолчанию «С Mac».
+   * sender: FileSender (§7.3, files-out.js) — файлы ПК → Mac.
    * addresses(): адреса, на которых слушать (по умолчанию — Tailscale из os.networkInterfaces()).
    * allowRemote(address): кого пускать (по умолчанию — только Tailscale).
    */
@@ -70,7 +76,15 @@ class LinkServer extends EventEmitter {
     this.writeClipboardImage = o.writeImage || (async () => "unsupported");
     // Файлы Mac → ПК (§7.2): папка «Рабочий стол\С Mac», индекс недокачанного, включён ли приём.
     this.files = o.files || new FileReceiver({ folder: o.filesFolder || (() => require("path").join(os.homedir(), "Desktop", "С Mac")),
-      indexFile: o.filesIndex || null, enabled: o.filesEnabled, onReceived: o.onFileReceived, log: (m) => this.log(`link: ${m}`) });
+      indexFile: o.filesIndex || null, batchFile: o.filesBatches || null, enabled: o.filesEnabled, onReceived: o.onFileReceived,
+      onBatch: o.onFileBatch, markWeb: o.markWeb, log: (m) => this.log(`link: ${m}`) });
+    // §7.2 «Папка под курсором»: куда лягут файлы, если бросить сейчас.
+    this.dropTarget = o.dropTarget || (async () => dropTarget.DEFAULT);
+    // §7.2: курсор спрашиваем, только пока идёт стрим Sunshine (помощник mu-drop.exe s). Не знаем — нет.
+    this.streamActive = o.streamActive || (async () => false);
+    // §7.3: файлы ПК → Mac — одно подключение Mac с "files-in" (последнее готовое).
+    this.sender = o.sender || new FileSender({ log: (m) => this.log(`link: ${m}`) });
+    this.senderSession = null;
     this.addresses = o.addresses || (() => P.tailscaleAddresses(os.networkInterfaces()));
     this.allowRemote = o.allowRemote || P.isTailscale;
     this.port = o.port ?? P.PORT;
@@ -160,6 +174,7 @@ class LinkServer extends EventEmitter {
 
   drop(s, code) {
     clearTimeout(s.handshakeTimer); clearInterval(s.pulse); clearInterval(s.statusTimer);
+    if (this.senderSession === s) this.detachSender(s);
     // Файл (§7.2): очередь закрытой сессии больше не пишет — докачку ведёт новая сессия того же Mac.
     s.closed = true;
     s.file = null;
@@ -195,8 +210,9 @@ class LinkServer extends EventEmitter {
         if (f.v < 1) return this.fail(s, "bad-version", "Версия протокола не поддерживается", P.CLOSE.protocol);
         const pub = P.fromB64u(f.pub);
         if (!pub || pub.length !== 32 || !P.fromB64u(f.nonce)) return this.fail(s, "protocol", "Нет ключа или nonce", P.CLOSE.protocol);
-        // Имя Mac придёт в auth/pair, после проверки подписи ПК.
-        s.hello = { pub: f.pub, nonce: f.nonce, name: "Mac" };
+        // Имя Mac придёт в auth/pair, после проверки подписи ПК. caps Mac (§7.3: "files-in") — до 32 строк.
+        const caps = Array.isArray(f.caps) ? f.caps.filter((c) => typeof c === "string" && c.length <= 32).slice(0, 32) : [];
+        s.hello = { pub: f.pub, nonce: f.nonce, name: "Mac", caps };
         const sig = this.identity.sign(P.message("server", f.pub, this.identity.publicKey, f.nonce, s.serverNonce));
         // Без имени ПК и без «знаю ли этот ключ»: до проверки Mac этого никому не отдаём (§4).
         return this.send(s, "hello", { role: "pc", app: this.app, version: this.version, caps: P.CAPS,
@@ -324,13 +340,48 @@ class LinkServer extends EventEmitter {
           if (s.closed) return;
           if (r.cancel) return this.send(s, "file-cancel", { file: f.file, reason: r.cancel });
           s.file = r.state;
-          this.send(s, "file-accept", { file: f.file, offset: r.accept.offset, name: r.accept.name });
+          // §7.2: у ПК с "files-drop" — ещё kind и folder (куда на самом деле ляжет файл).
+          this.send(s, "file-accept", { file: f.file, offset: r.accept.offset, name: r.accept.name, kind: r.accept.kind,
+            ...(r.accept.folder ? { folder: r.accept.folder } : {}) });
           if (r.state.got === r.state.size) for (const m of await this.files.finish(r.state)) { s.file = null; this.send(s, m.type, m.fields); }
         }).catch((e) => this.log(`link: файл: ${e && e.message}`));
         return;
       }
+      case "file-target": {
+        // §7.2 «Папка под курсором»: проба (без batch) или «бросили» (с batch — ПК запоминает папку пакета, и file-offer этого
+        // пакета обрабатывается только после ответа). Только связанному Mac после ready (§6.1).
+        if (!this.remoteAllowed(s)) return this.send(s, "error", { code: "not-paired", message: "Команда только от связанного Mac" });
+        const batch = typeof f.batch === "string" && f.batch ? f.batch : null;
+        const gate = this.targetGate(s, f, batch);
+        const work = (async () => {
+          let t = dropTarget.DEFAULT;
+          let why = gate;
+          if (!why) { let on = false; try { on = !!(await this.streamActive()); } catch (_) { on = false; } if (!on) why = "нет стрима Sunshine"; }
+          if (!why) { try { t = (await this.dropTarget()) || dropTarget.DEFAULT; } catch (_) { t = dropTarget.DEFAULT; } }
+          if (!dropTarget.KINDS.includes(t.kind)) t = dropTarget.DEFAULT;
+          if (why && batch) this.log(`link: папка под курсором не спрошена (${why}) — «С Mac»`);
+          if (batch) {
+            await this.files.setBatchTarget(batch, t);
+            this.log(`link: файлы от «${s.hello.name}» лягут в ${t.kind === "folder" ? `«${t.folder}»` : t.kind === "desktop" ? "«Рабочий стол»" : "«С Mac»"}`);
+          }
+          if (!s.closed) this.send(s, "file-target", { kind: t.kind, ...(t.kind === "folder" ? { folder: t.folder } : {}) }, f.id);
+        })();
+        const logged = work.catch((e) => this.log(`link: file-target: ${e && e.message}`));
+        if (batch) s.fileChain = (s.fileChain || Promise.resolve()).then(() => logged);
+        return;
+      }
+      case "file-accept":
+      case "file-ack":
+      case "file-done": {
+        // Ответы Mac на файлы ПК → Mac (§7.3).
+        if (!this.remoteAllowed(s) || this.senderSession !== s) return;
+        this.sender.received(f);
+        return;
+      }
       case "file-cancel": {
         if (!this.remoteAllowed(s)) return;
+        // Отказ Mac на исходящий файл (§7.3): сообщения о файле — к той передаче, где этот `file` известен.
+        if (this.senderSession === s && this.sender.knows(f.file)) { this.sender.received(f); return; }
         s.fileChain = (s.fileChain || Promise.resolve()).then(async () => {
           if (s.file && s.file.file === f.file) { await this.files.cancel(s.file); s.file = null; }
           // Отменили без связи — Mac говорит после переподключения: недокачанное по ключу (§7.2).
@@ -343,6 +394,7 @@ class LinkServer extends EventEmitter {
         this.log(`link: Mac «${s.hello.name}» отвязал этот ПК`);
         this.store.remove(s.hello.pub);
         s.ready = false;
+        if (this.senderSession === s || !this.store.hasPairs) { if (this.senderSession === s) this.senderSession = null; this.sender.abort("not-paired"); this.emit("sender"); }
         // Общий буфер — выключить сразу, не дожидаясь закрытия (ревью #236b).
         this.endClipSync(s);
         s.closeWhy = "Mac отвязал ПК";
@@ -400,6 +452,71 @@ class LinkServer extends EventEmitter {
 
   remoteAllowed(s) { return !!(s.ready && s.hello && this.store.isKnown(s.hello.pub)); }
 
+  /**
+   * §7.2: можно ли спрашивать курсор. null — можно (дальше — идёт ли стрим); строка — почему нет (ответ «default» без
+   * вопроса помощнику). Приём выключен; нет `drag`; проб больше 4 в секунду; `batch` без пробы этого `drag` за 5 с.
+   */
+  targetGate(s, f, batch) {
+    const now = this.now();
+    s.targetTimes = (s.targetTimes || []).filter((t) => now - t < 1000);
+    s.drags = s.drags || new Map();
+    for (const [k, t] of s.drags) if (now - t > TARGET.dragMs) s.drags.delete(k);
+    const drag = typeof f.drag === "string" && /^[0-9a-f-]{8,64}$/i.test(f.drag) ? f.drag.toLowerCase() : null;
+    let enabled = true;
+    try { enabled = this.files.enabled(); } catch (_) { enabled = false; }
+    if (!enabled) return "приём выключен";
+    if (!drag) return "без drag";
+    if (!batch) {
+      if (s.targetTimes.length >= TARGET.probesPerSec) return "проб больше 4 в секунду";
+      s.targetTimes.push(now);
+      s.drags.set(drag, now);
+      if (s.drags.size > 32) s.drags.delete(s.drags.keys().next().value);
+      return null;
+    }
+    const seen = s.drags.get(drag);
+    if (!(seen !== undefined && now - seen <= TARGET.dragMs)) return "нет свежей пробы этого перетаскивания";
+    return null;
+  }
+
+  // MARK: файлы ПК → Mac (§7.3)
+
+  /** Порт подключения для FileSender: отправка текста и кусков этого сеанса. */
+  senderPort(s) {
+    return { caps: s.hello?.caps || [], name: s.hello?.name || "Mac",
+      send: (type, fields, id) => { if (!s.closed && s.ready) this.send(s, type, fields, id); },
+      sendBinary: (buf, sent) => { if (s.closed || !s.ready) return setImmediate(() => sent(new Error("closed"))); s.ws.sendBinary(buf, sent); } };
+  }
+
+  /** Mac готов: отправка идёт через последнее готовое подключение (новое того же Mac заменяет старое). */
+  attachSender(s) {
+    this.senderSession = s;
+    try { this.sender.linkUp(this.senderPort(s)); } catch (e) { this.log(`link: файлы на Mac: ${e && e.message}`); }
+    this.emit("sender");
+  }
+
+  detachSender(s) {
+    if (this.senderSession !== s) return;
+    this.senderSession = null;
+    // Другой готовый Mac на связи — дальше через него, иначе ждём переподключения.
+    const other = [...this.sessions].find((x) => x !== s && x.ready && !x.closed && this.remoteAllowed(x));
+    if (other) this.attachSender(other);
+    else { try { this.sender.linkDown(); } catch (_) {} this.emit("sender"); }
+  }
+
+  /** Состояние отправки для окна: Mac на связи, принимает ли файлы, идёт ли пакет. */
+  senderState() {
+    const s = this.senderSession;
+    return { online: !!s, name: s?.hello?.name || "", accepts: this.sender.macAccepts, busy: this.sender.busy };
+  }
+
+  /** Отправить файлы (уже собранные collect) на Mac. Строка — почему нельзя: "busy", "not-paired". */
+  sendFiles(items) {
+    if (!this.store.hasPairs) return "not-paired";
+    if (this.sender.busy) return "busy";
+    this.sender.start(items, { mac: this.senderSession?.hello?.name || "" });
+    return null;
+  }
+
   becomeReady(s) {
     s.ready = true;
     clearTimeout(s.handshakeTimer);
@@ -419,6 +536,7 @@ class LinkServer extends EventEmitter {
     s.pulse.unref?.();
     s.statusTimer = setInterval(() => this.send(s, "status", this.status()), this.timing.status);
     s.statusTimer.unref?.();
+    this.attachSender(s);
     this.log(`link: на связи с Mac «${s.hello.name}»`);
     this.emitState();
   }
@@ -522,6 +640,12 @@ class LinkServer extends EventEmitter {
   /** «Отвязать» на ПК: Mac на связи получает unpair, ключ забывается, удалённые функции снова выключены. */
   unpair(pub) {
     this.store.remove(pub);
+    // Пакет этому Mac (или ждущий связи, а связанных Mac больше нет) — не отправить.
+    if (this.senderSession?.hello?.pub === pub || !this.store.hasPairs) {
+      if (this.senderSession?.hello?.pub === pub) this.senderSession = null;
+      this.sender.abort("not-paired"); this.emit("sender");
+    }
+    this.emit("unpaired", { pub });
     for (const s of this.sessions) {
       if (s.hello?.pub === pub) {
         if (s.ready) this.send(s, "unpair", {});

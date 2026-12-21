@@ -1,7 +1,7 @@
 {
   "name": "mac-utils-share",
   "productName": "MU Station",
-  "version": "1.5.0",
+  "version": "1.6.0",
   "description": "MU Station — компаньон Mac Utils для Windows",
   "author": "Maksym Ruzhynskyi",
   "license": "SEE LICENSE IN ../LICENSE",
@@ -55,6 +55,10 @@
       {
         "from": "bin/mu-winter.exe",
         "to": "mu-winter.exe"
+      },
+      {
+        "from": "bin/mu-drop.exe",
+        "to": "mu-drop.exe"
       }
     ],
     "win": {

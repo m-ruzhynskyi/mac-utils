@@ -5,7 +5,7 @@
 const $nav = document.getElementById("nav");
 const $main = document.getElementById("main");
 const $live = document.getElementById("live");
-const SECTIONS = ["overview", "features", "server", "link", "remote", "broadcast", "winter", "params"];
+const SECTIONS = ["overview", "features", "server", "link", "files", "remote", "broadcast", "winter", "params"];
 let model = null;
 let section = SECTIONS.includes(new URLSearchParams(location.search).get("section")) ? new URLSearchParams(location.search).get("section") : "overview";
 let query = "";
@@ -198,6 +198,42 @@ function link() {
   ];
 }
 
+// «Файлы» (§7.2, §7.3): два выключателя, зона «Перетащите сюда» (пути берёт preload, проверяет и отправляет main), что идёт
+// сейчас — с «Отменить», последние передачи из журнала.
+let dragDepth = 0;
+function files() {
+  const f = model.sections.files;
+  const drop = h("div", { class: `drop${f.drop.enabled ? "" : " off"}`, role: "region", "aria-label": S("filesDrop"), "aria-disabled": f.drop.enabled ? null : "true",
+    on: {
+      dragenter: (e) => { e.preventDefault(); if (f.drop.enabled) { dragDepth++; e.currentTarget.classList.add("over"); } },
+      dragleave: (e) => { if (--dragDepth <= 0) { dragDepth = 0; e.currentTarget.classList.remove("over"); } },
+      dragover: (e) => { e.preventDefault(); e.dataTransfer.dropEffect = f.drop.enabled ? "copy" : "none"; },
+      drop: (e) => {
+        e.preventDefault(); dragDepth = 0; e.currentTarget.classList.remove("over");
+        if (!f.drop.enabled) return;
+        const paths = window.station.pathsOf(e.dataTransfer.files);
+        if (paths.length) act("sendFiles", paths).then((ok) => say(ok ? S("filesQueued") : f.drop.line));
+      },
+    } }, ic("upload", "i big"), h("b", {}, S("filesDrop")), h("small", {}, f.drop.line));
+  const s = f.sending;
+  return [
+    head(S("files"), S("filesSub")),
+    h("section", { class: "block rows", "aria-label": S("files") }, h("h2", {}, S("files")),
+      f.toggles.map((t) => h("div", { class: "frow" }, h("span", { class: "l" }, t.name), h("span", { class: "d" }, t.sub), h("span", { class: "end" }, featureToggle({ ...t, available: true }))))),
+    drop,
+    s ? h("section", { class: "block", "aria-label": S("filesNow") }, h("h2", {}, S("filesNow")),
+      h("div", { class: "frow" }, h("span", { class: "l" }, s.line), h("span", { class: "end" }, button(s.cancel))),
+      s.waiting ? null : h("div", { class: "bar" }, h("i", { style: { width: `${s.pct}%` } }))) : null,
+    h("section", { class: "events", "aria-label": S("filesRecent") }, h("h2", {}, S("filesRecent")),
+      f.recent.length ? f.recent.map((e) => h("div", { class: "ev" }, h("span", { class: "t" }, e.when), ic(e.out ? "send" : "file"),
+        h("span", { class: "txt" }, h("b", {}, e.title), e.body ? h("span", {}, ` — ${e.body}`) : null)))
+        : h("div", { class: "ev empty" }, f.empty)),
+  ];
+}
+// Файл, брошенный мимо зоны, не открывается в окне (Electron иначе показал бы его вместо страницы).
+document.addEventListener("dragover", (e) => e.preventDefault());
+document.addEventListener("drop", (e) => e.preventDefault());
+
 function remote() {
   const r = model.sections.remote;
   return [
@@ -252,7 +288,7 @@ function params() {
   ];
 }
 
-const PAGES = { overview, features, server, link, remote, broadcast, winter, params };
+const PAGES = { overview, features, server, link, files, remote, broadcast, winter, params };
 
 function applyTheme() {
   const t = model?.theme || "system";
@@ -265,12 +301,12 @@ function render() {
   applyTheme();
   document.documentElement.lang = model.lang || "ru";
   // Раздел выключенной функции пропал из навигации — на «Обзор».
-  if (["remote", "broadcast", "winter"].includes(section) && !model.nav.sections.some((s) => s.id === section)) section = "overview";
+  if (["files", "remote", "broadcast", "winter"].includes(section) && !model.nav.sections.some((s) => s.id === section)) section = "overview";
   const active = document.activeElement;
   const keep = active && active.tagName === "INPUT" ? { cls: active.closest("label")?.className, pos: active.selectionStart } : null;
   renderNav();
   $main.replaceChildren(...PAGES[section]().flat().filter(Boolean));
-  document.title = section === "overview" ? "MU Station" : `MU Station · ${S({ features: "features", server: "server", link: "link", remote: "remote", broadcast: "broadcast", winter: "winter", params: "params" }[section])}`;
+  document.title = section === "overview" ? "MU Station" : `MU Station · ${S({ features: "features", server: "server", link: "link", files: "files", remote: "remote", broadcast: "broadcast", winter: "winter", params: "params" }[section])}`;
   if (keep?.cls) { const i = document.querySelector(`.${keep.cls.split(" ")[0]} input`); if (i) { i.focus(); try { i.setSelectionRange(keep.pos, keep.pos); } catch (_) {} } }
 }
 

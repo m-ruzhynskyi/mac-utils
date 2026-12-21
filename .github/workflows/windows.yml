@@ -56,6 +56,10 @@ jobs:
         shell: cmd
         run: |
           cl /nologo /O2 /EHsc /std:c++17 /W3 /DUNICODE /D_UNICODE native\mu-winter.cpp /Fe:bin\mu-winter.exe /Fo:bin\
+      - name: "Помощник mu-drop.exe (файлы Mac ↔ ПК — папка под курсором, «Отправить на Mac»)"
+        shell: cmd
+        run: |
+          cl /nologo /O2 /EHsc /std:c++17 /W3 /DUNICODE /D_UNICODE native\mu-drop.cpp /Fe:bin\mu-drop.exe /Fo:bin\
       - name: Тесты
         run: npm test --if-present
       - name: Версия

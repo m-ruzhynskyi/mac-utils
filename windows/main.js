@@ -3,7 +3,7 @@
 // Трансляция экрана по коду и просмотр — своё окно со страницей ретранслятора (та же, что в браузере), приложение добавляет:
 // выбор экрана или окна с превью, системный звук (loopback) и автообновление.
 // Этап «Сервер» (ПК 24/7 с входом по RDP): трей — ядро (tray.js), автозапуск, сеанс и правила RDP, тихие обновления (server/).
-const { app, BrowserWindow, desktopCapturer, ipcMain, session, shell, screen, clipboard } = require("electron");
+const { app, BrowserWindow, desktopCapturer, ipcMain, session, shell, screen, clipboard, dialog } = require("electron");
 const { autoUpdater } = require("electron-updater");
 const path = require("path");
 const { spawn, execFile } = require("child_process");
@@ -61,6 +61,8 @@ const HELPER = app.isPackaged ? path.join(process.resourcesPath, "mu-audio.exe")
 const hasHelper = () => fs.existsSync(HELPER);
 // Помощник «Зимы» mu-winter.exe (native/mu-winter.cpp): только рамки окон, мониторы, панели задач и полноэкранный режим.
 const WINTER_HELPER = app.isPackaged ? path.join(process.resourcesPath, "mu-winter.exe") : path.join(__dirname, "bin", "mu-winter.exe");
+// Помощник файлов mu-drop.exe (native/mu-drop.cpp): папка под курсором, сеанс Sunshine, «Отправить на Mac» через канал.
+const DROP_HELPER = app.isPackaged ? path.join(process.resourcesPath, "mu-drop.exe") : path.join(__dirname, "bin", "mu-drop.exe");
 
 // Окно для меток: поверх того, что транслируется (экран или окно), сквозь него кликается.
 // В саму трансляцию оно не попадает — иначе зритель видел бы свою метку дважды (свою и в видео).
@@ -512,6 +514,12 @@ function stopAudio() {
   if (audioHelper) { audioHelper.kill(); audioHelper = null; }
 }
 
+// «Отправить на Mac» в Проводнике и «Отправить» (link/send-to-mac.js): MU Station.exe --send-to-mac <пути>. Уже запущена —
+// пути придут в second-instance; первый запуск — отправим, когда поднимется MU Link (окно при этом не открываем).
+const { pathsFromArgv } = require("./link/send-to-mac");
+const sendAtStart = pathsFromArgv(process.argv);
+let sendEarly = sendAtStart ? [...sendAtStart] : null; // пути, пришедшие до MU Link
+
 if (!app.requestSingleInstanceLock()) app.quit();
 
 // Любое окно приложения: без <webview> и без новых окон (главное окно ставит свой обработчик — внешние ссылки).
@@ -834,10 +842,14 @@ app.whenReady().then(() => {
   try {
     // helper — mu-audio.exe: он же следит за буфером Windows для общего буфера (clipwatch).
     muLink = require("./link").init(require("electron"), { icon: path.join(__dirname, "assets", "icon.png"), version: app.getVersion(), log: linkLog, helper: HELPER,
+      dropHelper: DROP_HELPER,
       appName: "MU Station", onTrayChange: refreshTray, extraStatus: () => station?.extraStatus() ?? null,
       // Каталог «Функции»: общий буфер, файлы, ДБЖ (выключены — Mac получает `off` / `disabled` / «ДБЖ не найден»).
       featureOn: (id) => (ui ? ui.featureOn(id) : stationPrefs.data.features[id] !== false),
-      onFileReceived: (file) => ui?.fileReceived(file) });
+      onFileReceived: (file) => ui?.fileReceived(file),
+      // §7.2, §7.3: тосты «Получено с Mac: N файлов → папка», отправка на Mac (раздел «Файлы»), > 2 ГБ — спросить на ПК.
+      onFileBatch: (b) => ui?.batchReceived(b), onSendEvent: (e) => ui?.sendEvent(e), onSendRejected: (r) => ui?.sendRejected(r),
+      confirmLarge: confirmLargeSend });
     // Mac пришёл или ушёл — правила RDP пересчитываются («RDP с этого Mac»).
     muLink.server?.on?.("state", () => station?.refresh());
   } catch (e) { linkLog(`link: не запустился: ${e && e.message}`); }
@@ -889,7 +901,8 @@ app.whenReady().then(() => {
       notify: (title, content) => (ui ? ui.notify(title, content, { kind: "remote", group: "station.nav.remote" }) : tray?.notify(title, content)) });
   } catch (e) { linkLog(`remote: не запустился: ${e && e.message}`); }
   // Окно MU Station — при обычном запуске; трея нет — и при автозапуске (иначе приложение не достать).
-  if (ui && (!atLogin || !tray)) ui.open("overview");
+  if (sendEarly) { muLink?.gather(sendEarly); sendEarly = null; }
+  if (sendAtStart) { /* запуск из Проводника — без окна */ } else if (ui && (!atLogin || !tray)) ui.open("overview");
   // Нет окна MU Station (ui не поднялся) и трея — окно трансляции, чтобы приложение было видно.
   if (!ui && (!tray || (!atLogin && screenPrefs.enabled))) createWindow();
   linkLog(`share: запуск MU Station ${app.getVersion()}${atLogin ? " (автозапуск)" : ""}, трансляция ${screenPrefs.enabled ? "вкл" : "выкл"}${ui?.isOpen() || window ? "" : " — окно не открыто, MU Station в трее"}`);
@@ -897,11 +910,23 @@ app.whenReady().then(() => {
   setInterval(checkForUpdates, 6 * 60 * 60 * 1000);
 });
 
-// Повторный запуск (ярлык, «Пуск») — окно MU Station.
-app.on("second-instance", () => {
+// Повторный запуск (ярлык, «Пуск») — окно MU Station; из Проводника с --send-to-mac — пути в пакет на Mac.
+app.on("second-instance", (_e, argv) => {
+  const paths = pathsFromArgv(argv);
+  if (paths) { if (muLink) muLink.gather(paths); else (sendEarly ||= []).push(...paths); return; }
   if (ui) return ui.open("overview");
   openMainWindow();
 });
+
+/** Пакет больше 2 ГБ (§7.3) — подтверждение на ПК. true — отправлять. */
+async function confirmLargeSend({ count, total }) {
+  const t = i18n.translator(i18n.getLang());
+  const size = require("./ui").fmtSize(total, t);
+  const r = await dialog.showMessageBox({ type: "question", title: "MU Station", message: t("link.sendToMac.largeTitle", { size }),
+    detail: t("link.sendToMac.largeBody", { n: count, size }), buttons: [t("link.sendToMac.largeSend"), t("link.sendToMac.largeCancel")],
+    defaultId: 0, cancelId: 1, noLink: true });
+  return r.response === 0;
+}
 
 // Окно трансляции: из раздела «Трансляция», трея («Экран трансляции») или без окна MU Station. Выключена в «Функциях» — нет.
 function openMainWindow() {

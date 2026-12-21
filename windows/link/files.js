@@ -1,6 +1,7 @@
 "use strict";
-// MU Link §7.2: приём файлов Mac → ПК в «Рабочий стол\С Mac». Имена — безопасные для Windows и только внутри папки;
-// недокачанное — `<имя>.mu-part` рядом, по sha256 + size находится после переподключения (7 дней); место — до начала.
+// MU Link §7.2: приём файлов Mac → ПК в «Рабочий стол\С Mac» или в папку под курсором (`file-target` с `batch`).
+// Имена — безопасные для Windows и только внутри папки; недокачанное — `<имя>.mu-part` рядом, по sha256 + size находится
+// после переподключения (7 дней); место — до начала. Готовый файл получает метку «из интернета» (Zone.Identifier).
 // Логика без Electron: тесты — node --test (tests/link/files.test.cjs).
 const fs = require("fs");
 const fsp = fs.promises;
@@ -13,12 +14,17 @@ const FILES = {
   partialDays: 7,
   maxSegment: 255,
   maxName: 1024,
+  maxBatches: 200, // папок пакетов в mu-link-batches.json — старые выкидываются
 };
 const RESERVED = /^(con|prn|aux|nul|com[1-9¹²³]|lpt[1-9¹²³]|conin\$|conout\$)(\..*)?$/i;
 
-/** Один сегмент имени для Windows: запрещённые символы → «_», без точек и пробелов в конце, зарезервированные — с «_». */
+/**
+ * Один сегмент имени для Windows: запрещённые, управляющие и невидимые/направляющие символы Юникода (Cf: U+200B–U+200F,
+ * U+202A–U+202E, U+2066–U+2069, U+FEFF…) → «_» («отчёт‮fdp.exe» не притворится PDF); без точек и пробелов в конце;
+ * зарезервированные — с «_».
+ */
 function cleanSegment(seg) {
-  let s = String(seg).replace(/[<>:"\\|?*\u0000-\u001f\u007f]/g, "_").replace(/[. ]+$/g, "");
+  let s = String(seg).replace(/[<>:"\\|?*\u0000-\u001f\u007f]|\p{Cf}/gu, "_").replace(/[. ]+$/g, "");
   if (!s) return null;
   if (RESERVED.test(s)) s = "_" + s;
   if (s.length > FILES.maxSegment) {
@@ -83,6 +89,18 @@ async function sha256File(file) {
   return hash.digest("hex");
 }
 
+/** Содержимое потока Zone.Identifier: файл «из интернета» (зона 3) — SmartScreen и Office проверят его, как скачанный. */
+const ZONE_IDENTIFIER = "[ZoneTransfer]\r\nZoneId=3\r\n";
+
+/**
+ * Метка «из интернета» на готовом файле — только на Windows (на других системах «файл:поток» — это просто другое имя).
+ * Не вышло (FAT32, exFAT, сетевой диск) — молча: файл всё равно на месте.
+ */
+async function markFromInternet(file, platform = process.platform) {
+  if (platform !== "win32") return false;
+  try { await fsp.writeFile(`${file}:Zone.Identifier`, ZONE_IDENTIFIER); return true; } catch (_) { return false; }
+}
+
 /** Свободно байт на диске папки (Node ≥ 18.15: fs.statfs). Нет данных — Infinity. */
 async function freeBytes(dir) {
   try { const st = await fsp.statfs(dir); return Number(st.bavail) * Number(st.bsize); } catch (_) { return Infinity; }
@@ -102,7 +120,69 @@ class FileReceiver {
     this.log = o.log || (() => {});
     // Файл принят целиком ({ name, path, size }): MU Station показывает тост и пишет в «Пока вас не было».
     this.onReceived = o.onReceived || (() => {});
+    // Пакет принят целиком ({ count, bytes, dir, kind, folder }): один тост «Получено с Mac: N файлов → папка».
+    this.onBatch = o.onBatch || (() => {});
+    this.markWeb = o.markWeb || ((file) => markFromInternet(file));
     this.index = this.loadIndex();
+    // Папки пакетов (`file-target` с `batch`, §7.2 «Папка под курсором»): batch → { dir, kind, folder, at }, 7 дней.
+    this.batchFile = o.batchFile || null;
+    this.batches = this.loadBatches();
+    // Сколько файлов пакета уже на месте (для тоста в конце пакета) — только в памяти.
+    this.batchDone = new Map();
+  }
+
+  loadBatches() {
+    if (!this.batchFile) return {};
+    try { const d = JSON.parse(fs.readFileSync(this.batchFile, "utf8")); return d && typeof d === "object" ? d : {}; } catch (_) { return {}; }
+  }
+
+  async saveBatches() {
+    if (!this.batchFile) return;
+    try { await fsp.writeFile(this.batchFile, JSON.stringify(this.batches)); } catch (_) {}
+  }
+
+  /** Запомнить папку пакета: target — { kind: "folder"|"desktop"|"default", dir, folder }. «default» не запоминаем. */
+  async setBatchTarget(batch, target) {
+    const id = String(batch || "").toLowerCase();
+    if (!/^[0-9a-f-]{8,64}$/.test(id) || !target) return;
+    if (target.kind === "default" || !target.dir) {
+      if (!(id in this.batches)) return;
+      delete this.batches[id];
+    } else {
+      this.batches[id] = { dir: String(target.dir), kind: target.kind, folder: target.folder || "", at: this.now(), tops: {} };
+      const ids = Object.keys(this.batches);
+      if (ids.length > FILES.maxBatches) {
+        ids.sort((a, b) => (this.batches[a].at || 0) - (this.batches[b].at || 0));
+        for (const old of ids.slice(0, ids.length - FILES.maxBatches)) delete this.batches[old];
+      }
+    }
+    await this.saveBatches();
+  }
+
+  /**
+   * §7.2 «Структура пакета под целью»: верхняя папка пакета в папке под курсором — новая, со свободным именем
+   * («Фото» занято → «Фото (2)»), одна на пакет (запомнена вместе с папкой пакета — для докачки).
+   */
+  async topFor(batch, base, top) {
+    const e = batch ? this.batches[String(batch).toLowerCase()] : null;
+    if (!e) return null;
+    e.tops = e.tops && typeof e.tops === "object" ? e.tops : {};
+    const key = top.toLowerCase();
+    if (typeof e.tops[key] === "string" && e.tops[key]) return e.tops[key];
+    const free = path.basename(await freeName(path.join(base, top)));
+    e.tops[key] = free;
+    await this.saveBatches();
+    return free;
+  }
+
+  /** Куда писать файл пакета: запомненная папка (если ещё есть) или «С Mac». */
+  async baseFor(batch) {
+    const e = batch ? this.batches[String(batch).toLowerCase()] : null;
+    if (e && e.dir) {
+      const st = await fsp.stat(e.dir).catch(() => null);
+      if (st && st.isDirectory()) return { dir: e.dir, kind: e.kind, folder: e.folder || "" };
+    }
+    return { dir: this.folder(), kind: "default", folder: "" };
   }
 
   loadIndex() {
@@ -118,6 +198,9 @@ class FileReceiver {
   /** Убрать недокачанное старше 7 дней (и записи без файла). */
   async cleanup() {
     const limit = this.now() - FILES.partialDays * 86400000;
+    let batchesChanged = false;
+    for (const [id, e] of Object.entries(this.batches)) if (!e || !(e.at >= limit)) { delete this.batches[id]; batchesChanged = true; }
+    if (batchesChanged) await this.saveBatches();
     for (const [key, e] of Object.entries(this.index)) {
       const gone = !(await fsp.access(e.temp).then(() => true, () => false));
       if (gone || e.at < limit) {
@@ -132,20 +215,38 @@ class FileReceiver {
    * `file-offer` → { accept: { offset, name } , state } | { cancel: reason }.
    * state — для кусков этого файла (держит сессия).
    */
-  async offer(f) {
+  async offer(f, { forceDefault = false } = {}) {
     if (!this.enabled()) return { cancel: "disabled" };
     const size = Number(f.size), batchSize = Number.isFinite(Number(f.batchSize)) ? Number(f.batchSize) : size;
     if (!Number.isSafeInteger(size) || size < 0 || typeof f.file !== "string" || !/^[0-9a-f]{64}$/i.test(String(f.sha256 || ""))) {
       return { cancel: "bad-name" };
     }
-    const segments = safeRelative(f.name);
-    const base = this.folder();
+    let segments = safeRelative(f.name);
+    const where = forceDefault ? { dir: this.folder(), kind: "default", folder: "" } : await this.baseFor(f.batch);
+    const base = where.dir;
+    // Под курсором — в существующие папки цели не пишем: файл с папкой идёт в новую верхнюю папку пакета.
+    if (segments && segments.length > 1 && where.kind !== "default") {
+      const top = await this.topFor(f.batch, base, segments[0]);
+      if (!top) return { cancel: "bad-name" };
+      segments = [top, ...segments.slice(1)];
+    }
     const target = segments && inside(base, segments);
     if (!target) return { cancel: "bad-name" };
     const sha = String(f.sha256).toLowerCase();
     const key = `${sha}-${size}`;
     try {
       await fsp.mkdir(path.dirname(target), { recursive: true });
+      // Созданные папки — настоящие и внутри цели: точка соединения или ссылка на пути — bad-name.
+      if (!(await this.realInside(base, path.dirname(target)))) {
+        this.log(`files: «${f.name}» — путь уводит за папку (ссылка или точка соединения)`);
+        return { cancel: "bad-name" };
+      }
+      // Под курсором — настоящая проба записи (ACL Windows): EACCES/EPERM уйдёт в catch → «С Mac».
+      if (where.kind !== "default") {
+        const probe = path.join(path.dirname(target), `.mu-write-${crypto.randomBytes(6).toString("hex")}.tmp`);
+        await (await fsp.open(probe, "wx")).close();
+        await fsp.rm(probe, { force: true });
+      }
       let entry = this.index[key];
       let have = 0;
       if (entry) {
@@ -160,18 +261,42 @@ class FileReceiver {
       }
       entry.target = target;
       entry.at = this.now();
-      if ((await this.free(path.dirname(target))) < Math.max(0, batchSize - have) + FILES.reserve) {
+      // batchSize меньше size не уменьшает запас (§7.2).
+      if ((await this.free(path.dirname(target))) < Math.max(0, Math.max(batchSize, size) - have) + FILES.reserve) {
         if (have === 0) { await fsp.rm(entry.temp, { force: true }); delete this.index[key]; }
         await this.saveIndex();
         return { cancel: "no-space" };
       }
       await this.saveIndex();
       const name = path.relative(path.resolve(base), target).split(path.sep).join("/");
-      return { accept: { offset: have, name }, state: { file: String(f.file).toLowerCase(), key, sha, size, temp: entry.temp, target, got: have, acked: have, base } };
+      const batch = typeof f.batch === "string" ? f.batch.toLowerCase() : null;
+      return { accept: { offset: have, name, kind: where.kind, ...(where.kind === "folder" ? { folder: where.folder } : {}) },
+        state: { file: String(f.file).toLowerCase(), key, sha, size, temp: entry.temp, target, got: have, acked: have, base,
+          batch, last: batchSize === size, where } };
     } catch (e) {
+      // В папку под курсором нельзя писать (ACL) — в «С Mac», и остальное из пакета — туда же (§7.2).
+      if (!forceDefault && where.kind !== "default" && e && (e.code === "EACCES" || e.code === "EPERM")) {
+        this.log(`files: в папку под курсором не записать (${e.code}) — «С Mac»`);
+        await this.setBatchTarget(f.batch, { kind: "default" });
+        return this.offer(f, { forceDefault: true });
+      }
       this.log(`files: не принять «${f.name}»: ${e && e.message}`);
       return { cancel: "io" };
     }
+  }
+
+  /** dir (создан) внутри base по настоящим путям, и между ними нет ссылок и точек соединения. */
+  async realInside(base, dir) {
+    try {
+      const rb = await fsp.realpath(base), rd = await fsp.realpath(dir);
+      const rel = path.relative(rb, rd);
+      if (rel.startsWith("..") || path.isAbsolute(rel)) return false;
+      for (let p = path.resolve(dir), b = path.resolve(base); p !== b && p.length > b.length; p = path.dirname(p)) {
+        const st = await fsp.lstat(p);
+        if (st.isSymbolicLink()) return false;
+      }
+      return true;
+    } catch (_) { return false; }
   }
 
   /** Кусок → ответы: [{ type, fields }]. Ошибка порядка/записи — file-cancel io. Собрали size — проверка и file-done. */
@@ -208,13 +333,28 @@ class FileReceiver {
       await fsp.rename(st.temp, final);
       delete this.index[st.key];
       await this.saveIndex();
+      // Метка «из интернета» — до file-done; не записалась (FAT32) — файл всё равно на месте.
+      try { await this.markWeb(final); } catch (_) {}
       const name = path.relative(path.resolve(st.base), final).split(path.sep).join("/");
-      this.log(`files: «${name}» (${st.size} байт) — в «С Mac»`);
-      try { this.onReceived({ name, path: final, size: st.size }); } catch (_) {}
+      const where = st.where || { kind: "default", folder: "" };
+      this.log(`files: «${name}» (${st.size} байт) — в ${where.kind === "default" ? "«С Mac»" : where.kind === "desktop" ? "«Рабочий стол»" : "папку под курсором"}`);
+      try { this.onReceived({ name, path: final, size: st.size, kind: where.kind, folder: where.folder || "", dir: st.base }); } catch (_) {}
+      this.countBatch(st, final);
       return [{ type: "file-done", fields: { file: st.file, name } }];
     } catch (e) {
       return this.fail(st, "io");
     }
+  }
+
+  /** Файл пакета на месте: последний файл пакета (batchSize == size) — один тост на весь пакет. */
+  countBatch(st, final) {
+    const id = st.batch || `file:${st.file}`;
+    const done = this.batchDone.get(id) || { count: 0, bytes: 0, first: final };
+    done.count += 1; done.bytes += st.size;
+    if (!st.last) { this.batchDone.set(id, done); return; }
+    this.batchDone.delete(id);
+    const where = st.where || { kind: "default", folder: "" };
+    try { this.onBatch({ count: done.count, bytes: done.bytes, dir: st.base, kind: where.kind, folder: where.folder || "", first: done.first }); } catch (_) {}
   }
 
   async fail(st, reason) {
@@ -245,4 +385,4 @@ class FileReceiver {
   }
 }
 
-module.exports = { FILES, cleanSegment, safeRelative, inside, freeName, partPath, FileReceiver, sha256File };
+module.exports = { FILES, cleanSegment, safeRelative, inside, freeName, partPath, FileReceiver, sha256File, freeBytes, markFromInternet, ZONE_IDENTIFIER };
