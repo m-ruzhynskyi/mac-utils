@@ -24,6 +24,7 @@ const FEATURES = [
   { id: "autostart", cat: "server", icon: "power", isNew: true },
   { id: "rdpRules", cat: "server", icon: "rdp", isNew: true, configure: "server" },
   { id: "updates", cat: "server", icon: "update", isNew: true, configure: "server" },
+  { id: "power", cat: "server", icon: "restart", isNew: true },
   { id: "broadcast", cat: "more", icon: "cast", section: "broadcast" },
   { id: "remote", cat: "more", icon: "list", section: "remote" },
   { id: "ups", cat: "more", icon: "bolt" },
@@ -31,7 +32,7 @@ const FEATURES = [
 ];
 const IDS = FEATURES.map((f) => f.id);
 // Свои выключатели каталога (остальные — у модулей). По умолчанию всё включено: так работало до каталога.
-const OWN = ["clip", "files", "ups", "remote"];
+const OWN = ["clip", "files", "ups", "remote", "power"];
 const THEMES = ["system", "light", "dark"];
 
 class StationPrefs {

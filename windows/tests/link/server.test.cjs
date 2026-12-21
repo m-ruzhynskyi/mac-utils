@@ -56,7 +56,7 @@ test("5 неверных кодов — код сгорает; верный по
   assert.equal(st.name, "TEST-PC");
   assert.equal(st.uptime, 42);
   assert.deepEqual(st.power, { source: "unknown", percent: null, minutesLeft: null });
-  assert.deepEqual(m.pc.caps, ["lock", "clip-image", "files", "clip-text", "open-url", "session", "load", "wol"]);
+  assert.deepEqual(m.pc.caps, ["lock", "clip-image", "files", "clip-text", "open-url", "session", "load", "wol", "power-ctl"]);
   assert.ok(store.isKnown(m.key.publicKey));
   assert.equal(store.nameOf(m.key.publicKey), "Mac для теста");
   assert.equal(server.pairing.isOpen, false, "код использован");
@@ -268,7 +268,7 @@ test("картинка — только связанному Mac после read
   assert.equal(written.length, 0);
 });
 
-test("ДБЖ (§6.3): status несёт power только для чтения; shutdown удалён — нет в caps, старый Mac получает ack unsupported", async (t) => {
+test("ДБЖ (§6.3): status несёт power только для чтения; \"shutdown\" ранних бет — не в caps, без выключателя — ack unsupported", async (t) => {
   const power = { source: "battery", percent: 64, minutesLeft: 9, via: "nut", onBatterySec: 30 };
   const { server } = setup(t, { power: () => power });
   server.openPairing();
@@ -284,7 +284,64 @@ test("ДБЖ (§6.3): status несёт power только для чтения; 
   assert.deepEqual(st.power, power);
   m.send("shutdown", {}, "c9");
   const ack = await m.waitFor((f) => f.type === "ack" && f.id === "c9");
-  assert.deepEqual([ack.ok, ack.error], [false, "unsupported"], "Share ПК не выключает");
+  assert.deepEqual([ack.ok, ack.error], [false, "unsupported"], "без powerControl ПК не выключается");
+});
+
+// §6.8: перезагрузка, выключение и сон по команде человека с Mac.
+function powerSetup(t, extra = {}) {
+  const calls = [];
+  let enabled = true, answer = null, now = 1_000_000;
+  const s = setup(t, { powerControl: async (action, o) => { calls.push([action, o.force]); return answer; },
+    powerEnabled: () => enabled, now: () => now, ...extra });
+  return { ...s, calls, set: (o) => { if ("enabled" in o) enabled = o.enabled; if ("answer" in o) answer = o.answer; if ("now" in o) now = o.now; } };
+}
+
+test("§6.8: \"power-ctl\" в caps; restart, shutdown, sleep — powerControl и ack; force — только true", async (t) => {
+  const { server, calls } = powerSetup(t);
+  const { m } = await pairMac(server);
+  assert.ok(m.pc.caps.includes("power-ctl"));
+  m.send("sleep", {}, "p1");
+  assert.equal((await m.waitFor((f) => f.type === "ack" && f.id === "p1")).ok, true);
+  m.send("restart", { force: "yes" }, "p2");
+  assert.equal((await m.waitFor((f) => f.type === "ack" && f.id === "p2")).ok, true);
+  assert.deepEqual(calls, [["sleep", false], ["restart", false]], "force — только булево true");
+});
+
+test("§6.8: выключено в «Функциях» — ack disabled, команда не выполняется", async (t) => {
+  const { server, calls, set } = powerSetup(t);
+  set({ enabled: false });
+  const { m } = await pairMac(server);
+  m.send("shutdown", { force: false }, "p1");
+  const ack = await m.waitFor((f) => f.type === "ack" && f.id === "p1");
+  assert.deepEqual([ack.ok, ack.error], [false, "disabled"]);
+  assert.equal(calls.length, 0);
+});
+
+test("§6.8: выключение уже идёт — повтор без force — busy; force и сон проходят; через 2 мин — снова можно", async (t) => {
+  const { server, calls, set } = powerSetup(t);
+  const { m } = await pairMac(server);
+  m.send("shutdown", { force: false }, "p1");
+  assert.equal((await m.waitFor((f) => f.type === "ack" && f.id === "p1")).ok, true);
+  m.send("restart", { force: false }, "p2");
+  assert.equal((await m.waitFor((f) => f.type === "ack" && f.id === "p2")).error, "busy");
+  m.send("shutdown", { force: true }, "p3");
+  assert.equal((await m.waitFor((f) => f.type === "ack" && f.id === "p3")).ok, true, "«Выключить принудительно» после мягкой попытки");
+  set({ now: 1_000_000 + 121_000 });
+  m.send("restart", {}, "p4");
+  assert.equal((await m.waitFor((f) => f.type === "ack" && f.id === "p4")).ok, true);
+  assert.deepEqual(calls.map((c) => c.join(":")), ["shutdown:false", "shutdown:true", "restart:false"]);
+});
+
+test("§6.8: Windows отказала — ack с кодом, busy не ставится", async (t) => {
+  const { server, calls, set } = powerSetup(t);
+  set({ answer: "win-5" });
+  const { m } = await pairMac(server);
+  m.send("restart", {}, "p1");
+  assert.equal((await m.waitFor((f) => f.type === "ack" && f.id === "p1")).error, "win-5");
+  set({ answer: null });
+  m.send("restart", {}, "p2");
+  assert.equal((await m.waitFor((f) => f.type === "ack" && f.id === "p2")).ok, true);
+  assert.equal(calls.length, 2);
 });
 
 test("без ДБЖ power как в первой версии", async (t) => {

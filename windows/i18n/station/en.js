@@ -229,6 +229,8 @@ module.exports = {
   "station.feature.rdpRules.desc": "Winter under RDP — eco or paused, hidden in a disconnected session. Turn off to keep Winter as set up.",
   "station.feature.updates.name": "Quiet updates",
   "station.feature.updates.desc": "No “Restart?” windows: updates install when no one is working.",
+  "station.feature.power.name": "Power from Mac",
+  "station.feature.power.desc": "The Mac can restart, shut down or sleep this PC. Apps with unsaved work ask to save first.",
   "station.feature.broadcast.name": "Screen broadcast",
   "station.feature.broadcast.desc": "Show the PC screen and sound to viewers by ID, watch other broadcasts.",
   "station.feature.remote.name": "Remote connections",

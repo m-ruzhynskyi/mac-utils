@@ -2,7 +2,8 @@
 // MU Link в MU Station: сервер канала (server.js), пункт «Связать с Mac…» в трее и окно с кодом.
 // Без связанного Mac порт закрыт, ключ ПК не создаётся, Share работает как раньше. Удалённые функции (блокировка, файлы,
 // ссылки, общий буфер) — только связанному Mac (docs/mu-link-protocol.md §6.1). ДБЖ (§6.3) — power-monitor.js: только чтение
-// и только при связанном Mac; Share ПК не выключает.
+// и только при связанном Mac; сам Share при пропаже света ПК не выключает. Перезагрузка, выключение и сон по команде
+// человека с Mac — power-control.js (§6.8).
 const path = require("path");
 const { spawn } = require("child_process");
 const { Identity } = require("./identity");
@@ -13,6 +14,7 @@ const { ClipSync, startWatcher } = require("./clip");
 const links = require("./links");
 const i18n = require("../i18n");
 const clipIO = require("./clipboard-io");
+const powerControl = require("./power-control");
 
 const PRELOAD = path.join(__dirname, "pair-preload.js");
 const PAGE = path.join(__dirname, "pair.html");
@@ -80,7 +82,7 @@ function init(electron, options = {}) {
   const featureOn = (id) => { try { return typeof options.featureOn === "function" ? options.featureOn(id) !== false : true; } catch (_) { return true; } };
   const store = new LinkStore(path.join(userData, "mu-link.json"));
   const identity = lazyIdentity(path.join(userData, "mu-link-identity.json"));
-  // ДБЖ (§6.3): только чтение состояния для связанного Mac; Share ПК не выключает (решение 29.11).
+  // ДБЖ (§6.3): только чтение состояния для связанного Mac; при пропаже света Share ПК не выключает (решение 29.11).
   const power = new PowerMonitor({ log, paired: () => store.hasPairs,
     pushStatus: () => server.pushStatus(),
     onChange: () => options.onTrayChange?.() });
@@ -116,6 +118,9 @@ function init(electron, options = {}) {
     syncClip(macWants);
   }
   const server = new LinkServer({ identity, store, version: options.version || app.getVersion(), lock: () => lockWindows(), log,
+    // §6.8: перезагрузка, выключение и сон по команде человека с Mac; «Питание с Mac» в «Функциях» (по умолчанию включено).
+    powerControl: (action, { force }) => powerControl.perform(action, { force }),
+    powerEnabled: () => featureOn("power"),
     writeImage: async (png) => {
       clip.noteOwnImageWrite();
       const error = await writeClipboardImage(electron, png, 3, { log });

@@ -9,8 +9,10 @@ const PATH = "/mu-link";
 const MAX_FRAME = 1 << 20;
 const CLOSE = { normal: 1000, protocol: 4400, auth: 4401, pairing: 4403, timeout: 4408, replaced: 4409 };
 // Что умеет ПК версии 1 (§6): блокировка и картинка в буфер (§6.2).
-// `shutdown` удалён (решение 29.11: Share ПК не выключает) — в caps его нет, Mac команду не шлёт.
-const CAPS = ["lock", "clip-image", "files", "clip-text", "open-url", "session", "load", "wol"];
+// §6.8: перезагрузка, выключение и сон по команде человека с Mac — "power-ctl" (не "shutdown": так ранние беты объявляли
+// удалённое автовыключение, Mac эту строку не читает). Объявляется и когда «Питание с Mac» выключено: Mac получит `ack`
+// `disabled` и скажет, где включить.
+const CAPS = ["lock", "clip-image", "files", "clip-text", "open-url", "session", "load", "wol", "power-ctl"];
 // Этап «Сервер» (§6.6): добавочные поля status — session (сеанс Windows), load (нагрузка), update (скачанное обновление).
 // Этап ④ (§6.7): wol — MAC-адрес и адрес ПК в его сети, чтобы Mac из той же сети мог разбудить ПК.
 const SERVER_STATUS_FIELDS = ["session", "load", "update", "wol"];
