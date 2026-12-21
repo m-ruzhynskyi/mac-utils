@@ -1,0 +1,167 @@
+import XCTest
+import MUCore
+@testable import MUPCFiles
+
+/// Склейка окна MU Stream и файлов (pc-files §6, plan.md §7): files-drag → files-target и пробы, files-dropped → отправка
+/// с тем же `drag`, чужой сеанс мимо, поздние ответы мимо, пробы ≤ 4/с и раз в секунду без движения, строка ≤ 2/с.
+@MainActor
+final class PCStreamFilesTests: XCTestCase {
+    private final class Rig {
+        var now: TimeInterval = 0
+        var session = 7
+        var blocker: PCStreamDrop.Blocker?
+        var canProbe = true
+        var targets: [(on: Bool, text: String)] = []
+        var probes: [String] = []
+        var answers: [@MainActor (PCDropPlace?) -> Void] = []
+        var started: [(urls: [URL], drag: String?)] = []
+        var progress: [String?] = []
+        var refused: [String] = []
+        var cancels = 0
+        var timers: [(at: TimeInterval, work: @MainActor () -> Void)] = []
+        var drags = 0
+
+        /// Время вперёд: сработать всё, что подошло (и то, что они сами поставили).
+        @MainActor func advance(_ dt: TimeInterval) {
+            let end = now + dt
+            while let i = timers.indices.filter({ timers[$0].at <= end }).min(by: { timers[$0].at < timers[$1].at }) {
+                let t = timers.remove(at: i)
+                now = max(now, t.at)
+                t.work()
+            }
+            now = end
+        }
+    }
+
+    private func make(_ rig: Rig) -> PCStreamFiles {
+        PCStreamFiles(hooks: .init(
+            session: { rig.session }, blocker: { rig.blocker }, canProbe: { rig.canProbe }, pcName: { "Рабочий ПК" },
+            probe: { drag, done in rig.probes.append(drag); rig.answers.append(done) },
+            target: { rig.targets.append(($0, $1)) },
+            progress: { text, _, _ in rig.progress.append(text) },
+            start: { rig.started.append(($0, $1)) },
+            cancel: { rig.cancels += 1 },
+            refuse: { rig.refused.append($0) },
+            after: { d, w in rig.timers.append((rig.now + d, w)) },
+            now: { rig.now },
+            newDrag: { rig.drags += 1; return "drag-\(rig.drags)" }))
+    }
+
+    func testDragProbeDropChain() {
+        let rig = Rig(), files = make(rig)
+        files.dragged(session: 7, phase: .enter, count: 3, inside: true)
+        XCTAssertEqual(rig.targets.last?.on, true)
+        XCTAssertEqual(rig.targets.last?.text, "Отпустите: 3 файла на «Рабочий ПК»")
+        XCTAssertEqual(rig.probes, ["drag-1"])
+        rig.answers[0](.folder("Отчёты"))
+        XCTAssertEqual(rig.targets.last?.text, "Отпустите: 3 файла в «Отчёты» на «Рабочий ПК»")
+
+        files.dropped(session: 7, paths: ["/Users/u/Desktop/Отчёт.xlsx", "relative"], inside: true, truncated: false)
+        XCTAssertTrue(rig.started.isEmpty, "сначала курсор ПК доходит до точки броска")
+        rig.advance(PCStreamDrop.settle)
+        XCTAssertEqual(rig.started.count, 1)
+        XCTAssertEqual(rig.started[0].urls.map(\.path), ["/Users/u/Desktop/Отчёт.xlsx"])
+        XCTAssertEqual(rig.started[0].drag, "drag-1", "тот же drag, что у пробы")
+        XCTAssertNil(files.currentDrag)
+
+        // Чёрная полоса: подсказка «в «С Mac»», без пробы, отправка без drag.
+        files.dragged(session: 7, phase: .enter, count: 1, inside: false)
+        XCTAssertEqual(rig.targets.last?.text, "Отпустите: 1 файл в «С Mac» на «Рабочий ПК»")
+        XCTAssertEqual(rig.probes.count, 1)
+        files.dropped(session: 7, paths: ["/tmp/a.txt"], inside: false, truncated: false)
+        rig.advance(1)
+        XCTAssertEqual(rig.started.last?.drag, .some(nil))
+    }
+
+    func testForeignSessionLateAnswersAndOwnOn() {
+        let rig = Rig(), files = make(rig)
+        // Чужой сеанс — молча мимо: ни подсказки, ни броска, ни отмены.
+        files.dragged(session: 6, phase: .enter, count: 1, inside: true)
+        files.dropped(session: 6, paths: ["/tmp/a"], inside: true, truncated: false)
+        files.cancelRequested(session: 6)
+        rig.advance(1)
+        XCTAssertTrue(rig.targets.isEmpty && rig.probes.isEmpty && rig.started.isEmpty)
+        XCTAssertEqual(rig.cancels, 0)
+        files.cancelRequested(session: 7)
+        XCTAssertEqual(rig.cancels, 1)
+
+        // Ответ пробы после exit и в следующем перетаскивании — мимо.
+        files.dragged(session: 7, phase: .enter, count: 1, inside: true)
+        let stale = rig.answers[0]
+        files.dragged(session: 7, phase: .exit, count: 1, inside: false)
+        stale(.folder("Старое"))
+        files.dragged(session: 7, phase: .enter, count: 1, inside: true)
+        let shown = rig.targets.count
+        stale(.folder("Старое"))
+        XCTAssertEqual(rig.targets.count, shown)
+        XCTAssertFalse(rig.targets.contains { $0.text.contains("Старое") })
+
+        // Нельзя (выключено) — on:false; бросок без своего on:true — не наш.
+        files.dragged(session: 7, phase: .exit, count: 1, inside: false)
+        rig.blocker = .off
+        files.dragged(session: 7, phase: .enter, count: 1, inside: true)
+        XCTAssertEqual(rig.targets.last?.on, false)
+        files.dropped(session: 7, paths: ["/tmp/a"], inside: true, truncated: false)
+        rig.advance(1)
+        XCTAssertTrue(rig.started.isEmpty)
+        XCTAssertTrue(rig.refused.isEmpty)
+
+        // on:true был, а к броску стало занято — сказать, не слать.
+        rig.blocker = nil
+        files.dragged(session: 7, phase: .enter, count: 1, inside: true)
+        rig.blocker = .busy
+        files.dropped(session: 7, paths: ["/tmp/a"], inside: true, truncated: false)
+        XCTAssertEqual(rig.refused, [PCFileTransfer.busyText])
+        // Слишком много путей — тоже словами.
+        rig.blocker = nil
+        files.dragged(session: 7, phase: .enter, count: 900, inside: true)
+        files.dropped(session: 7, paths: ["/tmp/a"], inside: true, truncated: true)
+        XCTAssertEqual(rig.refused.last, "Слишком много файлов за раз — перетащите их папкой")
+    }
+
+    func testProbeRateAndKeepAlive() {
+        let rig = Rig(), files = make(rig)
+        files.dragged(session: 7, phase: .enter, count: 2, inside: true)
+        // 20 движений за секунду — не больше 4 проб в секунду.
+        for _ in 0..<20 {
+            rig.advance(0.05)
+            files.dragged(session: 7, phase: .move, count: 2, inside: true)
+        }
+        XCTAssertLessThanOrEqual(rig.probes.count, 5, "≤ 4/с плюс первая")
+        XCTAssertGreaterThanOrEqual(rig.probes.count, 4)
+        // Курсор стоит (MU Stream не шлёт move без сдвига) — проба всё равно раз в секунду: на ПК она живёт 5 с.
+        let before = rig.probes.count
+        rig.advance(6)
+        XCTAssertGreaterThanOrEqual(rig.probes.count - before, 5)
+        XCTAssertLessThanOrEqual(rig.probes.count - before, 7)
+        XCTAssertEqual(Set(rig.probes), ["drag-1"])
+        // Кончилось — проб нет.
+        files.dragged(session: 7, phase: .exit, count: 2, inside: false)
+        let after = rig.probes.count
+        rig.advance(5)
+        XCTAssertEqual(rig.probes.count, after)
+        // ПК без files-drop — не пробуем, подсказка общая.
+        rig.canProbe = false
+        files.dragged(session: 7, phase: .enter, count: 2, inside: true)
+        rig.advance(3)
+        XCTAssertEqual(rig.probes.count, after)
+        XCTAssertEqual(rig.targets.last?.on, true)
+    }
+
+    func testProgressThrottle() {
+        let rig = Rig(), files = make(rig)
+        func line(_ t: String, _ f: Double?, _ c: Bool = true) -> PCFileStreamLine { .init(text: t, fraction: f, cancellable: c) }
+        files.line(line("1", 0.1))
+        files.line(line("2", 0.2))
+        files.line(line("3", 0.3))
+        XCTAssertEqual(rig.progress, ["1"])
+        rig.advance(PCStreamFiles.progressGap)
+        XCTAssertEqual(rig.progress, ["1", "3"], "последняя — после паузы")
+        files.line(line("Готово", 1, false))
+        XCTAssertEqual(rig.progress.last, "Готово", "конец — сразу")
+        files.line(nil)
+        XCTAssertEqual(rig.progress.last, .some(nil), "спрятать — сразу")
+        rig.advance(2)
+        XCTAssertEqual(rig.progress.count, 4)
+    }
+}

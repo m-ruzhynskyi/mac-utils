@@ -46,10 +46,20 @@ final class PCFilesStreamInboxTests: XCTestCase {
 
     private final class FakeTransport: PCFileTransport {
         var canSend = true
-        var drags: [String?] = []
+        /// Пакеты по порядку: номер привязанного к папке под курсором или nil (в «С Mac»).
+        var sends: [String?] = []
+        var binds: [(batch: String, drag: String)] = []
+        var onPlace: (@MainActor (PCDropPlace?) -> Void)?
         var onEvent: (@MainActor (PCFileEvent) -> Void)?
         func send(_ items: [PCFileItem], drag: String?, onEvent: @escaping @MainActor (PCFileEvent) -> Void) -> Bool {
-            self.drags.append(drag); self.onEvent = onEvent; return true
+            XCTAssertNil(drag, "папку под курсором привязывает bind, а не send")
+            self.sends.append(nil); self.onEvent = onEvent; return true
+        }
+        func send(_ items: [PCFileItem], batch: String, onEvent: @escaping @MainActor (PCFileEvent) -> Void) -> Bool {
+            self.sends.append(batch); self.onEvent = onEvent; return true
+        }
+        func bind(batch: String, drag: String, onPlace: @escaping @MainActor (PCDropPlace?) -> Void) {
+            binds.append((batch, drag)); self.onPlace = onPlace
         }
         func cancel() { onEvent?(.cancelled) }
     }
@@ -71,7 +81,8 @@ final class PCFilesStreamInboxTests: XCTestCase {
         let transfer = PCFileTransfer(transport: transport, clock: { now })
         XCTAssertNil(transfer.streamLine)
         transfer.start([a, b], drag: "d1")
-        XCTAssertEqual(transport.drags, ["d1"])
+        XCTAssertEqual(transport.binds.map(\.drag), ["d1"])
+        XCTAssertEqual(transport.sends, [transport.binds.first?.batch], "тот же пакет, что привязан")
         XCTAssertEqual(transfer.streamLine?.cancellable, true)
         transport.onEvent?(.place(.folder("Отчёты")))
         XCTAssertEqual(transfer.place, .folder("Отчёты"))
@@ -90,10 +101,40 @@ final class PCFilesStreamInboxTests: XCTestCase {
         XCTAssertNil(transfer.streamLine)
         // Обычный бросок (полка) — без папки под курсором; место по старинке.
         transfer.start([a])
-        XCTAssertEqual(transport.drags, ["d1", nil])
+        XCTAssertEqual(transport.sends.last, .some(nil))
+        XCTAssertEqual(transport.binds.count, 1, "полка ничего не привязывает")
         XCTAssertNil(transfer.place, "место прошлого пакета не переходит в новый")
         transport.onEvent?(.done(names: ["Отчёт.xlsx"], skipped: []))
         XCTAssertEqual(transfer.detail, "В «Рабочий стол\\С Mac»")
+    }
+
+    /// Н1 / Р2-8: пакет привязывается к папке под курсором сразу после броска — до вопроса «больше 2 ГБ»; ответ, пришедший
+    /// после «Отправить», всё равно даёт место; поздний ответ прошлого пакета новый не трогает.
+    func testBindBeforeConfirmAndLateAnswer() throws {
+        let dir = try tempDir()
+        let big = dir.appendingPathComponent("big.iso")
+        FileManager.default.createFile(atPath: big.path, contents: nil)
+        let handle = try FileHandle(forWritingTo: big)
+        try handle.truncate(atOffset: 2_100_000_000)
+        try handle.close()
+        let transport = FakeTransport()
+        let transfer = PCFileTransfer(transport: transport)
+        transfer.start([big], drag: "d1")
+        XCTAssertEqual(transfer.phase, .confirm(count: 1, total: 2_100_000_000))
+        XCTAssertEqual(transport.binds.map(\.drag), ["d1"], "привязка — до вопроса")
+        XCTAssertTrue(transport.sends.isEmpty)
+        // Человек думает дольше 5 с — папка уже привязана; ответ ПК приходит когда угодно.
+        transfer.confirm()
+        XCTAssertEqual(transport.sends, [transport.binds[0].batch])
+        transport.onPlace?(.folder("Отчёты"))
+        XCTAssertEqual(transfer.place, .folder("Отчёты"))
+        transport.onEvent?(.done(names: ["big.iso"], skipped: []))
+        // Прошлый ответ, пришедший во время нового пакета, — мимо.
+        let late = transport.onPlace
+        transfer.start([big])
+        transfer.confirm()
+        late?(.folder("Чужое"))
+        XCTAssertNil(transfer.place)
     }
 
     // MARK: - Приём ПК → Mac
