@@ -955,6 +955,27 @@ final class WindowTests: XCTestCase {
         XCTAssertEqual([window.chosen.width, window.chosen.height], [1920, 1080])
     }
 
+    /// «Авто» — типово; число в назві стежить за роздільністю й 4:4:4; свій вибір — до 150 Мбіт/с — зберігається.
+    func testBitrateChoice() throws {
+        let window = ConnectWindow()
+        var saved = settings(.window)
+        (saved.width, saved.height, saved.yuv444) = (2560, 1664, true)
+        window.fill(host: "pc", settings: saved)
+        XCTAssertFalse(window.chosen.customBitrate)
+        XCTAssertEqual(window.chosen.bitrate(), 90000)
+        let menu = try XCTUnwrap(window.contentView?.descendants(NSPopUpButton.self).first { $0.itemTitles.first?.hasPrefix("Авто —") == true })
+        XCTAssertEqual(menu.itemTitles.first, "Авто — 90 Мбіт/с")
+        XCTAssertTrue(menu.itemTitles.suffix(3) == ["100 Мбіт/с", "120 Мбіт/с", "150 Мбіт/с"], "\(menu.itemTitles)")
+        menu.selectItem(withTitle: "120 Мбіт/с")
+        XCTAssertEqual([window.chosen.bitrate()], [120_000])
+        XCTAssertTrue(window.chosen.customBitrate)
+        saved.customBitrate = true
+        saved.bitrateKbps = 20000
+        window.fill(host: "pc", settings: saved)
+        XCTAssertEqual(menu.titleOfSelectedItem, "20 Мбіт/с")
+        XCTAssertEqual(window.chosen.bitrate(), 20000)
+    }
+
     func testShowingTheWindowClearsHidden() {
         let window = Offscreen()
         window.begin(name: "ПК", settings: settings(.cover))
@@ -1092,4 +1113,8 @@ final class WindowTests: XCTestCase {
             try save(XCTUnwrap(window.contentView), name)
         }
     }
+}
+
+private extension NSView {
+    func descendants<T: NSView>(_: T.Type) -> [T] { subviews.flatMap { (($0 as? T).map { [$0] } ?? []) + $0.descendants(T.self) } }
 }

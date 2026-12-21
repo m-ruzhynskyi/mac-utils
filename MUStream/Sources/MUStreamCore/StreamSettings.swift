@@ -9,7 +9,9 @@ public struct StreamSettings: Codable, Equatable, Sendable {
     public var width = 1920
     public var height = 1080
     public var fps = 60
+    /// Бітрейт, який людина вибрала сама; без вибору (`customBitrate == false`) — `autoBitrate`, як у Moonlight.
     public var bitrateKbps = 25_000
+    public var customBitrate = false
     public var codec = Codec.auto
     /// Колір без прорідження: чіткіший кольоровий текст.
     public var yuv444 = false
@@ -27,6 +29,8 @@ public struct StreamSettings: Codable, Equatable, Sendable {
         height = try c.decodeIfPresent(Int.self, forKey: .height) ?? d.height
         fps = try c.decodeIfPresent(Int.self, forKey: .fps) ?? d.fps
         bitrateKbps = try c.decodeIfPresent(Int.self, forKey: .bitrateKbps) ?? d.bitrateKbps
+        // Збережене до «авто» (і пресети Mac Utils): не колишнє типове 25 Мбіт/с — значить, вибрали самі.
+        customBitrate = try c.decodeIfPresent(Bool.self, forKey: .customBitrate) ?? (bitrateKbps != Self.legacyBitrate)
         codec = try c.decodeIfPresent(Codec.self, forKey: .codec) ?? d.codec
         yuv444 = try c.decodeIfPresent(Bool.self, forKey: .yuv444) ?? d.yuv444
         window = try c.decodeIfPresent(WindowMode.self, forKey: .window) ?? d.window
@@ -35,13 +39,40 @@ public struct StreamSettings: Codable, Equatable, Sendable {
         app = try c.decodeIfPresent(String.self, forKey: .app) ?? d.app
     }
 
+    /// Колишнє типове значення: хто його мав, сам бітрейт не вибирав.
+    static let legacyBitrate = 25_000
+    public static let maxBitrate = 150_000
+
+    /// Типовий бітрейт Moonlight (`StreamingPreferences::getDefaultBitrate`): множник роздільності — лінійно між
+    /// 360p…4K, кадри — fps/30 (вище 60 — повільніше), 4:4:4 — удвічі; кбіт/с, ціле число Мбіт/с, не більше 150.
+    public static func autoBitrate(width: Int, height: Int, fps: Int, yuv444: Bool) -> Int {
+        let table: [(pixels: Double, factor: Double)] = [(640 * 360, 1), (854 * 480, 2), (1280 * 720, 5), (1920 * 1080, 10), (2560 * 1440, 20), (3840 * 2160, 40)]
+        let pixels = Double(width * height)
+        var factor = table.last!.factor
+        if let upper = table.firstIndex(where: { pixels <= $0.pixels }) {
+            if upper == 0 { factor = table[0].factor } else {
+                let (a, b) = (table[upper - 1], table[upper])
+                factor = (pixels - a.pixels) / (b.pixels - a.pixels) * (b.factor - a.factor) + a.factor
+            }
+        }
+        if yuv444 { factor *= 2 }
+        let rate = Double(fps), frames = (rate <= 60 ? rate : (rate / 60).squareRoot() * 60) / 30
+        return min(Int((factor * frames).rounded()) * 1000, maxBitrate)
+    }
+
+    /// Що просити в ПК. `host444` — чи ПК вміє 4:4:4: не вміє — «авто» рахується без нього (як у Moonlight).
+    public func bitrate(host444: Bool = true) -> Int {
+        guard !customBitrate else { return bitrateKbps }
+        return Self.autoBitrate(width: width, height: height, fps: fps, yuv444: yuv444 && host444)
+    }
+
     /// У межах, які витримує кодер; сторони парні.
     public var sanitized: StreamSettings {
         var s = self
         s.width = min(max(width, 640), 7680) & ~1
         s.height = min(max(height, 360), 4320) & ~1
         s.fps = min(max(fps, 10), 240)
-        s.bitrateKbps = min(max(bitrateKbps, 500), 150_000)
+        s.bitrateKbps = min(max(bitrateKbps, 500), Self.maxBitrate)
         return s
     }
 }

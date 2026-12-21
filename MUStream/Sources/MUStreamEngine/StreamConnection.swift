@@ -39,6 +39,8 @@ public final class StreamConnection: StreamLink, @unchecked Sendable {
     private var meter = StatsMeter(now: 0)
     private var lastStage = ""
     private var running = false
+    /// Просили 4:4:4, а ПК дав 4:2:0: позначка на панелі сеансу.
+    private var wants444 = false, missing444 = false
     /// Росте з кожним `stop`: з’єднання, скасоване ще в черзі, не починається (`LiStartConnection` скидає прапорець переривання).
     private var stops = 0
 
@@ -56,6 +58,7 @@ public final class StreamConnection: StreamLink, @unchecked Sendable {
                 guard ticket == stops else { return true }
                 (self.onEvent, self.onFrame, self.sound, sawFrame, lastStage, running) = (onEvent, onFrame, settings.sound, false, "", true)
                 meter = StatsMeter(now: Self.now)
+                (wants444, missing444) = (settings.yuv444 && settings.codec != .h264, false)
                 return false
             }
             guard !cancelled else { return }
@@ -64,13 +67,16 @@ public final class StreamConnection: StreamLink, @unchecked Sendable {
             config.width = Int32(settings.width)
             config.height = Int32(settings.height)
             config.fps = Int32(settings.fps)
-            config.bitrate = Int32(settings.bitrateKbps)
+            config.bitrate = Int32(settings.bitrate(host444: info.codecModes & SCM_HEVC_REXT8_444 != 0))
             config.streamingRemotely = host.isTailscale ? STREAM_CFG_REMOTE : STREAM_CFG_AUTO
             config.packetSize = host.isTailscale ? 1024 : 1392
             config.audioConfiguration = Self.stereo
             config.supportedVideoFormats = Self.formats(settings, server: info.codecModes)
+            StreamLog.shared.write("ПК: кодеки 0x\(String(info.codecModes, radix: 16)) (\(Self.describe(codecModes: info.codecModes))), просимо 0x\(String(config.supportedVideoFormats, radix: 16)), "
+                + "\(config.bitrate) кбіт/с, повний діапазон")
             config.colorSpace = COLORSPACE_REC_709
-            config.colorRange = COLOR_RANGE_LIMITED
+            // Повний діапазон, як у Moonlight-qt (VideoToolbox-рендерери): чорний і білий тексту — точні, без стиску до 16–235.
+            config.colorRange = COLOR_RANGE_FULL
             config.encryptionFlags = Int32(bitPattern: 0xFFFF_FFFF)
             withUnsafeMutableBytes(of: &config.remoteInputAesKey) { $0.copyBytes(from: key.prefix(16)) }
             withUnsafeMutableBytes(of: &config.remoteInputAesIv) { $0.copyBytes(from: iv.prefix(16)) }
@@ -143,6 +149,14 @@ public final class StreamConnection: StreamLink, @unchecked Sendable {
         return out
     }
 
+    /// Що з кодеків оголосив ПК (`ServerCodecModeSupport`), коротко для журналу.
+    static func describe(codecModes m: Int32) -> String {
+        let named: [(Int32, String)] = [(SCM_H264, "H.264"), (SCM_HEVC, "HEVC"), (SCM_HEVC_MAIN10, "HEVC 10 біт"), (SCM_HEVC_REXT8_444, "HEVC 4:4:4"),
+                                        (SCM_AV1_MAIN8, "AV1"), (SCM_H264_HIGH8_444, "H.264 4:4:4")]
+        let found = named.filter { m & $0.0 != 0 }.map(\.1)
+        return found.isEmpty ? "нічого відомого" : found.joined(separator: ", ")
+    }
+
     /// Чи вміє ПК вибраний кодек.
     public static func supports(_ codec: StreamSettings.Codec, server: Int32) -> Bool {
         codec != .hevc || server & SCM_HEVC != 0
@@ -156,7 +170,11 @@ public final class StreamConnection: StreamLink, @unchecked Sendable {
         var rtt: UInt32 = 0, variance: UInt32 = 0, video = RTP_VIDEO_STATS()
         let known = LiGetEstimatedRttInfo(&rtt, &variance)
         LiGetRTPVideoStats(&video)
-        return lock.withLock { meter.snapshot(now: Self.now, rttMs: known ? Int(rtt) : nil, bytes: video.byteCountReceived) }
+        return lock.withLock {
+            var stats = meter.snapshot(now: Self.now, rttMs: known ? Int(rtt) : nil, bytes: video.byteCountReceived)
+            stats.no444 = missing444
+            return stats
+        }
     }
 
     // MARK: Події бібліотеки
@@ -172,7 +190,10 @@ public final class StreamConnection: StreamLink, @unchecked Sendable {
     private func videoSetup(_ format: Int32) -> Int32 {
         let codec: VideoDecoder.Codec
         if format & VIDEO_FORMAT_MASK_H265 != 0 { codec = .hevc } else if format & VIDEO_FORMAT_MASK_H264 != 0 { codec = .h264 } else { return -1 }
-        StreamLog.shared.write("відео: \(codec)\(format & VIDEO_FORMAT_MASK_YUV444 != 0 ? " 4:4:4" : "")")
+        let got444 = format & VIDEO_FORMAT_MASK_YUV444 != 0
+        StreamLog.shared.write("відео: \(codec)\(got444 ? " 4:4:4" : "") (формат 0x\(String(format, radix: 16)))")
+        let missing = lock.withLock { missing444 = wants444 && !got444; return missing444 }
+        if missing { StreamLog.shared.write("ПК не дав 4:4:4: кольоровий текст буде м’якшим (кодер ПК не вміє HEVC 4:4:4 або його вимкнено в Sunshine)") }
         let decoder = VideoDecoder(codec: codec) { [weak self] sample in
             guard let self else { return }
             let (show, first) = lock.withLock { () -> ((@Sendable (CMSampleBuffer) -> Void)?, Bool) in

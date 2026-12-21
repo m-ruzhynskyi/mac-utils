@@ -18,7 +18,8 @@ final class ConnectWindow: NSWindow {
         host.placeholderString = "Адреса ПК"
         host.setAccessibilityLabel("Адреса ПК")
         fps.addItems(withTitles: ["30", "60", "120"])
-        bitrate.addItems(withTitles: Self.rates.map { "\($0) Мбіт/с" })
+        bitrate.addItems(withTitles: ["Авто"] + Self.rates.map { "\($0) Мбіт/с" })
+        for control in [size, fps] as [NSControl] + [yuv] { (control.target, control.action) = (self, #selector(refreshAuto)) }
         codec.addItems(withTitles: ["Авто", "HEVC", "H.264"])
         mode.addItems(withTitles: ["Вікно", "Повний екран", "Поверх усього екрана"])
         let connect = NSButton(title: "Підключитися", target: self, action: #selector(connectPressed))
@@ -47,7 +48,13 @@ final class ConnectWindow: NSWindow {
         setContentSize(content.fittingSize)
     }
 
-    private static let rates = [5, 10, 15, 20, 25, 30, 40, 50, 80]
+    private static let rates = [5, 10, 15, 20, 25, 30, 40, 50, 80, 100, 120, 150]
+
+    /// «Авто» — як у Moonlight: від роздільності, кадрів і 4:4:4; число в назві стежить за ними.
+    @objc private func refreshAuto() {
+        let s = settings
+        bitrate.item(at: 0)?.title = "Авто — \(StreamSettings.autoBitrate(width: s.width, height: s.height, fps: s.fps, yuv444: s.yuv444) / 1000) Мбіт/с"
+    }
 
     /// Рідна роздільність панелі головного екрана (як «Як цей екран» у Moonlight), а не масштабована macOS.
     static func nativePixels(_ screen: NSScreen? = NSScreen.main) -> (Int, Int)? {
@@ -81,12 +88,14 @@ final class ConnectWindow: NSWindow {
         size.selectItem(at: sizes.firstIndex { $0 == (s.width, s.height) } ?? 0)
         fps.selectItem(withTitle: "\(s.fps)")
         if fps.selectedItem == nil { fps.selectItem(withTitle: "60") }
-        bitrate.selectItem(at: Self.rates.firstIndex { $0 * 1000 >= s.bitrateKbps } ?? 4)
+        // Вибране самим — найближче не менше в списку; інакше «Авто».
+        bitrate.selectItem(at: s.customBitrate ? (Self.rates.firstIndex { $0 * 1000 >= s.bitrateKbps } ?? Self.rates.count - 1) + 1 : 0)
         codec.selectItem(at: StreamSettings.Codec.allCases.firstIndex(of: s.codec) ?? 0)
         mode.selectItem(at: StreamSettings.WindowMode.allCases.firstIndex(of: s.window) ?? 0)
         yuv.state = s.yuv444 ? .on : .off
         keys.state = s.macKeys ? .on : .off
         sound.state = s.sound ? .on : .off
+        refreshAuto()
     }
 
     /// Що піде в «Підключитися» (для тестів).
@@ -96,10 +105,12 @@ final class ConnectWindow: NSWindow {
         var s = StreamSettings()
         if sizes.indices.contains(size.indexOfSelectedItem) { (s.width, s.height) = sizes[size.indexOfSelectedItem] }
         s.fps = Int(fps.titleOfSelectedItem ?? "") ?? 60
-        s.bitrateKbps = Self.rates[max(0, bitrate.indexOfSelectedItem)] * 1000
         s.codec = StreamSettings.Codec.allCases[max(0, codec.indexOfSelectedItem)]
         s.window = StreamSettings.WindowMode.allCases[max(0, mode.indexOfSelectedItem)]
         s.yuv444 = yuv.state == .on
+        let rate = bitrate.indexOfSelectedItem - 1
+        s.customBitrate = Self.rates.indices.contains(rate)
+        s.bitrateKbps = s.customBitrate ? Self.rates[rate] * 1000 : StreamSettings.autoBitrate(width: s.width, height: s.height, fps: s.fps, yuv444: s.yuv444)
         s.macKeys = keys.state == .on
         s.sound = sound.state == .on
         return s.sanitized

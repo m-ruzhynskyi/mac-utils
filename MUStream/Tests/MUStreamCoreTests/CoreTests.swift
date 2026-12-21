@@ -71,6 +71,38 @@ final class ControlProtocolTests: XCTestCase {
         XCTAssertEqual([s.width, s.height, s.fps, s.bitrateKbps], [7680, 1080, 10, 500])
     }
 
+    /// Як у Moonlight (`getDefaultBitrate`): 2560×1664@60 — 45, з 4:4:4 — 90 Мбіт/с; не більше 150.
+    func testAutoBitrateLikeMoonlight() {
+        func auto(_ w: Int, _ h: Int, _ fps: Int, _ yuv: Bool = false) -> Int { StreamSettings.autoBitrate(width: w, height: h, fps: fps, yuv444: yuv) / 1000 }
+        XCTAssertEqual(auto(2560, 1664, 60), 45)
+        XCTAssertEqual(auto(2560, 1664, 60, true), 90)
+        XCTAssertEqual(auto(3420, 2224, 60), 74)
+        XCTAssertEqual(auto(1920, 1080, 60), 20)
+        XCTAssertEqual(auto(1920, 1080, 30), 10)
+        XCTAssertEqual(auto(1280, 720, 60), 10)
+        XCTAssertEqual(auto(2560, 1440, 120), 57, "вище 60 к/с — повільніше за лінійне: 20 × √2 × 2")
+        XCTAssertEqual(auto(320, 240, 30), 1, "нижче за найменший рядок таблиці — як він")
+        XCTAssertEqual(auto(7680, 4320, 60), 80, "вище 4K — як 4K")
+        XCTAssertEqual(auto(3840, 2160, 120, true), 150, "межа кодера")
+    }
+
+    /// Свій вибір не перезаписується; без вибору — «авто», а ПК без 4:4:4 — «авто» без нього (як Moonlight).
+    func testChosenBitrateIsKept() throws {
+        func decoded(_ json: String) throws -> StreamSettings { try JSONDecoder().decode(StreamSettings.self, from: Data(json.utf8)) }
+        let chosen = try decoded(#"{"width":2560,"height":1664,"fps":60,"bitrateKbps":20000,"yuv444":true}"#)
+        XCTAssertTrue(chosen.customBitrate, "збережене до «авто» і не колишнє типове — вибрали самі")
+        XCTAssertEqual(chosen.bitrate(), 20000)
+        var old = try decoded(#"{"width":2560,"height":1664,"fps":60,"bitrateKbps":25000,"yuv444":true}"#)
+        XCTAssertFalse(old.customBitrate, "колишнє типове — не вибір")
+        XCTAssertEqual(old.bitrate(), 90000)
+        XCTAssertEqual(old.bitrate(host444: false), 45000)
+        old.customBitrate = true
+        XCTAssertEqual(old.bitrate(host444: false), 25000)
+        let again = try decoded(String(decoding: try JSONEncoder().encode(chosen), as: UTF8.self))
+        XCTAssertEqual(again, chosen, "вибір зберігається")
+        XCTAssertFalse(StreamSettings().customBitrate)
+    }
+
     func testEvents() {
         XCTAssertEqual(json(.hello)["version"] as? Int, 1)
         XCTAssertEqual(json(.state(.pairing(pin: "0417")))["pin"] as? String, "0417")

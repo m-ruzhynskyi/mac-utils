@@ -58,7 +58,7 @@ public final class StreamSession {
         self.settings = settings.sanitized
         guard let address = HostAddress(text) else { return finish(.failed(.badAddress)) }
         StreamLog.shared.hide([address.host])
-        StreamLog.shared.write("сеанс: \(self.settings.width)×\(self.settings.height)@\(self.settings.fps), \(self.settings.bitrateKbps) кбіт/с, "
+        StreamLog.shared.write("сеанс: \(self.settings.width)×\(self.settings.height)@\(self.settings.fps), \(self.settings.bitrate()) кбіт/с\(self.settings.customBitrate ? "" : " (авто)"), "
             + "\(self.settings.codec.rawValue)\(self.settings.yuv444 ? " 4:4:4" : ""), \(address.isTailscale ? "Tailscale" : "пряма адреса")")
         let mine = generation
         task = Task { [weak self] in

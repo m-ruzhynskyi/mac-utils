@@ -21,6 +21,8 @@ public final class VideoDecoder: @unchecked Sendable {
     private var parameterSets: [Data] = []
     /// Окремо від `lock`: ставить колбек кадру, зокрема поки стара сесія закривається.
     private let broken = OSAllocatedUnfairLock(initialState: false)
+    /// Формат пікселів пишемо в журнал раз на сесію декодера: видно, чи справді вийшов 4:4:4 і повний діапазон.
+    private let pixelsLogged = OSAllocatedUnfairLock(initialState: false)
 
     public init(codec: Codec, onFrame: @escaping @Sendable (CMSampleBuffer) -> Void, onDecoded: @escaping @Sendable (Double?) -> Void) {
         self.codec = codec
@@ -51,6 +53,9 @@ public final class VideoDecoder: @unchecked Sendable {
                 return
             }
             onDecoded(CFAbsoluteTimeGetCurrent() - started)
+            if !pixelsLogged.withLock({ defer { $0 = true }; return $0 }) {
+                StreamLog.shared.write("кадри: \(Self.describe(CVPixelBufferGetPixelFormatType(image))) \(CVPixelBufferGetWidth(image))×\(CVPixelBufferGetHeight(image))")
+            }
             onFrame(out)
         }
         if status != noErr {
@@ -95,10 +100,19 @@ public final class VideoDecoder: @unchecked Sendable {
         VTSessionSetProperty(session, key: kVTDecompressionPropertyKey_RealTime, value: kCFBooleanTrue)
         // Кадрів старої сесії вже немає, тож їхні помилки нової не зіпсують.
         broken.withLock { $0 = false }
+        pixelsLogged.withLock { $0 = false }
         lock.withLock { (self.session, self.format, parameterSets) = (session, format, sets) }
         let size = CMVideoFormatDescriptionGetDimensions(format)
         StreamLog.shared.write("декодер: \(codec) \(size.width)×\(size.height)")
         return true
+    }
+
+    /// FourCC і що він означає для чіткості: `420v`/`420f` — 4:2:0, `444v`/`444f` — 4:4:4; `f` — повний діапазон.
+    static func describe(_ type: OSType) -> String {
+        let code = String((0..<4).map { Character(UnicodeScalar(UInt8((type >> (24 - $0 * 8)) & 0xFF))) })
+        let chroma = code.hasPrefix("444") || code.hasPrefix("x444") ? "4:4:4" : code.hasPrefix("422") || code.hasPrefix("x422") ? "4:2:2" : code.hasPrefix("420") || code.hasPrefix("x420") ? "4:2:0" : "?"
+        let range = code.hasSuffix("f") ? "повний діапазон" : code.hasSuffix("v") ? "обмежений діапазон" : ""
+        return "\(code) (\([chroma, range].filter { !$0.isEmpty && $0 != "?" }.joined(separator: ", ")))"
     }
 
     private static func format(_ codec: Codec, _ sets: [Data]) -> CMVideoFormatDescription? {

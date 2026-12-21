@@ -8,12 +8,15 @@ public struct StreamStats: Codable, Equatable, Sendable {
     /// Середній час декодування, мс.
     public var decodeMs = 0.0
     public var mbps = 0.0
+    /// Просили 4:4:4, а ПК дав 4:2:0.
+    public var no444 = false
     public init() {}
 
     public var line: String {
         var parts = ["\(Int(fps.rounded())) к/с"]
         if let rttMs { parts.append("\(rttMs) мс") }
         parts.append("втрати " + (lossPercent > 0 && lossPercent < 1 ? "<1" : "\(Int(lossPercent.rounded()))") + " %")
+        if no444 { parts.append("без 4:4:4") }
         return parts.joined(separator: " · ")
     }
 }
