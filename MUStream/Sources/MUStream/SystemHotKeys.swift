@@ -1,0 +1,40 @@
+import Foundation
+import MUStreamCore
+
+/// Сполучення macOS із `com.apple.symbolichotkeys`: прочитати й на час фокуса вимкнути. Налаштувань не змінює: вимкнення
+/// живе лише у WindowServer до повернення (так само Mac Utils забирає ⌘Tab), дозволів не потребує.
+enum SystemHotKeys {
+    /// ⌥⌘D — «Сховати Dock»; у сеансі це Win+D (згорнути все на ПК).
+    static let dockHiding = 52
+
+    private static var saved: [String: Any]? {
+        UserDefaults(suiteName: "com.apple.symbolichotkeys")?.dictionary(forKey: "AppleSymbolicHotKeys")
+    }
+
+    /// Сполучення перемикання мови, як їх записала macOS (лише читання).
+    static func inputSourceKeys() -> InputSourceKeys { InputSourceKeys.parse(saved) }
+
+    /// Що за налаштуваннями має бути ввімкнено: мова і ⌥⌘D (немає запису — типове, увімкнене).
+    static func enabledInSettings() -> [Int] {
+        let dock = (saved?[String(dockHiding)] as? [String: Any]).map { ($0["enabled"] as? NSNumber)?.boolValue ?? false } ?? true
+        return inputSourceKeys().shortcuts.map(\.id) + (dock ? [dockHiding] : [])
+    }
+
+    private typealias SetEnabled = @convention(c) (Int32, Bool) -> Int32
+    private typealias IsEnabled = @convention(c) (Int32) -> Bool
+    private nonisolated(unsafe) static let handle = dlopen(nil, RTLD_NOW)
+    private nonisolated(unsafe) static let setter: SetEnabled? = dlsym(handle, "CGSSetSymbolicHotKeyEnabled").map { unsafeBitCast($0, to: SetEnabled.self) }
+    private nonisolated(unsafe) static let getter: IsEnabled? = dlsym(handle, "CGSIsSymbolicHotKeyEnabled").map { unsafeBitCast($0, to: IsEnabled.self) }
+
+    /// Вимкнути ті з `ids`, що зараз увімкнені; повертає їх — саме їх і треба потім увімкнути.
+    static func take(_ ids: [Int]) -> [Int] {
+        guard let setter, let getter else { return [] }
+        let on = ids.filter { getter(Int32($0)) }
+        for id in on { _ = setter(Int32(id), false) }
+        return on
+    }
+
+    static func give(_ ids: [Int]) {
+        for id in ids { _ = setter?(Int32(id), true) }
+    }
+}

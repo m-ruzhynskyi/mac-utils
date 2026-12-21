@@ -10,6 +10,12 @@ import XCTest
 @MainActor
 final class WindowTests: XCTestCase {
     private var captureSuite = ""
+    /// Сполучення macOS: що вимкнено зараз і всі виклики. Справжні не чіпаються.
+    private final class HotKeys: @unchecked Sendable {
+        var off: Set<Int> = [], calls: [String] = []
+        var keys = InputSourceKeys.standard
+    }
+    private var hotKeys = HotKeys()
 
     /// «Захоплювати мишу» — у своєму наборі: налаштування програми тести не чіпають. Більшість тестів писано для
     /// увімкненого захоплення; тести вимкненого ставлять false самі.
@@ -19,17 +25,30 @@ final class WindowTests: XCTestCase {
         let store = UserDefaults(suiteName: captureSuite)!
         store.set(true, forKey: StreamWindow.captureKey)
         StreamWindow.captureDefaults = store
+        let hotKeys = HotKeys()
+        self.hotKeys = hotKeys
+        StreamWindow.hotKeySystem = .init(read: { hotKeys.keys },
+                                          take: { ids in
+                                              hotKeys.calls.append("-" + ids.map(String.init).joined(separator: ","))
+                                              hotKeys.off.formUnion(ids)
+                                              return ids
+                                          },
+                                          give: { ids in
+                                              hotKeys.calls.append("+" + ids.map(String.init).joined(separator: ","))
+                                              hotKeys.off.subtract(ids)
+                                          })
     }
 
     override func tearDown() {
         UserDefaults().removePersistentDomain(forName: captureSuite)
         StreamWindow.captureDefaults = .standard
+        StreamWindow.hotKeySystem = .init(read: { InputSourceKeys(shortcuts: []) }, take: { _ in [] }, give: { _ in })
         super.tearDown()
     }
 
-    private func key(_ type: NSEvent.EventType, _ code: UInt16, _ flags: NSEvent.ModifierFlags = []) -> NSEvent {
+    private func key(_ type: NSEvent.EventType, _ code: UInt16, _ flags: NSEvent.ModifierFlags = [], repeat again: Bool = false) -> NSEvent {
         NSEvent.keyEvent(with: type, location: .zero, modifierFlags: flags, timestamp: 0, windowNumber: 0, context: nil, characters: "", charactersIgnoringModifiers: "",
-                         isARepeat: false, keyCode: code)!
+                         isARepeat: again, keyCode: code)!
     }
 
     func testKeysGoToThePCOnlyWhileStreaming() {
@@ -104,6 +123,9 @@ final class WindowTests: XCTestCase {
         var down: Set<UInt16>? = []
         override func keyIsDown(_ code: UInt16) -> Bool { down?.contains(code) ?? false }
         override func heldMods() -> MacMods { [] }
+        /// Клавіші, які забрала система (⌘Tab, сполучення Mac Utils): вікно їх не бачить.
+        var systemKeys: UInt64 = 0
+        override func systemKeyDowns() -> UInt64 { systemKeys }
         override func hideApp() { active = false }
         override func orderOut(_: Any?) {}
     }
@@ -286,6 +308,94 @@ final class WindowTests: XCTestCase {
         journal.entries = []
         view.mouseMoved(with: try mouseEvent(.mouseMoved, window, dx: 5, dy: 5))
         XCTAssertEqual(journal.entries, ["місце"], "⌃⌥⇧M — знову місце курсора")
+    }
+
+    /// ⌃Space і ⌃⌥Space (мова) та ⌥⌘D macOS віддає вікну, лише поки в ньому фокус і йде картинка; на ПК мова — Win+Space.
+    func testLanguageShortcutGoesToThePC() {
+        let journal = Journal(), window = Offscreen(sender: Sink(journal: journal))
+        let note = Notification(name: Notification.Name("тест"))
+        window.begin(name: "ПК", settings: settings(.window))
+        XCTAssertEqual(hotKeys.calls, [], "без картинки сполучення лишаються Mac")
+        window.show(.streaming, name: "ПК")
+        XCTAssertEqual(hotKeys.off, [60, 61, 52])
+        journal.entries = []
+        XCTAssertTrue(window.handleKey(key(.flagsChanged, 59, .control)))
+        XCTAssertTrue(window.handleKey(key(.keyDown, 49, .control)))
+        XCTAssertTrue(window.handleKey(key(.keyDown, 49, .control, repeat: true)), "повтор")
+        XCTAssertTrue(window.handleKey(key(.keyUp, 49, .control)))
+        XCTAssertTrue(window.handleKey(key(.flagsChanged, 59, [])))
+        XCTAssertEqual(journal.entries, ["+162", "-162", "+91", "+32", "-32", "-91"], "Ctrl відпущено, тоді Win+Space один раз")
+        XCTAssertTrue(window.handleKey(key(.keyDown, 2, [.command, .option])))
+        XCTAssertEqual(Array(journal.entries.suffix(4)), ["+91", "+68", "-68", "-91"], "⌥⌘D — Win+D, а не Dock")
+
+        // ⌘Tab, Mission Control, інше вікно: сполучення одразу повертаються Mac — і знову забираються, коли фокус тут.
+        window.key = false
+        window.windowDidResignKey(note)
+        XCTAssertEqual(hotKeys.off, [])
+        window.key = true
+        window.windowDidBecomeKey(note)
+        XCTAssertEqual(hotKeys.off, [60, 61, 52])
+        window.active = false
+        window.appResignedActive()
+        XCTAssertEqual(hotKeys.off, [])
+        window.active = true
+        window.windowDidBecomeKey(note)
+        window.show(.waitingForVideo, name: "ПК")
+        XCTAssertEqual(hotKeys.off, [], "без картинки — Mac")
+        window.show(.streaming, name: "ПК")
+        window.restoreSystemKeys()
+        XCTAssertEqual(hotKeys.off, [], "вихід із програми")
+        window.windowDidBecomeKey(note)
+        XCTAssertEqual(hotKeys.off, [60, 61, 52])
+        window.windowWillClose(note)
+        XCTAssertEqual(hotKeys.off, [], "вікно закрито")
+        XCTAssertEqual(hotKeys.calls.filter { $0.hasPrefix("-") }.count, hotKeys.calls.filter { $0.hasPrefix("+") }.count, "\(hotKeys.calls)")
+    }
+
+    /// Сполучення мови користувач вимкнув — їх не забираємо; ⌃Space тоді звичайне Ctrl+Space. Без «клавіатури Mac» ⌥⌘D лишається Mac.
+    func testDisabledLanguageShortcutIsLeftAlone() {
+        hotKeys.keys = InputSourceKeys(shortcuts: [])
+        let journal = Journal(), window = Offscreen(sender: Sink(journal: journal))
+        var plain = settings(.window)
+        plain.macKeys = false
+        window.begin(name: "ПК", settings: plain)
+        window.show(.streaming, name: "ПК")
+        XCTAssertEqual(hotKeys.calls, [])
+        journal.entries = []
+        _ = window.handleKey(key(.flagsChanged, 59, .control))
+        _ = window.handleKey(key(.keyDown, 49, .control))
+        XCTAssertEqual(journal.entries, ["+162", "+32"])
+    }
+
+    /// Подвійне клацання з вільним курсором: рука здригнулася на 1–2 точки (3 пікселі ПК) — Windows однаково має
+    /// побачити обидва натискання в одному місці, інакше тека не відкриється.
+    func testDoubleClickLandsOnTheSameSpot() throws {
+        StreamWindow.captureDefaults.set(false, forKey: StreamWindow.captureKey)
+        let journal = Journal(), window = Offscreen(sender: Sink(journal: journal))
+        window.begin(name: "ПК", settings: settings(.window))
+        window.show(.streaming, name: "ПК")
+        XCTAssertFalse(window.grabbed)
+        let view = try XCTUnwrap(window.contentView?.subviews.first { $0 is VideoView } as? VideoView)
+        view.layoutSubtreeIfNeeded()
+        func click(_ type: NSEvent.EventType, _ p: NSPoint, count: Int) throws -> NSEvent {
+            try XCTUnwrap(NSEvent.mouseEvent(with: type, location: view.convert(p, to: nil), modifierFlags: [], timestamp: 0,
+                                             windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: count, pressure: 1))
+        }
+        let a = NSPoint(x: view.bounds.midX, y: view.bounds.midY), b = NSPoint(x: a.x + 1.5, y: a.y - 1)
+        journal.entries = []
+        journal.positions = []
+        view.mouseDown(with: try click(.leftMouseDown, a, count: 1))
+        view.mouseUp(with: try click(.leftMouseUp, a, count: 1))
+        view.mouseDown(with: try click(.leftMouseDown, b, count: 2))
+        view.mouseUp(with: try click(.leftMouseUp, b, count: 2))
+        XCTAssertEqual(journal.entries, ["місце", "+left", "місце", "-left", "місце", "+left", "місце", "-left"])
+        XCTAssertEqual(journal.positions[2], journal.positions[0], "друге натискання — там, де перше")
+        let atB = journal.positions[3]
+        XCTAssertNotEqual(atB, journal.positions[0], "далі курсор іде за мишею")
+        // Нове одиночне клацання — там, де миша, без прив’язки.
+        journal.positions = []
+        view.mouseDown(with: try click(.leftMouseDown, b, count: 1))
+        XCTAssertEqual(journal.positions, [atB])
     }
 
     func testCursorIsReleased() {
@@ -892,12 +1002,12 @@ final class WindowTests: XCTestCase {
         XCTAssertEqual(AppDelegate.menu().items.compactMap(\.submenu).count, 3)
     }
 
-    private final class Journal: @unchecked Sendable { var entries: [String] = [] }
+    private final class Journal: @unchecked Sendable { var entries: [String] = [], positions: [PointerMapper.Position] = [] }
 
     private struct Sink: InputSink {
         let journal: Journal
         func send(_ key: PCKey, down: Bool) { journal.entries.append((down ? "+" : "-") + "\(key.vk)") }
-        func move(_: PointerMapper.Position) { journal.entries.append("місце") }
+        func move(_ p: PointerMapper.Position) { journal.entries.append("місце"); journal.positions.append(p) }
         func move(dx: Int16, dy: Int16) { journal.entries.append("зсув \(dx),\(dy)") }
         func button(_ button: InputSender.Button, down: Bool) { journal.entries.append((down ? "+" : "-") + "\(button)") }
         func scroll(x: Int16, y: Int16) {}

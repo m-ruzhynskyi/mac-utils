@@ -24,6 +24,8 @@ class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_: Notification) {
         StreamLog.shared.start()
+        // Попередній запуск міг упасти, поки сполучення мови були в нас: повернути macOS ті, що ввімкнені в налаштуваннях.
+        SystemHotKeys.give(SystemHotKeys.enabledInSettings())
         NSApp.mainMenu = Self.menu()
         lastHost = defaults.string(forKey: "host") ?? ""
         // Остання вибрана роздільність; уперше — рідна роздільність панелі.
@@ -291,6 +293,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     private func finishTermination() {
         guard !terminated else { return }
         terminated = true
+        streamWindow.restoreSystemKeys()
         StreamLog.shared.flush()
         if controlled { output.flush(seconds: 0.5) }
         NSApp.reply(toApplicationShouldTerminate: true)

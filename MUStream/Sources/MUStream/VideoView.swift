@@ -32,6 +32,8 @@ final class VideoView: NSView {
 
     private var scroll = ScrollAccumulator(), delta = MouseDelta()
     private var pressed: Set<InputSender.Button> = []
+    /// Де ПК побачив останнє натискання кнопки (вільний курсор).
+    private var lastPress: (button: InputSender.Button, position: PointerMapper.Position)?
     private static let hiddenCursor = NSCursor(image: NSImage(size: NSSize(width: 16, height: 16)), hotSpot: .zero)
 
     override init(frame: NSRect) {
@@ -101,7 +103,15 @@ final class VideoView: NSView {
             if onCapturingClick?() == true { return }
             pressed.insert(button)
         } else if pressed.remove(button) == nil { return }
-        move(event)
+        // Подвійне клацання вирішує macOS (`clickCount`), а Windows — сама, за місцем: друге натискання далі ніж на ±2
+        // пікселі від першого для неї вже окреме. Точка Mac — це 1,5–2 пікселі ПК, і тремтіння руки його ламає;
+        // тому друге натискання — туди ж, де було перше.
+        if down, !isCaptured, event.clickCount > 1, let last = lastPress, last.button == button {
+            onMove?(last.position)
+        } else {
+            move(event)
+            if down { lastPress = isCaptured ? nil : mapper.position(point(event)).map { (button, $0) } }
+        }
         onButton?(button, down, event)
     }
 

@@ -1,8 +1,8 @@
 /// Клавіатура Mac → ПК. Без системи: на вході події вікна, на виході натискання для ПК.
 ///
 /// ⌘ і ⌥ самі на ПК не йдуть, доки не зрозуміло навіщо їх натиснули: інакше перед Ctrl+C на ПК прийшло б «Win натиснута
-/// й відпущена» — і відкрився б «Пуск», а перед Ctrl+← — «Alt», який вмикає меню програми. Одиночне коротке
-/// натискання ⌘ — «Пуск», ⌥ — Alt.
+/// й відпущена» — і відкрився б «Пуск», а перед Ctrl+← — «Alt», який вмикає меню програми. Одиночне натискання ⌘ —
+/// «Пуск», ⌥ — Alt, ⌥⇧ — Alt+Shift (мова Windows), як у Moonlight з Mac Utils.
 ///
 /// Головне правило: усе, що натиснуто на ПК, записано тут, і `releaseAll()` це відпускає (втрата фокуса, обрив, вихід).
 public struct KeyTranslator: Sendable {
@@ -18,8 +18,8 @@ public struct KeyTranslator: Sendable {
     /// «Клавіатура Mac»: ⌘C → Ctrl+C тощо. Вимкнено — клавіші як є, ⌘ = Win.
     public var macKeys: Bool
 
-    /// Довше — вже не «одиночне натискання» ⌘ чи ⌥.
-    static let tapLimit = 0.6
+    /// Сполучення перемикання мови на Mac: на ПК — Win+Space. Порожнє — не перехоплюється.
+    public var language = InputSourceKeys(shortcuts: [])
 
     private struct Held { let key: PCKey; var underCommand: Bool }
     private var held: [UInt16: Held] = [:]
@@ -27,8 +27,10 @@ public struct KeyTranslator: Sendable {
     private var pcMods: Set<PCKey> = []
     /// Фізично натиснуті модифікатори Mac (коди).
     private var physical: Set<UInt16> = []
-    /// Кандидат на одиночне натискання ⌘ або ⌥: код і час.
-    private var tap: (code: UInt16, time: Double)?
+    /// Кандидат на одиночне натискання ⌘ або ⌥: код і скільки клавіш натиснуто в системі на той момент.
+    private var tap: (code: UInt16, keys: UInt64?)?
+    /// Тримають лише ⌥ і ⇧, і жодної клавіші між ними: відпускання — Alt+Shift на ПК.
+    private var altShift = false
 
     public init(macKeys: Bool = true) { self.macKeys = macKeys }
 
@@ -39,8 +41,14 @@ public struct KeyTranslator: Sendable {
 
     public mutating func keyDown(_ code: UInt16, mods: MacMods, isRepeat: Bool = false) -> [Output] {
         tap = nil
+        altShift = false
         reconcile(with: mods)
         var out: [Output] = []
+        // Мова: macOS своє сполучення на цей час віддала вікну; на ПК — Win+Space, утримувані ⌃/⌥ спершу відпустити.
+        if language.matches(keyCode: code, mods: mods) {
+            if isRepeat { return [] }
+            return setMods([.win]) + [.press(.space), .release(.space)] + setMods([])
+        }
         if macKeys {
             if mods == .command, code == 4 { return isRepeat ? [] : [.mac(.hide)] }       // ⌘H
             if mods == .command, code == 46 { return isRepeat ? [] : [.mac(.minimize)] }  // ⌘M
@@ -74,8 +82,10 @@ public struct KeyTranslator: Sendable {
         return [.release(item.key)]
     }
 
-    /// Зміна модифікатора; `mods` — стан після неї, `time` — секунди (для одиночного натискання).
-    public mutating func flagsChanged(_ code: UInt16, mods: MacMods, time: Double) -> [Output] {
+    /// Зміна модифікатора; `mods` — стан після неї. `keys` — лічильник натискань клавіш у всій системі
+    /// (`CGEventSource.counterForEventType`): клавішу між натисканням і відпусканням ⌘ могла забрати macOS чи Mac Utils
+    /// (⌘Tab, глобальні сполучення) — тоді це не одиночне натискання і «Пуск» не відкривається.
+    public mutating func flagsChanged(_ code: UInt16, mods: MacMods, time: Double = 0, keys: UInt64? = nil) -> [Output] {
         if code == KeyMap.capsLock { return [.press(.capsLock), .release(.capsLock)] }
         guard let family = Self.family(code) else { return [] }
         // Друга клавіша тієї ж пари ще натиснута: у `mods` родина лишається, тож дивимося на власний запис.
@@ -88,10 +98,11 @@ public struct KeyTranslator: Sendable {
             // Одиночним вважається лише ⌘ чи ⌥ без інших модифікаторів і клавіш.
             // Клавіші, які вже тримали, теж можуть загубити відпускання, поки натиснуто ⌘.
             if family == .command { for code in held.keys { held[code]?.underCommand = true } }
-            tap = macKeys && (family == .command || family == .option) && mods == family && held.isEmpty ? (code, time) : nil
+            tap = macKeys && (family == .command || family == .option) && mods == family && held.isEmpty ? (code, keys) : nil
+            altShift = macKeys && mods == [.option, .shift] && held.isEmpty
         }
-        let pending = tap
-        if !down { tap = nil }
+        let pending = tap, chord = altShift && !down && (family == .option || family == .shift)
+        if !down { tap = nil; altShift = false }
 
         if !mods.contains(.command), family == .command {
             // Відпускання клавіш, поки натиснуто ⌘, macOS може не віддати — відпускаємо самі.
@@ -100,10 +111,12 @@ public struct KeyTranslator: Sendable {
                 out.append(.release(item.key))
             }
         }
-        if !down, let pending, pending.code == code, time - pending.time < Self.tapLimit, mods.isEmpty {
+        if !down, let pending, pending.code == code, mods.isEmpty, pending.keys == nil || pending.keys == keys {
             let key: PCKey = family == .command ? .win : .alt
             return out + setMods([]) + [.press(key), .release(key)]
         }
+        // ⌥⇧: Alt натискається лише тепер, коли ясно, що між ними клавіші не було (⌥⇧← — виділення, не мова).
+        if chord, !pcMods.contains(.alt) { out += setMods(pcMods.union([.shift, .alt])) }
         // ⇧ і ⌃ — одразу (виділення мишею, Ctrl+клік); ⌘ і ⌥ чекають на клавішу. Без «клавіатури Mac» — усе одразу.
         out += setMods(side(macKeys ? settled(mods) : Self.rawMods(mods)))
         return out
@@ -112,6 +125,7 @@ public struct KeyTranslator: Sendable {
     /// Перед натисканням кнопки миші чи прокруткою: ⌘-клік → Ctrl+клік, ⌥-клік → Alt+клік.
     public mutating func pointer(mods: MacMods) -> [Output] {
         tap = nil
+        altShift = false
         reconcile(with: mods)
         var wanted = Self.rawMods(mods)
         if macKeys, wanted.remove(.win) != nil { wanted.insert(.control) }
@@ -124,6 +138,7 @@ public struct KeyTranslator: Sendable {
         held = [:]
         physical = []
         tap = nil
+        altShift = false
         return out + setMods([])
     }
 
@@ -138,6 +153,7 @@ public struct KeyTranslator: Sendable {
         reconcile(with: mods)
         if mods.isEmpty {
             tap = nil
+            altShift = false
             out += setMods([])
         }
         return out

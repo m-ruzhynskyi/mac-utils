@@ -116,6 +116,11 @@ class StreamWindow: NSWindow, NSWindowDelegate {
         isActive = true
         title = name
         translator.macKeys = settings.macKeys
+        // Сполучення мови могли змінити між сеансами.
+        restoreSystemKeys()
+        languageKeys = readInputSourceKeys()
+        heldHotKeys = languageKeys.shortcuts.map(\.id) + (settings.macKeys ? [SystemHotKeys.dockHiding] : [])
+        translator.language = languageKeys
         releaseMouse()
         // Нове підключення (зокрема з Mac Utils) — збережене налаштування, а не «на весь екран захоплювати».
         mouse = MouseCapture(enabled: captureEnabled)
@@ -151,6 +156,7 @@ class StreamWindow: NSWindow, NSWindowDelegate {
         if !live, view.isLive { releaseEverything() }
         view.isLive = live
         isActive = state.isActive
+        updateSystemKeys()
         overlay.show(state, name: name)
         makeFirstResponder(live ? view : nil)
         if live {
@@ -205,7 +211,7 @@ class StreamWindow: NSWindow, NSWindowDelegate {
         switch event.type {
         case .keyDown: send(translator.keyDown(event.keyCode, mods: mods, isRepeat: event.isARepeat))
         case .keyUp: send(translator.keyUp(event.keyCode))
-        default: send(translator.flagsChanged(event.keyCode, mods: mods, time: event.timestamp))
+        default: send(translator.flagsChanged(event.keyCode, mods: mods, time: event.timestamp, keys: systemKeyDowns()))
         }
         return true
     }
@@ -267,6 +273,34 @@ class StreamWindow: NSWindow, NSWindowDelegate {
     private func releaseEverything() {
         releaseKeys()
         releaseMouse()
+        updateSystemKeys()
+    }
+
+    // MARK: Мова
+
+    /// Сполучення перемикання мови на Mac (типово ⌃Space): читаються на початку сеансу.
+    private var languageKeys = InputSourceKeys(shortcuts: [])
+    /// Номери сполучень macOS, які на час фокуса забираємо: мова і ⌥⌘D (Win+D на ПК).
+    private var heldHotKeys: [Int] = []
+    /// Сполучення macOS вимкнено, поки фокус у вікні з картинкою: натискання приходить сюди — мова йде на ПК як Win+Space.
+    private(set) var holdsSystemKeys = false
+    /// Що саме вимкнули (лише ті, що були ввімкнені) — це й повертаємо.
+    private var takenHotKeys: [Int] = []
+
+    private func updateSystemKeys() {
+        let want = view.isLive && isOpen && isKey && isAppActive && !hiddenWithApp && !closing && !heldHotKeys.isEmpty
+        guard want != holdsSystemKeys else { return }
+        holdsSystemKeys = want
+        if want { takenHotKeys = takeHotKeys(heldHotKeys) } else { giveHotKeys(takenHotKeys); takenHotKeys = [] }
+        StreamLog.shared.write(want ? "сполучення Mac (мова → Win+Space, ⌥⌘D → Win+D) — на ПК" : "сполучення мови й ⌥⌘D повернено Mac")
+    }
+
+    /// Повернути macOS забрані сполучення (вихід із програми, нове підключення).
+    func restoreSystemKeys() {
+        guard holdsSystemKeys else { return }
+        holdsSystemKeys = false
+        giveHotKeys(takenHotKeys)
+        takenHotKeys = []
     }
 
     private func releaseKeys() {
@@ -394,7 +428,10 @@ class StreamWindow: NSWindow, NSWindowDelegate {
     func windowDidResignKey(_: Notification) { releaseEverything() }
     /// Програма неактивна: курсор потрібен Mac, хоч би чи встигло вікно втратити фокус.
     func appResignedActive() { releaseEverything() }
-    func windowDidBecomeKey(_: Notification) { captureIfFullScreen() }
+    func windowDidBecomeKey(_: Notification) {
+        captureIfFullScreen()
+        updateSystemKeys()
+    }
 
     // MARK: Панель
 
@@ -639,6 +676,18 @@ class StreamWindow: NSWindow, NSWindowDelegate {
         return mods
     }
     /// Скільки рухів миші побачила macOS. Дозволів не потребує.
+    /// Скільки клавіш натиснуто в системі: ⌘Tab чи глобальне сполучення Mac Utils вікно не бачить, але лічильник росте.
+    func systemKeyDowns() -> UInt64 { UInt64(CGEventSource.counterForEventType(.hidSystemState, eventType: .keyDown)) }
+    /// Сполучення macOS; тести підміняють цілком, щоб не чіпати справжні.
+    struct HotKeySystem {
+        var read: () -> InputSourceKeys
+        var take: ([Int]) -> [Int]
+        var give: ([Int]) -> Void
+    }
+    nonisolated(unsafe) static var hotKeySystem = HotKeySystem(read: SystemHotKeys.inputSourceKeys, take: SystemHotKeys.take, give: SystemHotKeys.give)
+    private func readInputSourceKeys() -> InputSourceKeys { Self.hotKeySystem.read() }
+    private func takeHotKeys(_ ids: [Int]) -> [Int] { Self.hotKeySystem.take(ids) }
+    private func giveHotKeys(_ ids: [Int]) { Self.hotKeySystem.give(ids) }
     func systemMoves() -> UInt32 {
         [CGEventType.mouseMoved, .leftMouseDragged, .rightMouseDragged, .otherMouseDragged]
             .reduce(0) { $0 &+ CGEventSource.counterForEventType(.hidSystemState, eventType: $1) }
