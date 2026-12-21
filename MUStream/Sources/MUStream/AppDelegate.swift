@@ -98,6 +98,8 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         }
         // Екрани сплять: вікно «не видно», але режим не чіпаємо — інакше на пробудженні екран перемкнувся б ще раз.
         workspace.addObserver(self, selector: #selector(screensSlept), name: NSWorkspace.screensDidSleepNotification, object: nil)
+        // Інша програма стала активною (і не з нас: з іншого монітора) — чи не закрила вона картинку.
+        workspace.addObserver(self, selector: #selector(otherAppActivated), name: NSWorkspace.didActivateApplicationNotification, object: nil)
         workspace.addObserver(self, selector: #selector(screensWoke), name: NSWorkspace.screensDidWakeNotification, object: nil)
         if controlled {
             report(.hello)
@@ -114,6 +116,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     @objc private func systemBack() { streamWindow.setSystemAway(false) }
     @objc private func retryDisplayMode() { streamWindow.retryDisplayMode() }
     @objc private func screensSlept() { streamWindow.setScreensAsleep(true) }
+    @objc private func otherAppActivated() { if streamWindow.isOpen { streamWindow.otherAppActivated() } }
     @objc private func screensWoke() { streamWindow.setScreensAsleep(false) }
     @objc private func spaceChanged() { streamWindow.spaceChanged() }
 

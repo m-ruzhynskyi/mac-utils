@@ -511,6 +511,9 @@ final class MediaTests: XCTestCase {
         XCTAssertFalse(MouseWatch.covered([w(own, browser)], except: own, over: frame), "своє вікно")
         XCTAssertFalse(MouseWatch.covered([w(other, CGRect(x: 1710, y: 0, width: 2560, height: 1440))], except: own, over: frame), "інший монітор")
         XCTAssertFalse(MouseWatch.covered([w(other, CGRect(x: 100, y: 100, width: 600, height: 400))], except: own, over: frame), "невелике вікно")
+        let left = CGRect(x: 0, y: 0, width: 1710 * 0.4, height: 1112), right = CGRect(x: 1710 * 0.6, y: 0, width: 1710 * 0.4, height: 1112)
+        XCTAssertTrue(MouseWatch.covered([w(other, left), w(9, right)], except: own, over: frame), "два по 40 % поруч — разом 80 %")
+        XCTAssertFalse(MouseWatch.covered([w(other, left), w(9, left)], except: own, over: frame), "два по 40 % одне на одному — 40 %")
     }
 
     func testWarpOnlyNearTheEdges() {

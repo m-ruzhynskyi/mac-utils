@@ -167,10 +167,11 @@ class StreamWindow: NSWindow, NSWindowDelegate {
         title = name
         let live = state == .streaming
         if !live, view.isLive { releaseEverything() }
+        let started = live && !view.isLive
         view.isLive = live
         isActive = state.isActive
         updateSystemKeys()
-        updateDisplayMode()
+        if started { refreshCover() } else { updateDisplayMode() }
         overlay.show(state, name: name)
         makeFirstResponder(live ? view : nil)
         if live {
@@ -266,7 +267,7 @@ class StreamWindow: NSWindow, NSWindowDelegate {
 
     /// ⌘Tab і значок у Dock показують програму, але не вікно, прибране через `orderOut`: повертаємо його самі.
     func appBecameActive() {
-        coveredByOthers = false  // ми попереду — нас ніщо не закриває
+        (coveredByOthers, coverKnown) = (false, true)  // ми попереду — нас ніщо не закриває
         let ended = endedInHiddenSpace
         if hiddenWithApp { makeKeyAndOrderFront(nil) }
         if ended { return }  // вікно вже виходить із власного простору
@@ -484,13 +485,20 @@ class StreamWindow: NSWindow, NSWindowDelegate {
     /// Режим тримаємо, поки картинку видно на її екрані, — а не лише поки вікно у фокусі. Інакше кожне клацання на іншому
     /// моніторі, ⌘Tab, оверлей скриншота (Mac Utils, ⌘⇧4) двічі перемикали весь екран: він моргав, вікна Mac
     /// перевпорядковувалися, а снимок робився в одному режимі й показувався в іншому.
-    /// «Картинку видно»: вікно показане, програма не схована (і системою: «Сховати» з Dock, ⌘⌥H з іншої програми), не
-    /// закрите повністю й не на іншому просторі (`occlusionState`) — і для `.cover`, і для `.space`.
-    var pictureVisible: Bool { isVisible && !NSApp.isHidden && occlusionState.contains(.visible) }
-    /// Інша програма попереду й її звичайне вікно закриває картинку (⌘Tab у браузер на тому ж екрані). Рядок меню й Dock
-    /// напівпрозорі — крізь них оклюзія вважає вікно видимим, тож дивимося на вікна над нашим.
+    /// «Картинку видно»: вікно на активному просторі свого екрана, показане, програма не схована (і системою: «Сховати» з
+    /// Dock, ⌘⌥H з іншої програми) — і для `.cover`, і для `.space`. Не `occlusionState`: непрозорий оверлей скриншота
+    /// Mac Utils (рівень `.screenSaver`) робить вікно «оклюдованим», і екран перемикався б посеред вибору області.
+    var pictureVisible: Bool { isOnActiveSpace && isVisible && !NSApp.isHidden }
+    /// Звичайні вікна інших програм (рівень normal) закривають щонайменше половину картинки: ⌘Tab у браузер на тому ж
+    /// екрані. Вищі рівні — оверлеї скриншота, заставка, рядок меню, меню — не рахуються. Поки ми попереду — не закрито.
     private var coveredByOthers = false
+    /// Покриття прочитане після останньої події, що могла його змінити: лише за свіжим читанням вмикаємо 1:1 під
+    /// неактивною програмою (перепідключення, поки попереду браузер).
+    private var coverKnown = false, coverPollPending = false
     private var pictureOnScreen: Bool { pictureVisible && (isAppActive || !coveredByOthers) }
+    /// Опитування покриття: поки режим перемкнуто чи повернуто через покриття, а попереду інша програма — раз на секунду
+    /// (вікно браузера могло з’явитися пізніше, зсунутися чи закритися). Лише `CGWindowList` за межами й рівнем.
+    static let coverPoll: TimeInterval = 1
     /// Картинки не видно: режим повертаємо не одразу — свайп туди й назад, ⌘Tab туди й назад за 2 с не перемикають екран.
     static let displayGrace: TimeInterval = 2
     private var offScreenSince: Double?, graceCheckPending = false
@@ -505,24 +513,28 @@ class StreamWindow: NSWindow, NSWindowDelegate {
         DispatchQueue.main.asyncAfter(deadline: .now() + delay) { MainActor.assumeIsolated(work) }
     }
 
-    /// Чи закриває картинку вікно іншої програми — після ⌘Tab одразу й ще раз, коли вона встигне показати вікна.
-    private func checkCover() {
-        guard switchedDisplay != nil, !isAppActive else { return }
-        for delay in [0, 0.5] {
-            schedule(delay) { [weak self] in
-                guard let self, self.switchedDisplay != nil, !self.isAppActive else { return }
-                self.readCover { [weak self] covered in
-                    guard let self, covered != self.coveredByOthers, !self.isAppActive else { return }
-                    self.coveredByOthers = covered
-                    self.updateDisplayMode()
-                }
-            }
+    /// Перечитати покриття: ми стали неактивні, активувалася інша програма, змінилася оклюзія, почалася картинка.
+    /// Незалежно від того, чи режим уже перемкнуто: інакше перепідключення під браузером вмикало б 1:1.
+    private func refreshCover() {
+        guard !isAppActive else {
+            (coveredByOthers, coverKnown) = (false, true)
+            return updateDisplayMode()
         }
+        coverKnown = false
+        readCover { [weak self] covered in
+            guard let self, !self.isAppActive else { return }
+            (self.coveredByOthers, self.coverKnown) = (covered, true)
+            self.updateDisplayMode()
+        }
+    }
+
+    private var displayAllowed: Bool {
+        switchesDisplay && mode != .window && !leavingSpace && view.isLive && isOpen && !hiddenWithApp && !closing && !systemAway
     }
 
     private func updateDisplayMode() {
         // Причини, з якими режим повертається одразу: немає картинки, вікно, вихід із повного екрана, ⌘H, блокування.
-        let allowed = switchesDisplay && mode != .window && !leavingSpace && view.isLive && isOpen && !hiddenWithApp && !closing && !systemAway
+        let allowed = displayAllowed
         let onScreen = pictureOnScreen || screensAsleep && switchedDisplay != nil
         if onScreen || !allowed {
             offScreenSince = nil
@@ -538,8 +550,11 @@ class StreamWindow: NSWindow, NSWindowDelegate {
                 self?.updateDisplayMode()
             }
         }
-        // Нове перемикання (і після перепідключення) — лише коли картинку справді видно.
+        // Нове перемикання (і після перепідключення) — лише коли картинку справді видно: під неактивною програмою — за
+        // свіжим читанням покриття; поки екрани сплять — ні (і на інший екран теж), вмикається на пробудженні.
         let want = allowed && onScreen
+        let mayStart = want && (isAppActive || coverKnown) && !screensAsleep
+        defer { pollCoverIfNeeded() }
         let system = Self.displaySystem
         if let switched = switchedDisplay, !(want || allowed && inGrace) || switched.id != displayID {
             // Запис стирається після повернення; не вдалося — ще раз на зміну екранів, пробудження й активацію, але не
@@ -554,13 +569,24 @@ class StreamWindow: NSWindow, NSWindowDelegate {
             switchedDisplay = nil
             failedRestores = 0
         }
-        guard want, switchedDisplay == nil, let id = displayID, let current = system.current(id),
+        guard mayStart, switchedDisplay == nil, let id = displayID, let current = system.current(id),
               let target = DisplayModes.pick(current: current, modes: system.modes(id), stream: (Int(view.streamSize.width), Int(view.streamSize.height)))
         else { return }
         guard system.apply(id, target.id) else { return StreamLog.shared.write("екран: режим \(target.pixelWidth)×\(target.pixelHeight) не ввімкнувся") }
         switchedDisplay = (id, current.id)
         StreamLog.shared.write("екран: \(target.width)×\(target.height) pt = \(target.pixelWidth)×\(target.pixelHeight) px на час сеансу "
             + "(було \(current.width)×\(current.height) pt = \(current.pixelWidth)×\(current.pixelHeight) px)")
+    }
+
+    private func pollCoverIfNeeded() {
+        guard displayAllowed, !isAppActive, switchedDisplay != nil || coveredByOthers, !coverPollPending else { return }
+        coverPollPending = true
+        schedule(Self.coverPoll) { [weak self] in
+            guard let self else { return }
+            self.coverPollPending = false
+            guard self.displayAllowed, !self.isAppActive, self.switchedDisplay != nil || self.coveredByOthers else { return }
+            self.refreshCover()
+        }
     }
 
     /// Колишній режим — лише цього екрана й за id: загальне `CGRestorePermanentDisplayConfiguration` зачепило б інші
@@ -723,10 +749,12 @@ class StreamWindow: NSWindow, NSWindowDelegate {
     /// Програма неактивна: курсор потрібен Mac, хоч би чи встигло вікно втратити фокус.
     func appResignedActive() {
         releaseEverything()
-        checkCover()
+        refreshCover()
     }
-    /// Вікно стало видимим чи невидимим: інший простір, повністю закрите, сховане системою.
-    func windowDidChangeOcclusionState(_: Notification) { updateDisplayMode() }
+    /// Активувалася якась програма (і не з MU Stream: з іншого монітора в браузер на нашому екрані) — перечитати покриття.
+    func otherAppActivated() { refreshCover() }
+    /// Оклюзія — лише привід перечитати: сама вона «не видно» не означає (оверлей скриншота непрозорий).
+    func windowDidChangeOcclusionState(_: Notification) { refreshCover() }
     /// Програму сховала чи показала система (Dock, ⌘⌥H з іншої програми): `appResignedActive` тоді може й не прийти.
     func appHiddenChanged() { updateDisplayMode() }
 

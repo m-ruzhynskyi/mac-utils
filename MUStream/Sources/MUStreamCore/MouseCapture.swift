@@ -91,14 +91,22 @@ public struct MouseWatch: Sendable {
         }.map(\.number))
     }
 
-    /// Звичайне вікно іншої програми (рівень 0, непрозоре) закриває щонайменше половину картинки: ⌘Tab у браузер на тому ж
-    /// екрані. Оверлеї скриншота, рядок меню й Dock — вищі рівні, вікна на іншому моніторі — не над картинкою.
+    /// Звичайні вікна інших програм (рівень 0, непрозорі) разом закривають щонайменше половину картинки: ⌘Tab у браузер на
+    /// тому ж екрані, браузер і термінал поруч. Оверлеї скриншота, заставка, рядок меню, Dock, меню — вищі рівні; вікна на
+    /// іншому моніторі — не над картинкою. Площа об’єднання — за сіткою точок (перетини не рахуються двічі).
     public static func covered(_ windows: [Window], except own: Int32, over frame: CGRect) -> Bool {
         guard frame.width > 0, frame.height > 0 else { return false }
-        return windows.contains { w in
-            let part = w.bounds.intersection(frame)
-            return w.owner != own && w.layer == 0 && w.alpha > 0.5 && !part.isNull && part.width * part.height >= frame.width * frame.height * 0.5
+        let normal = windows.filter { $0.owner != own && $0.layer == 0 && $0.alpha > 0.5 && $0.bounds.intersects(frame) }.map(\.bounds)
+        guard !normal.isEmpty else { return false }
+        let side = 24
+        var hit = 0
+        for i in 0..<side {
+            for j in 0..<side {
+                let p = CGPoint(x: frame.minX + (Double(i) + 0.5) * frame.width / Double(side), y: frame.minY + (Double(j) + 0.5) * frame.height / Double(side))
+                if normal.contains(where: { $0.contains(p) }) { hit += 1 }
+            }
         }
+        return hit * 2 >= side * side
     }
 }
 
