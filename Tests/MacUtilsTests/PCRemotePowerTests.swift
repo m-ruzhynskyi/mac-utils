@@ -182,6 +182,73 @@ final class PCRemotePowerTests: XCTestCase {
         XCTAssertFalse(PCRemotePower.quiet(id), "выключили другой ПК — тревоги этого не глушатся")
     }
 
+    /// Только что выключенный с Mac ПК (`.off`, тревоги молчат 3 мин) — через сохранённое состояние, без двойника.
+    private func seedOff(_ pc: String) throws {
+        let s = PCPowerState(action: .shutdown, force: false, phase: .off, sentAt: Date(), changedAt: Date())
+        suite.set(try JSONEncoder().encode(s), forKey: PCRemotePower.key + pc)
+        PCRemotePower.load([pc])
+        XCTAssertTrue(PCRemotePower.quiet(pc))
+    }
+
+    /// Ревью 2, А: монитор Moonlight следит за ПК с адресом из Moonlight — молчит о нём, а не о первом ПК. В обе стороны.
+    func testMoonlightMutesThePCMoonlightWatches() throws {
+        let main = LinkRoster.mainID, office = other
+        let saved = PCRemoteCenter.model.pcs
+        defer { PCRemoteCenter.model.pcs = saved; PCRemotePower.forget(main) }
+        PCRemoteCenter.model.pcs = [PCRemoteInfo(id: main, name: "Дом", host: "100.64.0.1", link: .online),
+                                    PCRemoteInfo(id: office, name: "Офис", host: "100.64.0.2", link: .online)]
+        let gone = PCEvent.gone(lastHeard: Date())
+        let watchesOffice = PCTarget(host: "100.64.0.2", name: "Офис", source: .moonlight)
+        let watchesHome = PCTarget(host: "100.64.0.1", name: "Дом", source: .moonlight)
+        XCTAssertEqual(PCRemotePower.moonlightID(PCRemoteCenter.model.pcs, target: watchesOffice), office)
+        XCTAssertEqual(PCRemotePower.moonlightID(PCRemoteCenter.model.pcs, target: PCTarget(host: "10.1.1.1", name: "?", source: .manual)), main,
+                       "адреса Moonlight нет в списке — первый ПК, как в панели")
+
+        // Перезагружаем «Дом», Moonlight смотрит на «Офис»: «Офис пропал — похоже, нет света» — тревога.
+        try seedOff(main)
+        XCTAssertFalse(PCStatusCenter.muted(gone, target: watchesOffice), "пропал свет в офисе — не прячем")
+        XCTAssertTrue(PCStatusCenter.muted(gone, target: watchesHome))
+        PCRemotePower.forget(main)
+
+        // Выключили «Офис», Moonlight смотрит на «Офис»: «пропал» — по нашей команде.
+        try seedOff(office)
+        XCTAssertTrue(PCStatusCenter.muted(gone, target: watchesOffice), "выключили офис с Mac — без ложной тревоги")
+        XCTAssertFalse(PCStatusCenter.muted(gone, target: watchesHome))
+    }
+
+    /// Ревью 2, Д: `PCPowerService.update(nil)` спрашивает приложение, а приложение — о первом ПК (ДБЖ — от `LinkCenter.client`).
+    func testUPSAsksAboutMainPC() throws {
+        let service = PCPowerService.shared
+        defer { service.quietLinkDrop = { false }; PCRemotePower.forget(LinkRoster.mainID) }
+        var asked = 0
+        service.quietLinkDrop = { asked += 1; return false }
+        service.setForSnapshots(nil, now: Date())
+        service.update(nil)
+        XCTAssertEqual(asked, 1, "обрыв связи — служба ДБЖ спрашивает, наша ли это команда")
+
+        PCRemotePower.installUPSQuiet(service)
+        try seedOff(other)
+        XCTAssertFalse(service.quietLinkDrop(), "выключили другой ПК — «вероятно, выключился» первого не глушится")
+        try seedOff(LinkRoster.mainID)
+        XCTAssertTrue(service.quietLinkDrop())
+    }
+
+    /// Тот же `UPSNotifier`: тихий обрыв после команды, свет вернулся, при следующей пропаже — снова «вероятно, выключился».
+    func testUPSNoticeReturnsAfterQuietDrop() {
+        let t0 = Date()
+        func snap(_ source: UPSReading.Source, _ at: TimeInterval) -> UPSSnapshot {
+            UPSSnapshot(reading: UPSReading(source: source, percent: 60, minutesLeft: 10, via: .viewpower),
+                        receivedAt: t0.addingTimeInterval(at), online: true, pcName: "Мини-ПК", uptime: 100)
+        }
+        var n = UPSNotifier()
+        _ = n.step(snap(.battery, 0), now: t0)
+        XCTAssertNil(PCPowerService.linkDrop(&n, last: snap(.battery, 0), quiet: true, at: t0.addingTimeInterval(2)).notice)
+        _ = n.step(snap(.ac, 600), now: t0.addingTimeInterval(600))
+        _ = n.step(snap(.battery, 3600), now: t0.addingTimeInterval(3600))
+        let later = PCPowerService.linkDrop(&n, last: snap(.battery, 3600), quiet: false, at: t0.addingTimeInterval(3602))
+        XCTAssertEqual(later.notice?.title, "Мини-ПК не на связи — вероятно, выключился")
+    }
+
     func testNotOnlineRejectsWithoutQuiet() {
         let offline = LinkClient(signer: LinkKey(), storage: MemoryLinkPairStorage(), appVersion: "1", macName: "Mac", log: { _ in })
         PCRemotePower.send(id, .shutdown, force: false, client: offline)

@@ -6,7 +6,6 @@ import MUDesign
 import MUL10n
 import MUFeatureCatalog
 import MULink
-import MUPCPower
 import MUPCRemote
 import MUPCStatus
 import SystemConfiguration
@@ -66,8 +65,7 @@ enum PCRemoteCenter {
         PCRemotePower.name = { id in model.pcs.first(where: { $0.id == id })?.name ?? PCRemoteText.newPCName }
         PCRemotePower.connect = { connect($0, preset: nil) }
         PCRemotePower.load(roster.ids)
-        // ДБЖ — о первом ПК (`LinkCenter.client`).
-        PCPowerService.shared.quietLinkDrop = { PCRemotePower.quiet(LinkRoster.mainID) }
+        PCRemotePower.installUPSQuiet()
         model.canAdd = { roster.canAdd }
         model.hotKeyKeys = { HotKeyRegistry.combo(for: .connectPC).keys }
         model.openSettings = { SettingsWindowController.shared.show(section: .pc) }

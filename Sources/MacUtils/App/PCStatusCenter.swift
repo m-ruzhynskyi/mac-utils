@@ -110,7 +110,7 @@ enum PCStatusCenter {
         guard PCStatusPrefs.bool(PCStatusPrefs.notify, default: true) else { return }
         // Этот ПК выключают, усыпляют или перезагружают с этого Mac (§6.8): «пропал» и «вернулся» — по нашей же команде,
         // о них говорит строка ПК и свой тост «снова в сети». Только недолго и только о нём (`PCPowerTracker.quiet`).
-        if PCRemotePower.silences(event, id: LinkRoster.mainID) {
+        if muted(event, target: target) {
             Log.pcStatus.info("ПК: \(String(describing: event), privacy: .public) после команды питания с Mac — без тоста")
             return
         }
@@ -124,6 +124,11 @@ enum PCStatusCenter {
             Toast.show(autoConnect && notice.offersConnect ? L("%@ — подключаю Moonlight", notice.title) : notice.title,
                        symbol: notice.symbol, tint: tint, detail: notice.detail, duration: 8)
         }
+    }
+
+    /// Тост о ПК не нужен: ПК, за которым следит Moonlight (`target`), пропадает по команде с этого Mac.
+    static func muted(_ event: PCEvent, target: PCTarget) -> Bool {
+        PCRemotePower.silencesMoonlight(event, target: target, pcs: PCRemoteCenter.model.pcs)
     }
 
     // MARK: - Подключить в Moonlight

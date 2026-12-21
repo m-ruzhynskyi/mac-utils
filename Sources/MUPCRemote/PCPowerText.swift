@@ -151,6 +151,7 @@ package enum PCPowerText {
         case .noAnswer: return L("ПК не ответил и остался на связи — команда, похоже, не выполнена")
         case .notConnected: return L("Нет связи с ПК — команда не отправлена")
         case .windows(5?): return L("Windows не дала: нет прав (код 5)")
+        case .windows(2?) where action == .sleep: return L("Сон на этом ПК недоступен (код 2)")
         case .windows(1115?), .windows(1190?): return L("Windows уже выключается — закончите на самом ПК")
         case .windows(let code?): return L("Windows не выполнила команду (код %lld)", code)
         case .windows(nil): return L("ПК не ответил и остался на связи — команда, похоже, не выполнена")

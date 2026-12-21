@@ -109,6 +109,11 @@ final class PCPowerControlTests: XCTestCase {
         _ = late.tick(now: at(61))
         _ = late.link(online: false, now: at(61 + PCPowerTracker.stuckShown + 1))
         XCTAssertNil(late.state, "пропал позже — не наш сон: без «спит с …»")
+        var soon = accepted(.sleep)
+        _ = soon.tick(now: at(61))
+        _ = soon.link(online: false, now: at(90))
+        XCTAssertNil(soon.state, "«не заснул» и потом пропал — сон не вышел, пропажа не наша: тревоги не глушим")
+        XCTAssertFalse(soon.quiet(now: at(91)))
     }
 
     func testStuckAfterMinuteThenForce() {
@@ -301,6 +306,8 @@ final class PCPowerControlTests: XCTestCase {
         XCTAssertEqual(PCPowerText.line(state(.shutdown, .failed(.disabled)), appName: "MU Station", calendar: cal),
                        "Не выполнено: на ПК выключено «Питание с Mac» (MU Station → Функции)")
         XCTAssertEqual(PCPowerText.line(state(.restart, .failed(.windows(code: 5))), appName: nil, calendar: cal), "Windows не дала: нет прав (код 5)")
+        XCTAssertEqual(PCPowerText.line(state(.sleep, .failed(.windows(code: 2))), appName: nil, calendar: cal), "Сон на этом ПК недоступен (код 2)")
+        XCTAssertEqual(PCPowerText.line(state(.restart, .failed(.windows(code: 2))), appName: nil, calendar: cal), "Windows не выполнила команду (код 2)")
         XCTAssertEqual(PCPowerText.line(state(.restart, .failed(.windows(code: 1115))), appName: nil, calendar: cal),
                        "Windows уже выключается — закончите на самом ПК")
         XCTAssertEqual(PCPowerText.pill(state(.shutdown, .stuck)), "не выключился")

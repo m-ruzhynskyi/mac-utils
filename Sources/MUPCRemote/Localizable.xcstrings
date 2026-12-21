@@ -1871,6 +1871,23 @@
         }
       }
     },
+    "Сон на этом ПК недоступен (код 2)" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sleep isn’t available on this PC (code 2)"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сон на цьому ПК недоступний (код 2)"
+          }
+        }
+      }
+    },
     "Спит с %@" : {
       "extractionState" : "manual",
       "localizations" : {

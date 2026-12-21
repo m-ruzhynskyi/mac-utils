@@ -198,7 +198,11 @@ package struct PCPowerTracker: Equatable, Sendable {
             if s.droppedAt == nil { s.droppedAt = now; state = s }
         case .accepted:
             state = Self.down(s, at: now)
+        case .stuck where s.action == .sleep:
+            // «Не заснул» — сон не вышел (запрещён, Modern Standby): пропал позже — не наш сон, тревоги как обычно.
+            state = nil
         case .unsure where age <= Self.unsureWait, .stuck where age <= Self.stuckShown:
+            // Без ответа — команда сработала; «не выключился» — человек у ПК всё же выключил.
             state = Self.down(s, at: now)
         case .unsure, .stuck, .back:
             // Пропал позже или уже вернулся после перезагрузки — это не наша команда.

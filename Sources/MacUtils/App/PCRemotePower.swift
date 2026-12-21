@@ -2,6 +2,7 @@ import Foundation
 import MUCore
 import MUDesign
 import MULink
+import MUPCPower
 import MUPCRemote
 import MUPCStatus
 import SwiftUI
@@ -40,8 +41,28 @@ enum PCRemotePower {
     /// после нашей перезагрузки (свой тост «снова в сети» уже был).
     static func silences(_ event: PCEvent, id: String, now: Date = Date()) -> Bool {
         guard let t = trackers[id] else { return false }
-        if case .back = event { return t.quietReturn(now: now) }
-        return t.quiet(now: now)
+        switch event {
+        // «Вернулся» и «Sunshine не отвечает» сразу после нашей перезагрузки — не тревога (Sunshine стартует позже).
+        case .back, .sunshineDown: return t.quietReturn(now: now)
+        case .gone: return t.quiet(now: now)
+        }
+    }
+
+    /// О каком ПК тосты монитора Moonlight: ПК с адресом из Moonlight, иначе первый (как панель, `PCPanelRules.moonlightPC`).
+    static func moonlightID(_ pcs: [PCRemoteInfo], target: PCTarget) -> String {
+        PCPanelRules.moonlightPC(pcs, targetHost: target.host) ?? LinkRoster.mainID
+    }
+
+    /// Тост монитора Moonlight (`PCStatusCenter.show`) не нужен: тот ПК, за которым он следит, пропадает по нашей команде.
+    static func silencesMoonlight(_ event: PCEvent, target: PCTarget, pcs: [PCRemoteInfo], now: Date = Date()) -> Bool {
+        silences(event, id: moonlightID(pcs, target: target), now: now)
+    }
+
+    /// ДБЖ приходит от первого ПК (`LinkCenter.client`, `PCPowerGlue`): «вероятно, выключился» молчит только о нём.
+    static let upsID = LinkRoster.mainID
+
+    static func installUPSQuiet(_ service: PCPowerService = .shared) {
+        service.quietLinkDrop = { PCRemotePower.quiet(PCRemotePower.upsID) }
     }
 
     static func state(_ id: String) -> PCPowerState? { trackers[id]?.state }
