@@ -513,7 +513,14 @@ package final class LinkClient: ObservableObject, @unchecked Sendable {
             files.abort("not-paired"); incoming.abort()
             // Связать с другим (или тем же) ПК: прежний ПК сначала отвязывается, старая пара стирается.
             if storage.load() != nil {
-                if isReady, let c = connection { c.send(LinkCodec.encode(.unpair)); log("связываю заново: прежний ПК отвязан") }
+                if isReady, let c = connection {
+                    // Как в `forget()`: close сразу следом мог обогнать `unpair` на ПК, и прежний ПК не забывал Mac.
+                    connection = nil
+                    c.onText = nil; c.onBinary = nil; c.onClose = nil
+                    c.send(LinkCodec.encode(.unpair))
+                    queue.asyncAfter(deadline: .now() + 1) { c.close(code: LinkWire.Close.normal) }
+                    log("связываю заново: прежний ПК отвязан")
+                }
                 try? storage.clear()
                 publish { $0.pair = nil; $0.status = nil }
             }
