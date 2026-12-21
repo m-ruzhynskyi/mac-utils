@@ -118,18 +118,34 @@ test("канал «Отправить на Mac»: 300 запусков mu-drop.e
   assert.deepEqual([...batches[0]].sort(), [...all].sort(), "все 300 путей");
 });
 
-test("Gatherer: каждый новый путь продлевает ожидание; запуски без конца — не дольше maxMs", async () => {
+test("Gatherer: каждый новый путь продлевает ожидание; запуски без конца — не дольше maxMs", () => {
+  // Свои часы и таймеры: без гонок с разрешением таймеров Windows.
+  let now = 0;
+  const timers = new Map();
+  let seq = 0;
+  const fakeTimers = { setTimeout: (fn, ms) => { const id = ++seq; timers.set(id, { fn, at: now + ms }); return id; }, clearTimeout: (id) => timers.delete(id) };
+  const advance = (ms) => {
+    const end = now + ms;
+    for (;;) {
+      const due = [...timers].filter(([, x]) => x.at <= end).sort((a, b) => a[1].at - b[1].at)[0];
+      if (!due) break;
+      now = due[1].at; timers.delete(due[0]); due[1].fn();
+    }
+    now = end;
+  };
   const got = [];
-  const g = new S.Gatherer((p) => got.push(p), { ms: 60, maxMs: 250 });
-  for (let i = 0; i < 6; i++) { g.add([`C:\\${i}`]); await new Promise((r) => setTimeout(r, 40)); }
+  const g = new S.Gatherer((p) => got.push(p), { ms: 60, maxMs: 250, now: () => now, timers: fakeTimers });
+  for (let i = 0; i < 6; i++) { g.add([`C:\\${i}`]); advance(40); }
   assert.equal(got.length, 0, "пока запуски идут чаще ms — ждём");
-  await new Promise((r) => setTimeout(r, 120));
+  advance(60);
   assert.deepEqual(got, [["C:\\0", "C:\\1", "C:\\2", "C:\\3", "C:\\4", "C:\\5"]]);
   got.length = 0;
-  const stop = Date.now() + 500;
-  let i = 0;
-  while (Date.now() < stop) { g.add([`D:\\${i++}`]); await new Promise((r) => setTimeout(r, 30)); }
-  assert.ok(got.length >= 1, "maxMs — пакет ушёл, хотя запуски шли");
+  for (let i = 0; i < 12; i++) { g.add([`D:\\${i}`]); advance(30); }
+  assert.equal(got.length, 1, "через maxMs (250) пакет ушёл, хотя запуски шли каждые 30");
+  assert.equal(got[0].length, 9);
+  advance(100);
+  assert.equal(got.length, 2, "остальное — следующим пакетом");
+  assert.equal(got[0].length + got[1].length, 12);
 });
 
 test("SendQueue: идёт пакет — пути в очередь ({ queued }), без «занято»; пакет кончился — один следующий пакет", async () => {
