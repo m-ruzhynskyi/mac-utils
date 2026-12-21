@@ -1280,7 +1280,7 @@ final class WindowTests: XCTestCase {
         list.add("198.51.100.7", name: "Ноутбук у вітальні")
         list.rename("192.0.2.10", to: "Робочий ПК")
         window.show(list) { address in
-            ConnectWindow.Pairing(paired: address != "198.51.100.7", date: nil, name: address.hasPrefix("gaming") ? "Ігровий ПК" : "DESKTOP-1")
+            ConnectWindow.Pairing(paired: address != "198.51.100.7", date: nil, name: address.hasPrefix("gaming") ? "Ігровий ПК" : "ПК-1")
         }
         XCTAssertEqual(window.listedNames, ["Ігровий ПК", "Робочий ПК", "Ноутбук у вітальні"], "без своєї назви — та, що повідомив ПК")
         XCTAssertEqual(window.selectedAddress, "gaming-pc.example.ts.net", "вибраний — останній")
