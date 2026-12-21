@@ -1,10 +1,21 @@
 # MU Stream
 
 Робочий стіл Windows-ПК у вікні Mac: приймає відео та звук від [Sunshine](https://github.com/LizardByte/Sunshine), надсилає клавіші й мишу.
-Прототип. Лише Apple silicon.
+Лише Apple silicon, macOS 15 і новіша.
 
-**Ліцензія — GPL-3.0** (`LICENSE`). Решта репозиторію, в якому лежить ця папка, — закрита програма Mac Utils з власною ліцензією.
-MU Stream її коду не містить і не лінкує; Mac Utils запускає MU Stream окремим процесом. Складники — `THIRD_PARTY.md`.
+*A small macOS client for Sunshine (Windows PC desktop in a Mac window), built on moonlight-common-c. GPL-3.0.
+Build instructions are below; the code and comments are in Ukrainian.*
+
+**Ліцензія — GPL-3.0** (`LICENSE`). Складники та їхні ліцензії — `THIRD_PARTY.md`, тексти ліцензій — `Vendor/`.
+
+MU Stream — окрема програма. Її ж вкладено в Mac Utils (`Mac Utils.app/Contents/Helpers/MU Stream.app`): Mac Utils
+запускає її окремим процесом і керує нею рядками JSON (`--control`). Коду Mac Utils тут немає, і MU Stream його не лінкує.
+
+## Версії
+
+Тег `v<версія>` — рівно той код, з якого зібрано MU Stream цієї версії (версія — `CFBundleShortVersionString` в `Info.plist`,
+у Mac Utils — «Параметри → Windows-ПК → Робочий стіл ПК → О компоненте → Исходный код»).
+Список: https://github.com/m-ruzhynskyi/mu-stream/tags
 
 ## Збірка
 
@@ -29,7 +40,7 @@ OpenSSL і Opus з Homebrew зібрані під версію macOS, на як�
 - без аргументів — вікно підключення;
 - `--connect <адреса>` — одразу, з останніми параметрами;
 - `--help`, `--self-test` — відповідь у термінал, без вікон, мережі та звуку;
-- `--control` — рядки JSON через stdin/stdout: команди `connect`, `disconnect`, `show`, `quit`; події `hello`, `state`, `stats`
+- `--control` — рядки JSON через stdin/stdout: команди `connect`, `disconnect`, `show`, `quit`, `lock`; події `hello`, `state`, `stats`, `notice`, `closed`, `disconnect-requested`
   (`Sources/MUStreamCore/ControlProtocol.swift`).
 
 Під час сеансу ⌃⌥⇧Q відключає, ⌃⌥⇧F перемикає повний екран, ⌃⌥⇧M захоплює й відпускає мишу (на весь екран захоплено одразу). «Завершити сеанс на ПК» у меню закриває робочий стіл на ПК.

@@ -54,6 +54,27 @@ final class StreamComponentTests: XCTestCase {
         XCTAssertEqual(lines.append(Data("0123456789\ngh\n".utf8)).map { String(decoding: $0, as: UTF8.self) }, ["gh"], "слишком длинная — отбросить")
     }
 
+    /// «Исходный код»: тег версии вложенной MU Stream в открытом репозитории (GPL-3.0 — именно этот код); без версии — репозиторий.
+    func testSourceURLPointsAtTheBundledVersion() throws {
+        func app(_ version: String?) throws -> URL {
+            let url = folder.appending(path: "\(UUID().uuidString)/MU Stream.app")
+            try FileManager.default.createDirectory(at: url.appending(path: "Contents/MacOS"), withIntermediateDirectories: true)
+            var info: [String: Any] = ["CFBundleIdentifier": StreamComponent.bundleID, "CFBundleExecutable": StreamComponent.executableName]
+            if let version { info["CFBundleShortVersionString"] = version }
+            try PropertyListSerialization.data(fromPropertyList: info, format: .xml, options: 0).write(to: url.appending(path: "Contents/Info.plist"))
+            return url
+        }
+        XCTAssertEqual(StreamComponent.sourceURL(app: try app("1.2.3")).absoluteString, "https://github.com/m-ruzhynskyi/mu-stream/tree/v1.2.3")
+        for bad in [nil, "0.0.0", "1.2", "1.2.3-beta"] {
+            XCTAssertEqual(StreamComponent.sourceURL(app: try app(bad)), StreamComponent.repository, bad ?? "нет версии")
+        }
+        XCTAssertEqual(StreamComponent.sourceURL(app: nil), StreamComponent.repository)
+        // Из пути к исполняемому файлу — та же папка .app.
+        let bundled = try app("4.5.6")
+        let component = StreamComponent(executable: bundled.appending(path: "Contents/MacOS/MUStream"))
+        XCTAssertEqual(component.sourceURL.absoluteString, "https://github.com/m-ruzhynskyi/mu-stream/tree/v4.5.6")
+    }
+
     func testNoComponent() {
         let missing = StreamComponent(executable: nil)
         XCTAssertFalse(missing.isAvailable)

@@ -191,6 +191,7 @@ final class PCDesktopTests: XCTestCase {
         var isRunning = false
         var isQueued = false
         var licensesFolder: URL? { URL(fileURLWithPath: "/tmp/licenses") }
+        var sourceURL: URL? { URL(string: "https://example.com/source") }
         var starts = true
         var connects: [(String, MoonlightPreset, BuiltinOptions)] = []
         var shown = 0, disconnected = 0, winL = 0

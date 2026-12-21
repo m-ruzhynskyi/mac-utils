@@ -41,6 +41,7 @@ struct PCPage: View {
                     LinkSettingsView(client: PCRemoteCenter.client(for: id), defaultHost: id == LinkRoster.mainID ? moonlightHost : nil)
                         .id(id)
                 }
+                PCWakeToggle()
                 PCStatusSettingsView(monitor: PCStatusCenter.monitor, actions: PCStatusCenter.actions)
                 PCDesktopSettingsRow(session: PCDesktopCenter.session, hotKey: PCDesktopCenter.hotKeyTitle)
                 // winapp-hidden-1212: обе настройки Windows App — в своей группе.
@@ -54,6 +55,20 @@ struct PCPage: View {
                 PCPowerRow(open: { showPower = true })
             }
             .onAppear { if moonlightHost == nil { moonlightHost = MoonlightHosts.defaultAddress() } }
+        }
+    }
+}
+
+/// «Показывать «Разбудить»»: кнопка Wake-on-LAN в строке ПК панели значка, когда ПК не в сети. По умолчанию выключено
+/// (решение 21.12): будить ПК нужно редко, а строка с подсказкой про сеть занимала место у каждого ПК.
+struct PCWakeToggle: View {
+    @AppStorage(Pref.pcShowWake) private var enabled = false
+
+    var body: some View {
+        ListCard {
+            ToggleRow(L("Показывать «Разбудить»"),
+                      subtitle: L("Кнопка в строке ПК, когда ПК не в сети: будит его по сети (Wake-on-LAN), если Mac в той же сети"),
+                      systemImage: "sunrise", isOn: $enabled)
         }
     }
 }

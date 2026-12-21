@@ -164,6 +164,10 @@ package struct PCDesktopSettingsSheet: View {
                           systemImage: "textformat", isOn: $yuv444)
                 Row(L("О компоненте"), subtitle: L("MU Stream — отдельная открытая программа под лицензией GPLv3, использует moonlight-common-c"),
                     systemImage: "doc.text") {
+                    if let source = session.builtin?.sourceURL {
+                        Button(L("Исходный код")) { openURL(source) }.buttonStyle(.graphite(.secondary, size: .compact))
+                            .help(source.absoluteString)
+                    }
                     if let folder = session.builtin?.licensesFolder {
                         Button(L("Лицензии")) { openURL(folder) }.buttonStyle(.graphite(.secondary, size: .compact))
                     }

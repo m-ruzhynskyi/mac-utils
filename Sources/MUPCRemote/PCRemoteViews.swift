@@ -30,11 +30,13 @@ package struct PCRemoteMenuSection: View {
     private let status: (PCRemoteInfo) -> PCRemoteMenuStatus?
     private let extra: (PCRemoteInfo) -> AnyView?
     private let hidesWindowsApp: Binding<Bool>?
+    private let showsWake: Bool
 
     /// `willConnect` — перед «Подключиться» (меню закрывается, Windows App выходит вперёд).
     package init(model: PCRemoteModel, now: @escaping () -> Date = Date.init, willConnect: @escaping () -> Void = {},
                  showsTitle: Bool = true, status: @escaping (PCRemoteInfo) -> PCRemoteMenuStatus? = { _ in nil },
-                 extra: @escaping (PCRemoteInfo) -> AnyView? = { _ in nil }, hidesWindowsApp: Binding<Bool>? = nil) {
+                 extra: @escaping (PCRemoteInfo) -> AnyView? = { _ in nil }, hidesWindowsApp: Binding<Bool>? = nil,
+                 showsWake: Bool = false) {
         self.model = model
         self.now = now
         self.willConnect = willConnect
@@ -42,7 +44,11 @@ package struct PCRemoteMenuSection: View {
         self.status = status
         self.extra = extra
         self.hidesWindowsApp = hidesWindowsApp
+        self.showsWake = showsWake
     }
+
+    /// Строка «Разбудить» под ПК: включена в Параметрах («Показывать «Разбудить»») и ПК её предлагает (не в сети, связан).
+    package static func wakeVisible(_ pc: PCRemoteInfo, enabled: Bool) -> Bool { enabled && pc.showsWake && pc.wake != nil }
 
     package var body: some View {
         VStack(alignment: .leading, spacing: DS.Space.s) {
@@ -52,7 +58,8 @@ package struct PCRemoteMenuSection: View {
                     if index > 0 { Rectangle().fill(Color.dsLine).frame(height: 1).accessibilityHidden(true) }
                     PCRemoteMenuRow(pc: pc, keys: index == 0 && pc.host != nil ? model.hotKeyKeys() : [],
                                     preset: model.preset(for: pc.id), now: now(), status: status(pc), extra: extra(pc),
-                                    hidesWindowsApp: hidesWindowsApp, wake: { model.wake(pc.id) },
+                                    hidesWindowsApp: hidesWindowsApp, showsWake: Self.wakeVisible(pc, enabled: showsWake),
+                                    wake: { model.wake(pc.id) },
                                     power: { model.power(pc.id, $0, $1) }, lock: { model.lock(pc.id) },
                                     dismissPower: { model.dismissPower(pc.id) }) { preset in
                         willConnect()
@@ -71,6 +78,7 @@ private struct PCRemoteMenuRow: View {
     let now: Date
     var extra: AnyView?
     var hidesWindowsApp: Binding<Bool>?
+    let showsWake: Bool
     let wake: () -> Void
     var power: (PCPowerAction, Bool) -> Void = { _, _ in }
     var lock: () -> Void = {}
@@ -86,10 +94,10 @@ private struct PCRemoteMenuRow: View {
     private var statusOverride: PCRemoteMenuStatus?
 
     init(pc: PCRemoteInfo, keys: [String], preset: RDPPreset, now: Date, status: PCRemoteMenuStatus?, extra: AnyView?,
-         hidesWindowsApp: Binding<Bool>?, wake: @escaping () -> Void, power: @escaping (PCPowerAction, Bool) -> Void,
+         hidesWindowsApp: Binding<Bool>?, showsWake: Bool, wake: @escaping () -> Void, power: @escaping (PCPowerAction, Bool) -> Void,
          lock: @escaping () -> Void, dismissPower: @escaping () -> Void, connect: @escaping (RDPPreset?) -> Void) {
         self.pc = pc; self.keys = keys; self.preset = preset; self.now = now; self.statusOverride = status; self.extra = extra
-        self.hidesWindowsApp = hidesWindowsApp; self.wake = wake; self.power = power; self.lock = lock
+        self.hidesWindowsApp = hidesWindowsApp; self.showsWake = showsWake; self.wake = wake; self.power = power; self.lock = lock
         self.dismissPower = dismissPower; self.connect = connect
     }
 
@@ -145,7 +153,7 @@ private struct PCRemoteMenuRow: View {
             .padding(.top, 2)
             if let s = pc.powerState, PCPowerText.offersKeep(s), confirming == nil { stuckRow(s) }
             if let confirming { confirmBox(confirming) }
-            if pc.showsWake, let state = pc.wake { wakeRow(state) }
+            if showsWake, let state = pc.wake { wakeRow(state) }
         }
         .padding(.vertical, DS.Space.s)
         .accessibilityElement(children: .contain)

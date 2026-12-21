@@ -10072,6 +10072,23 @@
         }
       }
     },
+    "Кнопка в строке ПК, когда ПК не в сети: будит его по сети (Wake-on-LAN), если Mac в той же сети" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A button in the PC row when the PC is offline: wakes it over the network (Wake-on-LAN) if the Mac is on the same network"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Кнопка в рядку ПК, коли ПК не в мережі: будить його через мережу (Wake-on-LAN), якщо Mac у тій самій мережі"
+          }
+        }
+      }
+    },
     "Кнопка пропуска скрыта" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -18266,6 +18283,23 @@
         }
       }
     },
+    "Показывать «Разбудить»" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show “Wake”"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Показувати «Розбудити»"
+          }
+        }
+      }
+    },
     "Показывать в Dock" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -18997,36 +19031,36 @@
         }
       }
     },
-    "Пресет Moonlight" : {
+    "Пресет рабочего стола" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Moonlight preset"
+            "value" : "Desktop preset"
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Пресет Moonlight"
+            "value" : "Пресет робочого столу"
           }
         }
       }
     },
-    "Пресет Moonlight: %@" : {
+    "Пресет рабочего стола: %@" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Moonlight preset: %@"
+            "value" : "Desktop preset: %@"
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Пресет Moonlight: %@"
+            "value" : "Пресет робочого столу: %@"
           }
         }
       }
@@ -19894,6 +19928,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Працюєте без перерви: %lld хв"
+          }
+        }
+      }
+    },
+    "Рабочий стол" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Desktop"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Робочий стіл"
           }
         }
       }

@@ -222,7 +222,7 @@ final class PCRemoteStage3Tests: XCTestCase {
 
     /// Раздел ПК в меню значка ПК — как в `PCPanelView`: поля и ширина поповера.
     private func menu(_ model: PCRemoteModel) -> some View {
-        PCRemoteMenuSection(model: model, now: { Self.t0 })
+        PCRemoteMenuSection(model: model, now: { Self.t0 }, showsWake: true)
             .padding(DS.Space.l)
             .frame(width: PCPanelController.width, alignment: .leading)
             .background(Color.dsBg)

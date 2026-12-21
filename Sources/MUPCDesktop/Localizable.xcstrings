@@ -528,6 +528,23 @@
         }
       }
     },
+    "Исходный код" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Source code"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Вихідний код"
+          }
+        }
+      }
+    },
     "К/с" : {
       "extractionState" : "manual",
       "localizations" : {

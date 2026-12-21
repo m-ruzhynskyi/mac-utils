@@ -72,6 +72,21 @@ package final class StreamComponent: ObservableObject {
     /// Подключение ждёт, пока MU Stream закроет прежний сеанс и выйдет (до `quitTimeout`).
     package var isQueued: Bool { pending != nil }
 
+    /// Открытый репозиторий исходного кода MU Stream.
+    package static let repository = URL(string: "https://github.com/m-ruzhynskyi/mu-stream")!
+
+    /// Исходный код именно этой MU Stream (GPL-3.0): тег `v<версия>` её Info.plist; версии нет — весь репозиторий.
+    package var sourceURL: URL {
+        Self.sourceURL(app: executable.map { $0.deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent() })
+    }
+
+    package nonisolated static func sourceURL(app: URL?) -> URL {
+        guard let app, let version = Bundle(url: app)?.infoDictionary?["CFBundleShortVersionString"] as? String,
+              version.range(of: #"^[0-9]+\.[0-9]+\.[0-9]+$"#, options: .regularExpression) != nil, version != "0.0.0"
+        else { return repository }
+        return repository.appending(path: "tree").appending(path: "v" + version)
+    }
+
     /// Папка лицензий MU Stream и её составных частей (GPL-3.0 требует показать их).
     package var licensesFolder: URL? {
         executable.map { $0.deletingLastPathComponent().deletingLastPathComponent().appending(path: "Resources/Licenses") }

@@ -181,6 +181,7 @@ final class BuiltinStream: BuiltinStreaming {
     var isActive: Bool { component.isSessionActive }
     var isRunning: Bool { component.isRunning }
     var isQueued: Bool { component.isQueued }
+    var sourceURL: URL? { component.isAvailable ? component.sourceURL : nil }
     var licensesFolder: URL? { component.licensesFolder }
     func connect(host: String, preset: MoonlightPreset, options: BuiltinOptions) -> Bool {
         component.connect(host: host, settings: Self.settings(preset, options: options))

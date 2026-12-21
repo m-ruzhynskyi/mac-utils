@@ -38,4 +38,6 @@ package protocol BuiltinStreaming: AnyObject {
     @MainActor func disconnect()
     /// Win+L в сеанс — запасная блокировка без MU Link. false — сеанса нет.
     @MainActor func sendWinL() -> Bool
+    /// Исходный код встроенного компонента (GPL-3.0): тег его версии в открытом репозитории.
+    @MainActor var sourceURL: URL? { get }
 }
