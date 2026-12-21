@@ -3,7 +3,8 @@ import XCTest
 @testable import MULink
 @testable import MUPCFiles
 
-/// MOON-4 в приложении: события MU Link → события окна прогресса. Ничего не отправляется.
+/// MOON-4 в приложении: события MU Link → события окна прогресса, папка под курсором (§7.2) и приём ПК → Mac (§7.3).
+/// Ничего не отправляется.
 @MainActor
 final class PCFilesCenterTests: XCTestCase {
     func testLinkEventsMapToTransferEvents() {
@@ -16,5 +17,23 @@ final class PCFilesCenterTests: XCTestCase {
         XCTAssertEqual(LinkFilesTransport.map(.finished(.failed("no-space"))), .failed("no-space"))
         XCTAssertFalse(PCFilesCenter.transport.canSend, "под тестами связи с ПК нет — бросать некуда")
         XCTAssertFalse(PCFilesCenter.available)
+    }
+
+    func testDropTargetMapsToPlace() {
+        XCTAssertEqual(LinkFilesTransport.place(LinkDropTarget(kind: .folder, folder: "Отчёты")), .folder("Отчёты"))
+        XCTAssertEqual(LinkFilesTransport.place(LinkDropTarget(kind: .folder)), .standard, "папка без имени — как «С Mac»")
+        XCTAssertEqual(LinkFilesTransport.place(LinkDropTarget(kind: .desktop)), .desktop)
+        XCTAssertEqual(LinkFilesTransport.place(.fallback), .standard)
+        XCTAssertEqual(LinkFilesTransport.map(.target(LinkDropTarget(kind: .desktop))), .place(.desktop))
+    }
+
+    func testIncomingEventsMap() {
+        let url = URL(fileURLWithPath: "/d/С ПК/a.txt")
+        XCTAssertEqual(PCFilesCenter.map(.progress(batch: "b", name: "a.txt", bytes: 1, total: 2)),
+                       .progress(batch: "b", name: "a.txt", bytes: 1, total: 2))
+        XCTAssertEqual(PCFilesCenter.map(.fileDone(batch: "b", url: url)), .fileDone(batch: "b", url: url))
+        XCTAssertEqual(PCFilesCenter.map(.finished(batch: "b", urls: [url])), .finished(batch: "b", urls: [url]))
+        XCTAssertEqual(PCFilesCenter.map(.waiting(batch: "b")), .waiting(batch: "b"))
+        XCTAssertEqual(PCFilesCenter.map(.failed(batch: "b", reason: "io")), .failed(batch: "b", reason: "io"))
     }
 }

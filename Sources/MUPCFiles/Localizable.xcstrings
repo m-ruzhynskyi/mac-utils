@@ -1,6 +1,57 @@
 {
   "sourceLanguage" : "ru",
   "strings" : {
+    "%1$@ и ещё %2$@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ and %2$@ more"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ і ще %2$@"
+          }
+        }
+      }
+    },
+    "%1$@ с «%2$@» · %3$lld %%" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ from “%2$@” · %3$lld%%"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ з «%2$@» · %3$lld %%"
+          }
+        }
+      }
+    },
+    "%1$lld из %2$lld" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$lld of %2$lld"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$lld з %2$lld"
+          }
+        }
+      }
+    },
     "%@ ГБ" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -186,6 +237,40 @@
         }
       }
     },
+    "«Отправить на Mac» в Проводнике — только от связанного ПК. Пропадёт связь — докачаем с места обрыва" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“Send to Mac” in File Explorer — only from the linked PC. If the link drops, we resume where it stopped"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "«Надіслати на Mac» у Провіднику — лише від звʼязаного ПК. Зникне звʼязок — докачаємо з місця обриву"
+          }
+        }
+      }
+    },
+    "Беречь стрим" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Protect the stream"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Берегти стрім"
+          }
+        }
+      }
+    },
     "Больше 2 ГБ — передача займёт время. Пропадёт свет — докачаем, когда ПК вернётся" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -220,6 +305,108 @@
         }
       }
     },
+    "В стриме через Moonlight файлы идут медленнее, если картинке становится тесно" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "When streaming through Moonlight, files slow down when the picture needs the bandwidth"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "У стрімі через Moonlight файли йдуть повільніше, якщо картинці стає тісно"
+          }
+        }
+      }
+    },
+    "Выбрать" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choose"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Вибрати"
+          }
+        }
+      }
+    },
+    "Готово: %1$@ %2$@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Done: %1$@ %2$@"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Готово: %1$@ %2$@"
+          }
+        }
+      }
+    },
+    "Жду «%@» — докачаю с места обрыва" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Waiting for “%@” — will resume where it stopped"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Чекаю на «%@» — докачаю з місця обриву"
+          }
+        }
+      }
+    },
+    "Жду ПК — докачаю с места обрыва" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Waiting for the PC — will resume where it stopped"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Чекаю на ПК — докачаю з місця обриву"
+          }
+        }
+      }
+    },
+    "Загрузки › %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Downloads › %@"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Завантаження › %@"
+          }
+        }
+      }
+    },
     "Закрыть" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -250,6 +437,57 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Триває передавання — дочекайтеся або скасуйте"
+          }
+        }
+      }
+    },
+    "Изменить…" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Change…"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Змінити…"
+          }
+        }
+      }
+    },
+    "На Mac мало места" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not enough space on the Mac"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "На Mac замало місця"
+          }
+        }
+      }
+    },
+    "На ПК %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "On the PC %@"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "На ПК %@"
           }
         }
       }
@@ -322,23 +560,6 @@
         }
       }
     },
-    "На ПК — через полку или вкладку «ПК» в строке меню. Пропадёт связь — докачаем с места обрыва" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "To the PC — via the Shelf or the “PC” tab in the menu bar. If the connection drops, the transfer resumes where it stopped"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "На ПК — через полицю або вкладку «ПК» у рядку меню. Зникне зв’язок — докачаємо з місця обриву"
-          }
-        }
-      }
-    },
     "На ПК: %@ · %@" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -369,6 +590,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "На ПК: %@ · %@ — готово"
+          }
+        }
+      }
+    },
+    "Не вышло (%@)" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Didn’t work (%@)"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не вийшло (%@)"
+          }
+        }
+      }
+    },
+    "Не записать в папку приёма — проверьте её в настройках «ПК › Файлы»" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Can’t write to the receiving folder — check it in PC › Files settings"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не вдається записати в папку приймання — перевірте її в налаштуваннях «ПК › Файли»"
           }
         }
       }
@@ -560,6 +815,91 @@
         }
       }
     },
+    "Отправлять файлы на ПК" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Send files to the PC"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Надсилати файли на ПК"
+          }
+        }
+      }
+    },
+    "Отпустите: %1$@ %2$@ на «%3$@»" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Drop: %1$@ %2$@ on “%3$@”"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Відпустіть: %1$@ %2$@ на «%3$@»"
+          }
+        }
+      }
+    },
+    "Отпустите: %1$@ на «%2$@»" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Drop: %1$@ on “%2$@”"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Відпустіть: %1$@ на «%2$@»"
+          }
+        }
+      }
+    },
+    "ПК" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "PC"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ПК"
+          }
+        }
+      }
+    },
+    "ПК больше не связан с этим Mac" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The PC is no longer linked to this Mac"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ПК більше не звʼязаний з цим Mac"
+          }
+        }
+      }
+    },
     "ПК не принял имена: %@" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -611,19 +951,19 @@
         }
       }
     },
-    "Папка на ПК" : {
+    "Папка" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Folder on PC"
+            "value" : "Folder"
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Папка на ПК"
+            "value" : "Папка"
           }
         }
       }
@@ -679,6 +1019,57 @@
         }
       }
     },
+    "Полка «На ПК» и вкладка «ПК» — в «%@» на ПК" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The “To PC” shelf and the PC tab — into “%@” on the PC"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Полиця «На ПК» і вкладка «ПК» — у «%@» на ПК"
+          }
+        }
+      }
+    },
+    "Получено с «%@»" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Received from “%@”"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Отримано з «%@»"
+          }
+        }
+      }
+    },
+    "Принимать файлы с ПК" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Receive files from the PC"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Приймати файли з ПК"
+          }
+        }
+      }
+    },
     "Проверяю «%@»…" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -713,6 +1104,57 @@
         }
       }
     },
+    "С ПК" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "From PC"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "З ПК"
+          }
+        }
+      }
+    },
+    "Слишком много файлов за раз — перетащите их папкой" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Too many files at once — drag them as a folder"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Забагато файлів за раз — перетягніть їх текою"
+          }
+        }
+      }
+    },
+    "Файл не сошёлся при проверке — отправьте его ещё раз" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The file failed the check — send it again"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Файл не пройшов перевірку — надішліть його ще раз"
+          }
+        }
+      }
+    },
     "Файл не сошёлся при проверке — попробуйте ещё раз" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -726,6 +1168,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Файл не пройшов перевірку — спробуйте ще раз"
+          }
+        }
+      }
+    },
+    "Файлы на ПК выключены в настройках Mac Utils" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Files to the PC are turned off in Mac Utils settings"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Файли на ПК вимкнено в налаштуваннях Mac Utils"
           }
         }
       }
@@ -747,19 +1206,70 @@
         }
       }
     },
-    "Файлы перетаскиванием" : {
+    "Файлы с «%@» не получены" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Drag-and-Drop Files"
+            "value" : "Files from “%@” were not received"
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Файли перетягуванням"
+            "value" : "Файли з «%@» не отримано"
+          }
+        }
+      }
+    },
+    "Файлы с ПК помечаются как загруженные: macOS проверит программы перед первым запуском. Сортировщик «Загрузок» папку приёма не трогает." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Files from the PC are marked as downloaded: macOS checks apps before their first launch. The Downloads sorter leaves the receiving folder alone."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Файли з ПК позначаються як завантажені: macOS перевірить програми перед першим запуском. Сортувальник «Завантажень» папку приймання не чіпає."
+          }
+        }
+      }
+    },
+    "Файлы сейчас недоступны: нет связи с %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Files are unavailable right now: no connection to %@"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Файли зараз недоступні: немає звʼязку з %@"
+          }
+        }
+      }
+    },
+    "в «%@»" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "into “%@”"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "в «%@»"
           }
         }
       }
@@ -815,6 +1325,23 @@
         }
       }
     },
+    "на рабочий стол" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "onto the desktop"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "на робочий стіл"
+          }
+        }
+      }
+    },
     "пропадёт свет — докачаем, когда ПК вернётся" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -828,6 +1355,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "зникне світло — докачаємо, коли ПК повернеться"
+          }
+        }
+      }
+    },
+    "рабочий стол" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "desktop"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "робочий стіл"
           }
         }
       }

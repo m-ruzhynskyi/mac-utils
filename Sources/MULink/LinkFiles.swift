@@ -61,6 +61,8 @@ package final class LinkFileSender: @unchecked Sendable {
         case progress(bytes: Int, total: Int, index: Int)
         /// Связи нет — ждём ПК (докачка, когда вернётся).
         case waiting
+        /// Куда ляжет пакет на ПК (§7.2): ответ на `file-target` или поле `file-accept`.
+        case target(LinkDropTarget)
         case finished(Result)
     }
 
@@ -115,14 +117,24 @@ package final class LinkFileSender: @unchecked Sendable {
     package var isBusy: Bool { client.queue.sync { batch != nil } }
 
     /// Отправить пакет. false — уже идёт другой (сначала дождаться или отменить). События — на главной очереди.
+    /// `drag` — брошено в окно MU Stream в этом перетаскивании: ПК с `files-drop` сразу запоминает папку под курсором для
+    /// пакета (§7.2). nil — полка, вкладка «ПК»: в «С Mac».
     @discardableResult
-    package func send(_ items: [Item], onEvent: @escaping @Sendable (Event) -> Void) -> Bool {
+    package func send(_ items: [Item], drag: String? = nil, onEvent: @escaping @Sendable (Event) -> Void) -> Bool {
         let main: (Event) -> Void = { e in DispatchQueue.main.async { onEvent(e) } }
         return queue.sync {
             guard batch == nil else { return false }
             guard !items.isEmpty else { main(.finished(.done(names: [], skipped: []))); return true }
-            batch = Batch(id: UUID().uuidString.lowercased(), items: items, onEvent: main)
+            let id = UUID().uuidString.lowercased()
+            batch = Batch(id: id, items: items, onEvent: main)
             fileIDs = [:]
+            // Сразу, до sha256 первого файла: курсор за это время уйдёт.
+            if let drag {
+                client.requestTarget(batch: id, drag: drag) { [weak self] target in
+                    guard let self, self.batch?.id == id, let target else { return }
+                    self.batch?.onEvent(.target(target))
+                }
+            }
             log("файлы на ПК: \(items.count) шт., \(items.reduce(0) { $0 + $1.size }) байт")
             queue.async { self.startFile() }
             return true
@@ -164,7 +176,7 @@ package final class LinkFileSender: @unchecked Sendable {
     func received(_ message: LinkMessage) {
         guard var cur = current, batch != nil else { return }
         switch message {
-        case let .fileAccept(file, offset, _) where file == cur.fileID:
+        case let .fileAccept(file, offset, _, target) where file == cur.fileID:
             let item = batch!.items[batch!.index]
             guard offset <= item.size, let handle = try? FileHandle(forReadingFrom: item.url) else {
                 return failFile("read")
@@ -172,6 +184,7 @@ package final class LinkFileSender: @unchecked Sendable {
             do { try handle.seek(toOffset: UInt64(offset)) } catch { try? handle.close(); return failFile("read") }
             cur.accepted = true
             cur.handle = handle
+            if let target { batch!.onEvent(.target(target)) }
             cur.next = offset
             cur.acked = offset
             current = cur
@@ -252,11 +265,26 @@ package final class LinkFileSender: @unchecked Sendable {
 
     private var isCancelled: Bool { queue.sync { batch?.cancelled ?? true } }
 
-    /// Следующий кусок, если можно: принят, не отправляется, в полёте < 16 МиБ, связь та же.
-    private func pump() {
+    /// Следующий кусок, если можно: принят, не отправляется, в полёте < 16 МиБ, связь та же. «Беречь стрим» (§7.4):
+    /// при пределе скорости кусок ждёт своей очереди (`paced` — уже дождался).
+    private func pump(paced: Bool = false) {
         guard var cur = current, cur.accepted, !cur.sending, let b = batch, !b.cancelled else { return }
         let item = b.items[b.index]
         guard cur.next < item.size, cur.next - cur.acked < LinkFile.window, cur.generation == client.linkGeneration else { return }
+        if !paced {
+            let wait = client.paceDelay(bytes: min(LinkChunk.maxData, item.size - cur.next))
+            if wait > 0 {
+                cur.sending = true
+                current = cur
+                let fileID = cur.fileID
+                queue.asyncAfter(deadline: .now() + wait) { [weak self] in
+                    guard let self, self.current?.fileID == fileID else { return }
+                    self.current?.sending = false
+                    self.pump(paced: true)
+                }
+                return
+            }
+        }
         // Не больше `size`: файл мог вырасти после броска — уходит ровно то, что предложили.
         guard let data = try? cur.handle?.read(upToCount: min(LinkChunk.maxData, item.size - cur.next)), !data.isEmpty else {
             return failFile("read")

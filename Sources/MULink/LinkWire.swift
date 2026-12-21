@@ -36,6 +36,12 @@ package enum LinkWire {
         /// Перезагрузка, выключение и сон ПК по команде человека с Mac (§6.8): `restart`, `shutdown`, `sleep`.
         /// Не `"shutdown"`: так ранние беты объявляли удалённое автовыключение, Mac эту строку не читает.
         package static let powerCtl = "power-ctl"
+        /// ПК кладёт брошенные в MU Stream файлы в папку под курсором (§7.2): `file-target`, `kind`/`folder` в `file-accept`.
+        package static let filesDrop = "files-drop"
+        /// ПК умеет слать файлы на Mac (§7.3).
+        package static let filesOut = "files-out"
+        /// Mac принимает файлы с ПК (§7.3) — в `caps` hello Mac.
+        package static let filesIn = "files-in"
     }
     /// Пауза перед повтором: 1, 2, 5, 10, 30, 30… с. Сбрасывается после `ready`.
     package static let retryDelays: [TimeInterval] = [1, 2, 5, 10, 30]
@@ -125,6 +131,16 @@ package struct LinkSession: Equatable, Sendable {
         self.kind = kind; self.state = state; self.client = client; self.fromLinkedMac = fromLinkedMac
         self.clipboardViaRdp = clipboardViaRdp; self.idleSec = idleSec
     }
+}
+
+/// Куда ляжет файл на ПК (§7.2 «Папка под курсором»): окно Проводника, рабочий стол или «С Mac».
+package struct LinkDropTarget: Equatable, Sendable {
+    package enum Kind: String, Sendable { case folder, desktop, `default` }
+    package var kind: Kind
+    /// Имя папки для человека (последняя часть пути) — только у `.folder`.
+    package var folder: String?
+    package init(kind: Kind, folder: String? = nil) { self.kind = kind; self.folder = kind == .folder ? folder : nil }
+    package static let fallback = LinkDropTarget(kind: .default)
 }
 
 /// Нагрузка ПК (§6.6): любое поле может быть nil.
@@ -217,8 +233,12 @@ package enum LinkMessage: Equatable, Sendable {
     case clipImage(transfer: String, size: Int, sha256: String, width: Int, height: Int)
     /// Mac → ПК: файл (§7). `name` — путь в пакете через «/», `batchSize` — сколько байт осталось в пакете с этим файлом.
     case fileOffer(file: String, name: String, size: Int, sha256: String, mime: String?, batch: String?, batchSize: Int?)
-    /// ПК → Mac: принимаю с `offset` (> 0 — докачка); `name` — как файл будет назван на ПК.
-    case fileAccept(file: String, offset: Int, name: String?)
+    /// Принимаю с `offset` (> 0 — докачка); `name` — как файл будет назван. ПК с `files-drop` добавляет `target` —
+    /// куда на самом деле ляжет файл (§7.2). Mac → ПК (§7.3) — без `target`.
+    case fileAccept(file: String, offset: Int, name: String?, target: LinkDropTarget? = nil)
+    /// §7.2 «Папка под курсором». Mac → ПК: `target` nil, `at: "cursor"`, `drag` (UUID перетаскивания), необяз. `batch`
+    /// (с ним ПК запоминает папку пакета). ПК → Mac: ответ с тем же `id` и `target`.
+    case fileTarget(batch: String?, drag: String? = nil, target: LinkDropTarget?)
     /// ПК → Mac: записано до `offset` (каждые 4 МиБ и в конце).
     case fileAck(file: String, offset: Int)
     /// ПК → Mac: sha256 сошёлся, файл на месте под именем `name`.
@@ -253,6 +273,7 @@ package enum LinkMessage: Equatable, Sendable {
         case .clipImage: return "clip-image"
         case .fileOffer: return "file-offer"
         case .fileAccept: return "file-accept"
+        case .fileTarget: return "file-target"
         case .fileAck: return "file-ack"
         case .fileDone: return "file-done"
         case .fileCancel: return "file-cancel"
@@ -337,7 +358,10 @@ package enum LinkCodec {
             message = .fileOffer(file: try str("file"), name: try str("name"), size: size, sha256: try str("sha256"),
                                  mime: o["mime"] as? String, batch: o["batch"] as? String, batchSize: int(o["batchSize"]))
         case "file-accept":
-            message = .fileAccept(file: try str("file"), offset: max(0, int(o["offset"]) ?? 0), name: o["name"] as? String)
+            message = .fileAccept(file: try str("file"), offset: max(0, int(o["offset"]) ?? 0), name: o["name"] as? String,
+                                  target: dropTarget(o))
+        case "file-target":
+            message = .fileTarget(batch: o["batch"] as? String, drag: o["drag"] as? String, target: dropTarget(o))
         case "file-ack":
             message = .fileAck(file: try str("file"), offset: max(0, int(o["offset"]) ?? 0))
         case "file-done": message = .fileDone(file: try str("file"), name: o["name"] as? String)
@@ -373,7 +397,19 @@ package enum LinkCodec {
             if let mime { o["mime"] = mime }
             if let batch { o["batch"] = batch }
             if let batchSize { o["batchSize"] = batchSize }
-        case let .fileAccept(file, offset, name): o["file"] = file; o["offset"] = offset; if let name { o["name"] = name }
+        case let .fileAccept(file, offset, name, target):
+            o["file"] = file; o["offset"] = offset
+            if let name { o["name"] = name }
+            if let target { o["kind"] = target.kind.rawValue; if let f = target.folder { o["folder"] = f } }
+        case let .fileTarget(batch, drag, target):
+            if let drag { o["drag"] = drag }
+            if let target {
+                o["kind"] = target.kind.rawValue
+                if let f = target.folder { o["folder"] = f }
+            } else {
+                o["at"] = "cursor"
+            }
+            if let batch { o["batch"] = batch }
         case let .fileAck(file, offset): o["file"] = file; o["offset"] = offset
         case let .fileDone(file, name): o["file"] = file; if let name { o["name"] = name }
         case let .fileCancel(file, reason, sha256, size):
@@ -421,6 +457,13 @@ package enum LinkCodec {
                     client: String(((o["client"] as? String) ?? "").prefix(64)),
                     fromLinkedMac: (o["fromLinkedMac"] as? Bool) ?? false, clipboardViaRdp: (o["clipboardViaRdp"] as? Bool) ?? false,
                     idleSec: int(o["idleSec"]))
+    }
+
+    /// `kind` / `folder` (§7.2): незнакомый `kind` — «С Mac»; нет `kind` — nil. Имя папки — до 120 символов без управляющих.
+    private static func dropTarget(_ o: [String: Any]) -> LinkDropTarget? {
+        guard let raw = o["kind"] as? String else { return nil }
+        let folder = (o["folder"] as? String).map { String($0.unicodeScalars.filter { $0.value >= 0x20 }.prefix(120).map(Character.init)) }
+        return LinkDropTarget(kind: LinkDropTarget.Kind(rawValue: raw) ?? .default, folder: folder?.isEmpty == true ? nil : folder)
     }
 
     private static func load(_ o: [String: Any]) -> LinkLoad {
