@@ -1608,6 +1608,23 @@
         }
       }
     },
+    "MU Stream — открытая программа (GPLv3): исходный код — Параметры → «Windows-ПК» → «Рабочий стол ПК» → «О компоненте»" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "MU Stream is open source (GPLv3): source code — Settings → “Windows PC” → “PC Desktop” → “About the component”"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "MU Stream — відкрита програма (GPLv3): вихідний код — Параметри → «Windows-ПК» → «Робочий стіл ПК» → «Про компонент»"
+          }
+        }
+      }
+    },
     "Mac Utils заметил, что его же замены возвращаются к нему по кругу, и снял перехват. Пришлите журнал." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -11415,6 +11432,23 @@
         }
       }
     },
+    "Мышь: на весь экран курсор сразу у ПК, в окне — после щелчка; ⌃⌥⇧M отпускает его к Mac и забирает обратно" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mouse: in full screen the pointer goes to the PC right away, in a window after a click; ⌃⌥⇧M hands it back to the Mac and takes it again"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Миша: на весь екран курсор одразу в ПК, у вікні — після клацання; ⌃⌥⇧M відпускає його до Mac і забирає назад"
+          }
+        }
+      }
+    },
     "Мягкий отсвет вокруг зверя" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -12856,6 +12890,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Невідомо"
+          }
+        }
+      }
+    },
+    "Несколько ПК: MU Stream помнит каждый ПК, с которым вы связались, и его настройки. PIN нужен только в первый раз" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Several PCs: MU Stream remembers every PC you’ve paired with and its settings. The PIN is needed only the first time"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Кілька ПК: MU Stream пам’ятає кожен ПК, з яким ви зв’язалися, і його налаштування. PIN потрібен лише першого разу"
           }
         }
       }
@@ -19966,6 +20017,23 @@
         }
       }
     },
+    "Рабочий стол ПК прямо в Mac Utils: окно ПК открывает встроенная MU Stream, отдельный Moonlight не нужен. Если хотите по-старому — Параметры → «Windows-ПК» → «Рабочий стол ПК» → «Чем открывать»" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The PC desktop right inside Mac Utils: the built-in MU Stream opens the PC window, no separate Moonlight needed. To keep the old way — Settings → “Windows PC” → “PC Desktop” → “Open with”"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Робочий стіл ПК просто в Mac Utils: вікно ПК відкриває вбудована MU Stream, окремий Moonlight не потрібен. Якщо хочете по-старому — Параметри → «Windows-ПК» → «Робочий стіл ПК» → «Чим відкривати»"
+          }
+        }
+      }
+    },
     "Рабочий стол ПК: свернуть все окна, ещё раз — вернуть. ⌘D — по-прежнему Ctrl+D" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -26392,6 +26460,23 @@
         }
       }
     },
+    "Чёткая картинка: на весь экран Mac переходит в родное разрешение, а «Чёткий цветной текст (4:4:4)» делает мелкий текст ровным. Битрейт по умолчанию — «Авто»" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sharp picture: full screen switches the Mac to its native resolution, and “Sharp color text (4:4:4)” keeps small text crisp. Bitrate defaults to “Auto”"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Чітка картинка: на весь екран Mac переходить на рідну роздільність, а «Чіткий кольоровий текст (4:4:4)» робить дрібний текст рівним. Бітрейт за замовчуванням — «Авто»"
+          }
+        }
+      }
+    },
     "Шаблон файла" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -26745,6 +26830,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Мова зустрічі"
+          }
+        }
+      }
+    },
+    "Язык и сочетания клавиш: пока окно ПК впереди, ⌃Пробел переключает язык на ПК, а ⌥⌘D сворачивает окна Windows. Ушли из окна — сочетания снова у Mac" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Language and shortcuts: while the PC window is in front, ⌃Space switches the PC’s input language and ⌥⌘D shows the Windows desktop. Leave the window and the Mac gets its shortcuts back"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Мова й сполучення клавіш: поки вікно ПК попереду, ⌃Пробіл перемикає мову на ПК, а ⌥⌘D згортає вікна Windows. Пішли з вікна — сполучення знову в Mac"
           }
         }
       }
