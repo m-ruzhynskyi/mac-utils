@@ -2,19 +2,33 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-    <key>CFBundleDevelopmentRegion</key><string>uk</string>
-    <key>CFBundleExecutable</key><string>MUStream</string>
-    <key>CFBundleIconFile</key><string>AppIcon</string>
-    <key>CFBundleIdentifier</key><string>com.mruzhynskyi.mustream</string>
-    <key>CFBundleName</key><string>MU Stream</string>
-    <key>CFBundlePackageType</key><string>APPL</string>
-    <key>CFBundleShortVersionString</key><string>0.1.0</string>
-    <key>CFBundleVersion</key><string>1</string>
-    <key>LSMinimumSystemVersion</key><string>15.0</string>
-    <key>NSPrefersDisplaySafeAreaCompatibilityMode</key><false/>
-    <key>NSPrincipalClass</key><string>StreamApplication</string>
-    <key>NSHighResolutionCapable</key><true/>
-    <key>NSLocalNetworkUsageDescription</key><string>MU Stream показує робочий стіл вашого ПК і надсилає йому клавіші та мишу.</string>
-    <key>NSHumanReadableCopyright</key><string>GPL-3.0. Без гарантій. Ліцензії — у Contents/Resources/Licenses.</string>
+	<key>CFBundleDevelopmentRegion</key>
+	<string>uk</string>
+	<key>CFBundleExecutable</key>
+	<string>MUStream</string>
+	<key>CFBundleIconFile</key>
+	<string>AppIcon</string>
+	<key>CFBundleIdentifier</key>
+	<string>com.mruzhynskyi.mustream</string>
+	<key>CFBundleName</key>
+	<string>MU Stream</string>
+	<key>CFBundlePackageType</key>
+	<string>APPL</string>
+	<key>CFBundleShortVersionString</key>
+	<string>0.1.1</string>
+	<key>CFBundleVersion</key>
+	<string>2</string>
+	<key>LSMinimumSystemVersion</key>
+	<string>15.0</string>
+	<key>NSHighResolutionCapable</key>
+	<true/>
+	<key>NSHumanReadableCopyright</key>
+	<string>GPL-3.0. Без гарантій. Ліцензії — у Contents/Resources/Licenses.</string>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>MU Stream показує робочий стіл вашого ПК і надсилає йому клавіші та мишу.</string>
+	<key>NSPrefersDisplaySafeAreaCompatibilityMode</key>
+	<false/>
+	<key>NSPrincipalClass</key>
+	<string>StreamApplication</string>
 </dict>
 </plist>
