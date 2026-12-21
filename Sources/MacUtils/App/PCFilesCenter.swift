@@ -21,10 +21,11 @@ enum PCFilesCenter {
     private static let panel = PCFileProgressPanel(transfer: transfer)
     private static var cancellables: Set<AnyCancellable> = []
     private static var guardTimer: Timer?
+    /// Уведомление «Получаю с ПК… · Отменить» (номер `Toast`), когда стрима нет.
+    private static var inboxToast: Int?
+    private static var inboxToastShown: TimeInterval = 0
     /// Идёт стрим (Moonlight; встроенный MU Stream подставляет своё).
     static var streamActive: () -> Bool = { PCDesktopCenter.moonlight.isRunning }
-    /// Строка передачи для панели MU Stream (pc-files §6.4); nil — спрятать.
-    static var onStreamLine: ((PCFileStreamLine?) -> Void)?
 
     /// Можно бросать файлы: функция включена, связь есть и ПК принимает файлы.
     static var available: Bool { PCFilesPrefs.isEnabled() && transport.canSend }
@@ -33,8 +34,8 @@ enum PCFilesCenter {
         panel.start()
         startIncoming()
         // Строка передачи над стримом: плашка Mac Utils над Moonlight и панель MU Stream.
-        StreamFileLine.shared.onCancel = { transfer.cancel() }
-        transfer.objectWillChange
+        StreamFileLine.shared.onCancel = { transfer.streamLine != nil ? transfer.cancel() : inbox.cancel() }
+        transfer.objectWillChange.merge(with: inbox.objectWillChange)
             .receive(on: RunLoop.main)
             .sink { _ in MainActor.assumeIsolated { syncStreamLine() } }
             .store(in: &cancellables)
@@ -66,6 +67,7 @@ enum PCFilesCenter {
 
     private static func startIncoming() {
         inbox.pcName = { PCStatusCenter.monitor.target?.name ?? LinkCenter.client.pair?.pcName ?? L("ПК") }
+        inbox.onCancel = { LinkCenter.client.incoming.cancelIncoming() }
         inbox.notify = { notice in
             let urls = notice.reveal
             Toast.show(notice.title, symbol: urls.isEmpty ? "exclamationmark.triangle.fill" : "arrow.down.doc.fill",
@@ -97,53 +99,37 @@ enum PCFilesCenter {
         // objectWillChange — до изменения: строку берём на следующем шаге.
         DispatchQueue.main.async {
             MainActor.assumeIsolated {
-                let line = transfer.streamLine
+                // Над стримом — отправка, а нет её — приём (у обоих «Отменить»).
+                let line = transfer.streamLine ?? inbox.line
                 StreamFileLine.shared.line = line.map { StreamFileLine.Line(text: $0.text, fraction: $0.fraction, cancellable: $0.cancellable) }
-                onStreamLine?(line)
+                syncInboxToast()
             }
         }
     }
 
-    /// Почему брошенное в окно стрима сейчас не уйдёт; nil — можно.
-    static var streamBlocker: PCStreamDrop.Blocker? {
-        if !PCFilesPrefs.isEnabled() { return .off }
-        if case .online = LinkCenter.client.state {} else { return .noLink }
-        if !transport.canSend { return .oldPC }
-        if transfer.isActive { return .busy }
-        return nil
-    }
-
-    /// `files-drag` (pc-files §6.1–6.2): подсказка сразу и уточнённая, когда ПК назвал папку под курсором.
-    static func streamHint(count: Int, reply: @escaping @MainActor (_ on: Bool, _ text: String) -> Void) {
-        let pc = PCStatusCenter.monitor.target?.name ?? LinkCenter.client.pair?.pcName ?? L("ПК")
-        let first = PCStreamDrop.hint(count: count, pcName: pc, place: nil, blocker: streamBlocker)
-        reply(first.on, first.text)
-        guard first.on, LinkCenter.client.canDropToCursor else { return }
-        LinkCenter.client.probeDropTarget { target in
-            MainActor.assumeIsolated {
-                guard let target else { return }
-                let refined = PCStreamDrop.hint(count: count, pcName: pc, place: LinkFilesTransport.place(target), blocker: streamBlocker)
-                reply(refined.on, refined.text)
-            }
+    /// Приём без стрима: строка в уведомлении с «Отменить» — если идёт дольше секунды (короткий файл — сразу «Получено»).
+    private static func syncInboxToast() {
+        guard let line = inbox.line, !streamActive() else {
+            if let token = inboxToast { Toast.dismiss(token: token); inboxToast = nil }
+            if inbox.line == nil { inboxToastShown = 0 }
+            return
         }
-    }
-
-    /// `files-dropped` (pc-files §6.3): решить и отправить. Курсор ПК доходит до точки броска — ждём `settle`.
-    /// Возвращает текст отказа (показать человеку) или nil.
-    @discardableResult
-    static func streamDrop(session: Int?, current: Int?, paths: [String], pointInside: Bool, truncated: Bool) -> String? {
-        switch PCStreamDrop.decide(session: session, current: current, paths: paths, pointInside: pointInside, truncated: truncated,
-                                   blocker: streamBlocker) {
-        case .ignore: return nil
-        case .refuse(let text):
-            Toast.show(text, symbol: "exclamationmark.triangle.fill", tint: .orange)
-            return text
-        case let .send(urls, toCursor):
-            DispatchQueue.main.asyncAfter(deadline: .now() + PCStreamDrop.settle) {
-                MainActor.assumeIsolated { transfer.start(urls, toCursor: toCursor) }
-            }
-            return nil
+        let now = ProcessInfo.processInfo.systemUptime
+        if let token = inboxToast {
+            // Не чаще двух раз в секунду.
+            guard now - inboxToastShown >= 0.5 else { return }
+            inboxToastShown = now
+            Toast.updateText(line.text, token: token)
+            return
         }
+        if inboxToastShown == 0 { inboxToastShown = now }
+        guard now - inboxToastShown >= 1 else {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.05) { MainActor.assumeIsolated { syncInboxToast() } }
+            return
+        }
+        inboxToastShown = now
+        inboxToast = Toast.show(line.text, symbol: "arrow.down.doc", tint: .accentColor,
+                                action: Toast.Action(title: L("Отменить")) { inbox.cancel() }, sticky: true)
     }
 
     /// Цель на полке — «На <имя ПК>», видна, только когда можно отправлять.
@@ -159,9 +145,9 @@ enum PCFilesCenter {
 final class LinkFilesTransport: PCFileTransport {
     var canSend: Bool { LinkCenter.client.canSendFiles }
 
-    func send(_ items: [PCFileItem], toCursor: Bool, onEvent: @escaping @MainActor (PCFileEvent) -> Void) -> Bool {
+    func send(_ items: [PCFileItem], drag: String?, onEvent: @escaping @MainActor (PCFileEvent) -> Void) -> Bool {
         let linkItems = items.map { LinkFileSender.Item(url: $0.url, name: $0.name, size: $0.size) }
-        return LinkCenter.client.files.send(linkItems, toCursor: toCursor) { event in
+        return LinkCenter.client.files.send(linkItems, drag: drag) { event in
             let mapped = Self.map(event)
             DispatchQueue.main.async { MainActor.assumeIsolated { onEvent(mapped) } }
         }

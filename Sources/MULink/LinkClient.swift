@@ -571,13 +571,13 @@ package final class LinkClient: ObservableObject, @unchecked Sendable {
     /// «Беречь стрим» (§7.4): сколько подождать перед `bytes` файла (кусок Mac → ПК или `file-ack` ПК → Mac).
     func paceDelay(bytes: Int) -> TimeInterval { pacer.delay(bytes: bytes, now: ProcessInfo.processInfo.systemUptime) }
 
-    /// Отправить запрос «куда ляжет файл» (§7.2); ответ — на `queue`, nil — нет ответа за 1 с или связи.
-    func requestTarget(batch: String?, timeout: TimeInterval = 1, completion: @escaping (LinkDropTarget?) -> Void) {
+    /// Отправить запрос «куда ляжет файл» (§7.2) для перетаскивания `drag`; ответ — на `queue`, nil — нет ответа за 1 с или связи.
+    func requestTarget(batch: String?, drag: String, timeout: TimeInterval = 1, completion: @escaping (LinkDropTarget?) -> Void) {
         guard isReady, let c = connection, dropSupported else { return completion(nil) }
         let id = LinkCodec.newID()
         targetProbes[id] = completion
         queue.asyncAfter(deadline: .now() + timeout) { [weak self] in self?.targetProbes.removeValue(forKey: id)?(nil) }
-        c.send(LinkCodec.encode(.fileTarget(batch: batch, target: nil), id: id))
+        c.send(LinkCodec.encode(.fileTarget(batch: batch, drag: drag, target: nil), id: id))
     }
     /// Номер подключения: сменился — куски прежнего подключения больше не слать.
     var linkGeneration: Int { generation }
@@ -612,8 +612,8 @@ package final class LinkClient: ObservableObject, @unchecked Sendable {
 
     /// Проба для подсказки «Отпустите: … в «Отчёты»» (§7.2): куда лягут файлы, если бросить сейчас. Ответ — на главной очереди,
     /// nil — ПК не умеет `files-drop`, нет связи или нет ответа за 1 с.
-    package func probeDropTarget(completion: @escaping @Sendable (LinkDropTarget?) -> Void) {
-        queue.async { self.requestTarget(batch: nil) { t in DispatchQueue.main.async { completion(t) } } }
+    package func probeDropTarget(drag: String, completion: @escaping @Sendable (LinkDropTarget?) -> Void) {
+        queue.async { self.requestTarget(batch: nil, drag: drag) { t in DispatchQueue.main.async { completion(t) } } }
     }
 
     private func opened(_ gen: Int) {
@@ -721,7 +721,7 @@ package final class LinkClient: ObservableObject, @unchecked Sendable {
         case let (.ready, .fileOffer(file, name, size, sha256, _, batch, batchSize)):
             incoming.offer(file: file, name: name, size: size, sha256: sha256, batch: batch, batchSize: batchSize)
 
-        case let (.ready, .fileTarget(_, target)):
+        case let (.ready, .fileTarget(_, _, target)):
             targetProbes.removeValue(forKey: frame.id)?(target ?? .fallback)
 
         case (.ready, .ping(let t)):

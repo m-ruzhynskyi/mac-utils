@@ -33,6 +33,8 @@ package final class PCFileInbox: ObservableObject {
     package var notify: (PCInboxNotice) -> Void = { _ in }
     /// Имя ПК для текстов.
     package var pcName: () -> String = { L("ПК") }
+    /// «Отменить» в строке приёма (приложение: `LinkFileReceiver.cancelIncoming`).
+    package var onCancel: () -> Void = {}
     private let size: (URL) -> Int
 
     package init(size: @escaping (URL) -> Int = PCFileInbox.fileSize) { self.size = size }
@@ -51,9 +53,28 @@ package final class PCFileInbox: ObservableObject {
             notify(Self.received(urls, from: pcName(), size: size))
         case .failed(_, let reason):
             phase = .idle
-            // Отменил человек на ПК — он и так знает.
-            guard reason != "cancelled" else { return }
+            // Отменил человек (на ПК или здесь) или выключил приём — он и так знает.
+            guard reason != "cancelled", reason != "disabled" else { return }
             notify(PCInboxNotice(title: L("Файлы с «%@» не получены", pcName()), body: Self.reasonText(reason), reveal: []))
+        }
+    }
+
+    /// Отменить приём: текущий файл и остальные файлы пакета (§7.3).
+    package func cancel() {
+        guard phase != .idle else { return }
+        onCancel()
+    }
+
+    /// Строка приёма с кнопкой «Отменить»: над стримом и в уведомлении. nil — ничего не идёт.
+    package var line: PCFileStreamLine? {
+        switch phase {
+        case .idle: return nil
+        case let .receiving(name, bytes, total):
+            let percent = total > 0 ? min(100, bytes * 100 / total) : 100
+            return PCFileStreamLine(text: L("%1$@ с «%2$@» · %3$lld %%", name, pcName(), percent),
+                                    fraction: total > 0 ? Double(bytes) / Double(total) : 1, cancellable: true)
+        case .waiting:
+            return PCFileStreamLine(text: L("Жду «%@» — докачаю с места обрыва", pcName()), fraction: nil, cancellable: true)
         }
     }
 

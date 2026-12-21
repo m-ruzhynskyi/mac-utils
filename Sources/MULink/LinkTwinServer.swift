@@ -236,15 +236,17 @@ package struct LinkPCSession {
     }
 
     /// Тесты (§7.3): предложить Mac файл. Куски — после его `file-accept`, не больше 16 МиБ без `file-ack`.
+    /// `fakeSize` — объявить другой размер (тесты: больше, чем пришлёт, или меньше).
     package mutating func offerFile(name: String, data: Data, file: UUID = UUID(), batch: String? = nil, batchSize: Int? = nil,
-                                    sha256: String? = nil) -> [Output] {
+                                    sha256: String? = nil, fakeSize: Int? = nil) -> [Output] {
         outgoing = (file, data, 0, 0)
         let sha = sha256 ?? LinkClipImage.sha256Hex(data)
-        return [.send(LinkCodec.encode(.fileOffer(file: file.uuidString.lowercased(), name: name, size: data.count, sha256: sha, mime: nil,
-                                                  batch: batch ?? file.uuidString.lowercased(), batchSize: batchSize ?? data.count)))]
+        let size = fakeSize ?? data.count
+        return [.send(LinkCodec.encode(.fileOffer(file: file.uuidString.lowercased(), name: name, size: size, sha256: sha, mime: nil,
+                                                  batch: batch ?? file.uuidString.lowercased(), batchSize: batchSize ?? size)))]
     }
 
-    private mutating func pumpOutgoing() -> [Output] {
+    package mutating func pumpOutgoing() -> [Output] {
         guard var o = outgoing else { return [] }
         var out: [Output] = []
         let limit = min(o.data.count, core.stopOutgoingAt ?? o.data.count)
@@ -429,9 +431,11 @@ package struct LinkPCSession {
             if let sha256, let size { core.dropPart(key: "\(sha256.lowercased())-\(size)") }
             return []
 
-        case let .fileTarget(batch, nil):
-            guard isReady, let mac = macHello, core.isKnown(mac.pub), core.caps.contains(LinkWire.Cap.filesDrop),
-                  let target = core.target(batch: batch) else { return [] }
+        case let .fileTarget(batch, drag, nil):
+            guard isReady, let mac = macHello, core.isKnown(mac.pub), core.caps.contains(LinkWire.Cap.filesDrop) else { return [] }
+            // Как ПК (§7.2): без `drag` — «С Mac».
+            guard drag != nil else { return [.send(LinkCodec.encode(.fileTarget(batch: nil, target: .fallback), id: frame.id))] }
+            guard let target = core.target(batch: batch) else { return [] }
             return [.send(LinkCodec.encode(.fileTarget(batch: nil, target: target), id: frame.id))]
 
         case let .fileAccept(fileID, offset, _, _):
@@ -613,13 +617,27 @@ package final class LinkTwinServer: @unchecked Sendable {
     }
 
     /// Тесты (§7.3): ПК шлёт файл Mac на связи. Ответы Mac — в `core.macFileReplies`.
-    package func pushFile(name: String, data: Data, file: UUID = UUID(), batch: String? = nil, batchSize: Int? = nil, sha256: String? = nil) {
+    package func pushFile(name: String, data: Data, file: UUID = UUID(), batch: String? = nil, batchSize: Int? = nil, sha256: String? = nil,
+                          fakeSize: Int? = nil) {
         queue.sync {
             for (id, (c, s)) in sessions where s.isReady {
                 var session = s
-                let outputs = session.offerFile(name: name, data: data, file: file, batch: batch, batchSize: batchSize, sha256: sha256)
+                let outputs = session.offerFile(name: name, data: data, file: file, batch: batch, batchSize: batchSize, sha256: sha256,
+                                                fakeSize: fakeSize)
                 sessions[id] = (c, session)
                 for case .send(let text) in outputs { c.send(text) }
+            }
+        }
+    }
+
+    /// Тесты (§7.3): снова отдать куски файла ПК → Mac (после смены `core.stopOutgoingAt`).
+    package func pumpOutgoing() {
+        queue.sync {
+            for (id, (c, s)) in sessions where s.isReady {
+                var session = s
+                let outputs = session.pumpOutgoing()
+                sessions[id] = (c, session)
+                for case .binary(let d) in outputs { c.sendBinary(d) }
             }
         }
     }

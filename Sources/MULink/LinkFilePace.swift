@@ -13,6 +13,8 @@ package struct LinkFilePacer: Sendable {
     package static let growAfter: TimeInterval = 5
     /// Обычная задержка — наименьшая из последних стольких замеров.
     package static let baselineSamples = 12
+    /// Высокая задержка без потерь держится столько — это новая норма (Tailscale ушёл на ретранслятор), а не теснота.
+    package static let rebaseAfter: TimeInterval = 120
     /// Выше этого предел не нужен.
     package static let ceiling: Double = 1_073_741_824
 
@@ -22,6 +24,9 @@ package struct LinkFilePacer: Sendable {
     package private(set) var rate: Double?
     private var rtts: [Int] = []
     private var goodSince: TimeInterval?
+    /// С какого времени задержка под стримом высокая без потерь, и её замеры.
+    private var highSince: TimeInterval?
+    private var highSamples: [Int] = []
     private var tokens: Double = 0
     private var tokensAt: TimeInterval?
     /// Измеренная скорость файлов (байт/с), скользящее среднее.
@@ -36,13 +41,30 @@ package struct LinkFilePacer: Sendable {
     package mutating func setGuarding(_ on: Bool) {
         guard on != guarding else { return }
         guarding = on
-        if !on { rate = nil; goodSince = nil }
+        if !on { rate = nil; goodSince = nil; highSince = nil; highSamples = [] }
     }
 
     /// Замер стрима: задержка MU Link и/или потери MU Stream.
     package mutating func observe(rttMs: Int?, lossPercent: Double? = nil, now: TimeInterval) {
         let baseline = rtts.min()
-        let rttBad = rttMs.map { r in baseline.map { r > $0 + Self.rttMargin } ?? false } ?? false
+        var rttBad = rttMs.map { r in baseline.map { r > $0 + Self.rttMargin } ?? false } ?? false
+        let lossBad = (lossPercent ?? 0) > Self.lossLimit
+        // Окно восстановления: высокая задержка без потерь `rebaseAfter` — новая норма, предел снова растёт.
+        if guarding, rttBad, !lossBad, let rttMs {
+            if highSince == nil { highSince = now; highSamples = [] }
+            highSamples.append(rttMs)
+            if highSamples.count > Self.baselineSamples { highSamples.removeFirst(highSamples.count - Self.baselineSamples) }
+            if let since = highSince, now - since >= Self.rebaseAfter {
+                rtts = highSamples
+                highSince = nil
+                highSamples = []
+                rttBad = false
+            }
+        } else if lossBad || (rttMs != nil && !rttBad) {
+            // Сбрасывают окно потери или нормальная задержка; замер одних потерь без потерь — нет.
+            highSince = nil
+            highSamples = []
+        }
         // Высокая задержка под стримом — признак тесноты, а не новая норма: в обычную её не берём, иначе через
         // `baselineSamples` замеров предел сам снялся бы при той же тесноте.
         if let rttMs, !(guarding && rttBad) {
@@ -50,7 +72,6 @@ package struct LinkFilePacer: Sendable {
             if rtts.count > Self.baselineSamples { rtts.removeFirst(rtts.count - Self.baselineSamples) }
         }
         guard guarding else { return }
-        let lossBad = (lossPercent ?? 0) > Self.lossLimit
         if rttBad || lossBad {
             goodSince = nil
             // Сейчас без предела — от измеренной скорости; не знаем её — с 32 МиБ/с.

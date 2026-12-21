@@ -9,21 +9,21 @@ final class PCFilesStreamInboxTests: XCTestCase {
 
     func testDropDecision() {
         let paths = ["/Users/u/Desktop/Отчёт.xlsx", "/Users/u/Desktop/Фото"]
-        XCTAssertEqual(PCStreamDrop.decide(session: 7, current: 7, paths: paths, pointInside: true, truncated: false, blocker: nil),
-                       .send(paths.map { URL(fileURLWithPath: $0) }, toCursor: true))
+        XCTAssertEqual(PCStreamDrop.decide(session: 7, current: 7, paths: paths, pointInside: true, truncated: false, drag: "d1", blocker: nil),
+                       .send(paths.map { URL(fileURLWithPath: $0) }, drag: "d1"))
         // Бросили на чёрную полосу — без папки под курсором («С Mac»).
-        XCTAssertEqual(PCStreamDrop.decide(session: 7, current: 7, paths: paths, pointInside: false, truncated: false, blocker: nil),
-                       .send(paths.map { URL(fileURLWithPath: $0) }, toCursor: false))
+        XCTAssertEqual(PCStreamDrop.decide(session: 7, current: 7, paths: paths, pointInside: false, truncated: false, drag: "d1", blocker: nil),
+                       .send(paths.map { URL(fileURLWithPath: $0) }, drag: nil))
         // Чужой или прошлый сеанс, событие без номера — мимо.
-        XCTAssertEqual(PCStreamDrop.decide(session: 6, current: 7, paths: paths, pointInside: true, truncated: false, blocker: nil), .ignore)
-        XCTAssertEqual(PCStreamDrop.decide(session: nil, current: 7, paths: paths, pointInside: true, truncated: false, blocker: nil), .ignore)
-        XCTAssertEqual(PCStreamDrop.decide(session: 7, current: nil, paths: paths, pointInside: true, truncated: false, blocker: nil), .ignore)
+        XCTAssertEqual(PCStreamDrop.decide(session: 6, current: 7, paths: paths, pointInside: true, truncated: false, drag: "d1", blocker: nil), .ignore)
+        XCTAssertEqual(PCStreamDrop.decide(session: nil, current: 7, paths: paths, pointInside: true, truncated: false, drag: "d1", blocker: nil), .ignore)
+        XCTAssertEqual(PCStreamDrop.decide(session: 7, current: nil, paths: paths, pointInside: true, truncated: false, drag: "d1", blocker: nil), .ignore)
         // Не влезло в строку — ничего не шлём, просим папкой.
-        XCTAssertEqual(PCStreamDrop.decide(session: 7, current: 7, paths: paths, pointInside: true, truncated: true, blocker: nil),
+        XCTAssertEqual(PCStreamDrop.decide(session: 7, current: 7, paths: paths, pointInside: true, truncated: true, drag: "d1", blocker: nil),
                        .refuse("Слишком много файлов за раз — перетащите их папкой"))
         // Относительные пути не принимаем; пусто — мимо.
-        XCTAssertEqual(PCStreamDrop.decide(session: 7, current: 7, paths: ["a.txt"], pointInside: true, truncated: false, blocker: nil), .ignore)
-        XCTAssertEqual(PCStreamDrop.decide(session: 7, current: 7, paths: paths, pointInside: true, truncated: false, blocker: .busy),
+        XCTAssertEqual(PCStreamDrop.decide(session: 7, current: 7, paths: ["a.txt"], pointInside: true, truncated: false, drag: "d1", blocker: nil), .ignore)
+        XCTAssertEqual(PCStreamDrop.decide(session: 7, current: 7, paths: paths, pointInside: true, truncated: false, drag: "d1", blocker: .busy),
                        .refuse("Идёт передача — дождитесь или отмените"))
     }
 
@@ -46,10 +46,10 @@ final class PCFilesStreamInboxTests: XCTestCase {
 
     private final class FakeTransport: PCFileTransport {
         var canSend = true
-        var toCursor: [Bool] = []
+        var drags: [String?] = []
         var onEvent: (@MainActor (PCFileEvent) -> Void)?
-        func send(_ items: [PCFileItem], toCursor: Bool, onEvent: @escaping @MainActor (PCFileEvent) -> Void) -> Bool {
-            self.toCursor.append(toCursor); self.onEvent = onEvent; return true
+        func send(_ items: [PCFileItem], drag: String?, onEvent: @escaping @MainActor (PCFileEvent) -> Void) -> Bool {
+            self.drags.append(drag); self.onEvent = onEvent; return true
         }
         func cancel() { onEvent?(.cancelled) }
     }
@@ -70,8 +70,8 @@ final class PCFilesStreamInboxTests: XCTestCase {
         var now: TimeInterval = 0
         let transfer = PCFileTransfer(transport: transport, clock: { now })
         XCTAssertNil(transfer.streamLine)
-        transfer.start([a, b], toCursor: true)
-        XCTAssertEqual(transport.toCursor, [true])
+        transfer.start([a, b], drag: "d1")
+        XCTAssertEqual(transport.drags, ["d1"])
         XCTAssertEqual(transfer.streamLine?.cancellable, true)
         transport.onEvent?(.place(.folder("Отчёты")))
         XCTAssertEqual(transfer.place, .folder("Отчёты"))
@@ -90,7 +90,7 @@ final class PCFilesStreamInboxTests: XCTestCase {
         XCTAssertNil(transfer.streamLine)
         // Обычный бросок (полка) — без папки под курсором; место по старинке.
         transfer.start([a])
-        XCTAssertEqual(transport.toCursor, [true, false])
+        XCTAssertEqual(transport.drags, ["d1", nil])
         XCTAssertNil(transfer.place, "место прошлого пакета не переходит в новый")
         transport.onEvent?(.done(names: ["Отчёт.xlsx"], skipped: []))
         XCTAssertEqual(transfer.detail, "В «Рабочий стол\\С Mac»")
@@ -117,6 +117,24 @@ final class PCFilesStreamInboxTests: XCTestCase {
         inbox.handle(.failed(batch: "d", reason: "no-space"))
         XCTAssertEqual(notices.last, PCInboxNotice(title: "Файлы с «Рабочий ПК» не получены", body: "На Mac мало места", reveal: []))
         XCTAssertEqual(PCFileInbox.received([URL(fileURLWithPath: "/x/a.txt")], from: "ПК", size: { _ in 950 }).body, "a.txt · 950 Б")
+
+        // Строка приёма с «Отменить» (ревью 1, В5); отмена здесь и выключенный приём — без уведомления.
+        var cancels = 0
+        inbox.onCancel = { cancels += 1 }
+        inbox.cancel()
+        XCTAssertEqual(cancels, 0, "ничего не идёт — нечего отменять")
+        XCTAssertNil(inbox.line)
+        inbox.handle(.progress(batch: "e", name: "Смета-v3.pdf", bytes: 1_370_000, total: 2_740_000))
+        XCTAssertEqual(inbox.line, PCFileStreamLine(text: "Смета-v3.pdf с «Рабочий ПК» · 50 %", fraction: 0.5, cancellable: true))
+        inbox.cancel()
+        XCTAssertEqual(cancels, 1)
+        inbox.handle(.waiting(batch: "e"))
+        XCTAssertEqual(inbox.line?.text, "Жду «Рабочий ПК» — докачаю с места обрыва")
+        let before = notices.count
+        inbox.handle(.failed(batch: "e", reason: "cancelled"))
+        inbox.handle(.failed(batch: "f", reason: "disabled"))
+        XCTAssertEqual(notices.count, before)
+        XCTAssertNil(inbox.line)
     }
 
     func testReceiveFolderDefaultsOnceAndTitles() throws {

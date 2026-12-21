@@ -117,9 +117,10 @@ package final class LinkFileSender: @unchecked Sendable {
     package var isBusy: Bool { client.queue.sync { batch != nil } }
 
     /// Отправить пакет. false — уже идёт другой (сначала дождаться или отменить). События — на главной очереди.
-    /// `toCursor` — брошено в окно MU Stream: ПК с `files-drop` сразу запоминает папку под курсором для пакета (§7.2).
+    /// `drag` — брошено в окно MU Stream в этом перетаскивании: ПК с `files-drop` сразу запоминает папку под курсором для
+    /// пакета (§7.2). nil — полка, вкладка «ПК»: в «С Mac».
     @discardableResult
-    package func send(_ items: [Item], toCursor: Bool = false, onEvent: @escaping @Sendable (Event) -> Void) -> Bool {
+    package func send(_ items: [Item], drag: String? = nil, onEvent: @escaping @Sendable (Event) -> Void) -> Bool {
         let main: (Event) -> Void = { e in DispatchQueue.main.async { onEvent(e) } }
         return queue.sync {
             guard batch == nil else { return false }
@@ -128,8 +129,8 @@ package final class LinkFileSender: @unchecked Sendable {
             batch = Batch(id: id, items: items, onEvent: main)
             fileIDs = [:]
             // Сразу, до sha256 первого файла: курсор за это время уйдёт.
-            if toCursor {
-                client.requestTarget(batch: id) { [weak self] target in
+            if let drag {
+                client.requestTarget(batch: id, drag: drag) { [weak self] target in
                     guard let self, self.batch?.id == id, let target else { return }
                     self.batch?.onEvent(.target(target))
                 }

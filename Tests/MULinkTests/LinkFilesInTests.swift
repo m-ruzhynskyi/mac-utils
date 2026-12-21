@@ -29,8 +29,13 @@ final class LinkFilesInTests: XCTestCase {
 
     func testVectorsDecodeAndEncodeTheSame() throws {
         let file = "6ba7b812-9dad-11d1-80b4-00c04fd430c8", batch = "6ba7b813-9dad-11d1-80b4-00c04fd430c8"
-        XCTAssertEqual(try decode("fileTarget").message, .fileTarget(batch: nil, target: nil))
-        XCTAssertEqual(try decode("fileTargetBatch").message, .fileTarget(batch: batch, target: nil))
+        let drag = "6ba7b814-9dad-11d1-80b4-00c04fd430c8"
+        XCTAssertEqual(try decode("fileTarget").message, .fileTarget(batch: nil, drag: drag, target: nil))
+        XCTAssertEqual(try decode("fileTargetBatch").message, .fileTarget(batch: batch, drag: drag, target: nil))
+        guard case let .fileCancel(_, reason, sha, size) = try decode("fileCancelOnMac").message else { return XCTFail() }
+        XCTAssertEqual(reason, "cancelled")
+        XCTAssertEqual(sha?.count, 64)
+        XCTAssertEqual(size, 18)
         XCTAssertEqual(try decode("fileTargetReply").message, .fileTarget(batch: nil, target: LinkDropTarget(kind: .folder, folder: "Отчёты")))
         XCTAssertEqual(try decode("fileTargetReply").id, "t2")
         XCTAssertEqual(try decode("fileAcceptFolder").message,
@@ -46,7 +51,7 @@ final class LinkFilesInTests: XCTestCase {
         guard case .hello(let pc) = try decode("helloPcFiles2").message else { return XCTFail() }
         XCTAssertTrue(pc.caps.contains(LinkWire.Cap.filesDrop) && pc.caps.contains(LinkWire.Cap.filesOut))
         for key in ["fileTarget", "fileTargetBatch", "fileTargetReply", "fileAcceptFolder", "fileOfferToMac", "fileAcceptOnMac",
-                    "fileCancelDisabled", "helloMacFiles"] {
+                    "fileCancelDisabled", "fileCancelOnMac", "helloMacFiles"] {
             try assertSameAsVector(key)
         }
         // Прежние кадры — байт в байт: `file-accept` без `kind`/`folder` их не получает.
@@ -69,6 +74,9 @@ final class LinkFilesInTests: XCTestCase {
         for bad in ["", "/etc/passwd", "a/../b", "./a", "a//b", "C:/x", "\\\\srv\\x", ".."] {
             XCTAssertNil(LinkIncomingName.segments(bad), bad)
         }
+        // Невидимые и направляющие (Cf) → «_» (ревью 1, Н8).
+        XCTAssertEqual(LinkIncomingName.segments("звіт\u{202E}fdp.app"), ["звіт_fdp.app"])
+        XCTAssertEqual(LinkIncomingName.segments("a\u{200B}b.txt"), ["a_b.txt"])
         // Разложенное «й» с Windows не приходит, но NFC всё равно.
         XCTAssertEqual(LinkIncomingName.segments("и\u{306}.txt"), ["й.txt"])
         let long = String(repeating: "ж", count: 200) + ".pdf"
@@ -135,6 +143,33 @@ final class LinkFilesInTests: XCTestCase {
         var t = 10.0
         while p.rate != nil, t < 400 { p.observe(rttMs: 10, now: t); t += 5.1 }
         XCTAssertNil(p.rate, "доросла до скорости без предела — предел снят")
+    }
+
+    /// Ревью 1, В7: задержка выросла навсегда (ретранслятор) и держится 2 мин без потерь — новая норма, предел растёт и
+    /// снимается. Потери сбрасывают окно.
+    func testPacerRecoversFromRttPlateau() {
+        var p = LinkFilePacer()
+        for i in 0...8 { _ = p.delay(bytes: 8 << 20, now: Double(i) * 0.125) }
+        _ = p.delay(bytes: 1, now: 1.1)
+        p.setGuarding(true)
+        for t in 0..<12 { p.observe(rttMs: 20, now: 2 + Double(t)) }
+        XCTAssertNil(p.rate)
+        // Плато 80 мс: сначала — теснота, предел вниз до 1 МиБ/с.
+        var t = 20.0
+        while t < 20 + 60 { p.observe(rttMs: 80, now: t); t += 2 }
+        XCTAssertEqual(p.rate, LinkFilePacer.minRate)
+        // Потеря посреди плато — окно заново.
+        p.observe(rttMs: nil, lossPercent: 5, now: t)
+        let lossAt = t
+        // Одни замеры потерь без потерь (stats MU Stream раз в секунду) окно не сбрасывают.
+        while t < lossAt + LinkFilePacer.rebaseAfter - 2 { p.observe(rttMs: 80, now: t); p.observe(rttMs: nil, lossPercent: 0, now: t + 1); t += 2 }
+        XCTAssertEqual(p.rate, LinkFilePacer.minRate, "ещё не 2 мин после потери")
+        while t < lossAt + LinkFilePacer.rebaseAfter + 4 { p.observe(rttMs: 80, now: t); t += 2 }
+        // Новая норма: дальше 80 мс — «хорошо», предел растёт каждые 5 с и в итоге снимается.
+        let before = p.rate ?? 0
+        while t < lossAt + 400, p.rate != nil { p.observe(rttMs: 81, now: t); t += 5.1 }
+        XCTAssertGreaterThan(t, lossAt + LinkFilePacer.rebaseAfter)
+        XCTAssertNil(p.rate, "предел снят, не залип на 1 МиБ/с (было \(before))")
     }
 
     // MARK: - Связь с двойником
@@ -235,10 +270,19 @@ final class LinkFilesInTests: XCTestCase {
         // Тот же файл ещё раз — «v3 (2).pdf», прежний не тронут.
         twin.pushFile(name: "Смета/v3.pdf", data: Data("ещё".utf8))
         await wait(10, "второй") { events.all.filter { if case .finished = $0 { return true }; return false }.count == 2 }
-        XCTAssertEqual(try Data(contentsOf: inbox.appendingPathComponent("Смета/v3 (2).pdf")), Data("ещё".utf8))
+        // Новый пакет с папкой — в новую верхнюю папку «Смета (2)», в прежнюю «Смета» не пишет (§7.3).
+        XCTAssertEqual(try Data(contentsOf: inbox.appendingPathComponent("Смета (2)/v3.pdf")), Data("ещё".utf8))
         XCTAssertEqual(try Data(contentsOf: url), data)
         guard case let .fileDone(_, name)? = twin.core.macFileReplies.last else { return XCTFail() }
-        XCTAssertEqual(name, "Смета/v3 (2).pdf")
+        XCTAssertEqual(name, "Смета (2)/v3.pdf")
+        // Карантин и на созданных папках пакета.
+        XCTAssertGreaterThan(getxattr(inbox.appendingPathComponent("Смета").path, "com.apple.quarantine", nil, 0, 0, 0), 0, "карантин папки")
+        // Плоский файл с тем же именем — «(2)» у файла.
+        twin.pushFile(name: "v3.pdf", data: Data("1".utf8))
+        await wait(10, "третий") { events.all.filter { if case .finished = $0 { return true }; return false }.count == 3 }
+        twin.pushFile(name: "v3.pdf", data: Data("2".utf8))
+        await wait(10, "четвёртый") { events.all.filter { if case .finished = $0 { return true }; return false }.count == 4 }
+        XCTAssertEqual(try Data(contentsOf: inbox.appendingPathComponent("v3 (2).pdf")), Data("2".utf8))
     }
 
     @MainActor
@@ -256,6 +300,14 @@ final class LinkFilesInTests: XCTestCase {
         space.bytes = 10
         twin.pushFile(name: "a.txt", data: Data("x".utf8))
         await wait(3, "no-space") { lastCancel() == "no-space" }
+        // `batchSize` меньше `size` запас не уменьшает (ревью 1, В4): 400 МБ при 300 МБ свободных — `no-space`.
+        space.bytes = 300_000_000
+        twin.pushFile(name: "big.bin", data: Data(count: 1000), batchSize: 0, fakeSize: 400_000_000)
+        func count(_ reason: String) -> Int {
+            twin.core.macFileReplies.filter { if case let .fileCancel(_, r, _, _) = $0 { return r == reason }; return false }.count
+        }
+        await wait(3, "no-space по size") { count("no-space") == 2 }
+        XCTAssertFalse(twin.core.macFileReplies.contains { $0.type == "file-accept" }, "400 МБ не приняты")
         space.bytes = nil
         twin.pushFile(name: "a.txt", data: Data("x".utf8), sha256: String(repeating: "0", count: 64))
         await wait(3, "bad-hash") { lastCancel() == "bad-hash" }
@@ -297,13 +349,80 @@ final class LinkFilesInTests: XCTestCase {
         await wait(3, "недокачанное убрано") { !FileManager.default.fileExists(atPath: otherPart.path) }
     }
 
+    /// Ревью 1, В5: «Отменить» на Mac — `file-cancel` `cancelled` с ключом, недокачанное прочь; остальные файлы пакета —
+    /// тот же отказ. Выключили приём посреди файла — `disabled`. Пришло больше, чем объявлено, — `io`.
+    @MainActor
+    func testCancelOnMacDisableMidFileAndOversize() async throws {
+        let twin = try makeTwin()
+        let client = await pairedClient(twin)
+        let enabled = Flag(true)
+        let (inbox, events) = try receive(client, enabled: enabled)
+        func cancels() -> [(String, String?, Int?)] {
+            twin.core.macFileReplies.compactMap { if case let .fileCancel(_, r, sha, size) = $0 { return (r, sha, size) }; return nil }
+        }
+        let batch = UUID().uuidString.lowercased()
+        let data = blob(900_000, tag: 4)
+        twin.core.stopOutgoingAt = 300_000
+        twin.pushFile(name: "a.bin", data: data, batch: batch, batchSize: 2_000_000)
+        let part = inbox.appendingPathComponent("a.bin.mu-part")
+        await wait(5, "часть") { ((try? FileManager.default.attributesOfItem(atPath: part.path))?[.size] as? Int) == 300_000 }
+        client.incoming.cancelIncoming()
+        await wait(3, "отмена ушла") { cancels().contains { $0.0 == "cancelled" } }
+        let c = try XCTUnwrap(cancels().first { $0.0 == "cancelled" })
+        XCTAssertEqual(c.1, LinkClipImage.sha256Hex(data))
+        XCTAssertEqual(c.2, data.count)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: part.path), "недокачанное убрано")
+        XCTAssertTrue(events.all.contains(.failed(batch: batch, reason: "cancelled")))
+        // Следующий файл того же пакета — тот же отказ.
+        twin.pushFile(name: "b.bin", data: Data("b".utf8), batch: batch, batchSize: 1)
+        await wait(3, "пакет отклонён") { cancels().filter { $0.0 == "cancelled" }.count == 2 }
+
+        // Выключили приём посреди файла.
+        twin.core.stopOutgoingAt = 300_000
+        twin.pushFile(name: "c.bin", data: data)
+        let cPart = inbox.appendingPathComponent("c.bin.mu-part")
+        await wait(5, "часть c") { ((try? FileManager.default.attributesOfItem(atPath: cPart.path))?[.size] as? Int) == 300_000 }
+        enabled.on = false
+        twin.core.stopOutgoingAt = nil
+        twin.pumpOutgoing()
+        await wait(3, "disabled посреди файла") { cancels().contains { $0.0 == "disabled" } }
+        XCTAssertFalse(FileManager.default.fileExists(atPath: cPart.path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: inbox.appendingPathComponent("c.bin").path))
+        enabled.on = true
+
+        // Объявил 1000 байт, шлёт больше — обрыв `io`.
+        twin.pushFile(name: "d.bin", data: blob(5000, tag: 5), sha256: String(repeating: "a", count: 64), fakeSize: 1000)
+        await wait(3, "больше объявленного") { cancels().contains { $0.0 == "io" } }
+        XCTAssertFalse(FileManager.default.fileExists(atPath: inbox.appendingPathComponent("d.bin.mu-part").path))
+    }
+
+    /// Ревью 1, Н2: два разных недокачанных с одним именем — у каждого свой `.mu-part`.
+    @MainActor
+    func testTwoPartialsWithTheSameNameKeepOwnParts() async throws {
+        let twin = try makeTwin()
+        let client = await pairedClient(twin)
+        let (inbox, events) = try receive(client)
+        twin.core.stopOutgoingAt = 100_000
+        twin.pushFile(name: "звіт.xlsx", data: blob(500_000, tag: 6))
+        let first = inbox.appendingPathComponent("звіт.xlsx.mu-part")
+        await wait(5, "первая часть") { ((try? FileManager.default.attributesOfItem(atPath: first.path))?[.size] as? Int) == 100_000 }
+        twin.dropConnections()
+        await wait(3, "ждём ПК") { events.all.contains { if case .waiting = $0 { return true }; return false } }
+        await wait(5, "снова на связи") { if case .online = client.state { return true }; return false }
+        await wait(3, "ПК видит Mac") { twin.connectionCount == 1 }
+        twin.pushFile(name: "звіт.xlsx", data: blob(400_000, tag: 7))
+        let second = inbox.appendingPathComponent("звіт.xlsx (2).mu-part")
+        await wait(5, "вторая часть рядом") { ((try? FileManager.default.attributesOfItem(atPath: second.path))?[.size] as? Int) == 100_000 }
+        XCTAssertEqual((try? FileManager.default.attributesOfItem(atPath: first.path))?[.size] as? Int, 100_000, "первая не обрезана")
+    }
+
     @MainActor
     func testDropTargetProbeAndBatchTarget() async throws {
         let twin = try makeTwin(caps: LinkPCCore.defaultCaps + [LinkWire.Cap.filesDrop])
         let client = await pairedClient(twin)
         XCTAssertTrue(client.canDropToCursor)
         let probe = Box<LinkDropTarget?>()
-        client.probeDropTarget { probe.add($0) }
+        client.probeDropTarget(drag: "drag-1") { probe.add($0) }
         await wait(3, "проба") { !probe.all.isEmpty }
         XCTAssertEqual(probe.all.first, LinkDropTarget(kind: .folder, folder: "Отчёты"))
         XCTAssertEqual(twin.core.targetRequests, [nil], "проба без batch")
@@ -314,7 +433,7 @@ final class LinkFilesInTests: XCTestCase {
         let url = dir.appendingPathComponent("март.xlsx")
         try Data("таблица".utf8).write(to: url)
         let events = Box<LinkFileSender.Event>()
-        XCTAssertTrue(client.files.send([.init(url: url, name: "март.xlsx", size: 14)], toCursor: true) { events.add($0) })
+        XCTAssertTrue(client.files.send([.init(url: url, name: "март.xlsx", size: 14)], drag: "drag-1") { events.add($0) })
         await wait(5, "готово") { events.all.contains { if case .finished = $0 { return true }; return false } }
         XCTAssertEqual(twin.core.targetRequests.count, 2)
         XCTAssertNotNil(twin.core.targetRequests.last ?? nil, "file-target с batch — до file-offer")
@@ -323,7 +442,7 @@ final class LinkFilesInTests: XCTestCase {
         // ПК молчит — проба отвечает nil через 1 с, а без `files-drop` проба не уходит вовсе.
         twin.core.ignoresTarget = true
         let silent = Box<LinkDropTarget?>()
-        client.probeDropTarget { silent.add($0) }
+        client.probeDropTarget(drag: "drag-1") { silent.add($0) }
         await wait(3, "без ответа") { !silent.all.isEmpty }
         XCTAssertEqual(silent.all.first, .some(nil))
     }
@@ -334,7 +453,7 @@ final class LinkFilesInTests: XCTestCase {
         let client = await pairedClient(twin)
         XCTAssertFalse(client.canDropToCursor)
         let probe = Box<LinkDropTarget?>()
-        client.probeDropTarget { probe.add($0) }
+        client.probeDropTarget(drag: "drag-1") { probe.add($0) }
         await wait(2, "сразу nil") { !probe.all.isEmpty }
         XCTAssertEqual(probe.all.first, .some(nil))
         XCTAssertEqual(twin.core.targetRequests, [])

@@ -27,7 +27,8 @@ package enum LinkIncomingName {
     /// Один сегмент: `:` и управляющие → «_», не длиннее 255 байт UTF-8 (с расширением). nil — пусто после очистки.
     package static func cleanSegment(_ segment: String) -> String? {
         var s = String(String.UnicodeScalarView(segment.unicodeScalars.map { scalar in
-            scalar == ":" || scalar.value < 0x20 || scalar.value == 0x7F ? "_" : scalar
+            // Невидимые и направляющие (Cf: U+200B, U+202E…) — тоже: «отчёт‮fdp.app» не притворится PDF.
+            scalar == ":" || scalar.value < 0x20 || scalar.value == 0x7F || scalar.properties.generalCategory == .format ? "_" : scalar
         }))
         guard !s.isEmpty, s != ".", s != ".." else { return nil }
         s = truncated(s, bytes: maxSegmentBytes)
@@ -128,6 +129,19 @@ package final class LinkFileReceiver: @unchecked Sendable {
         var urls: [URL] = []
     }
 
+    /// Верхняя папка пакета (§7.3): «Фото» занято → «Фото (2)», одна на пакет; помнится для докачки (7 дней).
+    private struct Top: Codable, Equatable {
+        var batch: String
+        var original: String
+        var chosen: String
+        var created: Date
+    }
+
+    private struct State: Codable {
+        var partials: [Partial]
+        var tops: [Top]?
+    }
+
     private struct Current {
         var fileID: String
         var batch: String
@@ -148,6 +162,9 @@ package final class LinkFileReceiver: @unchecked Sendable {
     private var queue: DispatchQueue { client.queue }
     private var config: Config?
     private var partials: [Partial] = []
+    private var tops: [Top] = []
+    /// Пакеты, отменённые на Mac или при выключенном приёме: их новые `file-offer` — тот же отказ (§7.3).
+    private var refused: [(batch: String, reason: String)] = []
     private var batch: Batch?
     private var current: Current?
     private var sweepTimer: DispatchSourceTimer?
@@ -166,7 +183,10 @@ package final class LinkFileReceiver: @unchecked Sendable {
         queue.async { [self] in
             self.config = config
             self.onEvent = { e in DispatchQueue.main.async { onEvent(e) } }
-            partials = (try? Data(contentsOf: config.stateURL)).flatMap { try? JSONDecoder().decode([Partial].self, from: $0) } ?? []
+            let data = try? Data(contentsOf: config.stateURL)
+            let state = data.flatMap { try? JSONDecoder().decode(State.self, from: $0) }
+            partials = state?.partials ?? data.flatMap { try? JSONDecoder().decode([Partial].self, from: $0) } ?? []
+            tops = state?.tops ?? []
             sweep()
             let timer = DispatchSource.makeTimerSource(queue: queue)
             timer.schedule(deadline: .now() + 3600, repeating: 3600)
@@ -179,6 +199,26 @@ package final class LinkFileReceiver: @unchecked Sendable {
 
     /// Идёт входящий файл (тесты, интерфейс).
     package var isReceiving: Bool { queue.sync { current != nil } }
+
+    /// «Отменить» в строке приёма (§7.3): текущий файл — `file-cancel` `cancelled`, недокачанное прочь; остальные файлы
+    /// пакета ПК не предлагает, а предложит — тот же отказ. Пакет между файлами или в ожидании ПК — тоже отменяется.
+    package func cancelIncoming() { queue.async { self.stopBatch("cancelled") } }
+
+    private func stopBatch(_ reason: String) {
+        if let cur = current {
+            refuse(cur.batch, reason)
+            abortCurrent(tell: reason, reason: reason, withKey: true)
+        } else if let b = batch {
+            refuse(b.id, reason)
+            fail(b.id, reason)
+        }
+    }
+
+    private func refuse(_ batchID: String, _ reason: String) {
+        refused.removeAll { $0.batch == batchID }
+        refused.append((batchID, reason))
+        if refused.count > 50 { refused.removeFirst(refused.count - 50) }
+    }
 
     package static let volumeFree: @Sendable (URL) -> Int64? = { url in
         (try? url.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey]))?.volumeAvailableCapacityForImportantUsage
@@ -194,6 +234,7 @@ package final class LinkFileReceiver: @unchecked Sendable {
         func cancel(_ reason: String) { client.sendFileMessage(.fileCancel(file: fileID, reason: reason)) }
         guard let config else { return cancel("disabled") }
         guard config.enabled() else { return cancel("disabled") }
+        if let batchID, let r = refused.last(where: { $0.batch == batchID }) { return cancel(r.reason) }
         // Один входящий файл за раз: другой ещё идёт по этому подключению — ПК предложит позже.
         if let cur = current, cur.fileID != fileID, cur.generation == client.linkGeneration { return cancel("busy") }
         if let cur = current { try? cur.handle?.close(); current = nil }
@@ -213,14 +254,22 @@ package final class LinkFileReceiver: @unchecked Sendable {
             offset = have
         } else {
             partials.removeAll { $0.sha == sha && $0.size == size }
-            guard let t = LinkIncomingName.inside(folder, segments) else { return cancel("bad-name") }
+            // Файл в папке — в новую верхнюю папку пакета: в существующую «Фото» пакет не пишет.
+            var segs = segments
+            if segs.count > 1 { segs[0] = topName(batch: batchKey, original: segs[0], in: folder) }
+            guard let t = LinkIncomingName.inside(folder, segs) else { return cancel("bad-name") }
             target = t
-            part = LinkIncomingName.part(for: t)
+            // У двух разных недокачанных с одним именем — разные `.mu-part`.
+            part = LinkIncomingName.free(LinkIncomingName.part(for: t)) { url in FileManager.default.fileExists(atPath: url.path) }
         }
-        let need = Int64(max(0, (batchSize ?? size) - offset)) + Self.reserve
-        do { try FileManager.default.createDirectory(at: part.deletingLastPathComponent(), withIntermediateDirectories: true) } catch {
+        // Место — по большему из `batchSize` и `size`: `batchSize` меньше размера файла запас не уменьшает.
+        let need = Int64(max(0, max(batchSize ?? size, size) - offset)) + Self.reserve
+        let dir = part.deletingLastPathComponent()
+        let created = !FileManager.default.fileExists(atPath: dir.path)
+        do { try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true) } catch {
             return cancel("io")
         }
+        if created { quarantineFolders(from: dir, in: folder) }
         if let free = config.freeSpace(folder), free < need { return cancel("no-space") }
         if offset == 0 {
             guard FileManager.default.createFile(atPath: part.path, contents: nil) else { return cancel("io") }
@@ -246,6 +295,9 @@ package final class LinkFileReceiver: @unchecked Sendable {
     /// Кусок вида 1 от ПК: по порядку, без пропусков.
     func chunk(_ chunk: LinkChunk) {
         guard var cur = current, !cur.finishing, chunk.transfer.uuidString.lowercased() == cur.fileID.lowercased() else { return }
+        // Приём выключили посреди файла — стоп на весь пакет (§7.3).
+        if config?.enabled() == false { return stopBatch("disabled") }
+        // Больше, чем предложено, — обрыв (`io`), недокачанное прочь.
         guard chunk.offset == UInt64(cur.got), cur.got + chunk.data.count <= cur.size, let handle = cur.handle else {
             return abortCurrent(tell: "io", reason: "io")
         }
@@ -264,8 +316,9 @@ package final class LinkFileReceiver: @unchecked Sendable {
             dropPartial(sha: cur.sha, size: cur.size)
             fail(cur.batch, reason.isEmpty ? "cancelled" : reason)
         }
-        // Отменили без связи — недокачанное по ключу, даже если в этом подключении файл не шёл.
-        if let sha256, let size { dropPartial(sha: sha256.lowercased(), size: size) }
+        // Отменили без связи — недокачанное по ключу, даже если в этом подключении файл не шёл. Текущий другой файл с тем
+        // же содержимым не трогаем: его `.mu-part` — свой.
+        if let sha256, let size { dropPartial(sha: sha256.lowercased(), size: size, keep: current?.part) }
     }
 
     func linkDown() {
@@ -359,14 +412,34 @@ package final class LinkFileReceiver: @unchecked Sendable {
         }
     }
 
-    private func abortCurrent(tell reason: String, reason failReason: String) {
+    private func abortCurrent(tell reason: String, reason failReason: String, withKey: Bool = false) {
         guard let cur = current else { return }
         try? cur.handle?.close()
         current = nil
         try? FileManager.default.removeItem(at: cur.part)
         dropPartial(sha: cur.sha, size: cur.size)
-        client.sendFileMessage(.fileCancel(file: cur.fileID, reason: reason))
+        client.sendFileMessage(.fileCancel(file: cur.fileID, reason: reason, sha256: withKey ? cur.sha : nil, size: withKey ? cur.size : nil))
         fail(cur.batch, failReason)
+    }
+
+    /// Имя верхней папки пакета: уже выбранное или свободное рядом («Фото (2)»).
+    private func topName(batch batchID: String, original: String, in folder: URL) -> String {
+        if let t = tops.first(where: { $0.batch == batchID && $0.original == original }) { return t.chosen }
+        let fm = FileManager.default
+        let chosen = LinkIncomingName.free(folder.appendingPathComponent(original)) { fm.fileExists(atPath: $0.path) }.lastPathComponent
+        tops.append(Top(batch: batchID, original: original, chosen: chosen, created: now()))
+        save()
+        return chosen
+    }
+
+    /// Карантин и на созданные папки пакета (от `dir` вверх до папки приёма, её саму не трогаем).
+    private func quarantineFolders(from dir: URL, in folder: URL) {
+        let root = folder.standardizedFileURL.path
+        var url = dir.standardizedFileURL
+        while url.path.hasPrefix(root + "/") {
+            Self.quarantine(url)
+            url = url.deletingLastPathComponent()
+        }
     }
 
     private func fail(_ batchID: String, _ reason: String) {
@@ -385,11 +458,12 @@ package final class LinkFileReceiver: @unchecked Sendable {
 
     // MARK: - Недокачанное
 
-    private func dropPartial(sha: String, size: Int, removeFile: Bool = true) {
-        let gone = partials.filter { $0.sha == sha && $0.size == size }
+    private func dropPartial(sha: String, size: Int, removeFile: Bool = true, keep: URL? = nil) {
+        let match: (Partial) -> Bool = { $0.sha == sha && $0.size == size && $0.part != keep?.path }
+        let gone = partials.filter(match)
         guard !gone.isEmpty else { return }
         if removeFile { for p in gone { try? FileManager.default.removeItem(atPath: p.part) } }
-        partials.removeAll { $0.sha == sha && $0.size == size }
+        partials.removeAll(where: match)
         save()
     }
 
@@ -402,13 +476,15 @@ package final class LinkFileReceiver: @unchecked Sendable {
             if p.created < limit { try? FileManager.default.removeItem(atPath: p.part); return true }
             return !FileManager.default.fileExists(atPath: p.part)
         }
-        if partials.count != before { save() }
+        let topsBefore = tops.count
+        tops.removeAll { $0.created < limit }
+        if partials.count != before || tops.count != topsBefore { save() }
     }
 
     private func save() {
         guard let url = config?.stateURL else { return }
         try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try? JSONEncoder().encode(partials).write(to: url, options: .atomic)
+        try? JSONEncoder().encode(State(partials: partials, tops: tops)).write(to: url, options: .atomic)
     }
 
     private func relativeName(_ url: URL, in folder: URL) -> String {

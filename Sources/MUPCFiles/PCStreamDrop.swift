@@ -13,8 +13,8 @@ package enum PCStreamDrop {
         case ignore
         /// Сказать человеку и ничего не слать.
         case refuse(String)
-        /// Отправить; `toCursor` — в папку под курсором ПК (точка броска на картинке).
-        case send([URL], toCursor: Bool)
+        /// Отправить; `drag` — в папку под курсором ПК (точка броска на картинке), nil — в «С Mac».
+        case send([URL], drag: String?)
     }
 
     /// Почему файлы сейчас не уходят; nil — можно.
@@ -25,15 +25,16 @@ package enum PCStreamDrop {
         case busy
     }
 
-    /// `files-dropped`: `session` события и текущего сеанса, пути, точка на картинке (false — на чёрной полосе).
+    /// `files-dropped`: `session` события и текущего сеанса, пути, точка на картинке (false — на чёрной полосе), `drag` —
+    /// номер этого перетаскивания для ПК (§7.2: папку под курсором ПК даёт только для свежей пробы с тем же `drag`).
     package static func decide(session: Int?, current: Int?, paths: [String], pointInside: Bool, truncated: Bool,
-                               blocker: Blocker?) -> Decision {
+                               drag: String, blocker: Blocker?) -> Decision {
         guard let session, session == current else { return .ignore }
         if truncated { return .refuse(L("Слишком много файлов за раз — перетащите их папкой")) }
         let urls = paths.filter { $0.hasPrefix("/") }.map { URL(fileURLWithPath: $0) }
         guard !urls.isEmpty else { return .ignore }
         if let blocker { return .refuse(text(blocker)) }
-        return .send(urls, toCursor: pointInside)
+        return .send(urls, drag: pointInside ? drag : nil)
     }
 
     /// Подсказка при перетаскивании: «Отпустите: 3 файла в «Отчёты» на «Рабочий ПК»». `place` nil — ПК ещё не ответил.

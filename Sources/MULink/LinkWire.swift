@@ -236,9 +236,9 @@ package enum LinkMessage: Equatable, Sendable {
     /// Принимаю с `offset` (> 0 — докачка); `name` — как файл будет назван. ПК с `files-drop` добавляет `target` —
     /// куда на самом деле ляжет файл (§7.2). Mac → ПК (§7.3) — без `target`.
     case fileAccept(file: String, offset: Int, name: String?, target: LinkDropTarget? = nil)
-    /// §7.2 «Папка под курсором». Mac → ПК: `target` nil, `at: "cursor"`, необяз. `batch` (с ним ПК запоминает папку пакета).
-    /// ПК → Mac: ответ с тем же `id` и `target`.
-    case fileTarget(batch: String?, target: LinkDropTarget?)
+    /// §7.2 «Папка под курсором». Mac → ПК: `target` nil, `at: "cursor"`, `drag` (UUID перетаскивания), необяз. `batch`
+    /// (с ним ПК запоминает папку пакета). ПК → Mac: ответ с тем же `id` и `target`.
+    case fileTarget(batch: String?, drag: String? = nil, target: LinkDropTarget?)
     /// ПК → Mac: записано до `offset` (каждые 4 МиБ и в конце).
     case fileAck(file: String, offset: Int)
     /// ПК → Mac: sha256 сошёлся, файл на месте под именем `name`.
@@ -361,7 +361,7 @@ package enum LinkCodec {
             message = .fileAccept(file: try str("file"), offset: max(0, int(o["offset"]) ?? 0), name: o["name"] as? String,
                                   target: dropTarget(o))
         case "file-target":
-            message = .fileTarget(batch: o["batch"] as? String, target: dropTarget(o))
+            message = .fileTarget(batch: o["batch"] as? String, drag: o["drag"] as? String, target: dropTarget(o))
         case "file-ack":
             message = .fileAck(file: try str("file"), offset: max(0, int(o["offset"]) ?? 0))
         case "file-done": message = .fileDone(file: try str("file"), name: o["name"] as? String)
@@ -401,7 +401,8 @@ package enum LinkCodec {
             o["file"] = file; o["offset"] = offset
             if let name { o["name"] = name }
             if let target { o["kind"] = target.kind.rawValue; if let f = target.folder { o["folder"] = f } }
-        case let .fileTarget(batch, target):
+        case let .fileTarget(batch, drag, target):
+            if let drag { o["drag"] = drag }
             if let target {
                 o["kind"] = target.kind.rawValue
                 if let f = target.folder { o["folder"] = f }

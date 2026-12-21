@@ -18,6 +18,23 @@
         }
       }
     },
+    "%1$@ с «%2$@» · %3$lld %%" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ from “%2$@” · %3$lld%%"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ з «%2$@» · %3$lld %%"
+          }
+        }
+      }
+    },
     "%1$lld из %2$lld" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -318,6 +335,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Готово: %1$@ %2$@"
+          }
+        }
+      }
+    },
+    "Жду «%@» — докачаю с места обрыва" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Waiting for “%@” — will resume where it stopped"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Чекаю на «%@» — докачаю з місця обриву"
           }
         }
       }
@@ -985,19 +1019,19 @@
         }
       }
     },
-    "Полка «На ПК», вкладка «ПК» и бросок в окно MU Stream — в папку под курсором, иначе в «%@»" : {
+    "Полка «На ПК» и вкладка «ПК» — в «%@» на ПК" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The “To PC” shelf, the PC tab and dropping into the MU Stream window — into the folder under the cursor, otherwise into “%@”"
+            "value" : "The “To PC” shelf and the PC tab — into “%@” on the PC"
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Полиця «На ПК», вкладка «ПК» і кидок у вікно MU Stream — у папку під курсором, інакше в «%@»"
+            "value" : "Полиця «На ПК» і вкладка «ПК» — у «%@» на ПК"
           }
         }
       }

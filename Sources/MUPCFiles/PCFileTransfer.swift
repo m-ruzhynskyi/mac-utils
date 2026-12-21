@@ -54,8 +54,9 @@ package struct PCFileStreamLine: Equatable, Sendable {
 package protocol PCFileTransport: AnyObject {
     /// На связи и ПК принимает файлы.
     var canSend: Bool { get }
-    /// false — уже идёт другой пакет. `toCursor` — брошено в окно MU Stream: в папку под курсором ПК (§7.2).
-    func send(_ items: [PCFileItem], toCursor: Bool, onEvent: @escaping @MainActor (PCFileEvent) -> Void) -> Bool
+    /// false — уже идёт другой пакет. `drag` — брошено в окно MU Stream в этом перетаскивании: в папку под курсором ПК
+    /// (§7.2); nil — в «С Mac».
+    func send(_ items: [PCFileItem], drag: String?, onEvent: @escaping @MainActor (PCFileEvent) -> Void) -> Bool
     func cancel()
 }
 
@@ -82,7 +83,7 @@ package final class PCFileTransfer: ObservableObject {
     /// Имя текущего файла (для строки над стримом).
     @Published package private(set) var currentName = ""
     private var items: [PCFileItem] = []
-    private var toCursor = false
+    private var drag: String?
 
     private weak var transport: PCFileTransport?
     private var pending: PCFileBatch.Result?
@@ -109,11 +110,11 @@ package final class PCFileTransfer: ObservableObject {
         }
     }
 
-    /// Перетащили файлы. Большие — сначала спросить («Отправить» → `confirm()`). `toCursor` — брошено в окно MU Stream.
-    package func start(_ urls: [URL], toCursor: Bool = false) {
+    /// Перетащили файлы. Большие — сначала спросить («Отправить» → `confirm()`). `drag` — брошено в окно MU Stream в этом перетаскивании.
+    package func start(_ urls: [URL], drag: String? = nil) {
         // Брошенное во время передачи не пропадает молча.
         guard !isActive else { return busy(Self.busyText) }
-        self.toCursor = toCursor
+        self.drag = drag
         let batch = PCFileBatch.collect(urls)
         guard !batch.items.isEmpty else {
             phase = .failed(batch.unreadable.isEmpty ? L("Нечего отправлять: пустые папки")
@@ -164,7 +165,7 @@ package final class PCFileTransfer: ObservableObject {
         self.items = items
         currentName = items[0].name
         let total = batch.total
-        let accepted = transport.send(items, toCursor: toCursor) { [weak self] event in self?.handle(event, items: items, total: total) }
+        let accepted = transport.send(items, drag: drag) { [weak self] event in self?.handle(event, items: items, total: total) }
         phase = accepted ? .preparing(name: items[0].name) : .failed(L("На ПК уже идёт другая передача"))
     }
 

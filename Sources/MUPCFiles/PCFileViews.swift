@@ -204,7 +204,7 @@ package enum PCFilesPrefs {
     package static func isEnabled(in d: UserDefaults = .standard) -> Bool { d.object(forKey: enabled) as? Bool ?? true }
 }
 
-/// Раздел «ПК › Файлы» на странице «Windows-ПК»: Mac → ПК (полка, вкладка «ПК», окно MU Stream), ПК → Mac (папка приёма),
+/// Раздел «ПК › Файлы» на странице «Windows-ПК»: Mac → ПК (полка, вкладка «ПК»), ПК → Mac (папка приёма),
 /// «Беречь стрим». Путь папки — в настройках; «Изменить…» открывает выбор папки только по нажатию.
 package struct PCFilesSettingsView: View {
     @AppStorage(PCFilesPrefs.enabled) private var enabled = true
@@ -220,7 +220,7 @@ package struct PCFilesSettingsView: View {
         VStack(alignment: .leading, spacing: DS.Space.m) {
             ListCard {
                 ToggleRow(L("Отправлять файлы на ПК"),
-                          subtitle: L("Полка «На ПК», вкладка «ПК» и бросок в окно MU Stream — в папку под курсором, иначе в «%@»", PCFilePlaces.pcFolder),
+                          subtitle: L("Полка «На ПК» и вкладка «ПК» — в «%@» на ПК", PCFilePlaces.pcFolder),
                           systemImage: "arrow.up.doc", isOn: $enabled)
                 ToggleRow(L("Принимать файлы с ПК"),
                           subtitle: L("«Отправить на Mac» в Проводнике — только от связанного ПК. Пропадёт связь — докачаем с места обрыва"),
