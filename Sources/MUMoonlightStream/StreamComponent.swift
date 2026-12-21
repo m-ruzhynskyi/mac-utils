@@ -30,6 +30,11 @@ package final class StreamComponent: ObservableObject {
 
     /// Сколько ждать выхода после `quit`, потом — завершить процесс. Тесты укорачивают.
     package var quitTimeout: TimeInterval = 8
+    /// Сколько ждать первого события нового сеанса. MU Stream отвечает `checking` сразу; молчит — сеанса не будет
+    /// (зависла или не может начать): тогда конец с причиной `noAnswer`, процесс завершается.
+    package var firstEventTimeout: TimeInterval = 15
+    /// Причина конца, когда MU Stream не ответила на `connect`.
+    package static let noAnswer = "no-answer"
 
     private let executable: URL?
     private let log: (String) -> Void
@@ -44,6 +49,8 @@ package final class StreamComponent: ObservableObject {
     private var pending: (host: String, settings: StreamWire.Settings)?
     /// `closed` текущего сеанса уже передан приложению.
     private var closedSent = false
+    /// От текущего сеанса пришло хоть одно событие.
+    private var heard = false
 
     /// `executable` nil — компонента нет (сборка без MU Stream): встроенный вариант недоступен.
     package init(executable: URL? = StreamComponent.bundled(), log: @escaping (String) -> Void = { _ in }) {
@@ -61,6 +68,9 @@ package final class StreamComponent: ObservableObject {
 
     /// Идёт сеанс: процесс жив, не выходит (или новый `connect` ждёт его выхода), а сеанс не закончился.
     package var isSessionActive: Bool { pending != nil || (isRunning && !quitting && state.isActive) }
+
+    /// Подключение ждёт, пока MU Stream закроет прежний сеанс и выйдет (до `quitTimeout`).
+    package var isQueued: Bool { pending != nil }
 
     /// Папка лицензий MU Stream и её составных частей (GPL-3.0 требует показать их).
     package var licensesFolder: URL? {
@@ -121,15 +131,27 @@ package final class StreamComponent: ObservableObject {
     private func start(host: String, settings: StreamWire.Settings) -> Bool {
         sessionID += 1
         closedSent = false
+        heard = false
         // Сразу «идёт»: до первого события нового сеанса нельзя считать его закрытым (иначе «Отключиться» пойдёт мимо).
         state = .checking
         stats = nil
         bringToFront()
-        return send(.connect(host: host, settings: settings, id: sessionID))
+        guard send(.connect(host: host, settings: settings, id: sessionID)) else { return false }
+        let mine = sessionID
+        DispatchQueue.main.asyncAfter(deadline: .now() + firstEventTimeout) { [weak self] in
+            guard let self, mine == self.sessionID, !self.heard, self.isRunning, !self.quitting else { return }
+            self.log("MU Stream не ответила на подключение за \(Int(self.firstEventTimeout)) с — завершаю")
+            let ended = StreamWire.State.ended(reason: Self.noAnswer, message: nil)
+            self.state = ended
+            self.onEvent?(.state(ended))
+            self.quit()
+        }
+        return true
     }
 
-    /// Окно MU Stream вперёд. С macOS 14 активация кооперативная: Mac Utils уступает её MU Stream и просит активировать
-    /// процесс сама — одного `NSApp.activate()` внутри фоновой MU Stream система может не послушать.
+    /// Окно MU Stream вперёд. Одного `NSApp.activate()` внутри фоновой MU Stream система может не послушать.
+    /// Mac Utils впереди (кнопка во вкладке «ПК») — кооперативно уступает активацию; Mac Utils сзади (⌃⌥⌘W, ⌥Tab из
+    /// Safari) — уступать нечего, поэтому ещё и обычная активация процесса, как у Moonlight и переключателя ⌥Tab.
     private func bringToFront() {
         guard let process, let app = NSRunningApplication(processIdentifier: process.processIdentifier) else {
             NSApp?.yieldActivation(toApplicationWithBundleIdentifier: Self.bundleID)
@@ -137,6 +159,7 @@ package final class StreamComponent: ObservableObject {
         }
         NSApp?.yieldActivation(to: app)
         app.activate(from: .current, options: [.activateAllWindows])
+        app.activate(options: [])
     }
 
     private func ensureRunning() -> Bool {
@@ -205,6 +228,7 @@ package final class StreamComponent: ObservableObject {
                 log("событие прежнего сеанса \(session) пропущено")
                 continue
             }
+            heard = true
             switch event {
             case let .state(new):
                 state = new

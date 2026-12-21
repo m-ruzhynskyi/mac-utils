@@ -43,8 +43,10 @@ final class PCDesktopCenterTests: XCTestCase {
         route(.notice("ПК не закрив сеанс"))
         route(.closed)
         route(.state(.ended(reason: "host", message: nil)))
+        route(.state(.ended(reason: StreamComponent.noAnswer, message: nil)))
         for quiet in [StreamWire.Event.hello(version: 1), .state(.streaming), .state(.pairing(pin: "1234")), .stats(StreamWire.Stats())] { route(quiet) }
-        XCTAssertEqual(log, ["disconnect", "тост: ПК не закрив сеанс", "ended", "ended"])
+        XCTAssertEqual(log, ["disconnect", "тост: ПК не закрив сеанс", "ended", "ended", "ended",
+                             "тост: MU Stream не ответила, и сеанс не начался. Попробуйте ещё раз"])
     }
 
     func testSwitcherItemOnlyWithKnownPCAndRunsAction() throws {

@@ -18,6 +18,23 @@
         }
       }
     },
+    "%@ — Win+L передан в MU Stream, но дошёл ли он до ПК, неизвестно" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ — Win+L was passed to MU Stream, but whether it reached the PC is unknown"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ — Win+L передано в MU Stream, але чи дійшов він до ПК, невідомо"
+          }
+        }
+      }
+    },
     "%@ — отправлено Win+L в стрим, подтверждения нет" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -48,6 +65,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%@, кнопка в рядку меню і пункт у ⌥Tab: Moonlight із потрібним пресетом на потрібному моніторі"
+          }
+        }
+      }
+    },
+    "MU Stream закрывает прежний сеанс" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "MU Stream is closing the previous session"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "MU Stream закриває попередній сеанс"
           }
         }
       }
@@ -1057,6 +1091,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "За монітором"
+          }
+        }
+      }
+    },
+    "Подключение начнётся, как только он закроется — это до нескольких секунд" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The connection will start as soon as it closes — up to a few seconds"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Підключення почнеться, щойно він закриється — це до кількох секунд"
           }
         }
       }

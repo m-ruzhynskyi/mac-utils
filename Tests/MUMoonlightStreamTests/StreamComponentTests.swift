@@ -172,11 +172,14 @@ final class StreamComponentTests: XCTestCase {
         component.connect(host: "pc", settings: big)
         try await wait { component.state == .streaming }
         component.quit()
+        XCTAssertFalse(component.isQueued)
         XCTAssertTrue(component.connect(host: "pc", settings: small))
         XCTAssertTrue(component.isSessionActive, "подключение ждёт выхода")
+        XCTAssertTrue(component.isQueued)
         component.show()
         XCTAssertEqual(commands(record).filter { $0.contains("show") }.count, 0, "выходящему процессу команды не идут")
         try await wait { self.commands(record).filter { $0.contains("\"cmd\":\"connect\"") }.count == 2 && component.state == .streaming }
+        XCTAssertFalse(component.isQueued)
         let connects = commands(record).filter { $0.contains("\"cmd\":\"connect\"") }
         XCTAssertTrue(connects[1].contains("\"id\":2") && connects[1].contains("\"width\":1920"), connects[1])
         XCTAssertTrue(component.isRunning)
@@ -195,6 +198,39 @@ final class StreamComponentTests: XCTestCase {
         try await Task.sleep(for: .milliseconds(100))
         XCTAssertTrue(component.isRunning, "сначала ждём")
         try await wait(seconds: 3) { !component.isRunning }
+    }
+
+    /// MU Stream запустилась, но на `connect` молчит (зависла, сеанса не будет): не считать сеанс идущим вечно —
+    /// конец с причиной `no-answer` и выход, следующее нажатие начнёт заново (review14 C).
+    func testSilentComponentEndsTheSession() async throws {
+        let fake = try makeFake("""
+        echo '{"event":"hello","version":1}'
+        while IFS= read -r line; do :; done
+        """)
+        let component = StreamComponent(executable: fake)
+        component.firstEventTimeout = 0.3
+        var events: [StreamWire.Event] = []
+        component.onEvent = { events.append($0) }
+        XCTAssertTrue(component.connect(host: "pc", settings: big))
+        XCTAssertTrue(component.isSessionActive)
+        try await wait { !component.isRunning }
+        XCTAssertEqual(component.state, .ended(reason: StreamComponent.noAnswer, message: nil))
+        XCTAssertFalse(component.isSessionActive)
+        XCTAssertEqual(events, [.hello(version: 1), .state(.ended(reason: StreamComponent.noAnswer, message: nil)), .closed])
+    }
+
+    /// Ответила — тайм-аут молчания не срабатывает.
+    func testAnsweringComponentIsNotTimedOut() async throws {
+        let (fake, _) = try fakeMU()
+        let component = StreamComponent(executable: fake)
+        component.firstEventTimeout = 0.3
+        component.connect(host: "pc", settings: big)
+        try await wait { component.state == .streaming }
+        try await Task.sleep(for: .milliseconds(600))
+        XCTAssertEqual(component.state, .streaming)
+        XCTAssertTrue(component.isRunning)
+        component.quit()
+        try await wait { !component.isRunning }
     }
 
     /// Процесс закрыл свой stdin и ещё жив: запись в мёртвый канал — ошибка записи, а не SIGPIPE для Mac Utils.

@@ -162,6 +162,9 @@ enum BuiltinEvents {
         switch event {
         case .disconnectRequested: disconnect()
         case let .notice(text): notify(text)
+        case let .state(.ended(reason, _)) where reason == StreamComponent.noAnswer:
+            ended()
+            notify(L("MU Stream не ответила, и сеанс не начался. Попробуйте ещё раз"))
         case .closed, .state(.ended): ended()
         case .hello, .state, .stats: break
         }
@@ -177,6 +180,7 @@ final class BuiltinStream: BuiltinStreaming {
     var isAvailable: Bool { component.isAvailable }
     var isActive: Bool { component.isSessionActive }
     var isRunning: Bool { component.isRunning }
+    var isQueued: Bool { component.isQueued }
     var licensesFolder: URL? { component.licensesFolder }
     func connect(host: String, preset: MoonlightPreset, options: BuiltinOptions) -> Bool {
         component.connect(host: host, settings: Self.settings(preset, options: options))

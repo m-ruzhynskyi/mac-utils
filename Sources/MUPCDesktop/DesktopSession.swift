@@ -208,6 +208,11 @@ package final class DesktopSession: ObservableObject {
     /// другой пресет — переподключение в том же окне (MU Stream сама закрывает прежний сеанс).
     private func openBuiltin(_ builtin: BuiltinStreaming, preset: MoonlightPreset, source: OpenSource) -> OpenResult {
         if builtin.isActive, source == .shortcut || activePreset == preset {
+            if builtin.isQueued {
+                // Окна ещё нет — не молчать, сказать, чего ждём.
+                notifyQueued()
+                return .broughtToFront
+            }
             builtin.show()
             trace("встроенный стрим уже открыт — вывожу вперёд")  // l10n: data — строка журнала
             return .broughtToFront
@@ -231,6 +236,7 @@ package final class DesktopSession: ObservableObject {
         }
         activePreset = preset
         activeVia = .builtin
+        if builtin.isQueued { notifyQueued() }
         let line = "MU Stream «\(preset.name)» \(preset.width)×\(preset.height) · \(preset.fps) · \(options.codec.rawValue)\(options.yuv444 ? " · 4:4:4" : "")"
         trace("запуск: \(line)")  // l10n: data — строка журнала
         log("рабочий стол ПК: \(line)")
@@ -420,7 +426,8 @@ package final class DesktopSession: ObservableObject {
             // Встроенный: Win+L уходит в сеанс MU Stream; Moonlight не трогаем.
             if let builtin, builtin.sendWinL() {
                 await sleep(0.6)
-                return .unconfirmed(L("%@ — отправлено Win+L в стрим, подтверждения нет", why))
+                // MU Stream не подтверждает: сеанс мог закончиться, пока команда шла.
+                return .unconfirmed(L("%@ — Win+L передан в MU Stream, но дошёл ли он до ПК, неизвестно", why))
             }
             return why == noLink ? .unavailable : .unconfirmed(why)
         }
@@ -438,6 +445,11 @@ package final class DesktopSession: ObservableObject {
     }
 
     /// `Moonlight quit "<хост>"`, затем — если Moonlight не закрылся сам — закрыть. Встроенный — закрыть его сеанс.
+    private func notifyQueued() {
+        trace("MU Stream закрывает прежний сеанс — подключение после")  // l10n: data — строка журнала
+        notify?(L("MU Stream закрывает прежний сеанс"), L("Подключение начнётся, как только он закроется — это до нескольких секунд"))
+    }
+
     package func closeStream() {
         if streamIsBuiltin {
             // Встроенный выбран или открыт: только его `disconnect`. Moonlight (может, открытый вручную для другого ПК)

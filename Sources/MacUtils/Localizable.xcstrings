@@ -1591,6 +1591,23 @@
         }
       }
     },
+    "MU Stream не ответила, и сеанс не начался. Попробуйте ещё раз" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "MU Stream did not respond, so the session did not start. Try again"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "MU Stream не відповіла, і сеанс не почався. Спробуйте ще раз"
+          }
+        }
+      }
+    },
     "Mac Utils заметил, что его же замены возвращаются к нему по кругу, и снял перехват. Пришлите журнал." : {
       "extractionState" : "manual",
       "localizations" : {

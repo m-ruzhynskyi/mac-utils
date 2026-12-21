@@ -26,6 +26,8 @@ package protocol BuiltinStreaming: AnyObject {
     @MainActor var isActive: Bool { get }
     /// Процесс MU Stream запущен (сеанс мог уже закончиться, а окно — остаться).
     @MainActor var isRunning: Bool { get }
+    /// Подключение ждёт, пока MU Stream закроет прежний сеанс (до нескольких секунд).
+    @MainActor var isQueued: Bool { get }
     /// Папка с лицензиями MU Stream и её частей (GPL-3.0 требует их показать); nil — компонента нет.
     @MainActor var licensesFolder: URL? { get }
     /// Подключиться; идёт сеанс — переподключиться в том же окне. false — компонент не запустился.

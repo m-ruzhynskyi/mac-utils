@@ -189,6 +189,7 @@ final class PCDesktopTests: XCTestCase {
         var isAvailable = true
         var isActive = false
         var isRunning = false
+        var isQueued = false
         var licensesFolder: URL? { URL(fileURLWithPath: "/tmp/licenses") }
         var starts = true
         var connects: [(String, MoonlightPreset, BuiltinOptions)] = []
@@ -234,12 +235,36 @@ final class PCDesktopTests: XCTestCase {
         XCTAssertEqual(session.open(), .launched("MU Stream «Работа» 2560×1664 · 60 · auto"))
         let lock = await session.disconnect()
         XCTAssertEqual(builtin.winL, 1)
-        if case .unconfirmed(let why)? = lock { XCTAssertTrue(why.contains("Win+L"), why) } else { XCTFail("\(String(describing: lock))") }
+        if case .unconfirmed(let why)? = lock {
+            XCTAssertTrue(why.contains("Win+L передан в MU Stream"), why)
+            XCTAssertFalse(why.contains("отправлено"), "MU Stream не подтверждает — не утверждать, что отправлено")
+        } else { XCTFail("\(String(describing: lock))") }
         XCTAssertTrue(moonlight.quits.isEmpty)
         XCTAssertEqual(moonlight.activated, 0, "Moonlight вперёд не выводится")
         // ПК пропал — Moonlight, открытый не нами, не трогаем.
         session.pcGone()
         XCTAssertEqual(moonlight.terminated, 0)
+    }
+
+    /// Подключение ждёт выхода прежней MU Stream: сказать об этом сразу и на повторное нажатие, а не молчать (review14 D).
+    @MainActor
+    func testQueuedBuiltinConnectIsNotSilent() {
+        let moonlight = FakeMoonlight(), builtin = FakeBuiltin()
+        let (session, monitor, d) = make(moonlight)
+        session.builtin = builtin
+        d.set(DesktopOpener.builtin.rawValue, forKey: PCDesktopPrefs.opener)
+        var said: [String] = []
+        session.notify = { title, _ in said.append(title) }
+        builtin.isQueued = true
+        if case .launched = session.open(monitor.presets[0]) {} else { XCTFail("подключение принято") }
+        XCTAssertEqual(said, ["MU Stream закрывает прежний сеанс"])
+        XCTAssertEqual(session.open(monitor.presets[0]), .broughtToFront)
+        XCTAssertEqual(said.count, 2, "повторное нажатие — снова сказать, чего ждём")
+        XCTAssertEqual(builtin.shown, 0, "окна ещё нет — show некому")
+        builtin.isQueued = false
+        XCTAssertEqual(session.open(monitor.presets[0]), .broughtToFront)
+        XCTAssertEqual(builtin.shown, 1)
+        XCTAssertEqual(said.count, 2)
     }
 
     /// «По монитору» для встроенного — родное разрешение панели, для Moonlight — как было.
