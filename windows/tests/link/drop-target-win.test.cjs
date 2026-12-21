@@ -16,6 +16,9 @@ const skip = !WIN ? "только Windows" : !fs.existsSync(EXE) ? "нет bin\\
 
 /** Настоящий помощник, но «под курсором» — заданный путь (окно Проводника). */
 async function realHelper(t) {
+  // Помощник и канал не держат процесс живым (unref) — на время теста держит таймер, иначе ready не дождаться.
+  const keep = setInterval(() => {}, 1000);
+  t.after(() => clearInterval(keep));
   const h = new D.DropHelper({ exe: EXE });
   t.after(() => h.stop());
   assert.equal(await h.start(), true, "помощник готов");
