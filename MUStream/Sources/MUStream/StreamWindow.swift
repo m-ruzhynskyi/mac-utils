@@ -260,6 +260,7 @@ class StreamWindow: NSWindow, NSWindowDelegate {
         hiddenWithApp = true
         orderOut(nil)
         if mode == .cover, !isActive { uncover() }  // сеансу вже немає: повернеться звичайним
+        updateDisplayMode()  // режим не залежить від активності програми: сховали — повертаємо самі
         hideApp()
     }
 
@@ -479,10 +480,32 @@ class StreamWindow: NSWindow, NSWindowDelegate {
 
     /// На весь екран, з картинкою й фокусом — екран у режимі, де пікселі екрана = пікселі потоку (як Moonlight).
     /// Вихід із повного екрана, втрата фокуса, сховане вікно, кінець картинки чи вікна — колишній режим.
+    /// Режим тримаємо, поки картинку видно на її екрані, — а не лише поки вікно у фокусі. Інакше кожне клацання на іншому
+    /// моніторі, ⌘Tab, оверлей скриншота (Mac Utils, ⌘⇧4) двічі перемикали весь екран: він моргав, вікна Mac
+    /// перевпорядковувалися, а снимок робився в одному режимі й показувався в іншому.
+    private var pictureOnScreen: Bool { isOnActiveSpace && !isMiniaturized }
+    /// Пішли з простору з картинкою (інший Space, повний екран іншої програми): режим повертаємо не одразу —
+    /// свайп туди й назад не перемикає екран двічі.
+    static let displayGrace: TimeInterval = 2
+    private var offScreenSince: Double?
+    /// Відкласти перевірку (тести підставляють свій годинник і виклик).
+    var schedule: (TimeInterval, @escaping @MainActor @Sendable () -> Void) -> Void = { delay, work in
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay) { MainActor.assumeIsolated(work) }
+    }
+
     private func updateDisplayMode() {
-        let want = switchesDisplay && mode != .window && !leavingSpace && view.isLive && isOpen && isKey && isAppActive && !hiddenWithApp && !closing && !systemAway
+        // Причини, з якими режим повертається одразу: немає картинки, вікно, вихід із повного екрана, ⌘H, блокування.
+        let allowed = switchesDisplay && mode != .window && !leavingSpace && view.isLive && isOpen && !hiddenWithApp && !closing && !systemAway
+        if pictureOnScreen || !allowed {
+            offScreenSince = nil
+        } else if switchedDisplay != nil, offScreenSince == nil {
+            offScreenSince = now()
+            schedule(Self.displayGrace) { [weak self] in self?.updateDisplayMode() }
+        }
+        let inGrace = offScreenSince.map { now() - $0 < Self.displayGrace } ?? false
+        let want = allowed && pictureOnScreen
         let system = Self.displaySystem
-        if let switched = switchedDisplay, !want || switched.id != displayID {
+        if let switched = switchedDisplay, !(want || allowed && inGrace) || switched.id != displayID {
             // Запис стирається після повернення; не вдалося — ще раз на зміну екранів, пробудження й активацію, але не
             // безмежно. Екрана вже немає — забуваємо одразу: його `forAppOnly` зникло разом із ним.
             if !restore(switched, system) {
@@ -645,7 +668,10 @@ class StreamWindow: NSWindow, NSWindowDelegate {
     }
 
     /// Простір змінився. Якщо вікно на ньому, це ми самі зайшли на весь екран.
-    func spaceChanged() { if !isOnActiveSpace { systemNeedsCursor() } }
+    func spaceChanged() {
+        if !isOnActiveSpace { systemNeedsCursor() }
+        updateDisplayMode()
+    }
 
     private static func mods(_ event: NSEvent) -> MacMods {
         let f = event.modifierFlags

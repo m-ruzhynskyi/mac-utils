@@ -148,6 +148,18 @@ final class WindowTests: XCTestCase {
         override var displayID: CGDirectDisplayID? { CGDirectDisplayID(at + 1) }
         override func hideApp() { active = false }
         override func orderOut(_: Any?) {}
+        /// Відкладені перевірки й годинник: `pass(_:)` просуває час і виконує те, чий час настав.
+        var clock = 100.0, later: [(at: Double, work: @MainActor @Sendable () -> Void)] = []
+        func useClock() {
+            now = { [unowned self] in clock }
+            schedule = { [unowned self] delay, work in later.append((clock + delay, work)) }
+        }
+        func pass(_ seconds: Double) {
+            clock += seconds
+            let due = later.filter { $0.at <= clock }
+            later.removeAll { $0.at <= clock }
+            due.forEach { $0.work() }
+        }
     }
 
     private func settings(_ mode: StreamSettings.WindowMode) -> StreamSettings {
@@ -540,13 +552,49 @@ final class WindowTests: XCTestCase {
         window.active = false
         window.appResignedActive()
         XCTAssertFalse(window.holdsSystemKeys)
-        XCTAssertEqual(display.current, Display.scaled)
+        XCTAssertEqual(display.current, Display.native, "картинку видно — режим лишається, хоч фокус пішов")
         window.windowDidBecomeKey(note)
         XCTAssertFalse(window.holdsSystemKeys, "програма ще неактивна")
         window.active = true
         window.appBecameActive()
         XCTAssertTrue(window.holdsSystemKeys)
         XCTAssertEqual(display.current, Display.native)
+    }
+
+    /// Скарга «моргає між екранами й на скриншоті»: фокус ходить туди-сюди (клацання на іншому моніторі, оверлей
+    /// скриншота, ⌘Tab), а режим екрана перемикається рівно раз. Свайп на інший простір і назад за 2 с — теж.
+    func testFocusChangesDoNotFlipTheDisplay() {
+        let window = Offscreen(), note = Notification(name: Notification.Name("тест"))
+        var s = settings(.cover)
+        (s.width, s.height) = (2560, 1664)
+        window.useClock()
+        window.begin(name: "ПК", settings: s)
+        window.show(.streaming, name: "ПК")
+        for _ in 0..<5 {
+            window.key = false
+            window.windowDidResignKey(note)
+            window.active = false
+            window.appResignedActive()
+            window.pass(5)
+            window.active = true
+            window.appBecameActive()
+            window.key = true
+            window.windowDidBecomeKey(note)
+        }
+        XCTAssertEqual(display.applied, [2], "одне перемикання на весь сеанс")
+        window.visibleSpace = false
+        window.spaceChanged()
+        window.pass(1)
+        window.visibleSpace = true
+        window.spaceChanged()
+        window.pass(5)
+        XCTAssertEqual(display.applied, [2], "свайп туди й назад — без перемикань")
+        window.visibleSpace = false
+        window.spaceChanged()
+        window.performMiniaturize(nil)
+        XCTAssertEqual(display.applied, [2, 1], "⌘M/⌘H — одразу")
+        window.pass(5)
+        XCTAssertEqual(display.applied, [2, 1], "відкладена перевірка нічого не повторює")
     }
 
     /// «Перемикати роздільність екрана Mac»: вимкнено — екран не чіпаємо; ввімкнули під час сеансу — перемикаємо.
@@ -574,18 +622,24 @@ final class WindowTests: XCTestCase {
         window.show(.streaming, name: "ПК")
         XCTAssertEqual(window.mode, .cover)
         XCTAssertEqual(display.applied, [2], "рідний 1280×832 HiDPI = 2560×1664 px")
+        window.useClock()
         window.key = false
         window.windowDidResignKey(note)
-        XCTAssertEqual(display.applied, [2, 1], "⌘Tab, Mission Control — колишній «Більше місця»")
+        window.active = false
+        window.appResignedActive()
+        XCTAssertEqual(display.applied, [2], "фокус пішов (інший монітор, скриншот), картинку видно — екран не чіпаємо")
+        window.visibleSpace = false
+        window.spaceChanged()
+        XCTAssertEqual(display.applied, [2], "пішли на інший простір — не одразу")
+        window.pass(StreamWindow.displayGrace)
+        XCTAssertEqual(display.applied, [2, 1], "інший простір — колишній «Більше місця»")
+        window.visibleSpace = true
+        window.spaceChanged()
+        XCTAssertEqual(display.applied, [2, 1, 2], "повернулися на простір з картинкою")
+        window.active = true
         window.key = true
         window.windowDidBecomeKey(note)
         XCTAssertEqual(display.applied, [2, 1, 2])
-        window.active = false
-        window.appResignedActive()
-        XCTAssertEqual(display.applied.last, 1)
-        window.active = true
-        window.windowDidBecomeKey(note)
-        XCTAssertEqual(display.applied.last, 2)
         _ = window.handleKey(toggleChord())
         XCTAssertEqual(window.mode, .window)
         XCTAssertEqual(display.applied.last, 1, "вийшли з повного екрана")
