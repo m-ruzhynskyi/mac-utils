@@ -15,6 +15,8 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     private var lines = LineBuffer()
     private let output = ControlOutput(.standardOutput)
     private var lastHost = "", lastSettings = StreamSettings()
+    /// Збережені ПК окремої MU Stream; під керуванням Mac Utils не показується й не змінюється.
+    private var book: HostBook?
     /// Іде «Завершити сеанс на ПК»: закрите вікно ще не кінець, Mac Utils не має завершувати MU Stream.
     private var quittingOnPC = false
     private var signalSources: [any DispatchSourceSignal] = []
@@ -47,7 +49,13 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         // Остання вибрана роздільність; уперше — рідна роздільність панелі.
         lastSettings = defaults.data(forKey: "settings").flatMap { try? JSONDecoder().decode(StreamSettings.self, from: $0) } ?? Self.firstSettings()
         do {
-            let session = StreamSession(store: try HostStore())
+            let store = try HostStore()
+            let session = StreamSession(store: store)
+            if !controlled {
+                book = HostBook(store: store, saved: defaults.data(forKey: "hosts"), lastHost: lastHost, lastSettings: lastSettings) { [defaults] in
+                    defaults.set($0, forKey: "hosts")
+                }
+            }
             session.onState = { [weak self] in self?.changed($0) }
             session.onStats = { [weak self] in
                 self?.streamWindow.show($0)
@@ -91,7 +99,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
             report(.hello)
             readCommands()
         } else if let i = arguments.firstIndex(of: "--connect"), arguments.indices.contains(i + 1) {
-            connect(arguments[i + 1], lastSettings)
+            connect(arguments[i + 1], book?.list.host(arguments[i + 1])?.settings ?? lastSettings)
         } else {
             showConnect()
         }
@@ -109,7 +117,20 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         let window = ConnectWindow()
         window.center()
         window.onConnect = { [weak self] host, settings in self?.connect(host, settings) }
-        window.onForget = { [weak self] host in try? self?.session?.forget(host: host) }
+        window.onAdd = { [weak self] address, name in
+            guard let self else { return }
+            book?.add(address, name: name, fallback: lastSettings)
+        }
+        window.onRename = { [weak self] in self?.book?.rename($0, to: $1) }
+        window.onDelete = { [weak self] address in
+            guard let self else { return }
+            do { try book?.remove(address) } catch { StreamLog.shared.write("ключ зв’язування не видалено: \(error)") }
+            // Старі ключі (для попередніх збірок) — на той ПК, що тепер останній.
+            if SavedHosts.same(lastHost, address) {
+                lastHost = book?.list.last?.address ?? ""
+                defaults.set(lastHost, forKey: "host")
+            }
+        }
         return window
     }
 
@@ -137,7 +158,18 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     func activateApp() { NSApp.activate() }
 
     func showConnect() {
-        connectWindow.fill(host: lastHost, settings: lastSettings)
+        if let book {
+            book.refresh(settings: lastSettings)
+            connectWindow.show(book.list) { [book] address in
+                let host = book.pairing(address)
+                return ConnectWindow.Pairing(paired: host != nil, date: host?.paired, name: host?.name ?? "")
+            }
+        } else {
+            // Файл зв’язування пошкоджено (причина — у заголовку): лише остання адреса, нічого не записуємо.
+            connectWindow.show(SavedHosts.migrate(lastHost: lastHost, lastSettings: lastSettings, paired: [], now: Date())) { _ in
+                ConnectWindow.Pairing(paired: false, date: nil, name: "")
+            }
+        }
         connectWindow.makeKeyAndOrderFront(nil)
         NSApp.activate()
     }
@@ -156,6 +188,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         }
         (lastHost, lastSettings) = (host, settings)
         if !controlled {
+            book?.used(host, settings: settings)
             defaults.set(host, forKey: "host")
             defaults.set(try? JSONEncoder().encode(settings), forKey: "settings")
         }

@@ -8,6 +8,8 @@ public final class HostStore: @unchecked Sendable {
         public var name: String
         /// З чим ми востаннє запускали програму на ПК (`LaunchPlan`).
         public var launched: LaunchedMode?
+        /// Коли зв’язали (записи до цього поля — без дати).
+        public var paired: Date?
     }
 
     private struct Contents: Codable { var identity: ClientIdentity?; var hosts: [String: Host] = [:] }
@@ -52,7 +54,7 @@ public final class HostStore: @unchecked Sendable {
 
     public func remember(_ address: HostAddress, certificate: String, name: String) throws {
         try lock.withLock {
-            contents.hosts[key(address)] = Host(certificate: certificate, name: name, launched: nil)
+            contents.hosts[key(address)] = Host(certificate: certificate, name: name, launched: nil, paired: Date())
             try save()
         }
     }
@@ -62,6 +64,19 @@ public final class HostStore: @unchecked Sendable {
             guard contents.hosts[key(address)] != nil, contents.hosts[key(address)]?.launched != mode else { return }
             contents.hosts[key(address)]?.launched = mode
             try save()
+        }
+    }
+
+    /// Усі зв’язані ПК: адреса (як її вводять) і назва, яку повідомив ПК.
+    public func paired() -> [SavedHosts.Paired] {
+        lock.withLock {
+            contents.hosts.keys.sorted().compactMap { key in
+                guard let colon = key.lastIndex(of: ":"), let port = UInt16(key[key.index(after: colon)...]), let host = contents.hosts[key] else { return nil }
+                var name = String(key[..<colon])
+                if name.contains(":") { name = "[\(name)]" }
+                if port != HostAddress.defaultPort { name += ":\(port)" }
+                return SavedHosts.Paired(address: name, name: host.name)
+            }
         }
     }
 

@@ -1269,6 +1269,97 @@ final class WindowTests: XCTestCase {
         XCTAssertFalse(session.state.isActive)
     }
 
+    /// Вікно підключення: список ПК, вибрано останній; параметри — свої в кожного; додати, перейменувати, видалити — у вікні.
+    func testHostList() throws {
+        let window = ConnectWindow()
+        var list = SavedHosts()
+        var work = settings(.window), games = settings(.cover)
+        (work.fps, games.fps) = (60, 120)
+        list.used("192.0.2.10", settings: work, at: Date(timeIntervalSince1970: 1_800_000_000))
+        list.used("gaming-pc.example.ts.net", settings: games, at: Date(timeIntervalSince1970: 1_800_000_100))
+        list.add("198.51.100.7", name: "Ноутбук у вітальні")
+        list.rename("192.0.2.10", to: "Робочий ПК")
+        window.show(list) { address in
+            ConnectWindow.Pairing(paired: address != "198.51.100.7", date: nil, name: address.hasPrefix("gaming") ? "Ігровий ПК" : "DESKTOP-1")
+        }
+        XCTAssertEqual(window.listedNames, ["Ігровий ПК", "Робочий ПК", "Ноутбук у вітальні"], "без своєї назви — та, що повідомив ПК")
+        XCTAssertEqual(window.selectedAddress, "gaming-pc.example.ts.net", "вибраний — останній")
+        XCTAssertEqual(window.chosen.fps, 120)
+        let labels = window.contentView?.descendants(NSTextField.self).map(\.stringValue) ?? []
+        XCTAssertEqual(labels.filter { $0 == "зв’язано" }.count, 2)
+        XCTAssertEqual(labels.filter { $0 == "не зв’язано" }.count, 1)
+
+        var connected: [(String, Int)] = []
+        window.onConnect = { connected.append(($0, $1.fps)) }
+        window.select(1)
+        XCTAssertEqual(window.chosen.fps, 60, "параметри робочого")
+        window.connectPressed()
+        XCTAssertEqual(connected.map(\.0), ["192.0.2.10"])
+        XCTAssertEqual(connected.last?.1, 60)
+
+        // Перейменування в рядку: ↩ — зберегти; Esc — скасувати.
+        var renamed: [String] = []
+        window.onRename = { renamed.append("\($0)=\($1)") }
+        window.beginRename()
+        let field = try XCTUnwrap(window.renameField)
+        field.stringValue = "Офіс"
+        window.endRename(save: true)
+        XCTAssertEqual(renamed, ["192.0.2.10=Офіс"])
+        XCTAssertEqual(window.listedNames[1], "Офіс")
+        window.beginRename()
+        window.renameField?.stringValue = "Інше"
+        window.endRename(save: false)
+        XCTAssertEqual(window.listedNames[1], "Офіс")
+
+        // Видалення: спершу підтвердження у вікні.
+        var deleted: [String] = []
+        window.onDelete = { deleted.append($0) }
+        window.select(2)
+        window.beginDelete()
+        XCTAssertTrue(window.isConfirmingDelete)
+        window.cancelDelete()
+        XCTAssertEqual(deleted, [])
+        window.beginDelete()
+        XCTAssertTrue(window.contentView?.descendants(NSTextField.self).contains { $0.stringValue == "Видалити «Ноутбук у вітальні»?" } == true)
+        window.confirmDelete()
+        XCTAssertEqual(deleted, ["198.51.100.7"])
+        XCTAssertEqual(window.listedNames, ["Ігровий ПК", "Офіс"])
+        XCTAssertEqual(window.selectedAddress, "192.0.2.10")
+        XCTAssertFalse(window.isConfirmingDelete)
+    }
+
+    /// «Додати ПК»: додає й одразу підключає з параметрами останнього; порожній список — одразу форма.
+    func testAddHost() {
+        let window = ConnectWindow()
+        window.show(SavedHosts()) { _ in ConnectWindow.Pairing(paired: false, date: nil, name: "") }
+        XCTAssertTrue(window.isAdding, "перший запуск — одразу «Додати ПК»")
+        var added: [String] = [], connected: [(String, Int)] = []
+        window.onAdd = { added.append("\($0)|\($1)") }
+        window.onConnect = { connected.append(($0, $1.fps)) }
+        window.confirmAdd(address: "не адреса", name: "")
+        XCTAssertEqual(added, [], "не адреса — лишаємось у формі")
+        XCTAssertTrue(window.isAdding)
+
+        var list = SavedHosts()
+        var games = settings(.window)
+        games.fps = 120
+        list.used("gaming-pc.example.ts.net", settings: games, at: Date())
+        window.show(list) { _ in ConnectWindow.Pairing(paired: true, date: nil, name: "") }
+        XCTAssertFalse(window.isAdding)
+        window.beginAdd()
+        window.confirmAdd(address: " 203.0.113.25 ", name: "Новий")
+        XCTAssertEqual(added, ["203.0.113.25|Новий"])
+        XCTAssertEqual(connected.first?.0, "203.0.113.25")
+        XCTAssertEqual(connected.first?.1, 120, "новий ПК — з параметрами останнього")
+    }
+
+    func testDayLabels() {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        XCTAssertEqual(ConnectWindow.day(now, now: now), "сьогодні")
+        XCTAssertEqual(ConnectWindow.day(now - 86400, now: now), "учора")
+        XCTAssertFalse(ConnectWindow.day(now - 86400 * 5, now: now).isEmpty)
+    }
+
     /// Збережена роздільність, якої немає в списку (інший екран, старіша збірка), лишається вибраною.
     func testSavedSizeOutsideTheList() {
         let window = ConnectWindow()
@@ -1427,8 +1518,24 @@ final class WindowTests: XCTestCase {
             try XCTUnwrap(image.representation(using: .png, properties: [:])).write(to: URL(filePath: folder).appending(path: name + ".png"))
         }
         let connect = ConnectWindow()
-        connect.fill(host: "Мій-ПК", settings: StreamSettings())
+        var list = SavedHosts()
+        let now = Date()
+        list.used("gaming-pc.example.ts.net", settings: StreamSettings(), at: now - 86400)
+        list.used("192.0.2.10", settings: StreamSettings(), at: now)
+        list.add("198.51.100.7", name: "Ноутбук у вітальні")
+        list.rename("192.0.2.10", to: "Робочий ПК")
+        list.rename("gaming-pc.example.ts.net", to: "Ігровий ПК")
+        connect.show(list) { ConnectWindow.Pairing(paired: $0 != "198.51.100.7", date: now - 3 * 86400, name: "") }
         try save(XCTUnwrap(connect.contentView), "connect")
+        connect.beginDelete()
+        try save(XCTUnwrap(connect.contentView), "connect-delete")
+        connect.cancelDelete()
+        connect.select(1)
+        connect.beginRename()
+        try save(XCTUnwrap(connect.contentView), "connect-rename")
+        connect.endRename(save: false)
+        connect.beginAdd()
+        try save(XCTUnwrap(connect.contentView), "connect-add")
         for (name, state) in [("pairing", SessionState.pairing(pin: "4816")), ("connecting", .connecting(stage: "RTSP")), ("failed", .ended(.failed(.noVideo))), ("streaming", .streaming)] {
             let window = StreamWindow()
             window.setContentSize(NSSize(width: 900, height: 560))
