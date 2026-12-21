@@ -22,11 +22,16 @@ function shutdownArgs(action, force = false) {
 /**
  * Сон без гибернации: SetSuspendState(Suspend, force=false, disableWakeEvent=false). Не `rundll32 powrprof.dll,SetSuspendState`:
  * при включённой гибернации тот уводит ПК в гибернацию. SetSuspendState возвращается только после пробуждения (true) или
- * сразу с false — сон не вышел (запрещён политикой, Modern Standby): тогда код 2. Ответ Mac — через `SLEEP_SETTLE_MS`
- * после запуска, если процесс ещё жив (ПК засыпает), или по коду выхода, если он вышел раньше.
+ * сразу с false — сон не вышел (запрещён политикой, Modern Standby): тогда код 2. Холодный PowerShell с Add-Type
+ * стартует 1–3 с, поэтому скрипт печатает `SLEEP_MARK` прямо перед SetSuspendState: ответ Mac — через `SLEEP_SETTLE_MS`
+ * после метки, если процесс ещё жив (ПК засыпает), или по коду выхода, если он вышел раньше. Всё — в `SLEEP_TIMEOUT_MS`,
+ * меньше 6 с ожидания `ack` на Mac; не успели — `win-timeout` (Mac ждёт, пропадёт ли ПК).
  */
-const SLEEP_SCRIPT = "Add-Type -AssemblyName System.Windows.Forms; if (-not [System.Windows.Forms.Application]::SetSuspendState('Suspend', $false, $false)) { exit 2 }";
+const SLEEP_MARK = "MU-SLEEP";
+const SLEEP_SCRIPT = "Add-Type -AssemblyName System.Windows.Forms; [Console]::Out.WriteLine('" + SLEEP_MARK + "'); [Console]::Out.Flush(); " +
+  "if (-not [System.Windows.Forms.Application]::SetSuspendState('Suspend', $false, $false)) { exit 2 }";
 const SLEEP_SETTLE_MS = 1500;
+const SLEEP_TIMEOUT_MS = 5000;
 
 /**
  * Полный путь к программе Windows: короткое имя Windows ищет сначала в текущей папке и в PATH — там мог лежать чужой
@@ -51,24 +56,33 @@ function exitToError(code) {
  * Выполнить команду. null — Windows приняла команду, строка — причина для `ack`.
  * run — для тестов (по умолчанию child_process.spawn); platform — чтобы тесты на Mac/Linux не трогали систему.
  */
-function perform(action, { force = false, run = spawn, platform = process.platform, timeoutMs = 4000, settleMs = SLEEP_SETTLE_MS, env = process.env } = {}) {
+function perform(action, { force = false, run = spawn, platform = process.platform, timeoutMs, settleMs = SLEEP_SETTLE_MS, env = process.env } = {}) {
   if (!ACTIONS.includes(action)) return Promise.resolve("unsupported");
   if (platform !== "win32") return Promise.resolve("unsupported");
   const sleep = action === "sleep";
   const [file, args] = sleep ? [systemTool("powershell.exe", env), sleepArgs()] : [systemTool("shutdown.exe", env), shutdownArgs(action, force)];
+  const limit = timeoutMs ?? (sleep ? SLEEP_TIMEOUT_MS : 4000);
   return new Promise((resolve) => {
     let done = false;
     const finish = (v) => { if (!done) { done = true; clearTimeout(timer); clearTimeout(settle); resolve(v); } };
     // shutdown.exe выходит сразу; не вышел за timeoutMs — ответим Mac, что не знаем (он ждёт, пропадёт ли ПК).
-    const timer = setTimeout(() => finish("win-timeout"), timeoutMs);
+    const timer = setTimeout(() => finish("win-timeout"), limit);
     let settle = null;
     let child;
-    try { child = run(file, args, { windowsHide: true, stdio: "ignore" }); } catch (e) { return finish(String(e && e.message || e)); }
+    const stdio = sleep ? ["ignore", "pipe", "ignore"] : "ignore";
+    try { child = run(file, args, { windowsHide: true, stdio }); } catch (e) { return finish(String(e && e.message || e)); }
     child.on("error", (e) => finish(String(e && e.message || e)));
-    // Сон: процесс жив через settleMs — ПК засыпает; вышел раньше — по коду (2 — SetSuspendState вернул false).
-    if (sleep) child.on("spawn", () => { settle = setTimeout(() => finish(null), settleMs); });
+    // Сон: через settleMs после метки процесс жив — ПК засыпает; вышел раньше — по коду (2 — SetSuspendState вернул false).
+    if (sleep && child.stdout) {
+      let out = "";
+      child.stdout.on("data", (chunk) => {
+        if (settle !== null) return;
+        out += String(chunk);
+        if (out.includes(SLEEP_MARK)) settle = setTimeout(() => finish(null), settleMs);
+      });
+    }
     child.on("exit", (code) => finish(exitToError(code)));
   });
 }
 
-module.exports = { ACTIONS, shutdownArgs, sleepArgs, exitToError, perform, systemTool, SLEEP_SCRIPT, SLEEP_SETTLE_MS };
+module.exports = { ACTIONS, shutdownArgs, sleepArgs, exitToError, perform, systemTool, SLEEP_SCRIPT, SLEEP_MARK, SLEEP_SETTLE_MS, SLEEP_TIMEOUT_MS };

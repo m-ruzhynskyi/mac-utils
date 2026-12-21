@@ -6,11 +6,14 @@ const { EventEmitter } = require("events");
 const pc = require("../../link/power-control");
 
 /** Подставной spawn: запоминает вызов и отдаёт процесс, который «выходит» с кодом. */
-function fakeRun({ code = 0, spawnEvent = true, exit = true, error = null, exitAfterMs = 0 } = {}) {
+function fakeRun({ code = 0, spawnEvent = true, exit = true, error = null, exitAfterMs = 0, markAfterMs = null } = {}) {
   const calls = [];
   const run = (file, args, opts) => {
     calls.push({ file, args, opts });
     const child = new EventEmitter();
+    child.stdout = new EventEmitter();
+    // Сон: PowerShell печатает метку перед SetSuspendState (кусками — как бывает с конвейером).
+    if (markAfterMs !== null) setTimeout(() => { child.stdout.emit("data", Buffer.from("MU-")); child.stdout.emit("data", Buffer.from("SLEEP\r\n")); }, markAfterMs);
     setImmediate(() => {
       if (error) return child.emit("error", new Error(error));
       if (spawnEvent) child.emit("spawn");
@@ -51,20 +54,25 @@ test("перезагрузка и выключение: shutdown.exe без ок
 });
 
 test("сон: PowerShell без окна, SetSuspendState Suspend (не гибернация); процесс жив — ПК засыпает", async () => {
-  const f = fakeRun({ exit: false });
+  const f = fakeRun({ exit: false, markAfterMs: 5 });
   assert.equal(await pc.perform("sleep", { run: f.run, platform: "win32", timeoutMs: 1000, settleMs: 30, env: { SystemRoot: "D:\\Win" } }), null,
     "не ждём пробуждения");
+  assert.deepEqual(f.calls[0].opts.stdio, ["ignore", "pipe", "ignore"], "метку читаем из stdout");
   assert.equal(f.calls[0].file, "D:\\Win\\System32\\WindowsPowerShell\\v1.0\\powershell.exe");
   const script = f.calls[0].args.at(-1);
   assert.match(script, /SetSuspendState\('Suspend', \$false, \$false\)/);
   assert.match(script, /exit 2/, "SetSuspendState вернул false — код 2");
+  assert.ok(script.indexOf(pc.SLEEP_MARK) < script.indexOf("SetSuspendState('Suspend'"), "метка — прямо перед SetSuspendState");
   assert.ok(!/rundll32|Hibernate/i.test(f.calls[0].args.join(" ")));
 });
 
 test("сон не вышел (SetSuspendState false, политика, Modern Standby) — win-2, а не «засыпает»", async () => {
-  const f = fakeRun({ code: 2, exitAfterMs: 5 });
+  const f = fakeRun({ code: 2, exitAfterMs: 20, markAfterMs: 5 });
   assert.equal(await pc.perform("sleep", { run: f.run, platform: "win32", timeoutMs: 1000, settleMs: 200 }), "win-2");
-  const quick = fakeRun({ code: 0, exitAfterMs: 5 });
+  // Холодный PowerShell: метка через 300 мс после запуска, false — ещё через 50 мс. Отсчёт от метки — не «засыпает».
+  const slow = fakeRun({ code: 2, exitAfterMs: 350, markAfterMs: 300 });
+  assert.equal(await pc.perform("sleep", { run: slow.run, platform: "win32", timeoutMs: 2000, settleMs: 200 }), "win-2");
+  const quick = fakeRun({ code: 0, exitAfterMs: 20, markAfterMs: 5 });
   assert.equal(await pc.perform("sleep", { run: quick.run, platform: "win32", timeoutMs: 1000, settleMs: 200 }), null,
     "вышел с 0 — уже проснулся");
 });
@@ -79,6 +87,12 @@ test("не Windows и незнакомое — unsupported, ничего не з
   assert.equal(await pc.perform("restart", { run: f.run, platform: "darwin" }), "unsupported");
   assert.equal(await pc.perform("reboot", { run: f.run, platform: "win32" }), "unsupported");
   assert.equal(f.calls.length, 0);
+});
+
+test("сон: метки нет за отведённое время — win-timeout (Mac ждёт, пропадёт ли ПК); предел меньше 6 с ack на Mac", async () => {
+  const f = fakeRun({ exit: false });
+  assert.equal(await pc.perform("sleep", { run: f.run, platform: "win32", timeoutMs: 60, settleMs: 10 }), "win-timeout");
+  assert.ok(pc.SLEEP_TIMEOUT_MS + 500 < 6000);
 });
 
 test("shutdown.exe завис — win-timeout, а не вечное ожидание", async () => {
