@@ -7193,6 +7193,23 @@
         }
       }
     },
+    "Если программа на ПК не даёт выключить его — через минуту появится «Выключить принудительно…»; «Питание с Mac» можно выключить на ПК в MU Station → «Функции»" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "If an app on the PC blocks shutting down, “Force Shut Down…” appears after a minute; “Power from Mac” can be turned off on the PC in MU Station → “Features”"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Якщо програма на ПК не дає його вимкнути — за хвилину з’явиться «Вимкнути примусово…»; «Живлення з Mac» можна вимкнути на ПК у MU Station → «Функції»"
+          }
+        }
+      }
+    },
     "Есть в файле" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -16634,6 +16651,23 @@
         }
       }
     },
+    "Питание ПК: в строке ПК в меню кнопка ⏻ — перезагрузить, выключить, усыпить или заблокировать ПК. Перед выключением Mac Utils переспросит; нужна обновлённая MU Station на ПК" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "PC power: the ⏻ button in the PC’s row in the menu restarts, shuts down, sleeps or locks the PC. Mac Utils asks before shutting down; needs an updated MU Station on the PC"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Живлення ПК: у рядку ПК у меню кнопка ⏻ — перезавантажити, вимкнути, приспати або заблокувати ПК. Перед вимкненням Mac Utils перепитає; потрібна оновлена MU Station на ПК"
+          }
+        }
+      }
+    },
     "Плавающая панель со списком играющих приложений. Esc или клик мимо — закрыть. Двойной клик по процентам — вернуть 100 %." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -18585,6 +18619,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Порядок вкладок"
+          }
+        }
+      }
+    },
+    "После команды строка ПК показывает, что с ним: «Перезагружается…», «Перезагружен за 1 мин 12 с», «Выключен с этого Mac», «Спит». Пока ПК выключается по вашей команде, Mac Utils не пишет «похоже, нет света» — только об этом ПК и только первые минуты" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "After a command, the PC’s row shows what’s happening: “Restarting…”, “Restarted in 1 min 12 s”, “Shut down from this Mac”, “Asleep”. While the PC is shutting down on your command, Mac Utils won’t say “looks like a power outage” — only for that PC and only for the first few minutes"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Після команди рядок ПК показує, що з ним: «Перезавантажується…», «Перезавантажено за 1 хв 12 с», «Вимкнено з цього Mac», «Спить». Поки ПК вимикається за вашою командою, Mac Utils не пише «схоже, немає світла» — лише про цей ПК і лише перші хвилини"
           }
         }
       }

@@ -33,6 +33,9 @@ package enum LinkWire {
         package static let load = "load"
         /// ПК шлёт `wol` в `status` — Mac из той же сети может его разбудить (§6.7).
         package static let wol = "wol"
+        /// Перезагрузка, выключение и сон ПК по команде человека с Mac (§6.8): `restart`, `shutdown`, `sleep`.
+        /// Не `"shutdown"`: так ранние беты объявляли удалённое автовыключение, Mac эту строку не читает.
+        package static let powerCtl = "power-ctl"
     }
     /// Пауза перед повтором: 1, 2, 5, 10, 30, 30… с. Сбрасывается после `ready`.
     package static let retryDelays: [TimeInterval] = [1, 2, 5, 10, 30]
@@ -81,7 +84,7 @@ package struct LinkHello: Equatable, Sendable {
 
 /// Питание ПК — ДБЖ (§6.3), только чтение. Первые три поля — с первой версии; остальные добавлены позже и у старого Share
 /// отсутствуют (тогда nil / false: Mac показывает только «от сети / от батареи»). Поля выключения из ранних бет
-/// (`shutdownBy`, `shutdownInSec`, `shuttingDown`) удалены: Share ПК не выключает, Mac их не читает.
+/// (`shutdownBy`, `shutdownInSec`, `shuttingDown`) удалены вместе с автовыключением по ДБЖ, Mac их не читает (ручное выключение — §6.8).
 package struct LinkPower: Equatable, Sendable {
     package enum Source: String, Sendable { case ac, battery, unknown }
     /// Откуда Share берёт состояние ДБЖ.
@@ -200,6 +203,12 @@ package enum LinkMessage: Equatable, Sendable {
     case clipText(text: String)
     /// Mac → ПК: открыть ссылку в браузере ПК (§6.5). Ответ — `ack` с тем же `id`.
     case openURL(url: String)
+    /// Mac → ПК: перезагрузить Windows (§6.8). `force` — закрыть программы без сохранения. Ответ — `ack`.
+    case restart(force: Bool)
+    /// Mac → ПК: выключить Windows (§6.8). `force` — закрыть программы без сохранения. Ответ — `ack`.
+    case shutdown(force: Bool)
+    /// Mac → ПК: сон (§6.8). Ответ — `ack`.
+    case sleep
     /// Ответ на команду: `ok` и причина, если не вышло (`unsupported`, `not-paired`, код ошибки Windows).
     case ack(ok: Bool, error: String?)
     /// Отвязка: получивший стирает пару и закрывает соединение.
@@ -236,6 +245,9 @@ package enum LinkMessage: Equatable, Sendable {
         case .clipSync: return "clip-sync"
         case .clipText: return "clip-text"
         case .openURL: return "open-url"
+        case .restart: return "restart"
+        case .shutdown: return "shutdown"
+        case .sleep: return "sleep"
         case .ack: return "ack"
         case .unpair: return "unpair"
         case .clipImage: return "clip-image"
@@ -310,6 +322,9 @@ package enum LinkCodec {
         case "clip-sync": message = .clipSync(on: (o["on"] as? Bool) ?? false, secrets: (o["secrets"] as? Bool) ?? false)
         case "clip-text": message = .clipText(text: try str("text"))
         case "open-url": message = .openURL(url: try str("url"))
+        case "restart": message = .restart(force: (o["force"] as? Bool) ?? false)
+        case "shutdown": message = .shutdown(force: (o["force"] as? Bool) ?? false)
+        case "sleep": message = .sleep
         case "ack": message = .ack(ok: (o["ok"] as? Bool) ?? false, error: o["error"] as? String)
         case "unpair": message = .unpair
         case "clip-image":
@@ -346,7 +361,8 @@ package enum LinkCodec {
         case let .pair(proof, sig, name): o["proof"] = proof; o["sig"] = sig; o["name"] = name
         case .paired(let proof): o["proof"] = proof
         case .ready(let name): o["name"] = name
-        case .unknown, .lock, .unpair: break
+        case .unknown, .lock, .unpair, .sleep: break
+        case .restart(let force), .shutdown(let force): o["force"] = force
         case let .clipSync(on, secrets): o["on"] = on; o["secrets"] = secrets
         case .clipText(let text): o["text"] = text
         case .openURL(let url): o["url"] = url
