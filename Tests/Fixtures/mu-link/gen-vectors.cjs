@@ -63,6 +63,7 @@ addClip(out);
 addLinks(out);
 addServer(out);
 addWol(out);
+addPower(out);
 process.stdout.write(JSON.stringify(out, null, 2) + "\n");
 
 // MOON-4: файлы Mac → ПК (§7). Своя функция — см. .audit/mu-link-protocol-plan.md.
@@ -135,5 +136,19 @@ function addWol(o) {
     statusWol: { v: 1, type: "status", id: "s5", name: "Рабочий ПК", os: "Windows 10.0.26100", uptime: 120, app: "MU Station", version: "1.5.0",
       power: { source: "ac", percent: null, minutesLeft: null },
       wol: { mac: "0A:1B:2C:3D:4E:5F", ip: "192.168.1.20", prefix: 24 } },
+  });
+}
+
+// §6.8: перезагрузка, выключение и сон ПК по команде человека с Mac. ПК объявляет "power-ctl" (не "shutdown" ранних бет):
+// прежние кадры не меняются, ПК с этой функцией — отдельный helloPcPower. `shutdown` теперь снова команда — с `force`.
+function addPower(o) {
+  Object.assign(o.frames, {
+    helloPcPower: { ...o.frames.helloPcWol, caps: [...o.frames.helloPcWol.caps, "power-ctl"] },
+    restart: { v: 1, type: "restart", id: "c5", force: false },
+    shutdown: { v: 1, type: "shutdown", id: "c6", force: false },
+    shutdownForce: { v: 1, type: "shutdown", id: "c7", force: true },
+    sleep: { v: 1, type: "sleep", id: "c8" },
+    ackDisabled: { v: 1, type: "ack", id: "c5", ok: false, error: "disabled" },
+    ackWinError: { v: 1, type: "ack", id: "c6", ok: false, error: "win-5" },
   });
 }

@@ -17,6 +17,12 @@ package final class PCRemoteModel: ObservableObject {
     package var removePC: (_ id: String) -> Void = { _ in }
     /// «Разбудить» (Wake-on-LAN) — только по нажатию.
     package var wake: (_ id: String) -> Void = { _ in }
+    /// Перезагрузить, выключить, усыпить (§6.8) — только после подтверждения в строке ПК (сон — сразу).
+    package var power: (_ id: String, _ action: PCPowerAction, _ force: Bool) -> Void = { _, _, _ in }
+    /// «Заблокировать» из меню ⏻.
+    package var lock: (_ id: String) -> Void = { _ in }
+    /// «Оставить» у «не выключился», закрыть отказ.
+    package var dismissPower: (_ id: String) -> Void = { _ in }
     package var openSettings: () -> Void = {}
     /// Клавиши ⌃⌥⌘R — как в «Горячих клавишах» (пусто — сочетание выключено).
     package var hotKeyKeys: () -> [String] = { [] }

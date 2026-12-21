@@ -22,6 +22,10 @@ package final class PCPowerService: ObservableObject {
         _ = Toast.show(notice.text, symbol: PCPowerService.symbol(for: notice), tint: PCPowerService.tint(for: notice))
     }
 
+    /// ПК только что выключили, усыпили или перезагрузили с этого Mac (MU Link §6.8): обрыв связи — не «вероятно,
+    /// выключился» от ДБЖ. Приложение отвечает недолго и только о первом ПК (`PCPowerTracker.quiet`).
+    package var quietLinkDrop: () -> Bool = { false }
+
     private var notifier = UPSNotifier()
     private var freshness = UPSFreshness()
     /// Последний кадр от приложения; на экран (`snapshot`) — только свежий.
@@ -68,13 +72,15 @@ package final class PCPowerService: ObservableObject {
         raw = snapshot
         now = Date()
         guard let snapshot else {
-            // Связь пропала: окна нет. Был свежий кадр «на батарее» — один раз «вероятно, выключился».
-            if let notice = notifier.linkDropped(last: self.snapshot, at: now) {
+            let quiet = quietLinkDrop()
+            if quiet { Log.moonlight.info("ДБЖ: связь пропала после команды питания с Mac — без уведомления") }
+            let drop = Self.linkDrop(&notifier, last: self.snapshot, quiet: quiet, at: now)
+            if let notice = drop.notice {
                 Log.moonlight.info("ДБЖ: уведомление «\(notice.title, privacy: .public)»")
                 notify(notice)
             }
             // Выключение — только обрыв живой связи: после сна Mac неизвестно, когда ПК пропал.
-            if self.snapshot != nil, !asleep, var dropped = last, freshness.wokeAt.map({ dropped.at >= $0 }) ?? true {
+            if drop.markOff, self.snapshot != nil, !asleep, var dropped = last, freshness.wokeAt.map({ dropped.at >= $0 }) ?? true {
                 dropped.linkDropped(at: now)
                 remember(dropped)
             }
@@ -85,6 +91,14 @@ package final class PCPowerService: ObservableObject {
             Log.moonlight.info("ДБЖ: \(UPSText.summary(snapshot, now: self.now) ?? "нет данных", privacy: .public), источник \(snapshot.reading.via?.rawValue ?? "?", privacy: .public)")
         }
         step()
+    }
+
+    /// Обрыв связи с ПК: что сказать и отмечать ли «ПК выключился в …» в последних данных. Был свежий кадр «на батарее» —
+    /// один раз «вероятно, выключился». `quiet` — ПК выключают с этого Mac: ни того, ни другого (обрыв всё равно учтён).
+    package static func linkDrop(_ notifier: inout UPSNotifier, last: UPSSnapshot?, quiet: Bool, at now: Date)
+        -> (notice: UPSNotice?, markOff: Bool) {
+        guard !quiet else { notifier.linkLost(at: now); return (nil, false) }
+        return (notifier.linkDropped(last: last, at: now), true)
     }
 
     private func step() {
