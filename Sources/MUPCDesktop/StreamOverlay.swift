@@ -5,11 +5,29 @@ import MUDesign
 import MUPCStatus
 import SwiftUI
 
+/// Строка передачи файлов на плашке (pc-files §6.4): «Фото.zip → «Отчёты» · 2 из 3 · 38 МБ/с · ~1 мин». Пока она есть,
+/// плашка видна без наведения. Заполняет передача файлов (модуль от неё не зависит).
+@MainActor
+package final class StreamFileLine: ObservableObject {
+    package struct Line: Equatable {
+        package var text: String
+        /// 0…1; nil — неизвестно (ждём ПК).
+        package var fraction: Double?
+        package var cancellable: Bool
+        package init(text: String, fraction: Double?, cancellable: Bool) { self.text = text; self.fraction = fraction; self.cancellable = cancellable }
+    }
+    package static let shared = StreamFileLine()
+    @Published package var line: Line?
+    package var onCancel: (() -> Void)?
+    package init() {}
+}
+
 /// Плашка у верхнего края стрима (доска «Рабочий стол ПК»): точка, «Рабочий ПК · пресет 2560×1664 · пинг 18 мс»,
 /// «На другой монитор», «Отключиться». К/с и задержки нет: Moonlight их наружу не отдаёт.
 package struct StreamBar: View {
     @ObservedObject var monitor: PCStatusMonitor
     @ObservedObject var session: DesktopSession
+    @ObservedObject var files = StreamFileLine.shared
     var moveAvailable: Bool
     var onMove: () -> Void
     var onDisconnect: () -> Void
@@ -33,6 +51,24 @@ package struct StreamBar: View {
                 .foregroundStyle(Color(white: 0.93))
                 .monospacedDigit()
                 .lineLimit(1)
+            if let line = files.line {
+                Rectangle().fill(Color.white.opacity(0.12)).frame(width: 1, height: 18).accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(line.text)
+                        .font(DS.Font.manrope(12, .semibold, relativeTo: .caption))
+                        .foregroundStyle(Color(white: 0.93))
+                        .monospacedDigit()
+                        .lineLimit(1)
+                    if let fraction = line.fraction {
+                        ProgressView(value: min(1, max(0, fraction))).progressViewStyle(.linear).tint(Color(red: 0.43, green: 0.6, blue: 0))
+                            .frame(width: 220)
+                            .accessibilityHidden(true)
+                    }
+                }
+                if line.cancellable {
+                    Button(L("Отменить"), action: { files.onCancel?() }).buttonStyle(StreamBarButton(destructive: false))
+                }
+            }
             if moveAvailable {
                 Button(L("На другой монитор"), action: onMove).buttonStyle(StreamBarButton(destructive: false))
             }
@@ -120,7 +156,9 @@ package final class StreamOverlay {
         guard moonlight.isRunning,
               NSWorkspace.shared.frontmostApplication?.bundleIdentifier == MoonlightApp.bundleID,
               let window = moonlight.overlayFrame() else { return hide() }
-        let show = StreamOverlayRule.shouldShow(cursor: NSEvent.mouseLocation, window: window, bar: panel?.frame, visible: visible)
+        // Идёт передача файлов — плашка видна и без наведения (прогресс над стримом).
+        let show = StreamFileLine.shared.line != nil
+            || StreamOverlayRule.shouldShow(cursor: NSEvent.mouseLocation, window: window, bar: panel?.frame, visible: visible)
         show ? present(over: window) : hide()
     }
 
@@ -130,7 +168,7 @@ package final class StreamOverlay {
             screenCount = NSScreen.screens.count
             host?.rootView = bar()
         }
-        let size = panel.contentView?.fittingSize ?? panel.frame.size
+        let size = host?.fittingSize ?? panel.contentView?.fittingSize ?? panel.frame.size
         panel.setFrame(CGRect(x: window.midX - size.width / 2, y: window.maxY - size.height, width: size.width, height: size.height), display: true)
         if !visible {
             panel.orderFrontRegardlessOnScreen("Плашка стрима")

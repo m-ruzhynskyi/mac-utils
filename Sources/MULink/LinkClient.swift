@@ -120,6 +120,12 @@ package final class LinkClient: ObservableObject, @unchecked Sendable {
         return false
     }
 
+    /// ПК умеет класть брошенные файлы в папку под курсором (§7.2).
+    package var canDropToCursor: Bool {
+        if case .online = state { return capabilities.contains(LinkWire.Cap.filesDrop) }
+        return false
+    }
+
     package var canSendClipImage: Bool {
         if case .online = state { return capabilities.contains(LinkWire.Cap.clipImage) }
         return false
@@ -142,6 +148,12 @@ package final class LinkClient: ObservableObject, @unchecked Sendable {
     let queue = DispatchQueue(label: "com.mruzhynskyi.macutils.link.client")
     /// Файлы Mac → ПК (§7): один пакет за раз, докачка после переподключения.
     package private(set) lazy var files = LinkFileSender(client: self)
+    /// Файлы ПК → Mac (§7.3): приём в папку из настроек, докачка после переподключения.
+    package private(set) lazy var incoming = LinkFileReceiver(client: self)
+    /// «Беречь стрим» (§7.4): общий предел скорости файлов в обе стороны. Только на `queue`.
+    private var pacer = LinkFilePacer()
+    /// Ждущие ответа пробы «куда ляжет файл» (§7.2): id → готово.
+    private var targetProbes: [String: (LinkDropTarget?) -> Void] = [:]
 
     // Всё ниже — только на `queue`.
     private var running = false
@@ -209,7 +221,7 @@ package final class LinkClient: ObservableObject, @unchecked Sendable {
     }
 
     package func stop() {
-        queue.sync { running = false; endClip(.notConnected); files.abort("stopped"); teardown(); retryTimer?.cancel(); retryTimer = nil }
+        queue.sync { running = false; endClip(.notConnected); files.abort("stopped"); incoming.abort(); teardown(); retryTimer?.cancel(); retryTimer = nil }
     }
 
     /// Повторить сейчас (пробуждение Mac, смена сети, кнопка «Повторить»).
@@ -236,7 +248,7 @@ package final class LinkClient: ObservableObject, @unchecked Sendable {
             }
             // Снимок и файлы не ждут переподключения: пары больше нет, и другому ПК они уйти не должны.
             endClip(.notConnected)
-            files.abort("not-paired")
+            files.abort("not-paired"); incoming.abort()
             teardown(); retryTimer?.cancel(); retryTimer = nil
             try? storage.clear()
             publish { $0.pair = nil; $0.status = nil }
@@ -364,6 +376,7 @@ package final class LinkClient: ObservableObject, @unchecked Sendable {
     private func receivedBinary(_ data: Data, _ gen: Int) {
         guard gen == generation, isReady else { return }
         lastSeen = Date()
+        if let chunk = LinkChunk(data), chunk.kind == .file { return incoming.chunk(chunk) }
         guard var job = incomingClip, let chunk = LinkChunk(data), chunk.kind == .clipImage, chunk.transfer == job.transfer else { return }
         guard chunk.offset == UInt64(job.data.count), job.data.count + chunk.data.count <= job.size else {
             incomingClip = nil
@@ -497,10 +510,17 @@ package final class LinkClient: ObservableObject, @unchecked Sendable {
             }
             // Снимок и файлы прежнему ПК новому не уходят.
             endClip(.notConnected)
-            files.abort("not-paired")
+            files.abort("not-paired"); incoming.abort()
             // Связать с другим (или тем же) ПК: прежний ПК сначала отвязывается, старая пара стирается.
             if storage.load() != nil {
-                if isReady, let c = connection { c.send(LinkCodec.encode(.unpair)); log("связываю заново: прежний ПК отвязан") }
+                if isReady, let c = connection {
+                    // Как в `forget()`: close сразу следом мог обогнать `unpair` на ПК, и прежний ПК не забывал Mac.
+                    connection = nil
+                    c.onText = nil; c.onBinary = nil; c.onClose = nil
+                    c.send(LinkCodec.encode(.unpair))
+                    queue.asyncAfter(deadline: .now() + 1) { c.close(code: LinkWire.Close.normal) }
+                    log("связываю заново: прежний ПК отвязан")
+                }
                 try? storage.clear()
                 publish { $0.pair = nil; $0.status = nil }
             }
@@ -553,6 +573,19 @@ package final class LinkClient: ObservableObject, @unchecked Sendable {
     /// Канал готов и ПК умеет `files`.
     var filesReady: Bool { isReady && connection != nil }
     var filesSupported: Bool { pcCaps.contains(LinkWire.Cap.files) }
+    var dropSupported: Bool { pcCaps.contains(LinkWire.Cap.filesDrop) }
+
+    /// «Беречь стрим» (§7.4): сколько подождать перед `bytes` файла (кусок Mac → ПК или `file-ack` ПК → Mac).
+    func paceDelay(bytes: Int) -> TimeInterval { pacer.delay(bytes: bytes, now: ProcessInfo.processInfo.systemUptime) }
+
+    /// Отправить запрос «куда ляжет файл» (§7.2) для перетаскивания `drag`; ответ — на `queue`, nil — нет ответа за 1 с или связи.
+    func requestTarget(batch: String?, drag: String, timeout: TimeInterval = 1, completion: @escaping (LinkDropTarget?) -> Void) {
+        guard isReady, let c = connection, dropSupported else { return completion(nil) }
+        let id = LinkCodec.newID()
+        targetProbes[id] = completion
+        queue.asyncAfter(deadline: .now() + timeout) { [weak self] in self?.targetProbes.removeValue(forKey: id)?(nil) }
+        c.send(LinkCodec.encode(.fileTarget(batch: batch, drag: drag, target: nil), id: id))
+    }
     /// Номер подключения: сменился — куски прежнего подключения больше не слать.
     var linkGeneration: Int { generation }
 
@@ -571,13 +604,33 @@ package final class LinkClient: ObservableObject, @unchecked Sendable {
 
     func fileLog(_ text: String) { log(text) }
 
+    // MARK: - «Беречь стрим» и папка под курсором (для приложения)
+
+    /// Идёт стрим и «Беречь стрим» включено: файлы притормаживают, когда стриму плохо (§7.4).
+    package func setStreamGuard(_ on: Bool) { queue.async { self.pacer.setGuarding(on) } }
+
+    /// Потери из `stats` MU Stream, %.
+    package func noteStreamLoss(_ percent: Double) {
+        queue.async { self.pacer.observe(rttMs: nil, lossPercent: percent, now: ProcessInfo.processInfo.systemUptime) }
+    }
+
+    /// Предел скорости файлов сейчас (байт/с), nil — нет (тесты, интерфейс).
+    package var fileRateLimit: Double? { queue.sync { pacer.rate } }
+
+    /// Проба для подсказки «Отпустите: … в «Отчёты»» (§7.2): куда лягут файлы, если бросить сейчас. Ответ — на главной очереди,
+    /// nil — ПК не умеет `files-drop`, нет связи или нет ответа за 1 с.
+    package func probeDropTarget(drag: String, completion: @escaping @Sendable (LinkDropTarget?) -> Void) {
+        queue.async { self.requestTarget(batch: nil, drag: drag) { t in DispatchQueue.main.async { completion(t) } } }
+    }
+
     private func opened(_ gen: Int) {
         guard gen == generation, let c = connection else { return }
         let nonce = LinkCrypto.newNonce()
         phase = .waitHello(nonce: nonce)
         lastSeen = Date()
         // Имени Mac в hello нет: его получит только ПК, чья подпись проверена (auth/pair).
-        c.send(LinkCodec.encode(.hello(LinkHello(role: "mac", app: "Mac Utils", version: appVersion,
+        // `files-in` (§7.3): Mac принимает файлы с ПК (выключено в настройках — ответит `disabled`).
+        c.send(LinkCodec.encode(.hello(LinkHello(role: "mac", app: "Mac Utils", version: appVersion, caps: [LinkWire.Cap.filesIn],
                                                  pub: signer.publicKey, nonce: nonce))))
     }
 
@@ -663,8 +716,20 @@ package final class LinkClient: ObservableObject, @unchecked Sendable {
             // Файлы: докачка с места обрыва.
             files.linkUp()
 
-        case (.ready, .fileAccept), (.ready, .fileAck), (.ready, .fileDone), (.ready, .fileCancel):
+        case (.ready, .fileAccept), (.ready, .fileAck), (.ready, .fileDone):
             files.received(frame.message)
+
+        case let (.ready, .fileCancel(file, reason, sha256, size)):
+            // Файл входящий (§7.3) — приёмнику; иначе — отправке (§7.2). С ключом — убрать недокачанное у себя.
+            let owned = incoming.owns(file)
+            if owned || sha256 != nil { incoming.cancelled(file: file, reason: reason, sha256: sha256, size: size) }
+            if !owned { files.received(frame.message) }
+
+        case let (.ready, .fileOffer(file, name, size, sha256, _, batch, batchSize)):
+            incoming.offer(file: file, name: name, size: size, sha256: sha256, batch: batch, batchSize: batchSize)
+
+        case let (.ready, .fileTarget(_, _, target)):
+            targetProbes.removeValue(forKey: frame.id)?(target ?? .fallback)
 
         case (.ready, .ping(let t)):
             c.send(LinkCodec.encode(.pong(t: t), id: frame.id))
@@ -672,6 +737,7 @@ package final class LinkClient: ObservableObject, @unchecked Sendable {
         case (.ready, .pong):
             guard let sent = pings.removeValue(forKey: frame.id) else { return }
             let ms = max(0, Int((Date().timeIntervalSince(sent) * 1000).rounded()))
+            pacer.observe(rttMs: ms, now: ProcessInfo.processInfo.systemUptime)
             setState(.online(pingMs: ms))
 
         case (.ready, .status(let s)):
@@ -704,7 +770,7 @@ package final class LinkClient: ObservableObject, @unchecked Sendable {
             // ПК отвязал этот Mac: пары больше нет, повторов нет.
             log("ПК отвязал этот Mac")
             endClip(.notConnected)
-            files.abort("not-paired")
+            files.abort("not-paired"); incoming.abort()
             try? storage.clear()
             publish { $0.pair = nil; $0.status = nil }
             teardown(); retryTimer?.cancel(); retryTimer = nil
@@ -728,7 +794,7 @@ package final class LinkClient: ObservableObject, @unchecked Sendable {
     private func closed(_ gen: Int, code: UInt16?, error: String?) {
         guard gen == generation else { return }
         let wasReady = isReady
-        if wasReady { files.linkDown() }
+        if wasReady { files.linkDown(); incoming.linkDown() }
         connection = nil
         stopTimers()
         phase = .idle
@@ -817,11 +883,14 @@ package final class LinkClient: ObservableObject, @unchecked Sendable {
         pings = [:]
         // Связь оборвалась — ждать подтверждения команд больше нечего.
         for id in Array(commands.keys) { finishCommand(id, .notConnected) }
+        let probes = targetProbes.values
+        targetProbes = [:]
+        for done in probes { done(nil) }
     }
 
     private func teardown() {
         generation += 1
-        if isReady { files.linkDown() }
+        if isReady { files.linkDown(); incoming.linkDown() }
         pcCaps = []
         publish { $0.capabilities = [] }
         stopTimers()
