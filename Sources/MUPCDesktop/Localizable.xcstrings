@@ -18,6 +18,40 @@
         }
       }
     },
+    "%@ · %lld к/с · авто · %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ · %lld fps · auto bitrate · %@"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ · %lld к/с · авто · %@"
+          }
+        }
+      }
+    },
+    "%@ — Win+L передан в MU Stream, но дошёл ли он до ПК, неизвестно" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ — Win+L was passed to MU Stream, but whether it reached the PC is unknown"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ — Win+L передано в MU Stream, але чи дійшов він до ПК, невідомо"
+          }
+        }
+      }
+    },
     "%@ — отправлено Win+L в стрим, подтверждения нет" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -48,6 +82,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%@, кнопка в рядку меню і пункт у ⌥Tab: Moonlight із потрібним пресетом на потрібному моніторі"
+          }
+        }
+      }
+    },
+    "MU Stream закрывает прежний сеанс" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "MU Stream is closing the previous session"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "MU Stream закриває попередній сеанс"
+          }
+        }
+      }
+    },
+    "MU Stream — отдельная открытая программа под лицензией GPLv3, использует moonlight-common-c" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "MU Stream is a separate open-source app under GPLv3 and uses moonlight-common-c"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "MU Stream — окрема відкрита програма під ліцензією GPLv3, використовує moonlight-common-c"
           }
         }
       }
@@ -133,6 +201,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Virtual Display Driver: %@ із vdd_settings.xml. Пресет — лише з них"
+          }
+        }
+      }
+    },
+    "Авто" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Auto"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Авто"
+          }
+        }
+      }
+    },
+    "Авто выбирает лучший, который поддерживают ПК и этот Mac" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Auto picks the best one that both the PC and this Mac support"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Авто вибирає найкращий, який підтримують ПК і цей Mac"
           }
         }
       }
@@ -273,6 +375,23 @@
         }
       }
     },
+    "Встроенного стрима нет в этой сборке Mac Utils — открывает Moonlight" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This Mac Utils build has no built-in stream, so Moonlight opens it"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "У цій збірці Mac Utils немає вбудованого стриму — відкриває Moonlight"
+          }
+        }
+      }
+    },
     "Встроенный" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -286,6 +405,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Вбудований"
+          }
+        }
+      }
+    },
+    "Встроенный — окно MU Stream из Mac Utils. Moonlight — отдельная программа, если установлена" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Built-in opens a MU Stream window from Mac Utils. Moonlight is a separate app, if installed"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Вбудований — вікно MU Stream із Mac Utils. Moonlight — окрема програма, якщо встановлена"
           }
         }
       }
@@ -341,6 +477,23 @@
         }
       }
     },
+    "Если поддерживает видеокарта ПК; нагрузка на сеть больше" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "If the PC graphics card supports it; uses more network"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Якщо підтримує відеокарта ПК; навантаження на мережу більше"
+          }
+        }
+      }
+    },
     "Задайте его на странице «Windows-ПК»" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -388,6 +541,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Змінити"
+          }
+        }
+      }
+    },
+    "Исходный код" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Source code"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Вихідний код"
           }
         }
       }
@@ -490,6 +660,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Кбіт/с"
+          }
+        }
+      }
+    },
+    "Кодек" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Codec"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Кодек"
+          }
+        }
+      }
+    },
+    "Лицензии" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Licenses"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ліцензії"
           }
         }
       }
@@ -613,6 +817,23 @@
         }
       }
     },
+    "Не удалось открыть встроенный стрим" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn’t open the built-in stream"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не вдалося відкрити вбудований стрим"
+          }
+        }
+      }
+    },
     "Нет связи с %@" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -643,6 +864,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Немає зв’язку з %@, а Win+L у стрим недоступний"
+          }
+        }
+      }
+    },
+    "О компоненте" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "About the component"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Про компонент"
           }
         }
       }
@@ -717,6 +955,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Відключитися"
+          }
+        }
+      }
+    },
+    "Откройте рабочий стол в Moonlight или переключите «Чем открывать»" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open the desktop in Moonlight or change “Open with”"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Відкрийте робочий стіл у Moonlight або перемкніть «Чим відкривати»"
           }
         }
       }
@@ -887,6 +1142,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "За монітором"
+          }
+        }
+      }
+    },
+    "Подключение начнётся, как только он закроется — это до нескольких секунд" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The connection will start as soon as it closes — up to a few seconds"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Підключення почнеться, щойно він закриється — це до кількох секунд"
           }
         }
       }
@@ -1159,6 +1431,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Установіть Moonlight і додайте до нього ПК"
+          }
+        }
+      }
+    },
+    "Чем открывать" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open with"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Чим відкривати"
+          }
+        }
+      }
+    },
+    "Чёткий цветной текст (4:4:4)" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sharp color text (4:4:4)"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Чіткий кольоровий текст (4:4:4)"
           }
         }
       }

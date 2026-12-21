@@ -58,6 +58,30 @@ final class PCDesktopTests: XCTestCase {
         XCTAssertNil(DesktopLayout.screen(of: CGRect(x: 9000, y: 0, width: 10, height: 10), screens: both))
     }
 
+    /// Пока в пресете ничего не выбрано («по монитору»), берётся родное разрешение панели, а не масштабированное macOS.
+    func testByMonitorUsesTheNativePanelResolution() {
+        // MacBook с вырезом: экран 1710×1112 точек @2x — 3420×2224 пикселей, а панель — 2560×1664.
+        let modes = [DesktopScreen.Mode(width: 3420, height: 2224, flags: 0), DesktopScreen.Mode(width: 2560, height: 1664, flags: 0x0200_0003),
+                     DesktopScreen.Mode(width: 1710, height: 1112, flags: 0)]
+        XCTAssertEqual(DesktopScreen.native(of: modes), CGSize(width: 2560, height: 1664))
+        XCTAssertNil(DesktopScreen.native(of: [DesktopScreen.Mode(width: 1920, height: 1080, flags: 0), DesktopScreen.Mode(width: 6016, height: 3384, flags: 0)]),
+                     "без пометки — не самый большой буфер HiDPI (Sidecar, виртуальный экран), а пиксели экрана")
+        XCTAssertNil(DesktopScreen.native(of: []))
+        let notch = DesktopScreen(id: 5, name: "Встроенный", frame: CGRect(x: 0, y: 0, width: 1710, height: 1112), scale: 2, isBuiltin: true,
+                                  native: DesktopScreen.native(of: modes))
+        let vdd = [VDDResolution(width: 3420, height: 2224, hz: 60), VDDResolution(width: 2560, height: 1664, hz: 60), VDDResolution(width: 1920, height: 1080, hz: 60)]
+        XCTAssertEqual(DesktopLayout.fit(vdd, to: notch, native: true), VDDResolution(width: 2560, height: 1664, hz: 60),
+                       "встроенный: родное, хоть масштабированное тоже в списке")
+        XCTAssertEqual(DesktopLayout.fit(vdd, to: notch), VDDResolution(width: 3420, height: 2224, hz: 60), "Moonlight — как было, пиксели экрана")
+        var unknown = notch
+        unknown.native = nil
+        XCTAssertEqual(DesktopLayout.fit(vdd, to: unknown, native: true), VDDResolution(width: 3420, height: 2224, hz: 60), "родное неизвестно — пиксели экрана")
+        // Выбранное в пресете разрешение остаётся, монитор его не меняет.
+        var chosen = DesktopPreset.defaults[0]
+        chosen.resolution = VDDResolution(width: 1920, height: 1080)
+        XCTAssertEqual(DesktopLayout.resolve(chosen, vdd: vdd, screen: notch, defaultMode: .fullscreen).width, 1920)
+    }
+
     func testResolutionFitsMonitorAndPresetStaysInVDDList() {
         let vdd = VDDResolution.defaults
         XCTAssertEqual(DesktopLayout.fit(vdd, to: air), VDDResolution(width: 2560, height: 1664), "MacBook Air: точное совпадение")
@@ -66,7 +90,7 @@ final class PCDesktopTests: XCTestCase {
         XCTAssertEqual(DesktopLayout.fit(vdd, to: uhd), VDDResolution(width: 1920, height: 1080), "16:9 — не больше монитора, самое крупное")
         let work = DesktopPreset.defaults[0]
         let onAir = DesktopLayout.resolve(work, vdd: vdd, screen: air, defaultMode: .fullscreen)
-        XCTAssertEqual([onAir.width, onAir.height, onAir.fps, onAir.bitrate], [2560, 1664, 60, 25_000])
+        XCTAssertEqual([onAir.width, onAir.height, onAir.fps, onAir.bitrate], [2560, 1664, 60, MoonlightPreset.autoBitrate], "«Работа» — битрейт «авто»")
         XCTAssertEqual(onAir.displayMode, .fullscreen)
         XCTAssertEqual(DesktopLayout.resolve(work, vdd: vdd, screen: ext, defaultMode: .borderless).width, 1920)
         // Разрешения нет в списке ПК — берётся подходящее монитору, не «мыло».
@@ -77,7 +101,26 @@ final class PCDesktopTests: XCTestCase {
         let slow = DesktopLayout.resolve(work, vdd: [VDDResolution(width: 3840, height: 2160, hz: 30)], screen: air, defaultMode: .windowed)
         XCTAssertEqual(slow.fps, 30)
         XCTAssertEqual(DesktopPreset.defaults[1].summary(defaultMode: .fullscreen), "1920×1080 · 30 к/с · 8 Мбит/с · окном")
-        XCTAssertEqual(work.summary(defaultMode: .fullscreen), "По монитору · 60 к/с · 25 Мбит/с · на весь экран")
+        XCTAssertEqual(work.summary(defaultMode: .fullscreen), "По монитору · 60 к/с · авто · на весь экран")
+        var own = work
+        own.bitrate = 25_000
+        XCTAssertEqual(own.summary(defaultMode: .fullscreen), "По монитору · 60 к/с · 25 Мбит/с · на весь экран")
+    }
+
+    /// Один раз: сохранённые до «авто» 25 000 (прежнее типовое) становятся «авто»; после этого 25 000 — выбор человека.
+    func testOldDefaultBitrateBecomesAutoOnce() throws {
+        let suite = "pcdesktop-bitrate-\(UUID().uuidString)"
+        let d = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { UserDefaults().removePersistentDomain(forName: suite) }
+        var old = DesktopPreset.defaults
+        old[0].bitrate = 25_000
+        old[1].bitrate = 8000
+        d.set(try JSONEncoder().encode(old), forKey: PCDesktopPrefs.presets)
+        XCTAssertEqual(PCDesktopPrefs.presets(in: d).map(\.bitrate), [MoonlightPreset.autoBitrate, 8000, 20_000])
+        var mine = PCDesktopPrefs.presets(in: d)
+        mine[0].bitrate = 25_000
+        PCDesktopPrefs.save(mine, in: d)
+        XCTAssertEqual(PCDesktopPrefs.presets(in: d)[0].bitrate, 25_000, "введённое самим 25 000 не трогаем")
     }
 
     func testWindowTargetAndCoordinates() {
@@ -159,13 +202,184 @@ final class PCDesktopTests: XCTestCase {
         return (session, monitor, d)
     }
 
+    // MARK: - Встроенный стрим
+
+    @MainActor private final class FakeBuiltin: BuiltinStreaming {
+        var isAvailable = true
+        var isActive = false
+        var isRunning = false
+        var isQueued = false
+        var licensesFolder: URL? { URL(fileURLWithPath: "/tmp/licenses") }
+        var sourceURL: URL? { URL(string: "https://example.com/source") }
+        var starts = true
+        var connects: [(String, MoonlightPreset, BuiltinOptions)] = []
+        var shown = 0, disconnected = 0, winL = 0
+        /// Как настоящая MU Stream: `connect` во время сеанса закрывает прежний, и его `ended` приходит в Mac Utils
+        /// уже после нового `connect` (приложение зовёт `builtinEnded`).
+        var lateEnded: (() -> Void)?
+        func connect(host: String, preset: MoonlightPreset, options: BuiltinOptions) -> Bool {
+            guard starts else { return false }
+            let wasActive = isActive
+            connects.append((host, preset, options))
+            (isActive, isRunning) = (true, true)
+            if wasActive, let lateEnded { Task { @MainActor in lateEnded() } }
+            return true
+        }
+        func show() { shown += 1 }
+        func disconnect() { disconnected += 1; isActive = false }
+        func sendWinL() -> Bool { guard isActive else { return false }; winL += 1; return true }
+    }
+
+    /// Встроенный выбран, а сеанс уже кончился (или ещё не начался): «Отключиться» не идёт путём Moonlight — не закрывает
+    /// ни Moonlight, открытый вручную, ни программу на ПК (review13 п. 3). Без MU Link — Win+L в сеанс MU Stream.
+    @MainActor
+    func testBuiltinDisconnectNeverTouchesMoonlight() async {
+        let moonlight = FakeMoonlight(), builtin = FakeBuiltin()
+        let (session, _, d) = make(moonlight)
+        session.builtin = builtin
+        d.set(DesktopOpener.builtin.rawValue, forKey: PCDesktopPrefs.opener)
+        moonlight.isRunning = true  // открыт вручную, может — для другого ПК
+        _ = await session.disconnect()
+        XCTAssertTrue(moonlight.quits.isEmpty)
+        XCTAssertEqual(moonlight.terminated, 0)
+        XCTAssertEqual(builtin.disconnected, 0, "MU Stream не запущена — отключать нечего")
+
+        // MU Stream запущена, сеанс уже кончился (ПК закрыл сам), окно осталось.
+        builtin.isRunning = true
+        _ = await session.disconnect()
+        XCTAssertEqual(builtin.disconnected, 1)
+        XCTAssertTrue(moonlight.quits.isEmpty)
+        XCTAssertEqual(moonlight.terminated, 0)
+
+        // Нет MU Link — Win+L в сеанс MU Stream, без подтверждения.
+        XCTAssertEqual(session.open(), .launched("MU Stream «Работа» 2560×1664 · 60 · auto"))
+        let lock = await session.disconnect()
+        XCTAssertEqual(builtin.winL, 1)
+        if case .unconfirmed(let why)? = lock {
+            XCTAssertTrue(why.contains("Win+L передан в MU Stream"), why)
+            XCTAssertFalse(why.contains("отправлено"), "MU Stream не подтверждает — не утверждать, что отправлено")
+        } else { XCTFail("\(String(describing: lock))") }
+        XCTAssertTrue(moonlight.quits.isEmpty)
+        XCTAssertEqual(moonlight.activated, 0, "Moonlight вперёд не выводится")
+        // ПК пропал — Moonlight, открытый не нами, не трогаем.
+        session.pcGone()
+        XCTAssertEqual(moonlight.terminated, 0)
+    }
+
+    /// Подключение ждёт выхода прежней MU Stream: сказать об этом сразу и на повторное нажатие, а не молчать (review14 D).
+    @MainActor
+    func testQueuedBuiltinConnectIsNotSilent() {
+        let moonlight = FakeMoonlight(), builtin = FakeBuiltin()
+        let (session, monitor, d) = make(moonlight)
+        session.builtin = builtin
+        d.set(DesktopOpener.builtin.rawValue, forKey: PCDesktopPrefs.opener)
+        var said: [String] = []
+        session.notify = { title, _ in said.append(title) }
+        builtin.isQueued = true
+        if case .launched = session.open(monitor.presets[0]) {} else { XCTFail("подключение принято") }
+        XCTAssertEqual(said, ["MU Stream закрывает прежний сеанс"])
+        XCTAssertEqual(session.open(monitor.presets[0]), .broughtToFront)
+        XCTAssertEqual(said.count, 2, "повторное нажатие — снова сказать, чего ждём")
+        XCTAssertEqual(builtin.shown, 0, "окна ещё нет — show некому")
+        builtin.isQueued = false
+        XCTAssertEqual(session.open(monitor.presets[0]), .broughtToFront)
+        XCTAssertEqual(builtin.shown, 1)
+        XCTAssertEqual(said.count, 2)
+    }
+
+    /// «По монитору» для встроенного — родное разрешение панели, для Moonlight — как было.
+    @MainActor
+    func testByMonitorNativeOnlyForBuiltin() {
+        let notch = DesktopScreen(id: 5, name: "Встроенный", frame: CGRect(x: 0, y: 0, width: 1710, height: 1112), scale: 2, isBuiltin: true,
+                                  native: CGSize(width: 2560, height: 1664))
+        let moonlight = FakeMoonlight(), builtin = FakeBuiltin()
+        let (session, _, d) = make(moonlight, screens: [notch])
+        session.builtin = builtin
+        d.set("3420x2224@60, 2560x1664@60, 1920x1080@60", forKey: PCDesktopPrefs.vddList)
+        XCTAssertEqual(session.resolvedPresets()[0].width, 3420, "Moonlight — пиксели экрана")
+        d.set(DesktopOpener.builtin.rawValue, forKey: PCDesktopPrefs.opener)
+        XCTAssertEqual(session.resolvedPresets()[0].width, 2560, "встроенный — родное")
+    }
+
+    /// После обновления — как раньше, Moonlight; «Встроенный» — только если выбран и компонент есть в сборке.
+    @MainActor
+    func testOpenerDefaultsToMoonlight() {
+        let moonlight = FakeMoonlight(), builtin = FakeBuiltin()
+        let (session, _, d) = make(moonlight)
+        session.builtin = builtin
+        XCTAssertEqual(PCDesktopPrefs.opener(in: d), .moonlight)
+        XCTAssertEqual(PCDesktopPrefs.builtinOptions(in: d), BuiltinOptions(codec: .auto, yuv444: false))
+        XCTAssertNil(session.usesBuiltin)
+        if case .launched = session.open() {} else { XCTFail("Moonlight") }
+        XCTAssertEqual(moonlight.launched.count, 1)
+        XCTAssertTrue(builtin.connects.isEmpty)
+
+        d.set(DesktopOpener.builtin.rawValue, forKey: PCDesktopPrefs.opener)
+        builtin.isAvailable = false
+        XCTAssertNil(session.usesBuiltin, "компонента нет в сборке — Moonlight")
+        builtin.isAvailable = true
+        XCTAssertTrue(session.usesBuiltin === builtin)
+    }
+
+    /// Встроенный: подключение с пресетом и кодеком, повтор — вперёд, другой пресет — переподключение,
+    /// «Отключиться» — сначала блокировка, потом `disconnect` компонента; Moonlight не трогается.
+    @MainActor
+    func testBuiltinOpenAndDisconnect() async {
+        let moonlight = FakeMoonlight(), builtin = FakeBuiltin(), locker = FakeLocker()
+        var lines: [String] = []
+        let (session, monitor, d) = make(moonlight, trace: { lines.append($0) })
+        session.builtin = builtin
+        session.locker = locker
+        locker.result = .confirmed
+        d.set(DesktopOpener.builtin.rawValue, forKey: PCDesktopPrefs.opener)
+        d.set("hevc", forKey: PCDesktopPrefs.codec)
+        d.set(true, forKey: PCDesktopPrefs.yuv444)
+
+        XCTAssertEqual(session.open(), .launched("MU Stream «Работа» 2560×1664 · 60 · hevc · 4:4:4"))
+        XCTAssertEqual(builtin.connects.count, 1)
+        XCTAssertEqual(builtin.connects[0].0, "100.101.102.103")
+        XCTAssertEqual(builtin.connects[0].2, BuiltinOptions(codec: .hevc, yuv444: true))
+        XCTAssertEqual(session.activePreset?.name, "Работа")
+        XCTAssertTrue(moonlight.launched.isEmpty, "Moonlight не запускается")
+        XCTAssertFalse(lines.joined().contains("100.101.102.103"), "адрес ПК не попадает в общий журнал")
+
+        XCTAssertEqual(session.open(), .broughtToFront, "сочетание при открытом — вперёд")
+        XCTAssertEqual(session.open(monitor.presets[0]), .broughtToFront, "тот же пресет — вперёд")
+        XCTAssertEqual(builtin.shown, 2)
+        builtin.lateEnded = { session.builtinEnded() }
+        if case .launched = session.open(monitor.presets[1]) {} else { XCTFail("другой пресет — переподключение") }
+        XCTAssertEqual(builtin.connects.count, 2)
+        XCTAssertEqual(builtin.connects[1].1.name, "Слабый интернет")
+        await Task.yield()
+        try? await Task.sleep(nanoseconds: 50_000_000)
+        XCTAssertEqual(session.activePreset?.name, "Слабый интернет", "ended прежнего сеанса не сбрасывает новый пресет")
+        XCTAssertEqual(session.open(monitor.presets[1]), .broughtToFront, "тот же пресет ещё раз — вперёд, без переподключения")
+        XCTAssertEqual(builtin.connects.count, 2)
+
+        let lock = await session.disconnect()
+        XCTAssertEqual(lock, .confirmed)
+        XCTAssertEqual(locker.calls, 1, "сначала блокировка Windows")
+        XCTAssertEqual(builtin.disconnected, 1)
+        XCTAssertTrue(moonlight.quits.isEmpty, "Moonlight quit не нужен")
+        session.builtinEnded()
+        XCTAssertNil(session.activePreset)
+
+        // Компонент не запустился — тост, без Moonlight.
+        var notes: [String] = []
+        session.notify = { title, _ in notes.append(title) }
+        builtin.starts = false
+        XCTAssertEqual(session.open(), .failed)
+        XCTAssertEqual(notes, ["Не удалось открыть встроенный стрим"])
+        XCTAssertTrue(moonlight.launched.isEmpty)
+    }
+
     @MainActor
     func testOpenLaunchesWithPresetForCursorMonitorOrBringsToFront() async {
         let moonlight = FakeMoonlight()
         let (session, monitor, _) = make(moonlight)
         XCTAssertEqual(monitor.presets.map(\.name), ["Работа", "Слабый интернет", "Внешний монитор"], "вкладка «ПК» — пресеты рабочего стола")
         let result = session.open()
-        XCTAssertEqual(result, .launched("open -n -a Moonlight --args stream 100.101.102.103 Desktop --resolution 2560x1664 --fps 60 --bitrate 25000 --display-mode fullscreen"))
+        XCTAssertEqual(result, .launched("open -n -a Moonlight --args stream 100.101.102.103 Desktop --resolution 2560x1664 --fps 60 --display-mode fullscreen"), "«авто» — битрейт выбирает Moonlight")
         XCTAssertEqual(session.activePreset?.name, "Работа")
         moonlight.isRunning = true
         XCTAssertEqual(session.open(), .broughtToFront)

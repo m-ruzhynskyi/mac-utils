@@ -29,8 +29,12 @@ package struct MoonlightPreset: Codable, Equatable, Identifiable, Sendable {
         self.displayMode = displayMode
     }
 
+    /// Битрейт «авто»: Moonlight и MU Stream считают его сами (по разрешению, к/с и 4:4:4); `--bitrate` не передаётся.
+    package static let autoBitrate = 0
+
     /// «2560×1664 · 60 к/с · 25 Мбит/с»; дробная часть — по языку интерфейса.
     package var summary: String {
+        if bitrate == Self.autoBitrate { return L("%@×%@ · %@ к/с · авто", String(width), String(height), String(fps)) }
         let mbit = Double(bitrate) / 1000
         let rate = mbit == mbit.rounded() ? String(Int(mbit))
             : String(format: "%.1f", mbit).replacingOccurrences(of: ".", with: MUL10n.locale.decimalSeparator ?? ",")
@@ -39,7 +43,7 @@ package struct MoonlightPreset: Codable, Equatable, Identifiable, Sendable {
     }
 
     package var isValid: Bool {
-        (320...16_384).contains(width) && (240...16_384).contains(height) && (10...240).contains(fps) && (500...500_000).contains(bitrate)
+        (320...16_384).contains(width) && (240...16_384).contains(height) && (10...240).contains(fps) && (bitrate == Self.autoBitrate || (500...500_000).contains(bitrate))
     }
 
     package static let workID = "work", weakID = "weak", customID = "custom"
@@ -66,7 +70,8 @@ package enum MoonlightCommand {
         let host = host.trimmingCharacters(in: .whitespacesAndNewlines)
         guard isSafeHost(host), !app.isEmpty, !app.hasPrefix("-"), preset.isValid else { return nil }
         var args = ["-a", "Moonlight", "--args", "stream", host, app,
-                    "--resolution", "\(preset.width)x\(preset.height)", "--fps", "\(preset.fps)", "--bitrate", "\(preset.bitrate)"]
+                    "--resolution", "\(preset.width)x\(preset.height)", "--fps", "\(preset.fps)"]
+        if preset.bitrate != MoonlightPreset.autoBitrate { args += ["--bitrate", "\(preset.bitrate)"] }
         if let mode = preset.displayMode { args += ["--display-mode", mode.rawValue] }
         return args
     }
