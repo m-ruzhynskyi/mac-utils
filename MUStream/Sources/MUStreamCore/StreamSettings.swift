@@ -108,7 +108,7 @@ public struct HostAddress: Equatable, Sendable {
     public let port: UInt16
     public static let defaultPort: UInt16 = 47989
 
-    /// `ім’я`, `ім’я:порт`, `1.2.3.4`, `::1`, `[::1]:порт`. Усе інше — nil (щоб у запит не потрапило зайве).
+    /// `ім’я`, `ім’я:порт`, `192.0.2.4`, `::1`, `[::1]:порт`. Усе інше — nil (щоб у запит не потрапило зайве).
     public init?(_ text: String) {
         var host = text.trimmingCharacters(in: .whitespacesAndNewlines), port: UInt16?
         if host.hasPrefix("["), let close = host.firstIndex(of: "]") {
