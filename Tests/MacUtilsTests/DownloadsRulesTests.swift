@@ -20,6 +20,7 @@ final class DownloadsRulesTests: XCTestCase {
         XCTAssertTrue(DownloadsRules.isPartial(URL(fileURLWithPath: "/d/movie.mp4.crdownload")))
         XCTAssertTrue(DownloadsRules.isPartial(URL(fileURLWithPath: "/d/file.download")))
         XCTAssertTrue(DownloadsRules.isPartial(URL(fileURLWithPath: "/d/.DS_Store")))
+        XCTAssertTrue(DownloadsRules.isPartial(URL(fileURLWithPath: "/d/Смета.pdf.mu-part")), "недокачанное с ПК (MU Link §7.3)")
         XCTAssertFalse(DownloadsRules.isPartial(URL(fileURLWithPath: "/d/file.pdf")))
     }
 

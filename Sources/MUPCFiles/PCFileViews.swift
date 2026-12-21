@@ -212,25 +212,60 @@ package enum PCFilesPrefs {
     package static func isEnabled(in d: UserDefaults = .standard) -> Bool { d.object(forKey: enabled) as? Bool ?? true }
 }
 
-/// Блок на странице «Windows-ПК» (доска «Настройки», «Между Mac и ПК»): «Файлы перетаскиванием» и папка на ПК.
+/// Раздел «ПК › Файлы» на странице «Windows-ПК»: Mac → ПК (полка, вкладка «ПК»), ПК → Mac (папка приёма),
+/// «Беречь стрим». Путь папки — в настройках; «Изменить…» открывает выбор папки только по нажатию.
 package struct PCFilesSettingsView: View {
     @AppStorage(PCFilesPrefs.enabled) private var enabled = true
+    @AppStorage(PCFilesPrefs.receive) private var receive = true
+    @AppStorage(PCFilesPrefs.guardStream) private var guardStream = true
+    @AppStorage(PCFilesPrefs.receiveFolder) private var folderPath = ""
 
     package init() {}
 
+    private var folder: URL? { folderPath.hasPrefix("/") ? URL(fileURLWithPath: folderPath, isDirectory: true) : PCFilesPrefs.receiveFolderURL() }
+
     package var body: some View {
-        ListCard {
-            ToggleRow(L("Файлы перетаскиванием"), subtitle: L("На ПК — через полку или вкладку «ПК» в строке меню. Пропадёт связь — докачаем с места обрыва"),
-                      systemImage: "doc", isOn: $enabled)
-            if enabled {
-                Row(L("Папка на ПК"), systemImage: "folder") {
-                    Text(PCFilePlaces.pcFolder)
-                        .font(DS.Font.manrope(13, .regular, relativeTo: .callout)).foregroundStyle(.dsText)
-                        .padding(.vertical, 7).padding(.horizontal, DS.Space.m)
-                        .background(Color.dsField, in: RoundedRectangle(cornerRadius: DS.Radius.control, style: .continuous))
-                        .overlay(RoundedRectangle(cornerRadius: DS.Radius.control, style: .continuous).strokeBorder(Color.dsLine, lineWidth: 1))
+        VStack(alignment: .leading, spacing: DS.Space.m) {
+            ListCard {
+                ToggleRow(L("Отправлять файлы на ПК"),
+                          subtitle: L("Полка «На ПК» и вкладка «ПК» — в «%@» на ПК", PCFilePlaces.pcFolder),
+                          systemImage: "arrow.up.doc", isOn: $enabled)
+                ToggleRow(L("Принимать файлы с ПК"),
+                          subtitle: L("«Отправить на Mac» в Проводнике — только от связанного ПК. Пропадёт связь — докачаем с места обрыва"),
+                          systemImage: "arrow.down.doc", isOn: $receive)
+                if receive {
+                    Row(L("Папка"), systemImage: "folder") {
+                        HStack(spacing: DS.Space.s) {
+                            Text(folder.map { PCFilesPrefs.folderTitle($0) } ?? "—")
+                                .font(DS.Font.manrope(13, .regular, relativeTo: .callout)).foregroundStyle(.dsText)
+                                .lineLimit(1).truncationMode(.middle)
+                                .padding(.vertical, 7).padding(.horizontal, DS.Space.m)
+                                .background(Color.dsField, in: RoundedRectangle(cornerRadius: DS.Radius.control, style: .continuous))
+                                .overlay(RoundedRectangle(cornerRadius: DS.Radius.control, style: .continuous).strokeBorder(Color.dsLine, lineWidth: 1))
+                            Button(L("Изменить…"), action: chooseFolder)
+                        }
+                    }
                 }
+                ToggleRow(L("Беречь стрим"), subtitle: L("В стриме через Moonlight файлы идут медленнее, если картинке становится тесно"),
+                          systemImage: "play.rectangle", isOn: $guardStream)
+            }
+            if receive {
+                Label(L("Файлы с ПК помечаются как загруженные: macOS проверит программы перед первым запуском. Сортировщик «Загрузок» папку приёма не трогает."),
+                      systemImage: "checkmark.shield")
+                    .font(DS.Font.manrope(12, .regular, relativeTo: .caption)).foregroundStyle(.dsMute)
             }
         }
+    }
+
+    private func chooseFolder() {
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.canCreateDirectories = true
+        panel.allowsMultipleSelection = false
+        panel.prompt = L("Выбрать")
+        panel.directoryURL = folder?.deletingLastPathComponent()
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        folderPath = url.path
     }
 }

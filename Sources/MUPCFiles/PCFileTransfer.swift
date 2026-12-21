@@ -13,6 +13,40 @@ package enum PCFileEvent: Equatable, Sendable {
     case unsupported
     /// Код причины от протокола: `no-space`, `not-paired`, `bad-hash`, `io`, `read`.
     case failed(String)
+    /// Куда ляжет пакет на ПК (MU Link §7.2 «папка под курсором»).
+    case place(PCDropPlace)
+}
+
+/// Куда ложатся файлы на ПК: папка окна Проводника под курсором, рабочий стол или «С Mac».
+package enum PCDropPlace: Equatable, Sendable {
+    case folder(String)
+    case desktop
+    case standard
+
+    /// «в «Отчёты»», «на рабочий стол», «в «С Mac»».
+    package var phrase: String {
+        switch self {
+        case .folder(let name): return L("в «%@»", name)
+        case .desktop: return L("на рабочий стол")
+        case .standard: return L("в «%@»", PCFilePlaces.folderName)
+        }
+    }
+
+    /// «Отчёты», «Рабочий стол», «С Mac» — коротко, для плашки.
+    package var short: String {
+        switch self {
+        case .folder(let name): return "«\(name)»"
+        case .desktop: return L("рабочий стол")
+        case .standard: return "«\(PCFilePlaces.folderName)»"
+        }
+    }
+}
+
+/// Строка передачи над стримом (плашка Mac Utils над Moonlight или панель MU Stream).
+package struct PCFileStreamLine: Equatable, Sendable {
+    package var text: String
+    package var fraction: Double?
+    package var cancellable: Bool
 }
 
 /// Куда отправлять (модуль от MU Link не зависит).
@@ -20,8 +54,9 @@ package enum PCFileEvent: Equatable, Sendable {
 package protocol PCFileTransport: AnyObject {
     /// На связи и ПК принимает файлы.
     var canSend: Bool { get }
-    /// false — уже идёт другой пакет.
-    func send(_ items: [PCFileItem], onEvent: @escaping @MainActor (PCFileEvent) -> Void) -> Bool
+    /// false — уже идёт другой пакет. `drag` — брошено в окно MU Stream в этом перетаскивании: в папку под курсором ПК
+    /// (§7.2); nil — в «С Mac».
+    func send(_ items: [PCFileItem], drag: String?, onEvent: @escaping @MainActor (PCFileEvent) -> Void) -> Bool
     func cancel()
 }
 
@@ -43,6 +78,12 @@ package final class PCFileTransfer: ObservableObject {
     @Published package private(set) var phase: Phase = .idle
     @Published package private(set) var bytesPerSecond: Double?
     @Published package private(set) var count = 0
+    /// Куда ложится пакет на ПК (известно у ПК с «папкой под курсором»); nil — «С Mac» по старинке.
+    @Published package private(set) var place: PCDropPlace?
+    /// Имя текущего файла (для строки над стримом).
+    @Published package private(set) var currentName = ""
+    private var items: [PCFileItem] = []
+    private var drag: String?
 
     private weak var transport: PCFileTransport?
     private var pending: PCFileBatch.Result?
@@ -69,10 +110,11 @@ package final class PCFileTransfer: ObservableObject {
         }
     }
 
-    /// Перетащили файлы. Большие — сначала спросить («Отправить» → `confirm()`).
-    package func start(_ urls: [URL]) {
+    /// Перетащили файлы. Большие — сначала спросить («Отправить» → `confirm()`). `drag` — брошено в окно MU Stream в этом перетаскивании.
+    package func start(_ urls: [URL], drag: String? = nil) {
         // Брошенное во время передачи не пропадает молча.
         guard !isActive else { return busy(Self.busyText) }
+        self.drag = drag
         let batch = PCFileBatch.collect(urls)
         guard !batch.items.isEmpty else {
             phase = .failed(batch.unreadable.isEmpty ? L("Нечего отправлять: пустые папки")
@@ -118,9 +160,12 @@ package final class PCFileTransfer: ObservableObject {
         count = batch.items.count
         pendingTotal = batch.total
         filesDone = 0
+        place = nil
         let items = batch.items
+        self.items = items
+        currentName = items[0].name
         let total = batch.total
-        let accepted = transport.send(items) { [weak self] event in self?.handle(event, items: items, total: total) }
+        let accepted = transport.send(items, drag: drag) { [weak self] event in self?.handle(event, items: items, total: total) }
         phase = accepted ? .preparing(name: items[0].name) : .failed(L("На ПК уже идёт другая передача"))
     }
 
@@ -131,6 +176,7 @@ package final class PCFileTransfer: ObservableObject {
             phase = .preparing(name: items[min(index, items.count - 1)].name)
         case let .progress(bytes, total, index):
             filesDone = index
+            currentName = items.isEmpty ? currentName : items[min(index, items.count - 1)].name
             speed.add(bytes: bytes, at: clock())
             bytesPerSecond = speed.bytesPerSecond
             phase = .sending(bytes: bytes, total: total)
@@ -147,6 +193,8 @@ package final class PCFileTransfer: ObservableObject {
             phase = .done(count: names.count, total: total, skipped: skipped)
         case .cancelled:
             phase = .idle
+        case .place(let p):
+            place = p
         case .unsupported:
             phase = .failed(L("%@ на ПК не принимает файлы — обновите его", PCAppName.current))
         case .failed(let reason):
@@ -196,7 +244,8 @@ package final class PCFileTransfer: ObservableObject {
             return "\(PCFileText.speed(speed)) · \(PCFileText.remaining(Double(total - bytes) / speed)) · \(resume)"
         case .waiting: return L("Нет связи с ПК — докачаем с места обрыва, когда он вернётся")
         case let .done(_, _, skipped):
-            return skipped.isEmpty ? L("В «%@»", PCFilePlaces.pcFolder) : L("ПК не принял имена: %@", skipped.prefix(3).joined(separator: ", "))
+            guard skipped.isEmpty else { return L("ПК не принял имена: %@", skipped.prefix(3).joined(separator: ", ")) }
+            return place.map { L("На ПК %@", $0.phrase) } ?? L("В «%@»", PCFilePlaces.pcFolder)
         default: return nil
         }
     }
@@ -208,6 +257,32 @@ package final class PCFileTransfer: ObservableObject {
         case .preparing: return 0
         case .done: return 1
         default: return nil
+        }
+    }
+
+    /// Строка над стримом: «Фото.zip → «Отчёты» · 2 из 3 · 38 МБ/с · ~1 мин»; nil — показывать нечего.
+    package var streamLine: PCFileStreamLine? {
+        let where_ = (place ?? .standard).short
+        switch phase {
+        case .idle, .confirm: return nil
+        case .preparing(let name):
+            return PCFileStreamLine(text: L("Проверяю «%@»…", name), fraction: nil, cancellable: true)
+        case let .sending(bytes, total):
+            var parts = ["\(currentName) → \(where_)"]
+            if count > 1 { parts.append(L("%1$lld из %2$lld", min(filesDone + 1, count), count)) }
+            if let speed = bytesPerSecond, speed > 0 {
+                parts.append(PCFileText.speed(speed))
+                parts.append(PCFileText.remaining(Double(total - bytes) / speed))
+            }
+            return PCFileStreamLine(text: parts.joined(separator: " · "), fraction: total > 0 ? Double(bytes) / Double(total) : 1, cancellable: true)
+        case .waiting:
+            return PCFileStreamLine(text: L("Жду ПК — докачаю с места обрыва"), fraction: nil, cancellable: true)
+        case let .done(n, _, skipped):
+            let text = skipped.isEmpty ? L("Готово: %1$@ %2$@", PCFileText.files(n), (place ?? .standard).phrase)
+                : L("ПК не принял имена: %@", skipped.prefix(3).joined(separator: ", "))
+            return PCFileStreamLine(text: text, fraction: 1, cancellable: false)
+        case .failed(let why):
+            return PCFileStreamLine(text: why, fraction: nil, cancellable: false)
         }
     }
 
