@@ -293,7 +293,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     private func finishTermination() {
         guard !terminated else { return }
         terminated = true
-        streamWindow.restoreSystemKeys()
+        streamWindow.restoreSessionHolds()
         StreamLog.shared.flush()
         if controlled { output.flush(seconds: 0.5) }
         NSApp.reply(toApplicationShouldTerminate: true)
@@ -320,6 +320,8 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         window.addItem(withTitle: "Згорнути", action: #selector(NSWindow.performMiniaturize(_:)), keyEquivalent: "m")
         window.addItem(withTitle: "Закрити", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
         window.addItem(withTitle: "Повний екран", action: #selector(NSWindow.toggleFullScreen(_:)), keyEquivalent: "")
+        // Без клавіші: під час сеансу клавіші йдуть на ПК.
+        window.addItem(withTitle: "Реальний розмір (1:1)", action: #selector(StreamWindow.actualSize(_:)), keyEquivalent: "")
         for menu in [app, edit, window] {
             let item = NSMenuItem()
             item.submenu = menu

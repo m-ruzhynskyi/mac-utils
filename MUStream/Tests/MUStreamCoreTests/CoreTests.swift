@@ -103,6 +103,38 @@ final class ControlProtocolTests: XCTestCase {
         XCTAssertFalse(StreamSettings().customBitrate)
     }
 
+    /// Екран у «Більше місця» (3420×2224 px), потік 2560×1664 — рідний HiDPI 1280×832; інакше — нічого.
+    func testDisplayModeForTheStream() {
+        typealias M = DisplayModes.Mode
+        let scaled = M(id: 1, width: 1710, height: 1112, pixelWidth: 3420, pixelHeight: 2224, refresh: 60)
+        let native = M(id: 2, width: 1280, height: 832, pixelWidth: 2560, pixelHeight: 1664, refresh: 60)
+        let lowDPI = M(id: 3, width: 2560, height: 1664, pixelWidth: 2560, pixelHeight: 1664, refresh: 60)
+        let native120 = M(id: 4, width: 1280, height: 832, pixelWidth: 2560, pixelHeight: 1664, refresh: 120)
+        let odd = M(id: 5, width: 1500, height: 1000, pixelWidth: 2560, pixelHeight: 1664, refresh: 60)
+        let modes = [scaled, lowDPI, native, native120, odd]
+        XCTAssertEqual(DisplayModes.pick(current: scaled, modes: modes, stream: (2560, 1664)), native, "HiDPI і та сама частота")
+        XCTAssertEqual(DisplayModes.pick(current: scaled, modes: [scaled, lowDPI, native120], stream: (2560, 1664)), native120)
+        XCTAssertEqual(DisplayModes.pick(current: scaled, modes: [scaled, lowDPI], stream: (2560, 1664)), lowDPI)
+        XCTAssertNil(DisplayModes.pick(current: scaled, modes: [scaled, odd], stream: (2560, 1664)), "не цілий масштаб — не 1:1")
+        XCTAssertNil(DisplayModes.pick(current: scaled, modes: modes, stream: (3420, 2224)), "уже 1:1")
+        XCTAssertNil(DisplayModes.pick(current: native, modes: modes, stream: (2560, 1664)))
+        XCTAssertNil(DisplayModes.pick(current: scaled, modes: modes, stream: (1920, 1080)), "такого режиму немає — вибір людини")
+    }
+
+    /// Краї картинки — на межах пікселів: без пів пікселя, що розмазує рядки.
+    func testVideoRectIsPixelAligned() {
+        let native = PointerMapper(view: CGSize(width: 1280, height: 832), stream: CGSize(width: 2560, height: 1664), pixelsPerPoint: 2)
+        XCTAssertEqual(native.video, CGRect(x: 0, y: 0, width: 1280, height: 832), "1:1")
+        let scaled = PointerMapper(view: CGSize(width: 1710, height: 1112), stream: CGSize(width: 2560, height: 1664), pixelsPerPoint: 2)
+        for edge in [scaled.video.minX, scaled.video.minY, scaled.video.maxX, scaled.video.maxY] {
+            XCTAssertEqual((edge * 2).rounded(), edge * 2, "\(scaled.video)")
+        }
+        XCTAssertEqual(PointerMapper(view: CGSize(width: 1710, height: 1112), stream: CGSize(width: 2560, height: 1664)).video.minY, 0.25, "без масштабу — як було")
+        let window = PointerMapper(view: CGSize(width: 1405, height: 913.3), stream: CGSize(width: 2560, height: 1664), pixelsPerPoint: 2)
+        XCTAssertLessThanOrEqual(window.video.maxY, 913.3)
+        XCTAssertEqual(window.video.width / window.video.height, 2560.0 / 1664, accuracy: 0.002)
+    }
+
     func testEvents() {
         XCTAssertEqual(json(.hello)["version"] as? Int, 1)
         XCTAssertEqual(json(.state(.pairing(pin: "0417")))["pin"] as? String, "0417")

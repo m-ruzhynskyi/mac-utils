@@ -30,6 +30,7 @@ class StreamWindow: NSWindow, NSWindowDelegate {
             // Хоч би як увійшли чи вийшли (⌃⌥⇧F, зелена кнопка, зміна екрана).
             guard mode != oldValue else { return }
             if mode == .window { releaseMouse() } else { captureIfFullScreen() }
+            updateDisplayMode()
         }
     }
     /// Від `begin` до закриття, навіть якщо вікно сховане чи сеанс уже скінчився.
@@ -37,6 +38,8 @@ class StreamWindow: NSWindow, NSWindowDelegate {
     private var windowedFrame: NSRect?
     private var hideTimer: Timer?
     private var lastStats = ""
+    /// «масштаб ×0,82» — пікселі екрана під картинкою не рівні потоку.
+    private var scaleNote = ""
 
     var onDisconnect: (() -> Void)?
     var onRetry: (() -> Void)?
@@ -92,6 +95,7 @@ class StreamWindow: NSWindow, NSWindowDelegate {
             sender.scroll(x: x, y: y)
         }
         view.onTopEdge = { [weak self] near in if near { self?.showPanel() } }
+        view.onSurface = { [weak self] in self?.surfaceChanged($0) }
         panel.onFullScreen = { [weak self] in self?.toggleMode() }
         panel.onMouse = { [weak self] in self?.toggleMouse() }
         panel.onDisconnect = { [weak self] in self?.onDisconnect?() }
@@ -125,6 +129,7 @@ class StreamWindow: NSWindow, NSWindowDelegate {
         // Нове підключення (зокрема з Mac Utils) — збережене налаштування, а не «на весь екран захоплювати».
         mouse = MouseCapture(enabled: captureEnabled)
         lastStats = ""
+        scaleNote = ""
         view.streamSize = CGSize(width: settings.width, height: settings.height)
         if !isVisible {
             contentAspectRatio = NSSize(width: settings.width, height: settings.height)
@@ -157,6 +162,7 @@ class StreamWindow: NSWindow, NSWindowDelegate {
         view.isLive = live
         isActive = state.isActive
         updateSystemKeys()
+        updateDisplayMode()
         overlay.show(state, name: name)
         makeFirstResponder(live ? view : nil)
         if live {
@@ -274,6 +280,7 @@ class StreamWindow: NSWindow, NSWindowDelegate {
         releaseKeys()
         releaseMouse()
         updateSystemKeys()
+        updateDisplayMode()
     }
 
     // MARK: Мова
@@ -326,7 +333,88 @@ class StreamWindow: NSWindow, NSWindowDelegate {
         placePanel()
     }
 
-    private func updatePanel() { panel.update(name: title, stats: lastStats, captured: mouse.isCaptured) }
+    private func updatePanel() {
+        panel.update(name: title, stats: [lastStats, scaleNote].filter { !$0.isEmpty }.joined(separator: " · "), captured: mouse.isCaptured)
+    }
+
+    // MARK: Чіткість: пікселі екрана й потоку
+
+    private func surfaceChanged(_ surface: CGSize) {
+        let stream = view.streamSize
+        let note = Self.scaleNote(surface: surface, stream: stream)
+        let points = view.mapper.video.size
+        StreamLog.shared.write("поверхня \(Int(surface.width))×\(Int(surface.height)) px (\(Int(points.width.rounded()))×\(Int(points.height.rounded())) pt ×\(Int(backingScaleFactor))), "
+            + "потік \(Int(stream.width))×\(Int(stream.height)), " + (note.isEmpty ? "1:1" : note))
+        guard note != scaleNote else { return }
+        scaleNote = note
+        updatePanel()
+    }
+
+    // MARK: Режим екрана
+
+    /// Режими екрана; тести підміняють цілком — справжній екран у тестах не перемикається.
+    struct DisplaySystem {
+        var current: (CGDirectDisplayID) -> DisplayModes.Mode?
+        var modes: (CGDirectDisplayID) -> [DisplayModes.Mode]
+        var apply: (CGDirectDisplayID, Int32) -> Bool
+    }
+    nonisolated(unsafe) static var displaySystem = DisplaySystem(current: DisplayModeSystem.current, modes: DisplayModeSystem.modes, apply: DisplayModeSystem.apply)
+    /// Екран перемкнуто на час сеансу: який і з якого режиму.
+    private(set) var switchedDisplay: (id: CGDirectDisplayID, original: Int32)?
+
+    var displayID: CGDirectDisplayID? {
+        (screen ?? NSScreen.main)?.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? CGDirectDisplayID
+    }
+
+    /// На весь екран, з картинкою й фокусом — екран у режимі, де пікселі екрана = пікселі потоку (як Moonlight).
+    /// Вихід із повного екрана, втрата фокуса, сховане вікно, кінець картинки чи вікна — колишній режим.
+    private func updateDisplayMode() {
+        let want = mode != .window && !leavingSpace && view.isLive && isOpen && isKey && isAppActive && !hiddenWithApp && !closing
+        let system = Self.displaySystem
+        if let switched = switchedDisplay, !want || switched.id != displayID {
+            switchedDisplay = nil
+            let back = system.apply(switched.id, switched.original)
+            StreamLog.shared.write(back ? "екран: колишній режим повернено" : "екран: колишній режим не повернувся (повернеться з виходом із програми)")
+        }
+        guard want, switchedDisplay == nil, let id = displayID, let current = system.current(id),
+              let target = DisplayModes.pick(current: current, modes: system.modes(id), stream: (Int(view.streamSize.width), Int(view.streamSize.height)))
+        else { return }
+        guard system.apply(id, target.id) else { return StreamLog.shared.write("екран: режим \(target.pixelWidth)×\(target.pixelHeight) не ввімкнувся") }
+        switchedDisplay = (id, current.id)
+        StreamLog.shared.write("екран: \(target.width)×\(target.height) pt = \(target.pixelWidth)×\(target.pixelHeight) px на час сеансу "
+            + "(було \(current.width)×\(current.height) pt = \(current.pixelWidth)×\(current.pixelHeight) px)")
+    }
+
+    /// Вихід із програми: повернути все, що забрали на час сеансу.
+    func restoreSessionHolds() {
+        restoreSystemKeys()
+        if let switched = switchedDisplay {
+            switchedDisplay = nil
+            _ = Self.displaySystem.apply(switched.id, switched.original)
+        }
+    }
+
+    /// Порожньо — 1:1 (до пікселя); інакше «масштаб ×1,34».
+    static func scaleNote(surface: CGSize, stream: CGSize) -> String {
+        guard stream.width > 0, abs(surface.width - stream.width) > 1 || abs(surface.height - stream.height) > 1 else { return "" }
+        let ratio = surface.width / stream.width
+        return "масштаб ×" + String(format: "%.2f", Double(ratio)).replacingOccurrences(of: ".", with: ",")
+    }
+
+    /// «Реальний розмір (1:1)»: вікно, у якому кожен піксель потоку — піксель екрана. Не влазить — найбільше, що влазить.
+    @objc func actualSize(_: Any?) {
+        guard mode == .window, let visible = currentScreen?.visible else { return }
+        let points = CGSize(width: view.streamSize.width / backingScaleFactor, height: view.streamSize.height / backingScaleFactor)
+        let title = frame.height - contentLayoutRect.height
+        let fit = min(1, visible.width / points.width, (visible.height - title) / points.height)
+        let size = NSSize(width: (points.width * fit).rounded(.down), height: (points.height * fit).rounded(.down))
+        var next = frameRect(forContentRect: NSRect(origin: .zero, size: size))
+        next.origin = NSPoint(x: min(max(frame.midX - next.width / 2, visible.minX), visible.maxX - next.width),
+                              y: min(max(frame.maxY - next.height, visible.minY), visible.maxY - next.height))
+        setFrame(next, display: true)
+        if fit < 1 { StreamLog.shared.write("реальний розмір не влазить в екран: ×" + String(format: "%.2f", Double(fit))) }
+    }
+
 
     private func captureIfFullScreen() {
         mouse.windowReady(fullScreen: mode != .window, canCapture: canCapture)
@@ -431,6 +519,7 @@ class StreamWindow: NSWindow, NSWindowDelegate {
     func windowDidBecomeKey(_: Notification) {
         captureIfFullScreen()
         updateSystemKeys()
+        updateDisplayMode()
     }
 
     // MARK: Панель
@@ -574,6 +663,7 @@ class StreamWindow: NSWindow, NSWindowDelegate {
     func windowWillExitFullScreen(_: Notification) {
         leavingSpace = true
         releaseMouse()
+        updateDisplayMode()
     }
     func windowDidExitFullScreen(_: Notification) {
         mode = .window
@@ -616,6 +706,7 @@ class StreamWindow: NSWindow, NSWindowDelegate {
         if mode == .cover { hideWithApp() } else { super.performMiniaturize(sender) }
     }
     override func validateMenuItem(_ item: NSMenuItem) -> Bool {
+        if item.action == #selector(actualSize(_:)) { return mode == .window && isOpen }
         if mode == .cover, [#selector(performClose(_:)), #selector(performMiniaturize(_:)), #selector(toggleFullScreen(_:))].contains(item.action) { return true }
         return super.validateMenuItem(item)
     }

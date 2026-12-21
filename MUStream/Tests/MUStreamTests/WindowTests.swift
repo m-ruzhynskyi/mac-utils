@@ -16,6 +16,14 @@ final class WindowTests: XCTestCase {
         var keys = InputSourceKeys.standard
     }
     private var hotKeys = HotKeys()
+    /// Екран: поточний режим і всі перемикання. Справжній екран не перемикається.
+    private final class Display: @unchecked Sendable {
+        static let scaled = DisplayModes.Mode(id: 1, width: 1710, height: 1112, pixelWidth: 3420, pixelHeight: 2224, refresh: 60)
+        static let native = DisplayModes.Mode(id: 2, width: 1280, height: 832, pixelWidth: 2560, pixelHeight: 1664, refresh: 60)
+        var modes = [scaled, native, DisplayModes.Mode(id: 3, width: 1470, height: 956, pixelWidth: 2940, pixelHeight: 1912, refresh: 60)]
+        var current = scaled, applied: [Int32] = []
+    }
+    private var display = Display()
 
     /// «Захоплювати мишу» — у своєму наборі: налаштування програми тести не чіпають. Більшість тестів писано для
     /// увімкненого захоплення; тести вимкненого ставлять false самі.
@@ -27,6 +35,14 @@ final class WindowTests: XCTestCase {
         StreamWindow.captureDefaults = store
         let hotKeys = HotKeys()
         self.hotKeys = hotKeys
+        let display = Display()
+        self.display = display
+        StreamWindow.displaySystem = .init(current: { _ in display.current }, modes: { _ in display.modes }, apply: { _, id in
+            display.applied.append(id)
+            guard let mode = display.modes.first(where: { $0.id == id }) else { return false }
+            display.current = mode
+            return true
+        })
         StreamWindow.hotKeySystem = .init(read: { hotKeys.keys },
                                           take: { ids in
                                               hotKeys.calls.append("-" + ids.map(String.init).joined(separator: ","))
@@ -43,6 +59,7 @@ final class WindowTests: XCTestCase {
         UserDefaults().removePersistentDomain(forName: captureSuite)
         StreamWindow.captureDefaults = .standard
         StreamWindow.hotKeySystem = .init(read: { InputSourceKeys(shortcuts: []) }, take: { _ in [] }, give: { _ in })
+        StreamWindow.displaySystem = .init(current: { _ in nil }, modes: { _ in [] }, apply: { _, _ in false })
         super.tearDown()
     }
 
@@ -126,6 +143,7 @@ final class WindowTests: XCTestCase {
         /// Клавіші, які забрала система (⌘Tab, сполучення Mac Utils): вікно їх не бачить.
         var systemKeys: UInt64 = 0
         override func systemKeyDowns() -> UInt64 { systemKeys }
+        override var displayID: CGDirectDisplayID? { CGDirectDisplayID(at + 1) }
         override func hideApp() { active = false }
         override func orderOut(_: Any?) {}
     }
@@ -396,6 +414,100 @@ final class WindowTests: XCTestCase {
         journal.positions = []
         view.mouseDown(with: try click(.leftMouseDown, b, count: 1))
         XCTAssertEqual(journal.positions, [atB])
+    }
+
+    /// На весь екран — рідний режим панелі на час сеансу (пікселі екрана = пікселі потоку); будь-який вихід — колишній.
+    func testFullScreenSwitchesDisplayToNativeAndBack() {
+        let window = Offscreen(), note = Notification(name: Notification.Name("тест"))
+        var s = settings(.cover)
+        (s.width, s.height) = (2560, 1664)
+        window.begin(name: "ПК", settings: s)
+        XCTAssertEqual(display.applied, [], "без картинки — нічого")
+        window.show(.streaming, name: "ПК")
+        XCTAssertEqual(window.mode, .cover)
+        XCTAssertEqual(display.applied, [2], "рідний 1280×832 HiDPI = 2560×1664 px")
+        window.key = false
+        window.windowDidResignKey(note)
+        XCTAssertEqual(display.applied, [2, 1], "⌘Tab, Mission Control — колишній «Більше місця»")
+        window.key = true
+        window.windowDidBecomeKey(note)
+        XCTAssertEqual(display.applied, [2, 1, 2])
+        window.active = false
+        window.appResignedActive()
+        XCTAssertEqual(display.applied.last, 1)
+        window.active = true
+        window.windowDidBecomeKey(note)
+        XCTAssertEqual(display.applied.last, 2)
+        _ = window.handleKey(toggleChord())
+        XCTAssertEqual(window.mode, .window)
+        XCTAssertEqual(display.applied.last, 1, "вийшли з повного екрана")
+        _ = window.handleKey(toggleChord())
+        XCTAssertEqual(display.applied.last, 2)
+        window.show(.waitingForVideo, name: "ПК")
+        XCTAssertEqual(display.applied.last, 1, "перепідключення — без картинки")
+        window.show(.streaming, name: "ПК")
+        XCTAssertEqual(display.applied.last, 2)
+        window.show(.ended(.user), name: "ПК")
+        XCTAssertEqual(display.applied.last, 1, "відключення")
+        XCTAssertNil(window.switchedDisplay)
+        window.show(.streaming, name: "ПК")
+        window.restoreSessionHolds()
+        XCTAssertEqual(display.applied.last, 1, "вихід із програми")
+        window.windowDidBecomeKey(note)
+        window.windowWillClose(note)
+        XCTAssertEqual(display.applied.last, 1, "вікно закрито")
+        XCTAssertEqual(display.applied.filter { $0 == 2 }.count, display.applied.filter { $0 == 1 }.count, "кожне перемикання повернуто: \(display.applied)")
+    }
+
+    /// У вікні, і коли екран уже дає стільки пікселів, скільки потік, — режим не чіпаємо.
+    func testDisplayModeIsLeftAloneWhenNotNeeded() {
+        let window = Offscreen()
+        var s = settings(.window)
+        (s.width, s.height) = (2560, 1664)
+        window.begin(name: "ПК", settings: s)
+        window.show(.streaming, name: "ПК")
+        XCTAssertEqual(display.applied, [], "звичайне вікно")
+        let other = Offscreen()
+        var full = settings(.cover)
+        (full.width, full.height) = (3420, 2224)
+        other.begin(name: "ПК", settings: full)
+        other.show(.streaming, name: "ПК")
+        XCTAssertEqual(display.applied, [], "3420×2224 у «Більше місця» — уже 1:1")
+        let third = Offscreen()
+        (full.width, full.height) = (1920, 1080)
+        third.begin(name: "ПК", settings: full)
+        third.show(.streaming, name: "ПК")
+        XCTAssertEqual(display.applied, [], "режиму 1920×1080 px немає — роздільність людини, картинка масштабується")
+    }
+
+    func testScaleNote() {
+        XCTAssertEqual(StreamWindow.scaleNote(surface: CGSize(width: 2560, height: 1664), stream: CGSize(width: 2560, height: 1664)), "")
+        XCTAssertEqual(StreamWindow.scaleNote(surface: CGSize(width: 2560, height: 1663), stream: CGSize(width: 2560, height: 1664)), "", "пів пікселя пропорцій")
+        XCTAssertEqual(StreamWindow.scaleNote(surface: CGSize(width: 3420, height: 2223), stream: CGSize(width: 2560, height: 1664)), "масштаб ×1,34")
+        XCTAssertEqual(StreamWindow.scaleNote(surface: CGSize(width: 2100, height: 1365), stream: CGSize(width: 2560, height: 1664)), "масштаб ×0,82")
+    }
+
+    /// «Реальний розмір (1:1)»: піксель потоку — піксель екрана; не влазить — найбільше, що влазить, з тими ж пропорціями.
+    func testActualSize() {
+        let window = Offscreen()
+        var s = settings(.window)
+        (s.width, s.height) = (1920, 1080)
+        window.begin(name: "ПК", settings: s)
+        window.show(.streaming, name: "ПК")
+        window.actualSize(nil)
+        let scale = window.backingScaleFactor, content = window.contentLayoutRect.size
+        let visible = Offscreen.notched.visible
+        if 1920 / scale <= visible.width, 1080 / scale <= visible.height - 40 {
+            XCTAssertEqual(content.width * scale, 1920, accuracy: 0.5)
+            XCTAssertEqual(content.height * scale, 1080, accuracy: 0.5)
+        }
+        XCTAssertTrue(visible.contains(window.frame), "\(window.frame)")
+        XCTAssertEqual(content.width / content.height, 1920.0 / 1080, accuracy: 0.01)
+        (s.width, s.height) = (7680, 4320)
+        window.begin(name: "ПК", settings: s)
+        window.actualSize(nil)
+        XCTAssertTrue(visible.contains(window.frame), "не влазить — у межах екрана: \(window.frame)")
+        XCTAssertEqual(window.contentLayoutRect.width / window.contentLayoutRect.height, 16.0 / 9, accuracy: 0.01)
     }
 
     func testCursorIsReleased() {

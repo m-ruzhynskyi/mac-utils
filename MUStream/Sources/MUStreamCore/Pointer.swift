@@ -5,11 +5,18 @@ public struct PointerMapper: Equatable, Sendable {
     /// Прямокутник картинки у вікні (пропорції ПК збережено).
     public let video: CGRect
 
-    public init(view: CGSize, stream: CGSize) {
+    /// `pixelsPerPoint` — масштаб екрана: краї картинки стають на межі пікселів (без пів пікселя, що розмазує кожен рядок).
+    /// Відхилення пропорцій менше пікселя картинка просто заповнює.
+    public init(view: CGSize, stream: CGSize, pixelsPerPoint: CGFloat = 0) {
         guard view.width > 0, view.height > 0, stream.width > 0, stream.height > 0 else { video = .zero; return }
         let scale = min(view.width / stream.width, view.height / stream.height)
         let size = CGSize(width: stream.width * scale, height: stream.height * scale)
-        video = CGRect(x: (view.width - size.width) / 2, y: (view.height - size.height) / 2, width: size.width, height: size.height)
+        let rect = CGRect(x: (view.width - size.width) / 2, y: (view.height - size.height) / 2, width: size.width, height: size.height)
+        guard pixelsPerPoint > 0 else { video = rect; return }
+        func snap(_ v: CGFloat) -> CGFloat { (v * pixelsPerPoint).rounded() / pixelsPerPoint }
+        let (minX, minY) = (max(snap(rect.minX), 0), max(snap(rect.minY), 0))
+        let (maxX, maxY) = (min(snap(rect.maxX), view.width), min(snap(rect.maxY), view.height))
+        video = CGRect(x: minX, y: minY, width: maxX - minX, height: maxY - minY)
     }
 
     public struct Position: Equatable, Sendable { public let x, y, width, height: Int16 }

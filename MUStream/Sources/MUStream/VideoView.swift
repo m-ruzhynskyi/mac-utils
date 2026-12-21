@@ -53,13 +53,29 @@ final class VideoView: NSView {
 
     override func layout() {
         super.layout()
-        mapper = PointerMapper(view: bounds.size, stream: streamSize)
+        let scale = window?.backingScaleFactor ?? 0
+        mapper = PointerMapper(view: bounds.size, stream: streamSize, pixelsPerPoint: scale)
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         video.frame = mapper.video
+        if scale > 0 { video.contentsScale = scale }
         CATransaction.commit()
         window?.invalidateCursorRects(for: self)
+        if scale > 0, mapper.video.width > 0 {
+            surface = CGSize(width: (mapper.video.width * scale).rounded(), height: (mapper.video.height * scale).rounded())
+        }
     }
+
+    override func viewDidChangeBackingProperties() {
+        super.viewDidChangeBackingProperties()
+        needsLayout = true
+    }
+
+    /// Пікселі екрана під картинкою. Не рівні потоку — картинка масштабується (панель це показує, журнал пише).
+    private(set) var surface: CGSize? {
+        didSet { if let surface, surface != oldValue { onSurface?(surface) } }
+    }
+    var onSurface: ((CGSize) -> Void)?
 
     /// Курсор ПК уже є на картинці; свій над нею ховаємо, крім панелі.
     override func resetCursorRects() {
