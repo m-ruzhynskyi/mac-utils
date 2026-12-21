@@ -54,7 +54,7 @@ public final class StreamConnection: StreamLink, @unchecked Sendable {
         queue.async { [self] in
             let cancelled = lock.withLock {
                 guard ticket == stops else { return true }
-                (self.onEvent, self.onFrame, sound, sawFrame, lastStage, running) = (onEvent, onFrame, settings.sound, false, "", true)
+                (self.onEvent, self.onFrame, self.sound, sawFrame, lastStage, running) = (onEvent, onFrame, settings.sound, false, "", true)
                 meter = StatsMeter(now: Self.now)
                 return false
             }
