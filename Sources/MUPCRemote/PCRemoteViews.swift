@@ -143,7 +143,7 @@ private struct PCRemoteMenuRow: View {
             }
             .padding(.leading, 17)
             .padding(.top, 2)
-            if let s = pc.powerState, case .stuck = s.phase, s.action != .sleep, confirming == nil { stuckRow(s) }
+            if let s = pc.powerState, PCPowerText.offersKeep(s), confirming == nil { stuckRow(s) }
             if let confirming { confirmBox(confirming) }
             if pc.showsWake, let state = pc.wake { wakeRow(state) }
         }
@@ -191,12 +191,13 @@ private struct PCRemoteMenuRow: View {
     /// ⏻: «Перезагрузить…», «Выключить…», «Сон», «Заблокировать». Старое приложение на ПК — серые с подсказкой.
     @ViewBuilder private var powerMenu: some View {
         let supported = pc.powerSupport == .supported
+        let inFlight = pc.powerState?.inFlight ?? false
         Menu {
             ForEach(PCPowerAction.allCases, id: \.self) { action in
                 Button(PCPowerText.menuTitle(action)) {
                     if PCPowerText.needsConfirmation(action) { confirming = Confirm(action: action, force: false) } else { power(action, false) }
                 }
-                .disabled(!supported)
+                .disabled(!supported || inFlight)
             }
             if !supported { Text(PCPowerText.needsUpdate(pc.appName)) }
             if pc.canLock {
@@ -285,8 +286,10 @@ extension PCRemoteMenuRow {
     /// «Не выключился»: «Выключить принудительно…» (с ещё одним подтверждением) и «Оставить».
     @ViewBuilder func stuckRow(_ s: PCPowerState) -> some View {
         HStack(spacing: 6) {
-            Button(PCPowerText.forceButton(s.action)) { confirming = Confirm(action: s.action, force: true) }
-                .buttonStyle(.graphite(.danger, size: .compact))
+            if PCPowerText.offersForce(s) {
+                Button(PCPowerText.forceButton(s.action)) { confirming = Confirm(action: s.action, force: true) }
+                    .buttonStyle(.graphite(.danger, size: .compact))
+            }
             Button(PCPowerText.keep) { dismissPower() }
                 .buttonStyle(.graphite(.secondary, size: .compact))
         }

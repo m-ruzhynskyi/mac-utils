@@ -290,23 +290,6 @@
         }
       }
     },
-    "Windows не выполнила команду" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Windows didn’t run the command"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Windows не виконала команду"
-          }
-        }
-      }
-    },
     "Windows не выполнила команду (код %lld)" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -766,23 +749,6 @@
         }
       }
     },
-    "Выключение уже идёт — вторая команда не нужна" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Already shutting down — no need to send it again"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Вимкнення вже триває — друга команда не потрібна"
-          }
-        }
-      }
-    },
     "Выключить" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1208,6 +1174,23 @@
         }
       }
     },
+    "Нет связи с ПК — команда не отправлена" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No connection to the PC — the command wasn’t sent"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Немає зв’язку з ПК — команду не надіслано"
+          }
+        }
+      }
+    },
     "Новый ПК" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1395,19 +1378,36 @@
         }
       }
     },
-    "ПК не подтвердил команду — похоже, ничего не произошло" : {
+    "ПК не ответил и остался на связи — команда, похоже, не выполнена" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The PC didn’t confirm the command — probably nothing happened"
+            "value" : "The PC didn’t answer and is still online — the command probably didn’t run"
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "ПК не підтвердив команду — схоже, нічого не сталося"
+            "value" : "ПК не відповів і лишився на зв’язку — команду, схоже, не виконано"
+          }
+        }
+      }
+    },
+    "ПК не ответил — ждём до 2 мин, пропадёт ли он со связи" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The PC didn’t answer — waiting up to 2 min to see if it goes offline"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ПК не відповів — чекаємо до 2 хв, чи зникне він зі зв’язку"
           }
         }
       }
@@ -1752,6 +1752,23 @@
         }
       }
     },
+    "Прошлая команда ещё выполняется — повторить можно через 2 мин или принудительно" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The previous command is still running — try again in 2 min or force it"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Попередня команда ще виконується — повторити можна за 2 хв або примусово"
+          }
+        }
+      }
+    },
     "Работает, только когда Mac в той же сети, что ПК" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1782,23 +1799,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Розбудити"
-          }
-        }
-      }
-    },
-    "Связь оборвалась — неизвестно, выполнил ли ПК команду" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Connection lost — unknown whether the PC ran the command"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Зв’язок обірвався — невідомо, чи виконав ПК команду"
           }
         }
       }
@@ -2224,6 +2224,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "не зв’язано"
+          }
+        }
+      }
+    },
+    "нет ответа" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "no answer"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "немає відповіді"
           }
         }
       }

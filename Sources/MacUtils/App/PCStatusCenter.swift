@@ -108,9 +108,9 @@ enum PCStatusCenter {
             connect(monitor.selectedPreset)
         }
         guard PCStatusPrefs.bool(PCStatusPrefs.notify, default: true) else { return }
-        // ПК выключили, усыпили или перезагрузили с этого Mac (§6.8): «пропал» и «вернулся» — по нашей же команде,
-        // о них говорит строка ПК и свой тост «снова в сети».
-        if PCRemotePower.expectsOffline {
+        // Этот ПК выключают, усыпляют или перезагружают с этого Mac (§6.8): «пропал» и «вернулся» — по нашей же команде,
+        // о них говорит строка ПК и свой тост «снова в сети». Только недолго и только о нём (`PCPowerTracker.quiet`).
+        if PCRemotePower.silences(event, id: LinkRoster.mainID) {
             Log.pcStatus.info("ПК: \(String(describing: event), privacy: .public) после команды питания с Mac — без тоста")
             return
         }

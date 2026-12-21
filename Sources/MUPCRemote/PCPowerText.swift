@@ -100,6 +100,7 @@ package enum PCPowerText {
         case .off: return L("выключен")
         case .asleep: return L("спит")
         case .notBack: return L("не в сети")
+        case .unsure: return L("нет ответа")
         case .back, .failed: return nil
         }
     }
@@ -117,6 +118,7 @@ package enum PCPowerText {
         let sent = time(s.sentAt, calendar: calendar)
         switch s.phase {
         case .sending: return L("Команда отправлена — ждём ответ ПК")
+        case .unsure: return L("ПК не ответил — ждём до 2 мин, пропадёт ли он со связи")
         case .accepted:
             switch s.action {
             case .restart: return L("Перезагружается… · команда в %@", sent)
@@ -144,16 +146,31 @@ package enum PCPowerText {
         switch reply {
         case .done: return ""
         case .disabled: return L("Не выполнено: на ПК выключено «Питание с Mac» (%@ → Функции)", app)
-        case .busy: return L("Выключение уже идёт — вторая команда не нужна")
+        case .busy: return L("Прошлая команда ещё выполняется — повторить можно через 2 мин или принудительно")
         case .unsupported: return needsUpdate(appName)
-        case .noAnswer: return L("ПК не подтвердил команду — похоже, ничего не произошло")
-        case .notConnected: return L("Связь оборвалась — неизвестно, выполнил ли ПК команду")
+        case .noAnswer: return L("ПК не ответил и остался на связи — команда, похоже, не выполнена")
+        case .notConnected: return L("Нет связи с ПК — команда не отправлена")
         case .windows(5?): return L("Windows не дала: нет прав (код 5)")
         case .windows(1115?), .windows(1190?): return L("Windows уже выключается — закончите на самом ПК")
         case .windows(let code?): return L("Windows не выполнила команду (код %lld)", code)
-        case .windows(nil): return L("Windows не выполнила команду")
+        case .windows(nil): return L("ПК не ответил и остался на связи — команда, похоже, не выполнена")
         case .other(let why): return L("ПК не выполнил команду (%@)", why)
         }
+    }
+
+    /// Под строкой ПК — «…принудительно» и «Оставить»: «не выключился» и «прошлая команда ещё выполняется».
+    /// У сна «принудительно» нет — только «Оставить».
+    package static func offersForce(_ s: PCPowerState) -> Bool {
+        guard s.action != .sleep else { return false }
+        switch s.phase {
+        case .stuck, .failed(.busy): return true
+        default: return false
+        }
+    }
+
+    package static func offersKeep(_ s: PCPowerState) -> Bool {
+        if case .stuck = s.phase { return true }
+        return offersForce(s)
     }
 
     /// Кнопки у «не выключился»: «Выключить принудительно…» и «Оставить».

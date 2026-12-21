@@ -3,11 +3,13 @@ import MUCore
 import MUDesign
 import MULink
 import MUPCRemote
+import MUPCStatus
 import SwiftUI
 
 /// Перезагрузка, выключение и сон ПК из меню (MU Link §6.8). Команда — только по нажатию человека и после подтверждения
 /// в строке ПК (`PCRemoteMenuRow`); сон и «Заблокировать» — сразу. Что строка показывает после команды — `PCPowerTracker`.
-/// Пока ПК пропал по нашей команде, «пропал — похоже, нет света» и «вероятно, выключился» молчат (`expectsOffline`).
+/// Пока этот ПК пропадает по нашей команде (и недолго после), «пропал — похоже, нет света» и «вероятно, выключился» о нём
+/// молчат (`quiet`, `silences`); сроки — `PCPowerTracker`.
 @MainActor
 enum PCRemotePower {
     private(set) static var trackers: [String: PCPowerTracker] = [:]
@@ -31,8 +33,16 @@ enum PCRemotePower {
         }
     }
 
-    /// ПК пропал по нашей команде (любой из ПК): тревоги о пропаже молчат.
-    static var expectsOffline: Bool { trackers.values.contains { $0.expectsOffline } }
+    /// Этот ПК пропадает по нашей команде: тревоги о его пропаже молчат (недолго — см. `PCPowerTracker.quiet`).
+    static func quiet(_ id: String, now: Date = Date()) -> Bool { trackers[id]?.quiet(now: now) ?? false }
+
+    /// Тост Moonlight об этом ПК не нужен: «пропал» и прочее — пока он пропадает по нашей команде; «вернулся» — ещё и сразу
+    /// после нашей перезагрузки (свой тост «снова в сети» уже был).
+    static func silences(_ event: PCEvent, id: String, now: Date = Date()) -> Bool {
+        guard let t = trackers[id] else { return false }
+        if case .back = event { return t.quietReturn(now: now) }
+        return t.quiet(now: now)
+    }
 
     static func state(_ id: String) -> PCPowerState? { trackers[id]?.state }
 
@@ -40,7 +50,9 @@ enum PCRemotePower {
     static func load(_ ids: [String]) {
         for id in ids where trackers[id] == nil {
             if let data = defaults.data(forKey: key + id), let s = try? JSONDecoder().decode(PCPowerState.self, from: data) {
-                trackers[id] = PCPowerTracker(state: s)
+                var t = PCPowerTracker(state: s)
+                _ = t.tick(now: Date())   // «выключен с этого Mac» дольше `keptShown` — не показываем
+                if t.state != nil { trackers[id] = t } else { defaults.removeObject(forKey: key + id) }
             }
         }
     }
@@ -77,6 +89,12 @@ enum PCRemotePower {
         case .sleep: command = .sleep
         }
         Log.link.info("Питание ПК: \(id, privacy: .public) — \(action.rawValue, privacy: .public)\(force ? " (принудительно)" : "", privacy: .public)")
+        guard support(client) == .supported else {
+            // Не на связи или старая MU Station — команда не уходит, ждать обрыва нечего.
+            let why: PCPowerReply = support(client) == nil ? .notConnected : .unsupported
+            update(id) { $0.reject(action, force: force, reply: why, now: Date()) }
+            return
+        }
         update(id) { $0.send(action, force: force, now: Date()) }
         client.power(command) { result in
             MainActor.assumeIsolated {

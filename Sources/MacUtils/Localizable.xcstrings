@@ -18623,19 +18623,19 @@
         }
       }
     },
-    "После команды строка ПК показывает, что с ним: «Перезагружается…», «Перезагружен за 1 мин 12 с», «Выключен с этого Mac», «Спит». Пока ПК выключается по вашей команде, Mac Utils не пугает «похоже, нет света»" : {
+    "После команды строка ПК показывает, что с ним: «Перезагружается…», «Перезагружен за 1 мин 12 с», «Выключен с этого Mac», «Спит». Пока ПК выключается по вашей команде, Mac Utils не пишет «похоже, нет света» — только об этом ПК и только первые минуты" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "After a command, the PC’s row shows what’s happening: “Restarting…”, “Restarted in 1 min 12 s”, “Shut down from this Mac”, “Asleep”. While the PC is shutting down on your command, Mac Utils won’t warn “looks like a power outage”"
+            "value" : "After a command, the PC’s row shows what’s happening: “Restarting…”, “Restarted in 1 min 12 s”, “Shut down from this Mac”, “Asleep”. While the PC is shutting down on your command, Mac Utils won’t say “looks like a power outage” — only for that PC and only for the first few minutes"
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Після команди рядок ПК показує, що з ним: «Перезавантажується…», «Перезавантажено за 1 хв 12 с», «Вимкнено з цього Mac», «Спить». Поки ПК вимикається за вашою командою, Mac Utils не лякає «схоже, немає світла»"
+            "value" : "Після команди рядок ПК показує, що з ним: «Перезавантажується…», «Перезавантажено за 1 хв 12 с», «Вимкнено з цього Mac», «Спить». Поки ПК вимикається за вашою командою, Mac Utils не пише «схоже, немає світла» — лише про цей ПК і лише перші хвилини"
           }
         }
       }

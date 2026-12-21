@@ -9,70 +9,115 @@ final class PCPowerControlTests: XCTestCase {
 
     // MARK: машина состояний
 
+    private func accepted(_ action: PCPowerAction, at t: TimeInterval = 1) -> PCPowerTracker {
+        var tr = PCPowerTracker()
+        tr.send(action, force: false, now: t0)
+        tr.reply(.done, now: at(t))
+        return tr
+    }
+
     func testRestartGoesDownAndComesBack() {
         var t = PCPowerTracker()
         t.send(.restart, force: false, now: t0)
         XCTAssertEqual(t.state?.phase, .sending)
-        XCTAssertFalse(t.expectsOffline, "до ответа ПК — ещё не наша пропажа")
+        XCTAssertTrue(t.quiet(now: at(1)), "ответ ещё в пути — ПК мог уже начать выключаться")
+        XCTAssertTrue(t.state?.inFlight ?? false, "⏻ ждёт — вторая команда не заменит первую")
         t.reply(.done, now: at(1))
         XCTAssertEqual(t.state?.phase, .accepted)
-        XCTAssertTrue(t.expectsOffline)
+        XCTAssertTrue(t.quiet(now: at(2)))
         XCTAssertNil(t.link(online: false, now: at(4)))
         XCTAssertEqual(t.state?.phase, .goingDown)
         XCTAssertEqual(t.nextDeadline, at(4 + PCPowerTracker.restartWait))
+        XCTAssertTrue(t.quiet(now: at(4 + 90)), "«пропал» от Moonlight приходит через минуту тишины — молчим")
         XCTAssertEqual(t.link(online: true, now: at(72)), .back(after: 72))
         XCTAssertEqual(t.state?.phase, .back(after: 72))
+        XCTAssertFalse(t.quiet(now: at(73)), "ПК вернулся — тревоги снова как обычно")
+        XCTAssertTrue(t.quietReturn(now: at(73)), "только «вернулся» от Moonlight не повторяем")
+        XCTAssertFalse(t.quietReturn(now: at(72 + PCPowerTracker.returnQuiet)))
         XCTAssertNil(t.tick(now: at(72 + PCPowerTracker.backShown - 1)))
         XCTAssertNotNil(t.state)
         XCTAssertNil(t.tick(now: at(72 + PCPowerTracker.backShown)))
         XCTAssertNil(t.state, "«Перезагружен за …» гаснет сам")
     }
 
+    func testBackThenPowerCutIsNotOurs() {
+        var t = accepted(.restart)
+        _ = t.link(online: false, now: at(3))
+        _ = t.link(online: true, now: at(70))
+        XCTAssertFalse(t.quiet(now: at(300)), "свет пропал через 4 мин после возврата — тревога")
+        _ = t.link(online: false, now: at(300))
+        XCTAssertNil(t.state)
+    }
+
     func testRestartNotBackThenLateReturn() {
-        var t = PCPowerTracker()
-        t.send(.restart, force: false, now: t0)
-        t.reply(.done, now: at(1))
+        var t = accepted(.restart)
         _ = t.link(online: false, now: at(2))
         XCTAssertEqual(t.tick(now: at(2 + PCPowerTracker.restartWait)), .notBack)
         XCTAssertEqual(t.state?.phase, .notBack)
-        XCTAssertTrue(t.expectsOffline, "не вернулся — всё равно наша перезагрузка, без «похоже, нет света»")
+        XCTAssertFalse(t.quiet(now: at(2 + PCPowerTracker.restartWait)), "не вернулся за 5 мин — тревоги не глушим")
         XCTAssertEqual(t.link(online: true, now: at(420)), .back(after: 420), "вернулся позже — тоже перезагрузился")
+        var gone = accepted(.restart)
+        _ = gone.link(online: false, now: at(2))
+        _ = gone.tick(now: at(2 + PCPowerTracker.restartWait))
+        _ = gone.tick(now: at(2 + PCPowerTracker.restartWait + PCPowerTracker.notBackShown))
+        XCTAssertNil(gone.state, "«не вернулся» гаснет сам")
     }
 
-    func testShutdownIsOffUntilPCReturns() {
-        var t = PCPowerTracker()
-        t.send(.shutdown, force: false, now: t0)
-        t.reply(.done, now: at(1))
+    func testShutdownOffQuietOnlyFirstMinutes() {
+        var t = accepted(.shutdown)
         _ = t.link(online: false, now: at(9))
         XCTAssertEqual(t.state?.phase, .off)
         XCTAssertEqual(t.state?.changedAt, at(9))
-        XCTAssertNil(t.nextDeadline, "выключен — пока ПК не вернётся")
+        XCTAssertTrue(t.quiet(now: at(9 + PCPowerTracker.quietAfterDrop - 1)))
+        XCTAssertFalse(t.quiet(now: at(9 + PCPowerTracker.quietAfterDrop)), "выключен — строка видна, тревоги уже нет")
         XCTAssertNotNil(t.persistent, "переживает перезапуск Mac Utils")
-        XCTAssertNil(t.tick(now: at(86_400)))
+        XCTAssertNil(t.tick(now: at(3600)))
         XCTAssertEqual(t.state?.phase, .off)
-        _ = t.link(online: true, now: at(90_000))
-        XCTAssertNil(t.state, "разбудили — «выключен с этого Mac» больше не правда")
+        XCTAssertNil(t.tick(now: at(9 + PCPowerTracker.keptShown)))
+        XCTAssertNil(t.state, "через 12 ч «выключен с этого Mac в 21:42» без даты уже врёт")
+        var back = accepted(.shutdown)
+        _ = back.link(online: false, now: at(9))
+        _ = back.link(online: true, now: at(9000))
+        XCTAssertNil(back.state, "разбудили — «выключен с этого Mac» больше не правда")
+    }
+
+    func testRestoredOldOffIsNotQuiet() {
+        let s = PCPowerState(action: .shutdown, force: false, phase: .off, sentAt: at(-7200), changedAt: at(-7190))
+        let t = PCPowerTracker(state: s)
+        XCTAssertFalse(t.quiet(now: t0), "после перезапуска Mac Utils «выключен» не глушит тревог")
     }
 
     func testSleepAsleepAndWake() {
-        var t = PCPowerTracker()
-        t.send(.sleep, force: false, now: t0)
-        t.reply(.done, now: at(1))
+        var t = accepted(.sleep)
         _ = t.link(online: false, now: at(3))
         XCTAssertEqual(t.state?.phase, .asleep)
         XCTAssertNotNil(t.persistent)
+        XCTAssertTrue(t.quiet(now: at(60)))
+        XCTAssertFalse(t.quiet(now: at(3 + PCPowerTracker.quietAfterDrop)))
         _ = t.link(online: true, now: at(600))
         XCTAssertNil(t.state)
     }
 
+    func testSleepStuckIsNotQuietAndFades() {
+        var t = accepted(.sleep)
+        XCTAssertEqual(t.tick(now: at(61)), .stuck(.sleep))
+        XCTAssertFalse(t.quiet(now: at(62)), "не заснул — ПК на связи, тревоги как обычно")
+        XCTAssertEqual(t.nextDeadline, at(61 + PCPowerTracker.stuckShown))
+        _ = t.tick(now: at(61 + PCPowerTracker.stuckShown))
+        XCTAssertNil(t.state, "«не заснул» гаснет сам")
+        var late = accepted(.sleep)
+        _ = late.tick(now: at(61))
+        _ = late.link(online: false, now: at(61 + PCPowerTracker.stuckShown + 1))
+        XCTAssertNil(late.state, "пропал позже — не наш сон: без «спит с …»")
+    }
+
     func testStuckAfterMinuteThenForce() {
-        var t = PCPowerTracker()
-        t.send(.shutdown, force: false, now: t0)
-        t.reply(.done, now: at(1))
+        var t = accepted(.shutdown)
         XCTAssertNil(t.tick(now: at(60)))
         XCTAssertEqual(t.tick(now: at(61)), .stuck(.shutdown))
         XCTAssertEqual(t.state?.phase, .stuck)
-        // «Выключить принудительно» — новая команда с force.
+        XCTAssertFalse(t.quiet(now: at(62)))
+        XCTAssertFalse(t.state?.inFlight ?? true, "«не выключился» — можно снова")
         t.send(.shutdown, force: true, now: at(70))
         XCTAssertEqual(t.state?.force, true)
         t.reply(.done, now: at(71))
@@ -80,43 +125,90 @@ final class PCPowerControlTests: XCTestCase {
         XCTAssertEqual(t.state?.phase, .off)
     }
 
-    func testStuckThenLinkDropsIsOffAndKeepDismisses() {
-        var t = PCPowerTracker()
-        t.send(.shutdown, force: false, now: t0)
-        t.reply(.done, now: at(1))
+    func testStuckThenLinkDropsSoonIsOffAndKeepDismisses() {
+        var t = accepted(.shutdown)
         _ = t.tick(now: at(61))
         _ = t.link(online: false, now: at(90))
         XCTAssertEqual(t.state?.phase, .off, "человек на ПК нажал «Всё равно выключить»")
-        var k = PCPowerTracker()
-        k.send(.restart, force: false, now: t0)
-        k.reply(.done, now: at(1))
+        XCTAssertTrue(t.quiet(now: at(100)))
+        var k = accepted(.restart)
         _ = k.tick(now: at(61))
         k.dismiss()
         XCTAssertNil(k.state, "«Оставить»")
-        XCTAssertFalse(k.expectsOffline)
+        XCTAssertFalse(k.quiet(now: at(62)))
     }
 
-    func testFailuresShowThenFade() {
-        for reply in [PCPowerReply.disabled, .busy, .unsupported, .noAnswer, .notConnected, .windows(code: 5), .other("x")] {
+    func testNoAnswerIsUnsureThenDropMeansDone() {
+        for reply in [PCPowerReply.noAnswer, .notConnected, .windows(code: nil)] {
+            var t = PCPowerTracker()
+            t.send(.shutdown, force: false, now: t0)
+            t.reply(reply, now: at(6))
+            XCTAssertEqual(t.state?.phase, .unsure(reply), "\(reply): не «ничего не произошло»")
+            XCTAssertTrue(t.quiet(now: at(30)), "\(reply): ПК, может, выключается — коротко молчим")
+            XCTAssertTrue(t.state?.inFlight ?? false)
+            _ = t.link(online: false, now: at(20))
+            XCTAssertEqual(t.state?.phase, .off, "\(reply): пропал — команда сработала")
+        }
+    }
+
+    func testNoAnswerAndStillOnlineIsNotDoneAfterTwoMinutes() {
+        var t = PCPowerTracker()
+        t.send(.restart, force: false, now: t0)
+        t.reply(.noAnswer, now: at(6))
+        XCTAssertFalse(t.quiet(now: at(6 + PCPowerTracker.unsureWait)), "молчим не дольше 2 мин")
+        _ = t.tick(now: at(6 + PCPowerTracker.unsureWait))
+        XCTAssertEqual(t.state?.phase, .failed(.noAnswer))
+        XCTAssertFalse(t.quiet(now: at(130)))
+    }
+
+    func testLinkDropBeforeReplyCountsAsDone() {
+        var t = PCPowerTracker()
+        t.send(.restart, force: false, now: t0)
+        _ = t.link(online: false, now: at(2))
+        XCTAssertEqual(t.state?.phase, .sending)
+        t.reply(.notConnected, now: at(2))
+        XCTAssertEqual(t.state?.phase, .goingDown, "обрыв раньше ответа — ПК уже перезагружается")
+        XCTAssertEqual(t.state?.changedAt, at(2))
+        var done = PCPowerTracker()
+        done.send(.sleep, force: false, now: t0)
+        _ = done.link(online: false, now: at(1))
+        done.reply(.done, now: at(1))
+        XCTAssertEqual(done.state?.phase, .asleep)
+    }
+
+    func testFailuresShowThenFadeAndNeverQuiet() {
+        for reply in [PCPowerReply.disabled, .busy, .unsupported, .windows(code: 5), .other("x")] {
             var t = PCPowerTracker()
             t.send(.restart, force: false, now: t0)
             t.reply(reply, now: at(1))
             XCTAssertEqual(t.state?.phase, .failed(reply))
-            XCTAssertFalse(t.expectsOffline, "\(reply): ПК не выключается — тревоги не глушим")
+            XCTAssertFalse(t.quiet(now: at(1)), "\(reply): ПК не выключается — тревоги не глушим")
             XCTAssertNil(t.persistent)
             _ = t.link(online: false, now: at(2))
             XCTAssertEqual(t.state?.phase, .failed(reply), "обрыв после отказа — не наша команда")
             _ = t.tick(now: at(1 + PCPowerTracker.failedShown))
             XCTAssertNil(t.state)
         }
+        var r = PCPowerTracker()
+        r.reject(.shutdown, force: false, reply: .notConnected, now: t0)
+        XCTAssertEqual(r.state?.phase, .failed(.notConnected), "не на связи — команда не ушла")
+        XCTAssertFalse(r.quiet(now: t0))
+    }
+
+    func testSendingQuietIsBounded() {
+        var t = PCPowerTracker()
+        t.send(.shutdown, force: false, now: t0)
+        XCTAssertFalse(t.quiet(now: at(PCPowerTracker.sendingQuiet)))
+        _ = t.tick(now: at(PCPowerTracker.sendingQuiet))
+        XCTAssertEqual(t.state?.phase, .unsure(.noAnswer))
     }
 
     func testLateReplyAfterNewStateIsIgnored() {
         var t = PCPowerTracker()
         t.send(.restart, force: false, now: t0)
-        t.reply(.noAnswer, now: at(12))
-        t.reply(.done, now: at(13))
-        XCTAssertEqual(t.state?.phase, .failed(.noAnswer), "ответ — только на ждущую команду")
+        t.reply(.disabled, now: at(1))
+        t.reply(.done, now: at(2))
+        XCTAssertEqual(t.state?.phase, .failed(.disabled), "ответ — только на ждущую команду")
     }
 
     func testAckErrorsMapToReplies() {
@@ -125,6 +217,9 @@ final class PCPowerControlTests: XCTestCase {
         XCTAssertEqual(PCPowerReply.from(error: "unsupported"), .unsupported)
         XCTAssertEqual(PCPowerReply.from(error: "win-5"), .windows(code: 5))
         XCTAssertEqual(PCPowerReply.from(error: "win-timeout"), .windows(code: nil))
+        XCTAssertTrue(PCPowerTracker.isUnsure(.from(error: "win-timeout")), "shutdown.exe не вышел вовремя — мог сработать")
+        XCTAssertTrue(PCPowerTracker.isUnsure(.from(error: "win-exit")))
+        XCTAssertFalse(PCPowerTracker.isUnsure(.from(error: "win-5")))
         XCTAssertEqual(PCPowerReply.from(error: "access-denied"), .other("access-denied"))
     }
 
@@ -135,6 +230,9 @@ final class PCPowerControlTests: XCTestCase {
         _ = t.link(online: false, now: at(5))
         let data = try JSONEncoder().encode(try XCTUnwrap(t.persistent))
         XCTAssertEqual(try JSONDecoder().decode(PCPowerState.self, from: data), t.state)
+        // Сохранённое до droppedAt — читается.
+        let old = #"{"action":"shutdown","force":false,"phase":{"off":{}},"sentAt":0,"changedAt":1}"#
+        XCTAssertEqual(try JSONDecoder().decode(PCPowerState.self, from: Data(old.utf8)).phase, .off)
     }
 
     // MARK: тексты
@@ -196,6 +294,10 @@ final class PCPowerControlTests: XCTestCase {
         XCTAssertEqual(PCPowerText.line(state(.shutdown, .off), appName: nil, calendar: cal), "Выключен с этого Mac в 08:02")
         XCTAssertEqual(PCPowerText.line(state(.sleep, .asleep), appName: nil, calendar: cal), "Спит с 08:02")
         XCTAssertEqual(PCPowerText.line(state(.restart, .back(after: 72)), appName: nil, calendar: cal), "Перезагружен за 1 мин 12 с")
+        XCTAssertEqual(PCPowerText.line(state(.shutdown, .unsure(.noAnswer)), appName: nil, calendar: cal),
+                       "ПК не ответил — ждём до 2 мин, пропадёт ли он со связи")
+        XCTAssertEqual(PCPowerText.line(state(.shutdown, .failed(.noAnswer)), appName: nil, calendar: cal),
+                       "ПК не ответил и остался на связи — команда, похоже, не выполнена")
         XCTAssertEqual(PCPowerText.line(state(.shutdown, .failed(.disabled)), appName: "MU Station", calendar: cal),
                        "Не выполнено: на ПК выключено «Питание с Mac» (MU Station → Функции)")
         XCTAssertEqual(PCPowerText.line(state(.restart, .failed(.windows(code: 5))), appName: nil, calendar: cal), "Windows не дала: нет прав (код 5)")
@@ -205,6 +307,12 @@ final class PCPowerControlTests: XCTestCase {
         XCTAssertTrue(PCPowerText.warns(state(.shutdown, .stuck)))
         XCTAssertFalse(PCPowerText.warns(state(.shutdown, .off)))
         XCTAssertNil(PCPowerText.pill(state(.restart, .back(after: 5))))
+        // «Не заснул» — только «Оставить»; «прошлая команда ещё выполняется» — ещё и «принудительно».
+        XCTAssertTrue(PCPowerText.offersKeep(state(.sleep, .stuck)))
+        XCTAssertFalse(PCPowerText.offersForce(state(.sleep, .stuck)))
+        XCTAssertTrue(PCPowerText.offersForce(state(.shutdown, .stuck)))
+        XCTAssertTrue(PCPowerText.offersForce(state(.restart, .failed(.busy))))
+        XCTAssertFalse(PCPowerText.offersKeep(state(.restart, .failed(.disabled))))
     }
 
     func testDurationAndOldStation() {
