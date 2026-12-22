@@ -20,6 +20,13 @@ const RESERVED = /^(con|prn|aux|nul|com[1-9¹²³]|lpt[1-9¹²³]|conin\$|conout
 // Аудит F13: файлы, которые Проводник исполняет или читает уже при просмотре папки (ярлыки, библиотеки, оформление папки).
 const SHELL_FILES = /^(desktop\.ini|autorun\.inf|folder\.htt)$/i;
 const SHELL_TYPES = /\.(lnk|url|website|pif|scf|library-ms|search-ms|searchconnector-ms|appref-ms|settingcontent-ms|\{[0-9a-f-]{36}\})$/i;
+// Аудит F17: что Windows запускает двойным щелчком или грузит как код, и образы дисков с программами. Без метки «из
+// интернета» SmartScreen их не проверит — такие файлы не принимаются.
+const PROGRAMS = new RegExp("\\.(" + [
+  "exe|com|scr|cpl|dll|ocx|sys|xll|msc|gadget|application", "msi|msp|mst|msix|msixbundle|appx|appxbundle|appinstaller|diagcab",
+  "bat|cmd|ps1|psm1|psd1|ps1xml|vbs|vbe|vb|js|jse|ws|wsf|wsh|wsc|sct|hta|chm|hlp|inf|reg", "jar|jnlp|py|pyw|pyz|pyzw|pl|rb|sh",
+  "iso|img|vhd|vhdx",
+].join("|") + ")$", "i");
 
 /**
  * Один сегмент имени для Windows: запрещённые, управляющие и невидимые/направляющие символы Юникода (Cf: U+200B–U+200F,
@@ -106,7 +113,7 @@ const ZONE_IDENTIFIER = "[ZoneTransfer]\r\nZoneId=3\r\n";
 
 /**
  * Метка «из интернета» на готовом файле — только на Windows (на других системах «файл:поток» — это просто другое имя).
- * Не вышло (FAT32, exFAT, сетевой диск) — молча: файл всё равно на месте.
+ * false — не вышло (FAT32, exFAT, сетевой диск): решает finish() — в журнал, программу не принимать (аудит F17).
  */
 async function markFromInternet(file, platform = process.platform) {
   if (platform !== "win32") return false;
@@ -134,7 +141,7 @@ class FileReceiver {
     this.onReceived = o.onReceived || (() => {});
     // Пакет принят целиком ({ count, bytes, dir, kind, folder }): один тост «Получено с Mac: N файлов → папка».
     this.onBatch = o.onBatch || (() => {});
-    this.markWeb = o.markWeb || ((file) => markFromInternet(file));
+    this.markWeb = o.markWeb || (async (file) => process.platform !== "win32" || markFromInternet(file));
     this.index = this.loadIndex();
     // Папки пакетов (`file-target` с `batch`, §7.2 «Папка под курсором»): batch → { dir, kind, folder, at }, 7 дней.
     this.batchFile = o.batchFile || null;
@@ -330,7 +337,7 @@ class FileReceiver {
     return out;
   }
 
-  /** Всё записано: sha256 → свободное имя → переименовать → file-done. */
+  /** Всё записано: sha256 → метка «из интернета» → свободное имя → переименовать → file-done. */
   async finish(st) {
     try {
       const sha = await sha256File(st.temp);
@@ -340,13 +347,20 @@ class FileReceiver {
         await this.saveIndex();
         return [{ type: "file-cancel", fields: { file: st.file, reason: "bad-hash" } }];
       }
+      // Метка — ещё на `.mu-part` (поток переезжает вместе с файлом): программа без неё не появится в папке ни на миг.
+      // Не записалась — в журнал; программу не принимаем, остальное — принимаем (аудит F17, на Mac так же).
+      let marked = false;
+      try { marked = (await this.markWeb(st.temp)) === true; } catch (_) {}
+      if (!marked) {
+        const program = PROGRAMS.test(path.basename(st.target));
+        this.log(`files: «${logName(path.basename(st.target))}» — метка «из интернета» не записана${program ? ", программа не принята" : ""}`);
+        if (program) return this.fail(st, "io");
+      }
       const final = await freeName(st.target);
       if (!inside(st.base, [path.relative(path.resolve(st.base), final)])) return this.fail(st, "bad-name");
       await fsp.rename(st.temp, final);
       delete this.index[st.key];
       await this.saveIndex();
-      // Метка «из интернета» — до file-done; не записалась (FAT32) — файл всё равно на месте.
-      try { await this.markWeb(final); } catch (_) {}
       const name = path.relative(path.resolve(st.base), final).split(path.sep).join("/");
       const where = st.where || { kind: "default", folder: "" };
       this.log(`files: «${logName(name)}» (${st.size} байт) — в ${where.kind === "default" ? "«С Mac»" : where.kind === "desktop" ? "«Рабочий стол»" : "папку под курсором"}`);
