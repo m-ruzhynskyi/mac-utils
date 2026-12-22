@@ -53,7 +53,7 @@ function Check($name, $text, $pattern) {
 $active = 'MU-AREA x=500 y=300 w=250 h=150 screen='
 $p = Start-Process $app -PassThru
 Start-Sleep 3
-Check 'nothing found, no console input: exits' ('' | & $tool no-such-program 2>$null; "code $LASTEXITCODE") 'code 1'
+Check 'nothing found, no console input: exits' $('' | & $tool no-such-program 2>$null; "code $LASTEXITCODE") 'code 1'
 Check 'by title of any window' (& $tool 'journal a' 2>$null) $active
 Check 'by exe path: the active window' (& $tool $app 2>$null) $active
 Check 'only the path is remembered' (Get-Content (Join-Path $dir 'win-window-area.txt')) ('^' + [regex]::Escape($app) + '$')
