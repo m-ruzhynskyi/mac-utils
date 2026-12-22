@@ -475,6 +475,10 @@ class StreamWindow: NSWindow, NSWindowDelegate {
     private var failedRestores = 0
     /// Екран перемкнуто на час сеансу: який і з якого режиму.
     private(set) var switchedDisplay: (id: CGDirectDisplayID, original: Int32)?
+    /// Відношення точок режиму 1:1 до колишнього (1710 → 1280 pt: 0,75): у ньому все на Mac більше, а плашка сеансу
+    /// зменшується на стільки ж — фізично вона та сама, що й без перемикання.
+    private var switchedScale: CGFloat = 1
+    var panelScale: CGFloat { switchedDisplay != nil && switchedDisplay?.id == displayID ? switchedScale : 1 }
 
     var displayID: CGDirectDisplayID? {
         (screen ?? NSScreen.main)?.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? CGDirectDisplayID
@@ -576,12 +580,15 @@ class StreamWindow: NSWindow, NSWindowDelegate {
             }
             switchedDisplay = nil
             failedRestores = 0
+            if !panel.isHidden { placePanel() }
         }
         guard mayStart, switchedDisplay == nil, let id = displayID, let current = system.current(id),
               let target = DisplayModes.pick(current: current, modes: system.modes(id), stream: (Int(view.streamSize.width), Int(view.streamSize.height)))
         else { return }
         guard system.apply(id, target.id) else { return StreamLog.shared.write("екран: режим \(target.pixelWidth)×\(target.pixelHeight) не ввімкнувся") }
         switchedDisplay = (id, current.id)
+        switchedScale = current.width > 0 ? min(1, CGFloat(target.width) / CGFloat(current.width)) : 1
+        if !panel.isHidden { placePanel() }
         StreamLog.shared.write("екран: \(target.width)×\(target.height) pt = \(target.pixelWidth)×\(target.pixelHeight) px на час сеансу "
             + "(було \(current.width)×\(current.height) pt = \(current.pixelWidth)×\(current.pixelHeight) px)")
     }
@@ -793,8 +800,10 @@ class StreamWindow: NSWindow, NSWindowDelegate {
     // MARK: Панель
 
     private func placePanel() {
+        panel.scale = panelScale
         let size = panel.fittingSize
-        let top = 10 + (mode == .cover ? currentScreen?.safeTop ?? 0 : 0)  // нижче вирізу, інакше панель сховається за ним
+        // Нижче вирізу (смуга вирізу — поточного режиму екрана), інакше панель сховається за ним.
+        let top = (10 * panel.scale).rounded() + (mode == .cover ? currentScreen?.safeTop ?? 0 : 0)
         panel.frame = NSRect(x: ((content.bounds.width - size.width) / 2).rounded(), y: content.bounds.height - size.height - top, width: size.width, height: size.height)
         view.panelFrame = view.convert(panel.frame, from: content)
     }
