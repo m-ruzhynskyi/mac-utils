@@ -43,10 +43,20 @@ package struct StreamBar: View {
         return parts.joined(separator: " · ")
     }
 
+    /// Точка: основной ПК — по монитору; другой — зелёная, только если его строка на связи, иначе (и пока неизвестно) серая.
+    package static func dotState(main: Bool, monitor: PCState, other: Bool?) -> PCState {
+        if main { return monitor }
+        return other == true ? .online : .checking
+    }
+
     package var body: some View {
         HStack(spacing: 10) {
-            Circle().fill(Color(nsColor: PCStatusItem.dotColor(monitor.state))).frame(width: 8, height: 8).accessibilityHidden(true)
-            Text(Self.text(name: monitor.target?.name ?? L("ПК"), preset: session.activePreset, pingMs: monitor.pingMs))
+            // Стрим другого ПК (из его строки во вкладке «ПК»): его имя и состояние по строке; пинга монитор о нём не знает.
+            let main = session.activeIsMain
+            Circle().fill(Color(nsColor: PCStatusItem.dotColor(Self.dotState(main: main, monitor: monitor.state, other: session.otherReachable))))
+                .frame(width: 8, height: 8).accessibilityHidden(true)
+            Text(Self.text(name: (main ? monitor.target?.name : session.activeTarget?.name) ?? L("ПК"), preset: session.activePreset,
+                           pingMs: main ? monitor.pingMs : nil))
                 .font(DS.Font.manrope(13, .bold, relativeTo: .callout))
                 .foregroundStyle(Color(white: 0.93))
                 .monospacedDigit()

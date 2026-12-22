@@ -44,16 +44,23 @@ enum PCFilesCenter {
         guardTimer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { _ in
             MainActor.assumeIsolated { LinkCenter.client.setStreamGuard(PCFilesPrefs.guardsStream() && streamActive()) }
         }
-        PCStatusCenter.monitor.$target
+        // Имя цели — того ПК, куда файлы и уходят (`LinkCenter.client`, первый ПК MU Link), а не ПК монитора:
+        // у владельца монитор следит за ptah из Moonlight, а файлы идут на «PC».
+        LinkCenter.client.$pair
+            .map { $0?.displayName }
+            .removeDuplicates()
             .receive(on: RunLoop.main)
-            .sink { target in MainActor.assumeIsolated { syncShelf(name: target?.name) } }
+            .sink { name in MainActor.assumeIsolated { syncShelf(name: name) } }
             .store(in: &cancellables)
         // Подпись цели на полке — на выбранном языке: сменили язык — пересоздать.
         NotificationCenter.default.publisher(for: .appLanguageChanged)
             .receive(on: RunLoop.main)
-            .sink { _ in MainActor.assumeIsolated { syncShelf(name: PCStatusCenter.monitor.target?.name) } }
+            .sink { _ in MainActor.assumeIsolated { syncShelf(name: LinkCenter.client.pair?.displayName) } }
             .store(in: &cancellables)
     }
+
+    /// «На <ПК>» на полке: имя ПК пары, куда идут файлы; пары нет — «На ПК».
+    static func shelfTitle(pcName: String?) -> String { L("На %@", pcName ?? L("ПК")) }
 
     static func stop() {
         cancellables.removeAll()
@@ -66,7 +73,8 @@ enum PCFilesCenter {
     // MARK: - ПК → Mac (§7.3)
 
     private static func startIncoming() {
-        inbox.pcName = { PCStatusCenter.monitor.target?.name ?? LinkCenter.client.pair?.pcName ?? L("ПК") }
+        // Файлы приходят от `LinkCenter.client` — и имя его ПК (монитор может следить за другим, pc-row-fix3).
+        inbox.pcName = { LinkCenter.client.pair?.displayName ?? L("ПК") }
         inbox.onCancel = { LinkCenter.client.incoming.cancelIncoming() }
         inbox.notify = { notice in
             let urls = notice.reveal
@@ -134,7 +142,7 @@ enum PCFilesCenter {
 
     /// Цель на полке — «На <имя ПК>», видна, только когда можно отправлять.
     private static func syncShelf(name: String?) {
-        DropShelf.shared.extraTarget = ShelfDropTarget(title: L("На %@", name ?? L("ПК")), subtitle: PCFilePlaces.pcFolder, symbol: "pc",
+        DropShelf.shared.extraTarget = ShelfDropTarget(title: shelfTitle(pcName: name), subtitle: PCFilePlaces.pcFolder, symbol: "pc",
                                                        isAvailable: { MainActor.assumeIsolated { available } },
                                                        drop: { urls in MainActor.assumeIsolated { transfer.start(urls) } })
     }
@@ -177,7 +185,8 @@ final class LinkFilesTransport: PCFileTransport {
     }
 }
 
-/// Зона «Перетащите файлы сюда» во вкладке «ПК»: следит за связью MU Link.
+/// Зона «Перетащите файлы сюда» во вкладке «ПК»: следит за связью MU Link и называет ПК, куда уйдут файлы (над ней —
+/// заголовок монитора, а это может быть другой ПК).
 struct PCFilesPanelBlock: View {
     @ObservedObject var client: LinkClient
     @ObservedObject var transfer: PCFileTransfer
@@ -185,7 +194,7 @@ struct PCFilesPanelBlock: View {
 
     var body: some View {
         if enabled {
-            PCFileDropZone(transfer: transfer, available: client.canSendFiles)
+            PCFileDropZone(transfer: transfer, available: client.canSendFiles, pcName: client.pair?.displayName)
         }
     }
 }

@@ -47,6 +47,10 @@ package struct PCRemoteMenuSection: View {
         self.showsWake = showsWake
     }
 
+    /// «Рабочий стол» в строке — главная кнопка, а «Подключиться» по RDP — второстепенная: у ПК есть кнопка рабочего
+    /// стола, а порт RDP не отвечает (pc-row-desk-1221). Не проверяли ещё — как раньше, RDP главная.
+    package static func desktopLeads(_ pc: PCRemoteInfo, hasDesktop: Bool) -> Bool { hasDesktop && pc.rdpPort == false }
+
     /// Строка «Разбудить» под ПК: включена в Параметрах («Показывать «Разбудить»») и ПК её предлагает (не в сети, связан).
     package static func wakeVisible(_ pc: PCRemoteInfo, enabled: Bool) -> Bool { enabled && pc.showsWake && pc.wake != nil }
 
@@ -56,8 +60,10 @@ package struct PCRemoteMenuSection: View {
             VStack(spacing: 0) {
                 ForEach(Array(model.pcs.enumerated()), id: \.element.id) { index, pc in
                     if index > 0 { Rectangle().fill(Color.dsLine).frame(height: 1).accessibilityHidden(true) }
+                    let desktop = extra(pc)
                     PCRemoteMenuRow(pc: pc, keys: index == 0 && pc.host != nil ? model.hotKeyKeys() : [],
-                                    preset: model.preset(for: pc.id), now: now(), status: status(pc), extra: extra(pc),
+                                    preset: model.preset(for: pc.id), now: now(), status: status(pc), extra: desktop,
+                                    desktopLeads: Self.desktopLeads(pc, hasDesktop: desktop != nil),
                                     hidesWindowsApp: hidesWindowsApp, showsWake: Self.wakeVisible(pc, enabled: showsWake),
                                     wake: { model.wake(pc.id) },
                                     power: { model.power(pc.id, $0, $1) }, lock: { model.lock(pc.id) },
@@ -77,6 +83,8 @@ private struct PCRemoteMenuRow: View {
     let preset: RDPPreset
     let now: Date
     var extra: AnyView?
+    /// RDP недоступен — «Рабочий стол» первой и главной, «Подключиться» второстепенная.
+    var desktopLeads = false
     var hidesWindowsApp: Binding<Bool>?
     let showsWake: Bool
     let wake: () -> Void
@@ -94,9 +102,10 @@ private struct PCRemoteMenuRow: View {
     private var statusOverride: PCRemoteMenuStatus?
 
     init(pc: PCRemoteInfo, keys: [String], preset: RDPPreset, now: Date, status: PCRemoteMenuStatus?, extra: AnyView?,
-         hidesWindowsApp: Binding<Bool>?, showsWake: Bool, wake: @escaping () -> Void, power: @escaping (PCPowerAction, Bool) -> Void,
+         desktopLeads: Bool, hidesWindowsApp: Binding<Bool>?, showsWake: Bool, wake: @escaping () -> Void, power: @escaping (PCPowerAction, Bool) -> Void,
          lock: @escaping () -> Void, dismissPower: @escaping () -> Void, connect: @escaping (RDPPreset?) -> Void) {
         self.pc = pc; self.keys = keys; self.preset = preset; self.now = now; self.statusOverride = status; self.extra = extra
+        self.desktopLeads = desktopLeads
         self.hidesWindowsApp = hidesWindowsApp; self.showsWake = showsWake; self.wake = wake; self.power = power; self.lock = lock
         self.dismissPower = dismissPower; self.connect = connect
     }
@@ -139,8 +148,14 @@ private struct PCRemoteMenuRow: View {
             }
             .padding(.leading, 17)
             Group {
-                if let extra {
-                    // Кнопка Moonlight — в той же строке, если влезает; иначе (длинный экран, узкая панель, uk) — строкой ниже.
+                if let extra, desktopLeads {
+                    // RDP недоступен: «Рабочий стол» первой, RDP — следом (или строкой ниже, если не влезает).
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: 6) { extra; Spacer(minLength: 4); rdpControls }
+                        VStack(alignment: .leading, spacing: 6) { extra; HStack(spacing: 6) { rdpControls } }
+                    }
+                } else if let extra {
+                    // «Рабочий стол» — в той же строке, если влезает; иначе (длинный экран, узкая панель, uk) — строкой ниже.
                     ViewThatFits(in: .horizontal) {
                         HStack(spacing: 6) { rdpControls; Spacer(minLength: 4); extra }
                         VStack(alignment: .leading, spacing: 6) { HStack(spacing: 6) { rdpControls }; extra }
@@ -173,7 +188,7 @@ private struct PCRemoteMenuRow: View {
     /// «Подключиться» и выбор экрана RDP (с «Без окна Windows App», если приложение дало настройку).
     @ViewBuilder private var rdpControls: some View {
         Button(L("Подключиться")) { connect(nil) }
-            .buttonStyle(.graphite(pc.isReachable ? .primary : .secondary, size: .compact))
+            .buttonStyle(.graphite(pc.isReachable && !desktopLeads ? .primary : .secondary, size: .compact))
             .fixedSize()
             .disabled(pc.host == nil)
             .help(L("Открыть RDP в Windows App: %@", preset.title))

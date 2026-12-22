@@ -152,3 +152,17 @@ final class PCRemoteTests: XCTestCase {
         XCTAssertEqual(model.selected?.id, "main")
     }
 }
+
+// MARK: - «Рабочий стол» главной, когда RDP недоступен (pc-row-desk-1221)
+
+extension PCRemoteTests {
+    func testDesktopLeadsOnlyWhenRDPClosed() {
+        let closed = PCRemoteInfo(id: "main", name: "PC", host: "100.64.0.9", link: .online, rdpPort: false)
+        let open = PCRemoteInfo(id: "pc-2", name: "ptah", host: "100.64.0.7", link: .online, rdpPort: true)
+        let unknown = PCRemoteInfo(id: "pc-3", name: "Новый", host: "100.64.0.8", link: .online)
+        XCTAssertTrue(PCRemoteMenuSection.desktopLeads(closed, hasDesktop: true), "RDP недоступен — главная «Рабочий стол»")
+        XCTAssertFalse(PCRemoteMenuSection.desktopLeads(closed, hasDesktop: false), "кнопки рабочего стола нет — RDP как был")
+        XCTAssertFalse(PCRemoteMenuSection.desktopLeads(open, hasDesktop: true), "RDP есть — как сейчас")
+        XCTAssertFalse(PCRemoteMenuSection.desktopLeads(unknown, hasDesktop: true), "ещё не проверяли — как сейчас")
+    }
+}

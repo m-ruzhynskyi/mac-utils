@@ -3,11 +3,13 @@ import Combine
 import MUCore
 import MUDesign
 import MULink
+import MUPCRemote
 import MUPCStatus
 import SwiftUI
 
 /// ПК в строке меню (MOON-3) в приложении: монитор `MUPCStatus`, значок с точкой и его панель, вкладка «ПК» поповера, окна о ПК,
-/// «Подключить в Moonlight». Сведения MU Link (на связи, пинг, аптайм, ДБЖ, имя ПК) — из `LinkCenter.client`.
+/// «Подключить в Moonlight». Сведения MU Link (на связи, пинг, аптайм, ДБЖ, имя ПК) — от клиента того ПК списка, чей
+/// адрес проверяет монитор (`linkID`), иначе от первого (`LinkCenter.client`); чужой ПК монитор и сам отбросит.
 @MainActor
 enum PCStatusCenter {
     /// Под тестами настройки Moonlight не читаются: в снимках интерфейса не должно быть адреса ПК этого Mac.
@@ -37,16 +39,17 @@ enum PCStatusCenter {
 
     /// Запуск приложения: проверки (если адрес ПК известен — сразу, иначе ждём адреса), значок, окна.
     static func start() {
-        let client = LinkCenter.client
-        client.$state.combineLatest(client.$status, client.$pair)
-            .receive(on: RunLoop.main)
-            .sink { state, status, pair in
-                MainActor.assumeIsolated { monitor.noteLink(snapshot(state: state, status: status, pair: pair)) }
-            }
-            .store(in: &observers)
+        relink()
         monitor.$target
             .receive(on: RunLoop.main)
-            .sink { target in MainActor.assumeIsolated { if target != nil { addPanelTabOnce() } } }
+            .sink { target in MainActor.assumeIsolated { if target != nil { addPanelTabOnce() }; relink() } }
+            .store(in: &observers)
+        // Список ПК (адреса пар) пришёл или поменялся — может найтись строка с адресом монитора.
+        PCRemoteCenter.model.$pcs
+            .map { $0.map { "\($0.id)=\($0.host ?? "")" } }
+            .removeDuplicates()
+            .receive(on: RunLoop.main)
+            .sink { _ in MainActor.assumeIsolated { relink() } }
             .store(in: &observers)
         monitor.onEvent = { event, target in show(event, target: target) }
         item.onClick = { button in panel.toggle(from: button) }
@@ -63,6 +66,7 @@ enum PCStatusCenter {
     }
 
     static func stop() {
+        follower.stop()
         monitor.stop()
         PowerGlue.stop()
         panel.close()
@@ -71,6 +75,32 @@ enum PCStatusCenter {
         for observer in [wakeObserver, sleepObserver].compactMap({ $0 }) { NSWorkspace.shared.notificationCenter.removeObserver(observer) }
         wakeObserver = nil
         sleepObserver = nil
+    }
+
+    /// Подписка монитора на MU Link одного ПК списка; сменился ПК — на новый, старая отменяется.
+    private static let follower = LinkFollower { id in
+        let client = PCRemoteCenter.client(for: id)
+        Log.pcStatus.info("монитор ПК: MU Link — \(id == LinkRoster.mainID ? "первый ПК" : "ПК списка", privacy: .public)")  // l10n: data — строка журнала
+        return client.$state.combineLatest(client.$status, client.$pair)
+            .receive(on: RunLoop.main)
+            .sink { state, status, pair in
+                MainActor.assumeIsolated { monitor.noteLink(snapshot(state: state, status: status, pair: pair)) }
+            }
+    }
+
+    /// Чей MU Link слушает монитор: ПК списка с адресом монитора (или его другим адресом в Moonlight), иначе первый.
+    /// У владельца адрес монитора — ptah из Moonlight, а первый ПК — «PC»: раньше имя и пинг брались от «PC».
+    /// Адрес взят из самого MU Link (ни вручную, ни из Moonlight) — всегда первый ПК: иначе основной ПК зависел бы от того,
+    /// кого слушали до этого.
+    static func linkID(target: PCTarget?, pcs: [PCRemoteInfo], aliases: (String) -> [String]) -> String {
+        guard let target, target.source != .link,
+              let id = PCPanelRules.rosterPC(pcs, host: target.host, aliases: aliases(target.host)) else { return LinkRoster.mainID }
+        return id
+    }
+
+    /// Подписать монитор на MU Link нужного ПК (сменился — на новый).
+    private static func relink() {
+        follower.follow(linkID(target: monitor.target, pcs: PCRemoteCenter.model.pcs, aliases: monitor.aliases(of:)))
     }
 
     /// Что сказать о ПК от MU Link. Имя — только своё («Переименовать») или от ПК; «ПК» по умолчанию сюда не идёт.
@@ -167,5 +197,31 @@ enum PCStatusCenter {
             exit(0)
         }
         RunLoop.main.run()
+    }
+}
+
+/// Подписка на MU Link одного ПК списка: `follow` того же ПК — ничего, другого — новая подписка, прежняя отменяется;
+/// `stop` — отписаться. Сама подписка — снаружи (`subscribe`), чтобы тесты обходились без `LinkClient`.
+@MainActor
+final class LinkFollower {
+    private(set) var id: String?
+    private var observer: AnyCancellable?
+    private let subscribe: @MainActor (String) -> AnyCancellable
+
+    init(subscribe: @escaping @MainActor (String) -> AnyCancellable) { self.subscribe = subscribe }
+
+    /// true — подписались заново (ПК сменился или подписки не было).
+    @discardableResult
+    func follow(_ id: String) -> Bool {
+        guard id != self.id || observer == nil else { return false }
+        observer = nil
+        self.id = id
+        observer = subscribe(id)
+        return true
+    }
+
+    func stop() {
+        observer = nil
+        id = nil
     }
 }

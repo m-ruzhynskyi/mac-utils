@@ -44,7 +44,9 @@ package final class StreamComponent: ObservableObject {
 
     /// Позначка MU Stream «сполучення мови й ⌥⌘D вимкнені». Вимкнення живе у WindowServer, а не в процесі:
     /// лишилася після виходу (збій, примусове завершення) — запускаем `--restore-keys`, и MU Stream возвращает их без окон.
-    package var heldKeysMarker = FileManager.default.homeDirectoryForCurrentUser
+    package var heldKeysMarker = StreamComponent.defaultHeldKeysMarker
+    /// Тесты ставят свою папку: настоящая позначка есть, пока у человека идёт сеанс MU Stream под Mac Utils.
+    package static var defaultHeldKeysMarker = FileManager.default.homeDirectoryForCurrentUser
         .appending(path: "Library/Application Support/MU Stream/held-keys-mac-utils.json")
     /// Идёт `--restore-keys`: новый процесс — после него.
     private var restoringKeys = false

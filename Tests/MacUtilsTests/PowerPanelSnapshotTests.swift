@@ -71,6 +71,19 @@ final class PowerPanelSnapshotTests: XCTestCase {
                 try render(view, dark: dark, suite: suite, to: folder.appendingPathComponent("panel-tab-pc-\(name)-\(dark ? "dark" : "light").png"))
             }
         }
+        // pc-row-desk-1221: как у владельца — «PC» (основной в списке) и «ptah» (тот, что в Moonlight). «До» — как в
+        // прошлой версии: у «PC» только RDP (без `connectPC`); «после» — «Рабочий стол» у каждого, при RDP недоступен — главный.
+        var rowActions = actions
+        rowActions.connectPC = { _, _ in }
+        for (name, rdp) in [("rdp", true), ("nordp", false)] {
+            for (when, acts) in [("before", actions), ("after", rowActions)] {
+                let view = PCPanelView(power: states[0].1, monitor: on, actions: acts, openLightSettings: {},
+                                       remote: ownerPCs(rdp: rdp, suite: suite), tab: .pc,
+                                       clock: { Self.today.addingTimeInterval(17.5 * 3600) })
+                    .background(Color.dsBg)
+                try render(view, dark: true, suite: suite, to: folder.appendingPathComponent("pc-row-\(when)-\(name).png"))
+            }
+        }
         // Параметры → «Windows-ПК» → группа «Windows App» (настройка включена).
         suite.set(true, forKey: Pref.windowsAppHidden)
         for dark in [false, true] {
@@ -78,6 +91,18 @@ final class PowerPanelSnapshotTests: XCTestCase {
                 .padding(DS.Space.l).frame(width: 640, alignment: .leading).background(Color.dsBg)
             try render(group, dark: dark, suite: suite, to: folder.appendingPathComponent("settings-windows-app-\(dark ? "dark" : "light").png"))
         }
+    }
+
+    /// Скрин владельца: «PC» — первый, на связи MU Link, RDP есть или нет; «ptah» — в Moonlight (тот же адрес), RDP есть.
+    private func ownerPCs(rdp: Bool, suite: UserDefaults) -> PCRemoteModel {
+        let model = PCRemoteModel(defaults: suite)
+        let pc = PCRemoteInfo(id: "main", name: "PC", host: "100.64.0.9", appName: "MU Station", link: .online, rdpPort: rdp,
+                              uptime: 120, power: .ac)
+        let ptah = PCRemoteInfo(id: "pc-2", name: "ptah", host: "100.101.102.103", appName: "MU Station", link: .online, rdpPort: true,
+                                uptime: 120, power: .ac)
+        model.pcs = [pc, ptah]
+        model.hotKeyKeys = { ["⌃", "⌥", "⌘", "R"] }
+        return model
     }
 
     /// Два ПК: «Рабочий ПК» — тот, что в Moonlight (тот же адрес), и «Ноутбук» без связи, его можно разбудить.
