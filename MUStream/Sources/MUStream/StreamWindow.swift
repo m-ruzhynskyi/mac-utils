@@ -55,7 +55,7 @@ class StreamWindow: NSWindow, NSWindowDelegate {
         title = "MU Stream"
         isReleasedWhenClosed = false
         collectionBehavior = [.fullScreenPrimary, .managed]
-        contentMinSize = NSSize(width: 600, height: 375)
+        contentMinSize = Self.minSize
         backgroundColor = .black
         delegate = self
         content.autoresizesSubviews = true
@@ -153,7 +153,8 @@ class StreamWindow: NSWindow, NSWindowDelegate {
         makeKeyAndOrderFront(nil)
         if settings.window != .window {
             fullMode = settings.window
-            if mode == .window { enter(fullMode) }
+            // Лише область — звичайне вікно; на весь екран вона йде тільки за бажанням.
+            if mode == .window, crop == nil { enter(fullMode) }
         }
     }
 
@@ -335,9 +336,13 @@ class StreamWindow: NSWindow, NSWindowDelegate {
 
     // MARK: Захоплення миші
 
-    private var canCapture: Bool { view.isLive && isKey && isAppActive && !hiddenWithApp && !leavingSpace && !closing }
+    private var canCapture: Bool { !isAreaWindow && view.isLive && isKey && isAppActive && !hiddenWithApp && !leavingSpace && !closing }
+
+    /// Лише область, не на весь екран: звичайне вікно Mac — миша вільно йде на сусідні вікна, захоплення не діє.
+    private var isAreaWindow: Bool { crop != nil && mode == .window && !inSpace }
 
     func toggleMouse() {
+        guard !isAreaWindow else { return }
         mouse.toggle(canCapture: canCapture)
         captureStore.set(mouse.isEnabled, forKey: Self.captureKey)
         applyMouse()
@@ -360,7 +365,7 @@ class StreamWindow: NSWindow, NSWindowDelegate {
 
     private func surfaceChanged(_ surface: CGSize) {
         let stream = view.streamSize
-        let note = Self.scaleNote(surface: surface, stream: view.shownSize)
+        let note = areaNote ?? Self.scaleNote(surface: surface, stream: view.shownSize)
         let points = view.mapper.video.size
         StreamLog.shared.write("поверхня \(Int(surface.width))×\(Int(surface.height)) px (\(Int(points.width.rounded()))×\(Int(points.height.rounded())) pt ×\(Int(backingScaleFactor))), "
             + "потік \(Int(stream.width))×\(Int(stream.height)), " + (note.isEmpty ? "1:1" : note))
@@ -691,7 +696,12 @@ class StreamWindow: NSWindow, NSWindowDelegate {
     func showArea(_ text: String) -> String? {
         switch StreamCrop.parse(text, stream: view.streamSize) {
         case let .success(rect):
-            crop = rect
+            let first = crop == nil
+            // Звичайний розмір рахується до зміни області: за ним вікно вирішує, яким йому стати.
+            nextNatural = StreamCrop.naturalSize(text, area: rect, stream: view.streamSize)
+            areaText = text.trimmingCharacters(in: .whitespacesAndNewlines)
+            if crop == rect { cropChanged() } else { crop = rect }
+            if first, mode != .window { leave() }
             return nil
         case .failure(.noArea): return "Немає області: потрібні x, y, ширина й висота — рядок MU-AREA від win-window-area."
         case .failure(.empty): return "Область порожня або поза екраном ПК."
@@ -710,7 +720,7 @@ class StreamWindow: NSWindow, NSWindowDelegate {
         alert.informativeText = "Вставте рядок MU-AREA, який надрукувала win-window-area на ПК (або x, y, ширину й висоту в пікселях ПК)."
         let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 460, height: 24))
         field.placeholderString = "MU-AREA x=640 y=120 w=1280 h=900 screen=2560x1664"
-        field.stringValue = crop.map { StreamCrop.text($0, stream: view.streamSize) } ?? ""
+        field.stringValue = crop == nil ? "" : areaText
         alert.accessoryView = field
         alert.addButton(withTitle: "Показати")
         alert.addButton(withTitle: "Весь стіл")
@@ -739,10 +749,73 @@ class StreamWindow: NSWindow, NSWindowDelegate {
         if !panel.isHidden { placePanel() }
         // На весь екран вікно не чіпаємо: пропорції області воно візьме, коли повернеться.
         if inSpace { cropChangedInSpace = true; return }
-        guard mode == .window else { windowedFrame = windowedFrame.map(fittedToShown); return }
+        guard mode == .window else { windowedFrame = windowedFrame.map(frameForShown); return }
+        releaseMouse()
+        let old = frame  // зміна стилю сама зменшує рамку на висоту заголовка
         applyStyle()
         contentAspectRatio = view.shownSize
-        setFrame(reachable(fittedToShown(frame)), display: true)
+        setFrame(reachable(frameForShown(old)), display: true)
+        updateAreaNote()
+    }
+
+    // MARK: Розмір вікна з областю: як у звичайної програми
+
+    /// Останній вставлений рядок — для поля вводу.
+    private var areaText = ""
+    /// Розмір області в точках, за якого елементи програми — звичайного розміру (`StreamCrop.naturalSize`); нова область і
+    /// та, за якою вікно вже стоїть.
+    private var nextNatural = CGSize.zero, natural = CGSize.zero
+    /// У скільки разів людина збільшила чи зменшила вікно проти звичайного розміру; наступна область — так само.
+    private var areaZoom: CGFloat = 1
+    /// Ширина, яку поставили ми: інша — розмір міняла людина.
+    private var placedWidth: CGFloat = 0
+    /// Рамка вікна з усім столом: «Весь стіл» повертає її.
+    private var deskFrame: NSRect?
+
+    /// Рамка для того, що показано зараз. Область: елементи програми звичайного розміру, а завеликій для екрана Mac —
+    /// найбільше, що влазить. Весь стіл: як було до області.
+    private func frameForShown(_ old: NSRect) -> NSRect {
+        guard crop != nil else {
+            defer { (deskFrame, natural, areaZoom, placedWidth) = (nil, .zero, 1, 0) }
+            contentMinSize = Self.minSize
+            guard let deskFrame else { return fittedToShown(old) }
+            // Той самий стіл — рівно колишня рамка; інша роздільність потоку — колишня ширина за новими пропорціями.
+            let content = NSWindow.contentRect(forFrameRect: deskFrame, styleMask: Self.windowStyle).size, shown = view.shownSize
+            let same = shown.height > 0 && content.height > 0 && abs(content.width / content.height / (shown.width / shown.height) - 1) < 0.01
+            return same ? deskFrame : fittedToShown(deskFrame)
+        }
+        guard nextNatural.width > 0, nextNatural.height > 0, let visible = currentScreen?.visible else { return fittedToShown(old) }
+        if natural.width == 0 {
+            deskFrame = old
+        } else if abs(old.width - placedWidth) > 1 {
+            areaZoom = old.width / natural.width
+        }
+        natural = nextNatural
+        let ratio = natural.height / natural.width
+        let width = min(natural.width * areaZoom, visible.width, visible.height / ratio).rounded()
+        let size = NSSize(width: width, height: (width * ratio).rounded())
+        placedWidth = width
+        let least = min(Self.minSize.width, natural.width)
+        contentMinSize = NSSize(width: least.rounded(), height: (least * ratio).rounded())
+        // Верх на місці, але все вікно — на екрані.
+        return NSRect(x: min(max((old.midX - size.width / 2).rounded(), visible.minX), visible.maxX - size.width),
+                      y: min(max((old.maxY - size.height).rounded(), visible.minY), visible.maxY - size.height), width: size.width, height: size.height)
+    }
+
+    private static let minSize = NSSize(width: 600, height: 375)
+
+    /// Наскільки вікно з областю більше чи менше за звичайний розмір програми; звичайний — порожньо; без області — nil.
+    private var areaNote: String? {
+        guard crop != nil, natural.width > 0, view.mapper.video.width > 0 else { return nil }
+        let ratio = view.mapper.video.width / natural.width
+        return abs(ratio - 1) < 0.01 ? "" : "×" + String(format: "%.2f", Double(ratio)).replacingOccurrences(of: ".", with: ",") + " від звичайного розміру"
+    }
+
+    private func updateAreaNote() {
+        content.layoutSubtreeIfNeeded()
+        guard let note = areaNote, note != scaleNote else { return }
+        scaleNote = note
+        updatePanel()
     }
 
     private var cropChangedInSpace = false
@@ -1112,12 +1185,13 @@ class StreamWindow: NSWindow, NSWindowDelegate {
     }
     func windowDidExitFullScreen(_: Notification) {
         mode = .window
+        let old = frame
         applyStyle()
         contentAspectRatio = view.shownSize
         let cover = coverAfterExit
         (coverAfterExit, leavingSpace) = (false, false)
         if closing { super.close(); return }
-        let place = reachable(cropChangedInSpace ? fittedToShown(frame) : frame)
+        let place = reachable(cropChangedInSpace ? frameForShown(old) : old)
         cropChangedInSpace = false
         if place != frame { setFrame(place, display: true) }
         if cover { enter(wanted) } else { makeKeyAndOrderFront(nil) }

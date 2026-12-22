@@ -16,7 +16,7 @@ use windows::Win32::System::Console::{GetConsoleProcessList, SetConsoleOutputCP}
 use windows::Win32::System::Diagnostics::ToolHelp::{CreateToolhelp32Snapshot, Process32FirstW, Process32NextW, PROCESSENTRY32W, TH32CS_SNAPPROCESS};
 use windows::Win32::System::Threading::{OpenProcess, QueryFullProcessImageNameW, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION};
 use windows::Win32::UI::Accessibility::{SetWinEventHook, UnhookWinEvent, HWINEVENTHOOK};
-use windows::Win32::UI::HiDpi::{SetProcessDpiAwarenessContext, DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2};
+use windows::Win32::UI::HiDpi::{GetDpiForMonitor, SetProcessDpiAwarenessContext, DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, MDT_EFFECTIVE_DPI};
 use windows::Win32::UI::WindowsAndMessaging::{
     DispatchMessageW, EnumChildWindows, EnumWindows, GetForegroundWindow, GetMessageW, GetWindow, GetWindowLongPtrW, GetWindowPlacement,
     GetWindowRect, GetWindowTextW, GetWindowThreadProcessId, IsHungAppWindow, IsIconic, IsWindowVisible, IsZoomed, PostQuitMessage,
@@ -96,7 +96,7 @@ const MENU: &str = "
 1 — активне вікно програми ще раз
 2 — усі її вікна однією рамкою
 Розмір вікна програми під екран Mac (масштаб Windows не змінюється):
-  3 — дрібніше (на весь екран), 4 — середньо, 5 — крупніше, 6 — повернути, як було
+  3 — на весь екран ПК (на Mac дрібніше), 4 — середньо, 5 — менше вікно (на Mac крупніше), 6 — повернути, як було
 0 — вибрати іншу програму
 Enter — закрити: ";
 
@@ -571,7 +571,11 @@ fn look(id: &str, all: bool, owners: &mut HashMap<u32, String>) -> Look {
     let report = pick(&windows, foreground, all).and_then(|(main, parts)| {
         let (screen, number) = monitor_of(HWND(main.id as *mut c_void))?;
         let exe = exe_of(main.pid).1;
-        Report::new(&parts, screen, number, &exe, &main.title)
+        let report = Report::new(&parts, screen, number, &exe, &main.title)?;
+        Some(Report {
+            scale: scale_of(HWND(main.id as *mut c_void)),
+            ..report
+        })
     });
     report.map_or(Look::Hidden, Look::Seen)
 }
@@ -838,6 +842,18 @@ fn monitor_info(monitor: HMONITOR) -> Option<MONITORINFO> {
 fn monitor_rect(monitor: HMONITOR) -> Option<Rect> {
     let r = monitor_info(monitor)?.rcMonitor;
     Some(Rect::new(r.left, r.top, r.right, r.bottom))
+}
+
+/// Масштаб Windows на моніторі вікна, %; не вдалося — 100.
+fn scale_of(hwnd: HWND) -> u32 {
+    let (mut x, mut y) = (0u32, 0u32);
+    // SAFETY: лише запит; обидва вказівники — на наші змінні.
+    let read = unsafe { GetDpiForMonitor(MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST), MDT_EFFECTIVE_DPI, &mut x, &mut y) };
+    if read.is_ok() && x > 0 {
+        x * 100 / 96
+    } else {
+        100
+    }
 }
 
 /// Монітор вікна без панелі задач.

@@ -33,6 +33,19 @@ public enum StreamCrop {
         return .success(rect)
     }
 
+    /// Звичайний розмір області на Mac, у точках: як та сама програма в RDP чи поруч зі своїми вікнами. Один піксель ПК за
+    /// масштабу Windows 100 % — одна точка Mac (на Retina це 2×2 її пікселі), за 150 % — дві третини. `area` — область у
+    /// пікселях потоку; масштаб дає утиліта (`scale=150`), без нього — 100 %.
+    public static func naturalSize(_ text: String, area: CGRect, stream: CGSize) -> CGSize {
+        let fields = json(text) ?? keyed(text) ?? plain(text)
+        let screen = fields?.screen ?? stream
+        guard screen.width > 0, screen.height > 0, stream.width > 0, stream.height > 0 else { return area.size }
+        let streamPerPixel = min(stream.width / screen.width, stream.height / screen.height)
+        let percent = fields?.scale.flatMap { (50...500).contains($0) ? $0 : nil } ?? 100
+        let points = 1 / streamPerPixel / (percent / 100)
+        return CGSize(width: area.width * points, height: area.height * points)
+    }
+
     /// Цілі пікселі (назовні: край вікна не зрізається), у межах потоку, не менше `minSide`. Інакше — nil.
     public static func clamp(_ rect: CGRect, stream: CGSize) -> CGRect? {
         guard rect.width.isFinite, rect.height.isFinite, rect.width > 0, rect.height > 0 else { return nil }
@@ -51,7 +64,7 @@ public enum StreamCrop {
 
     // MARK: Формати
 
-    private typealias Fields = (area: CGRect?, screen: CGSize?)
+    private typealias Fields = (area: CGRect?, screen: CGSize?, scale: CGFloat?)
 
     /// `{"area":{"x":…,"y":…,"width":…,"height":…},"screen":{"width":…,"height":…}}` — і всередині довшого тексту.
     private static func json(_ text: String) -> Fields? {
@@ -60,11 +73,11 @@ public enum StreamCrop {
               let area = object["area"] as? [String: Any] else { return nil }
         func number(_ dict: [String: Any]?, _ key: String) -> CGFloat? { (dict?[key] as? NSNumber).map { CGFloat(truncating: $0) } }
         guard let x = number(area, "x"), let y = number(area, "y"), let w = number(area, "width"), let h = number(area, "height") else {
-            return (nil, nil)
+            return (nil, nil, nil)
         }
         let screen = object["screen"] as? [String: Any]
         let size = number(screen, "width").flatMap { w in number(screen, "height").map { CGSize(width: w, height: $0) } }
-        return (CGRect(x: x, y: y, width: w, height: h), size)
+        return (CGRect(x: x, y: y, width: w, height: h), size, number(object, "scale"))
     }
 
     /// `x=… y=… w=… h=… screen=WxH` у будь-якому порядку (`MU-AREA` і `monitor=` не заважають).
@@ -78,9 +91,9 @@ public enum StreamCrop {
             if key == "screen" { screen = size(value) } else if let number = Double(value) { values[key] = number }
         }
         guard let x = values["x"], let y = values["y"], let w = values["w"] ?? values["width"], let h = values["h"] ?? values["height"] else {
-            return values.isEmpty && screen == nil ? nil : (nil, screen)
+            return values.isEmpty && screen == nil ? nil : (nil, screen, nil)
         }
-        return (CGRect(x: x, y: y, width: w, height: h), screen)
+        return (CGRect(x: x, y: y, width: w, height: h), screen, values["scale"].map { CGFloat($0) })
     }
 
     /// `640,120,1280,900` чи `640 120 1280 900`, далі за бажанням `2560x1664`.
@@ -89,7 +102,7 @@ public enum StreamCrop {
         let numbers = tokens.compactMap(Double.init)
         guard numbers.count >= 4 else { return nil }
         let screen = tokens.lazy.compactMap(size).first
-        return (CGRect(x: numbers[0], y: numbers[1], width: numbers[2], height: numbers[3]), screen)
+        return (CGRect(x: numbers[0], y: numbers[1], width: numbers[2], height: numbers[3]), screen, nil)
     }
 
     /// `2560x1664` чи `2560×1664`.

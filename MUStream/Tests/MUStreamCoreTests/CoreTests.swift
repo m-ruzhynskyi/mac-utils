@@ -172,6 +172,22 @@ final class ControlProtocolTests: XCTestCase {
         XCTAssertEqual(parse(StreamCrop.text(CGRect(x: 1, y: 2, width: 300, height: 400), stream: stream)), CGRect(x: 1, y: 2, width: 300, height: 400))
     }
 
+    /// Звичайний розмір на Mac: піксель ПК за 100 % — точка; масштаб Windows і масштаб потоку враховано.
+    func testNaturalSize() {
+        let stream = CGSize(width: 2560, height: 1664)
+        func points(_ text: String, _ stream: CGSize) throws -> CGSize { StreamCrop.naturalSize(text, area: try StreamCrop.parse(text, stream: stream).get(), stream: stream) }
+        for (percent, width, height) in [(100, 1200.0, 900.0), (125, 960, 720), (150, 800, 600), (200, 600, 450)] {
+            let size = try? points("MU-AREA x=0 y=0 w=1200 h=900 screen=2560x1664 monitor=1 scale=\(percent)", stream)
+            XCTAssertEqual(size, CGSize(width: width, height: height), "\(percent) %")
+        }
+        XCTAssertEqual(try points("MU-AREA x=0 y=0 w=1200 h=900 screen=2560x1664", stream), CGSize(width: 1200, height: 900), "старий рядок без масштабу")
+        XCTAssertEqual(try points(#"{"area":{"x":0,"y":0,"width":1200,"height":900},"screen":{"width":2560,"height":1664},"scale":200}"#, stream), CGSize(width: 600, height: 450))
+        XCTAssertEqual(try points("0,0,1200,900", stream), CGSize(width: 1200, height: 900))
+        XCTAssertEqual(try points("x=0 y=0 w=1200 h=900 scale=0", stream), CGSize(width: 1200, height: 900), "безглуздий масштаб")
+        // Потік удвічі менший за екран ПК: розмір той самий, лише пікселів менше.
+        XCTAssertEqual(try points("MU-AREA x=0 y=0 w=1200 h=900 screen=3840x2160 scale=150", CGSize(width: 1920, height: 1080)), CGSize(width: 800, height: 600))
+    }
+
     /// Обрізка: кути області — рівно її пікселі за будь-якого масштабу вікна; поза картинкою — притиснуто до області.
     func testCroppedPointer() throws {
         let stream = CGSize(width: 2560, height: 1664), crop = CGRect(x: 640, y: 120, width: 1280, height: 900)

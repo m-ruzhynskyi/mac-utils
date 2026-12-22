@@ -72,6 +72,8 @@ pub struct Report {
     pub screen_height: i32,
     /// Номер монітора з 1 (порядок Windows).
     pub monitor: usize,
+    /// Масштаб Windows на цьому моніторі, %. Лише читається: за ним MU Stream рахує звичайний розмір вікна на Mac.
+    pub scale: u32,
     pub process: String,
     pub title: String,
 }
@@ -99,6 +101,7 @@ impl Report {
             screen_width: monitor_rect.width(),
             screen_height: monitor_rect.height(),
             monitor,
+            scale: 100,
             process: process.to_string(),
             title: title.to_string(),
         })
@@ -107,15 +110,15 @@ impl Report {
     /// Рядок для MU Stream («Вікно → Показати лише область…»): лише числа, без назв.
     pub fn line(&self) -> String {
         format!(
-            "MU-AREA x={} y={} w={} h={} screen={}x{} monitor={}",
-            self.x, self.y, self.width, self.height, self.screen_width, self.screen_height, self.monitor
+            "MU-AREA x={} y={} w={} h={} screen={}x{} monitor={} scale={}",
+            self.x, self.y, self.width, self.height, self.screen_width, self.screen_height, self.monitor, self.scale
         )
     }
 
     /// Те саме в JSON — у формі майбутнього `app.area` (ТЗ): area, screen, плюс монітор і програма.
     pub fn json(&self) -> String {
         format!(
-            "{{\"area\":{{\"x\":{},\"y\":{},\"width\":{},\"height\":{}}},\"screen\":{{\"width\":{},\"height\":{}}},\"monitor\":{},\"process\":\"{}\",\"title\":\"{}\"}}",
+            "{{\"area\":{{\"x\":{},\"y\":{},\"width\":{},\"height\":{}}},\"screen\":{{\"width\":{},\"height\":{}}},\"monitor\":{},\"scale\":{},\"process\":\"{}\",\"title\":\"{}\"}}",
             self.x,
             self.y,
             self.width,
@@ -123,6 +126,7 @@ impl Report {
             self.screen_width,
             self.screen_height,
             self.monitor,
+            self.scale,
             json_escape(&self.process),
             json_escape(&self.title)
         )
@@ -246,7 +250,7 @@ mod tests {
             "меню розширює донизу, але не за монітор"
         );
         assert_eq!((r.screen_width, r.screen_height, r.monitor), (1920, 1080, 2));
-        assert_eq!(r.line(), "MU-AREA x=40 y=50 w=1280 h=1030 screen=1920x1080 monitor=2");
+        assert_eq!(r.line(), "MU-AREA x=40 y=50 w=1280 h=1030 screen=1920x1080 monitor=2 scale=100");
     }
 
     #[test]
@@ -270,7 +274,7 @@ mod tests {
         let r = Report::new(&[Rect::new(10, 20, 110, 220)], monitor, 1, "a\\b.exe", "Назва \"1\"\n");
         assert_eq!(
             r.map(|r| r.json()),
-            Some("{\"area\":{\"x\":10,\"y\":20,\"width\":100,\"height\":200},\"screen\":{\"width\":2560,\"height\":1664},\"monitor\":1,\"process\":\"a\\\\b.exe\",\"title\":\"Назва \\\"1\\\"\\n\"}".to_string())
+            Some("{\"area\":{\"x\":10,\"y\":20,\"width\":100,\"height\":200},\"screen\":{\"width\":2560,\"height\":1664},\"monitor\":1,\"scale\":100,\"process\":\"a\\\\b.exe\",\"title\":\"Назва \\\"1\\\"\\n\"}".to_string())
         );
     }
 

@@ -57,6 +57,7 @@ Check 'nothing found, no console input: exits' ('' | & $tool no-such-program 2>$
 Check 'by title of any window' (& $tool 'journal a' 2>$null) $active
 Check 'by exe path: the active window' (& $tool $app 2>$null) $active
 Check 'only the path is remembered' (Get-Content (Join-Path $dir 'win-window-area.txt')) ('^' + [regex]::Escape($app) + '$')
+Check 'Windows scale is in the line' (& $tool 2>$null) 'monitor=1 scale=\d+'
 Check 'remembered program' (& $tool 2>$null) $active
 Check 'all windows in one frame' (& $tool --all 2>$null) 'MU-AREA x=100 y=100 w=650 h=350 screen='
 Remove-Item (Join-Path $dir 'win-window-area.txt')
