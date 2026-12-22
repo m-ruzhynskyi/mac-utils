@@ -528,6 +528,23 @@
         }
       }
     },
+    "Обновите Mac Utils, чтобы связать" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Update Mac Utils to pair"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Оновіть Mac Utils, щоб зв’язати"
+          }
+        }
+      }
+    },
     "Отвязать" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -677,6 +694,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "ПК не підтвердив знімок — він лише в буфері Mac"
+          }
+        }
+      }
+    },
+    "ПК не пускает эту версию — обновите Mac Utils" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The PC doesn’t accept this version — update Mac Utils"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ПК не приймає цю версію — оновіть Mac Utils"
           }
         }
       }

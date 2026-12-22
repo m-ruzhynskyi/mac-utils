@@ -35,6 +35,8 @@ package final class LinkPCCore: @unchecked Sendable {
     package var clipTextError: String?
     /// Чужой узел на месте ПК (тесты аудита F15): на `pair` — ошибка с этим кодом и своим текстом.
     package var pairRefusal: (code: String, message: String)?
+    /// Тесты: отказать связанному Mac на входе своей ошибкой («Пускать старые Mac» на новом ПК выключено).
+    package var authRefusal: (code: String, message: String)?
     /// Что умеет двойник (тесты: ПК без `clip-image` или `files` — старый Share).
     package var caps = LinkPCCore.defaultCaps
     /// Файлы «на Рабочем столе\С Mac» двойника: имя (путь в пакете) → байты.
@@ -308,6 +310,7 @@ package struct LinkPCSession {
             guard LinkCrypto.verify(pub: mac.pub, sig: sig, message: clientMessage(mac)) else {
                 return fail("bad-signature", "Подпись Mac не сходится", close: LinkWire.Close.auth)
             }
+            if let refusal = core.authRefusal { return fail(refusal.code, refusal.message, close: LinkWire.Close.auth) }
             guard core.isKnown(mac.pub) else { return fail("unknown-key", "Этот Mac не связан с ПК", close: LinkWire.Close.auth) }
             macName = name
             return becomeReady(mac)

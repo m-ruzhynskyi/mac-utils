@@ -13,6 +13,8 @@ package final class LinkClient: ObservableObject, @unchecked Sendable {
         case otherPC
         /// ПК не знает этот Mac (там забыли пару или переустановили Share) — нужно связать заново.
         case forgotten
+        /// ПК новее и старую версию Mac Utils не пускает (`update-required`).
+        case updateMac
         /// Ошибка протокола или подписи.
         case protocolError(String)
 
@@ -22,6 +24,7 @@ package final class LinkClient: ObservableObject, @unchecked Sendable {
             case .unreachable: return L("%@ на ПК не отвечает: брандмауэр или Norton", PCAppName.current)
             case .otherPC: return L("По этому адресу другой ПК")
             case .forgotten: return L("ПК не знает этот Mac — свяжите заново")
+            case .updateMac: return L("ПК не пускает эту версию — обновите Mac Utils")
             case .protocolError(let message): return L("Ошибка связи: %@", message)
             }
         }
@@ -56,6 +59,8 @@ package final class LinkClient: ObservableObject, @unchecked Sendable {
         /// Пятая неверная попытка: код на ПК сгорел, нужен новый.
         case codeBurned
         case closed
+        /// ПК новее и просит обновить Mac Utils (`update-required` — отказ старой стороне).
+        case updateMac
         case failed(Reason)
         /// Mac не начал сопряжение: адрес не Tailscale или Tailscale выключен (аудит F1) — причина для человека.
         case refused(String)
@@ -67,6 +72,7 @@ package final class LinkClient: ObservableObject, @unchecked Sendable {
             case .badCode(let left): return left.map { L("Неверный код, осталось попыток: %lld", $0) } ?? L("Неверный код")
             case .codeBurned: return L("Код сгорел после 5 неверных попыток. На ПК снова откройте «Связать с Mac» — появится новый код")
             case .closed: return L("На ПК не открыто «Связать с Mac» или код истёк")
+            case .updateMac: return L("Обновите Mac Utils, чтобы связать")
             case .failed(let reason): return reason.text
             }
         }
@@ -845,6 +851,7 @@ package final class LinkClient: ObservableObject, @unchecked Sendable {
             case let .error("bad-code", _, left)?: outcome = .badCode(attemptsLeft: left)
             case .error("code-burned", _, _)?: outcome = .codeBurned
             case .error("pairing-closed", _, _)?: outcome = .closed
+            case .error("update-required", _, _)?: outcome = .updateMac
             // Сопряжение — до проверки ключа Mac: текст узла в окно не попадает, только его код (аудит F15).
             case let .error(code, _, _)?: outcome = .failed(.protocolError(Self.safeCode(code)))
             default: outcome = .failed(.unreachable(error))
@@ -856,6 +863,10 @@ package final class LinkClient: ObservableObject, @unchecked Sendable {
         }
         if case let .error(errCode, _, _)? = lastError, errCode == "unknown-key" {
             return fail(.forgotten, detail: nil)
+        }
+        if case .error("update-required", _, _)? = lastError {
+            log("ПК просит обновить Mac Utils")
+            return fail(.updateMac, detail: nil)
         }
         let reason: Reason = code == LinkWire.Close.replaced ? .protocolError(L("подключился другой экземпляр")) : .unreachable(error)
         log(wasReady ? "связь потеряна (код \(code.map(String.init) ?? "—"), \(error ?? "без ошибки сети"))" : "не подключиться: \(error ?? "закрыто")")
