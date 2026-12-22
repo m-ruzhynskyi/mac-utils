@@ -31,7 +31,7 @@ function loadPage({ mu = null, capture }) {
   $('withAudio').checked = true;
   const window = { mu: mu && { ...mu, log: (line) => calls.logs.push(line) } };
   const context = vm.createContext({
-    window, $, setTimeout, watching: false, viewSocket: null, watchingId: null,
+    window, $, setTimeout, watching: false, viewSocket: null, viewRetries: 0, watchingId: null,
     document: { createElement: () => element(), querySelectorAll: () => [] },
     navigator: { mediaDevices: { getDisplayMedia: async (constraints) => { calls.captures.push(constraints); return capture(constraints); } } },
     store: { get: (_k, fallback) => fallback, set() {} },

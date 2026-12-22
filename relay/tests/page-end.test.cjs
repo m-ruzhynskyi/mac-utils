@@ -59,6 +59,7 @@ function page({ mu = {}, live = async (ids) => Object.fromEntries(ids.map((id) =
     const hostMarks = [], hostMonitors = {}, requests = [], game = {};
     const hostSigDecision = () => 'accept';
     ${cut('function status(text)', '\nfunction ')}
+    ${cut('function fillCard(', '\n}\n')}\n}
     ${cut('function statusCard(', '\n}\n')}\n}
     ${cut('// ---- Смотреть ----', '// <host-sig>')}
     ${cut('let viewKind = "", viewHostVideo', 'function playPCM')}
@@ -188,7 +189,7 @@ test('коды 4xxx во время повторов: кадр остаётся 
     assert.deepEqual(p.lines(), ['<b>причина</b>', 'На экране последний кадр.'], 'текстом');
     assert.deepEqual(p.buttons(), buttons);
     assert.ok(p.frozen());
-    assert.equal(p.events.at(-1).kind, 'failed');
+    assert.equal(p.events.at(-1).kind, code === 4403 ? 'refused' : 'failed');
     assert.equal(p.context.get().viewSocket, null);
   }
 });
@@ -243,5 +244,11 @@ test('трансляция остановилась, пока смотрят ч�
   const p = page(); await p.start(); p.context.setCapture();
   p.context.hostStopped('Связь с сервером прервалась.');
   assert.equal(p.$('status').style.display, 'none');
+  assert.equal(p.context.get().watching, true);
+  const note = p.$('hostNote');
+  assert.equal(note.style.display, 'block', 'причина — в углу');
+  assert.deepEqual(note.children.slice(0, 2).map((c) => c.text), ['Трансляция остановилась', 'Связь с сервером прервалась.']);
+  note.children.at(-1).children.find((b) => b.text === 'Закрыть').onclick();
+  assert.equal(note.style.display, 'none');
   assert.equal(p.context.get().watching, true);
 });

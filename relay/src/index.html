@@ -164,6 +164,10 @@
   #monitorNote::before { content: "i"; position: absolute; left: 18px; top: 16px; width: 26px; height: 26px; border-radius: 9px; display: grid; place-items: center;
                          background: var(--acc); color: var(--acc-ink); font: 800 14px/1 var(--mono); }
   #monitorNote .muted { display: block; margin-top: 4px; font-weight: 500; }
+  #hostNote { position: absolute; z-index: 2; right: 16px; bottom: 16px; display: none; max-width: min(360px, calc(100% - 32px)); padding: 12px; background: var(--panel); color: var(--text);
+              border: 1px solid var(--line); border-radius: 16px; font-size: 13px; overflow-wrap: anywhere; }
+  #hostNote b, #hostNote span { display: block; margin-bottom: 4px; }
+  #hostNote .row { display: flex; gap: 8px; margin-top: 8px; }
   #hostMarks { position: absolute; z-index: 1; top: 16px; left: 50%; transform: translateX(-50%); display: none; max-width: calc(100% - 32px); padding: 10px;
                border-radius: 16px; background: var(--side); border: 1px solid var(--line); box-shadow: var(--shadow); font-weight: 600; }
   #hostMarksMap { display: block; width: min(420px, calc(100vw - 64px)); aspect-ratio: 16 / 9; background: #000; border-radius: 10px; }
@@ -309,6 +313,7 @@
     <div class="mon" id="monitors" role="group" aria-label="Монитор ведущего"><span class="lbl2" id="monitorsLabel">Монитор</span><div class="map" id="monitorMap"></div></div>
   </div>
   <div id="monitorNote" role="status"></div>
+  <div id="hostNote" role="status"></div>
   <div id="hostMarks" role="status"><canvas id="hostMarksMap"></canvas><div id="hostMarksNote"></div></div>
   <div id="status">Введите ID собеседника и нажмите «Смотреть» — или транслируйте свой экран.<br>
   <span class="muted">Свой ID сообщите тому, кто будет смотреть вас. Каждого зрителя вы сначала разрешаете.</span></div>
@@ -351,9 +356,7 @@ let forceKey = true;
 function status(text) { $("stage").classList.remove("frozen"); $("status").innerHTML = text; $("status").style.display = text ? "" : "none"; }
 // Сообщение с кнопками: заголовок, пояснения (каждое — отдельной строкой, имена — только текстом), действия. frozen — на экране
 // остался последний кадр: притушен, чтобы не приняли за живой.
-function statusCard({ title, lines = [], actions = [], frozen = false }) {
-  status(" ");
-  const box = $("status");
+function fillCard(box, { title, lines = [], actions = [] }) {
   box.textContent = "";
   const add = (parent, tag, className, text) => {
     const el = document.createElement(tag);
@@ -368,7 +371,11 @@ function statusCard({ title, lines = [], actions = [], frozen = false }) {
     const row = add(box, "div", "row", "");
     actions.forEach((a, i) => { add(row, "button", a.primary ? "primary" : "", a.label).onclick = a.run; });
   }
-  $("stage").classList.toggle("frozen", frozen);
+}
+function statusCard(card) {
+  status(" ");
+  fillCard($("status"), card);
+  $("stage").classList.toggle("frozen", !!card.frozen);
 }
 // Только 10-значные ID: 6-значные relay больше не принимает.
 function digits(text) { const d = text.replace(/\D/g, ""); return d.length === 10 ? d : null; }
@@ -1045,7 +1052,7 @@ function endView(kind, reason) {
   if (end.retry) actions.push({ label: end.retry, primary: true, run: () => retryView(id) });
   actions.push({ label: "Закрыть", run: closeView });
   statusCard({ title: end.title, lines: [reason || end.line(name), frozen ? "На экране последний кадр." : ""], actions, frozen });
-  if (watched || kind === "finished") tellApp(kind === "refused" ? "failed" : kind, name);
+  if (watched || kind === "finished") tellApp(kind, name);
 }
 // Relay закрыл соединение с кодом: лимит и время исправит новая попытка, остальное — нет.
 function refuseView(code, message) {
@@ -1663,7 +1670,9 @@ async function share() {
   if (!ok && !pageKey && pageKeySupported() && (await hostCheckReason()) === "id-claimed" && (await retryPageKey())) ok = await openHost(myId);
   if (!ok) { stream.getTracks().forEach((t) => t.stop()); if (window.mu && window.mu.stopped) window.mu.stopped(); return explainHostFailure(); }
   // Карточка конца чужой трансляции уходит вместе с её последним кадром; подключение к кому-то не трогаем.
-  if (!watching && !viewSocket && watchingId) closeView();
+  // И повторную попытку после обрыва тоже: она ещё может дождаться ведущего.
+  if (!watching && !viewSocket && !viewRetries && watchingId) closeView();
+  $("hostNote").style.display = "none";
   startCapture(stream, myId);
   announceDisplays();
 }
@@ -1733,16 +1742,17 @@ function hostClosed(code, event) {
     const keyless = reason === "replaced" && !hostAuth?.keyed;
     hostStopped(keyless ? "К этому ID подключилось устройство с ключом владельца, трансляция остановлена. Если это не вы — получите новый ID."
                      : authText(reason, hostError?.message), reason === "replaced" && !keyless);
-    if ((reason === "id-claimed" || keyless) && !watching) offerNewId();
+    if (reason === "id-claimed" || keyless) offerNewId(false, watching ? "hostNote" : "status");
     return;
   }
   reconnectHost(code);
 }
 
-function offerNewId(restart = false) {
+function offerNewId(restart = false, box = "status") {
   if (idFromApp && !(window.mu && typeof window.mu.resetId === "function")) return;
-  $("status").insertAdjacentHTML("beforeend", '<br><button id="newId" style="margin-top:8px">Получить новый ID</button>');
+  $(box).insertAdjacentHTML("beforeend", '<br><button id="newId" style="margin-top:8px">Получить новый ID</button>');
   $("newId").onclick = async () => {
+    $("hostNote").style.display = "none";
     let next = null;
     if (window.mu && typeof window.mu.resetId === "function") { try { next = await window.mu.resetId(); } catch (_) {} }
     if (typeof next !== "string" || !/^\d{10}$/.test(next)) {
@@ -2512,10 +2522,12 @@ async function reconnectHost(code) {
 function hostStopped(reason, again = true) {
   stopHost();
   tellApp("host-stopped", "");
-  // Смотрят чужую трансляцию — её картинку сообщением не закрываем; без окна приложения о конце скажет строка эфира.
-  if (watching) return;
-  statusCard({ title: "Трансляция остановилась", lines: [reason, "Зрители ваш экран больше не видят."],
-               actions: [...(again ? [{ label: "Начать снова", primary: true, run: () => { status(""); share(); } }] : []), { label: "Закрыть", run: () => status("") }] });
+  // Смотрят чужую трансляцию — её картинку не закрываем: та же карточка, но в углу.
+  const corner = $("hostNote"), inCorner = watching, hide = () => (inCorner ? (corner.style.display = "none") : status(""));
+  const card = { title: "Трансляция остановилась", lines: [reason, "Зрители ваш экран больше не видят."],
+               actions: [...(again ? [{ label: "Начать снова", primary: true, run: () => { hide(); share(); } }] : []), { label: "Закрыть", run: hide }] };
+  if (!inCorner) return statusCard(card);
+  fillCard(corner, card); corner.style.display = "block";
 }
 // Окно закрыли или страницу перезагрузили посреди эфира: relay должен узнать, что трансляция закончена, а не ждать 45 с.
 window.addEventListener("pagehide", () => { if (capture || hostSocket) stopHost(); });
