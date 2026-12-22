@@ -1,7 +1,8 @@
 //! Съёмка окон (Windows Graphics Capture) и сборка их на холст.
 //!
 //! WGC снимает ровно одно окно, а меню, списки и диалоги — отдельные окна. Каждое снимается своим
-//! сеансом и кладётся на своё место; чужих окон на холсте нет, даже если они лежат сверху.
+//! сеансом и кладётся на своё место. Окон других процессов на холсте нет (см. `sys::app_windows`).
+use super::log::say;
 use super::sys::*;
 use super::Shared;
 use crate::gate::{black_area, grid, Gate, Tick};
@@ -77,6 +78,12 @@ impl Gpu {
         }
     }
 
+    /// Видеокарта отвалилась: сброс или обновление драйвера. Всё, что от неё создано, больше не работает.
+    pub fn lost(&self) -> bool {
+        // SAFETY: только чтение состояния.
+        unsafe { self.dev.GetDeviceRemovedReason() }.is_err()
+    }
+
     pub fn texture(&self, w: i32, h: i32, staging: bool) -> Result<ID3D11Texture2D> {
         let d = D3D11_TEXTURE2D_DESC {
             Width: w.max(1) as u32,
@@ -140,7 +147,7 @@ pub fn stuck(told: &mut usize) -> usize {
     let now = now100();
     let old: Vec<_> = lock(&CLOSING).iter().filter(|c| now - c.1 > 50_000_000).copied().collect();
     for (id, _, at) in old.iter().skip(*told) {
-        eprintln!("съёмка окна {id} не закрывается: {at}");
+        say(format!("съёмка окна {id} не закрывается: {at}"));
     }
     *told = old.len();
     old.len()
@@ -158,6 +165,8 @@ pub struct Layer {
     pub radius: i32,
     pub gate: Gate,
     pub error: Option<String>,
+    /// Сколько кадров подряд не удалось забрать.
+    pub fails: u32,
     pool: Option<Direct3D11CaptureFramePool>,
     session: Option<GraphicsCaptureSession>,
     pool_size: SizeInt32,
@@ -215,6 +224,7 @@ impl Layer {
             radius: 0,
             gate: Gate::default(),
             error: None,
+            fails: 0,
             pool: None,
             session: None,
             pool_size: SizeInt32::default(),
@@ -286,9 +296,19 @@ impl Layer {
         }
         if let Some(f) = newest {
             match self.take(g, &f) {
-                Ok(true) => (news.changed, news.since) = (true, Some(oldest)),
-                Ok(false) => {}
-                Err(e) => self.error = Some(code(&e)),
+                Ok(show) => {
+                    self.fails = 0;
+                    if show {
+                        (news.changed, news.since) = (true, Some(oldest));
+                    }
+                }
+                Err(e) => {
+                    self.fails += 1;
+                    // В журнал — только первая ошибка подряд.
+                    if self.fails == 1 {
+                        self.error = Some(code(&e));
+                    }
+                }
             }
             let _ = f.Close();
         }
@@ -337,7 +357,7 @@ impl Layer {
         Ok(show)
     }
 
-    /// Рисует окно на холст; место — в координатах холста, None — рисовать нечего.
+    /// Рисует окно на холст. Ответ — видимая часть в координатах холста; None — рисовать нечего.
     pub fn draw(&self, g: &Gpu, c: &Canvas) -> Option<Area> {
         let (tex, w, h) = self.tex.as_ref()?;
         let p = self.gate.place();
@@ -351,7 +371,7 @@ impl Layer {
                 copy(g, &c.tex, (v.l - c.at.l, v.t - c.at.t), tex, v.moved(-full.l, -full.t));
             }
         }
-        Some(full.moved(-c.at.l, -c.at.t))
+        Some(full.cut(&c.at).moved(-c.at.l, -c.at.t))
     }
 }
 

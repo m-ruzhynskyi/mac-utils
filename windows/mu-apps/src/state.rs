@@ -127,6 +127,45 @@ impl Polish {
     }
 }
 
+/// Кадр ждут, а кодировщик его не берёт: события от видеокарты могли прекратиться совсем.
+#[derive(Default)]
+pub struct Stall(Option<i64>);
+impl Stall {
+    /// true — ждём уже три секунды подряд, пора заводить кодировщик заново.
+    pub fn see(&mut self, now: i64, waiting: bool) -> bool {
+        if !waiting {
+            self.0 = None;
+            return false;
+        }
+        let hung = now - *self.0.get_or_insert(now) >= 30_000_000;
+        if hung {
+            self.0 = None;
+        }
+        hung
+    }
+}
+
+/// Сколько раз подряд съёмку заводили заново. Минута без сбоев — счёт с начала.
+#[derive(Default)]
+pub struct Resets {
+    n: u32,
+    last: i64,
+}
+impl Resets {
+    /// Ещё один сбой; false — чинить бесполезно.
+    pub fn again(&mut self, now: i64) -> bool {
+        if now - self.last > 600_000_000 {
+            self.n = 0;
+        }
+        (self.n, self.last) = (self.n + 1, now);
+        self.n <= 5
+    }
+    /// Видеокарта подводит раз за разом: дальше сжимаем процессором.
+    pub fn no_hardware(&self) -> bool {
+        self.n >= 3
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -194,5 +233,24 @@ mod tests {
         assert_eq!(hits, 3);
         p.changed(9000 * MS);
         assert!(!p.due(9010 * MS) && p.due(9080 * MS));
+    }
+
+    #[test]
+    fn stall_needs_three_seconds_in_a_row() {
+        let mut s = Stall::default();
+        assert!(!s.see(0, true) && !s.see(29_000_000, true) && !s.see(29_500_000, false));
+        assert!(!s.see(31_000_000, true) && !s.see(60_000_000, true) && s.see(61_000_000, true));
+        assert!(!s.see(61_100_000, true));
+    }
+    #[test]
+    fn resets_are_forgiven_after_a_minute() {
+        let mut r = Resets::default();
+        // Сбой раз в две минуты — сколько угодно.
+        for i in 1..50 {
+            assert!(r.again(i * 1_200_000_000) && !r.no_hardware());
+        }
+        let t = 100_000_000_000;
+        assert_eq!((0..6).map(|i| r.again(t + i * 10_000_000)).collect::<Vec<_>>(), [true, true, true, true, true, false]);
+        assert!(r.no_hardware());
     }
 }

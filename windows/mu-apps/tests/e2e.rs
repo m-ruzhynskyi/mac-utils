@@ -81,7 +81,7 @@ impl Rig {
         });
         let mut s = Self { demo, main, helper, rx, events: vec![], frames: vec![] };
         let pid = s.demo.0.id();
-        s.say(&format!("attach {pid}"));
+        s.say(&format!("attach {pid} 7"));
         s
     }
     fn say(&mut self, line: &str) {
@@ -156,7 +156,7 @@ fn whole_life() {
     assert!(r.frames.is_empty());
     r.say("go 600");
     let first = r.frame("главное окно", |i| of(i, Kind::Main).is_some());
-    assert!(r.frames[0].key && first.epoch == 1);
+    assert!(r.frames[0].key && r.frames[0].info.frame == 0 && first.epoch == 7);
     r.rest(900);
 
     // Размер: по запросу, и в ответ — что вышло на деле.
@@ -268,6 +268,53 @@ fn hidden_owner() {
     r.frame("главное окно", |i| of(i, Kind::Main).is_some());
 }
 
+/// Съёмка сломалась: новая эпоха с полного кадра, прежняя больше не появляется, разрешения не теряются.
+#[test]
+fn recovers() {
+    let mut r = Rig::start(&[]);
+    r.event(0, r#""state":"ready""#, 10);
+    r.say("go 600");
+    r.frame("первая эпоха", |i| i.epoch == 7);
+    for epoch in 8..=10 {
+        r.say("test-broken");
+        r.frame("новая эпоха", |i| i.epoch == epoch);
+        r.rest(500);
+    }
+    for (a, b) in r.frames.iter().zip(&r.frames[1..]) {
+        let next = if a.info.epoch == b.info.epoch { b.info.frame == a.info.frame + 1 } else { b.info.epoch == a.info.epoch + 1 && b.info.frame == 0 && b.key };
+        assert!(next, "порядок кадров: {:?} → {:?}", a.info, b.info);
+    }
+    // Чинить без конца нельзя: шестая поломка за минуту завершает помощника.
+    for _ in 0..3 {
+        r.say("test-broken");
+        r.rest(1500);
+    }
+    assert_eq!(r.helper.0.wait().unwrap().code(), Some(1));
+}
+
+/// Помощник встал или упал, а его журнал никто не читает: выйти он всё равно обязан.
+#[test]
+fn dies_without_reader() {
+    for (what, code) in [("test-hang", 3), ("test-panic", 4)] {
+        let demo = Kill(Command::new(demo_exe()).spawn().unwrap());
+        let mut c = Kill(Command::new(env!("CARGO_BIN_EXE_mu-apps")).stdin(Stdio::piped()).stdout(Stdio::null()).stderr(Stdio::piped()).spawn().unwrap());
+        drop(c.0.stderr.take());
+        let mut to = c.0.stdin.take().unwrap();
+        writeln!(to, "attach {} 1", demo.0.id()).unwrap();
+        std::thread::sleep(Duration::from_secs(2));
+        writeln!(to, "{what}").unwrap();
+        let end = Instant::now() + Duration::from_secs(14);
+        let got = loop {
+            if let Some(s) = c.0.try_wait().unwrap() {
+                break s.code();
+            }
+            assert!(Instant::now() < end, "{what}: помощник не вышел");
+            std::thread::sleep(Duration::from_millis(50));
+        };
+        assert_eq!(got, Some(code), "{what}");
+    }
+}
+
 /// Помощник без MU Station жить не должен.
 #[test]
 fn dies_with_parent() {
@@ -334,7 +381,7 @@ fn soak() {
 /// Весь поток — ffmpeg: ни одной ошибки, кадров столько же, внутри окон нет чёрного.
 fn decode(frames: &[Frame]) {
     let (w, h) = (usize::from(frames[0].info.canvas.0), usize::from(frames[0].info.canvas.1));
-    assert!(frames.iter().all(|f| f.info.epoch == 1), "холст сменился, а не должен был");
+    assert!(frames.iter().all(|f| f.info.epoch == 7), "холст сменился, а не должен был");
     let mut c = Command::new(std::env::var("MU_FFMPEG").unwrap_or("ffmpeg".into()))
         .args(["-v", "error", "-xerror", "-f", "h264", "-i", "pipe:0", "-fps_mode", "passthrough", "-f", "rawvideo", "-pix_fmt", "bgr24", "pipe:1"])
         .stdin(Stdio::piped())

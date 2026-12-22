@@ -1,6 +1,7 @@
 //! Разговор с MU Station через stdin и stdout. Сети здесь нет.
 //!
-//! stdin — строки: `attach <pid>`, `size <n> <w> <h>`, `go <кадров>`, `key`, `restore`, `stop`.
+//! stdin — строки: `attach <pid> <эпоха>`, `size <n> <w> <h>`, `go <кадров>`, `key`, `restore`, `stop`.
+//! Эпоху первого холста задаёт MU Station: после перезапуска помощника счёт продолжается, а не начинается с 1.
 //! Закрылся stdin — помощник выходит.
 //! stdout — записи `длина u32 (big-endian) | вид u8 | тело`: вид 1 — событие JSON, вид 2 — кадр видео.
 use crate::geo::Area;
@@ -8,7 +9,8 @@ use std::fmt::Write as _;
 
 #[derive(Debug, PartialEq, Clone, Copy)]
 pub enum Cmd {
-    Attach(u32),
+    /// Номер процесса и эпоха первого холста.
+    Attach(u32, u32),
     /// Номер просьбы и желаемый видимый размер окна.
     Size {
         n: u32,
@@ -22,6 +24,16 @@ pub enum Cmd {
     /// Развернуть свёрнутое.
     Restore,
     Stop,
+    /// Поломка по заказу теста; в выпускной сборке таких команд нет.
+    Fault(Fault),
+}
+#[derive(Debug, PartialEq, Clone, Copy)]
+pub enum Fault {
+    /// Съёмка сломалась.
+    Broken,
+    /// Главный цикл встал.
+    Hang,
+    Panic,
 }
 /// Незнакомая или кривая строка — None, её пропускают.
 pub fn parse(line: &str) -> Option<Cmd> {
@@ -37,12 +49,15 @@ pub fn parse(line: &str) -> Option<Cmd> {
     }
     let side = |v: u32| (16..=16384).contains(&v).then_some(v as i32);
     match (name, nums.as_slice()) {
-        ("attach", &[pid]) if pid > 4 => Some(Cmd::Attach(pid)),
+        ("attach", &[pid, epoch]) if pid > 4 && epoch > 0 => Some(Cmd::Attach(pid, epoch)),
         ("size", &[n, w, h]) => Some(Cmd::Size { n, w: side(w)?, h: side(h)? }),
         ("go", &[n]) if n <= 600 => Some(Cmd::Go(n)),
         ("key", []) => Some(Cmd::Key),
         ("restore", []) => Some(Cmd::Restore),
         ("stop", []) => Some(Cmd::Stop),
+        ("test-broken", []) if cfg!(debug_assertions) => Some(Cmd::Fault(Fault::Broken)),
+        ("test-hang", []) if cfg!(debug_assertions) => Some(Cmd::Fault(Fault::Hang)),
+        ("test-panic", []) if cfg!(debug_assertions) => Some(Cmd::Fault(Fault::Panic)),
         _ => None,
     }
 }
@@ -74,7 +89,7 @@ pub struct Win {
     pub id: u32,
     pub kind: Kind,
     pub radius: u8,
-    /// Место на холсте; может выходить за его край.
+    /// Место на холсте, обрезанное по его краю.
     pub at: Area,
 }
 #[derive(Clone, PartialEq, Debug, Default)]
@@ -132,7 +147,7 @@ pub fn read_video(b: &[u8]) -> Option<(FrameInfo, bool, &[u8])> {
     let (epoch, frame) = (u32::from_be_bytes(r.take()?), u32::from_be_bytes(r.take()?));
     let canvas = (u16::from_be_bytes(r.take()?), u16::from_be_bytes(r.take()?));
     let [n] = r.take()?;
-    if key > 1 || !(1..=MAX_WINS).contains(&usize::from(n)) || !(16..=4096).contains(&canvas.0) || !(16..=2304).contains(&canvas.1) || canvas.0 % 2 + canvas.1 % 2 != 0 {
+    if key > 1 || !(1..=MAX_WINS).contains(&usize::from(n)) || epoch == 0 || !crate::geo::canvas_ok(canvas.0.into(), canvas.1.into()) {
         return None;
     }
     let mut wins = vec![];
@@ -141,10 +156,14 @@ pub fn read_video(b: &[u8]) -> Option<(FrameInfo, bool, &[u8])> {
         let [kind, radius] = r.take()?;
         let kind = [Kind::Main, Kind::Menu, Kind::Dialog, Kind::List, Kind::Tip, Kind::Other].get(usize::from(kind)).copied()?;
         let [x, y, w, h] = [r.take()?, r.take()?, r.take()?, r.take()?].map(i32::from_be_bytes);
-        if ![x, y].iter().all(|v| (-32768..=32768).contains(v)) || ![w, h].iter().all(|v| (1..=16384).contains(v)) {
+        let (x64, y64) = (i64::from(x) + i64::from(w), i64::from(y) + i64::from(h));
+        if x < 0 || y < 0 || w < 1 || h < 1 || x64 > canvas.0.into() || y64 > canvas.1.into() || wins.iter().any(|o: &Win| o.id == id) {
             return None;
         }
         wins.push(Win { id, kind, radius, at: Area::new(x, y, x + w, y + h) });
+    }
+    if wins.iter().filter(|w| w.kind == Kind::Main).count() != 1 {
+        return None;
     }
     Some((FrameInfo { epoch, frame, canvas, wins }, key == 1, r.0))
 }
@@ -170,7 +189,7 @@ mod tests {
 
     #[test]
     fn commands() {
-        assert_eq!(parse("attach 1234\r"), Some(Cmd::Attach(1234)));
+        assert_eq!(parse("attach 1234 7\r"), Some(Cmd::Attach(1234, 7)));
         assert_eq!(parse("size 3 1200 800"), Some(Cmd::Size { n: 3, w: 1200, h: 800 }));
         assert_eq!((parse("key"), parse("go 2"), parse("stop"), parse("restore")), (Some(Cmd::Key), Some(Cmd::Go(2)), Some(Cmd::Stop), Some(Cmd::Restore)));
         for bad in [
@@ -179,7 +198,9 @@ mod tests {
             "attach",
             "attach 0",
             "attach -5",
-            "attach 5 6",
+            "attach 5",
+            "attach 5 0",
+            "attach 5 6 7",
             "attach C:\\a.exe",
             "size 1 2 3",
             "size 1 99999 800",
@@ -199,7 +220,7 @@ mod tests {
             epoch: 2,
             frame: 77,
             canvas: (2560, 1600),
-            wins: vec![Win { id: 9, kind: Kind::Menu, radius: 8, at: Area::new(-20, 5, 300, 400) }, Win { id: 1, kind: Kind::Main, radius: 0, at: Area::new(0, 0, 1200, 800) }],
+            wins: vec![Win { id: 9, kind: Kind::Menu, radius: 8, at: Area::new(0, 5, 300, 400) }, Win { id: 1, kind: Kind::Main, radius: 0, at: Area::new(0, 0, 1200, 800) }],
         };
         let b = video(&i, true, &[0, 0, 0, 1, 0x65]);
         assert_eq!(b.len(), 14 + 44 + 5);
@@ -214,7 +235,17 @@ mod tests {
                 let _ = read_video(&c);
             }
         }
-        assert!(read_video(&video(&FrameInfo { wins: vec![], ..i }, false, &[])).is_none());
+        let reads = |i: &FrameInfo| read_video(&video(i, false, &[])).is_some();
+        let with = |f: &dyn Fn(&mut FrameInfo)| {
+            let mut c = i.clone();
+            f(&mut c);
+            reads(&c)
+        };
+        assert!(reads(&i) && with(&|c| c.canvas = (2160, 3840)));
+        assert!(!with(&|c| c.wins.clear()) && !with(&|c| c.epoch = 0) && !with(&|c| c.canvas = (5120, 1440)));
+        // Главное окно ровно одно, номера не повторяются, вырезка целиком на холсте.
+        assert!(!with(&|c| c.wins.truncate(1)) && !with(&|c| c.wins[0].kind = Kind::Main) && !with(&|c| c.wins[0].id = 1));
+        assert!(!with(&|c| c.wins[0].at.l = -1) && !with(&|c| c.wins[0].at.r = 2561) && !with(&|c| c.wins[0].at.r = i32::MAX));
     }
 
     #[test]

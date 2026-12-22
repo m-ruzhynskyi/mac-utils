@@ -1,15 +1,15 @@
 //! Главный цикл: команды от MU Station, окна программы, кадры наружу.
 use super::capture::{adapters, stuck, Canvas, Gpu, Layer};
 use super::encoder::{Encoder, Job, Sink};
+use super::log::{no_dumps, quit, say};
 use super::sys::{self, code, now100, Hwnd, Process, Wake};
 use crate::geo::{canvas_of, Area};
 use crate::h264::Unit;
 use crate::lock;
-use crate::state::{Polish, Seen, Sizing, State, Watch};
-use crate::wire::{self, Cmd, FrameInfo, Win, MAX_WINS};
+use crate::state::{Polish, Resets, Seen, Sizing, Stall, State, Watch};
+use crate::wire::{self, Cmd, Fault, FrameInfo, Win, MAX_WINS};
 use std::collections::HashMap;
 use std::io::{BufRead, Write};
-use std::process::ExitCode;
 use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
 use std::sync::{mpsc, Arc, Mutex};
 
@@ -47,9 +47,9 @@ struct Video {
     hardware: bool,
 }
 impl Video {
-    fn new(at: Area, sink: &Sink, wake: &Arc<Wake>) -> Result<Self, String> {
+    fn new(at: Area, try_hardware: bool, sink: &Sink, wake: &Arc<Wake>) -> Result<Self, String> {
         let mut last = String::from("нет видеокарты");
-        for a in adapters() {
+        for a in adapters().into_iter().filter(|_| try_hardware) {
             let r = Gpu::new(Some(&a)).and_then(|gpu| {
                 let canvas = Canvas::new(&gpu, at)?;
                 let enc = Encoder::new(&gpu, &canvas, true, sink, wake)?;
@@ -60,7 +60,7 @@ impl Video {
                 Err(e) => last = code(&e),
             }
         }
-        eprintln!("кодировщика на видеокарте нет ({last}), сжимаю процессором");
+        say(format!("кодировщика на видеокарте нет ({last}), сжимаю процессором"));
         // Сначала видеокарта только для сборки картинки, потом совсем без неё.
         for a in adapters().iter().map(Some).chain([None]) {
             let r = Gpu::new(a).and_then(|gpu| {
@@ -77,16 +77,21 @@ impl Video {
     }
 }
 
-pub fn main() -> ExitCode {
+/// Коды выхода: 0 — закончил, 1 — ошибка, 2 — не начал, 3 — встал главный цикл, 4 — паника.
+pub fn main() -> ! {
+    no_dumps();
+    quit(work())
+}
+fn work() -> u32 {
     if let Err(e) = sys::prepare() {
-        eprintln!("Media Foundation: {}", code(&e));
-        return ExitCode::from(2);
+        say(format!("Media Foundation: {}", code(&e)));
+        return 2;
     }
     let wake = match Wake::new() {
         Ok(w) => Arc::new(w),
         Err(e) => {
-            eprintln!("событие: {}", code(&e));
-            return ExitCode::from(2);
+            say(format!("событие: {}", code(&e)));
+            return 2;
         }
     };
     let (tx, rx) = mpsc::channel();
@@ -106,25 +111,25 @@ pub fn main() -> ExitCode {
         bell.set();
     });
     let out = Arc::new(Out { to: Mutex::new(std::io::stdout()), broken: AtomicBool::new(false) });
-    let pid = loop {
+    let (pid, epoch) = loop {
         match rx.recv() {
-            Ok(Cmd::Attach(p)) => break p,
-            Ok(Cmd::Stop) | Err(_) => return ExitCode::SUCCESS,
+            Ok(Cmd::Attach(p, e)) => break (p, e),
+            Ok(Cmd::Stop) | Err(_) => return 0,
             Ok(_) => {}
         }
     };
     match Process::open(pid) {
-        Ok(p) => match (App { out: out.clone(), wake, rx, process: p }).run() {
-            Ok(()) => ExitCode::SUCCESS,
+        Ok(p) => match (App { out: out.clone(), wake, rx, process: p, epoch }).run() {
+            Ok(()) => 0,
             Err(e) => {
-                eprintln!("остановился: {e}");
+                say(format!("остановился: {e}"));
                 out.event(&format!(r#"{{"ev":"error","code":{}}}"#, wire::text(&e)));
-                ExitCode::from(1)
+                1
             }
         },
         Err(e) => {
             out.event(&format!(r#"{{"ev":"error","code":"{}"}}"#, code(&e)));
-            ExitCode::from(1)
+            1
         }
     }
 }
@@ -134,6 +139,7 @@ struct App {
     wake: Arc<Wake>,
     rx: mpsc::Receiver<Cmd>,
     process: Process,
+    epoch: u32,
 }
 impl App {
     fn run(self) -> Result<(), String> {
@@ -160,14 +166,21 @@ impl App {
         let mut ids: HashMap<Hwnd, u32> = HashMap::new();
         // Окна, которые Windows пока не даёт снимать: (сколько раз пробовали, когда пробовать снова).
         let mut later: HashMap<Hwnd, (u32, i64)> = HashMap::new();
-        let (mut last_id, mut epoch, mut frame) = (0u32, 0u32, 0u32);
+        let (mut last_id, mut epoch) = (0u32, self.epoch);
+        // Сколько холстов уже было: у каждого своя эпоха.
+        let mut canvases = 0u32;
         let (mut credit, mut key, mut dirty) = (0u32, false, false);
         let mut since: Option<i64> = None;
         let mut geometry: Vec<(Hwnd, Area)> = vec![];
         let mut title = None;
         let mut told = now100();
         let mut told_stuck = 0;
-        let (mut forced, mut resets) = (0u32, 0u32);
+        let mut forced = 0u32;
+        let (mut resets, mut stall) = (Resets::default(), Stall::default());
+        // Что сломалось и до какого времени подождать, прежде чем заводить съёмку заново.
+        let mut broken: Option<&str> = None;
+        let mut pause = 0i64;
+        let mut too_big = false;
         loop {
             sys::step("ожидание");
             self.wake.wait(6);
@@ -182,7 +195,10 @@ impl App {
                         sizing.asked(now100(), n);
                     }
                     Cmd::Stop => return Ok(()),
-                    Cmd::Attach(_) | Cmd::Restore | Cmd::Size { .. } => {}
+                    Cmd::Fault(Fault::Broken) => broken = Some("проверка"),
+                    Cmd::Fault(Fault::Hang) => std::thread::sleep(std::time::Duration::from_secs(60)),
+                    Cmd::Fault(Fault::Panic) => panic!("проверка"),
+                    Cmd::Attach(..) | Cmd::Restore | Cmd::Size { .. } => {}
                 }
             }
             if self.out.broken.load(SeqCst) {
@@ -222,22 +238,56 @@ impl App {
 
             sys::step("холст");
             // Холст — экран, на котором программа. Сменился экран или умер кодировщик — всё заново.
-            let at = canvas_of(sys::monitor(main).0);
-            if at.w() < 16 || at.h() < 16 {
-                continue;
-            }
-            if video.as_ref().is_none_or(|v| v.canvas.at != at || v.enc.dead()) {
-                if video.as_ref().is_some_and(|v| v.canvas.at == at) {
-                    resets += 1;
-                    if resets > 5 {
-                        return Err("кодировщик не работает".into());
-                    }
+            let screen = sys::monitor(main).0;
+            let Some(at) = canvas_of(screen) else {
+                if screen.w() >= 16 && screen.h() >= 16 && !std::mem::replace(&mut too_big, true) {
+                    self.out.event(r#"{"ev":"error","code":"screen-too-big"}"#);
                 }
                 layers.clear();
                 geometry.clear();
-                drop(video.take());
-                let v = Video::new(at, &sink, &self.wake)?;
-                (epoch, frame, key) = (epoch + 1, 0, true);
+                credit = (credit + video.take().map_or(0, |v| v.enc.retire())).min(600);
+                continue;
+            };
+            too_big = false;
+            if let Some(v) = &video {
+                if v.gpu.lost() {
+                    broken = Some("видеокарта сброшена");
+                } else if v.enc.dead() {
+                    broken = Some("кодировщик остановился");
+                }
+            }
+            let now = now100();
+            if let Some(why) = broken.take() {
+                say(format!("съёмка заново: {why}"));
+                if !resets.again(now) {
+                    return Err(why.into());
+                }
+                layers.clear();
+                geometry.clear();
+                credit = (credit + video.take().map_or(0, |v| v.enc.retire())).min(600);
+                // Драйверу после сброса нужно время, иначе видеокарты ещё не будет в списке.
+                pause = now + 10_000_000;
+            }
+            if now < pause {
+                continue;
+            }
+            if video.as_ref().is_none_or(|v| v.canvas.at != at) {
+                layers.clear();
+                geometry.clear();
+                credit = (credit + video.take().map_or(0, |v| v.enc.retire())).min(600);
+                let v = match Video::new(at, !resets.no_hardware(), &sink, &self.wake) {
+                    Ok(v) => v,
+                    Err(e) => {
+                        say(format!("съёмка не началась: {e}"));
+                        broken = Some("съёмка не начинается");
+                        continue;
+                    }
+                };
+                if canvases > 0 {
+                    epoch = epoch.checked_add(1).ok_or("эпохи кончились")?;
+                }
+                canvases += 1;
+                (key, stall) = (true, Stall::default());
                 self.out.event(&format!(r#"{{"ev":"video","epoch":{epoch},"w":{},"h":{},"hardware":{}}}"#, at.w(), at.h(), v.hardware));
                 video = Some(v);
             }
@@ -245,7 +295,7 @@ impl App {
 
             sys::step("список окон");
             // Окна: что закрылось, что открылось, что сдвинулось.
-            let mut wins = sys::app_windows(self.process.pid, main);
+            let mut wins = sys::app_windows(self.process.pid);
             wins.retain(|(_, a)| !a.cut(&at).empty());
             sys::step("закрытие съёмки");
             layers.retain(|l| {
@@ -270,7 +320,7 @@ impl App {
                 let mut l = Layer::open(&v.gpu, *h, id, (*h == main).then_some(at), &self.wake);
                 let Some(e) = l.error.take() else {
                     if later.remove(h).is_some() {
-                        eprintln!("окно {id} снимается с попытки {}", tries.0 + 1);
+                        say(format!("окно {id} снимается с попытки {}", tries.0 + 1));
                     }
                     layers.push(l);
                     continue;
@@ -279,7 +329,7 @@ impl App {
                 let n = tries.0 + 1;
                 later.insert(*h, (n, now100() + if n < 20 { 300_000 } else { 10_000_000 }));
                 if n == 1 || n == 20 {
-                    eprintln!("окно {id} не снимается, попытка {n}: {e}");
+                    say(format!("окно {id} не снимается, попытка {n}: {e}"));
                 }
                 if n == 20 && *h == main {
                     self.out.event(&format!(r#"{{"ev":"error","code":"{e}"}}"#));
@@ -296,22 +346,41 @@ impl App {
                     (x, y) => x.or(y),
                 };
                 if let Some(e) = l.error.take() {
-                    eprintln!("окно {} не снимается: {e}", l.id);
+                    say(format!("окно {} не снимается: {e}", l.id));
                     if l.hwnd == main {
                         self.out.event(&format!(r#"{{"ev":"error","code":"{e}"}}"#));
                     }
                 }
             }
             geometry = wins;
+            // Окно раз за разом не отдаёт кадры — открываем его съёмку заново.
+            layers.retain(|l| {
+                if l.fails >= 10 {
+                    say(format!("окно {}: съёмка заново", l.id));
+                    later.insert(l.hwnd, (0, now100() + 10_000_000));
+                }
+                l.fails < 10
+            });
             let now = now100();
             if changed {
                 polish.changed(now);
             }
             dirty |= changed || polish.due(now);
 
+            // Потерянные кадры: разрешения на них возвращаются, дальше нужен полный кадр.
+            let (back, ask) = v.enc.settle();
+            credit = credit.saturating_add(back).min(600);
+            key |= ask;
+
             // Кадр уходит, только если его ждут, кодировщик свободен и главное окно уже нарисовано.
             let main_ready = layers.iter().any(|l| l.hwnd == main && l.ready());
-            if (dirty || key) && credit > 0 && main_ready && v.enc.ready() {
+            let wanted = (dirty || key) && credit > 0 && main_ready;
+            let ready = v.enc.ready();
+            if stall.see(now, wanted && !ready) {
+                broken = Some("кодировщик не отвечает");
+                continue;
+            }
+            if wanted && ready {
                 sys::step("сборка картинки");
                 v.canvas.clear(&v.gpu);
                 let mut shown = vec![];
@@ -330,21 +399,22 @@ impl App {
                         shown.extend(keep);
                     }
                 }
-                let info = FrameInfo { epoch, frame, canvas: (at.w() as u16, at.h() as u16), wins: shown };
+                // Главное окно целиком за краем экрана: показывать нечего.
+                if !shown.iter().any(|w| w.kind == wire::Kind::Main) {
+                    (dirty, key) = (false, true);
+                    continue;
+                }
+                // Номер кадру даёт отправка: потерянный кадр не оставит дырки.
+                let info = FrameInfo { epoch, frame: 0, canvas: (at.w() as u16, at.h() as u16), wins: shown };
                 sys::step("сжатие");
                 match v.enc.encode(&v.gpu, &v.canvas, Job { info, since: since.take() }, key) {
                     Ok(()) => {
-                        frame = frame.wrapping_add(1);
                         credit -= 1;
                         (dirty, key) = (false, false);
                     }
                     Err(e) => {
-                        eprintln!("кадр не сжался: {}", code(&e));
-                        resets += 1;
-                        if resets > 5 {
-                            return Err(code(&e));
-                        }
-                        video = None;
+                        say(format!("кадр не сжался: {}", code(&e)));
+                        broken = Some("кадр не сжимается");
                     }
                 }
             }

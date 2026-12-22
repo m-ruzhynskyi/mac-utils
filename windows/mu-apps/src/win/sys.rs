@@ -1,4 +1,5 @@
 //! Окна, процессы и время. Обёртки без указателей наружу.
+use super::log::{quit, say};
 use crate::geo::Area;
 use crate::lock;
 use crate::wire::{kind_of, Kind};
@@ -150,22 +151,30 @@ unsafe extern "system" fn enum_cb(h: HWND, l: LPARAM) -> BOOL {
     unsafe { (*(l.0 as *mut Vec<Hwnd>)).push(h.0 as isize) };
     true.into()
 }
-/// Видимые окна программы сверху вниз: её самой и всё, чем владеет главное окно.
-pub fn app_windows(pid: u32, main: Hwnd) -> Vec<(Hwnd, Area)> {
+/// Видимые окна программы сверху вниз. Только её собственного процесса: владельцем своего окна главное окно
+/// программы может назвать и чужой процесс (накладка, ввод паролей), поэтому владелец ничего не доказывает.
+/// Окна других процессов появятся здесь вместе со списком разрешённых потомков из спецификации.
+pub fn app_windows(pid: u32) -> Vec<(Hwnd, Area)> {
     let mut all: Vec<Hwnd> = vec![];
     // SAFETY: перебор идёт здесь же, до выхода из функции.
     let _ = unsafe { EnumWindows(Some(enum_cb), LPARAM(&mut all as *mut _ as isize)) };
     all.into_iter()
         .filter(|&h| visible(h) && !minimized(h))
-        .filter(|&h| pid_of(h) == pid || (main != 0 && root_owner(h) == main))
+        .filter(|&h| pid_of(h) == pid)
         .filter(|&h| dwm::<u32>(h, DWMWA_CLOAKED).unwrap_or(0) == 0 && class_name(h) != "SysShadow")
         .map(|h| (h, frame_rect(h)))
         .filter(|(_, r)| r.w() > 2 && r.h() > 2)
         .collect()
 }
-/// Главное окно: самое большое из видимых.
+/// Главное окно: самое большое из видимых без настоящего владельца. У старых программ владелец бывает спрятанный
+/// или пустой, он не считается.
 pub fn find_main(pid: u32) -> Option<Hwnd> {
-    app_windows(pid, 0).into_iter().filter(|(h, r)| r.w() > 120 && r.h() > 80 && root_owner(*h) == *h).max_by_key(|(_, r)| i64::from(r.w()) * i64::from(r.h())).map(|w| w.0)
+    let real = |o: Hwnd| visible(o) && !outer_rect(o).empty();
+    app_windows(pid)
+        .into_iter()
+        .filter(|(h, r)| r.w() > 120 && r.h() > 80 && (root_owner(*h) == *h || !real(root_owner(*h))))
+        .max_by_key(|(_, r)| i64::from(r.w()) * i64::from(r.h()))
+        .map(|w| w.0)
 }
 /// (весь экран, рабочая область) там, где стоит окно.
 pub fn monitor(h: Hwnd) -> (Area, Area) {
@@ -222,12 +231,12 @@ pub fn watchdog() {
             let (name, at) = *lock(&STEP);
             let stuck = now100() - at;
             if stuck > 20_000_000 && !told {
-                eprintln!("главный цикл стоит: {name}");
+                say(format!("главный цикл стоит: {name}"));
             }
             told = stuck > 20_000_000;
             if stuck > 80_000_000 {
-                eprintln!("главный цикл не ожил, выхожу: {name}");
-                std::process::exit(3);
+                say(format!("главный цикл не ожил, выхожу: {name}"));
+                quit(3);
             }
         }
     });

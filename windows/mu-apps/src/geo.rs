@@ -55,9 +55,16 @@ pub fn rounded_parts(w: i32, h: i32, radius: i32) -> Vec<Area> {
     v
 }
 
-/// Размер холста: экран программы, чётный и не больше, чем умеют видеоблоки H.264.
-pub fn canvas_of(monitor: Area) -> Area {
-    Area { r: monitor.l + (monitor.w().min(4096) & !1), b: monitor.t + (monitor.h().min(2304) & !1), ..monitor }
+/// Возьмёт ли H.264 такую картинку: сторона до 4096, всего до 36 864 блоков 16×16 (4096×2304 или 2160×3840).
+pub fn canvas_ok(w: i32, h: i32) -> bool {
+    let side = |v: i32| (16..=4096).contains(&v) && v & 1 == 0;
+    side(w) && side(h) && ((w + 15) / 16) * ((h + 15) / 16) <= 36_864
+}
+/// Холст: экран программы, стороны чётные. None — экран больше предела; обрезать его нельзя,
+/// окно за обрезанным краем пропало бы молча.
+pub fn canvas_of(monitor: Area) -> Option<Area> {
+    let c = Area { r: monitor.l + (monitor.w() & !1), b: monitor.t + (monitor.h() & !1), ..monitor };
+    canvas_ok(c.w(), c.h()).then_some(c)
 }
 
 /// Куда поставить окно, чтобы его видимая часть стала `w`×`h` и целиком осталась на экране.
@@ -89,9 +96,10 @@ mod tests {
 
     #[test]
     fn canvas_is_even_and_limited() {
-        assert_eq!(canvas_of(Area::new(-1367, 0, 0, 767)), Area::new(-1367, 0, -1, 766));
-        let c = canvas_of(Area::new(0, 0, 5120, 2880));
-        assert_eq!((c.w(), c.h()), (4096, 2304));
+        assert_eq!(canvas_of(Area::new(-1367, 0, 0, 767)), Some(Area::new(-1367, 0, -1, 766)));
+        let fits = |w, h| canvas_of(Area::new(0, 0, w, h)).is_some();
+        assert!(fits(4096, 2304) && fits(3840, 2160) && fits(2160, 3840) && fits(1920, 1080));
+        assert!(!fits(5120, 1440) && !fits(5120, 2880) && !fits(4096, 2306) && !fits(8, 600));
     }
 
     #[test]

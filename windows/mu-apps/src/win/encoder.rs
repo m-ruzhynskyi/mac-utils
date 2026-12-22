@@ -1,12 +1,13 @@
 //! H.264 через Media Foundation: видеокартой, а если её кодировщика нет — процессором.
 use super::capture::{Canvas, Gpu};
+use super::log::say;
 use super::sys::{code, now100, Wake};
 use super::Shared;
-use crate::h264::{Stream, Unit};
+use crate::flow::Flow;
+use crate::h264::{nals, Stream, Unit};
 use crate::lock;
 use crate::nv12;
 use crate::wire::FrameInfo;
-use std::collections::VecDeque;
 use std::mem::ManuallyDrop;
 use std::sync::atomic::{AtomicBool, AtomicI32, Ordering::SeqCst};
 use std::sync::{Arc, Mutex};
@@ -31,13 +32,14 @@ const BITRATE: u32 = 20_000_000;
 
 /// Общее у обоих путей: очередь отданных кадров и сборка потока.
 struct Tail {
-    pending: Mutex<VecDeque<Job>>,
+    flow: Mutex<Flow<Job>>,
     stream: Mutex<Stream>,
     sink: Sink,
+    /// Кодировщик списан. Держится на время отправки: после `close` не уйдёт ни одного его кадра.
+    closed: Mutex<bool>,
 }
 impl Tail {
-    fn done(&self, mft: &IMFTransform, id: u32, data: &[u8]) {
-        let job = lock(&self.pending).pop_front();
+    fn done(&self, mft: &IMFTransform, id: u32, (data, time): &Packet) {
         let mut s = lock(&self.stream);
         let mut unit = s.unit(data);
         if unit.is_none() && !s.has_header() {
@@ -47,11 +49,30 @@ impl Tail {
             }
         }
         drop(s);
-        if let (Some(job), Some(unit)) = (job, unit) {
+        // Одно описание потока без картинки — не кадр.
+        if unit.is_none() && !nals(data).iter().any(|n| matches!(n[0] & 31, 1..=5)) {
+            return;
+        }
+        let closed = lock(&self.closed);
+        if *closed {
+            return;
+        }
+        let sent = lock(&self.flow).out(*time, unit.as_ref().map(|u| u.key));
+        if let (Some((mut job, n)), Some(unit)) = (sent, unit) {
+            job.info.frame = n;
             (self.sink)(job, unit);
         }
     }
+    fn close(&self) {
+        *lock(&self.closed) = true;
+    }
+    fn left(&self) -> u32 {
+        let mut f = lock(&self.flow);
+        f.settle().0 + f.len() as u32
+    }
 }
+/// Сжатые данные и метка времени.
+type Packet = (Vec<u8>, Option<i64>);
 
 enum Path {
     /// Видеокарта: кадры отдаёт отдельный поток по событиям.
@@ -60,6 +81,7 @@ enum Path {
     Soft { stage: ID3D11Texture2D, broken: bool },
 }
 pub struct Encoder {
+    act: IMFActivate,
     mft: IMFTransform,
     api: Option<ICodecAPI>,
     ids: (u32, u32),
@@ -163,7 +185,7 @@ impl Encoder {
             common(&it)?;
             mft.SetInputType(ids.0, &it, 0)?;
 
-            let tail = Arc::new(Tail { pending: Mutex::default(), stream: Mutex::default(), sink: sink.clone() });
+            let tail = Arc::new(Tail { flow: Mutex::default(), stream: Mutex::default(), sink: sink.clone(), closed: Mutex::default() });
             let path = if hardware {
                 Path::Hard { convert: Convert::new(g, c)?, credits: Arc::default(), dead: Arc::default() }
             } else {
@@ -178,24 +200,36 @@ impl Encoder {
                     let (events, mft, _manager) = shared.get();
                     let r = listen(events, mft, ids.1, &credits, &tail, &wake);
                     if let Err(e) = r {
-                        eprintln!("кодировщик остановился: {}", code(&e));
+                        say(format!("кодировщик остановился: {}", code(&e)));
                     }
                     dead.store(true, SeqCst);
                     wake.set();
                 });
             }
-            Ok(Self { mft, api, ids, tail, path, size: (c.at.w(), c.at.h()), last: -1, t0: now100() })
+            Ok(Self { act: act.clone(), mft, api, ids, tail, path, size: (c.at.w(), c.at.h()), last: -1, t0: now100() })
         }
     }
 
     /// Возьмёт ли кадр прямо сейчас.
     pub fn ready(&self) -> bool {
         match &self.path {
-            Path::Hard { credits, .. } => !self.dead() && credits.load(SeqCst) > 0 && lock(&self.tail.pending).len() < RING - 2,
+            Path::Hard { credits, .. } => !self.dead() && credits.load(SeqCst) > 0 && lock(&self.tail.flow).len() < RING - 2,
             Path::Soft { .. } => !self.dead(),
         }
     }
+    /// (сколько разрешений на кадр вернуть, нужен ли полный кадр).
+    pub fn settle(&self) -> (u32, bool) {
+        lock(&self.tail.flow).settle()
+    }
+    /// Списать кодировщик: больше ни одного кадра. Ответ — сколько разрешений он не израсходовал.
+    pub fn retire(&self) -> u32 {
+        self.tail.close();
+        self.tail.left()
+    }
     pub fn dead(&self) -> bool {
+        if lock(&self.tail.flow).hopeless() {
+            return true;
+        }
         match &self.path {
             Path::Hard { dead, .. } => dead.load(SeqCst),
             Path::Soft { broken, .. } => *broken,
@@ -224,14 +258,14 @@ impl Encoder {
             s.AddBuffer(&buf)?;
             s.SetSampleTime(time)?;
             s.SetSampleDuration(166_667)?;
-            lock(&self.tail.pending).push_back(job);
+            lock(&self.tail.flow).put(time, job);
             if let Path::Hard { credits, .. } = &self.path {
                 credits.fetch_sub(1, SeqCst);
             }
             self.mft.ProcessInput(self.ids.0, &s, 0)
         };
         if let Err(e) = r {
-            lock(&self.tail.pending).pop_back();
+            lock(&self.tail.flow).undo();
             return Err(e);
         }
         if let Path::Soft { broken, .. } = &mut self.path {
@@ -251,11 +285,29 @@ impl Encoder {
 }
 impl Drop for Encoder {
     fn drop(&mut self) {
-        // SAFETY: просим закончить; поток событий получит «слив окончен» или ошибку и выйдет сам.
-        unsafe {
-            let _ = self.mft.ProcessMessage(MFT_MESSAGE_NOTIFY_END_OF_STREAM, 0);
-            let _ = self.mft.ProcessMessage(MFT_MESSAGE_COMMAND_DRAIN, 0);
-        }
+        self.tail.close();
+        let dead = match &self.path {
+            Path::Hard { dead, .. } => Some(dead.clone()),
+            Path::Soft { .. } => None,
+        };
+        let own = Shared((self.mft.clone(), self.act.clone()));
+        // Кодировщик мог зависнуть, поэтому прощаемся с ним в отдельном потоке.
+        std::thread::spawn(move || {
+            let (mft, act) = own.get();
+            // SAFETY: кадры этому кодировщику больше не идут; его поток событий дочитает остаток или получит ошибку.
+            unsafe {
+                let _ = mft.ProcessMessage(MFT_MESSAGE_NOTIFY_END_OF_STREAM, 0);
+                let _ = mft.ProcessMessage(MFT_MESSAGE_COMMAND_DRAIN, 0);
+            }
+            for _ in 0..100 {
+                if dead.as_ref().is_none_or(|d| d.load(SeqCst)) {
+                    break;
+                }
+                std::thread::sleep(std::time::Duration::from_millis(10));
+            }
+            // SAFETY: освобождает сеанс видеокарты; их мало, и сами они не возвращаются.
+            let _ = unsafe { act.ShutdownObject() };
+        });
     }
 }
 
@@ -307,7 +359,7 @@ fn listen(events: &IMFMediaEventGenerator, mft: &IMFTransform, id: u32, credits:
 }
 
 /// Один сжатый кадр; None — пока нечего.
-fn output(mft: &IMFTransform, id: u32) -> Result<Option<Vec<u8>>> {
+fn output(mft: &IMFTransform, id: u32) -> Result<Option<Packet>> {
     // SAFETY: образец и событие из ответа забираем ровно один раз; данные копируем до Unlock.
     unsafe {
         let info = mft.GetOutputStreamInfo(id)?;
@@ -334,12 +386,13 @@ fn output(mft: &IMFTransform, id: u32) -> Result<Option<Vec<u8>>> {
             r => r?,
         }
         let Some(s) = sample else { return Ok(None) };
+        let time = s.GetSampleTime().ok();
         let buf = s.ConvertToContiguousBuffer()?;
         let (mut p, mut n) = (std::ptr::null_mut(), 0);
         buf.Lock(&mut p, None, Some(&mut n))?;
         let data = std::slice::from_raw_parts(p, n as usize).to_vec();
         let _ = buf.Unlock();
-        Ok(Some(data))
+        Ok(Some((data, time)))
     }
 }
 

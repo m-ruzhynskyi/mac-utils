@@ -12,6 +12,10 @@ on:
 permissions:
   contents: read
 
+env:
+  # Версия закреплена: одинаковый код проверяется одинаково, пока её не сменят здесь.
+  RUSTUP_TOOLCHAIN: "1.100.1"
+
 concurrency:
   group: mu-apps-${{ github.ref }}
   cancel-in-progress: true
@@ -30,6 +34,7 @@ jobs:
           persist-credentials: false
       - name: Инструменты
         run: |
+          rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal -c clippy,rustfmt --no-self-update
           rustc --version
       - name: Оформление и правила кода
         run: |
@@ -46,7 +51,12 @@ jobs:
           "$DUMPBIN" -nologo -imports target/release/mu-apps.exe > imports.txt
           grep -q user32.dll -i imports.txt
           ls -l target/release/mu-apps.exe
-          if grep -iE "SendInput|keybd_event|mouse_event|OpenClipboard|GetClipboardData|winhttp|wininet|SetWindowsHook|WSASend|WSAConnect| connect$" imports.txt; then
+          echo "Библиотеки:"; grep -ioE "[a-z0-9_.-]+\.(dll|drv)$" imports.txt | sort -fu
+          # Сеть — по библиотекам: функция, взятая по номеру, в списке имён не видна.
+          if grep -iE "(ws2_32|wsock32|mswsock|winhttp|wininet|urlmon|httpapi|websocket|dnsapi|iphlpapi|webio|rasapi32|netapi32)\.dll" imports.txt; then
+            echo "сетевая библиотека"; exit 1
+          fi
+          if grep -iE "SendInput|keybd_event|mouse_event|SetCursorPos|BlockInput|SetWindowsHook|Clipboard" imports.txt; then
             echo "лишние функции Windows"; exit 1
           fi
   desktop:
@@ -72,10 +82,12 @@ jobs:
         shell: bash
         env:
           MU_SOAK: 300
+          FFMPEG: "9.1.0"
           ARGS: ${{ matrix.args }}
         run: |
           cmd //c ver
-          if ! command -v ffmpeg; then choco install ffmpeg -y --no-progress | tail -3; fi
+          rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --no-self-update
+          choco install ffmpeg --version "$FFMPEG" -y --no-progress | tail -3
           export PATH="$PATH:/c/ProgramData/chocolatey/bin"
           ffmpeg -version | head -1
           cargo build --locked --bins --examples
@@ -89,5 +101,6 @@ jobs:
       - name: Известные дыры в библиотеках
         working-directory: windows/mu-apps
         run: |
-          cargo install cargo-audit --locked --quiet
+          rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --no-self-update
+          cargo install cargo-audit --version 0.23.0 --locked --quiet
           cargo audit --deny warnings
