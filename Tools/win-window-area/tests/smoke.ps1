@@ -16,6 +16,16 @@ static class P {
         f.Bounds = new Rectangle(x, y, w, h); f.Show(); return f;
     }
     [STAThread] static void Main(string[] args) {
+        if (args.Length > 0 && args[0].StartsWith("size")) {
+            var f = new Form { Text = "Sized", StartPosition = FormStartPosition.Manual };
+            f.Bounds = new Rectangle(150, 120, 420, 310);
+            if (args[0] == "size-min") f.MinimumSize = new Size(900, 650);
+            f.Show();
+            if (args[0] == "size-max") f.WindowState = FormWindowState.Maximized;
+            if (args[0] == "size-tray") f.WindowState = FormWindowState.Minimized;
+            Application.Run();
+            return;
+        }
         if (args.Length > 0 && args[0] != "move") {
             var main = new Form { Text = "Main Frame", FormBorderStyle = FormBorderStyle.None, StartPosition = FormStartPosition.Manual, IsMdiContainer = true };
             main.Bounds = new Rectangle(200, 150, 400, 300); main.Show();
@@ -82,4 +92,42 @@ if (-not $w.WaitForExit(10000)) { Stop-Process $w }
 $expand = -join (0x0420, 0x043E, 0x0437, 0x0433, 0x043E, 0x0440, 0x043D | ForEach-Object { [char]$_ })
 Check 'minimized: asks to restore, not "not found"' (Get-Content $err -Raw -Encoding UTF8) $expand
 Stop-Process $p
+
+# Size of the window itself. State is read from the test process: 0 normal, 1 minimized, 2 maximized.
+Add-Type -TypeDefinition @'
+using System; using System.Runtime.InteropServices;
+public static class U {
+    [DllImport("user32.dll")] static extern bool IsIconic(IntPtr h);
+    [DllImport("user32.dll")] static extern bool IsZoomed(IntPtr h);
+    [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr h, out R r);
+    [StructLayout(LayoutKind.Sequential)] struct R { public int L, T, Ri, B; }
+    public static string State(IntPtr h) { R r; GetWindowRect(h, out r); return (IsIconic(h) ? 1 : IsZoomed(h) ? 2 : 0) + " " + r.L + "," + r.T + "," + r.Ri + "," + r.B; }
+}
+'@
+function Numbers($text) { if ("$text" -match 'x=(\d+) y=(\d+) w=(\d+) h=(\d+) screen=(\d+)x(\d+)') { 1..6 | ForEach-Object { [int]$Matches[$_] } } else { 0, 0, 0, 0, 1, 1 } }
+$screen = (Get-CimInstance Win32_VideoController | Select-Object -First 1 | ForEach-Object { "$($_.CurrentHorizontalResolution)x$($_.CurrentVerticalResolution)" })
+foreach ($case in 'size', 'size-max', 'size-tray') {
+    $p = Start-Process $app -ArgumentList $case -PassThru
+    Start-Sleep 3
+    $p.Refresh(); $h = $p.MainWindowHandle
+    $before = [U]::State($h)
+    $small = Numbers (& $tool $app --zoom 1 2>$null)
+    $medium = Numbers (& $tool $app --zoom 2 2>$null)
+    $large = Numbers (& $tool $app --zoom 3 2>$null)
+    Write-Host "     ${case}: before $before; areas $small / $medium / $large"
+    $ratio = [Math]::Abs($large[2] / [Math]::Max(1, $large[3]) - $large[4] / $large[5]) -lt 0.02
+    Check "${case}: screen proportions, three sizes" "$ratio $($small[2] -gt $medium[2]) $($medium[2] -gt $large[2]) $($large[2] -gt 0)" 'True True True True'
+    & $tool --back 2>$null | Out-Null
+    & $tool --back 2>$null | Out-Null
+    Start-Sleep 1
+    Check "${case}: size, place and state are back" ([U]::State($h)) ('^' + [regex]::Escape($before) + '$')
+    Check "${case}: nothing left to restore" "$(Test-Path (Join-Path $dir 'win-window-area-back.txt'))" 'False'
+    Stop-Process $p
+}
+$p = Start-Process $app -ArgumentList size-min -PassThru
+Start-Sleep 3
+$limited = Numbers (& $tool $app --zoom 3 2>$null)
+Check 'minimum size of the program: the real area is used' "$($limited[2] -ge 880) $($limited[3] -ge 630)" 'True True'
+Stop-Process $p
+Check 'screen resolution is untouched' (Get-CimInstance Win32_VideoController | Select-Object -First 1 | ForEach-Object { "$($_.CurrentHorizontalResolution)x$($_.CurrentVerticalResolution)" }) ('^' + [regex]::Escape($screen) + '$')
 exit $script:failed

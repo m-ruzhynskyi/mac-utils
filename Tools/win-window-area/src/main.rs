@@ -9,6 +9,8 @@ mod area;
 #[cfg_attr(not(windows), allow(dead_code))]
 mod family;
 #[cfg_attr(not(windows), allow(dead_code))]
+mod fit;
+#[cfg_attr(not(windows), allow(dead_code))]
 mod pick;
 #[cfg(windows)]
 mod win;

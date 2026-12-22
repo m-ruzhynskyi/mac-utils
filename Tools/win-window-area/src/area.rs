@@ -1,5 +1,6 @@
 //! Чиста логіка без WinAPI: прямокутники, об'єднання, відносно монітора, вивід. Тестується на будь-якій системі.
 
+use crate::fit::{parse_size, Zoom};
 use crate::pick::Query;
 
 /// Прямокутник у фізичних пікселях Windows (ліво, верх, право, низ; право й низ — не включно), як `RECT`.
@@ -155,6 +156,12 @@ pub struct Args {
     pub all: bool,
     /// Одразу показати список, навіть якщо програму вже запам'ятано.
     pub choose: bool,
+    /// Змінити розмір вікна програми.
+    pub zoom: Option<Zoom>,
+    /// Екран Mac, під пропорції якого; `None` — як у монітора ПК (роздільність стриму зазвичай та сама).
+    pub mac: Option<(i32, i32)>,
+    /// Повернути вікнам розмір і місце, які були до нас.
+    pub back: bool,
 }
 
 /// Що шукати, коли програму не задано й не запам'ятано: по черзі, перше знайдене.
@@ -162,12 +169,30 @@ pub const DEFAULTS: [&str; 2] = ["Bis.exe", "BRAVO"];
 
 pub fn parse_args<I: IntoIterator<Item = String>>(args: I) -> Result<Args, String> {
     let mut out = Args::default();
-    for arg in args {
+    let mut args = args.into_iter();
+    while let Some(arg) = args.next() {
         match arg.as_str() {
             "--watch" | "-w" => out.watch = true,
             "--json" => out.json_only = true,
             "--all" | "-a" => out.all = true,
             "--choose" | "-c" => out.choose = true,
+            "--back" => out.back = true,
+            "--zoom" => {
+                out.zoom = Some(
+                    args.next()
+                        .as_deref()
+                        .and_then(Zoom::parse)
+                        .ok_or("--zoom: 1 — дрібніше, 2 — середньо, 3 — крупніше")?,
+                );
+            }
+            "--mac" => {
+                out.mac = Some(
+                    args.next()
+                        .as_deref()
+                        .and_then(parse_size)
+                        .ok_or("--mac: розмір екрана Mac, наприклад 2560x1664")?,
+                )
+            }
             "--help" | "-h" | "/?" => return Err(String::new()),
             other if other.starts_with('-') => return Err(format!("невідомий параметр {other}")),
             other => {
@@ -181,12 +206,15 @@ pub fn parse_args<I: IntoIterator<Item = String>>(args: I) -> Result<Args, Strin
     Ok(out)
 }
 
-pub const USAGE: &str = "win-window-area [ПРОГРАМА] [--all] [--watch] [--json] [--choose]
+pub const USAGE: &str = "win-window-area [ПРОГРАМА] [--all] [--watch] [--json] [--choose] [--zoom 1|2|3 [--mac ШxВ]] [--back]
   ПРОГРАМА  шлях до exe (файл можна перетягнути на утиліту) або частина заголовка (і вікон усередині), імені exe чи шляху
             Без неї — вибрана минулого разу, а якщо такої немає — Bis.exe чи BRAVO; не знайшлося — список відкритих програм
   --all     усі видимі вікна програми однією рамкою (типово — активне вікно з його меню й діалогами)
   --choose  вибрати програму зі списку заново
   --watch   друкувати щоразу, коли активним стає інше вікно програми або щось зсувається чи змінює розмір
+  --zoom    змінити розмір самого вікна програми під пропорції Mac: 1 — дрібніше (на весь екран), 2 — середньо, 3 — крупніше.
+            Масштаб і роздільність Windows не змінюються. --mac — екран Mac, якщо його пропорції не такі, як у монітора ПК
+  --back    повернути вікну розмір, місце і стан, які були до --zoom
   --json    лише JSON (без рядка MU-AREA)
 Рядок MU-AREA скопіюйте в MU Stream: «Вікно → Показати лише область…».";
 
@@ -291,6 +319,20 @@ mod tests {
             })
         );
         assert!(parse(&["a", "b"]).is_err());
+        let zoom = Args {
+            zoom: Some(Zoom::Large),
+            mac: Some((2560, 1664)),
+            ..Args::default()
+        };
+        assert_eq!(parse(&["--zoom", "3", "--mac", "2560x1664"]), Ok(zoom));
+        assert_eq!(
+            parse(&["--back"]),
+            Ok(Args {
+                back: true,
+                ..Args::default()
+            })
+        );
+        assert!(parse(&["--zoom"]).is_err() && parse(&["--zoom", "9"]).is_err() && parse(&["--mac", "x"]).is_err());
         assert!(parse(&["--x"]).is_err());
         assert!(parse(&[""]).is_err());
         assert_eq!(parse(&["--help"]), Err(String::new()));

@@ -9,7 +9,7 @@ use std::mem::size_of;
 use std::path::PathBuf;
 
 use windows::core::{BOOL, PWSTR};
-use windows::Win32::Foundation::{CloseHandle, HWND, LPARAM, RECT};
+use windows::Win32::Foundation::{CloseHandle, HWND, LPARAM, POINT, RECT};
 use windows::Win32::Graphics::Dwm::{DwmGetWindowAttribute, DWMWA_CLOAKED, DWMWA_EXTENDED_FRAME_BOUNDS};
 use windows::Win32::Graphics::Gdi::{EnumDisplayMonitors, GetMonitorInfoW, MonitorFromWindow, HDC, HMONITOR, MONITORINFO, MONITOR_DEFAULTTONEAREST};
 use windows::Win32::System::Console::{GetConsoleProcessList, SetConsoleOutputCP};
@@ -18,13 +18,16 @@ use windows::Win32::System::Threading::{OpenProcess, QueryFullProcessImageNameW,
 use windows::Win32::UI::Accessibility::{SetWinEventHook, UnhookWinEvent, HWINEVENTHOOK};
 use windows::Win32::UI::HiDpi::{SetProcessDpiAwarenessContext, DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2};
 use windows::Win32::UI::WindowsAndMessaging::{
-    DispatchMessageW, EnumChildWindows, EnumWindows, GetForegroundWindow, GetMessageW, GetWindow, GetWindowLongPtrW, GetWindowRect, GetWindowTextW,
-    GetWindowThreadProcessId, IsIconic, IsWindowVisible, PostQuitMessage, TranslateMessage, GWL_EXSTYLE, GWL_STYLE, GW_OWNER, MSG,
-    WINEVENT_OUTOFCONTEXT, WINEVENT_SKIPOWNPROCESS, WS_CAPTION, WS_EX_APPWINDOW, WS_EX_MDICHILD, WS_EX_TOOLWINDOW, WS_MAXIMIZEBOX,
+    DispatchMessageW, EnumChildWindows, EnumWindows, GetForegroundWindow, GetMessageW, GetWindow, GetWindowLongPtrW, GetWindowPlacement,
+    GetWindowRect, GetWindowTextW, GetWindowThreadProcessId, IsHungAppWindow, IsIconic, IsWindowVisible, IsZoomed, PostQuitMessage,
+    SetWindowPlacement, SetWindowPos, ShowWindow, TranslateMessage, GWL_EXSTYLE, GWL_STYLE, GW_OWNER, MSG, SWP_NOACTIVATE, SWP_NOOWNERZORDER,
+    SWP_NOZORDER, SW_RESTORE, SW_SHOWMINIMIZED, SW_SHOWMINNOACTIVE, SW_SHOWNORMAL, WINDOWPLACEMENT, WINDOWPLACEMENT_FLAGS, WINEVENT_OUTOFCONTEXT,
+    WINEVENT_SKIPOWNPROCESS, WS_CAPTION, WS_EX_APPWINDOW, WS_EX_MDICHILD, WS_EX_TOOLWINDOW, WS_MAXIMIZEBOX,
 };
 
 use crate::area::{Args, Rect, Report, DEFAULTS};
 use crate::family::{main_windows, pick, Window};
+use crate::fit::{self, outcome, sticking_out, target, with_shadow, Outcome, Saved, Zoom};
 use crate::pick::{ask, file_name, find, find_default, is_own_console, key, not_found, parse_saved, remembered, Program, Query};
 
 /// Події, після яких область могла змінитися: інше активне вікно, меню, переміщення й розмір, згортання (системні) і
@@ -39,6 +42,8 @@ const CP_UTF8: u32 = 65001;
 
 /// Файл пам'яті поруч з exe: лише шлях до вибраної програми.
 const MEMORY: &str = "win-window-area.txt";
+/// Файл поруч: якими були вікна до зміни розміру (номери й числа, без заголовків). Зникає, коли все повернуто.
+const PLACES: &str = "win-window-area-back.txt";
 
 pub fn run(args: &Args) -> i32 {
     // SAFETY: прості виклики без вказівників. Помилка (уже задано маніфестом, стара Windows) не заважає: тоді
@@ -50,12 +55,18 @@ pub fn run(args: &Args) -> i32 {
         }
     }
     let own_console = own_console();
-    let (mut query, mut choose, mut all) = (args.query.clone(), args.choose, args.all);
+    let (mut query, mut choose, mut all, mut zoom) = (args.query.clone(), args.choose, args.all, args.zoom);
+    if args.back {
+        let code = back();
+        if !own_console {
+            return code;
+        }
+    }
     loop {
         let code = match select(query.as_ref(), choose) {
             Some(picked) => {
                 query = remembered(&picked).or(query);
-                show(args, &picked, all)
+                show(args, &picked, all, zoom)
             }
             None => 1,
         };
@@ -63,16 +74,31 @@ pub fn run(args: &Args) -> i32 {
             return code;
         }
         // Подвійне клацання чи перетягнутий exe: консоль зникне разом з утилітою — тримаємо, доки людина не закриє.
-        eprint!("\n1 — активне вікно програми ще раз\n2 — усі її вікна однією рамкою\n0 — вибрати іншу програму\nEnter — закрити: ");
+        (choose, zoom) = (false, None);
+        eprint!("{MENU}");
         match read_line().as_deref() {
-            Some("1") => (choose, all) = (false, false),
-            Some("2") => (choose, all) = (false, true),
+            Some("1") => all = false,
+            Some("2") => all = true,
+            Some("3") => (all, zoom) = (false, Some(Zoom::Small)),
+            Some("4") => (all, zoom) = (false, Some(Zoom::Medium)),
+            Some("5") => (all, zoom) = (false, Some(Zoom::Large)),
+            Some("6") => {
+                back();
+            }
             Some("0") => choose = true,
             _ => return code,
         }
         eprintln!();
     }
 }
+
+const MENU: &str = "
+1 — активне вікно програми ще раз
+2 — усі її вікна однією рамкою
+Розмір вікна програми під екран Mac (масштаб Windows не змінюється):
+  3 — дрібніше (на весь екран), 4 — середньо, 5 — крупніше, 6 — повернути, як було
+0 — вибрати іншу програму
+Enter — закрити: ";
 
 /// Програма: задана (аргумент, минулий вибір у цьому запуску), інакше запам'ятована, інакше типова (`DEFAULTS`); не знайшлася чи підходить
 /// кілька — список. Запам'ятовується лише свідомий вибір: зі списку чи за шляхом.
@@ -118,8 +144,14 @@ fn select(query: Option<&Query>, choose: bool) -> Option<Program> {
     }
 }
 
-fn show(args: &Args, picked: &Program, all: bool) -> i32 {
+fn show(args: &Args, picked: &Program, all: bool, zoom: Option<Zoom>) -> i32 {
     let id = key(picked.path.as_deref(), &picked.exe);
+    if let Some(zoom) = zoom {
+        if let Err(problem) = resize(&id, zoom, args.mac) {
+            eprintln!("{problem}");
+            return 1;
+        }
+    }
     let report = match look(&id, all, &mut HashMap::new()) {
         Look::Seen(report) => report,
         Look::Hidden => {
@@ -161,16 +193,220 @@ fn show(args: &Args, picked: &Program, all: bool) -> i32 {
     }
 }
 
-fn memory_file() -> Option<PathBuf> {
-    std::env::current_exe().ok()?.parent().map(|dir| dir.join(MEMORY))
+/// Вікно програми під пропорції Mac. Чіпає лише його: ні масштабу, ні роздільності, ні порядку вікон.
+fn resize(id: &str, zoom: Zoom, mac: Option<(i32, i32)>) -> Result<(), String> {
+    let windows = windows_of(id, &mut HashMap::new());
+    // SAFETY: без аргументів; вікна може не бути — тоді нуль, якого немає серед вікон.
+    let foreground = unsafe { GetForegroundWindow() }.0 as isize;
+    // Усе згорнуто — беремо верхнє самостійне вікно: воно розгорнеться.
+    let window = pick(&windows, foreground, false)
+        .map(|(main, _)| main)
+        .or_else(|| main_windows(&windows).first().copied())
+        .ok_or("Вікна програми вже закрито.")?;
+    let hwnd = HWND(window.id as *mut c_void);
+    // SAFETY: лише запит; вікно зникло — false.
+    if unsafe { IsHungAppWindow(hwnd) }.as_bool() {
+        return Err("Програма зараз не відповідає — розмір не змінюю. Спробуйте трохи згодом.".to_string());
+    }
+    let before = placement(hwnd, window.pid, id).ok_or("Windows не дає прочитати місце вікна.")?;
+    let mut saved = load_places();
+    if fit::remember(&mut saved, before) {
+        save_places(&saved)
+            .map_err(|e| format!("Не вдалося записати {PLACES} поруч з утилітою ({e}), тож розмір не змінюю: не було б як повернути."))?;
+    }
+    // Згорнуте може повернутися одразу розгорнутим на весь екран, тому двічі.
+    for _ in 0..2 {
+        // SAFETY: дескриптор вікна; зникло — виклики нічого не роблять.
+        unsafe {
+            if IsIconic(hwnd).as_bool() || IsZoomed(hwnd).as_bool() {
+                let _ = ShowWindow(hwnd, SW_RESTORE);
+                settle();
+            }
+        }
+    }
+    let (start, shadowed) = frame_of(hwnd).zip(window_rect(hwnd)).ok_or("Вікно вже закрито.")?;
+    let monitor = monitor_of(hwnd).ok_or("Монітор вікна не знайдено.")?;
+    let work = work_area(hwnd).unwrap_or(monitor.0);
+    let wanted = target(work, mac.unwrap_or((monitor.0.width(), monitor.0.height())), zoom);
+    move_to(hwnd, with_shadow(wanted, shadowed, start)).map_err(|e| {
+        format!("Windows не дала змінити розмір вікна ({e}). Якщо програму запущено від адміністратора, запустіть так само й утиліту.")
+    })?;
+    settle();
+    let after = frame_of(hwnd).ok_or("Вікно вже закрито.")?;
+    match outcome(start, wanted, after) {
+        Outcome::Exact => eprintln!("Розмір вікна: {}×{}.", after.width(), after.height()),
+        Outcome::Limited => eprintln!(
+            "Програма не дає вікна {}×{}: справжній розмір — {}×{}, область — за ним.",
+            wanted.width(),
+            wanted.height(),
+            after.width(),
+            after.height()
+        ),
+        Outcome::Fixed => eprintln!(
+            "Програма не дає змінити розмір цього вікна: лишилося {}×{}.",
+            after.width(),
+            after.height()
+        ),
+    }
+    let stuck = sticking_out(after, &inner_frames(hwnd));
+    if stuck > 0 {
+        eprintln!("Вікон усередині програми, що не перебудувалися й виходять за край: {stuck}. Розгорніть їх у самій програмі.");
+    }
+    eprintln!("Повернути, як було: 6 у меню або --back.");
+    Ok(())
+}
+
+/// Повернути всім зміненим вікнам місце, розмір і стан.
+fn back() -> i32 {
+    let saved = load_places();
+    if saved.is_empty() {
+        eprintln!("Повертати нічого: розмір вікон утиліта не змінювала.");
+        return 0;
+    }
+    let mut left = Vec::new();
+    for old in saved {
+        let hwnd = HWND(old.window as *mut c_void);
+        if pid_of(hwnd) != old.pid || program_id(old.pid) != old.program {
+            eprintln!("Вікно «{}» уже закрито — повертати нічого.", file_name(&old.program));
+            continue;
+        }
+        match restore(hwnd, &old) {
+            Ok(()) => eprintln!("Вікно «{}» повернуто, як було.", file_name(&old.program)),
+            Err(e) => {
+                eprintln!("Не вдалося повернути вікно «{}»: {e}", file_name(&old.program));
+                left.push(old);
+            }
+        }
+    }
+    settle();
+    let failed = !left.is_empty();
+    if let Err(e) = save_places(&left) {
+        eprintln!("не вдалося оновити {PLACES}: {e}");
+    }
+    i32::from(failed)
+}
+
+/// Дати програмі перебудувати вміст, перш ніж міряти.
+fn settle() {
+    std::thread::sleep(std::time::Duration::from_millis(400));
+}
+
+fn placement(hwnd: HWND, pid: u32, program: &str) -> Option<Saved> {
+    let mut place = WINDOWPLACEMENT {
+        length: size_of::<WINDOWPLACEMENT>() as u32,
+        ..Default::default()
+    };
+    // SAFETY: структура наша, `length` заповнено.
+    unsafe { GetWindowPlacement(hwnd, &mut place) }.ok()?;
+    let n = place.rcNormalPosition;
+    Some(Saved {
+        window: hwnd.0 as isize,
+        pid,
+        show: place.showCmd,
+        flags: place.flags.0,
+        normal: Rect::new(n.left, n.top, n.right, n.bottom),
+        rect: window_rect(hwnd)?,
+        program: program.to_string(),
+    })
+}
+
+fn restore(hwnd: HWND, old: &Saved) -> windows::core::Result<()> {
+    let minimized = old.show == SW_SHOWMINIMIZED.0 as u32;
+    let place = WINDOWPLACEMENT {
+        length: size_of::<WINDOWPLACEMENT>() as u32,
+        flags: WINDOWPLACEMENT_FLAGS(old.flags),
+        showCmd: if minimized { SW_SHOWMINNOACTIVE.0 as u32 } else { old.show },
+        ptMinPosition: POINT { x: -1, y: -1 },
+        ptMaxPosition: POINT { x: -1, y: -1 },
+        rcNormalPosition: RECT {
+            left: old.normal.left,
+            top: old.normal.top,
+            right: old.normal.right,
+            bottom: old.normal.bottom,
+        },
+    };
+    // SAFETY: структура наша, `length` заповнено; чиє вікно, перевірено перед викликом.
+    unsafe { SetWindowPlacement(hwnd, &place) }?;
+    if old.show == SW_SHOWNORMAL.0 as u32 {
+        move_to(hwnd, old.rect)?;
+    }
+    Ok(())
+}
+
+fn move_to(hwnd: HWND, r: Rect) -> windows::core::Result<()> {
+    // SAFETY: дескриптор вікна й числа; порядок вікон і фокус не чіпаємо.
+    unsafe {
+        SetWindowPos(
+            hwnd,
+            None,
+            r.left,
+            r.top,
+            r.width(),
+            r.height(),
+            SWP_NOZORDER | SWP_NOOWNERZORDER | SWP_NOACTIVATE,
+        )
+    }
+}
+
+/// Повний прямокутник вікна, з невидимими краями.
+fn window_rect(hwnd: HWND) -> Option<Rect> {
+    let mut r = RECT::default();
+    // SAFETY: структура наша.
+    unsafe { GetWindowRect(hwnd, &mut r) }.ok()?;
+    Some(Rect::new(r.left, r.top, r.right, r.bottom))
+}
+
+/// Видима рамка вікна у фізичних пікселях.
+fn frame_of(hwnd: HWND) -> Option<Rect> {
+    let mut r = RECT::default();
+    // SAFETY: буфер — наша структура, розмір передано.
+    unsafe {
+        DwmGetWindowAttribute(
+            hwnd,
+            DWMWA_EXTENDED_FRAME_BOUNDS,
+            &mut r as *mut RECT as *mut c_void,
+            size_of::<RECT>() as u32,
+        )
+    }
+    .ok()?;
+    Some(Rect::new(r.left, r.top, r.right, r.bottom))
+}
+
+/// Рамки видимих вікон усередині програми (MDI).
+fn inner_frames(parent: HWND) -> Vec<Rect> {
+    children(parent)
+        .into_iter()
+        .filter(|w| is_framed(*w))
+        // SAFETY: лише запит; вікно зникло — false.
+        .filter(|w| unsafe { IsWindowVisible(*w) }.as_bool())
+        .filter_map(window_rect)
+        .collect()
+}
+
+fn beside(name: &str) -> Option<PathBuf> {
+    std::env::current_exe().ok()?.parent().map(|dir| dir.join(name))
+}
+
+fn load_places() -> Vec<Saved> {
+    let text = beside(PLACES).and_then(|f| std::fs::read_to_string(f).ok());
+    fit::parse_saved(&text.unwrap_or_default())
+}
+
+fn save_places(list: &[Saved]) -> std::io::Result<()> {
+    let file = beside(PLACES).ok_or(std::io::ErrorKind::NotFound)?;
+    if list.is_empty() {
+        std::fs::remove_file(file)
+    } else {
+        std::fs::write(file, fit::write_saved(list))
+    }
 }
 
 fn load() -> Option<Query> {
-    parse_saved(&std::fs::read_to_string(memory_file()?).ok()?)
+    parse_saved(&std::fs::read_to_string(beside(MEMORY)?).ok()?)
 }
 
 fn save(picked: &Program) {
-    let Some((query, file)) = remembered(picked).zip(memory_file()) else {
+    let Some((query, file)) = remembered(picked).zip(beside(MEMORY)) else {
         return;
     };
     if load().as_ref() == Some(&query) {
@@ -326,10 +562,7 @@ enum Look {
 
 /// Область програми `id`: активне вікно з його меню й діалогами (чи всі вікна) на моніторі активного вікна.
 fn look(id: &str, all: bool, owners: &mut HashMap<u32, String>) -> Look {
-    let windows: Vec<Window> = top_windows()
-        .into_iter()
-        .filter(|w| owners.entry(w.pid).or_insert_with(|| program_id(w.pid)) == id)
-        .collect();
+    let windows = windows_of(id, owners);
     if main_windows(&windows).is_empty() {
         return Look::Closed;
     }
@@ -341,6 +574,13 @@ fn look(id: &str, all: bool, owners: &mut HashMap<u32, String>) -> Look {
         Report::new(&parts, screen, number, &exe, &main.title)
     });
     report.map_or(Look::Hidden, Look::Seen)
+}
+
+fn windows_of(id: &str, owners: &mut HashMap<u32, String>) -> Vec<Window> {
+    top_windows()
+        .into_iter()
+        .filter(|w| owners.entry(w.pid).or_insert_with(|| program_id(w.pid)) == id)
+        .collect()
 }
 
 /// Шлях (якщо Windows його дає) та ім'я exe процесу.
@@ -448,24 +688,30 @@ fn all_top_windows() -> Vec<(Window, Place)> {
 
 /// Назви всередині вікна: MDI-вікна та інші дочірні із заголовком — і решта дочірніх (кнопки, панелі) лише для пошуку.
 fn inner_titles(window: &Window) -> (Vec<String>, Vec<String>) {
+    let (mut tabs, mut rest) = (Vec::new(), Vec::new());
+    for hwnd in children(HWND(window.id as *mut c_void)) {
+        let title = title_of(hwnd);
+        if !title.trim().is_empty() {
+            if is_framed(hwnd) { &mut tabs } else { &mut rest }.push(title);
+        }
+    }
+    (tabs, rest)
+}
+
+fn children(parent: HWND) -> Vec<HWND> {
     let mut list: Vec<HWND> = Vec::new();
     // SAFETY: `lparam` — наш `Vec`, живий до кінця синхронного виклику; вікно зникло — список лишиться порожнім.
     unsafe {
-        let parent = HWND(window.id as *mut c_void);
         let _ = EnumChildWindows(Some(parent), Some(collect_window), LPARAM(&mut list as *mut Vec<HWND> as isize));
     }
-    let (mut tabs, mut rest) = (Vec::new(), Vec::new());
-    for hwnd in list {
-        let title = title_of(hwnd);
-        if title.trim().is_empty() {
-            continue;
-        }
-        // SAFETY: лише читання стилів; вікно зникло — нуль.
-        let (style, extended) = unsafe { (GetWindowLongPtrW(hwnd, GWL_STYLE) as u32, GetWindowLongPtrW(hwnd, GWL_EXSTYLE) as u32) };
-        let framed = extended & WS_EX_MDICHILD.0 != 0 || style & WS_CAPTION.0 == WS_CAPTION.0;
-        if framed { &mut tabs } else { &mut rest }.push(title);
-    }
-    (tabs, rest)
+    list
+}
+
+/// Дочірнє вікно зі своїм заголовком, а не кнопка чи панель.
+fn is_framed(hwnd: HWND) -> bool {
+    // SAFETY: лише читання стилів; вікно зникло — нуль.
+    let (style, extended) = unsafe { (GetWindowLongPtrW(hwnd, GWL_STYLE) as u32, GetWindowLongPtrW(hwnd, GWL_EXSTYLE) as u32) };
+    extended & WS_EX_MDICHILD.0 != 0 || style & WS_CAPTION.0 == WS_CAPTION.0
 }
 
 /// Заголовок вікна. Для чужих процесів Windows бере його з власної пам'яті, не питаючи програму, — не зависає.
@@ -477,7 +723,7 @@ fn title_of(hwnd: HWND) -> String {
 }
 
 unsafe extern "system" fn collect_window(hwnd: HWND, lparam: LPARAM) -> BOOL {
-    // SAFETY: `lparam` — наш `&mut Vec<HWND>` з `all_top_windows` чи `inner_titles`, інших викликів немає.
+    // SAFETY: `lparam` — наш `&mut Vec<HWND>` з `all_top_windows` чи `children`, інших викликів немає.
     let list = unsafe { &mut *(lparam.0 as *mut Vec<HWND>) };
     list.push(hwnd);
     BOOL(1)
@@ -580,16 +826,24 @@ fn monitor_of(hwnd: HWND) -> Option<(Rect, usize)> {
     Some((rect, number))
 }
 
-fn monitor_rect(monitor: HMONITOR) -> Option<Rect> {
+fn monitor_info(monitor: HMONITOR) -> Option<MONITORINFO> {
     let mut info = MONITORINFO {
         cbSize: size_of::<MONITORINFO>() as u32,
         ..Default::default()
     };
     // SAFETY: структура наша, `cbSize` заповнено; дескриптор монітора — від Windows.
-    if !unsafe { GetMonitorInfoW(monitor, &mut info) }.as_bool() {
-        return None;
-    }
-    let r = info.rcMonitor;
+    unsafe { GetMonitorInfoW(monitor, &mut info) }.as_bool().then_some(info)
+}
+
+fn monitor_rect(monitor: HMONITOR) -> Option<Rect> {
+    let r = monitor_info(monitor)?.rcMonitor;
+    Some(Rect::new(r.left, r.top, r.right, r.bottom))
+}
+
+/// Монітор вікна без панелі задач.
+fn work_area(hwnd: HWND) -> Option<Rect> {
+    // SAFETY: лише запит; вікно зникло — найближчий монітор.
+    let r = monitor_info(unsafe { MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST) })?.rcWork;
     Some(Rect::new(r.left, r.top, r.right, r.bottom))
 }
 
