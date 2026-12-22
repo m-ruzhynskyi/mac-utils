@@ -6,8 +6,14 @@ import MUStreamEngine
 /// Картинка з ПК і миша над нею.
 final class VideoView: NSView {
     let video = AVSampleBufferDisplayLayer()
+    /// Рамка показаної частини: обрізає кадр потоку до області (етап 0), без обрізки — збігається з ним.
+    let clip = CALayer()
     private(set) var mapper = PointerMapper(view: .zero, stream: .zero)
     var streamSize = CGSize(width: 1920, height: 1080) { didSet { needsLayout = true } }
+    /// Область потоку (пікселі ПК), яку показати замість усього стола; nil — увесь стіл.
+    var crop: CGRect? { didSet { if crop != oldValue { needsLayout = true } } }
+    /// Що видно у вікні: область чи весь потік — від цього пропорції вікна й «реальний розмір».
+    var shownSize: CGSize { mapper(for: bounds.size, scale: 0).source.size }
 
     /// Миша йде на ПК, лише поки сеанс живий.
     var isLive = false {
@@ -48,7 +54,10 @@ final class VideoView: NSView {
         layer?.backgroundColor = NSColor.black.cgColor
         video.videoGravity = .resize  // прямокутник рахуємо самі, щоб миша й картинка збігалися
         video.actions = ["bounds": NSNull(), "position": NSNull(), "contents": NSNull()]
-        layer?.addSublayer(video)
+        clip.actions = ["bounds": NSNull(), "position": NSNull()]
+        clip.masksToBounds = true
+        clip.addSublayer(video)
+        layer?.addSublayer(clip)
         addTrackingArea(NSTrackingArea(rect: .zero, options: [.activeInKeyWindow, .mouseMoved, .mouseEnteredAndExited, .inVisibleRect], owner: self))
         registerForDraggedTypes([.fileURL])
     }
@@ -80,16 +89,28 @@ final class VideoView: NSView {
     override func layout() {
         super.layout()
         let scale = window?.backingScaleFactor ?? 0
-        mapper = PointerMapper(view: bounds.size, stream: streamSize, pixelsPerPoint: scale)
+        mapper = mapper(for: bounds.size, scale: scale)
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        video.frame = mapper.video
+        // Прямокутники — у перевернутих координатах вікна; шар без перевороту рахує від низу.
+        let flipped = layer?.isGeometryFlipped ?? true
+        clip.frame = Self.layerRect(mapper.video, height: bounds.height, flipped: flipped)
+        let inside = mapper.streamFrame.offsetBy(dx: -mapper.video.minX, dy: -mapper.video.minY)
+        video.frame = Self.layerRect(inside, height: mapper.video.height, flipped: flipped)
         if scale > 0 { video.contentsScale = scale }
         CATransaction.commit()
         window?.invalidateCursorRects(for: self)
         if scale > 0, mapper.video.width > 0 {
             surface = CGSize(width: (mapper.video.width * scale).rounded(), height: (mapper.video.height * scale).rounded())
         }
+    }
+
+    private func mapper(for size: CGSize, scale: CGFloat) -> PointerMapper {
+        PointerMapper(view: size, stream: streamSize, pixelsPerPoint: scale, crop: crop)
+    }
+
+    static func layerRect(_ rect: CGRect, height: CGFloat, flipped: Bool) -> CGRect {
+        flipped ? rect : CGRect(x: rect.minX, y: height - rect.maxY, width: rect.width, height: rect.height)
     }
 
     override func viewDidChangeBackingProperties() {
@@ -167,7 +188,8 @@ final class VideoView: NSView {
     /// Відстань між точками вікна в пікселях ПК.
     private func pcPixels(from a: NSPoint, to b: NSPoint) -> CGFloat {
         guard mapper.video.width > 0, mapper.video.height > 0 else { return .infinity }
-        return max(abs(a.x - b.x) * streamSize.width / mapper.video.width, abs(a.y - b.y) * streamSize.height / mapper.video.height)
+        let shown = mapper.source.size
+        return max(abs(a.x - b.x) * shown.width / mapper.video.width, abs(a.y - b.y) * shown.height / mapper.video.height)
     }
 
     /// Відпустити кнопки миші (втрата фокуса).

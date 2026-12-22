@@ -408,6 +408,9 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         // Без клавіші: під час сеансу клавіші йдуть на ПК.
         window.addItem(withTitle: "Реальний розмір (1:1)", action: #selector(StreamWindow.actualSize(_:)), keyEquivalent: "")
         window.addItem(withTitle: "Перемикати роздільність екрана Mac", action: #selector(StreamWindow.toggleDisplaySwitching(_:)), keyEquivalent: "")
+        window.addItem(.separator())
+        window.addItem(withTitle: "Показати лише область…", action: #selector(StreamWindow.showAreaPrompt(_:)), keyEquivalent: "")
+        window.addItem(withTitle: "Весь стіл", action: #selector(StreamWindow.showWholeDesk(_:)), keyEquivalent: "")
         for menu in [app, edit, window] {
             let item = NSMenuItem()
             item.submenu = menu
