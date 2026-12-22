@@ -1,0 +1,55 @@
+name: win-window-area
+
+# Утиліта Windows для етапу 0 (Tools/win-window-area, Rust): формат, clippy, тести, cargo audit і .exe артефактом.
+# Лише для гілки етапу 0 і ручного запуску; нічого не публікує.
+on:
+  push:
+    branches: [feat/stream-crop-stage0]
+    paths: ["Tools/win-window-area/**", ".github/workflows/win-window-area.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: win-window-area-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: Tools/win-window-area
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: Format
+        run: cargo fmt --check
+      - name: Clippy
+        run: cargo clippy --all-targets --locked -- -D warnings
+      - name: Test
+        run: cargo test --locked
+      - name: Build
+        run: cargo build --release --locked
+      - name: Live windows
+        shell: powershell
+        run: ./tests/smoke.ps1 -Source target/release/win-window-area.exe
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: win-window-area
+          path: Tools/win-window-area/target/release/win-window-area.exe
+          retention-days: 14
+
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: Tools/win-window-area
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: cargo audit
+        run: |
+          cargo install cargo-audit --locked --quiet
+          cargo audit

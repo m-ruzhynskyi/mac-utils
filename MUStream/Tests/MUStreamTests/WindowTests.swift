@@ -106,8 +106,8 @@ final class WindowTests: XCTestCase {
         XCTAssertEqual(view.frame.size, screen.frame.size)
         view.streamSize = CGSize(width: screen.frame.width * scale, height: screen.frame.height * scale)
         view.layoutSubtreeIfNeeded()
-        XCTAssertEqual(view.video.frame.minY, 0, accuracy: 0.5)
-        XCTAssertEqual(view.video.frame.height, screen.frame.height, accuracy: 0.5)
+        XCTAssertEqual(view.clip.frame.minY, 0, accuracy: 0.5)
+        XCTAssertEqual(view.clip.frame.height, screen.frame.height, accuracy: 0.5)
     }
 
     /// Вікно з вигаданими екранами: нічого не показує, Dock і рядок меню Mac не чіпає.
@@ -460,6 +460,231 @@ final class WindowTests: XCTestCase {
             view.mouseUp(with: try click(.leftMouseUp, c, count: 3, at: 90002.25))
             XCTAssertTrue(journal.positions.allSatisfy { $0 == journal.positions.first })
         }
+    }
+
+    /// Етап 0: «Показати лише область…» — вікно бере пропорції області, клацання в кутах — рівно в її кутові пікселі ПК,
+    /// кадр потоку зсунуто так, що область лягає на картинку. «Весь стіл» і закриття вікна повертають увесь стіл.
+    func testCropArea() throws {
+        StreamWindow.captureDefaults.set(false, forKey: StreamWindow.captureKey)
+        let journal = Journal(), window = Offscreen(sender: Sink(journal: journal)), note = Notification(name: Notification.Name("тест"))
+        var s = settings(.window)
+        (s.width, s.height) = (2560, 1664)
+        window.begin(name: "ПК", settings: s)
+        window.show(.streaming, name: "ПК")
+        let view = try XCTUnwrap(window.contentView?.subviews.first { $0 is VideoView } as? VideoView)
+        XCTAssertNotNil(window.showArea("привіт"))
+        XCTAssertNil(window.crop)
+        XCTAssertNil(window.showArea("MU-AREA x=640 y=120 w=1280 h=900 screen=2560x1664 monitor=1"))
+        XCTAssertEqual(window.crop, CGRect(x: 640, y: 120, width: 1280, height: 900))
+        XCTAssertEqual(window.contentAspectRatio, NSSize(width: 1280, height: 900))
+        window.contentView?.layoutSubtreeIfNeeded()
+        let content = try XCTUnwrap(window.contentView).bounds.size
+        XCTAssertEqual(content.width / content.height, 1280.0 / 900, accuracy: 0.01, "вікно — пропорцій області")
+        let v = view.mapper.video
+        XCTAssertEqual(v.width / content.width, 1, accuracy: 0.01, "область — на все вікно, без смуг")
+        // Шари: рамка — картинка у вікні, кадр потоку всередині зсунуто на початок області.
+        XCTAssertEqual(view.clip.frame.size, v.size)
+        XCTAssertTrue(view.clip.masksToBounds)
+        let k = v.width / 1280
+        XCTAssertEqual(view.video.frame.width, 2560 * k, accuracy: 0.01)
+        XCTAssertEqual(view.video.frame.minX, -640 * k, accuracy: 0.01)
+        let flipped = view.layer?.isGeometryFlipped ?? true
+        XCTAssertEqual(flipped ? view.video.frame.minY : v.height - view.video.frame.maxY, -120 * (v.height / 900), accuracy: 0.01,
+                       "верх області — угорі картинки (шар перевернутий: \(flipped))")
+        // Де шар насправді — там же, де чекає миша. Вікно не показане, тож дерева шарів над в’ю ще може не бути; переворот
+        // AppKit ставить самому шару в’ю одразу, і після показу він той самий.
+        XCTAssertTrue(flipped, "AppKit перевертає шар перевернутої в’ю")
+        var root = try XCTUnwrap(view.layer)
+        while let up = root.superlayer { root = up }
+        for (layer, expected) in [(view.video as CALayer, view.mapper.streamFrame), (view.clip, v)] {
+            let shown = layer.convert(layer.bounds, to: root), inWindow = view.convert(expected, to: nil)
+            let top = root.contentsAreFlipped() ? root.bounds.height - shown.minY : shown.maxY
+            XCTAssertEqual(top, inWindow.maxY, accuracy: 0.6, "верх: root flipped \(root.contentsAreFlipped())")
+            XCTAssertEqual(shown.minX, inWindow.minX, accuracy: 0.6)
+            XCTAssertEqual(shown.height, inWindow.height, accuracy: 0.6)
+        }
+        func click(_ p: NSPoint) throws {
+            let down = try XCTUnwrap(NSEvent.mouseEvent(with: .leftMouseDown, location: view.convert(p, to: nil), modifierFlags: [], timestamp: 0,
+                                                        windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
+            view.mouseDown(with: down)
+        }
+        journal.positions = []
+        try click(NSPoint(x: v.minX + 0.01, y: v.minY + 0.01))
+        try click(NSPoint(x: v.maxX - 0.01, y: v.maxY - 0.01))
+        try click(NSPoint(x: v.midX, y: v.midY))
+        XCTAssertEqual(journal.positions.map { [$0.x, $0.y, $0.width, $0.height] }, [[640, 120, 2560, 1664], [1919, 1019, 2560, 1664], [1280, 570, 2560, 1664]],
+                       "кути області — її кутові пікселі на екрані ПК")
+        // Перепідключення того ж потоку — область лишається; «Весь стіл» — увесь потік і його пропорції.
+        window.begin(name: "ПК", settings: s)
+        XCTAssertNotNil(window.crop, "область — на сеанс")
+        window.showWholeDesk(nil)
+        XCTAssertNil(window.crop)
+        XCTAssertEqual(window.contentAspectRatio, NSSize(width: 2560, height: 1664))
+        // Область задано на весь екран — це звичайне вікно; на весь екран — лише коли людина попросила знову.
+        window.toggleFullScreen(nil)
+        XCTAssertEqual(window.mode, .cover)
+        XCTAssertNil(window.showArea("640,120,1280,900"))
+        XCTAssertEqual(window.mode, .window)
+        window.toggleFullScreen(nil)
+        let full = window.frame
+        XCTAssertNil(window.showArea("640,120,1280,800"))
+        XCTAssertEqual(window.frame, full, "людина вибрала весь екран — нова область його не скасовує")
+        XCTAssertNil(window.showArea("640,120,1280,900"))
+        window.toggleFullScreen(nil)
+        let back = try XCTUnwrap(window.contentView).bounds.size
+        XCTAssertEqual(back.width / back.height, 1280.0 / 900, accuracy: 0.01, "повернулося — пропорцій області")
+        (s.width, s.height) = (1920, 1080)
+        window.begin(name: "ПК", settings: s)
+        XCTAssertNil(window.crop, "інша роздільність — інший екран ПК")
+        XCTAssertNil(window.showArea("640,120,640,480"))
+        window.windowWillClose(note)
+        XCTAssertNil(window.crop, "вікно закрито — область забуто")
+    }
+
+    /// Етап 0: область — звичайне вікно Mac, елементи програми — розміру, як у RDP: піксель ПК за 100 % Windows = точка.
+    func testAreaWindowHasTheNaturalSize() throws {
+        let window = Offscreen()
+        var s = settings(.window)
+        (s.width, s.height) = (2560, 1664)
+        window.begin(name: "ПК", settings: s)
+        window.show(.streaming, name: "ПК")
+        let desk = window.frame
+        let view = try XCTUnwrap(window.contentView?.subviews.first { $0 is VideoView } as? VideoView)
+        func show(_ area: String) throws -> CGSize {
+            XCTAssertNil(window.showArea(area))
+            window.contentView?.layoutSubtreeIfNeeded()
+            let size = try XCTUnwrap(window.contentView).bounds.size, video = view.mapper.video
+            XCTAssertEqual(video.width, size.width, accuracy: 1, "без полів")
+            XCTAssertEqual(video.height, size.height, accuracy: 1.5, "без полів")
+            XCTAssertTrue(Offscreen.notched.visible.contains(window.frame), "усе вікно на екрані: \(window.frame)")
+            return size
+        }
+        var size = try show("MU-AREA x=0 y=0 w=1200 h=800 screen=2560x1664 monitor=1 scale=100")
+        XCTAssertEqual(size.width, 1200, accuracy: 1, "100 % — піксель ПК на точку Mac")
+        XCTAssertEqual(size.height, 800, accuracy: 1)
+        size = try show("MU-AREA x=0 y=0 w=1500 h=900 screen=2560x1664 monitor=1 scale=150")
+        XCTAssertEqual(size.width, 1000, accuracy: 1, "150 % — 1500 / 1,5")
+        size = try show("MU-AREA x=0 y=0 w=2400 h=1600 screen=2560x1664 monitor=1 scale=200")
+        XCTAssertEqual(size.width, 1200, accuracy: 1)
+        // Людина розтягнула вікно в 1,25 раза: наступна область — теж.
+        window.setContentSize(NSSize(width: 1500, height: 1000))
+        size = try show("MU-AREA x=0 y=0 w=1600 h=1200 screen=2560x1664 monitor=1 scale=200")
+        XCTAssertEqual(size.width, 1000, accuracy: 1.5, "800 × 1,25")
+        window.showWholeDesk(nil)
+        XCTAssertEqual(window.frame, desk, "«Весь стіл» — вікно, як було")
+        XCTAssertEqual(window.contentMinSize, NSSize(width: 600, height: 375))
+        // Завелика для екрана Mac — найбільше, що влазить; потім менша — знову звичайного розміру.
+        size = try show("MU-AREA x=0 y=134 w=2417 h=1530 screen=2560x1664 monitor=1 scale=100")
+        XCTAssertEqual(size.height, 1073, accuracy: 1.5)
+        size = try show("MU-AREA x=0 y=0 w=1536 h=998 screen=2560x1664 monitor=1 scale=100")
+        XCTAssertEqual(size.width, 1536, accuracy: 1)
+        // Маленьке вікно програми не роздувається до 600 точок.
+        size = try show("MU-AREA x=0 y=0 w=400 h=300 screen=2560x1664 monitor=1 scale=100")
+        XCTAssertEqual(size.width, 400, accuracy: 1)
+    }
+
+    /// Етап 0: вікно з областю не захоплює мишу, навіть якщо захоплення ввімкнено, і не відкривається на весь екран саме.
+    func testAreaWindowBehavesLikeAnApp() throws {
+        StreamWindow.captureDefaults.set(true, forKey: StreamWindow.captureKey)
+        defer { StreamWindow.captureDefaults.set(false, forKey: StreamWindow.captureKey) }
+        let journal = Journal(), window = Offscreen(sender: Sink(journal: journal))
+        var s = settings(.cover)
+        (s.width, s.height) = (2560, 1664)
+        window.begin(name: "ПК", settings: s)
+        window.show(.streaming, name: "ПК")
+        XCTAssertEqual(window.mode, .cover)
+        XCTAssertTrue(window.grabbed, "увесь стіл на весь екран — як і було")
+        XCTAssertNil(window.showArea("MU-AREA x=0 y=0 w=1200 h=800 screen=2560x1664 scale=100"))
+        XCTAssertEqual(window.mode, .window, "область — вікно")
+        XCTAssertFalse(window.grabbed, "курсор вільний")
+        XCTAssertFalse(window.bars, "Dock і рядок меню на місці")
+        XCTAssertEqual(window.level, .normal)
+        XCTAssertTrue(window.canBecomeKey && window.canBecomeMain && window.styleMask.contains(.resizable))
+        let view = try XCTUnwrap(window.contentView?.subviews.first { $0 is VideoView } as? VideoView)
+        window.contentView?.layoutSubtreeIfNeeded()
+        journal.positions = []
+        view.mouseDown(with: try XCTUnwrap(NSEvent.mouseEvent(with: .leftMouseDown, location: view.convert(NSPoint(x: 600, y: 400), to: nil), modifierFlags: [], timestamp: 0,
+                                                              windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)))
+        XCTAssertFalse(window.grabbed, "клацання не захоплює")
+        XCTAssertEqual(journal.positions.last.map { [$0.x, $0.y] }, [600, 400], "точка вікна = піксель програми")
+        window.toggleMouse()
+        XCTAssertFalse(window.grabbed)
+        XCTAssertTrue(window.captureEnabled, "вибір для всього стола не зачеплено")
+        // Перепідключення: область лишається вікном, хоч у параметрах і «на весь екран».
+        window.begin(name: "ПК", settings: s)
+        window.show(.streaming, name: "ПК")
+        XCTAssertEqual(window.mode, .window)
+        // За бажанням — на весь екран і назад.
+        let place = window.frame
+        window.toggleMode()
+        XCTAssertNotEqual(window.mode, .window)
+        window.toggleMode()
+        XCTAssertEqual(window.mode, .window)
+        XCTAssertEqual(window.frame, place)
+    }
+
+    /// Етап 0: з областю вікно без заголовка; кнопки — коли миша торкнулася верху; схований рядок клацань не забирає.
+    func testAreaHidesTheTitlebar() throws {
+        let journal = Journal(), window = Offscreen(sender: Sink(journal: journal))
+        var s = settings(.window)
+        (s.width, s.height) = (2560, 1664)
+        window.begin(name: "ПК", settings: s)
+        window.show(.streaming, name: "ПК")
+        let view = try XCTUnwrap(window.contentView?.subviews.first { $0 is VideoView } as? VideoView)
+        let titlebar = { window.standardWindowButton(.closeButton)?.superview?.superview }
+        let usual = window.styleMask
+        XCTAssertTrue(window.showsTitlebar)
+        XCTAssertNil(window.showArea("0,0,1536,998"))
+        window.contentView?.layoutSubtreeIfNeeded()
+        XCTAssertFalse(window.showsTitlebar)
+        XCTAssertEqual(titlebar()?.isHidden, true)
+        XCTAssertFalse(window.isMovable)
+        XCTAssertEqual(try XCTUnwrap(window.contentView).frame.height, window.frame.height, accuracy: 0.5, "картинка — на все вікно")
+        for action in [NSWindow.StyleMask.closable, .miniaturizable, .resizable] { XCTAssertTrue(window.styleMask.contains(action)) }
+        // Що отримає клацання під верхнім краєм: в’ю з картинкою (панель сеансу — посередині, тут її немає).
+        let frameView = try XCTUnwrap(window.contentView?.superview)
+        let hit = { frameView.hitTest(NSPoint(x: 200, y: frameView.bounds.height - 10)) }
+        XCTAssertTrue(hit() === view, "меню програми вгорі картинки натискається")
+
+        view.onHover?(NSPoint(x: 200, y: 15), false)
+        XCTAssertFalse(window.showsTitlebar, "просто біля верху — ще ні")
+        view.onHover?(NSPoint(x: 200, y: 1), false)
+        XCTAssertTrue(window.showsTitlebar && window.isMovable)
+        XCTAssertEqual(titlebar()?.isHidden, false)
+        XCTAssertFalse(hit() === view, "показаний рядок бере мишу на себе")
+        XCTAssertGreaterThan(view.titlebarHeight, 20)
+        for button in [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton] { XCTAssertEqual(window.standardWindowButton(button)?.isHiddenOrHasHiddenAncestor, false) }
+        view.onHover?(NSPoint(x: 200, y: 20), false)
+        XCTAssertTrue(window.showsTitlebar, "до кнопок можна дійти")
+        view.onHover?(NSPoint(x: 200, y: 80), false)
+        XCTAssertFalse(window.showsTitlebar)
+        view.onHover?(NSPoint(x: 200, y: 12), true)
+        XCTAssertTrue(window.showsTitlebar, "зайшла згори")
+        view.onHover?(nil, false)
+        XCTAssertFalse(window.showsTitlebar)
+        XCTAssertEqual(view.titlebarHeight, 0)
+
+        // Повний екран і назад — знову без заголовка й на тому самому місці.
+        let place = window.frame
+        window.toggleFullScreen(nil)
+        XCTAssertEqual(window.mode, .cover)
+        window.toggleFullScreen(nil)
+        XCTAssertEqual(window.frame, place)
+        XCTAssertEqual(titlebar()?.isHidden, true)
+        // «Весь стіл» — звичайне вікно з заголовком.
+        window.showWholeDesk(nil)
+        XCTAssertEqual(window.styleMask, usual)
+        XCTAssertTrue(window.showsTitlebar && window.isMovable)
+        XCTAssertEqual(titlebar()?.isHidden, false)
+        XCTAssertEqual(window.titleVisibility, .visible)
+        XCTAssertLessThan(try XCTUnwrap(window.contentView).frame.height, window.frame.height)
+        view.onHover?(NSPoint(x: 200, y: 300), false)
+        XCTAssertTrue(window.showsTitlebar, "без області миша заголовка не чіпає")
+        // Закрили з областю — наступний сеанс зі звичайним вікном.
+        XCTAssertNil(window.showArea("0,0,1536,998"))
+        window.windowWillClose(Notification(name: Notification.Name("тест")))
+        XCTAssertEqual(window.styleMask, usual)
+        XCTAssertTrue(window.showsTitlebar)
     }
 
     func testDoubleClickLandsOnTheSameSpot() throws {
@@ -1499,7 +1724,7 @@ final class WindowTests: XCTestCase {
         XCTAssertEqual(panel.frame.midX, content.bounds.midX, accuracy: 1)
         let view = try XCTUnwrap(content.subviews.first { $0 is VideoView } as? VideoView)
         view.layoutSubtreeIfNeeded()
-        XCTAssertEqual(view.video.frame, CGRect(x: 0, y: 0, width: 1280, height: 832), "картинка — на весь екран під вирізом, як і була")
+        XCTAssertEqual(view.clip.frame, CGRect(x: 0, y: 0, width: 1280, height: 832), "картинка — на весь екран під вирізом, як і була")
         _ = window.handleKey(toggleChord())
         XCTAssertEqual(display.applied.last, 1, "вийшли з повного екрана — режим повернуто")
         XCTAssertEqual(window.panelScale, 1, "без перемикання — звичайний розмір")
@@ -1570,7 +1795,7 @@ final class WindowTests: XCTestCase {
         let view = try XCTUnwrap(window.contentView?.subviews.first { $0 is VideoView } as? VideoView)
         func check(_ step: String) {
             window.contentView?.layoutSubtreeIfNeeded()
-            let content = window.contentView!.bounds.size, video = view.video.frame
+            let content = window.contentView!.bounds.size, video = view.clip.frame
             XCTAssertEqual(view.frame.size, content, step)
             XCTAssertGreaterThan(content.width, 590, step)
             XCTAssertEqual(video.width / video.height, 3420 / 2224, accuracy: 0.01, step)
@@ -1593,7 +1818,7 @@ final class WindowTests: XCTestCase {
         XCTAssertEqual(window.mode, .cover)
         XCTAssertEqual(window.frame, Offscreen.notched.frame)
         check("на весь екран")
-        XCTAssertEqual(view.video.frame.height, Offscreen.notched.frame.height, accuracy: 0.5, "під виріз")
+        XCTAssertEqual(view.clip.frame.height, Offscreen.notched.frame.height, accuracy: 0.5, "під виріз")
         window.toggleFullScreen(nil)
         XCTAssertEqual(window.mode, .window)
         check("знову вікно")
@@ -2066,6 +2291,78 @@ final class WindowTests: XCTestCase {
         _ = usual.handleKey(mouseChord())
         if usual.grabbed { _ = usual.handleKey(mouseChord()) }
         try save(XCTUnwrap(usual.contentView), "overlay-usual-1710")
+        try cropSnapshots(folder)
+    }
+
+    /// Етап 0, PNG: тестовий «стіл ПК» 2560×1664 з «вікном програми» — увесь стіл і лише область вікна.
+    /// Знімок шарів (`render(in:)`): картинка потоку — шар, `cacheDisplay` її не малює.
+    private func cropSnapshots(_ folder: String) throws {
+        let desk = try XCTUnwrap(Self.testDesk())
+        let window = Offscreen()
+        var s = settings(.window)
+        (s.width, s.height) = (2560, 1664)
+        window.begin(name: "PTAH", settings: s)
+        window.setContentSize(NSSize(width: 960, height: 624))
+        window.show(.streaming, name: "PTAH")
+        let view = try XCTUnwrap(window.contentView?.subviews.first { $0 is VideoView } as? VideoView)
+        let picture = CALayer()
+        picture.contents = desk
+        picture.contentsGravity = .resize
+        view.video.addSublayer(picture)
+        func render(_ name: String) throws {
+            view.layoutSubtreeIfNeeded()
+            picture.frame = view.video.bounds
+            let size = view.bounds.size, scale: CGFloat = 2
+            let rep = try XCTUnwrap(NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(size.width * scale), pixelsHigh: Int(size.height * scale), bitsPerSample: 8,
+                                                     samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0))
+            let context = try XCTUnwrap(NSGraphicsContext(bitmapImageRep: rep)).cgContext
+            context.scaleBy(x: scale, y: scale)
+            if view.layer?.isGeometryFlipped == true {
+                context.translateBy(x: 0, y: size.height)
+                context.scaleBy(x: 1, y: -1)
+            }
+            try XCTUnwrap(view.layer).render(in: context)
+            try XCTUnwrap(rep.representation(using: .png, properties: [:])).write(to: URL(filePath: folder).appending(path: name + ".png"))
+        }
+        try render("crop-before-desk")
+        XCTAssertNil(window.showArea("MU-AREA x=640 y=120 w=1280 h=900 screen=2560x1664 monitor=1"))
+        try render("crop-after-area")
+        // Рядок із кнопками поверх картинки (саму картинку `cacheDisplay` не малює — тло чорне).
+        view.onHover?(NSPoint(x: 200, y: 1), false)
+        let frameView = try XCTUnwrap(window.contentView?.superview)
+        frameView.layoutSubtreeIfNeeded()
+        let strip = try XCTUnwrap(frameView.bitmapImageRepForCachingDisplay(in: frameView.bounds))
+        frameView.cacheDisplay(in: frameView.bounds, to: strip)
+        try XCTUnwrap(strip.representation(using: .png, properties: [:])).write(to: URL(filePath: folder).appending(path: "crop-titlebar.png"))
+    }
+
+    /// Стіл ПК: сітка, «вікно програми» 1280×900 у (640, 120) з рамкою й заголовком, «меню» під ним, мітки в кутах вікна.
+    private static func testDesk() -> CGImage? {
+        let w = 2560, h = 1664
+        guard let ctx = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(),
+                                  bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
+        // Координати ПК: y згори — перевертаємо контекст.
+        ctx.translateBy(x: 0, y: CGFloat(h))
+        ctx.scaleBy(x: 1, y: -1)
+        ctx.setFillColor(CGColor(red: 0.12, green: 0.32, blue: 0.55, alpha: 1))
+        ctx.fill(CGRect(x: 0, y: 0, width: w, height: h))
+        ctx.setStrokeColor(CGColor(red: 1, green: 1, blue: 1, alpha: 0.15))
+        for x in stride(from: 0, to: w, by: 80) { ctx.stroke(CGRect(x: x, y: 0, width: 0, height: h)) }
+        for y in stride(from: 0, to: h, by: 80) { ctx.stroke(CGRect(x: 0, y: y, width: w, height: 0)) }
+        ctx.setFillColor(CGColor(red: 0.1, green: 0.1, blue: 0.12, alpha: 1))
+        ctx.fill(CGRect(x: 0, y: h - 96, width: w, height: 96))  // панель задач
+        let app = CGRect(x: 640, y: 120, width: 1280, height: 900)
+        ctx.setFillColor(CGColor(red: 0.96, green: 0.96, blue: 0.94, alpha: 1))
+        ctx.fill(app)
+        ctx.setFillColor(CGColor(red: 0.85, green: 0.45, blue: 0.1, alpha: 1))
+        ctx.fill(CGRect(x: app.minX, y: app.minY, width: app.width, height: 64))  // заголовок
+        ctx.setFillColor(CGColor(red: 0.2, green: 0.6, blue: 0.3, alpha: 1))
+        ctx.fill(CGRect(x: app.minX + 120, y: app.minY + 64, width: 360, height: 420))  // меню
+        ctx.setFillColor(CGColor(red: 0.85, green: 0.1, blue: 0.1, alpha: 1))
+        for corner in [CGPoint(x: app.minX, y: app.minY), CGPoint(x: app.maxX - 24, y: app.minY), CGPoint(x: app.minX, y: app.maxY - 24), CGPoint(x: app.maxX - 24, y: app.maxY - 24)] {
+            ctx.fill(CGRect(origin: corner, size: CGSize(width: 24, height: 24)))  // мітки кутів: мають бути видні цілком
+        }
+        return ctx.makeImage()
     }
 }
 

@@ -144,6 +144,100 @@ final class ControlProtocolTests: XCTestCase {
         XCTAssertEqual(window.video.width / window.video.height, 2560.0 / 1664, accuracy: 0.002)
     }
 
+    /// Етап 0: рядок від win-window-area → область потоку. Екран ПК іншого розміру, ніж потік, — перерахунок.
+    func testCropParsing() {
+        let stream = CGSize(width: 2560, height: 1664)
+        func parse(_ text: String, _ s: CGSize = stream) -> CGRect? { try? StreamCrop.parse(text, stream: s).get() }
+        XCTAssertEqual(parse("MU-AREA x=640 y=120 w=1280 h=900 screen=2560x1664 monitor=1"), CGRect(x: 640, y: 120, width: 1280, height: 900))
+        XCTAssertEqual(parse("  MU-AREA w=1280 h=900 x=640 y=120\n"), CGRect(x: 640, y: 120, width: 1280, height: 900), "порядок і пробіли не важать")
+        XCTAssertEqual(parse(#"{"area":{"x":10,"y":20,"width":300,"height":200},"screen":{"width":2560,"height":1664},"monitor":1,"process":"b.exe","title":"x=1"}"#),
+                       CGRect(x: 10, y: 20, width: 300, height: 200), "JSON утиліти")
+        XCTAssertEqual(parse("640,120,1280,900"), CGRect(x: 640, y: 120, width: 1280, height: 900))
+        XCTAssertEqual(parse("640 120 1280 900 2560×1664"), CGRect(x: 640, y: 120, width: 1280, height: 900))
+        // Екран ПК 3840×2160 (150 %: фізичні пікселі), потік 2560×1440 — область ×2/3.
+        XCTAssertEqual(parse("MU-AREA x=300 y=150 w=1500 h=900 screen=3840x2160", CGSize(width: 2560, height: 1440)), CGRect(x: 200, y: 100, width: 1000, height: 600))
+        // Інші пропорції, ніж у потоку: Sunshine додає смуги (тут 1920×1080 у 2560×1664 — ×4/3, по 112 px згори й знизу).
+        XCTAssertEqual(parse("x=0 y=0 w=1920 h=1080 screen=1920x1080"), CGRect(x: 0, y: 112, width: 2560, height: 1440), "екран без смуг")
+        XCTAssertEqual(parse("x=300 y=150 w=960 h=600 screen=1920x1080"), CGRect(x: 400, y: 312, width: 1280, height: 800))
+        XCTAssertEqual(parse("x=0 y=0 w=1200 h=1664 screen=1664x1664"), CGRect(x: 448, y: 0, width: 1200, height: 1664), "смуги з боків")
+        XCTAssertEqual(parse("x=1500 y=900 w=900 h=900 screen=1920x1080"), CGRect(x: 2000, y: 1312, width: 560, height: 240), "за краєм екрана — не смуга")
+        // 125 %: дробові межі — назовні, щоб край вікна не зрізався.
+        XCTAssertEqual(parse("x=301 y=151 w=1001 h=601 screen=3200x2000", CGSize(width: 2560, height: 1600)), CGRect(x: 240, y: 120, width: 802, height: 482))
+        XCTAssertEqual(parse("MU-AREA x=2400 y=1600 w=500 h=500 screen=2560x1664"), CGRect(x: 2400, y: 1600, width: 160, height: 64), "за краєм — обрізано екраном")
+        XCTAssertEqual(StreamCrop.parse("hello", stream: stream), .failure(.noArea))
+        XCTAssertEqual(StreamCrop.parse("x=5000 y=0 w=10 h=10", stream: stream), .failure(.empty))
+        XCTAssertEqual(StreamCrop.parse("x=0 y=0 w=8 h=8", stream: stream), .failure(.empty), "менше 16 px — помилкова вставка")
+        XCTAssertEqual(StreamCrop.parse("1,2,300,400 0x0", stream: stream), .success(CGRect(x: 1, y: 2, width: 300, height: 400)), "0x0 — не розмір: екран = потік")
+        XCTAssertEqual(StreamCrop.text(CGRect(x: 640, y: 120, width: 1280, height: 900), stream: stream), "MU-AREA x=640 y=120 w=1280 h=900 screen=2560x1664")
+        XCTAssertEqual(parse(StreamCrop.text(CGRect(x: 1, y: 2, width: 300, height: 400), stream: stream)), CGRect(x: 1, y: 2, width: 300, height: 400))
+    }
+
+    /// Звичайний розмір на Mac: піксель ПК за 100 % — точка; масштаб Windows і масштаб потоку враховано.
+    func testNaturalSize() {
+        let stream = CGSize(width: 2560, height: 1664)
+        func points(_ text: String, _ stream: CGSize) throws -> CGSize { StreamCrop.naturalSize(text, area: try StreamCrop.parse(text, stream: stream).get(), stream: stream) }
+        for (percent, width, height) in [(100, 1200.0, 900.0), (125, 960, 720), (150, 800, 600), (200, 600, 450)] {
+            let size = try? points("MU-AREA x=0 y=0 w=1200 h=900 screen=2560x1664 monitor=1 scale=\(percent)", stream)
+            XCTAssertEqual(size, CGSize(width: width, height: height), "\(percent) %")
+        }
+        XCTAssertEqual(try points("MU-AREA x=0 y=0 w=1200 h=900 screen=2560x1664", stream), CGSize(width: 1200, height: 900), "старий рядок без масштабу")
+        XCTAssertEqual(try points(#"{"area":{"x":0,"y":0,"width":1200,"height":900},"screen":{"width":2560,"height":1664},"scale":200}"#, stream), CGSize(width: 600, height: 450))
+        XCTAssertEqual(try points("0,0,1200,900", stream), CGSize(width: 1200, height: 900))
+        XCTAssertEqual(try points("x=0 y=0 w=1200 h=900 scale=0", stream), CGSize(width: 1200, height: 900), "безглуздий масштаб")
+        // Потік удвічі менший за екран ПК: розмір той самий, лише пікселів менше.
+        XCTAssertEqual(try points("MU-AREA x=0 y=0 w=1200 h=900 screen=3840x2160 scale=150", CGSize(width: 1920, height: 1080)), CGSize(width: 800, height: 600))
+    }
+
+    /// Обрізка: кути області — рівно її пікселі за будь-якого масштабу вікна; поза картинкою — притиснуто до області.
+    func testCroppedPointer() throws {
+        let stream = CGSize(width: 2560, height: 1664), crop = CGRect(x: 640, y: 120, width: 1280, height: 900)
+        for scale in [1.0, 1.25, 1.5, 0.5] {
+            let view = CGSize(width: crop.width / 2 * scale, height: crop.height / 2 * scale)
+            let m = PointerMapper(view: view, stream: stream, pixelsPerPoint: 2, crop: crop)
+            XCTAssertEqual(m.source, crop)
+            XCTAssertEqual(m.video.width / m.video.height, crop.width / crop.height, accuracy: 0.003, "пропорції області")
+            let v = m.video, e: CGFloat = 0.01
+            let topLeft = try XCTUnwrap(m.position(CGPoint(x: v.minX + e, y: v.minY + e)))
+            let bottomRight = try XCTUnwrap(m.position(CGPoint(x: v.maxX - e, y: v.maxY - e)))
+            XCTAssertEqual([topLeft.x, topLeft.y, topLeft.width, topLeft.height], [640, 120, 2560, 1664], "×\(scale)")
+            XCTAssertEqual([bottomRight.x, bottomRight.y], [1919, 1019], "×\(scale)")
+            let outside = try XCTUnwrap(m.position(CGPoint(x: v.maxX + 50, y: v.minY - 50)))
+            XCTAssertEqual([outside.x, outside.y], [1919, 120], "поза картинкою — край області")
+            XCTAssertEqual(m.streamPoint(CGPoint(x: v.midX, y: v.midY), stream: stream), StreamPoint(x: 1280, y: 570))
+            XCTAssertEqual(m.streamPoint(CGPoint(x: v.maxX, y: v.maxY), stream: stream), StreamPoint(x: 1919, y: 1019))
+            // Кадр потоку: область лягає рівно на картинку.
+            let f = m.streamFrame, k = v.width / crop.width
+            XCTAssertEqual(f.minX + crop.minX * k, v.minX, accuracy: 0.001)
+            XCTAssertEqual(f.minY + crop.minY * (v.height / crop.height), v.minY, accuracy: 0.001)
+            XCTAssertEqual(f.width, stream.width * k, accuracy: 0.001)
+        }
+        // Вікно програми 1000×600 точок у масштабі Windows 100/125/150 % на різних екранах; потік — 2560×1664 і 1920×1080.
+        // Кут вікна на ПК → рядок утиліти → кут картинки на Mac → піксель ПК (як рахує Sunshine): не далі пікселя потоку.
+        for percent in [1.0, 1.25, 1.5] {
+            for screen in [CGSize(width: 1920, height: 1080), CGSize(width: 2560, height: 1664), CGSize(width: 3840, height: 2160)] {
+                for stream in [CGSize(width: 2560, height: 1664), CGSize(width: 1920, height: 1080)] {
+                    let area = CGRect(x: 101, y: 53, width: 1000 * percent, height: 600 * percent)
+                    let text = StreamCrop.text(area, stream: screen), name = "\(percent) \(screen) → \(stream)"
+                    let crop = try StreamCrop.parse(text, stream: stream).get()
+                    let m = PointerMapper(view: CGSize(width: 1111, height: 777), stream: stream, pixelsPerPoint: 2, crop: crop), v = m.video
+                    let k = min(stream.width / screen.width, stream.height / screen.height)
+                    let bars = CGPoint(x: (stream.width - screen.width * k) / 2, y: (stream.height - screen.height * k) / 2)
+                    for (p, corner) in [(CGPoint(x: v.minX + 0.001, y: v.minY + 0.001), CGPoint(x: area.minX, y: area.minY)),
+                                        (CGPoint(x: v.maxX - 0.001, y: v.maxY - 0.001), CGPoint(x: area.maxX - 1, y: area.maxY - 1))] {
+                        let hit = try XCTUnwrap(m.position(p)), pixel = max(1, 1 / k) + 0.001
+                        XCTAssertEqual((CGFloat(hit.x) - bars.x) / k, corner.x, accuracy: pixel, name)
+                        XCTAssertEqual((CGFloat(hit.y) - bars.y) / k, corner.y, accuracy: pixel, name)
+                    }
+                }
+            }
+        }
+        let whole = PointerMapper(view: CGSize(width: 1280, height: 832), stream: stream, pixelsPerPoint: 2)
+        XCTAssertEqual(whole.streamFrame, whole.video, "без обрізки — увесь кадр")
+        XCTAssertEqual(whole.position(CGPoint(x: 640, y: 416))?.width, 1280, "без обрізки — як було, у точках картинки")
+        let bad = PointerMapper(view: CGSize(width: 1280, height: 832), stream: stream, crop: CGRect(x: 9000, y: 0, width: 10, height: 10))
+        XCTAssertFalse(bad.isCropped, "область поза потоком — увесь стіл")
+    }
+
     /// Файли з Finder: команди від Mac Utils і події для неї (контракт pc-files-1221/plan.md §6).
     func testFilesCommands() {
         XCTAssertEqual(command(#"{"cmd":"files-target","session":7,"on":true,"text":"Відпустіть: 3 файли в «Звіти»"}"#),
