@@ -32,6 +32,7 @@
       "guard.js",
       "marks.js",
       "picker.js",
+      "capture-shield.js",
       "share-bar.js",
       "share-bar.html",
       "share-bar.css",

@@ -20,6 +20,8 @@ function render(view, build) {
 // Размер — по содержимому; его ждёт main, чтобы показать окно.
 function report() { const r = box.getBoundingClientRect(); window.bar.size(r.width, r.height); }
 
+window.bar.onSafe((on) => document.body.classList.toggle("safe", on));
+
 window.bar.onView((v) => render(v, () => {
   const row = el("div", "row"), title = el("b", "", v.title);
   title.setAttribute("role", "status");
@@ -49,7 +51,7 @@ window.bar.onTools((v) => render(v, () => {
     e.type = "button"; if (t.on != null) e.setAttribute("aria-pressed", String(!!t.on));
     e.append(svg, el("span", "", t.label)); e.onclick = () => window.bar.act(t.act, t.arg); return e;
   };
-  const color = (c) => { const e = el("button", `color ${c.arg}${c.on ? " on" : ""}`); e.type = "button"; e.title = c.label; e.setAttribute("aria-label", c.label); e.setAttribute("aria-pressed", String(c.on)); e.onclick = () => window.bar.act(c.act, c.arg); return e; };
+  const color = (c) => { const e = el("button", `color ${c.arg}${c.on ? " on" : ""}`); e.type = "button"; e.setAttribute("aria-label", c.label); e.setAttribute("aria-pressed", String(c.on)); e.onclick = () => window.bar.act(c.act, c.arg); return e; };
   const row = el("div", "row");
   row.append(...v.tools.map(tool), el("span", "sep"), ...v.colors.map(color), el("span", "sep"), ...v.rest.map(tool));
   return [row];

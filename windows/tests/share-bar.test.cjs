@@ -8,6 +8,7 @@ const os = require("node:os");
 const path = require("node:path");
 const { EventEmitter } = require("node:events");
 const { createShareBar, cleanState, isShown, resized } = require("../share-bar");
+const { createShield, parseAffinity } = require("../capture-shield");
 const { shape, alphaAt } = require("../share-draw-page");
 const i18n = require("../i18n");
 
@@ -26,18 +27,21 @@ function setup(over = {}) {
     loadFile(file) { this.file = path.basename(file); return Promise.resolve(); }
     loaded() { this.webContents.emit("did-finish-load"); ipc.get("bar:size")({ sender: this.webContents }, { w: 500, h: 50 }); }
     setAlwaysOnTop() {} setContentProtection(on) { this.protect = on; } setIgnoreMouseEvents(on) { this.ignoring = on; } setParentWindow(w) { this.parent = w; }
-    showInactive() { this.visible = true; } show() { this.visible = true; } hide() { this.visible = false; } isVisible() { return this.visible; }
+    showInactive() { this.visible = true; this.shows = (this.shows || 0) + 1; } show() { this.visible = true; } hide() { this.visible = false; } isVisible() { return this.visible; }
     getBounds() { return this.bounds; } setBounds(b) { this.bounds = b; } isDestroyed() { return this.destroyed; }
-    close() { if (!this.destroyed) { this.destroyed = true; this.emit("closed"); } }
+    close() { if (!this.destroyed) { this.emit("close", { preventDefault() {} }); this.destroyed = true;
+      for (const w of windows) if (w.parent === this) w.close(); this.emit("closed"); } } // Windows закрывает и дочерние
+    get safe() { return this.sent.filter(([c]) => c === "bar:safe").at(-1)?.[1] === true; }
   }
   const electron = { BrowserWindow, ipcMain: { on: (n, f) => ipc.set(n, f) }, screen: { getPrimaryDisplay: () => DISPLAY }, nativeImage: { createFromPath: (p) => p },
     Menu: { buildFromTemplate: (m) => m },
     Tray: class { constructor() { trays.push(this); this.events = {}; } setToolTip() {} on(n, f) { this.events[n] = f; } setContextMenu(m) { this.menu = m; } destroy() { this.destroyed = true; } },
     globalShortcut: { register: (k, f) => { if (over.keyTaken) return false; keys.set(k, f); return true; }, unregister: (k) => keys.delete(k) } };
   const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "mu-bar-")), "share-bar.json");
-  const world = { display: DISPLAY };
+  // Что помощник видит на окне: по умолчанию защита встаёт, как просили.
+  const world = { display: DISPLAY, affinity: (win) => (win.protect ? 0x11 : 0), notes: [], copied: [] };
   const bar = createShareBar(electron, { t: i18n.translator("ru"), file, icon: "tray-live.png", command: (c) => commands.push(c), display: () => world.display, windowMonitor: () => 1,
-    monitors: () => ({ list: [{ n: 1 }, { n: 2 }], current: world.display ? 1 : 0 }), allowMonitor: (n) => allowed.push(n), audioApps: async () => ["discord.exe"], openWindow: () => commands.push("window") });
+    monitors: () => ({ list: [{ n: 1 }, { n: 2 }], current: world.display ? 1 : 0 }), allowMonitor: (n) => allowed.push(n), audioApps: async () => ["discord.exe"], shield: createShield((win, done) => done(world.affinity(win)), over.verifyMs), notify: (n) => world.notes.push(n), copyText: (x) => world.copied.push(x), openWindow: () => commands.push("window") });
   const find = (name) => windows.filter((w) => !w.destroyed && w.file === name);
   return { bar, world, windows, ipc, keys, trays, commands, allowed, file,
     win: () => find("share-bar.html")[0], tools: () => find("share-bar.html")[1], canvas: () => find("share-draw.html")[0],
@@ -49,7 +53,7 @@ const labels = (w) => w.bar.view().buttons.map((b) => b.label);
 test("эфир начался: плашка на экране, исключена из захвата, значок «Эфир» и Win+Shift+E; кончился — ничего не остаётся", () => {
   const w = setup();
   w.begin(); w.bar.update(STATE);
-  assert.ok(w.win().visible && w.win().protect && w.win().opts.focusable === false);
+  assert.ok(w.win().visible && w.win().protect && w.win().safe && w.win().opts.focusable === false);
   assert.equal(w.bar.view().title, "Вас видят: 2");
   assert.deepEqual(labels(w), ["Рисовать", "Зрители", "Сменить экран", "Звук", "Скрыть", "Завершить"]);
   assert.deepEqual([...w.keys.keys()], ["Super+Shift+E"]);
@@ -159,7 +163,7 @@ test("кнопки — только из своих окон; состояние
   assert.deepEqual(w.commands, []);
   assert.equal(cleanState("x"), null);
   assert.deepEqual(cleanState({ viewers: ["a\nb", 5], requests: -1, attempt: "3", muted: ["a/b", "ok.exe"], switched: 999, extra: 1 }),
-    { viewers: ["a b", ""], requests: 0, attempt: 0, attempts: 0, sound: false, monitors: false, muted: ["ok.exe"], switched: null });
+    { id: "", viewers: ["a b", ""], requests: 0, attempt: 0, attempts: 0, sound: false, monitors: false, muted: ["ok.exe"], switched: null });
 });
 
 test("размер плашки меняется вокруг середины и не выходит за экран", () => {
@@ -173,4 +177,92 @@ test("фигуры холста и «Исчезает»", () => {
   assert.equal(alphaAt({ fade: false, end: 0 }, 1e9), 1);
   assert.equal(alphaAt({ fade: true, end: 0 }, 2900), 1);
   assert.equal(alphaAt({ fade: true, end: 0 }, 3600), 0);
+});
+
+test("защита от захвата не встала: плашка спрятана, ведущему сказано; значок и сочетание пробуют снова", () => {
+  for (const affinity of [0, 0x1, null]) {
+    const w = setup(); w.world.affinity = () => affinity;
+    w.begin(); w.bar.update(STATE);
+    assert.ok(!w.win().visible && !w.win().safe, "содержимое не показано ни разу");
+    assert.ok(!w.win().sent.some(([c, on]) => c === "bar:safe" && on));
+    assert.deepEqual(w.world.notes, ["barUnsafe"], "один раз, а не на каждое обновление");
+    assert.equal(w.win().shows, affinity === 0x1 ? 1 : 2, "старая Windows — без повторов");
+    assert.match(w.trays[0].menu[0].label, /^Показать плашку/);
+    w.world.affinity = () => 0x11;
+    w.keys.get("Super+Shift+E")();
+    assert.ok(w.win().visible && w.win().safe);
+  }
+});
+
+test("защита слетела посреди эфира: содержимое убрано сразу; встала снова — вернулось, не встала — плашка спрятана", async () => {
+  const w = setup({ verifyMs: 5 });
+  w.begin(); w.bar.update(STATE);
+  const answers = [0, 0x11];
+  w.world.affinity = () => (answers.length ? answers.shift() : 0x11);
+  await new Promise((r) => setTimeout(r, 30));
+  assert.deepEqual(w.win().sent.filter(([c]) => c === "bar:safe").map(([, on]) => on), [false, true, false, true]);
+  w.world.affinity = () => 0;
+  await new Promise((r) => setTimeout(r, 30));
+  assert.ok(!w.win().visible && !w.win().safe);
+  assert.deepEqual(w.world.notes, ["barUnsafe"]);
+  w.bar.end();
+});
+
+test("защита инструментов не встала: рисование не начинается, холст закрыт, плашка остаётся", () => {
+  const w = setup();
+  w.begin(); w.bar.update(STATE); w.world.affinity = (win) => (win === w.win() ? 0x11 : 0);
+  w.press("draw"); w.tools().loaded();
+  assert.equal(w.bar.state.drawing, false);
+  assert.ok(!w.canvas() && !w.tools() && w.win().visible);
+  assert.deepEqual(w.world.notes, ["toolsUnsafe"]);
+});
+
+test("ответ помощника о защите", () => {
+  assert.equal(parseAffinity("affinity=0x11 err=5 exstyle=0x80088\n"), 0x11);
+  assert.equal(parseAffinity("affinity=0x0 err=5"), 0);
+  assert.equal(parseAffinity(""), null);
+});
+
+test("Alt+F4 на холсте не уносит плашку", () => {
+  const w = setup();
+  w.begin(); w.bar.update(STATE); w.press("draw"); w.tools().loaded();
+  w.canvas().close();
+  assert.ok(w.win() && !w.win().destroyed && w.win().visible);
+  assert.equal(w.bar.state.drawing, false);
+  w.win().close(); // окно всё-таки пропало — сочетание создаёт его заново
+  w.keys.get("Super+Shift+E")(); w.win().loaded();
+  assert.ok(w.win().visible);
+});
+
+test("запросы во время рисования: клики проходят сквозь холст к окну MU Station, рисунок остаётся", () => {
+  const w = setup();
+  w.begin(); w.bar.update({ ...STATE, requests: 1 }); w.press("draw");
+  w.press("requests");
+  assert.ok(w.canvas().ignoring && w.bar.state.drawing);
+  assert.deepEqual(w.commands, ["window"]);
+  w.press("tool", "pen", w.tools());
+  w.trays[0].menu[1].click();
+  assert.equal(w.canvas().ignoring, true);
+});
+
+test("экран сменили во время рисования: рисунок убран и сказано почему", () => {
+  const w = setup();
+  w.begin(); w.bar.update(STATE); w.press("draw"); w.bar.begin();
+  assert.equal(w.bar.state.drawing, false);
+  assert.equal(w.bar.view().details.title, "Рисунок убран");
+  w.press("closeSection"); w.bar.begin();
+  assert.equal(w.bar.view().details, null, "не рисовали — и говорить не о чем");
+});
+
+test("«Зрители»: ваш ID и «Скопировать ID»; старая страница ID не присылает — строки нет", () => {
+  const w = setup();
+  w.begin(); w.bar.update({ ...STATE, id: "4829173056" }); w.press("viewers");
+  assert.equal(w.bar.view().details.rows[0].text, "Ваш ID: 482 917 3056");
+  w.press("copyId"); assert.deepEqual(w.world.copied, ["4829173056"]);
+  w.bar.update(STATE);
+  assert.deepEqual(w.bar.view().details.rows.map((r) => r.text), ["Саша", "Марко"]);
+});
+
+test("подсказок в отдельных окнах нет: их увидели бы зрители", () => {
+  assert.doesNotMatch(fs.readFileSync(path.join(__dirname, "../share-bar-page.js"), "utf8"), /\.title\s*=/);
 });

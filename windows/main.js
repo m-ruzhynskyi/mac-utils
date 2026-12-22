@@ -12,6 +12,7 @@ const place = require("./overlay-place");
 const monitorsList = require("./displays");
 const guard = require("./guard");
 const { createShareBar } = require("./share-bar");
+const { createShield, parseAffinity } = require("./capture-shield");
 const shareEvent = require("./share-event"); // конец просмотра и эфира: тост и закрытие окна
 const marks = require("./marks");
 const picker = require("./picker");
@@ -112,6 +113,9 @@ function hwndOf(win) {
   const handle = win.getNativeWindowHandle();
   return String(handle.length >= 8 ? handle.readBigUInt64LE(0) : handle.readUInt32LE(0));
 }
+
+// Окна, которых не должны видеть зрители (плашка, инструменты, уведомления): защиту подтверждает помощник.
+const shield = createShield((win, done) => (hasHelper() ? runHelper(["protect", hwndOf(win)], (out) => done(parseAffinity(out))) : done(null)), VERIFY_MS);
 
 function runHelper(args, done) {
   execFile(HELPER, args.map(String), { windowsHide: true, timeout: 3000 }, (error, stdout) => done(error ? "" : String(stdout || "")));
@@ -658,7 +662,7 @@ app.whenReady().then(() => {
     screen.on(event, () => {
       // Странице — список мониторов для зрителей заново.
       if (window && !window.isDestroyed()) window.webContents.send("displays-changed");
-      shareBar?.stopDrawing(); // холст стоял по старым границам монитора
+      shareBar?.dropDrawing(); // холст стоял по старым границам монитора
       if (!overlay || overlay.isDestroyed()) return;
       // Масштаб монитора сменился — Windows меняет и размер окна меток (WM_DPICHANGED): ставим его заново.
       placedOn = null; placing = null;
@@ -677,7 +681,8 @@ app.whenReady().then(() => {
       return monitorsList.numberOf(at || screen.getPrimaryDisplay(), all);
     },
     monitors: hostMonitors, allowMonitor: (n) => { barMonitor = { n, until: Date.now() + USER_ACTION_MS }; },
-    audioApps: () => audioApps(), openWindow: openMainWindow,
+    audioApps: () => audioApps(), openWindow: openMainWindow, shield, copyText: (text) => copyText(text),
+    notify: (what) => ui?.notify({ key: `station.ev.${what}` }, { kind: "broadcast", group: "station.nav.broadcast" }),
   });
   i18n.onChange(() => shareBar.refresh());
 
