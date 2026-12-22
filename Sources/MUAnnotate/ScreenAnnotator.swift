@@ -81,12 +81,18 @@ package final class ScreenAnnotator: ObservableObject {
                    uniquingKeysWith: { first, _ in first })
     }
 
-    /// «Рисовать» на плашке трансляции. Уже рисуют — панель просто меняется на панель для зрителей.
+    /// «Рисовать» на плашке трансляции. Уже рисуют (⌃⌥A) — рисунок остаётся, панель меняется на панель для зрителей.
     package func startForShare(on screen: NSScreen?) {
-        stop()
-        forShare = true
         clickThrough = false
-        start(on: screen)
+        guard isActive else {
+            forShare = true
+            return start(on: screen)
+        }
+        guard !forShare else { return }
+        forShare = true
+        toolbarPanel?.orderOut(nil)
+        if let screen = screen ?? NSScreen.withMouse ?? NSScreen.main { showToolbar(on: screen) }
+        AppRouter.shared.drawingChanged(true)
     }
 
     package func stopForShare() { if forShare { stop() } }
@@ -97,7 +103,18 @@ package final class ScreenAnnotator: ObservableObject {
         optionHeld = false
         // Холст на каждом экране: рисовать можно на любом мониторе без перезапуска.
         rebuildOverlays(preferred: mouseScreen.displayID)
+        showToolbar(on: mouseScreen)
 
+        screenObserver = NotificationCenter.default.addObserver(
+            forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { _ in
+            MainActor.assumeIsolated { ScreenAnnotator.shared.screensChanged() }
+        }
+        installOptionMonitors()
+        AppRouter.shared.refreshRecordingFilter()
+        AppRouter.shared.drawingChanged(true)
+    }
+
+    private func showToolbar(on mouseScreen: NSScreen) {
         let host = FirstMouseHostingView(rootView: AnnotationToolbar(annotator: self))
         let size = host.fittingSize
         let bar = HUDPanel(contentRect: NSRect(x: mouseScreen.frame.midX - size.width / 2,
@@ -111,16 +128,11 @@ package final class ScreenAnnotator: ObservableObject {
         bar.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
         bar.isMovableByWindowBackground = true
         bar.contentView = host
-        bar.orderFrontRegardlessOnScreen()
         toolbarPanel = bar
-
-        screenObserver = NotificationCenter.default.addObserver(
-            forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { _ in
-            MainActor.assumeIsolated { ScreenAnnotator.shared.screensChanged() }
-        }
-        installOptionMonitors()
-        AppRouter.shared.refreshRecordingFilter()
-        AppRouter.shared.drawingChanged(true)
+        // Для трансляции — прозрачной, пока окно не исключено из картинки для зрителей.
+        if forShare { bar.alphaValue = 0 }
+        bar.orderFrontRegardlessOnScreen()
+        if forShare { AppRouter.shared.hideFromViewers { [weak bar] in bar?.alphaValue = 1 } }
     }
 
     package func stop() {
@@ -471,6 +483,7 @@ private struct AnnotationToolbar: View {
 }
 
 /// Панель рисования для трансляции: те же инструменты, но с подписями и «Мышь» отдельной кнопкой.
+/// Без `.help`: подсказка — отдельное окно, её увидели бы зрители.
 package struct ShareDrawingToolbar: View {
     @ObservedObject package var annotator: ScreenAnnotator
 
@@ -479,7 +492,7 @@ package struct ShareDrawingToolbar: View {
     package var body: some View {
         HStack(spacing: 4) {
             item(L("Мышь"), "cursorarrow", selected: annotator.clickThrough) { annotator.clickThrough = true }
-                .help(L("Рисунок остаётся, мышь работает с программами"))
+                .accessibilityHint(L("Рисунок остаётся, мышь работает с программами"))
             tool(.pen, L("Перо"))
             tool(.highlighter, L("Маркер"))
             tool(.arrow, L("Стрелка"))
@@ -498,11 +511,11 @@ package struct ShareDrawingToolbar: View {
             }
             divider
             item(L("Исчезает"), "timer", selected: annotator.fading) { annotator.fading.toggle() }
-                .help(annotator.fading ? L("Штрихи исчезают через 3 секунды") : L("Штрихи остаются"))
+                .accessibilityHint(annotator.fading ? L("Штрихи исчезают через 3 секунды") : L("Штрихи остаются"))
             item(L("Отменить"), "arrow.uturn.backward") { annotator.undo() }
             item(L("Стереть"), "trash") { annotator.clear() }
             item(L("Готово"), "checkmark") { annotator.stop() }
-                .help(L("Убрать рисунок и закончить (Esc)"))
+                .accessibilityHint(L("Убрать рисунок и закончить (Esc)"))
         }
         .padding(8)
         .background(Color.dsPanel, in: RoundedRectangle(cornerRadius: DS.Radius.floating, style: .continuous))

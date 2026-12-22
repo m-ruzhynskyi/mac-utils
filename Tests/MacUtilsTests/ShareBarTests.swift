@@ -77,6 +77,39 @@ final class ShareBarTests: XCTestCase {
         XCTAssertTrue(annotator.isActive, "своё рисование конец трансляции не трогает")
     }
 
+    /// Рисовали сами (⌃⌥A), потом нажали «Рисовать» на плашке: рисунок остаётся, панель — для зрителей.
+    func testDrawingForShareKeepsOwnDrawing() {
+        let annotator = ScreenAnnotator.shared
+        defer { annotator.stop() }
+        annotator.start()
+        guard annotator.isActive, let old = annotator.toolbarWindowNumber else { return } // нет экрана (CI без монитора)
+        annotator.commit(AnnotationStroke(display: 1, tool: .pen, color: .systemRed, points: [.zero, CGPoint(x: 5, y: 5)]))
+        annotator.startForShare(on: nil)
+        XCTAssertTrue(annotator.forShare)
+        XCTAssertFalse(annotator.store.isEmpty)
+        XCTAssertNotEqual(annotator.toolbarWindowNumber, old)
+    }
+
+    /// Окна плашки ждут фильтра, но без трансляции ждать нечего: сообщение приходит всегда и по порядку.
+    func testHideFromViewersAlwaysReports() async {
+        var order: [Int] = []
+        await withCheckedContinuation { done in
+            ScreenShare.shared.hideFromViewers { order.append(1) }
+            ScreenShare.shared.hideFromViewers { order.append(2); done.resume() }
+        }
+        XCTAssertEqual(order, [1, 2])
+    }
+
+    /// Подсказка `.help` — отдельное окно, которого нет в списке скрытых от зрителей.
+    func testNoTooltipsOnBarSeenByViewers() throws {
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        let bar = try String(contentsOf: root.appendingPathComponent("Sources/MUScreenShare/ShareBar.swift"), encoding: .utf8)
+        XCTAssertFalse(bar.contains(".help("))
+        let annotator = try String(contentsOf: root.appendingPathComponent("Sources/MUAnnotate/ScreenAnnotator.swift"), encoding: .utf8)
+        let toolbar = try XCTUnwrap(annotator.components(separatedBy: "package struct ShareDrawingToolbar").last)
+        XCTAssertFalse(toolbar.contains(".help("))
+    }
+
     // MARK: Фигуры зрителя — те же числа, что в relay/tests/page-shapes.test.cjs
 
     private func round(_ points: [CGPoint]) -> [[Double]] { points.map { [($0.x * 1e4).rounded() / 1e4, ($0.y * 1e4).rounded() / 1e4] } }
