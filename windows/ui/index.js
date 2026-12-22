@@ -201,7 +201,7 @@ function init(electron, deps) {
 
   /** Конец просмотра или эфира (share-event.js): только тост, в журнал не пишется. */
   function shareToast({ title, body, name, show }) {
-    toaster.show({ title: t(title), body: body ? t(body, { name }) : "", group: `MU Station · ${t("station.window.broadcast")}`, closeLabel: t("station.toast.close"),
+    toaster.show({ private: !!name, title: t(title), body: body ? t(body, { name }) : "", group: `MU Station · ${t("station.window.broadcast")}`, closeLabel: t("station.toast.close"),
       actions: show ? [{ label: t("station.share.show"), act: "openBroadcast" }] : [] });
   }
 
