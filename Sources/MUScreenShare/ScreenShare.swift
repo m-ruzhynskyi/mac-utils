@@ -752,7 +752,7 @@ package final class ScreenShare: NSObject, ObservableObject {
 
     package static var hiddenWindowNumbers: Set<Int> {
         Set([ShareMarksOverlay.shared.windowNumber, ShareBar.shared.windowNumber, ShareRequestQueue.shared.windowNumber,
-             AppRouter.shared.drawingWindowNumber()].compactMap { $0 })
+             AppRouter.shared.drawingWindowNumber(), ShareStartNotice.shared.windowNumber].compactMap { $0 })
             .union(AppRouter.shared.shareHiddenWindowNumbers())
     }
 
@@ -1782,6 +1782,14 @@ package final class ShareViewer: ObservableObject {
         guard let mark = ShareMark.parse(message) else { return }
         marks.add(mark, local: true)
         socket?.send(.string(message)) { _ in }
+    }
+
+    /// Кого смотрим или к кому подключаемся сейчас.
+    package var watchingCode: String? {
+        switch state {
+        case .idle, .ended: return nil
+        default: return code
+        }
     }
 
     package func watch(code input: String) {

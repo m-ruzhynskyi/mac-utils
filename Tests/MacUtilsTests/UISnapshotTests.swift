@@ -768,6 +768,10 @@ final class UISnapshotTests: XCTestCase {
             }
             .padding(16).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading).background(Color.dsBg)
         }
+        bothThemes("hud-share-start", size: NSSize(width: 460, height: 320)) {
+            ShareStartCards(items: [.init(id: "4829173056", name: "Саша"), .init(id: "4829173057", name: "Марко, домашний компьютер с длинным именем")]) { _, _ in }
+                .padding(16).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading).background(Color.dsBg)
+        }
         bothThemes("hud-share-bar", size: NSSize(width: 1000, height: 1000)) {
             VStack(alignment: .leading, spacing: 12) {
                 ShareBarView(code: "4829173056", viewers: 0) { _ in }
