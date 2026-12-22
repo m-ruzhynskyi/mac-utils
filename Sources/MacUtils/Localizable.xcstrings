@@ -24845,6 +24845,23 @@
         }
       }
     },
+    "У MU Stream больше нет значка в строке меню: окно, «Отключиться» и завершение сеанса — в меню программы" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "MU Stream no longer has a menu bar icon: showing the window, disconnecting and ending the session are in the app’s own menu"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "MU Stream більше не має значка в рядку меню: вікно, «Відключитися» і завершення сеансу — у меню програми"
+          }
+        }
+      }
+    },
     "У каждой программы — своя раскладка" : {
       "extractionState" : "manual",
       "localizations" : {
