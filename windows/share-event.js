@@ -2,7 +2,7 @@
 // Страница трансляции сообщает, чем кончился просмотр или эфир (window.mu.shareEvent). Здесь — только решение: какой тост
 // показать и закрыть ли окно; сами окна — в main.js. Причина и кнопки остаются на странице.
 
-const LOST = new Set(["lost", "not-live", "no-server", "failed"]);
+const LOST = new Set(["lost", "not-live", "no-server", "failed", "refused"]);
 
 /**
  * raw — { kind, name, hosting } от страницы; state — { broadcasting, seen (окно перед глазами), canClose (закрытие окна не
@@ -17,7 +17,9 @@ function decide(raw, state) {
              toast: { title: "station.share.finished", body: name ? "station.share.finishedBody" : "", name, show: false } };
   }
   if (state.seen) return LOST.has(kind) || kind === "host-stopped" ? { close: false, toast: null } : null;
-  if (LOST.has(kind)) return { close: false, toast: { title: "station.share.lost", body: name ? "station.share.lostBody" : "", name, show: true } };
+  // refused — новая попытка не поможет (ключ, версия, ID): не обещаем её.
+  const body = kind === "refused" ? "station.share.refusedBody" : "station.share.lostBody";
+  if (LOST.has(kind)) return { close: false, toast: { title: "station.share.lost", body: name ? body : "", name, show: true } };
   if (kind === "host-stopped") return { close: false, toast: { title: "station.share.stopped", body: "station.share.stoppedBody", name: "", show: true } };
   return null;
 }

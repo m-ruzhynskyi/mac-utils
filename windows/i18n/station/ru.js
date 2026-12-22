@@ -319,6 +319,7 @@ module.exports = {
   "station.share.finished": "Трансляция закончилась",
   "station.share.finishedBody": "{name} больше не показывает экран.",
   "station.share.lost": "Связь с трансляцией прервалась",
+  "station.share.refusedBody": "{name}: картинки больше нет. Причина — в окне трансляции.",
   "station.share.lostBody": "{name}: картинки больше нет. Подключиться снова можно в окне трансляции.",
   "station.share.stopped": "Трансляция остановилась",
   "station.share.stoppedBody": "Зрители ваш экран больше не видят. Причина — в окне трансляции.",

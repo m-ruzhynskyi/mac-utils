@@ -320,6 +320,7 @@ module.exports = {
   "station.share.finished": "Broadcast ended",
   "station.share.finishedBody": "{name} is no longer sharing their screen.",
   "station.share.lost": "Broadcast connection lost",
+  "station.share.refusedBody": "{name}: the picture is gone. The reason is in the broadcast window.",
   "station.share.lostBody": "{name}: the picture is gone. You can reconnect in the broadcast window.",
   "station.share.stopped": "Broadcast stopped",
   "station.share.stoppedBody": "Viewers can no longer see your screen. The reason is in the broadcast window.",

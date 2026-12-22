@@ -28,6 +28,11 @@ test("обрыв: окно не закрывается никогда; тост 
   }
 });
 
+test("отказ, который повтором не исправить: тост не обещает подключиться снова", () => {
+  assert.equal(decide({ kind: "refused", name: "Саша" }, idle).toast.body, "station.share.refusedBody");
+  assert.deepEqual(decide({ kind: "refused", name: "Саша" }, { ...idle, seen: true }), { close: false, toast: null });
+});
+
 test("чужое и битое — ничего; имя — без управляющих знаков и не длиннее 60", () => {
   for (const raw of [null, 1, "finished", {}, { kind: "close" }, { kind: ["lost"] }]) assert.equal(decide(raw, idle), null);
   const { name } = decide({ kind: "lost", name: `a\nb${"я".repeat(200)}` }, idle).toast;
