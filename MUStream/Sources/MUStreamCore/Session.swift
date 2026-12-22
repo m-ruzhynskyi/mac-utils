@@ -1,6 +1,6 @@
 import Foundation
 
-/// Стан сеансу. Змінюється лише через `apply`, тож вікно, рядок меню і Mac Utils бачать одне й те саме.
+/// Стан сеансу. Змінюється лише через `apply`, тож вікно, меню і Mac Utils бачать одне й те саме.
 public enum SessionState: Equatable, Sendable {
     case idle
     /// Питаємо ПК, чи він на місці.
