@@ -40,7 +40,7 @@ fn run(args: &area::Args) -> u8 {
 fn run(args: &area::Args) -> u8 {
     eprintln!(
         "лише для Windows (шукали б «{}»)",
-        args.query.as_ref().map_or(area::DEFAULT_NEEDLE, |q| q.text())
+        args.query.as_ref().map_or(area::DEFAULTS[0], |q| q.text())
     );
     1
 }

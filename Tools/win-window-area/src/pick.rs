@@ -3,6 +3,8 @@
 
 use std::io::{self, BufRead, Write};
 
+use crate::area::DEFAULTS;
+
 /// Відкрита програма: один exe, скільки б у нього не було процесів і вікон.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Program {
@@ -117,6 +119,19 @@ pub fn find<'a>(list: &'a [Program], query: &Query) -> Vec<&'a Program> {
     }
     found.sort_by_key(|c| c.minimized); // решта — у порядку вікон: верхня програма перша
     found
+}
+
+/// Типова програма: перша з `DEFAULTS`, у якої є вікна.
+pub fn find_default(list: &[Program]) -> (Query, Vec<&Program>) {
+    let mut last = (Query::Name(String::new()), Vec::new());
+    for query in DEFAULTS.iter().filter_map(|d| Query::parse(d)) {
+        let found = find(list, &query);
+        last = (query, found);
+        if !last.1.is_empty() {
+            break;
+        }
+    }
+    last
 }
 
 /// Скільки заголовків показати в кожної програми.
@@ -287,6 +302,16 @@ mod tests {
         assert!(!rows(&list).contains("Довідник"), "службові назви не показуємо");
         let titled = [list[1].clone(), app(&["Журнал А"], "C:\\x.exe")];
         assert_eq!(found(&titled, "журнал а"), [1], "власний заголовок певніший");
+    }
+
+    #[test]
+    fn default_programs_in_order() {
+        let (bis, bravo) = (app(&["Головне"], "D:\\Programs\\Lab\\bis.EXE"), app(&["BRAVO Shell"], "C:\\s.exe"));
+        let other = app(&["Документ"], "C:\\notbis.exe");
+        let first = |list: &[Program]| find_default(list).1.first().map(|c| c.exe.clone());
+        assert_eq!(first(&[other.clone(), bravo.clone(), bis]), Some("bis.EXE".into()));
+        assert_eq!(first(&[other.clone(), bravo]), Some("s.exe".into()));
+        assert_eq!(first(&[other]), None, "лише повне ім'я exe");
     }
 
     #[test]

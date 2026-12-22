@@ -23,9 +23,9 @@ use windows::Win32::UI::WindowsAndMessaging::{
     WINEVENT_OUTOFCONTEXT, WINEVENT_SKIPOWNPROCESS, WS_CAPTION, WS_EX_APPWINDOW, WS_EX_MDICHILD, WS_EX_TOOLWINDOW, WS_MAXIMIZEBOX,
 };
 
-use crate::area::{Args, Rect, Report, DEFAULT_NEEDLE};
+use crate::area::{Args, Rect, Report, DEFAULTS};
 use crate::family::{main_windows, pick, Window};
-use crate::pick::{ask, file_name, find, is_own_console, key, not_found, parse_saved, remembered, Program, Query};
+use crate::pick::{ask, file_name, find, find_default, is_own_console, key, not_found, parse_saved, remembered, Program, Query};
 
 /// Події, після яких область могла змінитися: інше активне вікно, меню, переміщення й розмір, згортання (системні) і
 /// показ, приховування, знищення, порядок, зміна місця вікон (об'єктні). Без таймера (ТЗ W5).
@@ -74,30 +74,31 @@ pub fn run(args: &Args) -> i32 {
     }
 }
 
-/// Програма: задана (аргумент, минулий вибір у цьому запуску), інакше запам'ятована, інакше BRAVO; не знайшлася чи підходить
+/// Програма: задана (аргумент, минулий вибір у цьому запуску), інакше запам'ятована, інакше типова (`DEFAULTS`); не знайшлася чи підходить
 /// кілька — список. Запам'ятовується лише свідомий вибір: зі списку чи за шляхом.
 fn select(query: Option<&Query>, choose: bool) -> Option<Program> {
     let interactive = choose || std::io::stdin().is_terminal();
     if !choose {
         let saved = if query.is_none() { load() } else { None };
-        let wanted = query
-            .cloned()
-            .or(saved.clone())
-            .unwrap_or_else(|| Query::Name(DEFAULT_NEEDLE.to_string()));
+        let given = query.cloned().or(saved.clone());
         let list = programs();
-        let found = find(&list, &wanted);
+        let (wanted, found) = match &given {
+            Some(wanted) => (wanted.clone(), find(&list, wanted)),
+            None => find_default(&list),
+        };
         let by_path = matches!(wanted, Query::Path(_));
         match found.first() {
             // Одна програма — вона; кілька різних за частиною назви — хай вирішить людина.
             Some(best) if by_path || !interactive || found.iter().all(|c| c.exe == best.exe) => {
                 if saved.is_some() {
                     eprintln!("Програма з минулого разу: {}", wanted.text());
-                } else if by_path {
+                } else if by_path && given.is_some() {
                     save(best);
                 }
                 return Some((*best).clone());
             }
             Some(_) => eprintln!("«{}» підходить кільком програмам.", wanted.text()),
+            None if given.is_none() => eprintln!("Не знайдено ні {}.", DEFAULTS.join(", ні ")),
             None => eprintln!("{}", not_found(&wanted)),
         }
         if !interactive {

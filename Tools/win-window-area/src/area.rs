@@ -157,7 +157,8 @@ pub struct Args {
     pub choose: bool,
 }
 
-pub const DEFAULT_NEEDLE: &str = "BRAVO";
+/// Що шукати, коли програму не задано й не запам'ятано: по черзі, перше знайдене.
+pub const DEFAULTS: [&str; 2] = ["Bis.exe", "BRAVO"];
 
 pub fn parse_args<I: IntoIterator<Item = String>>(args: I) -> Result<Args, String> {
     let mut out = Args::default();
@@ -182,7 +183,7 @@ pub fn parse_args<I: IntoIterator<Item = String>>(args: I) -> Result<Args, Strin
 
 pub const USAGE: &str = "win-window-area [ПРОГРАМА] [--all] [--watch] [--json] [--choose]
   ПРОГРАМА  шлях до exe (файл можна перетягнути на утиліту) або частина заголовка (і вікон усередині), імені exe чи шляху
-            Без неї — вибрана минулого разу, а якщо такої немає — BRAVO; не знайшлося — список відкритих програм
+            Без неї — вибрана минулого разу, а якщо такої немає — Bis.exe чи BRAVO; не знайшлося — список відкритих програм
   --all     усі видимі вікна програми однією рамкою (типово — активне вікно з його меню й діалогами)
   --choose  вибрати програму зі списку заново
   --watch   друкувати щоразу, коли активним стає інше вікно програми або щось зсувається чи змінює розмір
