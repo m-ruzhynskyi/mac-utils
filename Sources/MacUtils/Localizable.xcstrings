@@ -18096,19 +18096,19 @@
         }
       }
     },
-    "Пока открыт Moonlight" : {
+    "Пока открыт стрим" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "While Moonlight is open"
+            "value" : "While the stream is open"
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Поки відкрито Moonlight"
+            "value" : "Поки відкрито стрім"
           }
         }
       }
@@ -24403,6 +24403,23 @@
         }
       }
     },
+    "Только пока ПК открыт в MU Stream или Moonlight: к ПК есть доступ и у других людей" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Only while the PC is open in MU Stream or Moonlight: other people also have access to the PC"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Лише поки ПК відкрито в MU Stream або Moonlight: до ПК мають доступ і інші люди"
+          }
+        }
+      }
+    },
     "Только пока видео играет" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -24416,23 +24433,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Лише поки відео грає"
-          }
-        }
-      }
-    },
-    "Только пока запущен Moonlight: к ПК есть доступ и у других людей" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Only while Moonlight is running: other people also have access to the PC"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Лише поки запущено Moonlight: до ПК мають доступ і інші люди"
           }
         }
       }
