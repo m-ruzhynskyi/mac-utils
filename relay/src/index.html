@@ -532,7 +532,29 @@ function authError(code, relayMessage) { return AUTH_ERRORS[code] || esc(relayMe
 
 // ---- История и доверенные ----
 function history() { return store.get("mu-history", []); }
-function saveHistory(list) { store.set("mu-history", list); renderHistory(); }
+function saveHistory(list) { store.set("mu-history", list); renderHistory(); tellPeople(); }
+// <people>
+// Уведомление «Саша показывает экран» (приложение для Windows): страница отдаёт людей из истории, опрашивает сервер и
+// показывает приложение. Окно трансляции закрыто — приложение держит эту же страницу скрытой (`?background`): ключ для
+// подписанного опроса живёт только в ней. О ком не сообщать, помнит приложение.
+const inBackground = typeof location !== "undefined" && new URLSearchParams(location.search).has("background");
+let mutedPeople = new Set();
+function tellPeople() {
+  if (typeof window.mu?.people !== "function") return;
+  try { window.mu.people(history().filter((e) => /^\d{10}$/.test(e.id)).map((e) => ({ id: e.id, name: String(e.label || e.name || display(e.id)).slice(0, 60), last: e.last || 0 }))); } catch (_) {}
+}
+function initPeople() {
+  if (typeof window.mu?.onPeople !== "function") return;
+  window.mu.onPeople((message) => {
+    if (Array.isArray(message?.muted)) { mutedPeople = new Set(message.muted); renderHistory(); }
+    if (/^\d{10}$/.test(message?.watch || "")) { $("code").value = message.watch; watch(); }
+  });
+  tellPeople();
+}
+function tellLive(ids) {
+  try { window.mu?.peopleLive?.({ live: ids, watching: watching && watchingId ? watchingId : "" }); } catch (_) {}
+}
+// </people>
 function visited(id, name, hostKey, signed = false) {
   const list = history(); let entry = list.find((e) => e.id === id);
   if (!entry) { entry = { id, name: "", label: "" }; list.push(entry); }
@@ -585,6 +607,12 @@ function renderHistory() {
       const label = prompt("Подпись", e.label || e.name || ""); if (label === null) return;
       const all = history(); all.find((x) => x.id === e.id).label = label.trim(); saveHistory(all);
     };
+    if (mutedPeople.has(e.id)) {
+      const bell = document.createElement("button");
+      bell.textContent = "🔕"; bell.title = "Снова сообщать о начале трансляции"; bell.setAttribute("aria-label", bell.title);
+      bell.onclick = () => window.mu.unmutePerson(e.id);
+      row.querySelector('[data-a="del"]').before(bell);
+    }
     row.querySelector('[data-a="del"]').onclick = () => saveHistory(history().filter((x) => x.id !== e.id));
     box.appendChild(row);
   }
@@ -623,10 +651,10 @@ async function refreshLive() {
   // Relay опрашивает только 10-значные ID, не больше 20 — берём самые свежие.
   const ids = history().filter((e) => /^\d{10}$/.test(e.id)).sort((a, b) => (b.last || 0) - (a.last || 0)).slice(0, 20).map((e) => e.id);
   if (!ids.length) return;
-  try { const json = await fetchLive(ids); live = new Set(ids.filter((id) => json[id] === true)); renderHistory(); } catch (_) {}
+  try { const json = await fetchLive(ids); live = new Set(ids.filter((id) => json[id] === true)); renderHistory(); tellLive([...live]); } catch (_) {}
 }
 $("historyButton").onclick = () => { const p = $("historyPanel"); p.style.display = p.style.display === "block" ? "none" : "block"; refreshLive(); };
-setInterval(refreshLive, 10000);
+setInterval(refreshLive, inBackground ? 60000 : 10000);
 renderHistory(); refreshLive();
 
 // ---- Метки и рисунки (как пинг в League of Legends) ----
@@ -1801,6 +1829,7 @@ function onRequest(msg) {
 }
 const REQUEST_TIMEOUT_MS = 180_000;
 function showRequest() {
+  tellBar();
   const r = requests[0]; if (!r) { $("request").style.display = "none"; return; }
   $("requestTitle").textContent = `${r.name} хочет посмотреть ваш экран`;
   let text = `ID ${display(r.viewer)}. Зритель только смотрит и может ставить метки — управлять компьютером он не может.`;
@@ -2389,6 +2418,40 @@ async function onSwitchRequest(msg) {
   if (typeof window.mu?.notice === "function") window.mu.notice({ name, n: display, list: hostMonitors.list });
 }
 
+// <host-bar>
+// Плашка ведущего поверх экрана (приложение для Windows, share-bar.js): состояние эфира — ей, её кнопки — сюда.
+let hostAttempt = 0;
+const HOST_ATTEMPTS = 7;
+function tellBar(switched) {
+  if (!capture || typeof window.mu?.barState !== "function") return;
+  try {
+    window.mu.barState({ id: myId, viewers: liveViewers.map((v) => String(v.name || "").slice(0, 60)), requests: requests.length, attempt: hostAttempt, attempts: HOST_ATTEMPTS,
+                         sound: useHelperAudio && typeof window.mu.setMuted === "function", muted: store.get("mu-muted-apps", []), monitors: canSwitchMonitors(),
+                         ...(Number.isInteger(switched) ? { switched } : {}) });
+  } catch (_) {}
+}
+async function onBarCommand(command) {
+  if (!capture) return;
+  if (command?.type === "stop") return stopHost("Трансляция остановлена");
+  if (command?.type === "mute" && Array.isArray(command.muted)) {
+    store.set("mu-muted-apps", command.muted); window.mu.setMuted(command.muted);
+    if ($("mutePanel").style.display === "block") showMutePanel();
+    return tellBar();
+  }
+  // Ведущий сам выбрал экран: то же переключение, что по просьбе зрителя, но без его разрешений.
+  if (command?.type === "monitor" && Number.isInteger(command.n)) {
+    if (hostMonitors.switching) return tellBar(0);
+    hostMonitors.switching = true;
+    let ok = false;
+    try { ok = await switchCapture(command.n); } catch (_) {}
+    hostMonitors.switching = false;
+    if (ok) { hostMonitors.lastSwitchAt = Date.now(); hostMonitors.note = ""; await announceDisplays(); renderLiveText(); }
+    tellBar(ok ? command.n : 0);
+  }
+}
+if (typeof window.mu?.onBarCommand === "function") window.mu.onBarCommand(onBarCommand);
+// </host-bar>
+
 // Режим видео ведущего (hw / sw / jpeg) — для строки «В эфире» и зрителям в displays.
 let hostVideoMode = "";
 
@@ -2456,6 +2519,7 @@ if (window.mu && typeof window.mu.onMarksState === "function") {
 }
 
 function renderLiveText() {
+  tellBar();
   const people = liveViewers.length ? `смотрят: ${liveViewers.map((v) => v.name).join(", ")}` : "никто не смотрит";
   const mode = videoModeLabel(hostVideoMode === "jpeg" ? "jpeg" : "h264", hostVideoMode);
   $("liveText").textContent = `В эфире · ${mode ? `${mode} · ` : ""}${people}${hostMonitors.note ? ` · ${hostMonitors.note}` : ""}`;
@@ -2506,11 +2570,13 @@ async function reconnectHost(code) {
   const delays = [1, 2, 3, 5, 8, 10, 15];
   for (const [i, delay] of delays.entries()) {
     $("liveText").textContent = `Нет связи. Пробую снова, ${i + 1} из ${delays.length}`;
+    hostAttempt = i + 1; tellBar();
     await new Promise((r) => setTimeout(r, delay * 1000));
     if (!capture) return;
     if (await openHost(code)) {
       hostSocket.onclose = (event) => hostClosed(code, event);
       $("liveText").textContent = "В эфире";
+      hostAttempt = 0; tellBar();
       announceDisplays();
       return;
     }
@@ -2535,6 +2601,7 @@ window.addEventListener("pagehide", () => { if (capture || hostSocket) stopHost(
 function stopHost(message) {
   audience = []; $("gameButton").style.display = "none";
   hostVideoMode = ""; hostMarks.length = 0; $("hostMarks").style.display = "none";
+  hostAttempt = 0;
   liveViewers = []; Object.assign(hostMonitors, { list: [], current: 0, switching: false, lastSwitchAt: -Infinity, announcedAt: -Infinity, note: "" });
   $("switchButton").style.display = "none";
   $("muteButton").style.display = "none"; $("mutePanel").style.display = "none";
@@ -2558,6 +2625,7 @@ $("code").onkeydown = (e) => { if (e.key === "Enter") watch(); };
 $("share").onclick = share;
 $("stop").onclick = () => stopHost("Трансляция остановлена");
 if (window.mu) document.querySelector("header b").textContent = `Mac Utils Share ${window.mu.version}`;
+initPeople();
 const fromLink = new URLSearchParams(location.search).get("code");
 if (fromLink) { $("code").value = fromLink; watch(); }
 </script>

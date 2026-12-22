@@ -456,6 +456,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         CopilotGlue.shared.registerHotKeys()
         HiddenScreenUI.controller = HiddenScreenEngine.shared
         HiddenScreenGlue.shared.sync()
+        ShareStartNotice.shared.sync(enabled: FeatureGlue.isOn("share"))
         WinterGlue.shared.sync()
         SmoothScroll.shared.sync()
         AppSwitcher.shared.sync()
