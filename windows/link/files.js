@@ -19,22 +19,41 @@ const FILES = {
   // и только от того Mac, что его бросил (ревью pc-files №2, Р2-1). Докачка по ключу sha256 + size — как раньше, 7 дней.
   bindMs: 10 * 60 * 1000,
 };
-const RESERVED = /^(con|prn|aux|nul|com[1-9¹²³]|lpt[1-9¹²³]|conin\$|conout\$)(\..*)?$/i;
+const RESERVED = /^(con|prn|aux|nul|com[1-9¹²³]|lpt[1-9¹²³]|conin\$|conout\$) *(\..*)?$/i;
+// Аудит F13: файлы, которые Проводник исполняет или читает уже при просмотре папки (ярлыки, библиотеки, оформление папки).
+const SHELL_FILES = /^(desktop\.ini|autorun\.inf|folder\.htt)$/i;
+const SHELL_TYPES = /\.(lnk|url|website|pif|scf|library-ms|search-ms|searchconnector-ms|appref-ms|settingcontent-ms|\{[0-9a-f-]{36}\})$/i;
+// Аудит F17: что Windows запускает двойным щелчком или грузит как код, и образы дисков с программами. Без метки «из
+// интернета» SmartScreen их не проверит — такие файлы не принимаются.
+const PROGRAMS = new RegExp("\\.(" + [
+  "exe|com|scr|cpl|dll|ocx|sys|xll|msc|gadget|application", "msi|msp|mst|msix|msixbundle|appx|appxbundle|appinstaller|diagcab",
+  "bat|cmd|ps1|psm1|psd1|ps1xml|vbs|vbe|vb|js|jse|ws|wsf|wsh|wsc|sct|hta|chm|hlp|inf|reg", "jar|jnlp|py|pyw|pyz|pyzw|pl|rb|sh",
+  "iso|img|vhd|vhdx",
+].join("|") + ")$", "i");
 
 /**
  * Один сегмент имени для Windows: запрещённые, управляющие и невидимые/направляющие символы Юникода (Cf: U+200B–U+200F,
  * U+202A–U+202E, U+2066–U+2069, U+FEFF…) → «_» («отчёт‮fdp.exe» не притворится PDF); без точек и пробелов в конце;
- * зарезервированные — с «_».
+ * зарезервированные («CON», «CON .txt») и служебные Проводника (desktop.ini) — с «_» впереди, служебные типы (.lnk, .url,
+ * .library-ms, папка с CLSID…) — с «_» в конце: «ярлык.lnk_» Windows как ярлык не откроет.
  */
 function cleanSegment(seg) {
   let s = String(seg).replace(/[<>:"\\|?*\u0000-\u001f\u007f]|\p{Cf}/gu, "_").replace(/[. ]+$/g, "");
   if (!s) return null;
-  if (RESERVED.test(s)) s = "_" + s;
   if (s.length > FILES.maxSegment) {
     const ext = path.extname(s);
-    s = ext && ext.length < 32 ? s.slice(0, FILES.maxSegment - ext.length) + ext : s.slice(0, FILES.maxSegment);
+    s = ext && ext.length < 32 ? s.slice(0, FILES.maxSegment - ext.length) + ext : s.slice(0, FILES.maxSegment).replace(/[. ]+$/g, "");
   }
+  // Проверки — после укорачивания: обрезанный хвост не должен открыть «.lnk».
+  if (RESERVED.test(s) || SHELL_FILES.test(s)) s = ("_" + s).slice(0, FILES.maxSegment);
+  if (SHELL_TYPES.test(s)) s = s.slice(0, FILES.maxSegment - 1) + "_";
   return s;
+}
+
+/** Имя из сети — в журнал (аудит F16): одной строкой, без управляющих и направляющих символов, не длиннее 120. */
+function logName(name) {
+  const s = String(name ?? "").replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, "_");
+  return s.length > 120 ? s.slice(0, 119) + "…" : s;
 }
 
 /**
@@ -97,7 +116,7 @@ const ZONE_IDENTIFIER = "[ZoneTransfer]\r\nZoneId=3\r\n";
 
 /**
  * Метка «из интернета» на готовом файле — только на Windows (на других системах «файл:поток» — это просто другое имя).
- * Не вышло (FAT32, exFAT, сетевой диск) — молча: файл всё равно на месте.
+ * false — не вышло (FAT32, exFAT, сетевой диск): решает finish() — в журнал, программу не принимать (аудит F17).
  */
 async function markFromInternet(file, platform = process.platform) {
   if (platform !== "win32") return false;
@@ -125,10 +144,10 @@ class FileReceiver {
     this.onReceived = o.onReceived || (() => {});
     // Пакет принят целиком ({ count, bytes, dir, kind, folder }): один тост «Получено с Mac: N файлов → папка».
     this.onBatch = o.onBatch || (() => {});
-    this.markWeb = o.markWeb || ((file) => markFromInternet(file));
     // Папка пакета всё ещё годится (разрешённое место, не запретное, без скрытых на пути) — повтор проверки
     // drop-target при каждом file-offer (Р2-9). Нет — пакет идёт в «С Mac».
     this.placeOk = o.placeOk || (async () => true);
+    this.markWeb = o.markWeb || (async (file) => process.platform !== "win32" || markFromInternet(file));
     this.index = this.loadIndex();
     // Папки пакетов (`file-target` с `batch`, §7.2 «Папка под курсором»): batch → { dir, real, kind, folder, at, last, pub, tops },
     // 7 дней; новые файлы — только bindMs после last и от того же Mac (pub).
@@ -280,7 +299,7 @@ class FileReceiver {
       // сторону ссылки ничего не создаётся.
       if (where.kind === "default") await fsp.mkdir(base, { recursive: true });
       if (!(await this.mkdirInside(base, path.dirname(target))) || !(await this.realInside(base, path.dirname(target)))) {
-        this.log(`files: «${f.name}» — путь уводит за папку (ссылка или точка соединения)`);
+        this.log(`files: «${logName(f.name)}» — путь уводит за папку (ссылка или точка соединения)`);
         return { cancel: "bad-name" };
       }
       // Под курсором — настоящая проба записи (ACL Windows): EACCES/EPERM уйдёт в catch → «С Mac».
@@ -324,7 +343,7 @@ class FileReceiver {
         await this.setBatchTarget(f.batch, { kind: "default" });
         return this.offer(f, { forceDefault: true });
       }
-      this.log(`files: не принять «${f.name}»: ${e && e.message}`);
+      this.log(`files: не принять «${logName(f.name)}»: ${(e && e.code) || "ошибка"}`);
       return { cancel: "io" };
     }
   }
@@ -387,7 +406,7 @@ class FileReceiver {
     return out;
   }
 
-  /** Всё записано: sha256 → свободное имя → переименовать → file-done. */
+  /** Всё записано: sha256 → метка «из интернета» → свободное имя → переименовать → file-done. */
   async finish(st) {
     try {
       const sha = await sha256File(st.temp);
@@ -397,17 +416,24 @@ class FileReceiver {
         await this.saveIndex();
         return [{ type: "file-cancel", fields: { file: st.file, reason: "bad-hash" } }];
       }
+      // Метка — ещё на `.mu-part` (поток переезжает вместе с файлом): программа без неё не появится в папке ни на миг.
+      // Не записалась — в журнал; программу не принимаем, остальное — принимаем (аудит F17, на Mac так же).
+      let marked = false;
+      try { marked = (await this.markWeb(st.temp)) === true; } catch (_) {}
+      if (!marked) {
+        const program = PROGRAMS.test(path.basename(st.target));
+        this.log(`files: «${logName(path.basename(st.target))}» — метка «из интернета» не записана${program ? ", программа не принята" : ""}`);
+        if (program) return this.fail(st, "io");
+      }
       const final = await freeName(st.target);
       if (!inside(st.base, [path.relative(path.resolve(st.base), final)])) return this.fail(st, "bad-name");
       await fsp.rename(st.temp, final);
       delete this.index[st.key];
       await this.saveIndex();
-      // Метка «из интернета» — до file-done; не записалась (FAT32) — файл всё равно на месте.
-      try { await this.markWeb(final); } catch (_) {}
       const name = path.relative(path.resolve(st.base), final).split(path.sep).join("/");
       const where = st.where || { kind: "default", folder: "" };
       if (where.kind !== "default") { this.touchBatch(st.batch); await this.saveBatches(); }
-      this.log(`files: «${name}» (${st.size} байт) — в ${where.kind === "default" ? "«С Mac»" : where.kind === "desktop" ? "«Рабочий стол»" : "папку под курсором"}`);
+      this.log(`files: «${logName(name)}» (${st.size} байт) — в ${where.kind === "default" ? "«С Mac»" : where.kind === "desktop" ? "«Рабочий стол»" : "папку под курсором"}`);
       try { this.onReceived({ name, path: final, size: st.size, kind: where.kind, folder: where.folder || "", dir: st.base }); } catch (_) {}
       this.countBatch(st, final);
       return [{ type: "file-done", fields: { file: st.file, name } }];
@@ -455,4 +481,4 @@ class FileReceiver {
   }
 }
 
-module.exports = { FILES, cleanSegment, safeRelative, inside, freeName, partPath, FileReceiver, sha256File, freeBytes, markFromInternet, ZONE_IDENTIFIER };
+module.exports = { FILES, cleanSegment, logName, safeRelative, inside, freeName, partPath, FileReceiver, sha256File, freeBytes, markFromInternet, ZONE_IDENTIFIER };

@@ -11,6 +11,10 @@ const fs = require("fs");
 const place = require("./overlay-place");
 const monitorsList = require("./displays");
 const guard = require("./guard");
+const { createShareBar } = require("./share-bar");
+const { createSharePeople } = require("./share-people");
+const { createShield, parseAffinity } = require("./capture-shield");
+const shareEvent = require("./share-event"); // конец просмотра и эфира: тост и закрытие окна
 const marks = require("./marks");
 const picker = require("./picker");
 const shareScreen = require("./share-screen");
@@ -40,6 +44,9 @@ let quitting = false; // before-quit: Share выходит, закрытие о�
 let broadcasting = false; // идёт эфир: захват начат и страница не сообщила `stopped`
 let nextSource = null; // монитор, выбранный зрителем (switchTo): его отдаст следующий getDisplayMedia страницы
 let previousSource = null; // экран до этого переключения: страница не получила поток (switchTo(0)) — возвращаемся на него
+let sharePeople = null; // уведомление «Саша показывает экран» (share-people.js)
+let shareBar = null; // плашка транслирующего поверх экрана, рисование, значок «Эфир» в трее (share-bar.js)
+let barMonitor = null; // { n, until } — монитор, который ведущий сам выбрал на плашке: на него можно перейти и с окна
 let pendingNotice = null; // уведомление «‹имя› переключает на монитор N» — ждёт окна меток, как метки
 let overlay = null; // прозрачное окно поверх экрана ведущего: метки и рисунки зрителей
 let tracker = null; // следит, где транслируемое окно, — метки ложатся точно на него
@@ -108,6 +115,9 @@ function hwndOf(win) {
   const handle = win.getNativeWindowHandle();
   return String(handle.length >= 8 ? handle.readBigUInt64LE(0) : handle.readUInt32LE(0));
 }
+
+// Окна, которых не должны видеть зрители (плашка, инструменты, уведомления): защиту подтверждает помощник.
+const shield = createShield((win, done) => (hasHelper() ? runHelper(["protect", hwndOf(win)], (out) => done(parseAffinity(out))) : done(null)), VERIFY_MS);
 
 function runHelper(args, done) {
   execFile(HELPER, args.map(String), { windowsHide: true, timeout: 3000 }, (error, stdout) => done(error ? "" : String(stdout || "")));
@@ -548,6 +558,7 @@ function createWindow() {
     if (quitting) return; // Share уже выходит (трей, обновление, Windows) — окно закрывается вместе со всем
     // Страницы с эфиром больше нет: метки, звук и выбор источника — как при уходе страницы.
     hideOverlay(); stopAudio(); forgetChoice(); endBroadcast();
+    sharePeople?.sync();
     refreshTray();
     if (!stayInTray() && !ui?.isOpen()) return quitWith("закрыто окно трансляции");
     linkLog("share: окно трансляции закрыто — MU Station остаётся в трее");
@@ -570,6 +581,7 @@ function createWindow() {
   window.webContents.on("will-navigate", stay);
   window.webContents.on("will-frame-navigate", stay);
   window.webContents.on("will-redirect", stay);
+  sharePeople?.sync(); // окно открыто — скрытая страница не нужна
   window.loadURL(RELAY).catch(() => window.loadFile(path.join(__dirname, "offline.html")));
   window.webContents.on("did-fail-load", () => window.loadFile(path.join(__dirname, "offline.html")));
   // Новые окна не открываются; внешние ссылки — в браузере, только https и хосты из guard.EXTERNAL_HOSTS.
@@ -636,6 +648,7 @@ app.whenReady().then(() => {
     // Сеанс RDP отключён (окно RDP закрыто): транслировать нечего — Windows не рисует экран без клиента.
     if (station?.rules.broadcastBlocked) { appendOverlayLog("capture denied reason=rdp-disconnected stage=display"); broadcastBlockedNotice(); return callback(null); }
     broadcasting = true;
+    ui?.broadcastStarted();
     winter?.setBroadcasting(true, !!chosen?.audio); // эфир со звуком — звук зимы молчит
     // Зритель переключил монитор: тот же эфир, другой экран; окно меток (prepareOverlay) — на него.
     if (nextSource) { previousSource = chosen.source; chosen.source = nextSource; nextSource = null; }
@@ -645,6 +658,7 @@ app.whenReady().then(() => {
     const audio = chosen.audio && !hasHelper() && request.audioRequested;
     callback(audio ? { video: chosen.source, audio: "loopback" } : { video: chosen.source });
     prepareOverlay();
+    shareBar?.begin();
   });
 
   // Мониторы подключили, отключили или поменяли масштаб — метки снова на нужном экране.
@@ -653,6 +667,7 @@ app.whenReady().then(() => {
     screen.on(event, () => {
       // Странице — список мониторов для зрителей заново.
       if (window && !window.isDestroyed()) window.webContents.send("displays-changed");
+      shareBar?.dropDrawing(); // холст стоял по старым границам монитора
       if (!overlay || overlay.isDestroyed()) return;
       // Масштаб монитора сменился — Windows меняет и размер окна меток (WM_DPICHANGED): ставим его заново.
       placedOn = null; placing = null;
@@ -660,6 +675,23 @@ app.whenReady().then(() => {
       else if (trackedRect) setTarget(trackedRect, event);
     });
   }
+
+  shareBar = createShareBar(require("electron"), {
+    t: i18n.t, log: (line) => linkLog(line), theme: () => stationPrefs?.data.theme, file: path.join(app.getPath("userData"), "share-bar.json"),
+    icon: path.join(__dirname, "assets", "tray-live.png"),
+    command: (command) => { if (window && !window.isDestroyed()) window.webContents.send("bar-command", command); },
+    display: sharedDisplay,
+    windowMonitor: () => {
+      const all = screen.getAllDisplays(), at = monitor && all.find((d) => place.same(physOf(d), monitor));
+      return monitorsList.numberOf(at || screen.getPrimaryDisplay(), all);
+    },
+    monitors: hostMonitors, allowMonitor: (n, windowId = null) => { barMonitor = { n, windowId, until: Date.now() + USER_ACTION_MS }; },
+    windows: async () => withoutOwnWindows(await desktopCapturer.getSources({ types: ["window"], thumbnailSize: { width: 0, height: 0 } }))
+      .filter((s) => /^window:/.test(s.id || "")).map((s) => ({ id: s.id, name: s.name, on: s.id === chosen?.source?.id })),
+    audioApps: () => audioApps(), openWindow: openMainWindow, shield, copyText: (text) => copyText(text),
+    notify: (what) => ui?.notify({ key: `station.ev.${what}` }, { kind: "broadcast", group: "station.nav.broadcast" }),
+  });
+  i18n.onChange(() => shareBar.refresh());
 
   // sendSync: ответ нужен всегда (иначе страница зависнет), версия — только своим страницам.
   ipcMain.on("version", (event) => { event.returnValue = guard.fromRelay(event) || guard.fromLocal(event, __dirname) ? app.getVersion() : ""; });
@@ -681,6 +713,16 @@ app.whenReady().then(() => {
     if (pendingMarks.length > 50) pendingMarks.splice(0, pendingMarks.length - 50);
     flushMarks();
   }));
+  // Просмотр или эфир кончился: тост, если окна не видно; ведущий закончил сам — окно просмотра закрывается.
+  ipcMain.on("share-event", relayOnly((event, raw) => {
+    if (!window || window.isDestroyed() || event.sender !== window.webContents) return;
+    const seen = window.isVisible() && !window.isMinimized() && window.isFocused();
+    const result = shareEvent.decide(raw, { broadcasting, seen, canClose: stayInTray() || !!ui?.isOpen() });
+    if (!result) return;
+    if (result.toast) ui?.shareToast(result.toast);
+    if (result.close) window.close();
+  }));
+  ipcMain.on("bar-state", relayOnly((event, state) => { if (window && event.sender === window.webContents) shareBar?.update(state); }));
   ipcMain.on("page-log", relayOnly((event, line) => { if (window && event.sender === window.webContents) logPage(line); }));
   ipcMain.on("stopped", relayOnly(() => {
     nextSource = null; previousSource = null; hideOverlay(); stopAudio();
@@ -694,12 +736,13 @@ app.whenReady().then(() => {
   });
 
   // Программы, у которых сейчас есть звук, — для списка «Не передавать звук программ».
-  ipcMain.handle("audioApps", relayOnly(() => new Promise((resolve) => {
+  const audioApps = () => new Promise((resolve) => {
     if (!hasHelper()) return resolve(null);
     execFile(HELPER, ["list"], { windowsHide: true, timeout: 5000 }, (error, stdout) => {
       try { resolve(error ? null : JSON.parse(stdout).map((a) => a.name).filter(Boolean)); } catch (_) { resolve(null); }
     });
-  }), null));
+  });
+  ipcMain.handle("audioApps", relayOnly(() => audioApps(), null));
 
   // Звук всех программ, кроме выбранных: PCM 24 кГц моно — странице, она отправляет зрителям.
   ipcMain.on("startAudio", relayOnly((event) => startAudio(event.sender)));
@@ -757,12 +800,13 @@ app.whenReady().then(() => {
 
   // Мониторы для зрителей (SHARE-PROTOCOL §4.1): номер, основной, физические пиксели, масштаб, место в DIP — без имён
   // и ID устройств. current — номер транслируемого монитора, 0 — транслируется окно (переключать нельзя).
-  ipcMain.handle("displays", relayOnly(() => {
+  function hostMonitors() {
     const all = screen.getAllDisplays();
     const list = monitorsList.list(all, screen.getPrimaryDisplay(), physOf);
     const current = /^screen:/.test(chosen?.source?.id || "") ? monitorsList.numberOf(sharedDisplay(), all) : 0;
     return { list, current };
-  }, { list: [], current: 0 }));
+  }
+  ipcMain.handle("displays", relayOnly(hostMonitors, { list: [], current: 0 }));
 
   // Зритель выбрал монитор n: источник запоминается, страница берёт его новым getDisplayMedia. 0 — переключение не
   // состоялось: выбор забывается, а если обработчик getDisplayMedia уже отдал новый экран (и переставил окно меток), а
@@ -775,13 +819,17 @@ app.whenReady().then(() => {
         chosen.source = previousSource;
         previousSource = null;
         prepareOverlay();
+        shareBar?.begin();
       }
       return false;
     }
     previousSource = null;
-    if (!broadcasting || !Number.isInteger(n) || n < 1 || !/^screen:/.test(chosen?.source?.id || "")) return false;
-    const sources = await desktopCapturer.getSources({ types: ["screen"] });
-    const source = monitorsList.sourceFor(n, sources, screen.getAllDisplays());
+    // С окна на экран и на другое окно — только по кнопке ведущего на плашке; зритель переключает лишь мониторы.
+    const byHost = barMonitor?.n === n && Date.now() <= barMonitor.until, windowId = byHost ? barMonitor.windowId : null;
+    barMonitor = null;
+    if (!broadcasting || !Number.isInteger(n) || n < 1 || !(byHost || /^screen:/.test(chosen?.source?.id || ""))) return false;
+    const sources = await desktopCapturer.getSources({ types: [windowId ? "window" : "screen"], thumbnailSize: { width: 0, height: 0 } });
+    const source = windowId ? withoutOwnWindows(sources).find((s) => s.id === windowId) : monitorsList.sourceFor(n, sources, screen.getAllDisplays());
     if (!source || !chosen) return false;
     nextSource = source;
     // Chromium пускает getDisplayMedia только по действию пользователя, а переключение приходит от зрителя по сети:
@@ -806,8 +854,12 @@ app.whenReady().then(() => {
   const userData = app.getPath("userData");
   screenPrefs = new shareScreen.ScreenPrefs(path.join(userData, "share-screen.json"));
   // Обновились с «Mac Utils Share» (настройки уже были) — «Пока вас не было» скажет про новое имя.
-  const upgraded = ["mu-link.json", "share-screen.json", "server.json", "remote-connections.json"].some((f) => fs.existsSync(path.join(userData, f)));
+  const upgraded = ["mu-link.json", "share-screen.json", "server.json", "remote-connections.json"].some((f) => fs.existsSync(path.join(userData, f)))
+    // Очень старая версия без настроек оставила только журналы; в этом запуске в них ещё ничего не писали.
+    || ["mu-link.log", "winter.log", "overlay.log"].some((f) => fs.existsSync(path.join(app.getPath("logs"), f)));
   stationPrefs = new StationPrefs(path.join(userData, "station.json"));
+  // Новая установка — вопрос «Как вы пользуетесь этим ПК?»; уже стояла — всё как было. До MU Link: он читает выключатели.
+  stationPrefs.initSetup(upgraded);
   // Язык интерфейса (i18n/): выбор установщика (install-lang.txt — пишет только ручная установка, тихое обновление нет) →
   // сохранённый → язык Windows (обновились с Mac Utils Share без выбора — иначе русский, как было; новая установка — English).
   // Файл установщика — разовый: прочитали и удалили, дальше язык живёт в station.json.
@@ -846,6 +898,8 @@ app.whenReady().then(() => {
       appName: "MU Station", onTrayChange: refreshTray, extraStatus: () => station?.extraStatus() ?? null,
       // Каталог «Функции»: общий буфер, файлы, ДБЖ (выключены — Mac получает `off` / `disabled` / «ДБЖ не найден»).
       featureOn: (id) => (ui ? ui.featureOn(id) : stationPrefs.data.features[id] !== false),
+      // Новая установка: нашёлся ДБЖ — «ДБЖ для Mac» включается сам, пока человек не решил иначе.
+      upsSearch: { wanted: () => stationPrefs.upsWanted, found: () => ui?.upsFound() },
       onFileReceived: (file) => ui?.fileReceived(file),
       // §7.2, §7.3: тосты «Получено с Mac: N файлов → папка», отправка на Mac (раздел «Файлы»), > 2 ГБ — спросить на ПК.
       onFileBatch: (b) => ui?.batchReceived(b), onSendEvent: (e) => ui?.sendEvent(e), onSendRejected: (r) => ui?.sendRejected(r),
@@ -867,8 +921,9 @@ app.whenReady().then(() => {
     ui = require("./ui").init(require("electron"), { log: linkLog, userData, prefs: stationPrefs, upgraded, appName: "MU Station", version: app.getVersion(),
       icon: path.join(__dirname, "assets", "icon.png"),
       trayIcons: { light: path.join(__dirname, "assets", "tray-light.png"), dark: path.join(__dirname, "assets", "tray-dark.png") },
-      execFile, link: () => muLink, server: () => station, winter: () => winter, remote: () => remoteConnections,
+      execFile, shield, link: () => muLink, server: () => station, winter: () => winter, remote: () => remoteConnections,
       screen: { enabled: () => !!screenPrefs?.enabled, set: setScreen, open: openMainWindow, close: closeBroadcast,
+        watch: (id) => sharePeople?.watch(id), mute: (id) => sharePeople?.setMuted(id, true),
         isOpen: () => !!window && !window.isDestroyed(), live: () => broadcasting },
       filesFolder: () => path.join(app.getPath("desktop"), "С Mac"), logsFolder: () => app.getPath("logs"),
       quit: (reason) => (station ? station.requestQuit(reason) : quitWith(reason)), onSessionEnd: sessionEnd });
@@ -895,11 +950,26 @@ app.whenReady().then(() => {
       install: (version) => { quitReason ||= `тихое обновление до ${version}`; autoUpdater.quitAndInstall(true, true); },
       quitNow: (reason) => quitWith(reason) });
   } catch (e) { linkLog(`server: не запустился: ${e && e.message}`); station = null; }
+  try { ui?.serverReady(); } catch (e) { linkLog(`ui: обновления до ответа: ${e && e.message}`); }
   try {
     remoteConnections = require("./remote").init(require("electron"), { icon: path.join(__dirname, "assets", "icon.png"), copyText,
       externalTray: true, onTrayChange: refreshTray, active: ui ? ui.featureOn("remote") : true,
       notify: (title, content) => (ui ? ui.notify(title, content, { kind: "remote", group: "station.nav.remote" }) : tray?.notify(title, content)) });
   } catch (e) { linkLog(`remote: не запустился: ${e && e.message}`); }
+  // Кто начал трансляцию: скрытая страница — не раньше, чем MU Station запустилась.
+  sharePeople = createSharePeople({
+    file: path.join(app.getPath("userData"), "share-people.json"), log: linkLog,
+    // Без значка в трее скрытая страница не дала бы приложению выйти: окон не видно, а процесс живёт.
+    enabled: () => !!screenPrefs?.enabled && !quitting && stayInTray(), hasWindow: () => !!window && !window.isDestroyed(),
+    announce: (person) => ui?.personLive(person), openWindow: openMainWindow,
+    send: (message) => { if (window && !window.isDestroyed()) window.webContents.send("share-people", message); },
+    createBackground: createPeoplePage,
+  });
+  const fromWindow = (event) => !!window && !window.isDestroyed() && event.sender === window.webContents;
+  ipcMain.on("share-people", relayOnly((event, list) => sharePeople.update(list, fromWindow(event))));
+  ipcMain.on("share-people-live", relayOnly((_event, message) => sharePeople.live(message)));
+  ipcMain.on("share-unmute", relayOnly((event, id) => { if (fromWindow(event)) sharePeople.setMuted(id, false); }));
+  setTimeout(() => sharePeople.sync(), 10_000).unref?.();
   // Окно MU Station — при обычном запуске; трея нет — и при автозапуске (иначе приложение не достать).
   if (sendEarly) { muLink?.gather(sendEarly); sendEarly = null; }
   if (sendAtStart) { /* запуск из Проводника — без окна */ } else if (ui && (!atLogin || !tray)) ui.open("overview");
@@ -926,6 +996,20 @@ async function confirmLargeSend({ count, total }) {
     detail: t("link.sendToMac.largeBody", { n: count, size }), buttons: [t("link.sendToMac.largeSend"), t("link.sendToMac.largeCancel")],
     defaultId: 0, cancelId: 1, noLink: true });
   return r.response === 0;
+}
+
+// Скрытая страница ретранслятора для уведомлений о начале (share-people.js): без показа и захвата, мост — только люди.
+function createPeoplePage(onFail) {
+  const page = new BrowserWindow({ width: 400, height: 300, show: false, skipTaskbar: true, title: "MU Station · Люди",
+    webPreferences: { preload: path.join(__dirname, "share-people-preload.js"), contextIsolation: true, sandbox: true, nodeIntegration: false } });
+  const stay = (event, url) => { if (!guard.navigationAllowed(event?.url ?? url)) event.preventDefault(); };
+  for (const name of ["will-navigate", "will-frame-navigate", "will-redirect"]) page.webContents.on(name, stay);
+  let closed = false;
+  const fail = () => { if (!closed) onFail(); };
+  page.webContents.on("did-fail-load", fail);
+  page.webContents.on("render-process-gone", fail);
+  Promise.resolve(page.loadURL(`${RELAY}?background`)).catch(fail);
+  return { close() { closed = true; if (!page.isDestroyed()) page.close(); } };
 }
 
 // Окно трансляции: из раздела «Трансляция», трея («Экран трансляции») или без окна MU Station. Выключена в «Функциях» — нет.
@@ -971,6 +1055,7 @@ function setScreen(on) {
   screenPrefs.set(on);
   linkLog(`share: трансляция ${on ? "вкл" : "выкл"}`);
   if (!on) closeBroadcast();
+  sharePeople?.sync();
   refreshTray();
 }
 // Выход: секреты «Удалённых подключений» стираются из буфера до конца процесса. Чтение буфера в Electron 44 асинхронное — выход
@@ -1004,6 +1089,8 @@ function checkForUpdates() {
 // Эфир кончился (страница сказала `stopped`) или страница пропала (перезагрузка, ошибка загрузки, падение отрисовки).
 function endBroadcast() {
   broadcasting = false;
+  barMonitor = null;
+  shareBar?.end();
   winter?.setBroadcasting(false);
 }
 

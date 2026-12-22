@@ -193,6 +193,7 @@ html[data-theme=dark] .chk .st.ok { background:color-mix(in srgb, var(--acc) 25%
 /* Тост */
 body.toast { background:transparent; overflow:hidden; }
 .tst { margin:0; background:var(--menu); color:var(--text); border:1px solid var(--line); border-radius:9px; box-shadow:0 8px 24px rgba(0,0,0,.25); padding:12px 14px; font-size:12.5px; position:relative; }
+.tst:empty { visibility:hidden; }
 .tst .th { display:flex; align-items:center; gap:8px; font-size:11.5px; color:var(--mute); font-weight:700; margin-bottom:6px; }
 .tst .th .av { width:16px; height:16px; }
 .tst b { display:block; font-size:13.5px; margin-bottom:2px; overflow-wrap:anywhere; }
@@ -214,3 +215,19 @@ body.toast { background:transparent; overflow:hidden; }
 .drop.off { opacity:.6; }
 .block .bar { margin:4px 15px 12px; }
 @media (prefers-reduced-motion: reduce) { .drop { transition:none; } }
+
+/* Первый запуск: «Как вы пользуетесь этим ПК?» — без навигации. */
+.first .nav { display:none; }
+.first .wmain { border:0; border-radius:0; display:grid; place-items:center; }
+.fr { max-width:860px; text-align:center; }
+.fr > .av { width:52px; height:52px; display:inline-block; }
+.fr h1 { margin:12px 0 4px; font-size:24px; font-weight:700; letter-spacing:-.01em; }
+.fr p { margin:0 0 20px; color:var(--mute); }
+.picks { display:grid; grid-template-columns:repeat(3, 1fr); gap:12px; }
+.pick { background:var(--panel); border:1.5px solid var(--line); border-radius:10px; padding:16px; display:flex; flex-direction:column; align-items:flex-start; gap:6px; text-align:left; }
+.pick:hover { border-color:var(--off); }
+.pick[aria-checked=true] { border-color:var(--accLine); }
+.pick b { font-size:16px; }
+.pick .li { position:relative; padding-left:14px; font-size:12.5px; }
+.pick .li::before { content:"•"; position:absolute; left:2px; color:var(--mute); }
+.fr .go { margin-top:18px; }

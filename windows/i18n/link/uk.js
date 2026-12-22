@@ -34,6 +34,8 @@ module.exports = {
   "link.tray.macOffline": "Mac «{name}» — немає зв’язку",
   "link.problem.tailscale": "Tailscale ще не підключений: чекаю на адресу 100.x (після завантаження ПК це нормально)",
   "link.problem.norton": "{problem}. Якщо встановлено Norton — дозвольте MU Station у його брандмауері",
+  "link.problem.unpairNotSaved": "Відв’язку «{name}» не завершено: список пов’язаних Mac не записано на диск ({error}). Mac уже не приймається, запис повторюється. Не вимикайте ПК, доки це повідомлення не зникне",
+  "link.problem.notSaved": "Налаштування зв’язку з Mac не записано на диск ({error}). Запис повторюється",
   "link.port.busy": "Порт {port} зайнятий іншою програмою",
   "link.port.closed": "Порт {port} закритий або зайнятий",
   "link.ups.notFound": "ДБЖ: не знайдено",

@@ -42,7 +42,8 @@ function encodeChunk(kind, transfer, offset, data) {
   return Buffer.concat([head, Buffer.from(data)]);
 }
 const SILENCE_MS = 15000;
-const HANDSHAKE_MS = 10000;
+// Вход (от TCP до ready) — не дольше 3 с (аудит F4): Mac шлёт pair/auth сразу после hello ПК, код введён до подключения.
+const HANDSHAKE_MS = 3000;
 
 // MARK: base64url (строго, как ShareIdentity и relay/src/auth.js)
 
@@ -139,11 +140,17 @@ function isTailscale(address) {
   return x === 100 && y >= 64 && y <= 127;
 }
 
-/** Адреса Tailscale этого ПК из `os.networkInterfaces()` (без «внутренних»). */
+/**
+ * Адреса Tailscale этого ПК из `os.networkInterfaces()` (без «внутренних»). Только адаптер Tailscale (аудит F7):
+ * 100.64.0.0/10 — общий диапазон CGNAT, его же раздают операторы. Адаптер — по имени («Tailscale») или по адресу
+ * fd7a:115c:a1e0::/48 на нём же (адаптер переименован).
+ */
 function tailscaleAddresses(interfaces) {
   const out = [];
-  for (const list of Object.values(interfaces || {})) {
-    for (const i of list || []) if (!i.internal && isTailscale(i.address)) out.push(i.address);
+  for (const [name, all] of Object.entries(interfaces || {})) {
+    const list = (all || []).filter((i) => !i.internal && isTailscale(i.address));
+    if (!/^tailscale/i.test(name) && !list.some((i) => i.address.toLowerCase().startsWith("fd7a:115c:a1e0:"))) continue;
+    for (const i of list) out.push(i.address);
   }
   return [...new Set(out)].sort();
 }

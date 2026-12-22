@@ -4,6 +4,7 @@ const { contextBridge, ipcRenderer } = require("electron");
 
 contextBridge.exposeInMainWorld("toast", {
   onShow: (cb) => { ipcRenderer.on("toast:show", (_e, t) => cb(t)); },
+  onClear: (cb) => { ipcRenderer.on("toast:clear", () => cb()); },
   size: (h) => ipcRenderer.send("toast:size", Number(h)),
   hold: (on) => ipcRenderer.send("toast:hold", !!on),
   close: () => ipcRenderer.send("toast:close"),

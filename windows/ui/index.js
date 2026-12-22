@@ -7,13 +7,14 @@
 const fs = require("fs");
 const path = require("path");
 const os = require("os");
-const { createCatalog, FEATURES, THEMES } = require("./catalog");
+const { createCatalog, FEATURES, THEMES, OWN, SETUPS } = require("./catalog");
 const { Journal } = require("./journal");
 const view = require("./view");
 const checklist = require("./checklist");
 const trayMenu = require("./tray-menu");
 const { createStationWindow } = require("./window");
 const { createToaster } = require("./toast");
+const { systemTool } = require("../link/system-tool");
 const i18n = require("../i18n");
 const { t } = i18n;
 
@@ -55,9 +56,13 @@ function init(electron, deps) {
   const timers = [];
   const every = (fn, ms) => { const t = setInterval(() => { try { fn(); } catch (e) { log(`ui: ${e && e.message}`); } }, ms); t.unref?.(); timers.push(t); };
 
+  prefs.initSetup(!!deps.upgraded); // main.js уже вызвал — тогда ничего не меняет
+  const serverMode = () => prefs.data.serverMode;
+
   // ---------- каталог ----------
   const adapters = {
     links: { get: () => need("link").linkPrefs.enabled, set: (on) => need("link").linkPrefs.set(on) },
+    serverMode: { get: serverMode, set: (on) => prefs.set({ serverMode: !!on }) },
     autostart: { get: () => need("server").prefs.data.autostart, set: (on) => need("server").setAutostart(on) },
     rdpRules: { get: () => need("server").prefs.data.rdpRules !== false, set: (on) => need("server").setRdpRules(on) },
     updates: {
@@ -73,9 +78,11 @@ function init(electron, deps) {
     winter: { get: () => !!need("winter").settings.enabled, set: (on) => need("winter").setEnabled(on) },
   };
   const catalog = createCatalog(prefs, adapters, { log, onChange: (id, on) => {
+    if (id === "ups") prefs.set({ upsAuto: "" }); // решил человек — автоматика больше не трогает
     // Свои выключатели: модулю — применить (буфер, файлы, ДБЖ — MU Link; «Удалённые подключения» — клавиша и окна).
     if (["clip", "files", "sendToMac", "ups"].includes(id)) mod("link")?.applyFeatures?.();
     if (id === "remote") mod("remote")?.setActive?.(on);
+    if (id === "serverMode") readChecklist(); // вкл — читает сразу, выкл — забывает прочитанное
     refresh();
   } });
   const featureOn = (id) => catalog.isOn(id);
@@ -86,7 +93,9 @@ function init(electron, deps) {
     if (!l) return { macs: [], paired: false };
     let v = {};
     try { v = l.view?.() || {}; } catch (e) { log(`ui: связь: ${e && e.message}`); }
-    return { macs: (v.macs || []).map((m) => ({ name: m.name, online: !!m.online, rtt: m.rtt ?? null })), paired: !!l.store?.hasPairs, problem: v.problem || null };
+    return { macs: (v.macs || []).map((m) => ({ name: m.name, online: !!m.online, rtt: m.rtt ?? null })), paired: !!l.store?.hasPairs, problem: v.problem || null,
+      // Аудит F6: список связанных Mac не записан — "unpair" (не завершена отвязка) или "list" (другая правка).
+      unsaved: v.unsaved ? (v.unsaved.revoked.length ? "unpair" : "list") : null };
   }
   function remoteState() {
     const r = mod("remote");
@@ -103,7 +112,7 @@ function init(electron, deps) {
     let osName = facts.os || "";
     if (!osName) { try { osName = checklist.editionName(os.version(), os.release()); } catch (_) {} }
     return {
-      now: Date.now(), lang: i18n.getLang(), appName: deps.appName, version: deps.version, theme: prefs.data.theme, since: prefs.data.since,
+      now: Date.now(), lang: i18n.getLang(), appName: deps.appName, version: deps.version, theme: prefs.data.theme, setup: prefs.data.setup, fresh: prefs.data.fresh, upsAuto: prefs.data.upsAuto, since: prefs.data.since,
       host: { name: l?.store?.name || os.hostname(), os: osName, uptimeSec },
       features, available,
       link: linkState(),
@@ -122,11 +131,41 @@ function init(electron, deps) {
   }
   const model = () => view.build(snapshot());
 
+  /** «Сервер» поднялся (main.js): пока на вопрос не ответили, обновления — как в «Просто ПК». */
+  function serverReady() {
+    if (prefs.data.setup === "ask" && mod("server")) ACTIONS.setUpdateMode(SETUPS.pc.updates);
+  }
+
+  /** На ПК нашёлся ДБЖ (link/power-monitor.js, UpsSearch): «ДБЖ для Mac» включается сам, если человек ещё не решил. */
+  function upsFound() {
+    if (!prefs.upsWanted) return;
+    prefs.set({ upsAuto: "on", features: { ups: true } });
+    log("ui: найден ДБЖ — «ДБЖ для Mac» включён");
+    mod("link")?.applyFeatures?.();
+    refresh();
+  }
+
   // ---------- действия окна ----------
   const ACTIONS = {
     feature: (a) => (a && typeof a.id === "string" ? catalog.set(a.id, !!a.on) : false),
     installUpdate: () => { const s = mod("server"); if (s?.planner?.pending) s.installNow("«Обновить сейчас» в окне MU Station"); return true; },
     setUpdateMode: (m) => { if (!view.UPDATE_OPTIONS.some((o) => o.id === m)) return false; if (m !== "manual") lastAuto = m; need("server").setUpdateMode(m); return true; },
+    // Ответ на вопрос первого запуска — набор выключателей. ПК без режима сервера на ночь выключают: обновления — сразу,
+    // когда никто не подключён.
+    chooseSetup: (id) => {
+      if (prefs.data.setup !== "ask" || !Object.hasOwn(SETUPS, id)) return false;
+      const p = SETUPS[id];
+      prefs.set({ setup: id, serverMode: p.serverMode, features: Object.fromEntries(OWN.map((f) => [f, p.mac || (f === "ups" && prefs.data.features.ups)])),
+        // «Просто ПК»: найденный ДБЖ остаётся включённым, не найденный — ищется дальше.
+        ...(p.mac ? { upsAuto: "" } : {}) });
+      log(`ui: выбрано «${id}»`);
+      catalog.set("links", p.mac);
+      mod("link")?.applyFeatures?.();
+      mod("remote")?.setActive?.(p.mac);
+      readChecklist();
+      ACTIONS.setUpdateMode(p.updates);
+      return true;
+    },
     setWinterRdp: (m) => { if (!view.WINTER_RDP.some((o) => o.id === m)) return false; need("server").setWinterRdp(m); return true; },
     setTheme: (th) => { if (!THEMES.includes(th)) return false; prefs.set({ theme: th }); win.setBackground(); return true; },
     // Язык — сразу, без перезапуска: окно, трей, тосты; старые окна перезагружаются (i18n.reloadOnChange).
@@ -135,6 +174,9 @@ function init(electron, deps) {
     openRemote: () => { if (!featureOn("remote")) return false; need("remote").openWindow(); return true; },
     openPalette: () => { if (!featureOn("remote")) return false; need("remote").openPalette(); return true; },
     openBroadcast: () => { if (!featureOn("broadcast")) return false; deps.screen.open(); return true; },
+    // Уведомление «Саша показывает экран»: ID — только из истории трансляций (share-people.js проверяет).
+    watchPerson: (id) => featureOn("broadcast") && !!deps.screen.watch?.(id),
+    mutePerson: (id) => !!deps.screen.mute?.(id),
     openWinterSettings: () => { if (!featureOn("winter")) return false; need("winter").openSettings(); return true; },
     openFilesFolder: () => { const f = deps.filesFolder?.(); if (f && fs.existsSync(f)) shell.openPath(f); return true; },
     showFile: (p) => {
@@ -176,7 +218,7 @@ function init(electron, deps) {
 
   // ---------- тосты и журнал ----------
   const sessionAway = () => mod("server")?.session?.state === "disconnected";
-  const toaster = createToaster(electron, { log, theme: () => prefs.data.theme, canShow: () => !sessionAway(),
+  const toaster = createToaster(electron, { log, theme: () => prefs.data.theme, canShow: () => !sessionAway(), shield: deps.shield, broadcasting: () => !!deps.screen?.live?.(),
     onAction: (a) => { if (Object.hasOwn(ACTIONS, a.act)) act(a.act, a.arg); } });
 
   /**
@@ -194,6 +236,18 @@ function init(electron, deps) {
     if (shown) toaster.show({ title: text.title, body: text.body, group: group ? `MU Station · ${tr(group)}` : "MU Station", closeLabel: t("station.toast.close"),
       actions: actions.map((x) => ({ ...x, label: tr(x.label) })) });
     refresh();
+  }
+
+  /** Конец просмотра или эфира (share-event.js): только тост, в журнал не пишется. */
+  function shareToast({ title, body, name, show }) {
+    toaster.show({ private: !!name, title: t(title), body: body ? t(body, { name }) : "", group: `MU Station · ${t("station.window.broadcast")}`, closeLabel: t("station.toast.close"),
+      actions: show ? [{ label: t("station.share.show"), act: "openBroadcast" }] : [] });
+  }
+
+  /** «Саша показывает экран» (share-people.js): только тост; закрыть его — «не сейчас». */
+  function personLive({ id, name }) {
+    toaster.show({ private: true, title: t("station.share.started", { name }), body: t("station.share.startedBody"), group: `MU Station · ${t("station.window.broadcast")}`, closeLabel: t("station.share.notNow"),
+      actions: [{ label: t("station.share.watch"), act: "watchPerson", arg: id }, { label: t("station.share.mute"), act: "mutePerson", arg: id }] });
   }
 
   // ---------- файлы ----------
@@ -294,6 +348,7 @@ function init(electron, deps) {
     { title: () => t("station.nav.link"), items: () => {
       const l = mod("link");
       if (!l) return [];
+      if (!view.linkShown(snapshot())) return []; // «Просто ПК»: функций для Mac нет
       const st = linkState(), rdp = featureOn("clip") && mod("server")?.rules?.clipboardViaRdp;
       const lines = st.macs.map((m) => ({ enabled: false, label: !m.online ? t("station.tray.macOffline", { name: m.name })
         : [m.name, m.rtt != null ? t("station.tray.ms", { n: m.rtt }) : null, rdp ? t("station.tray.clipRdp") : null].filter(Boolean).join(" · ") }));
@@ -337,7 +392,7 @@ function init(electron, deps) {
   function readTaskbar() {
     if (process.platform !== "win32" || !deps.trayIcons) return;
     try {
-      execFile("reg.exe", ["query", "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize", "/v", "SystemUsesLightTheme"],
+      execFile(systemTool("reg.exe"), ["query", "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize", "/v", "SystemUsesLightTheme"],
         { windowsHide: true, timeout: 3000 }, (err, out) => {
           const v = err ? null : checklist.parseReg(out, "SystemUsesLightTheme");
           const light = v === 1;
@@ -366,9 +421,11 @@ function init(electron, deps) {
     pending.unref?.();
   }
 
+  // «Режим сервера» выключен — powercfg и reg для чек-листа не запускаются.
   function readChecklist() {
+    if (!serverMode()) { list = []; return; }
     checklist.readFacts({ execFile, autostart: () => mod("server")?.autostartActive?.() ?? null })
-      .then((f) => { facts = f; list = checklist.items(f); refresh(); })
+      .then((f) => { if (!serverMode()) return; facts = f; list = checklist.items(f); refresh(); })
       .catch((e) => log(`ui: чек-лист: ${e && e.message}`));
   }
 
@@ -380,13 +437,15 @@ function init(electron, deps) {
   }, PUSH_MS);
   every(readChecklist, CHECK_MS);
   setTimeout(readChecklist, 3000).unref?.();
+  // До ответа и ссылки с Mac выключены (своя настройка — links.json; остальные — StationPrefs.initSetup).
+  if (prefs.data.setup === "ask") catalog.set("links", false);
   readTaskbar();
   try { nativeTheme?.on?.("updated", () => { readTaskbar(); win.setBackground(); refresh(); }); } catch (_) {}
   // Язык сменился (setLang здесь или в main): трей и окно — сразу; окнам с preload — «i18n:changed».
   const offLang = i18n.onChange(() => { try { tray?.refresh?.(); } catch (_) {} i18n.broadcast(electron.BrowserWindow); refresh(); });
 
   return {
-    catalog, featureOn, journal, prefs, menu, trayIcon, attachTray, refresh, notify, fileReceived, batchReceived, sendEvent, sendRejected, sessionChanged,
+    catalog, featureOn, journal, prefs, menu, trayIcon, attachTray, refresh, notify, shareToast, personLive, broadcastStarted: () => toaster.broadcastStarted(), fileReceived, batchReceived, sendEvent, sendRejected, sessionChanged, serverReady, upsFound,
     open: (section) => win.open(section), isOpen: () => win.isOpen(), model,
     dispose() { disposed = true; offLang(); timers.forEach(clearInterval); clearTimeout(pending); toaster.dispose(); win.dispose(); },
   };

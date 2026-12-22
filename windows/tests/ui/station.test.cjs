@@ -2,6 +2,7 @@
 // MU Station (этап «Имя и дизайн»): каталог «Функции», журнал «Пока вас не было», чек-лист «Сервер», модель окна, трей по
 // группам, тосты, перенос автозапуска и папки настроек со старого имени, правила RDP с выключателем, имя в сборке.
 const test = require("node:test");
+const { systemTool } = require("../../link/system-tool");
 const assert = require("node:assert/strict");
 const fs = require("fs");
 const os = require("os");
@@ -58,7 +59,7 @@ test("каталог: функции модулей — через adapters (в�
   assert.equal(c.set("nope", true), false);
   assert.equal(c.set("clip", false), true, "то же значение — без onChange");
   assert.equal(calls.length, 2);
-  assert.equal(catalog.FEATURES.length, 12);
+  assert.equal(catalog.FEATURES.length, 13);
   assert.equal(c.isOn("power"), true, "«Питание с Mac» по умолчанию включено (§6.8)");
   for (const f of catalog.FEATURES) assert.ok(catalog.CATEGORIES.some((k) => k.id === f.cat), f.id);
 });
@@ -114,7 +115,7 @@ test("чек-лист: только чтение — powercfg /query и reg quer
   const execFile = (file, args, _o, done) => { runs.push([file, ...args]); done(null, ""); };
   await checklist.readFacts({ execFile, platform: "win32", os: { version: () => "Windows 10 Pro", release: () => "10.0.22631" } });
   for (const r of runs) {
-    assert.ok((r[0] === "powercfg.exe" && r[1] === "/query") || (r[0] === "reg.exe" && r[1] === "query"), r.join(" "));
+    assert.ok((r[0] === systemTool("powercfg.exe") && r[1] === "/query") || (r[0] === systemTool("reg.exe") && r[1] === "query"), r.join(" "));
     assert.ok(!r.join(" ").includes("DefaultPassword"));
   }
   runs.length = 0;
@@ -143,15 +144,15 @@ function snap(extra = {}) {
 test("модель окна: разделы «Обзор · Функции · Сервер и RDP · Параметры», выключенная функция — без раздела и без пунктов", () => {
   const m = view.build(snap());
   assert.equal(m.overview.chip.text, "Всё работает");
-  assert.equal(m.nav.featuresTail, "12 из 12");
+  assert.equal(m.nav.featuresTail, "13 из 13");
   assert.deepEqual(m.nav.sections.map((s) => s.id), ["link", "files", "remote", "broadcast", "winter"]);
   assert.ok(m.overview.tiles.length >= 6);
-  assert.equal(m.features.categories.flatMap((c) => c.cards).length, 12);
+  assert.equal(m.features.categories.flatMap((c) => c.cards).length, 13);
   const off = snap();
   off.features = { ...off.features, remote: false, winter: false, broadcast: false };
   const m2 = view.build(off);
   assert.deepEqual(m2.nav.sections.map((s) => s.id), ["link", "files"]);
-  assert.equal(m2.nav.featuresTail, "9 из 12");
+  assert.equal(m2.nav.featuresTail, "10 из 13");
   assert.ok(m2.server.rules.rows.find((r) => r.name === "Зима").dim, "строка правил выключенной функции приглушена");
   const away = view.build(snap({ link: { macs: [{ name: "MacBook", online: false }], paired: true }, update: { pending: "1.4.9", mode: "manual" } }));
   assert.equal(away.overview.chip.kind, "warn");

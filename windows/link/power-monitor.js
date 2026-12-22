@@ -1,7 +1,8 @@
 "use strict";
 // ДБЖ на ПК: опрос источника (power.js) и `status` связанному Mac при смене. Только чтение: при пропаже света Share ПК не
 // выключает (решение 29.11 — выключает приложение ДБЖ по своим настройкам). Ручные команды с Mac — power-control.js (§6.8).
-// Опрос (tasklist, powershell) — только когда связан Mac: он показывает ДБЖ и уведомляет. Друг без Mac — ни одного запуска.
+// Опрос (tasklist, powershell) — только когда связан Mac: он показывает ДБЖ и уведомляет. Без Mac — только редкий поиск ДБЖ
+// (UpsSearch) у новой установки, пока ДБЖ не найден и человек не решил сам.
 // ДБЖ не найден — раз в 5 мин; найден — 15 с, на батарее 5 с; Windows сменила питание (powerMonitor on-battery/on-ac) — сразу.
 const { PowerState, readSample, describePower } = require("./power");
 
@@ -16,6 +17,57 @@ const BATTERY_STATUS_MS = 10000;
 function pollDelay(sample) {
   if (sample?.source === "battery") return POLL_BATTERY_MS;
   return sample?.via ? POLL_AC_MS : POLL_NONE_MS;
+}
+
+/** Поиск ДБЖ: первый раз — когда вход в Windows улёгся, второй — через 5 мин (ViewPower мог запуститься позже), дальше раз в час. */
+const SEARCH_MS = [5000, POLL_NONE_MS, 60 * 60 * 1000];
+
+/**
+ * Есть ли на ПК ДБЖ (новая установка MU Station, «ДБЖ для Mac» ещё выключен): нашёлся — found(), и поиск окончен. Только чтение,
+ * Mac не нужен. Нашёлся — значит ответил «от сети» или «от батареи»: ViewPower без ДБЖ на USB и батарея ноутбука не считаются.
+ * options: { wanted() → искать ли ещё, found(), read?, log?, delays? }.
+ */
+class UpsSearch {
+  constructor(options) {
+    this.wanted = options.wanted;
+    this.found = options.found;
+    this.read = options.read || (() => readSample());
+    this.log = options.log || (() => {});
+    this.delays = options.delays || SEARCH_MS;
+    this.reads = 0;
+    this.timer = null;
+    this.reading = false;
+    this.stopped = false;
+  }
+
+  start() { this.schedule(); }
+
+  schedule() {
+    clearTimeout(this.timer);
+    this.timer = null;
+    if (this.stopped || !this.wanted()) return;
+    this.timer = setTimeout(() => this.look(), this.delays[Math.min(this.reads, this.delays.length - 1)]);
+    this.timer.unref?.();
+  }
+
+  /** Посмотреть сейчас: по таймеру или когда Windows сменила питание. */
+  async look() {
+    if (this.stopped || this.reading || !this.wanted()) return;
+    clearTimeout(this.timer);
+    this.reading = true;
+    this.reads++;
+    let sample = null;
+    try { sample = await this.read(); } catch (_) {} finally { this.reading = false; }
+    // Пока читали, человек мог решить сам — тогда ничего не меняем.
+    if (this.stopped || !this.wanted()) return;
+    if (sample && sample.source !== "unknown") {
+      this.log(`power: найден ДБЖ, источник ${sample.via}`);
+      this.found();
+    }
+    this.schedule();
+  }
+
+  stop() { this.stopped = true; clearTimeout(this.timer); this.timer = null; }
 }
 
 class PowerMonitor {
@@ -120,4 +172,4 @@ class PowerMonitor {
   }
 }
 
-module.exports = { PowerMonitor, pollDelay, POLL_AC_MS, POLL_BATTERY_MS, POLL_NONE_MS, BATTERY_STATUS_MS };
+module.exports = { PowerMonitor, UpsSearch, SEARCH_MS, pollDelay, POLL_AC_MS, POLL_BATTERY_MS, POLL_NONE_MS, BATTERY_STATUS_MS };

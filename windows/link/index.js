@@ -9,12 +9,13 @@ const { spawn } = require("child_process");
 const { Identity } = require("./identity");
 const { LinkStore } = require("./store");
 const { LinkServer } = require("./server");
-const { PowerMonitor } = require("./power-monitor");
+const { PowerMonitor, UpsSearch } = require("./power-monitor");
 const { ClipSync, startWatcher } = require("./clip");
 const links = require("./links");
 const i18n = require("../i18n");
 const clipIO = require("./clipboard-io");
 const powerControl = require("./power-control");
+const { systemTool } = require("./system-tool");
 const dropTarget = require("./drop-target");
 const filesOut = require("./files-out");
 const sendToMac = require("./send-to-mac");
@@ -23,11 +24,11 @@ const PRELOAD = path.join(__dirname, "pair-preload.js");
 const PAGE = path.join(__dirname, "pair.html");
 
 /** Заблокировать Windows (LockWorkStation). null — получилось, строка — причина. */
-function lockWindows(run = spawn) {
-  if (process.platform !== "win32") return Promise.resolve("unsupported");
+function lockWindows(run = spawn, { platform = process.platform, env = process.env } = {}) {
+  if (platform !== "win32") return Promise.resolve("unsupported");
   return new Promise((resolve) => {
     let child;
-    try { child = run("rundll32.exe", ["user32.dll,LockWorkStation"], { windowsHide: true, stdio: "ignore" }); } catch (e) { return resolve(String(e.message || e)); }
+    try { child = run(systemTool("rundll32.exe", env), ["user32.dll,LockWorkStation"], { windowsHide: true, stdio: "ignore" }); } catch (e) { return resolve(String(e.message || e)); }
     child.on("error", (e) => resolve(String(e.message || e)));
     child.on("exit", (code) => resolve(code === 0 ? null : `exit ${code}`));
   });
@@ -74,6 +75,13 @@ function describe(state) {
   let problem = null;
   if (state.problem === "tailscale") problem = i18n.t("link.problem.tailscale");
   else if (state.problem) problem = i18n.t("link.problem.norton", { problem: state.problem });
+  // Аудит F6: отвязка (или другая правка) не записалась — важнее порта и Tailscale, видно и в трее.
+  if (state.unsaved) {
+    problem = state.unsaved.revoked.length
+      ? i18n.t("link.problem.unpairNotSaved", { name: state.unsaved.revoked.join(", "), error: state.unsaved.error })
+      : i18n.t("link.problem.notSaved", { error: state.unsaved.error });
+    lines.push(problem);
+  }
   return { lines, problem, anyOnline: online.length > 0 };
 }
 
@@ -169,7 +177,7 @@ function init(electron, options = {}) {
     options.onTrayChange?.();
   });
   // Связали Mac — опросить ДБЖ сразу (до связывания у друзей ДБЖ не опрашивается).
-  server.on("paired", ({ name }) => { log(`link: связан с «${name}»`); if (featureOn("ups")) power.wake(); syncExplorer(); });
+  server.on("paired", ({ name }) => { log(`link: связан с «${name}»`); if (featureOn("ups")) power.wake(); else upsSearch?.look(); syncExplorer(); });
   server.on("unpaired", () => syncExplorer());
 
   // ---------- файлы ПК → Mac (§7.3) ----------
@@ -239,6 +247,9 @@ function init(electron, options = {}) {
 
   server.start();
   if (featureOn("ups")) power.start();
+  // Новая установка: ДБЖ нашёлся — «ДБЖ для Mac» включается сам (options.upsSearch, ui/index.js). Нет — поиска нет.
+  const upsSearch = options.upsSearch ? new UpsSearch({ log, ...options.upsSearch }) : null;
+  upsSearch?.start();
   syncExplorer();
   /** Выключатели каталога поменялись: общий буфер и опрос ДБЖ — по ним, Mac узнаёт новое состояние ДБЖ сразу. */
   function applyFeatures() {
@@ -249,13 +260,13 @@ function init(electron, options = {}) {
   }
   // Windows сменила питание (свет пропал / вернулся) — опросить ДБЖ сразу (если связан Mac).
   try {
-    electron.powerMonitor?.on?.("on-battery", () => { if (featureOn("ups")) power.wake(); });
-    electron.powerMonitor?.on?.("on-ac", () => { if (featureOn("ups")) power.wake(); });
+    electron.powerMonitor?.on?.("on-battery", () => { if (featureOn("ups")) power.wake(); else upsSearch?.look(); });
+    electron.powerMonitor?.on?.("on-ac", () => { if (featureOn("ups")) power.wake(); else upsSearch?.look(); });
   } catch (_) {}
   return { server, store, power, clip, linkPrefs, trayItems, openWindow, view, setClipboardViaRdp, applyFeatures, get clipboardViaRdp() { return viaRdp; },
     sendPaths, gather: (paths) => gatherer.add(paths), cancelSend: () => server.sender.cancel(), senderState: () => server.senderState(),
     // why — почему Share выходит (в журнал и в причину закрытия связи с Mac).
-    dispose(why) { if (why) server.stopWhy = `Share выходит: ${why}`; server.stop(); power.stop(); watcher?.stop(); cursor.stop(); disposed = true; try { pipe?.close(); } catch (_) {} } };
+    dispose(why) { if (why) server.stopWhy = `Share выходит: ${why}`; server.stop(); power.stop(); upsSearch?.stop(); watcher?.stop(); cursor.stop(); disposed = true; try { pipe?.close(); } catch (_) {} } };
 }
 
 /** ДБЖ в трее — одна строка состояния, только при связанном Mac (без Mac ДБЖ не опрашивается). Выключения в Share нет. */

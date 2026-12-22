@@ -17,8 +17,36 @@ const i18n = require("../i18n");
 const STATUS_EVERY_MS = 30000;
 // §7.2: проба того же `drag` — не раньше чем за 5 с до `file-target` с `batch`; проб — не больше 4 в секунду.
 const TARGET = { dragMs: 5000, probesPerSec: 4 };
-// Одновременно не больше 16 соединений без законченного рукопожатия (каждое держит сокет до 10 с).
+// Одновременно не больше 16 соединений без законченного рукопожатия (каждое держит сокет до 3 с).
 const MAX_PENDING = 16;
+// Аудит F3–F5: до входа (ready) кадр не больше 4 КБ (hello/auth/pair — сотни байт), очередь отправки — 64 КБ;
+// после входа — кадр 1 МиБ, очередь до 80 МиБ (картинка буфера до 32 МиБ уходит кусками разом; две — с запасом).
+const PRE_AUTH = { maxFrame: 4096, maxQueued: 64 * 1024 };
+const READY_QUEUE = 2 * P.CLIP.maxBytes + 16 * 1024 * 1024;
+// Аудит F4: с одного адреса не больше 3 соединений без входа (новое вытесняет самое старое), сокетов (и без HTTP) —
+// не больше 4 (адресу, с которого уже входил связанный Mac, — 8); всего 64, из них 8 — только для адресов связанных Mac.
+// Заголовки HTTP — за 3 с.
+const CONN = { perAddress: 3, socketsPerAddress: 4, socketsPerKnown: 8, sockets: 64, reserved: 8, headersMs: 3000 };
+// Аудит F14: картинка в буфер Windows — размер из заголовка PNG (IHDR), не из сообщения: не больше 16384 по стороне и
+// 64 Мпикс (иначе «бомба» до 32 МиБ раздуется в гигабайты).
+const MAX_PIXELS = 64 * 1000 * 1000;
+// Аудит F6: файл пар не записался — повтор раз в 5 с, пока не выйдет.
+const STORE_RETRY_MS = 5000;
+// До входа обрабатываются только эти кадры (аудит F3, F5).
+const PRE_AUTH_TYPES = new Set(["hello", "auth", "pair"]);
+// Команды до входа: один отказ `not-paired` (§6.1) на соединение, без чужих полей; остальное — молча мимо.
+const COMMANDS = new Set(["lock", "restart", "shutdown", "sleep", "open-url", "clip-text", "clip-image", "file-target", "file-offer"]);
+
+/** `::ffff:100.1.2.3` → `100.1.2.3`, нижний регистр: один адрес — один счётчик. */
+function addrKey(a) { let x = String(a || "").toLowerCase(); if (x.startsWith("::ffff:")) x = x.slice(7); return x; }
+
+/** Ширина и высота из IHDR PNG (он всегда первый, 13 байт); null — не PNG. */
+function pngSize(png) {
+  if (png.length < 33 || !png.subarray(0, 8).equals(P.CLIP.png) || png.readUInt32BE(8) !== 13
+    || png.subarray(12, 16).toString("latin1") !== "IHDR") return null;
+  const width = png.readUInt32BE(16), height = png.readUInt32BE(20);
+  return width > 0 && height > 0 ? { width, height } : null;
+}
 const PING_EVERY_MS = 5000;
 // Tailscale после загрузки ПК поднимается не сразу: раз в 5 с первые 2 мин после запуска, потом раз в 30 с.
 const SCAN_FAST_MS = 5000, SCAN_FAST_WINDOW_MS = 120000, SCAN_SLOW_MS = 30000;
@@ -91,8 +119,13 @@ class LinkServer extends EventEmitter {
     this.port = o.port ?? P.PORT;
     this.now = o.now || (() => Date.now());
     this.log = o.log || (() => {});
-    this.limits = { pending: MAX_PENDING, ...(o.limits || {}) };
-    this.timing = { handshake: P.HANDSHAKE_MS, silence: P.SILENCE_MS, ping: PING_EVERY_MS, status: STATUS_EVERY_MS, ...(o.timing || {}) };
+    this.limits = { pending: MAX_PENDING, ...CONN, ...(o.limits || {}) };
+    this.timing = { handshake: P.HANDSHAKE_MS, silence: P.SILENCE_MS, ping: PING_EVERY_MS, status: STATUS_EVERY_MS, storeRetry: STORE_RETRY_MS,
+      ...(o.timing || {}) };
+    // Все принятые сокеты (и до HTTP, аудит F4): сокет → { key, at } в порядке прихода.
+    this.sockets = new Map();
+    // Аудит F6: повтор записи файла пар.
+    this.storeTimer = null;
     this.scanDelays = { fast: SCAN_FAST_MS, window: SCAN_FAST_WINDOW_MS, slow: SCAN_SLOW_MS, ...(o.scanDelays || {}) };
     this.pairing = new Pairing({ now: this.now, newCode: o.newCode });
     this.servers = new Map(); // адрес → http.Server
@@ -114,10 +147,13 @@ class LinkServer extends EventEmitter {
     this.running = false;
     clearTimeout(this.scanTimer); this.scanTimer = null;
     clearTimeout(this.pairTimer); this.pairTimer = null;
+    clearTimeout(this.storeTimer); this.storeTimer = null;
     for (const s of this.sessions) { s.closeWhy = this.stopWhy || "Share выключает MU Link (выход)"; this.drop(s, P.CLOSE.normal); s.ws.close(P.CLOSE.normal); }
     this.sessions.clear();
     for (const srv of this.servers.values()) try { srv.close(); } catch (_) {}
     this.servers.clear();
+    // Выход: последняя попытка записать отвязку (аудит F6), иначе после запуска ключ снова был бы известен.
+    if (this.store.dirty && !this.store.save()) this.log(`link: файл пар не записан и при выходе (${this.store.error})`);
   }
 
   /** Нужно ли слушать: есть связанный Mac или открыто окно связывания. Без этого порт закрыт, Share — как раньше. */
@@ -141,7 +177,12 @@ class LinkServer extends EventEmitter {
   }
 
   listen(addr) {
-    const srv = http.createServer((req, res) => { res.writeHead(426, { Connection: "close" }); res.end(); });
+    // Аудит F4: заголовки HTTP — за 3 с (проверка раз в 0,5 с, а не раз в 30 с по умолчанию), сокетов — не больше 64.
+    const srv = http.createServer({ headersTimeout: this.limits.headersMs, requestTimeout: this.limits.headersMs,
+      connectionsCheckingInterval: 500 }, (req, res) => { res.writeHead(426, { Connection: "close" }); res.end(); });
+    // Общий предел держит admitSocket (вытесняет чужих); этот — запасной, с местом на ещё не закрытые вытесненные.
+    srv.maxConnections = this.limits.sockets + this.limits.reserved;
+    srv.on("connection", (socket) => this.admitSocket(socket));
     srv.on("upgrade", (req, socket, head) => this.accept(req, socket, head));
     srv.on("error", (e) => {
       this.servers.delete(addr);
@@ -153,24 +194,81 @@ class LinkServer extends EventEmitter {
     this.servers.set(addr, srv);
   }
 
+  /** Адрес связанного Mac (с него он входил)? Таким — больше сокетов и зарезервированные места. */
+  isKnownAddress(key) { return this.store.knowsAddress(key); }
+
+  /**
+   * Новый TCP-сокет (ещё до HTTP, аудит F4). С адреса — не больше 4 (связанному Mac — 8), всего 64, последние 8 — только
+   * адресам связанных Mac. Мест нет — вытесняется самый старый сокет без входа: с этого же адреса или, если занято
+   * всё, чужой. Готовые сеансы не вытесняются.
+   */
+  admitSocket(socket) {
+    if (!this.allowRemote(socket.remoteAddress)) { socket.destroy(); return; }
+    const key = addrKey(socket.remoteAddress);
+    const known = this.isKnownAddress(key);
+    const ready = new Set([...this.sessions].filter((s) => s.ready).map((s) => s.ws.socket));
+    const waiting = [...this.sockets].filter(([x]) => !ready.has(x));
+    const mine = [...this.sockets.values()].filter((x) => x.key === key).length;
+    const crowdedHere = mine >= (known ? this.limits.socketsPerKnown : this.limits.socketsPerAddress);
+    const crowded = this.sockets.size >= this.limits.sockets - (known ? 0 : this.limits.reserved);
+    if (crowdedHere || crowded) {
+      this.noteCrowd(key);
+      const victim = waiting.find(([, x]) => (crowdedHere ? x.key === key : !this.isKnownAddress(x.key)));
+      if (!victim) { socket.destroy(); return; }
+      this.sockets.delete(victim[0]);
+      victim[0].destroy();
+    }
+    this.sockets.set(socket, { key, at: this.now() });
+    socket.once("close", () => this.sockets.delete(socket));
+  }
+
+  /** В журнал — не чаще раза в минуту: поток подключений не должен забить и его. */
+  noteCrowd(key) {
+    if (this.crowdAt !== undefined && this.now() - this.crowdAt < 60000) return;
+    this.crowdAt = this.now();
+    this.log(`link: слишком много подключений без входа (последнее — ${key}) — закрываю лишние`);
+  }
+
   accept(req, socket, head) {
     // Только узлы Tailscale (в тестах — петля). Остальных — сразу закрыть, без ответа.
     if (!this.allowRemote(socket.remoteAddress)) { socket.destroy(); return; }
-    let pending = 0;
-    for (const x of this.sessions) if (!x.ready) pending++;
-    if (pending >= (this.limits?.pending ?? MAX_PENDING)) { this.log("link: слишком много соединений без рукопожатия — закрываю"); socket.destroy(); return; }
-    const ws = acceptUpgrade(req, socket, head, { path: P.PATH, maxMessage: P.MAX_FRAME });
+    const key = addrKey(socket.remoteAddress);
+    // Аудит F4: с этого адреса уже 3 соединения без входа — вытесняется самое старое из них (новое — скорее настоящий
+    // Mac, который переподключается). Всего 16 — вытесняется самое старое с адреса, где связанный Mac не входил;
+    // таких нет, а новый адрес тоже чужой — новое закрыть.
+    const pending = [...this.sessions].filter((x) => !x.ready && !x.closed);
+    const fromHere = pending.filter((x) => addrKey(x.address) === key);
+    if (fromHere.length >= this.limits.perAddress) this.evict(fromHere[0]);
+    else if (pending.length >= this.limits.pending) {
+      const stranger = pending.find((x) => !this.isKnownAddress(addrKey(x.address)));
+      if (stranger) this.evict(stranger);
+      else if (this.isKnownAddress(key)) this.evict(pending[0]);
+      else { this.noteCrowd(key); socket.destroy(); return; }
+    }
+    const ws = acceptUpgrade(req, socket, head, { path: P.PATH, maxMessage: PRE_AUTH.maxFrame,
+      setup: (c) => { c.allowFragments = false; c.maxQueued = PRE_AUTH.maxQueued; } });
     if (!ws) return;
     const s = { ws, serverNonce: P.newNonce(), hello: null, ready: false, lastSeen: this.now(), rtt: null, pings: new Map(),
       clipSync: null, acks: new Map(), address: String(socket.remoteAddress || "") };
     this.sessions.add(s);
-    s.handshakeTimer = setTimeout(() => { if (!s.ready) this.fail(s, "timeout", "Рукопожатие не закончилось", P.CLOSE.timeout); }, this.timing.handshake);
+    s.handshakeTimer = setTimeout(() => { if (!s.ready) this.fail(s, "timeout", "Рукопожатие не закончилось", P.CLOSE.timeout); },
+      // Срок входа — от TCP-подключения, а не заново после заголовков HTTP.
+      Math.max(0, this.timing.handshake - (this.now() - (this.sockets.get(socket)?.at ?? this.now()))));
     s.handshakeTimer.unref?.();
     // Ошибка в обработчике кадра (запись в буфер, файл) — в журнал; связь и процесс Share живут дальше.
     const guarded = (what, p) => Promise.resolve(p).catch((e) => this.log(`link: ошибка обработки ${what}: ${String((e && e.message) || e).slice(0, 200)}`));
     ws.on("text", (text) => guarded("кадра", this.onText(s, text)));
     ws.on("binary", (buf) => { s.lastSeen = this.now(); guarded("куска", this.onBinary(s, buf)); });
     ws.on("close", (code) => this.drop(s, code));
+  }
+
+  /** Вытеснить соединение без входа (аудит F4): закрыть сразу, место — новому. */
+  evict(s) {
+    s.closeWhy = "вытеснено новым подключением";
+    this.sessions.delete(s);
+    s.closed = true;
+    clearTimeout(s.handshakeTimer);
+    s.ws.destroy();
   }
 
   drop(s, code) {
@@ -196,15 +294,24 @@ class LinkServer extends EventEmitter {
   fail(s, code, message, close, extra = {}) {
     this.send(s, "error", { code, message, ...extra });
     s.closeWhy = `ошибка ${code}`;
+    s.failed = true;
     s.ws.close(close);
   }
 
   clientMessage(s) { return P.message("client", s.hello.pub, this.identity.publicKey, s.hello.nonce, s.serverNonce); }
 
   async onText(s, text) {
+    // Отказали — остальные кадры этого соединения не разбираются (сокет ещё до 1 с ждёт ответа на close).
+    if (s.failed || s.closed) return;
     s.lastSeen = this.now();
     let f;
     try { f = P.decode(text); } catch (e) { return this.fail(s, "protocol", `Кадр не разобран: ${e.message}`, P.CLOSE.protocol); }
+    if (!s.ready && !PRE_AUTH_TYPES.has(f.type)) {
+      if (!COMMANDS.has(f.type) || s.refused) return;
+      s.refused = true;
+      if (f.type === "file-offer") return this.send(s, "file-cancel", { reason: "not-paired" });
+      return this.send(s, "error", { code: "not-paired", message: "Команда только от связанного Mac" });
+    }
     switch (f.type) {
       case "hello": {
         if (s.hello) return;
@@ -221,8 +328,9 @@ class LinkServer extends EventEmitter {
       }
       case "auth": {
         if (!s.hello || s.ready) return this.fail(s, "protocol", "auth до hello", P.CLOSE.protocol);
-        if (!this.store.isKnown(s.hello.pub)) return this.fail(s, "unknown-key", "Этот Mac не связан с ПК", P.CLOSE.auth);
+        // Аудит F8: сначала подпись, потом список ключей — по ответу на чужой ключ не видно, связан ли он (§4).
         if (!P.verify(s.hello.pub, f.sig, this.clientMessage(s))) return this.fail(s, "bad-signature", "Подпись Mac не сходится", P.CLOSE.auth);
+        if (!this.store.isKnown(s.hello.pub)) return this.fail(s, "unknown-key", "Этот Mac не связан с ПК", P.CLOSE.auth);
         s.hello.name = cleanName(f.name) || this.store.nameOf(s.hello.pub) || "Mac";
         return this.becomeReady(s);
       }
@@ -242,6 +350,7 @@ class LinkServer extends EventEmitter {
         s.hello.name = cleanName(f.name) || "Mac";
         const code = this.pairing.complete();
         this.store.add(s.hello.pub, s.hello.name);
+        this.checkStore();
         this.log(`link: связан с Mac «${s.hello.name}», ключ ${P.fingerprint(s.hello.pub)}`);
         this.send(s, "paired", { proof: P.proof(code, P.message("pair-pc", s.hello.pub, this.identity.publicKey, s.hello.nonce, s.serverNonce)) });
         this.emit("paired", { pub: s.hello.pub, name: s.hello.name });
@@ -393,15 +502,7 @@ class LinkServer extends EventEmitter {
       case "unpair": {
         if (!this.remoteAllowed(s)) return;
         this.log(`link: Mac «${s.hello.name}» отвязал этот ПК`);
-        this.store.remove(s.hello.pub);
-        s.ready = false;
-        if (this.senderSession === s || !this.store.hasPairs) { if (this.senderSession === s) this.senderSession = null; this.sender.abort("not-paired"); this.emit("sender"); }
-        // Общий буфер — выключить сразу, не дожидаясь закрытия (ревью #236b).
-        this.endClipSync(s);
-        s.closeWhy = "Mac отвязал ПК";
-        s.ws.close(P.CLOSE.normal);
-        this.emit("unpaired", { pub: s.hello.pub });
-        return this.reconcile();
+        return this.revoke(s.hello.pub, "Mac отвязал ПК", s);
       }
       default:
         // Незнакомые типы (новая версия Mac) и не к месту пришедшие — молча мимо, связь не рвётся.
@@ -438,7 +539,12 @@ class LinkServer extends EventEmitter {
     s.clip = null;
     const png = Buffer.concat(c.parts);
     const sha = require("crypto").createHash("sha256").update(png).digest("hex");
-    if (sha !== c.sha256 || !png.subarray(0, 8).equals(P.CLIP.png)) return this.send(s, "ack", { ok: false, error: "bad-image" }, c.id);
+    const dim = pngSize(png);
+    if (sha !== c.sha256 || !dim) return this.send(s, "ack", { ok: false, error: "bad-image" }, c.id);
+    if (dim.width > P.CLIP.maxSide || dim.height > P.CLIP.maxSide || dim.width * dim.height > MAX_PIXELS) {
+      this.log(`link: картинка от «${s.hello.name}» не принята — ${dim.width}×${dim.height} по заголовку PNG`);
+      return this.send(s, "ack", { ok: false, error: "too-large" }, c.id);
+    }
     // Буфер переносит RDP с этого Mac (§6.6): картинку принесёт RDP. Отвечаем ok, а не `off`: clip-image — это и
     // «снимок → в буфер ПК» (§6.2), и на `off` Mac показал бы «Снимок не попал в буфер ПК» на каждый снимок (ревью #273).
     if (this.pausedClip()) {
@@ -521,6 +627,10 @@ class LinkServer extends EventEmitter {
   becomeReady(s) {
     s.ready = true;
     clearTimeout(s.handshakeTimer);
+    // Вход пройден: обычные пределы вместо PRE_AUTH.
+    s.ws.maxMessage = P.MAX_FRAME; s.ws.allowFragments = true; s.ws.maxQueued = READY_QUEUE;
+    this.store.noteAddress(s.hello.pub, addrKey(s.address));
+    this.checkStore();
     // Новое подключение того же Mac заменяет старое.
     for (const other of this.sessions) {
       if (other !== s && other.ready && other.hello?.pub === s.hello.pub) { other.ready = false; other.closeWhy = "новое соединение того же Mac"; other.ws.close(P.CLOSE.replaced); }
@@ -639,30 +749,60 @@ class LinkServer extends EventEmitter {
   closePairing() { this.pairing.close(); this.reconcile(); }
 
   /** «Отвязать» на ПК: Mac на связи получает unpair, ключ забывается, удалённые функции снова выключены. */
-  unpair(pub) {
-    this.store.remove(pub);
+  unpair(pub) { this.revoke(pub, "отвязан на ПК"); }
+
+  /**
+   * Отзыв Mac (аудит F6): сначала рвутся его сеансы, потом пишется файл. Не записался — ключ всё равно не принимается, но
+   * отзыв не завершён: причина в окне и трее, запись повторяется (checkStore). by — сеанс, в котором Mac отвязался сам.
+   */
+  revoke(pub, why, by = null) {
+    const wasSender = this.senderSession?.hello?.pub === pub;
+    for (const s of [...this.sessions]) {
+      if (s.hello?.pub !== pub) continue;
+      if (s.ready && s !== by) this.send(s, "unpair", {});
+      s.ready = false;
+      s.failed = true;
+      s.closeWhy = why;
+      s.ws.close(P.CLOSE.normal);
+    }
+    const saved = this.store.remove(pub);
     // Пакет этому Mac (или ждущий связи, а связанных Mac больше нет) — не отправить.
-    if (this.senderSession?.hello?.pub === pub || !this.store.hasPairs) {
-      if (this.senderSession?.hello?.pub === pub) this.senderSession = null;
+    if (wasSender || !this.store.hasPairs) {
+      if (wasSender) this.senderSession = null;
       this.sender.abort("not-paired"); this.emit("sender");
     }
+    // Общий буфер — выключить сразу, не дожидаясь закрытия (ревью #236b).
+    for (const s of this.sessions) if (s.hello?.pub === pub) this.endClipSync(s);
     this.emit("unpaired", { pub });
-    for (const s of this.sessions) {
-      if (s.hello?.pub === pub) {
-        if (s.ready) this.send(s, "unpair", {});
-        s.ready = false;
-        this.endClipSync(s);
-        s.closeWhy = "отвязан на ПК";
-        s.ws.close(P.CLOSE.normal);
-      }
-    }
-    this.log(`link: отвязан Mac ${P.fingerprint(pub)}`);
+    if (saved) this.log(`link: отвязан Mac ${P.fingerprint(pub)}`);
+    this.checkStore();
     this.reconcile();
+  }
+
+  /** Файл пар не записался — сказать в журнал и окно и повторять, пока не выйдет (аудит F6). */
+  checkStore() {
+    clearTimeout(this.storeTimer); this.storeTimer = null;
+    if (!this.store.dirty) { this.storeLogged = null; return; }
+    if (this.storeLogged !== this.store.error) {
+      this.storeLogged = this.store.error;
+      this.log(`link: файл пар не записан (${this.store.error}) — повторяю`);
+    }
+    this.storeTimer = setTimeout(() => {
+      const waiting = this.store.pendingRevocations;
+      if (this.store.save()) {
+        this.log("link: файл пар записан");
+        for (const m of waiting) this.log(`link: отвязан Mac ${P.fingerprint(m.pub)}`);
+      }
+      this.checkStore();
+      this.emitState();
+    }, this.timing.storeRetry);
+    this.storeTimer.unref?.();
   }
 
   /** «Имя этого ПК» в настройках: связанные Mac получают новое имя сразу. */
   rename(name) {
     const n = this.store.setName(name);
+    this.checkStore();
     this.pushStatus();
     this.emitState();
     return n;
@@ -678,6 +818,8 @@ class LinkServer extends EventEmitter {
       port: this.port,
       listening: [...this.servers.keys()],
       problem: this.problem,
+      // Аудит F6: файл пар не записан — { error, revoked: имена Mac, чья отвязка ещё не завершена }; null — всё записано.
+      unsaved: this.store.dirty ? { error: this.store.error, revoked: this.store.pendingRevocations.map((m) => m.name) } : null,
       pairing: { open: this.pairing.isOpen, code: this.pairing.isOpen ? this.pairing.code : null, secondsLeft: this.pairing.secondsLeft,
         ended: this.pairing.ended },
       macs: this.store.macs.map((m) => ({ ...m, fingerprint: P.fingerprint(m.pub), online: online.has(m.pub), rtt: online.get(m.pub) ?? null })),
@@ -687,4 +829,4 @@ class LinkServer extends EventEmitter {
   emitState() { this.emit("state", this.state); }
 }
 
-module.exports = { LinkServer, portProblem, MAX_PENDING, SCAN_FAST_MS, SCAN_FAST_WINDOW_MS, SCAN_SLOW_MS };
+module.exports = { LinkServer, portProblem, pngSize, MAX_PIXELS, MAX_PENDING, PRE_AUTH, CONN, SCAN_FAST_MS, SCAN_FAST_WINDOW_MS, SCAN_SLOW_MS };
