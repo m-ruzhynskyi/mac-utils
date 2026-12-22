@@ -29,6 +29,8 @@ permissions:
 jobs:
   build:
     runs-on: windows-latest
+    # Зависший тест не держит раннер 6 часов (по умолчанию GitHub ждёт 360 мин).
+    timeout-minutes: 45
     permissions:
       contents: read
     defaults:

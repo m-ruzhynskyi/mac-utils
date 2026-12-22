@@ -6,7 +6,7 @@ const assert = require("node:assert/strict");
 const fs = require("fs");
 const path = require("path");
 const crypto = require("crypto");
-const { execFileSync } = require("child_process");
+const { execFileSync, execFile } = require("child_process");
 const D = require("../../link/drop-target");
 const S = require("../../link/send-to-mac");
 
@@ -37,7 +37,7 @@ function places(t, h) {
   return { ok, bad };
 }
 
-test("Р2-10: точка соединения в «Документах» на AppData — default; обычная папка рядом — folder", { skip }, async (t) => {
+test("Р2-10: точка соединения в «Документах» на AppData — default; обычная папка рядом — folder", { skip, timeout: 60_000 }, async (t) => {
   const h = await realHelper(t);
   const { ok, bad } = places(t, h);
   const link = path.join(ok, "Ярлык"), real = path.join(ok, "Звіти");
@@ -49,7 +49,7 @@ test("Р2-10: точка соединения в «Документах» на A
   assert.equal(r.dir.toLowerCase(), real.toLowerCase());
 });
 
-test("Р2-10: короткое имя 8.3 разворачивается до длинного — проверка по настоящему пути", { skip }, async (t) => {
+test("Р2-10: короткое имя 8.3 разворачивается до длинного — проверка по настоящему пути", { skip, timeout: 60_000 }, async (t) => {
   const h = await realHelper(t);
   const { ok, bad } = places(t, h);
   // Имя — латиницей: cmd печатает в кодовой странице OEM, кириллица в выводе исказится.
@@ -65,7 +65,7 @@ test("Р2-10: короткое имя 8.3 разворачивается до д
   assert.equal((await D.resolve({ helper: explorerAt(h, sBad) })).kind, "default", "8.3 в AppData — всё равно AppData");
 });
 
-test("Р2-10: путь «\\\\?\\C:\\…» — как обычный; «\\\\?\\UNC\\…» и GLOBALROOT — default", { skip }, async (t) => {
+test("Р2-10: путь «\\\\?\\C:\\…» — как обычный; «\\\\?\\UNC\\…» и GLOBALROOT — default", { skip, timeout: 60_000 }, async (t) => {
   const h = await realHelper(t);
   const { ok, bad } = places(t, h);
   const r = await D.resolve({ helper: explorerAt(h, `\\\\?\\${ok}`) });
@@ -76,7 +76,7 @@ test("Р2-10: путь «\\\\?\\C:\\…» — как обычный; «\\\\?\\UN
   assert.equal((await D.resolve({ helper: explorerAt(h, "\\\\?\\GLOBALROOT\\Device\\HarddiskVolume1\\Users") })).kind, "default");
 });
 
-test("Р2-10: диск SUBST — проверка по настоящему пути (на AppData — default)", { skip }, async (t) => {
+test("Р2-10: диск SUBST — проверка по настоящему пути (на AppData — default)", { skip, timeout: 60_000 }, async (t) => {
   const h = await realHelper(t);
   const { ok, bad } = places(t, h);
   const free = "QRSTUVWXYZ".split("").filter((l) => !fs.existsSync(`${l}:\\`));
@@ -91,7 +91,7 @@ test("Р2-10: диск SUBST — проверка по настоящему пу
   assert.equal((await D.resolve({ helper: explorerAt(h, `${b}:\\`) })).kind, "default", "SUBST на AppData — default");
 });
 
-test("Р2-2, Р2-5: настоящий mu-drop.exe — SID и OneDrive в ready; «s» с адресами (без Sunshine — пусто); send — в канал по SID", { skip }, async (t) => {
+test("Р2-2, Р2-5: настоящий mu-drop.exe — SID и OneDrive в ready; «s» с адресами (без Sunshine — пусто); send — в канал по SID", { skip, timeout: 60_000 }, async (t) => {
   const h = await realHelper(t);
   assert.match(h.sid, /^S-1-5-/);
   assert.ok("oneDrive" in h.known, "known.oneDrive (может быть пустым)");
@@ -104,7 +104,10 @@ test("Р2-2, Р2-5: настоящий mu-drop.exe — SID и OneDrive в ready;
   const server = S.startPipe({ name: S.pipeName(h.sid), onPaths: (p) => got.push(...p) });
   t.after(() => server.close());
   await new Promise((r) => (server.listening ? r() : server.once("listening", r)));
-  execFileSync(EXE, ["send", "--app", "C:\\нет\\MU Station.exe", "C:\\Users\\u\\Pictures\\a.jpg", "C:\\Users\\u\\b.txt"]);
+  // Асинхронно: execFileSync держал бы цикл событий, канал этого же процесса не читался бы, а mu-drop ждёт читателя
+  // (FlushFileBuffers) — взаимная блокировка.
+  await new Promise((res, rej) => execFile(EXE, ["send", "--app", "C:\\нет\\MU Station.exe", "C:\\Users\\u\\Pictures\\a.jpg", "C:\\Users\\u\\b.txt"],
+    { timeout: 30_000 }, (e) => (e ? rej(e) : res())));
   const until = Date.now() + 3000;
   while (got.length < 2 && Date.now() < until) await new Promise((r) => setTimeout(r, 50));
   assert.deepEqual(got.sort(), ["C:\\Users\\u\\Pictures\\a.jpg", "C:\\Users\\u\\b.txt"]);
