@@ -16,25 +16,31 @@ final class SessionPanel: NSView {
     private var filesRow: NSStackView!
     /// Рядок прогресу показано: панель тоді не ховається.
     var showsFiles: Bool { !filesRow.isHidden }
+    private var top: NSStackView!, row: NSStackView!
+    private var nameWidth: NSLayoutConstraint!, barWidth: NSLayoutConstraint!
+    /// Кнопки з їхніми назвами й кольорами: шрифт перебудовується з масштабом.
+    private var titled: [(NSButton, String, NSColor)] = []
+    /// Масштаб плашки. На весь екран MU Stream вмикає режим 1:1 (1280×832 pt замість 1710×1112 pt): точки там більші,
+    /// і плашка в тих самих точках виросла б у 1,34 раза. Вікно ставить відношення режимів — плашка фізично та сама.
+    var scale: CGFloat = 1 {
+        didSet { if scale != oldValue { applyScale() } }
+    }
 
     init() {
         super.init(frame: .zero)
         wantsLayer = true
         layer?.backgroundColor = NSColor(srgbRed: 0x14 / 255, green: 0x17 / 255, blue: 0x1A / 255, alpha: 0.96).cgColor
-        name.font = .systemFont(ofSize: 12.5, weight: .bold)
         name.textColor = NSColor(white: 0.94, alpha: 1)
         name.lineBreakMode = .byTruncatingTail
-        name.widthAnchor.constraint(lessThanOrEqualToConstant: 220).isActive = true
-        stats.font = .monospacedDigitSystemFont(ofSize: 12.5, weight: .medium)
+        nameWidth = name.widthAnchor.constraint(lessThanOrEqualToConstant: 220)
+        nameWidth.isActive = true
         stats.textColor = NSColor(white: 0.72, alpha: 1)
-        let full = Self.button("Повний екран", color: NSColor(white: 0.94, alpha: 1), target: self, action: #selector(fullScreen))
-        let mouse = Self.button("Захопити мишу", color: NSColor(white: 0.94, alpha: 1), target: self, action: #selector(captureMouse))
+        let full = button("Повний екран", color: NSColor(white: 0.94, alpha: 1), action: #selector(fullScreen))
+        let mouse = button("Захопити мишу", color: NSColor(white: 0.94, alpha: 1), action: #selector(captureMouse))
         mouse.toolTip = "⌃⌥⇧M — захопити й відпустити"
-        let off = Self.button("Відключитися", color: NSColor(srgbRed: 1, green: 0.55, blue: 0.49, alpha: 1), target: self, action: #selector(disconnect))
+        let off = button("Відключитися", color: NSColor(srgbRed: 1, green: 0.55, blue: 0.49, alpha: 1), action: #selector(disconnect))
         buttons = [mouse, full, off]
-        let top = NSStackView(views: [name, stats, mouse, full, off])
-        top.spacing = 10
-        filesText.font = .monospacedDigitSystemFont(ofSize: 12, weight: .medium)
+        top = NSStackView(views: [name, stats, mouse, full, off])
         filesText.textColor = NSColor(white: 0.85, alpha: 1)
         filesText.lineBreakMode = .byTruncatingMiddle
         filesText.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
@@ -42,29 +48,49 @@ final class SessionPanel: NSView {
         filesBar.controlSize = .small
         filesBar.minValue = 0
         filesBar.maxValue = 1
-        filesBar.widthAnchor.constraint(equalToConstant: 120).isActive = true
-        filesCancel = Self.button("Скасувати", color: NSColor(srgbRed: 1, green: 0.55, blue: 0.49, alpha: 1), target: self, action: #selector(cancelFiles))
+        barWidth = filesBar.widthAnchor.constraint(equalToConstant: 120)
+        barWidth.isActive = true
+        filesCancel = button("Скасувати", color: NSColor(srgbRed: 1, green: 0.55, blue: 0.49, alpha: 1), action: #selector(cancelFiles))
         filesRow = NSStackView(views: [filesText, filesBar, filesCancel])
-        filesRow.spacing = 10
         filesRow.isHidden = true
-        let row = NSStackView(views: [top, filesRow])
+        row = NSStackView(views: [top, filesRow])
         row.orientation = .vertical
         row.alignment = .leading
-        row.spacing = 4
-        row.edgeInsets = NSEdgeInsets(top: 6, left: 16, bottom: 6, right: 8)
         row.translatesAutoresizingMaskIntoConstraints = false
         addSubview(row)
         NSLayoutConstraint.activate([row.leadingAnchor.constraint(equalTo: leadingAnchor), row.trailingAnchor.constraint(equalTo: trailingAnchor),
                                      row.topAnchor.constraint(equalTo: topAnchor), row.bottomAnchor.constraint(equalTo: bottomAnchor)])
+        applyScale()
+    }
+
+    /// Шрифти, відступи й ширини — від масштабу; за 1 — як завжди.
+    private func applyScale() {
+        let k = scale
+        name.font = .systemFont(ofSize: 12.5 * k, weight: .bold)
+        stats.font = .monospacedDigitSystemFont(ofSize: 12.5 * k, weight: .medium)
+        filesText.font = .monospacedDigitSystemFont(ofSize: 12 * k, weight: .medium)
+        for (button, title, color) in titled {
+            button.attributedTitle = NSAttributedString(string: title, attributes: [.foregroundColor: color, .font: NSFont.systemFont(ofSize: 12.5 * k, weight: .semibold)])
+            // Рамка кнопки не масштабується шрифтом: менша плашка — менший розмір елемента, інакше кнопки її розпирають.
+            button.controlSize = k < 0.8 ? .mini : k < 0.95 ? .small : .regular
+        }
+        nameWidth.constant = 220 * k
+        barWidth.constant = 120 * k
+        top.spacing = 10 * k
+        filesRow.spacing = 10 * k
+        row.spacing = 4 * k
+        row.edgeInsets = NSEdgeInsets(top: 6 * k, left: 16 * k, bottom: 6 * k, right: 8 * k)
+        needsLayout = true
     }
 
     @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
 
-    private static func button(_ title: String, color: NSColor, target: AnyObject, action: Selector) -> NSButton {
-        let button = NSButton(title: title, target: target, action: action)
+    /// Кнопка панелі; шрифт ставить `applyScale`.
+    private func button(_ title: String, color: NSColor, action: Selector) -> NSButton {
+        let button = NSButton(title: title, target: self, action: action)
         button.bezelStyle = .accessoryBarAction
-        button.attributedTitle = NSAttributedString(string: title, attributes: [.foregroundColor: color, .font: NSFont.systemFont(ofSize: 12.5, weight: .semibold)])
         button.refusesFirstResponder = true
+        titled.append((button, title, color))
         return button
     }
 

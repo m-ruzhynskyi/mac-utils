@@ -113,6 +113,8 @@ final class WindowTests: XCTestCase {
     /// Вікно з вигаданими екранами: нічого не показує, Dock і рядок меню Mac не чіпає.
     private final class Offscreen: StreamWindow {
         static let notched = ScreenArea(frame: NSRect(x: 0, y: 0, width: 1710, height: 1112), visible: NSRect(x: 0, y: 0, width: 1710, height: 1073), safeTop: 37.5)
+        /// Той самий екран у режимі 1:1 (1280×832 pt = 2560×1664 px): смуга вирізу в цих точках — 28 pt.
+        static let native = ScreenArea(frame: NSRect(x: 0, y: 0, width: 1280, height: 832), visible: NSRect(x: 0, y: 0, width: 1280, height: 802), safeTop: 28)
         static let external = ScreenArea(frame: NSRect(x: 1710, y: 0, width: 2560, height: 1440), visible: NSRect(x: 1710, y: 0, width: 2560, height: 1415), safeTop: 0)
         var areas = [notched, external], at = 0
         var active = true, space = false, bars = false, shown = 0, spaceToggles = 0
@@ -687,9 +689,14 @@ final class WindowTests: XCTestCase {
         window.pass(2.1)
         XCTAssertEqual(display.applied, [2, 1], "браузер закрив картинку — «Більше місця»")
         window.above = []
-        window.pass(1.1)
-        XCTAssertEqual(display.applied, [2, 1, 2], "браузер закрили — 1:1, хоч MU Stream і неактивна")
+        window.pass(10)
+        XCTAssertEqual(display.applied, [2, 1], "браузер закрили — під неактивною MU Stream 1:1 не вмикається")
+        window.active = true
+        window.appBecameActive()
+        XCTAssertEqual(display.applied, [2, 1, 2], "повернулися в MU Stream — 1:1")
         // Вікно з’явилося пізно (запуск програми), без жодної події — опитування.
+        window.active = false
+        window.appResignedActive()
         window.above = [window.browser]
         window.pass(1.1)
         window.pass(2.1)
@@ -756,13 +763,48 @@ final class WindowTests: XCTestCase {
         window.above = [MouseWatch.Window(number: 70, owner: 2, layer: 0, alpha: 1, bounds: CGRect(x: 0, y: 0, width: 400, height: 400))]
         for _ in 0..<50 { window.pass(0.1) }
         XCTAssertEqual(display.applied, [2, 1])
-        // Закрили — 1:1, хоч MU Stream і неактивна; те саме вікно знову — одне повернення.
+        // Закрили — під неактивною MU Stream 1:1 не вмикається; повернулися в MU Stream — вмикається, і те саме вікно
+        // знову — одне повернення.
         window.above = []
-        window.pass(1.1)
+        for _ in 0..<50 { window.pass(0.1) }
+        XCTAssertEqual(display.applied, [2, 1])
+        window.active = true
+        window.appBecameActive()
         XCTAssertEqual(display.applied, [2, 1, 2])
+        window.active = false
+        window.appResignedActive()
         window.above = [MouseWatch.Window(number: 70, owner: 2, layer: 0, alpha: 1, bounds: CGRect(x: 0, y: 0, width: 1000, height: 700))]
         for _ in 0..<300 { window.pass(0.1) }
         XCTAssertEqual(display.applied, [2, 1, 2, 1])
+    }
+
+    /// Журнал 22.12 09:15: MU Stream неактивна, а покриття скаче 60 % ↔ 0 % кожні 3 с (вікно іншої програми міняє місце
+    /// разом із режимом екрана). Раніше — повернення й 1:1 по колу, екран моргав. Тепер — не більше одного перемикання.
+    func testOscillatingCoverUnderOtherAppSwitchesOnce() {
+        let window = Offscreen()
+        var lines: [String] = []
+        window.displayLog = { lines.append($0) }
+        streamingCover(window)
+        XCTAssertEqual(display.applied, [2])
+        let f = window.frame
+        let big = MouseWatch.Window(number: 80, owner: 2, layer: 0, alpha: 1, bounds: CGRect(x: f.minX, y: f.minY, width: f.width * 0.6, height: f.height))
+        window.active = false
+        window.appResignedActive()
+        for step in 0..<20 {
+            window.above = step % 2 == 0 ? [big] : []
+            window.otherAppActivated()
+            for _ in 0..<30 { window.pass(0.1) }
+        }
+        XCTAssertLessThanOrEqual(display.applied.count - 1, 1, "за 60 с — не більше одного перемикання: \(display.applied)")
+        XCTAssertEqual(display.applied, [2, 1])
+        window.active = true
+        window.appBecameActive()
+        XCTAssertEqual(display.applied, [2, 1, 2], "клацнули у вікно — 1:1")
+        // Кожне перемикання — у журналі: причина, покриття, власник верхнього вікна (bundle id чи pid, без назв).
+        XCTAssertEqual(lines.count, 3, "\(lines)")
+        XCTAssertTrue(lines[0].contains("MU Stream попереду; покриття 0 %"), lines[0])
+        XCTAssertTrue(lines[1].hasPrefix("екран: повернуто 1710×1112 pt — закрито вікнами інших програм; покриття 58 %, згори pid 2"), lines[1])
+        XCTAssertTrue(lines[2].contains("MU Stream попереду"), lines[2])
     }
 
     /// Вікно переїхало на інший екран, поки MU Stream неактивна (монітор від’єднали), — під браузер: старий режим повернуто,
@@ -783,7 +825,10 @@ final class WindowTests: XCTestCase {
         window.pass(5)
         XCTAssertEqual(display.applied, [2, 1], "старий повернуто, під браузером 1:1 не вмикається")
         window.above = []
-        window.pass(1.1)
+        window.pass(5)
+        XCTAssertEqual(display.applied, [2, 1], "і без браузера — лише з поверненням фокуса")
+        window.active = true
+        window.appBecameActive()
         XCTAssertEqual(display.applied, [2, 1, 2])
     }
 
@@ -886,6 +931,9 @@ final class WindowTests: XCTestCase {
         window.hiddenBySystem = false
         window.appHiddenChanged()
         window.pass(0)
+        XCTAssertEqual(display.applied, [2, 1], "показали, але попереду інша програма — чекаємо фокуса")
+        window.active = true
+        window.appBecameActive()
         XCTAssertEqual(display.applied, [2, 1, 2])
     }
 
@@ -945,11 +993,11 @@ final class WindowTests: XCTestCase {
         XCTAssertEqual(display.applied, [2, 1], "інший простір — колишній «Більше місця»")
         window.visibleSpace = true
         window.spaceChanged()
-        XCTAssertEqual(display.applied, [2, 1, 2], "повернулися на простір з картинкою")
+        XCTAssertEqual(display.applied, [2, 1], "повернулися на простір, але MU Stream неактивна — чекаємо фокуса")
         window.active = true
         window.key = true
         window.windowDidBecomeKey(note)
-        XCTAssertEqual(display.applied, [2, 1, 2])
+        XCTAssertEqual(display.applied, [2, 1, 2], "фокус повернувся — 1:1")
         _ = window.handleKey(toggleChord())
         XCTAssertEqual(window.mode, .window)
         XCTAssertEqual(display.applied.last, 1, "вийшли з повного екрана")
@@ -1422,6 +1470,54 @@ final class WindowTests: XCTestCase {
         XCTAssertFalse(buttons.contains(where: \.isHidden))
         buttons.first { $0.title == "Захопити мишу" }?.performClick(nil)
         XCTAssertTrue(window.grabbed)
+    }
+
+    /// Режим 1:1 на весь екран (1280×832 pt замість 1710×1112 pt): точки більші в 1,34 раза — плашка на стільки ж
+    /// менша, тож фізично та сама, і стоїть нижче вирізу цього режиму. Картинка — як і була, на весь екран 1:1.
+    func testPanelKeepsItsSizeInNativeMode() throws {
+        let window = Offscreen()
+        var s = settings(.cover)
+        (s.width, s.height) = (2560, 1664)
+        window.begin(name: "ПК", settings: s)
+        window.show(.streaming, name: "ПК")
+        XCTAssertEqual(display.applied, [2])
+        XCTAssertEqual(window.panelScale, 1280.0 / 1710.0, accuracy: 0.001)
+        window.areas[0] = Offscreen.native
+        window.screensChanged()
+        _ = window.handleKey(mouseChord())
+        let panel = try XCTUnwrap(window.contentView?.subviews.first { $0 is SessionPanel } as? SessionPanel)
+        XCTAssertFalse(panel.isHidden)
+        XCTAssertEqual(panel.scale, 1280.0 / 1710.0, accuracy: 0.001)
+        let usual = SessionPanel()
+        func labels(_ view: NSView) -> [NSTextField] { view.subviews.flatMap { (($0 as? NSTextField).map { [$0] } ?? []) + labels($0) } }
+        let name = try XCTUnwrap(labels(panel).first { $0.stringValue == "ПК" })
+        XCTAssertEqual(try XCTUnwrap(name.font).pointSize, 12.5 * 1280 / 1710, accuracy: 0.01)
+        XCTAssertEqual(panel.frame.height, usual.fittingSize.height * 1280 / 1710, accuracy: 2, "висота — як звична, помножена на масштаб")
+        let content = try XCTUnwrap(window.contentView)
+        XCTAssertEqual(window.frame.size, NSSize(width: 1280, height: 832))
+        XCTAssertLessThanOrEqual(panel.frame.maxY, content.bounds.height - Offscreen.native.safeTop, "не налазить на виріз")
+        XCTAssertEqual(panel.frame.midX, content.bounds.midX, accuracy: 1)
+        let view = try XCTUnwrap(content.subviews.first { $0 is VideoView } as? VideoView)
+        view.layoutSubtreeIfNeeded()
+        XCTAssertEqual(view.video.frame, CGRect(x: 0, y: 0, width: 1280, height: 832), "картинка — на весь екран під вирізом, як і була")
+        _ = window.handleKey(toggleChord())
+        XCTAssertEqual(display.applied.last, 1, "вийшли з повного екрана — режим повернуто")
+        XCTAssertEqual(window.panelScale, 1, "без перемикання — звичайний розмір")
+    }
+
+    /// Без перемикання (у вікні, вимкнене перемикання, екран уже 1:1) плашка звичайного розміру.
+    func testPanelIsUsualWithoutSwitching() throws {
+        let window = Offscreen()
+        var s = settings(.window)
+        (s.width, s.height) = (2560, 1664)
+        window.begin(name: "ПК", settings: s)
+        window.show(.streaming, name: "ПК")
+        _ = window.handleKey(mouseChord())
+        _ = window.handleKey(mouseChord())
+        let panel = try XCTUnwrap(window.contentView?.subviews.first { $0 is SessionPanel } as? SessionPanel)
+        XCTAssertEqual(display.applied, [])
+        XCTAssertEqual(panel.scale, 1)
+        XCTAssertEqual(window.panelScale, 1)
     }
 
     /// У звичайному вікні мишу захоплює ⌃⌥⇧M, з першого разу. Після втрати фокуса — клацання, і саме воно на ПК не йде.
@@ -1940,6 +2036,36 @@ final class WindowTests: XCTestCase {
             window.show(stats)
             try save(XCTUnwrap(window.contentView), name)
         }
+        // Плашка на весь екран у режимі 1:1 (1280×832 pt) — було (звичний розмір у більших точках) і стало (фізично
+        // та сама, що й у 1710×1112 pt). Для порівняння — звичний режим екрана без перемикання.
+        let native = Offscreen()
+        var s = settings(.cover)
+        (s.width, s.height) = (2560, 1664)
+        native.begin(name: "PTAH", settings: s)
+        native.show(.streaming, name: "PTAH")
+        native.areas[0] = Offscreen.native
+        native.screensChanged()
+        var stats = StreamStats()
+        (stats.fps, stats.rttMs) = (40, 19)
+        native.show(stats)
+        _ = native.handleKey(mouseChord())
+        let content = try XCTUnwrap(native.contentView)
+        try save(content, "overlay-after-1280")
+        let panel = try XCTUnwrap(content.subviews.first { $0 is SessionPanel } as? SessionPanel)
+        panel.scale = 1
+        let size = panel.fittingSize
+        panel.frame = NSRect(x: ((content.bounds.width - size.width) / 2).rounded(), y: content.bounds.height - size.height - 10 - Offscreen.native.safeTop,
+                             width: size.width, height: size.height)
+        try save(content, "overlay-before-1280")
+        let usual = Offscreen()
+        (s.width, s.height) = (3420, 2224)  // уже 1:1 у 1710×1112 pt: екран не перемикається
+        usual.begin(name: "PTAH", settings: s)
+        usual.show(.streaming, name: "PTAH")
+        usual.show(stats)
+        // Кнопки видно, лише поки мишу не захоплено — як у кадрі 1:1 вище.
+        _ = usual.handleKey(mouseChord())
+        if usual.grabbed { _ = usual.handleKey(mouseChord()) }
+        try save(XCTUnwrap(usual.contentView), "overlay-usual-1710")
     }
 }
 
