@@ -183,7 +183,7 @@ function createShareBar(electron, deps) {
     stopDrawing();
     if (hotkey) try { globalShortcut.unregister(HOTKEY); } catch (_) {}
     hotkey = false;
-    if (alive(bar)) bar.close();
+    if (alive(bar)) { deps.shield.stop(bar); bar.close(); }
     bar = null;
     try { tray?.destroy(); } catch (_) {}
     tray = null;
@@ -196,7 +196,8 @@ function createShareBar(electron, deps) {
     page = next;
     if (next.switched !== null) {
       const draw = pendingDraw && next.switched > 0;
-      pendingDraw = false; section = next.switched ? null : "switchFailed";
+      pendingDraw = false; // «Рисунок убран» поставил begin() этого же переключения — не прячем.
+      section = !next.switched ? "switchFailed" : section === "drawingGone" && !draw ? section : null;
       if (draw) startDrawing();
     }
     refresh();
@@ -259,7 +260,7 @@ function createShareBar(electron, deps) {
     detach();
     const old = [tools, canvas];
     tools = null; canvas = null;
-    for (const win of old) if (alive(win)) win.close();
+    for (const win of old) if (alive(win)) { deps.shield.stop(win); win.close(); }
   }
   /** Показ перешёл на другой экран или экран изменился: рисунок стоял на прежнем — убираем и говорим об этом. */
   function dropDrawing() {
