@@ -2425,7 +2425,7 @@ const HOST_ATTEMPTS = 7;
 function tellBar(switched) {
   if (!capture || typeof window.mu?.barState !== "function") return;
   try {
-    window.mu.barState({ viewers: liveViewers.map((v) => String(v.name || "").slice(0, 60)), requests: requests.length, attempt: hostAttempt, attempts: HOST_ATTEMPTS,
+    window.mu.barState({ id: myId, viewers: liveViewers.map((v) => String(v.name || "").slice(0, 60)), requests: requests.length, attempt: hostAttempt, attempts: HOST_ATTEMPTS,
                          sound: useHelperAudio && typeof window.mu.setMuted === "function", muted: store.get("mu-muted-apps", []), monitors: canSwitchMonitors(),
                          ...(Number.isInteger(switched) ? { switched } : {}) });
   } catch (_) {}
