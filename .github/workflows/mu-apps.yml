@@ -54,6 +54,24 @@ jobs:
           if grep -iE "SendInput|keybd_event|mouse_event|OpenClipboard|GetClipboardData|winhttp|wininet|SetWindowsHook|WSASend|WSAConnect| connect$" imports.txt; then
             echo "лишние функции Windows"; exit 1
           fi
+  soak:
+    # Долгая работа отдельно, чтобы не задерживать остальное. Час из плана — запуском вручную с MU_SOAK: 3600.
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - name: Пять минут без остановки
+        working-directory: windows/mu-apps
+        shell: bash
+        env:
+          MU_SOAK: 300
+        run: |
+          if ! command -v ffmpeg; then choco install ffmpeg -y --no-progress | tail -3; fi
+          export PATH="$PATH:/c/ProgramData/chocolatey/bin"
+          cargo build --locked --bins --examples
+          cargo test --locked --test e2e soak -- --ignored --nocapture
   audit:
     runs-on: ubuntu-latest
     steps:

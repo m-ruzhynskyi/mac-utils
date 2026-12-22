@@ -238,6 +238,53 @@ fn dies_with_parent() {
     }
 }
 
+/// Память помощника, КБ.
+fn memory(pid: u32) -> u64 {
+    let o = Command::new("tasklist").args(["/fi", &format!("PID eq {pid}"), "/fo", "csv", "/nh"]).output().unwrap();
+    let t = String::from_utf8_lossy(&o.stdout).into_owned();
+    t.rsplit("\",\"").next().unwrap().chars().filter(char::is_ascii_digit).collect::<String>().parse().expect("память не прочитана")
+}
+
+/// Долгая работа: размер, списки и вопросы по кругу. Сколько секунд — `MU_SOAK`.
+#[test]
+#[ignore = "долгий: cargo test --test e2e soak -- --ignored"]
+fn soak() {
+    let secs: u64 = std::env::var("MU_SOAK").ok().and_then(|s| s.parse().ok()).unwrap_or(60);
+    let mut r = Rig::start();
+    r.event(0, r#""state":"ready""#, 10);
+    let pid = r.helper.0.id();
+    let begin = Instant::now();
+    let (mut round, mut early, mut last) = (0, 0, 0);
+    while begin.elapsed() < Duration::from_secs(secs) {
+        round += 1;
+        r.say("go 600");
+        let (w, h) = (360 + round * 37 % 400, 260 + round * 53 % 300);
+        let from = r.events.len();
+        r.say(&format!("size {round} {w} {h}"));
+        let e = r.event(from, &format!(r#""ev":"size","n":{round},"#), 5);
+        assert!(e.contains(&format!(r#""w":{w},"h":{h}"#)), "круг {round}: {e}");
+        r.rest(350);
+        for open in [1, 3] {
+            r.tell(open);
+            r.frame("второе окно", |i| i.wins.len() == 2);
+            r.rest(150);
+            r.tell(open + 1);
+            r.frame("второе окно закрыто", |i| i.wins.len() == 1);
+        }
+        if round % 10 == 0 {
+            last = memory(pid);
+            if round == 20 {
+                early = last;
+            }
+        }
+    }
+    let state = r.events.iter().filter(|e| e.contains(r#""ev":"state""#) || e.contains(r#""ev":"error""#)).count();
+    println!("кругов {round}, память: {early} → {last} КБ, событий состояния {state}");
+    assert!(round > 20 && last < early + 40_000, "память растёт: {early} → {last} КБ");
+    assert!(!r.events.iter().any(|e| e.contains(r#""ev":"error""#)), "были ошибки: {:?}", r.events);
+    decode(&r.frames);
+}
+
 /// Весь поток — ffmpeg: ни одной ошибки, кадров столько же, внутри окон нет чёрного.
 fn decode(frames: &[Frame]) {
     let (w, h) = (usize::from(frames[0].info.canvas.0), usize::from(frames[0].info.canvas.1));

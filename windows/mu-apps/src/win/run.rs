@@ -157,6 +157,8 @@ impl App {
         let mut video: Option<Video> = None;
         let mut layers: Vec<Layer> = vec![];
         let mut ids: HashMap<Hwnd, u32> = HashMap::new();
+        // Окна, которые Windows пока не даёт снимать: (сколько раз пробовали, когда пробовать снова).
+        let mut later: HashMap<Hwnd, (u32, i64)> = HashMap::new();
         let (mut last_id, mut epoch, mut frame) = (0u32, 0u32, 0u32);
         let (mut credit, mut key, mut dirty) = (0u32, false, false);
         let mut since: Option<i64> = None;
@@ -246,13 +248,32 @@ impl App {
                 live
             });
             ids.retain(|h, _| wins.iter().any(|w| w.0 == *h));
+            later.retain(|h, _| wins.iter().any(|w| w.0 == *h));
             for (h, _) in &wins {
-                if !layers.iter().any(|l| l.hwnd == *h) {
-                    let id = *ids.entry(*h).or_insert_with(|| {
-                        last_id += 1;
-                        last_id
-                    });
-                    layers.push(Layer::open(&v.gpu, *h, id, (*h == main).then_some(at), &self.wake));
+                let tries = later.get(h).copied().unwrap_or_default();
+                if layers.iter().any(|l| l.hwnd == *h) || now100() < tries.1 {
+                    continue;
+                }
+                let id = *ids.entry(*h).or_insert_with(|| {
+                    last_id += 1;
+                    last_id
+                });
+                let mut l = Layer::open(&v.gpu, *h, id, (*h == main).then_some(at), &self.wake);
+                let Some(e) = l.error.take() else {
+                    if later.remove(h).is_some() {
+                        eprintln!("окно {id} снимается с попытки {}", tries.0 + 1);
+                    }
+                    layers.push(l);
+                    continue;
+                };
+                // Только что открытое окно бывает ещё не готово: сначала пробуем часто, потом раз в секунду.
+                let n = tries.0 + 1;
+                later.insert(*h, (n, now100() + if n < 20 { 300_000 } else { 10_000_000 }));
+                if n == 1 || n == 20 {
+                    eprintln!("окно {id} не снимается, попытка {n}: {e}");
+                }
+                if n == 20 && *h == main {
+                    self.out.event(&format!(r#"{{"ev":"error","code":"{e}"}}"#));
                 }
             }
             let mut changed = wins != geometry;
