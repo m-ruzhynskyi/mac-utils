@@ -1829,6 +1829,7 @@ function onRequest(msg) {
 }
 const REQUEST_TIMEOUT_MS = 180_000;
 function showRequest() {
+  tellBar();
   const r = requests[0]; if (!r) { $("request").style.display = "none"; return; }
   $("requestTitle").textContent = `${r.name} хочет посмотреть ваш экран`;
   let text = `ID ${display(r.viewer)}. Зритель только смотрит и может ставить метки — управлять компьютером он не может.`;
@@ -2417,6 +2418,40 @@ async function onSwitchRequest(msg) {
   if (typeof window.mu?.notice === "function") window.mu.notice({ name, n: display, list: hostMonitors.list });
 }
 
+// <host-bar>
+// Плашка ведущего поверх экрана (приложение для Windows, share-bar.js): состояние эфира — ей, её кнопки — сюда.
+let hostAttempt = 0;
+const HOST_ATTEMPTS = 7;
+function tellBar(switched) {
+  if (!capture || typeof window.mu?.barState !== "function") return;
+  try {
+    window.mu.barState({ viewers: liveViewers.map((v) => String(v.name || "").slice(0, 60)), requests: requests.length, attempt: hostAttempt, attempts: HOST_ATTEMPTS,
+                         sound: useHelperAudio && typeof window.mu.setMuted === "function", muted: store.get("mu-muted-apps", []), monitors: canSwitchMonitors(),
+                         ...(Number.isInteger(switched) ? { switched } : {}) });
+  } catch (_) {}
+}
+async function onBarCommand(command) {
+  if (!capture) return;
+  if (command?.type === "stop") return stopHost("Трансляция остановлена");
+  if (command?.type === "mute" && Array.isArray(command.muted)) {
+    store.set("mu-muted-apps", command.muted); window.mu.setMuted(command.muted);
+    if ($("mutePanel").style.display === "block") showMutePanel();
+    return tellBar();
+  }
+  // Ведущий сам выбрал экран: то же переключение, что по просьбе зрителя, но без его разрешений.
+  if (command?.type === "monitor" && Number.isInteger(command.n)) {
+    if (hostMonitors.switching) return tellBar(0);
+    hostMonitors.switching = true;
+    let ok = false;
+    try { ok = await switchCapture(command.n); } catch (_) {}
+    hostMonitors.switching = false;
+    if (ok) { hostMonitors.lastSwitchAt = Date.now(); hostMonitors.note = ""; await announceDisplays(); renderLiveText(); }
+    tellBar(ok ? command.n : 0);
+  }
+}
+if (typeof window.mu?.onBarCommand === "function") window.mu.onBarCommand(onBarCommand);
+// </host-bar>
+
 // Режим видео ведущего (hw / sw / jpeg) — для строки «В эфире» и зрителям в displays.
 let hostVideoMode = "";
 
@@ -2484,6 +2519,7 @@ if (window.mu && typeof window.mu.onMarksState === "function") {
 }
 
 function renderLiveText() {
+  tellBar();
   const people = liveViewers.length ? `смотрят: ${liveViewers.map((v) => v.name).join(", ")}` : "никто не смотрит";
   const mode = videoModeLabel(hostVideoMode === "jpeg" ? "jpeg" : "h264", hostVideoMode);
   $("liveText").textContent = `В эфире · ${mode ? `${mode} · ` : ""}${people}${hostMonitors.note ? ` · ${hostMonitors.note}` : ""}`;
@@ -2534,11 +2570,13 @@ async function reconnectHost(code) {
   const delays = [1, 2, 3, 5, 8, 10, 15];
   for (const [i, delay] of delays.entries()) {
     $("liveText").textContent = `Нет связи. Пробую снова, ${i + 1} из ${delays.length}`;
+    hostAttempt = i + 1; tellBar();
     await new Promise((r) => setTimeout(r, delay * 1000));
     if (!capture) return;
     if (await openHost(code)) {
       hostSocket.onclose = (event) => hostClosed(code, event);
       $("liveText").textContent = "В эфире";
+      hostAttempt = 0; tellBar();
       announceDisplays();
       return;
     }
@@ -2563,6 +2601,7 @@ window.addEventListener("pagehide", () => { if (capture || hostSocket) stopHost(
 function stopHost(message) {
   audience = []; $("gameButton").style.display = "none";
   hostVideoMode = ""; hostMarks.length = 0; $("hostMarks").style.display = "none";
+  hostAttempt = 0;
   liveViewers = []; Object.assign(hostMonitors, { list: [], current: 0, switching: false, lastSwitchAt: -Infinity, announcedAt: -Infinity, note: "" });
   $("switchButton").style.display = "none";
   $("muteButton").style.display = "none"; $("mutePanel").style.display = "none";
