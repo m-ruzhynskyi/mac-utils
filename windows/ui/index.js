@@ -174,6 +174,9 @@ function init(electron, deps) {
     openRemote: () => { if (!featureOn("remote")) return false; need("remote").openWindow(); return true; },
     openPalette: () => { if (!featureOn("remote")) return false; need("remote").openPalette(); return true; },
     openBroadcast: () => { if (!featureOn("broadcast")) return false; deps.screen.open(); return true; },
+    // Уведомление «Саша показывает экран»: ID — только из истории трансляций (share-people.js проверяет).
+    watchPerson: (id) => featureOn("broadcast") && !!deps.screen.watch?.(id),
+    mutePerson: (id) => !!deps.screen.mute?.(id),
     openWinterSettings: () => { if (!featureOn("winter")) return false; need("winter").openSettings(); return true; },
     openFilesFolder: () => { const f = deps.filesFolder?.(); if (f && fs.existsSync(f)) shell.openPath(f); return true; },
     showFile: (p) => {
@@ -215,7 +218,7 @@ function init(electron, deps) {
 
   // ---------- тосты и журнал ----------
   const sessionAway = () => mod("server")?.session?.state === "disconnected";
-  const toaster = createToaster(electron, { log, theme: () => prefs.data.theme, canShow: () => !sessionAway(),
+  const toaster = createToaster(electron, { log, theme: () => prefs.data.theme, canShow: () => !sessionAway(), shield: deps.shield, broadcasting: () => !!deps.screen?.live?.(),
     onAction: (a) => { if (Object.hasOwn(ACTIONS, a.act)) act(a.act, a.arg); } });
 
   /**
@@ -233,6 +236,18 @@ function init(electron, deps) {
     if (shown) toaster.show({ title: text.title, body: text.body, group: group ? `MU Station · ${tr(group)}` : "MU Station", closeLabel: t("station.toast.close"),
       actions: actions.map((x) => ({ ...x, label: tr(x.label) })) });
     refresh();
+  }
+
+  /** Конец просмотра или эфира (share-event.js): только тост, в журнал не пишется. */
+  function shareToast({ title, body, name, show }) {
+    toaster.show({ private: !!name, title: t(title), body: body ? t(body, { name }) : "", group: `MU Station · ${t("station.window.broadcast")}`, closeLabel: t("station.toast.close"),
+      actions: show ? [{ label: t("station.share.show"), act: "openBroadcast" }] : [] });
+  }
+
+  /** «Саша показывает экран» (share-people.js): только тост; закрыть его — «не сейчас». */
+  function personLive({ id, name }) {
+    toaster.show({ private: true, title: t("station.share.started", { name }), body: t("station.share.startedBody"), group: `MU Station · ${t("station.window.broadcast")}`, closeLabel: t("station.share.notNow"),
+      actions: [{ label: t("station.share.watch"), act: "watchPerson", arg: id }, { label: t("station.share.mute"), act: "mutePerson", arg: id }] });
   }
 
   // ---------- файлы ----------
@@ -431,7 +446,7 @@ function init(electron, deps) {
   const offLang = i18n.onChange(() => { try { tray?.refresh?.(); } catch (_) {} i18n.broadcast(electron.BrowserWindow); refresh(); });
 
   return {
-    catalog, featureOn, journal, prefs, menu, trayIcon, attachTray, refresh, notify, fileReceived, batchReceived, sendEvent, sendRejected, sessionChanged, serverReady, upsFound,
+    catalog, featureOn, journal, prefs, menu, trayIcon, attachTray, refresh, notify, shareToast, personLive, broadcastStarted: () => toaster.broadcastStarted(), fileReceived, batchReceived, sendEvent, sendRejected, sessionChanged, serverReady, upsFound,
     open: (section) => win.open(section), isOpen: () => win.isOpen(), model,
     dispose() { disposed = true; offLang(); timers.forEach(clearInterval); clearTimeout(pending); toaster.dispose(); win.dispose(); },
   };
