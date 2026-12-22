@@ -1,5 +1,5 @@
 //! Главный цикл: команды от MU Station, окна программы, кадры наружу.
-use super::capture::{adapters, Canvas, Gpu, Layer};
+use super::capture::{adapters, Canvas, Gpu, Layer, CLOSING};
 use super::encoder::{Encoder, Job, Sink};
 use super::sys::{self, code, now100, Hwnd, Process, Wake};
 use crate::geo::{canvas_of, Area};
@@ -353,10 +353,16 @@ impl App {
                 told = now;
                 let s = std::mem::take(&mut *lock(&stats));
                 if s.frames > 0 {
+                    let closing = CLOSING.load(SeqCst);
                     let ms = |v: i64| v as f64 / 10_000.0;
                     let avg = ms(s.sum) / f64::from(s.fresh.max(1));
                     let bad = forced + layers.iter().map(|l| l.gate.forced).sum::<u32>();
-                    self.out.event(&format!(r#"{{"ev":"stats","frames":{},"fresh":{},"ms":{avg:.1},"worst":{:.1},"forced":{bad}}}"#, s.frames, s.fresh, ms(s.worst)));
+                    self.out.event(&format!(
+                        r#"{{"ev":"stats","frames":{},"fresh":{},"ms":{avg:.1},"worst":{:.1},"forced":{bad},"closing":{closing}}}"#,
+                        s.frames,
+                        s.fresh,
+                        ms(s.worst)
+                    ));
                 }
             }
         }

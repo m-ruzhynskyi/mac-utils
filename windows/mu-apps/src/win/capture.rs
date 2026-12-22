@@ -7,6 +7,7 @@ use super::Shared;
 use crate::gate::{black_area, grid, Gate, Tick};
 use crate::geo::{corner_radius, rounded_parts, Area};
 use crate::lock;
+use std::sync::atomic::{AtomicU32, Ordering::SeqCst};
 use std::sync::{Arc, Mutex};
 use windows::core::{Interface, Result};
 use windows::Foundation::TypedEventHandler;
@@ -131,8 +132,10 @@ impl Canvas {
 }
 
 type Tex = (ID3D11Texture2D, i32, i32);
-/// Кадры и время их прихода.
-type Queue = Arc<Mutex<Vec<(Direct3D11CaptureFrame, i64)>>>;
+/// Когда пришёл самый старый из ещё не забранных кадров.
+type Arrived = Arc<Mutex<Option<i64>>>;
+/// Сколько съёмок сейчас закрывается.
+pub static CLOSING: AtomicU32 = AtomicU32::new(0);
 
 /// Одно снимаемое окно.
 pub struct Layer {
@@ -150,23 +153,30 @@ pub struct Layer {
     next: Option<Tex>,
     next_radius: i32,
     stage: Option<Tex>,
-    frames: Queue,
+    arrived: Arrived,
+    token: i64,
 }
 impl Drop for Layer {
     fn drop(&mut self) {
-        if let Some(s) = &self.session {
-            step("закрытие сеанса");
-            let _ = s.Close();
-        }
-        if let Some(p) = &self.pool {
-            step("закрытие пула");
-            let _ = p.Close();
-        }
-        let rest = std::mem::take(&mut *lock(&self.frames));
-        step("закрытие кадров");
-        for (f, _) in rest {
-            let _ = f.Close();
-        }
+        let (Some(pool), Some(session)) = (self.pool.take(), self.session.take()) else { return };
+        let (own, token, id) = (Shared((pool, session)), self.token, self.id);
+        CLOSING.fetch_add(1, SeqCst);
+        // Windows иногда надолго застревает в закрытии сеанса. Главный цикл из-за этого стоять не должен.
+        std::thread::spawn(move || {
+            let begin = now100();
+            let (pool, session) = own.get();
+            let _ = pool.RemoveFrameArrived(token);
+            let _ = session.Close();
+            while let Ok(f) = pool.TryGetNextFrame() {
+                let _ = f.Close();
+            }
+            let _ = pool.Close();
+            let ms = (now100() - begin) / 10_000;
+            if ms > 1000 {
+                eprintln!("съёмка окна {id} закрывалась {ms} мс");
+            }
+            CLOSING.fetch_sub(1, SeqCst);
+        });
     }
 }
 
@@ -181,7 +191,7 @@ pub struct News {
 impl Layer {
     /// `room` — запас под рост окна: тогда при увеличении пул не пересоздаётся.
     pub fn open(g: &Gpu, hwnd: Hwnd, id: u32, room: Option<Area>, wake: &Arc<Wake>) -> Self {
-        let frames = Queue::default();
+        let arrived = Arrived::default();
         let mut l = Layer {
             hwnd,
             id,
@@ -195,26 +205,25 @@ impl Layer {
             next: None,
             next_radius: 0,
             stage: None,
-            frames: frames.clone(),
+            arrived: arrived.clone(),
+            token: 0,
         };
-        if let Err(e) = l.start(g, room, frames, wake.clone()) {
+        if let Err(e) = l.start(g, room, arrived, wake.clone()) {
             l.error = Some(code(&e));
         }
         l
     }
-    fn start(&mut self, g: &Gpu, room: Option<Area>, frames: Queue, wake: Arc<Wake>) -> Result<()> {
+    fn start(&mut self, g: &Gpu, room: Option<Area>, arrived: Arrived, wake: Arc<Wake>) -> Result<()> {
         let f = windows::core::factory::<GraphicsCaptureItem, IGraphicsCaptureItemInterop>()?;
         // SAFETY: окно могло исчезнуть, тогда вернётся ошибка.
         let item: GraphicsCaptureItem = unsafe { f.CreateForWindow(hw(self.hwnd)) }?;
         let s = item.Size()?;
         let size = SizeInt32 { Width: s.Width.max(room.map_or(1, |r| r.w())), Height: s.Height.max(room.map_or(1, |r| r.h())) };
         let pool = Direct3D11CaptureFramePool::CreateFreeThreaded(g.winrt.get(), FMT, 2, size)?;
-        pool.FrameArrived(&TypedEventHandler::new(move |p: windows::core::Ref<Direct3D11CaptureFramePool>, _| {
-            if let Some(p) = p.as_ref() {
-                while let Ok(f) = p.TryGetNextFrame() {
-                    lock(&frames).push((f, now100()));
-                }
-            }
+        // Обработчик только будит главный цикл. Забирать кадр здесь нельзя: это другой поток, и закрытие сеанса
+        // в главном цикле ждало бы его внутри Windows вечно.
+        self.token = pool.FrameArrived(&TypedEventHandler::new(move |_: windows::core::Ref<Direct3D11CaptureFramePool>, _| {
+            lock(&arrived).get_or_insert_with(now100);
             wake.set();
             Ok(())
         }))?;
@@ -249,9 +258,9 @@ impl Layer {
         }
         let mut newest: Option<Direct3D11CaptureFrame> = None;
         let mut oldest = i64::MAX;
-        // Замок отпускаем до `Close`: он ждёт поток захвата, а тот может ждать этот же замок.
-        let fresh = std::mem::take(&mut *lock(&self.frames));
-        for (f, arrived) in fresh {
+        let arrived = lock(&self.arrived).take().unwrap_or(now);
+        // В пуле два кадра; пока забираем, может прийти ещё один.
+        for f in std::iter::from_fn(|| self.pool.as_ref()?.TryGetNextFrame().ok()).take(4) {
             // Метка Windows — момент показа и бывает в будущем.
             oldest = oldest.min(f.SystemRelativeTime().map_or(arrived, |t| t.Duration.min(arrived)));
             if let Some(old) = newest.replace(f) {
