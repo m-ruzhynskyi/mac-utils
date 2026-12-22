@@ -514,6 +514,7 @@ const VIEW_ACK_EVERY = 10;
 const CLOSE_CODES = { 4400: "id-format", 4401: "bad-signature", 4403: "id-claimed", 4408: "auth-timeout",
                       4409: "replaced", 4426: "upgrade-required", 4429: "rate-limited" };
 // Текст для статуса (HTML): свои сообщения — как есть, сообщение relay — экранированным.
+const authText = (code, relayMessage) => AUTH_ERRORS[code] || relayMessage || "Сервер разорвал соединение"; // обычный текст — для карточек
 function authError(code, relayMessage) { return AUTH_ERRORS[code] || esc(relayMessage || "Сервер разорвал соединение"); }
 
 // ---- История и доверенные ----
@@ -988,6 +989,8 @@ const VIEW_ENDS = {
   "no-server": { title: "Нет связи с сервером", line: () => "Проверьте интернет или VPN на этом компьютере.", retry: "Подключиться снова" },
   declined: { title: "Вам не разрешили смотреть", line: () => "Запрос отклонён или остался без ответа.", retry: "Попросить ещё раз" },
   failed: { title: "Не удалось подключиться", line: () => "", retry: "Подключиться снова" },
+  // Новая попытка не поможет (ключ, версия, ID): только причина.
+  refused: { title: "Не удалось подключиться", line: () => "" },
 };
 // </view-end>
 const hostTitle = () => { const e = history().find((e) => e.id === watchingId); return e?.label || e?.name || hostName || display(watchingId || ""); };
@@ -997,8 +1000,10 @@ let hostGone = false;
 function tellApp(kind, name) {
   try { window.mu?.shareEvent?.({ kind, name: String(name || "").slice(0, 60), hosting: !!capture }); } catch (_) {}
 }
-function closeView() { stopWatch(); status(""); }
-function endView(kind) {
+// watchingId сбрасывается: ответ /status, пришедший после «Закрыть», карточку не вернёт.
+function closeView() { stopWatch(); watchingId = null; status(""); }
+// reason — готовое объяснение вместо общего.
+function endView(kind, reason) {
   const end = VIEW_ENDS[kind], name = hostTitle(), id = watchingId, watched = hasPicture();
   // Закончили сами — картинка больше ни к чему; обрыв — остаётся последний кадр.
   stopWatch(true, kind !== "finished");
@@ -1006,8 +1011,12 @@ function endView(kind) {
   const frozen = hasPicture(), actions = [];
   if (end.retry) actions.push({ label: end.retry, primary: true, run: () => retryView(id) });
   actions.push({ label: "Закрыть", run: closeView });
-  statusCard({ title: end.title, lines: [end.line(name), frozen ? "На экране последний кадр." : ""], actions, frozen });
-  if (watched || kind === "finished") tellApp(kind, name);
+  statusCard({ title: end.title, lines: [reason || end.line(name), frozen ? "На экране последний кадр." : ""], actions, frozen });
+  if (watched || kind === "finished") tellApp(kind === "refused" ? "failed" : kind, name);
+}
+// Relay закрыл соединение с кодом: лимит и время исправит новая попытка, остальное — нет.
+function refuseView(code, message) {
+  endView(code === "rate-limited" || code === "auth-timeout" ? "failed" : "refused", message);
 }
 // «Подключиться снова»: одна новая попытка здесь же, последний кадр остаётся до нового.
 function retryView(id) {
@@ -1105,10 +1114,10 @@ function openView(id) {
     const code = CLOSE_CODES[event.code];
     if (code === "upgrade-required" && !pageKey && pageKeySupported()) {
       viewSocket = null;
-      recoverMissingKey().then((ok) => { if (watchingId === id && !viewSocket) { if (ok) openView(id); else status(missingKeyText(code) || authError(code)); } });
+      recoverMissingKey().then((ok) => { if (watchingId === id && !viewSocket) { if (ok) openView(id); else refuseView(code, missingKeyText(code) || authText(code)); } });
       return;
     }
-    if (code) { status(authError(code, viewError?.message)); return; }
+    if (code) return refuseView(code, authText(code, viewError?.message));
     // Обрыв сети, сон, перезапуск relay: до 7 попыток; не повторяем, если ведущий отказал (`declined`) или закончил (`ended`) —
     // там stopWatch сам закрывает сокет с кодом 1000 и сюда не попадаем.
     viewSocket = null;
@@ -1129,7 +1138,7 @@ async function onAccepted(ws, id, m) {
   if (ws !== viewSocket) return;
   const signedBefore = !!viewHostKey && history().find((e) => e.id === id)?.hostSignedKey === viewHostKey;
   const decision = hostSigDecision(result, signedBefore);
-  if (decision.startsWith("reject")) { status(decision === "reject-bad" ? "Подпись ведущего не сошлась: подключение отменено" : "Ведущий раньше подписывал принятие, а теперь нет: подключение отменено"); return stopWatch(true); }
+  if (decision.startsWith("reject")) return refuseView("host-key", decision === "reject-bad" ? "Подпись ведущего не сошлась: подключение отменено" : "Ведущий раньше подписывал принятие, а теперь нет: подключение отменено");
   viewRetries = 0; hostName = m.name || ""; visited(id, m.name, viewHostKey, decision === "accept-signed");
   if (hasPicture()) statusCard({ title: "Жду картинку…", frozen: true }); else status("Жду картинку…");
   watching = true; $("tools").style.display = "flex"; $("marks").style.cursor = "crosshair"; renderMonitors();
@@ -1176,18 +1185,18 @@ function hostSigDecision(result, signedBefore) {
 let viewHostKey = null, viewError = null, viewRid = null, viewMyPub = null;
 async function viewerChallenge(ws, id, m) {
   if (ws !== viewSocket) return;
-  if (!canSign("signViewer") || typeof m.nonce !== "string" || typeof m.rid !== "string") { status(AUTH_ERRORS["no-key"]); return stopWatch(true); }
+  if (!canSign("signViewer") || typeof m.nonce !== "string" || typeof m.rid !== "string") return refuseView("no-key", AUTH_ERRORS["no-key"]);
   const hostKey = typeof m.hostKey === "string" && B64U_KEY.test(m.hostKey) ? m.hostKey : null;
   const known = history().find((e) => e.id === id)?.hostKey;
   if (hostKey && known && known !== hostKey &&
       !confirm(`Ключ компьютера ${display(id)} изменился (новый отпечаток ${m.hostFp || "неизвестен"}). Так бывает после переустановки или смены ID, но так же выглядит и подмена. Подключиться и запомнить новый ключ?`)) {
-    if (ws === viewSocket) { status("Подключение отменено: ключ ведущего изменился"); stopWatch(true); }
+    if (ws === viewSocket) refuseView("host-key", "Подключение отменено: ключ ведущего изменился");
     return;
   }
   if (ws !== viewSocket) return;
   viewHostKey = hostKey; viewRid = m.rid;
   try { viewMyPub = appSigns("signViewer") ? (await myIdentity()).pub : (pageKey ? pageKey.pub : null); } catch (_) { viewMyPub = null; }
-  if (!(await sendAuth(ws, "signViewer", [id, myId, m.rid, m.nonce])) && ws === viewSocket) { status(AUTH_ERRORS["no-key"]); stopWatch(true); }
+  if (!(await sendAuth(ws, "signViewer", [id, myId, m.rid, m.nonce])) && ws === viewSocket) refuseView("no-key", AUTH_ERRORS["no-key"]);
 }
 
 // ---- Видео H.264: аппаратное декодирование WebCodecs ----
@@ -1620,6 +1629,8 @@ async function share() {
   // ID закреплён за ключом страницы, а ключ не загрузился (медленная или зависшая IndexedDB): сначала грузим ключ ещё раз.
   if (!ok && !pageKey && pageKeySupported() && (await hostCheckReason()) === "id-claimed" && (await retryPageKey())) ok = await openHost(myId);
   if (!ok) { stream.getTracks().forEach((t) => t.stop()); if (window.mu && window.mu.stopped) window.mu.stopped(); return explainHostFailure(); }
+  // Карточка конца чужой трансляции уходит вместе с её последним кадром; подключение к кому-то не трогаем.
+  if (!watching && !viewSocket && watchingId) closeView();
   startCapture(stream, myId);
   announceDisplays();
 }
@@ -1687,9 +1698,9 @@ function hostClosed(code, event) {
   if (reason && reason !== "auth-timeout" && reason !== "rate-limited") {
     // Ведущего без ключа вытеснил владелец ID с ключом: это не «другое окно», а чужое (или новое своё) устройство.
     const keyless = reason === "replaced" && !hostAuth?.keyed;
-    stopHost(keyless ? "К этому ID подключилось устройство с ключом владельца, трансляция остановлена. Если это не вы — получите новый ID."
-                     : authError(reason, hostError?.message));
-    if (reason === "id-claimed" || keyless) offerNewId();
+    hostStopped(keyless ? "К этому ID подключилось устройство с ключом владельца, трансляция остановлена. Если это не вы — получите новый ID."
+                     : authText(reason, hostError?.message), reason === "replaced" && !keyless);
+    if ((reason === "id-claimed" || keyless) && !watching) offerNewId();
     return;
   }
   reconnectHost(code);
@@ -1742,7 +1753,7 @@ function onRequest(msg) {
   setTimeout(() => {
     const i = requests.indexOf(item);
     if (i < 0) return;
-    requests.splice(i, 1); answer(viewer, false, rid); showRequest();
+    requests.splice(i, 1); answer(viewer, false, rid, null, "timeout"); showRequest();
   }, REQUEST_TIMEOUT_MS);
 }
 const REQUEST_TIMEOUT_MS = 180_000;
@@ -1774,9 +1785,11 @@ function showRequest() {
   $("request").style.display = "flex";
   if (window.mu && window.mu.attention) window.mu.attention();
 }
-async function answer(viewer, accept, rid, viewerPub) {
+// reason: "timeout" — ведущий не ответил: relay не считает это отказом (пять отказов подряд ставят комнату на паузу).
+async function answer(viewer, accept, rid, viewerPub, reason) {
   const reply = { type: accept ? "accept" : "decline", viewer, name: getMyName() };
   if (typeof rid === "string") reply.rid = rid;
+  if (!accept && reason) reply.reason = reason;
   // Принятие подписывается ключом страницы (приложение для Windows ключа не даёт): зритель сверит подпись с ключом ведущего.
   if (accept && typeof rid === "string" && typeof viewerPub === "string" && B64U_KEY.test(viewerPub) && pageKey && !appSigns("signHost") && hostAuth?.keyed) {
     try { reply.hostSig = await pageKey.sign(acceptMessage(myId, viewerPub, rid)); } catch (_) {}
@@ -2463,13 +2476,13 @@ async function reconnectHost(code) {
 }
 
 // Трансляция остановилась не по воле ведущего: причина и «Начать снова» — здесь, а приложение ещё и уведомит, если окна не видно.
-function hostStopped(reason) {
+function hostStopped(reason, again = true) {
   stopHost();
   tellApp("host-stopped", "");
   // Смотрят чужую трансляцию — её картинку сообщением не закрываем; без окна приложения о конце скажет строка эфира.
   if (watching) return;
   statusCard({ title: "Трансляция остановилась", lines: [reason, "Зрители ваш экран больше не видят."],
-               actions: [{ label: "Начать снова", primary: true, run: () => { status(""); share(); } }, { label: "Закрыть", run: () => status("") }] });
+               actions: [...(again ? [{ label: "Начать снова", primary: true, run: () => { status(""); share(); } }] : []), { label: "Закрыть", run: () => status("") }] });
 }
 // Окно закрыли или страницу перезагрузили посреди эфира: relay должен узнать, что трансляция закончена, а не ждать 45 с.
 window.addEventListener("pagehide", () => { if (capture || hostSocket) stopHost(); });

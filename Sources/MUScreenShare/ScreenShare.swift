@@ -250,6 +250,8 @@ package final class ScreenShare: NSObject, ObservableObject {
                     teardownCapture()
                     socket.cancel(with: .goingAway, reason: nil)
                     self.socket = nil
+                    // Того экрана или окна больше нет: следующее «Начать снова» предложит выбрать.
+                    lastSource = nil
                     if attempts.isCurrent(attempt) { state = .failed(ShareNote { L("Не удалось начать захват экрана") }) }
                     return
                 }

@@ -88,10 +88,18 @@ test('запрос без ответа 3 минуты отклоняется (к
   ctx.onRequest({ type: 'request', viewer: '2000000000', name: 'Анна', rid: 'r1' });
   assert.equal(timers[0].ms, 180_000);
   timers[0].fn();
-  assert.deepEqual(answers.map((a) => a.slice(0, 3)), [['2000000000', false, 'r1']]);
+  assert.deepEqual(answers, [['2000000000', false, 'r1', null, 'timeout']], 'тайм-аут, а не отказ: иначе relay ставит комнату на паузу');
   assert.equal(ctx.pending().length, 0);
   timers[0].fn();
   assert.equal(answers.length, 1);
+});
+
+test('ответ страницы: тайм-аут уходит с reason, отказ и разрешение — без него', async () => {
+  const from = html.indexOf('async function answer('), code = html.slice(from, html.indexOf('\n}\n', from) + 2), sent = [];
+  const ctx = vm.createContext({ getMyName: () => 'Я', B64U_KEY: /^$/, pageKey: null, appSigns: () => false, hostAuth: null, hostSocket: { readyState: 1, send: (m) => sent.push(JSON.parse(m)) } });
+  vm.runInContext(`${code}\nthis.answer = answer;`, ctx);
+  await ctx.answer('2', false, 'r1', null, 'timeout'); await ctx.answer('2', false, 'r2'); await ctx.answer('2', true, 'r3', null, 'timeout');
+  assert.deepEqual(sent.map((m) => [m.type, m.rid, m.reason]), [['decline', 'r1', 'timeout'], ['decline', 'r2', undefined], ['accept', 'r3', undefined]]);
 });
 
 test('M3: ведущий-страница без ключа не впускает «доверенного» зрителя по ID — спрашивает, как Mac', () => {

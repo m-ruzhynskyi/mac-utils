@@ -44,7 +44,7 @@ function page({ mu = {}, live = async (ids) => Object.fromEntries(ids.map((id) =
     setTimeout: (fn, ms) => { timers.push({ fn, ms }); return timers.length; }, clearTimeout: (n) => { if (timers[n - 1]) timers[n - 1].fn = null; },
     fetchLive: live, history: () => (entry ? [entry] : []), digits: (v) => (/^\d{10}$/.test(v) ? v : ''), display: (id) => id,
     esc: (v) => v, authParam: () => '', getMyName: () => 'Я', wsBase: 'ws://x', pageKeySupported: () => true, retryPageKey: async () => false,
-    AUTH_ERRORS: {}, CLOSE_CODES: { 4001: 'id-claimed' }, authError: (c) => `ошибка ${c}`, VIDEO_MODES: [], VIEW_ACK_EVERY: 30,
+    AUTH_ERRORS: {}, CLOSE_CODES: { 4403: 'id-claimed', 4408: 'auth-timeout', 4429: 'rate-limited' }, authText: (c, m) => m || `ошибка ${c}`, VIDEO_MODES: [], VIEW_ACK_EVERY: 30,
     jpegIsBridge: () => true, visited() {}, renderMonitors() {}, resetMonitors() {}, onViewerDisplays() {}, onSwitchResult() {}, addMark() {},
     gameReceive() {}, viewGameSend() {}, gamePeerGone() {}, viewerChallenge() {}, playPCM() {}, playH264() {}, viewStatsFlush() {}, closeDecoder() {},
     renderSwitchButton() {}, showRequest() {}, announceDisplays() {}, hostClosed() {},
@@ -168,6 +168,38 @@ test('отказ и первое неудачное подключение: бе
   const q = page(); await q.context.watch(); await q.drop();
   assert.equal(q.title(), 'Сейчас экран не показывают');
   assert.equal(q.sockets.length, 1);
+});
+
+test('«Попросить ещё раз» сразу после отказа: relay держит паузу (4429) — карточка с причиной и кнопкой', async () => {
+  const p = page(); await p.context.watch(); p.socket().onopen(); p.say({ type: 'declined' });
+  p.press('Попросить ещё раз');
+  p.socket().onopen(); await p.drop(4429);
+  assert.equal(p.title(), 'Не удалось подключиться');
+  assert.deepEqual(p.lines(), ['ошибка rate-limited']);
+  assert.deepEqual(p.buttons(), ['Подключиться снова', 'Закрыть']);
+  p.press('Подключиться снова');
+  assert.equal(p.sockets.length, 3, 'кнопка работает: сокет обнулён');
+});
+
+test('коды 4xxx во время повторов: кадр остаётся притушенным; ключ и ID новой попыткой не исправить', async () => {
+  for (const [code, buttons] of [[4429, ['Подключиться снова', 'Закрыть']], [4408, ['Подключиться снова', 'Закрыть']], [4403, ['Закрыть']]]) {
+    const p = page(); await p.start(); await p.drop(); await p.nextTimer();
+    p.say({ type: 'error', message: '<b>причина</b>' }); await p.drop(code);
+    assert.deepEqual(p.lines(), ['<b>причина</b>', 'На экране последний кадр.'], 'текстом');
+    assert.deepEqual(p.buttons(), buttons);
+    assert.ok(p.frozen());
+    assert.equal(p.events.at(-1).kind, 'failed');
+    assert.equal(p.context.get().viewSocket, null);
+  }
+});
+
+test('«Закрыть», пока выясняется причина: карточка не возвращается', async () => {
+  let answer; const p = page({ live: () => new Promise((r) => { answer = r; }) });
+  await p.start(); await p.drop();
+  for (let i = 0; i < 6; i++) { await p.nextTimer(); await p.drop(); }
+  const last = p.timers.findLast((t) => t.fn); last.fn(); await p.drop();
+  p.press('Закрыть'); answer({ [ID]: false }); await flush();
+  assert.equal(p.$('status').style.display, 'none');
 });
 
 test('имя ведущего — текстом (подпись из истории важнее), разметка из него не выполняется', async () => {
