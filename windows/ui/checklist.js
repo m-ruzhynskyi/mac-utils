@@ -3,6 +3,8 @@
 // настройки Windows (reg query, powercfg /query) — ничего не меняет и системных окон не открывает. «Как» — короткая
 // инструкция в самом окне. Пароль автовхода (DefaultPassword) не читается никогда: только флаг AutoAdminLogon.
 
+const { systemTool } = require("../link/system-tool");
+
 const WINLOGON = "HKLM\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Winlogon";
 const WU_UX = "HKLM\\SOFTWARE\\Microsoft\\WindowsUpdate\\UX\\Settings";
 const SLEEP_GUIDS = ["SCHEME_CURRENT", "SUB_SLEEP", "STANDBYIDLE"];
@@ -69,10 +71,10 @@ function readFacts({ execFile, platform = process.platform, os = require("os"), 
   let edition = "";
   try { edition = editionName(typeof os.version === "function" ? os.version() : "", os.release?.()); } catch (_) {}
   return Promise.all([
-    run("powercfg.exe", ["/query", ...SLEEP_GUIDS]),
-    run("reg.exe", ["query", WINLOGON, "/v", "AutoAdminLogon"]),
-    run("reg.exe", ["query", WU_UX, "/v", "ActiveHoursStart"]),
-    run("reg.exe", ["query", WU_UX, "/v", "ActiveHoursEnd"]),
+    run(systemTool("powercfg.exe"), ["/query", ...SLEEP_GUIDS]),
+    run(systemTool("reg.exe"), ["query", WINLOGON, "/v", "AutoAdminLogon"]),
+    run(systemTool("reg.exe"), ["query", WU_UX, "/v", "ActiveHoursStart"]),
+    run(systemTool("reg.exe"), ["query", WU_UX, "/v", "ActiveHoursEnd"]),
   ]).then(([sleep, logon, start, end]) => ({
     os: edition,
     autostart: (() => { try { return autostart(); } catch (_) { return null; } })(),

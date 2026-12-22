@@ -2,6 +2,7 @@
 // MU Station (этап «Имя и дизайн»): каталог «Функции», журнал «Пока вас не было», чек-лист «Сервер», модель окна, трей по
 // группам, тосты, перенос автозапуска и папки настроек со старого имени, правила RDP с выключателем, имя в сборке.
 const test = require("node:test");
+const { systemTool } = require("../../link/system-tool");
 const assert = require("node:assert/strict");
 const fs = require("fs");
 const os = require("os");
@@ -114,7 +115,7 @@ test("чек-лист: только чтение — powercfg /query и reg quer
   const execFile = (file, args, _o, done) => { runs.push([file, ...args]); done(null, ""); };
   await checklist.readFacts({ execFile, platform: "win32", os: { version: () => "Windows 10 Pro", release: () => "10.0.22631" } });
   for (const r of runs) {
-    assert.ok((r[0] === "powercfg.exe" && r[1] === "/query") || (r[0] === "reg.exe" && r[1] === "query"), r.join(" "));
+    assert.ok((r[0] === systemTool("powercfg.exe") && r[1] === "/query") || (r[0] === systemTool("reg.exe") && r[1] === "query"), r.join(" "));
     assert.ok(!r.join(" ").includes("DefaultPassword"));
   }
   runs.length = 0;

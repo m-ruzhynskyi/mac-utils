@@ -15,6 +15,7 @@ const links = require("./links");
 const i18n = require("../i18n");
 const clipIO = require("./clipboard-io");
 const powerControl = require("./power-control");
+const { systemTool } = require("./system-tool");
 const dropTarget = require("./drop-target");
 const filesOut = require("./files-out");
 const sendToMac = require("./send-to-mac");
@@ -23,11 +24,11 @@ const PRELOAD = path.join(__dirname, "pair-preload.js");
 const PAGE = path.join(__dirname, "pair.html");
 
 /** Заблокировать Windows (LockWorkStation). null — получилось, строка — причина. */
-function lockWindows(run = spawn) {
-  if (process.platform !== "win32") return Promise.resolve("unsupported");
+function lockWindows(run = spawn, { platform = process.platform, env = process.env } = {}) {
+  if (platform !== "win32") return Promise.resolve("unsupported");
   return new Promise((resolve) => {
     let child;
-    try { child = run("rundll32.exe", ["user32.dll,LockWorkStation"], { windowsHide: true, stdio: "ignore" }); } catch (e) { return resolve(String(e.message || e)); }
+    try { child = run(systemTool("rundll32.exe", env), ["user32.dll,LockWorkStation"], { windowsHide: true, stdio: "ignore" }); } catch (e) { return resolve(String(e.message || e)); }
     child.on("error", (e) => resolve(String(e.message || e)));
     child.on("exit", (code) => resolve(code === 0 ? null : `exit ${code}`));
   });
@@ -74,6 +75,13 @@ function describe(state) {
   let problem = null;
   if (state.problem === "tailscale") problem = i18n.t("link.problem.tailscale");
   else if (state.problem) problem = i18n.t("link.problem.norton", { problem: state.problem });
+  // Аудит F6: отвязка (или другая правка) не записалась — важнее порта и Tailscale, видно и в трее.
+  if (state.unsaved) {
+    problem = state.unsaved.revoked.length
+      ? i18n.t("link.problem.unpairNotSaved", { name: state.unsaved.revoked.join(", "), error: state.unsaved.error })
+      : i18n.t("link.problem.notSaved", { error: state.unsaved.error });
+    lines.push(problem);
+  }
   return { lines, problem, anyOnline: online.length > 0 };
 }
 

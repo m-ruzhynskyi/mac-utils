@@ -8,6 +8,7 @@
 const http = require("http");
 const net = require("net");
 const i18n = require("../i18n");
+const { systemTool } = require("./system-tool");
 
 const VIEWPOWER_PORT = 15178;
 const NUT_PORT = 3493;
@@ -251,11 +252,11 @@ function run(execFile, file, args, timeout = 8000) {
 async function readSample({ execFile = require("child_process").execFile, platform = process.platform, readViewPower = queryViewPower } = {}) {
   if (platform !== "win32") return pickSource({});
   const [tasks, vpPort, vp, nut, ps] = await Promise.all([
-    run(execFile, "tasklist.exe", ["/FO", "CSV", "/NH"]),
+    run(execFile, systemTool("tasklist.exe"), ["/FO", "CSV", "/NH"]),
     portOpen(VIEWPOWER_PORT),
     readViewPower(),
     queryNut(),
-    run(execFile, "powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", PS_BATTERY]),
+    run(execFile, systemTool("powershell.exe"), ["-NoProfile", "-NonInteractive", "-Command", PS_BATTERY]),
   ]);
   const viewpower = viewPowerInTasklist(tasks) || vpPort || !!vp;
   return pickSource({ viewpower, vp, nut: viewpower ? null : nut, windows: ps ? parseWindowsBattery(ps.trim()) : null });

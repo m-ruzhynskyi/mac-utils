@@ -14,6 +14,7 @@ const checklist = require("./checklist");
 const trayMenu = require("./tray-menu");
 const { createStationWindow } = require("./window");
 const { createToaster } = require("./toast");
+const { systemTool } = require("../link/system-tool");
 const i18n = require("../i18n");
 const { t } = i18n;
 
@@ -92,7 +93,9 @@ function init(electron, deps) {
     if (!l) return { macs: [], paired: false };
     let v = {};
     try { v = l.view?.() || {}; } catch (e) { log(`ui: связь: ${e && e.message}`); }
-    return { macs: (v.macs || []).map((m) => ({ name: m.name, online: !!m.online, rtt: m.rtt ?? null })), paired: !!l.store?.hasPairs, problem: v.problem || null };
+    return { macs: (v.macs || []).map((m) => ({ name: m.name, online: !!m.online, rtt: m.rtt ?? null })), paired: !!l.store?.hasPairs, problem: v.problem || null,
+      // Аудит F6: список связанных Mac не записан — "unpair" (не завершена отвязка) или "list" (другая правка).
+      unsaved: v.unsaved ? (v.unsaved.revoked.length ? "unpair" : "list") : null };
   }
   function remoteState() {
     const r = mod("remote");
@@ -374,7 +377,7 @@ function init(electron, deps) {
   function readTaskbar() {
     if (process.platform !== "win32" || !deps.trayIcons) return;
     try {
-      execFile("reg.exe", ["query", "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize", "/v", "SystemUsesLightTheme"],
+      execFile(systemTool("reg.exe"), ["query", "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize", "/v", "SystemUsesLightTheme"],
         { windowsHide: true, timeout: 3000 }, (err, out) => {
           const v = err ? null : checklist.parseReg(out, "SystemUsesLightTheme");
           const light = v === 1;

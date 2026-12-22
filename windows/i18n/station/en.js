@@ -41,6 +41,8 @@ module.exports = {
   // ---------- header ----------
   "station.head.ok": "Everything works",
   "station.head.updateWaits": "update {v} is waiting",
+  "station.head.unpairNotSaved": "unlinking the Mac isn’t finished",
+  "station.head.linkNotSaved": "the list of linked Macs isn’t saved",
   "station.head.tips": { one: "{n} tip in Server & RDP", other: "{n} tips in Server & RDP" },
 
   // ---------- Overview: link ----------
@@ -50,6 +52,7 @@ module.exports = {
   "station.link.notPairedSub": "Link your Mac to get the shared clipboard, files, links and locking Windows from the Mac.",
   "station.link.pair": "Link a Mac",
   "station.link.chipOffline": "offline",
+  "station.link.chipUnsaved": "not saved",
   "station.link.offline": "{name} — offline",
   "station.link.offlineSub": "The Mac is off, asleep or not on Tailscale. The link will come back on its own.",
   "station.link.chipOnline": "online",

@@ -48,6 +48,12 @@ const cap = (s) => String(s).replace(/^./, (c) => c.toUpperCase());
 
 // ---------- части ----------
 function linkTile(s, t) {
+  const tile = linkTileBase(s, t), l = s.link;
+  // Аудит F6: отвязка не записана — важнее «на связи» и «не связан»: что случилось и что делать, и на «Обзоре».
+  if (!l?.unsaved) return tile;
+  return { ...tile, on: false, chip: { kind: "warn", text: t("station.link.chipUnsaved") }, sub: l.problem || tile.sub };
+}
+function linkTileBase(s, t) {
   const l = s.link || { macs: [] };
   const online = l.macs.filter((m) => m.online);
   const title = t("station.link.title");
@@ -303,6 +309,7 @@ function headline(s, list, t = i18n.translator(s?.lang)) {
   const online = l.macs.filter((m) => m.online);
   const warns = (list || []).filter((i) => i.state === "warn").length;
   const problems = [];
+  if (l.unsaved) problems.push(t(l.unsaved === "unpair" ? "station.head.unpairNotSaved" : "station.head.linkNotSaved"));
   if (l.paired && !online.length) problems.push(t("station.common.macOffline"));
   if (s.update?.pending) problems.push(t("station.head.updateWaits", { v: s.update.pending }));
   const ok = !problems.length;
