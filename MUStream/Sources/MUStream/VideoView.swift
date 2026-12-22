@@ -31,6 +31,11 @@ final class VideoView: NSView {
     /// Ділянка панелі: над нею миша керує панеллю, а не ПК.
     var panelFrame: NSRect? { didSet { if panelFrame != oldValue { window?.invalidateCursorRects(for: self) } } }
 
+    /// Рядок заголовка, показаний поверх картинки (вікно лише з областю): над ним миша належить Mac.
+    var titlebarHeight: CGFloat = 0 { didSet { if titlebarHeight != oldValue { window?.invalidateCursorRects(for: self) } } }
+    /// Вільна миша без натиснутих кнопок: точка у в’ю й чи щойно зайшла; nil — вийшла з вікна.
+    var onHover: ((_ at: NSPoint?, _ entered: Bool) -> Void)?
+
     var onMove: ((PointerMapper.Position) -> Void)?
     var onMoveBy: ((Int16, Int16) -> Void)?
     /// Рух над картинкою з вільним курсором; true — курсор знову захоплено.
@@ -127,7 +132,10 @@ final class VideoView: NSView {
     /// Курсор ПК уже є на картинці; свій над нею ховаємо, крім панелі.
     override func resetCursorRects() {
         guard isLive else { return }
-        let area = mapper.video.intersection(bounds)
+        if titlebarHeight > 0 { addCursorRect(NSRect(x: 0, y: 0, width: bounds.width, height: titlebarHeight), cursor: .arrow) }
+        let below = NSRect(x: 0, y: titlebarHeight, width: bounds.width, height: max(0, bounds.height - titlebarHeight))
+        let area = mapper.video.intersection(below)
+        guard !area.isEmpty else { return }
         guard let panel = panelFrame?.intersection(area), !panel.isEmpty else { return addCursorRect(area, cursor: Self.hiddenCursor) }
         for part in [NSRect(x: area.minX, y: area.minY, width: area.width, height: panel.minY - area.minY),
                      NSRect(x: area.minX, y: panel.maxY, width: area.width, height: area.maxY - panel.maxY),
@@ -152,9 +160,10 @@ final class VideoView: NSView {
             return
         }
         let p = point(event)
+        if pressed.isEmpty { onHover?(p, false) }
         // Від верху екрана до панелі включно: на екрані з вирізом вона нижче, і дорогою до неї не має зникнути.
         onTopEdge?(p.y < 6 || panelFrame.map { p.y < $0.maxY + 12 && p.x > $0.minX - 12 && p.x < $0.maxX + 12 } ?? false)
-        guard isLive, !pressed.isEmpty || !(panelFrame?.contains(p) ?? false), let position = mapper.position(p) else { return }
+        guard isLive, !pressed.isEmpty || !(panelFrame?.contains(p) ?? false) && p.y >= titlebarHeight, let position = mapper.position(p) else { return }
         onMove?(position)
     }
 
@@ -200,6 +209,8 @@ final class VideoView: NSView {
     }
 
     override func mouseMoved(with event: NSEvent) { move(event) }
+    override func mouseEntered(with event: NSEvent) { if !isCaptured, pressed.isEmpty { onHover?(point(event), true) } }
+    override func mouseExited(with _: NSEvent) { if pressed.isEmpty { onHover?(nil, false) } }
     override func mouseDragged(with event: NSEvent) { move(event) }
     override func rightMouseDragged(with event: NSEvent) { move(event) }
     override func otherMouseDragged(with event: NSEvent) { move(event) }
