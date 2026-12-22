@@ -57,11 +57,12 @@ final class PCFilesTests: XCTestCase {
     private final class FakeTransport: PCFileTransport {
         var canSend = true
         var sent: [[PCFileItem]] = []
-        var drags: [String?] = []
+        var batches: [String?] = []
         var cancelled = 0
         var onEvent: (@MainActor (PCFileEvent) -> Void)?
-        func send(_ items: [PCFileItem], drag: String?, onEvent: @escaping @MainActor (PCFileEvent) -> Void) -> Bool {
-            sent.append(items); self.drags.append(drag); self.onEvent = onEvent; return true
+        func bind(batch: String, drag: String, onPlace: @escaping @MainActor (PCDropPlace?) -> Void) { onPlace(nil) }
+        func send(_ items: [PCFileItem], batch: String?, onEvent: @escaping @MainActor (PCFileEvent) -> Void) -> Bool {
+            sent.append(items); batches.append(batch); self.onEvent = onEvent; return true
         }
         func cancel() { cancelled += 1; onEvent?(.cancelled) }
     }

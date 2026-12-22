@@ -54,22 +54,13 @@ package struct PCFileStreamLine: Equatable, Sendable {
 package protocol PCFileTransport: AnyObject {
     /// На связи и ПК принимает файлы.
     var canSend: Bool { get }
-    /// false — уже идёт другой пакет. `drag` — брошено в окно MU Stream в этом перетаскивании: в папку под курсором ПК
-    /// (§7.2); nil — в «С Mac».
-    func send(_ items: [PCFileItem], drag: String?, onEvent: @escaping @MainActor (PCFileEvent) -> Void) -> Bool
-    /// Пакет `batch`, уже привязанный к папке под курсором (`bind`).
-    func send(_ items: [PCFileItem], batch: String, onEvent: @escaping @MainActor (PCFileEvent) -> Void) -> Bool
+    /// false — уже идёт другой пакет. `batch` — номер пакета, уже привязанного к папке под курсором ПК (`bind`, §7.2);
+    /// nil — в «С Mac».
+    func send(_ items: [PCFileItem], batch: String?, onEvent: @escaping @MainActor (PCFileEvent) -> Void) -> Bool
     /// Привязать пакет к папке под курсором ПК сразу после броска (§7.2) — до сбора файлов и вопроса «больше 2 ГБ»:
     /// ПК даёт папку только по свежей пробе того же `drag`. `onPlace` — куда ляжет (nil — ПК не ответил).
     func bind(batch: String, drag: String, onPlace: @escaping @MainActor (PCDropPlace?) -> Void)
     func cancel()
-}
-
-package extension PCFileTransport {
-    func send(_ items: [PCFileItem], batch: String, onEvent: @escaping @MainActor (PCFileEvent) -> Void) -> Bool {
-        send(items, drag: nil, onEvent: onEvent)
-    }
-    func bind(batch: String, drag: String, onPlace: @escaping @MainActor (PCDropPlace?) -> Void) { onPlace(nil) }
 }
 
 /// Передача на ПК для окна прогресса: один пакет за раз.
@@ -188,7 +179,7 @@ package final class PCFileTransfer: ObservableObject {
         currentName = items[0].name
         let total = batch.total
         let onEvent: @MainActor (PCFileEvent) -> Void = { [weak self] event in self?.handle(event, items: items, total: total) }
-        let accepted = boundBatch.map { transport.send(items, batch: $0, onEvent: onEvent) } ?? transport.send(items, drag: nil, onEvent: onEvent)
+        let accepted = transport.send(items, batch: boundBatch, onEvent: onEvent)
         phase = accepted ? .preparing(name: items[0].name) : .failed(L("На ПК уже идёт другая передача"))
     }
 

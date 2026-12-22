@@ -225,17 +225,26 @@ enum PCFilesCenter {
 /// Транспорт `MUPCFiles` → MU Link.
 @MainActor
 final class LinkFilesTransport: PCFileTransport {
-    var canSend: Bool { LinkCenter.client.canSendFiles }
+    private let client: LinkClient
+    init(client: LinkClient? = nil) { self.client = client ?? LinkCenter.client }
 
-    func send(_ items: [PCFileItem], drag: String?, onEvent: @escaping @MainActor (PCFileEvent) -> Void) -> Bool {
+    var canSend: Bool { client.canSendFiles }
+
+    func bind(batch: String, drag: String, onPlace: @escaping @MainActor (PCDropPlace?) -> Void) {
+        client.bindDropTarget(batch: batch, drag: drag) { target in
+            MainActor.assumeIsolated { onPlace(target.map(Self.place)) }
+        }
+    }
+
+    func send(_ items: [PCFileItem], batch: String?, onEvent: @escaping @MainActor (PCFileEvent) -> Void) -> Bool {
         let linkItems = items.map { LinkFileSender.Item(url: $0.url, name: $0.name, size: $0.size) }
-        return LinkCenter.client.files.send(linkItems, drag: drag) { event in
+        return client.files.send(linkItems, batch: batch) { event in
             let mapped = Self.map(event)
             DispatchQueue.main.async { MainActor.assumeIsolated { onEvent(mapped) } }
         }
     }
 
-    func cancel() { LinkCenter.client.files.cancel() }
+    func cancel() { client.files.cancel() }
 
     nonisolated static func map(_ event: LinkFileSender.Event) -> PCFileEvent {
         switch event {

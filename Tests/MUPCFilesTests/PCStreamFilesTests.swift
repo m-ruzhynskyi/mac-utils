@@ -127,14 +127,26 @@ final class PCStreamFilesTests: XCTestCase {
             rig.advance(0.05)
             files.dragged(session: 7, phase: .move, count: 2, inside: true)
         }
-        XCTAssertLessThanOrEqual(rig.probes.count, 5, "≤ 4/с плюс первая")
-        XCTAssertGreaterThanOrEqual(rig.probes.count, 4)
+        XCTAssertEqual(rig.probes.count, 4, "с запасом: пятая за секунду получила бы от ПК «С Mac»")
+        // Мышь туда-сюда через край окна — новые перетаскивания, а предел ПК — на весь сеанс.
+        var times: [TimeInterval] = []
+        for _ in 0..<40 {
+            let was = rig.probes.count
+            files.dragged(session: 7, phase: .exit, count: 2, inside: false)
+            files.dragged(session: 7, phase: .enter, count: 2, inside: true)
+            rig.advance(0.05)
+            if rig.probes.count > was { times.append(rig.now) }
+        }
+        XCTAssertGreaterThanOrEqual(times.count, 5)
+        for t in times { XCTAssertLessThanOrEqual(times.filter { $0 >= t && $0 < t + 1.02 }.count, 4, "не больше 4 за секунду") }
+        rig.advance(PCStreamFiles.probeGap)
+        let last = files.currentDrag
         // Курсор стоит (MU Stream не шлёт move без сдвига) — проба всё равно раз в секунду: на ПК она живёт 5 с.
         let before = rig.probes.count
         rig.advance(6)
         XCTAssertGreaterThanOrEqual(rig.probes.count - before, 5)
         XCTAssertLessThanOrEqual(rig.probes.count - before, 7)
-        XCTAssertEqual(Set(rig.probes), ["drag-1"])
+        XCTAssertEqual(Set(rig.probes.suffix(5)), [last], "пробы — только текущего перетаскивания")
         // Кончилось — проб нет.
         files.dragged(session: 7, phase: .exit, count: 2, inside: false)
         let after = rig.probes.count
@@ -146,6 +158,38 @@ final class PCStreamFilesTests: XCTestCase {
         rig.advance(3)
         XCTAssertEqual(rig.probes.count, after)
         XCTAssertEqual(rig.targets.last?.on, true)
+    }
+
+    /// Бросили раньше, чем первая проба дождалась очереди: проба уходит до отправки, иначе ПК положит в «С Mac».
+    func testDropBeforeFirstProbeStillProbes() {
+        let rig = Rig(), files = make(rig)
+        files.dragged(session: 7, phase: .enter, count: 1, inside: true)
+        files.dragged(session: 7, phase: .exit, count: 1, inside: false)
+        rig.advance(0.05)
+        files.dragged(session: 7, phase: .enter, count: 1, inside: true)
+        XCTAssertEqual(rig.probes, ["drag-1"], "вторая ждёт предела")
+        files.dropped(session: 7, paths: ["/tmp/a"], inside: true, truncated: false)
+        XCTAssertTrue(rig.started.isEmpty)
+        rig.advance(PCStreamFiles.probeGap + PCStreamDrop.settle)
+        XCTAssertEqual(rig.probes, ["drag-1", "drag-2"])
+        XCTAssertEqual(rig.started.map(\.drag), ["drag-2"])
+    }
+
+    /// Передача закончилась посреди перетаскивания — «нельзя» сменяется на «отпустите», хотя мышь стоит; и обратно.
+    func testBlockerChangeDuringDragRefreshesHint() {
+        let rig = Rig(), files = make(rig)
+        rig.blocker = .busy
+        files.dragged(session: 7, phase: .enter, count: 1, inside: true)
+        XCTAssertEqual(rig.targets.map(\.on), [false])
+        rig.advance(3)
+        XCTAssertEqual(rig.targets.count, 1, "ничего не сменилось — не повторять")
+        rig.blocker = nil
+        rig.advance(PCStreamFiles.keepAlive)
+        XCTAssertEqual(rig.targets.map(\.on), [false, true])
+        XCTAssertEqual(rig.probes, ["drag-1"], "и папка под курсором спрошена")
+        rig.blocker = .noLink
+        files.dragged(session: 7, phase: .move, count: 1, inside: true)
+        XCTAssertEqual(rig.targets.map(\.on), [false, true, false])
     }
 
     func testProgressThrottle() {

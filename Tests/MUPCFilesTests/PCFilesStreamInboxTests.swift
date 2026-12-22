@@ -51,11 +51,7 @@ final class PCFilesStreamInboxTests: XCTestCase {
         var binds: [(batch: String, drag: String)] = []
         var onPlace: (@MainActor (PCDropPlace?) -> Void)?
         var onEvent: (@MainActor (PCFileEvent) -> Void)?
-        func send(_ items: [PCFileItem], drag: String?, onEvent: @escaping @MainActor (PCFileEvent) -> Void) -> Bool {
-            XCTAssertNil(drag, "папку под курсором привязывает bind, а не send")
-            self.sends.append(nil); self.onEvent = onEvent; return true
-        }
-        func send(_ items: [PCFileItem], batch: String, onEvent: @escaping @MainActor (PCFileEvent) -> Void) -> Bool {
+        func send(_ items: [PCFileItem], batch: String?, onEvent: @escaping @MainActor (PCFileEvent) -> Void) -> Bool {
             self.sends.append(batch); self.onEvent = onEvent; return true
         }
         func bind(batch: String, drag: String, onPlace: @escaping @MainActor (PCDropPlace?) -> Void) {

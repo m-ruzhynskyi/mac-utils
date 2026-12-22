@@ -48,8 +48,9 @@ package final class PCStreamFiles {
         }
     }
 
-    /// Пробы — не чаще 4 раз в секунду (ПК больше не отвечает, §7.2).
-    package static let probeGap: TimeInterval = 0.25
+    /// Пробы — не чаще 4 раз в секунду (§7.2). С запасом: ровно 0,25 с при дрожании сети — это пять проб в секунду на ПК,
+    /// лишняя получает «С Mac», и подсказка мигает.
+    package static let probeGap: TimeInterval = 0.3
     /// Пока тянут над картинкой, проба повторяется и без движения: курсор стоит, а проба на ПК живёт 5 с (§7.2).
     package static let keepAlive: TimeInterval = 1
     /// Строка на панели — не чаще 2 раз в секунду (§6.4).
@@ -63,6 +64,10 @@ package final class PCStreamFiles {
         /// Этому перетаскиванию уже ответили `on: true` (без него MU Stream бросок не примет — §6.2).
         var on = false
         var place: PCDropPlace?
+        /// Проба этого перетаскивания уже ушла: без неё ПК папку под курсором не даст (§7.2).
+        var probed = false
+        /// Что ответили последним: сменилось посреди перетаскивания (передача закончилась, связь пропала) — ответить заново.
+        var blocker: PCStreamDrop.Blocker?
     }
 
     private let hooks: Hooks
@@ -88,9 +93,10 @@ package final class PCStreamFiles {
         switch phase {
         case .enter:
             drag = Drag(id: hooks.newDrag(), session: session, count: count, inside: inside)
-            lastProbe = -.infinity
+            // `lastProbe` не сбрасываем: предел ПК — на сеанс, а не на перетаскивание (мышь туда-сюда через край окна).
             reply()
             probeIfNeeded()
+            tick(id: drag?.id)
         case .move:
             guard drag?.session == session else {
                 // `enter` пропустили (Mac Utils перезапустили посреди перетаскивания) — начать здесь.
@@ -99,7 +105,7 @@ package final class PCStreamFiles {
             let wasInside = drag?.inside
             drag?.count = count
             drag?.inside = inside
-            if wasInside != inside { drag?.place = nil; reply() }
+            if wasInside != inside { drag?.place = nil; reply() } else { refreshBlocker() }
             probeIfNeeded()
         case .exit:
             drag = nil
@@ -118,7 +124,16 @@ package final class PCStreamFiles {
         case .refuse(let text): hooks.refuse(text)
         case let .send(urls, drag):
             // Курсор ПК доходит до точки броска — потом привязка пакета к папке под ним.
-            hooks.after(PCStreamDrop.settle) { [hooks] in hooks.start(urls, drag) }
+            let start: @MainActor () -> Void = { [hooks] in hooks.after(PCStreamDrop.settle) { hooks.start(urls, drag) } }
+            guard let drag, !current.probed, hooks.canProbe() else { return start() }
+            // Бросили раньше первой пробы (она ждала своей очереди) — проба сейчас, иначе ПК положит в «С Mac».
+            let probe: @MainActor () -> Void = { [weak self, hooks] in
+                self?.lastProbe = hooks.now()
+                hooks.probe(drag) { _ in }
+                start()
+            }
+            let wait = lastProbe + Self.probeGap - hooks.now()
+            if wait > 0 { hooks.after(wait, probe) } else { probe() }
         }
     }
 
@@ -140,9 +155,26 @@ package final class PCStreamFiles {
     private func reply() {
         guard let d = drag else { return }
         let place: PCDropPlace? = d.inside ? d.place : .standard
-        let hint = PCStreamDrop.hint(count: d.count, pcName: hooks.pcName(), place: place, blocker: hooks.blocker())
+        let blocker = hooks.blocker()
+        drag?.blocker = blocker
+        let hint = PCStreamDrop.hint(count: d.count, pcName: hooks.pcName(), place: place, blocker: blocker)
         if hint.on { drag?.on = true }
         hooks.target(hint.on, hint.text)
+    }
+
+    private func refreshBlocker() {
+        guard let d = drag, hooks.blocker() != d.blocker else { return }
+        reply()
+    }
+
+    /// Пока тянут — раз в секунду и без движения: ответ ещё верный, проба на ПК свежая.
+    private func tick(id: String?) {
+        hooks.after(Self.keepAlive) { [weak self] in
+            guard let self, let id, self.drag?.id == id else { return }
+            self.refreshBlocker()
+            if self.hooks.now() - self.lastProbe >= Self.keepAlive - 0.01 { self.probeIfNeeded() }
+            self.tick(id: id)
+        }
     }
 
     private func probeIfNeeded() {
@@ -155,15 +187,12 @@ package final class PCStreamFiles {
             return
         }
         lastProbe = hooks.now()
+        drag?.probed = true
         let id = d.id
         hooks.probe(id) { [weak self] place in
             // Поздний ответ: перетаскивание кончилось или началось новое — мимо.
             guard let self, self.drag?.id == id, self.drag?.inside == true, let place else { return }
             if self.drag?.place != place { self.drag?.place = place; self.reply() }
-        }
-        hooks.after(Self.keepAlive) { [weak self] in
-            guard let self, self.drag?.id == id, self.hooks.now() - self.lastProbe >= Self.keepAlive - 0.01 else { return }
-            self.probeIfNeeded()
         }
     }
 
