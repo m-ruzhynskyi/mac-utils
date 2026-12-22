@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Какие тесты гонять PR: только затронутых модулей или все (CI, scripts/test-shard.sh).
   scripts/ci-test-scope.py --base SHA [--head REV] [--package-json FILE]   # печатает scope=…, targets=… и skip=…
-  scripts/ci-test-scope.py --stream-only       # HEAD — коммит слияния PR: stream_only=true, если PR меняет только MUStream/
+  scripts/ci-test-scope.py --stream-only       # HEAD — коммит слияния PR: stream_only=true, если PR меняет только MUStream/ и .md
   scripts/ci-test-scope.py --self-test
 
 Правило: PR меняет только файлы целей из Package.swift (`Sources/…`, `Tests/…Tests/`) и нейтральные (NEUTRAL: документы, MU Stream,
@@ -23,6 +23,8 @@ import sys
 NAME = re.compile(r"^MU[A-Za-z0-9]+$")
 # Файлы вне целей, которые видят только тесты приложения (версия, «Что нового») или никто.
 NEUTRAL = re.compile(r"^(docs/|MUStream/|Resources/Info\.plist$|[^/]+\.md$)")
+# PR только из них шарды не запускает. docs/*.json сюда нельзя: docs/winter-constants.json читают тесты.
+NO_SHARDS = re.compile(r"^(MUStream/|docs/.*\.md$|[^/]+\.md$)")
 # Образцы одного модуля: изменились — как если бы изменился сам модуль.
 FIXTURES = {"Tests/Fixtures/mu-link/": "MULink"}
 # Долгие классы MacUtilsTests: начало имени класса → (модули, которые они проверяют; другие пути, от которых зависят).
@@ -101,13 +103,15 @@ def skipped_heavy(changed_files, targets):
 
 
 def stream_only(changed_files):
-    """PR меняет только MU Stream (и хоть что-то меняет)."""
-    return bool(changed_files) and all(f.startswith("MUStream/") for f in changed_files)
+    """PR меняет только MU Stream и тексты .md, которых тесты Mac Utils не читают (и хоть что-то меняет)."""
+    return bool(changed_files) and all(NO_SHARDS.match(f) for f in changed_files)
 
 
 def self_test():
     assert stream_only(["MUStream/Sources/MUStream/VideoView.swift", "MUStream/Info.plist"])
-    for other in ([], ["MUStream/Info.plist", "Sources/MacUtils/A.swift"], ["MUStreamX/a"], ["Sources/MUMoonlightStream/A.swift"],
+    assert stream_only(["CLAUDE.md"]) and stream_only(["docs/VERSIONING.md", "MUStream/Info.plist"])
+    for other in ([], ["CLAUDE.md", "Sources/MacUtils/A.swift"], ["docs/winter-constants.json"], ["Tests/Fixtures/TextEditor/CHECKLIST.md"],
+                  ["MUStream/Info.plist", "Sources/MacUtils/A.swift"], ["MUStreamX/a"], ["Sources/MUMoonlightStream/A.swift"],
                   ["build.sh"], [".github/workflows/mu-stream.yml"], ["Package.swift"]):
         assert not stream_only(other), other
     pkg = {"targets": [

@@ -15,7 +15,7 @@ name: CI
 # файл пересобирается; «no_cache» в ручном запуске — чистая сборка. Ключ — тулчейн раннера и Package.swift.
 # PR в development гоняет только тесты затронутых целей и их зависимых, без долгих классов нетронутых модулей
 # (scripts/ci-test-scope.py); общие файлы, push и PR в main — все тесты.
-# PR в development, который меняет только MUStream/, шарды не запускает (ci-test-scope.py --stream-only): в тесты Mac Utils её код
+# PR в development, который меняет только MUStream/ и документы .md, шарды не запускает (ci-test-scope.py --stream-only): в тесты Mac Utils её код
 # не входит. Метку tested-tree такой прогон не ставит, все тесты дерева пройдут на push в development.
 # Версия: MAJOR.MINOR из Resources/Info.plist, PATCH = наибольший тег линии + 1 (scripts/version.sh, docs/VERSIONING.md).
 # Тег vX.Y.Z создаёт только задача release.
@@ -76,7 +76,7 @@ jobs:
           TREE=$(git rev-parse 'HEAD^{tree}')
           echo "tree=$TREE" >> "$GITHUB_OUTPUT"
           python3 scripts/ci-tree-gate.py find "$TREE"
-      - name: Only MU Stream changed
+      - name: Only MU Stream or docs changed
         id: scope
         if: github.event_name == 'pull_request' && github.base_ref == 'development'
         run: python3 scripts/ci-test-scope.py --stream-only | tee -a "$GITHUB_OUTPUT"
@@ -249,13 +249,13 @@ jobs:
       - name: Reused result
         if: needs.tested-tree.outputs.tested == 'true' && needs.test-shard.result == 'skipped' && (needs.app.result == 'skipped' || needs.app.result == 'success')
         run: echo "Все тесты этого дерева прошли в другом прогоне — см. задачу tested-tree."
-      - name: Only MU Stream changed
+      - name: Only MU Stream or docs changed
         if: needs.tested-tree.outputs.stream_only == 'true' && needs.test-shard.result == 'skipped' && needs.app.result == 'success'
-        run: echo "PR меняет только MUStream/ — тесты Mac Utils пройдут на push в development." | tee -a "$GITHUB_STEP_SUMMARY"
+        run: echo "PR меняет только MUStream/ и .md — тесты Mac Utils пройдут на push в development." | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Shards
         if: needs.tested-tree.outputs.tested != 'true' || needs.test-shard.result != 'skipped' || (needs.app.result != 'skipped' && needs.app.result != 'success')
         env:
-          # Пропуск шардов — только для PR «одна MU Stream» с зелёной сборкой; в main и на push — никогда.
+          # Пропуск шардов — только для PR «одна MU Stream или документы» с зелёной сборкой; в main и на push — никогда.
           STREAM_ONLY: ${{ github.event_name == 'pull_request' && github.base_ref == 'development' && needs.tested-tree.outputs.stream_only == 'true' }}
         run: |
           if [[ "$STREAM_ONLY" == "true" && "${{ needs.test-shard.result }}" == "skipped" && "${{ needs.app.result }}" == "success" ]]; then exit 0; fi
