@@ -41,6 +41,7 @@ jobs:
       - name: Тест на настоящем рабочем столе
         run: |
           export PATH="$PATH:/c/ProgramData/chocolatey/bin"
+          cargo build --locked --bins --examples
           cargo test --locked --test e2e -- --nocapture --test-threads=1
       - name: Сборка
         run: cargo build --locked --release
