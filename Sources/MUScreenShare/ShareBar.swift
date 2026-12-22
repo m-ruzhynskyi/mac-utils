@@ -143,8 +143,10 @@ package final class ShareBar: NSObject, ObservableObject {
         guard let panel else { return }
         if Self.isShown(hidden: hidden, reconnecting: ScreenShare.shared.reconnecting) {
             if !panel.isVisible {
+                // Прозрачной — пока окно не исключено из картинки для зрителей.
+                panel.alphaValue = 0
                 panel.orderFrontRegardlessOnScreen()
-                ScreenShare.shared.refreshVideoFilter()
+                ScreenShare.shared.hideFromViewers { [weak panel] in panel?.alphaValue = 1 }
             }
         } else if panel.isVisible {
             panel.orderOut(nil)
@@ -232,7 +234,8 @@ private struct ShareBarContent: View {
     }
 }
 
-/// Вид плашки: значения готовые, без модели (снимки интерфейса). `attempt` — номер попытки, когда связь пропала.
+/// Вид плашки: значения готовые, без модели (снимки интерфейса). Без `.help`: подсказка — отдельное окно, её увидели бы зрители.
+/// `attempt` — номер попытки, когда связь пропала.
 package struct ShareBarView: View {
     package enum Action { case draw, section(ShareBar.Section), changeSource, hide, confirmHide, closeSection, wholeScreen, copy, requests, stop }
 
@@ -269,12 +272,12 @@ package struct ShareBarView: View {
                     Text(L("Нет связи. Пробую снова, %lld из %lld", attempt, ShareHostReconnect.delays.count)).font(DS.Font.bodyStrong).foregroundStyle(.dsText)
                 } else {
                     Text(L("Вас видят: %lld", viewers)).font(DS.Font.bodyStrong).foregroundStyle(.dsText)
-                    if requests > 0 { button(L("Запросов: %lld", requests), .primary, .requests).help(L("Показать запросы на подключение")) }
+                    if requests > 0 { button(L("Запросов: %lld", requests), .primary, .requests).accessibilityHint(L("Показать запросы на подключение")) }
                     button(L("Рисовать"), requests > 0 ? .secondary : .primary, .draw)
                     button(L("Зрители"), .secondary, .section(.viewers))
-                    button(L("Сменить экран"), .secondary, .changeSource).help(L("Показать другой экран или окно"))
+                    button(L("Сменить экран"), .secondary, .changeSource).accessibilityHint(L("Показать другой экран или окно"))
                     button(L("Звук"), .secondary, .section(.sound))
-                    button(L("Скрыть"), .secondary, .hide).help(L("Убрать плашку с экрана, трансляция продолжится"))
+                    button(L("Скрыть"), .secondary, .hide).accessibilityHint(L("Убрать плашку с экрана, трансляция продолжится"))
                 }
                 button(L("Завершить"), .danger, .stop)
             }
