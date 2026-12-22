@@ -23,8 +23,11 @@ const FEATURES = [
   // §7.3: «Отправить на Mac» в Проводнике (HKCU, link/send-to-mac.js) и зона в разделе «Файлы».
   { id: "sendToMac", cat: "link", icon: "send", isNew: true, section: "files" },
   { id: "links", cat: "link", icon: "globe" },
+  // Выключен — в окне нет раздела «Сервер и RDP», плиток и пометок про сервер, чек-лист не читается (station.json, serverMode).
+  // Сам модуль server/ работает всегда: сеанс, правила, обновления и status для Mac от показа не зависят.
+  { id: "serverMode", cat: "server", icon: "server", configure: "server" },
   { id: "autostart", cat: "server", icon: "power", isNew: true },
-  { id: "rdpRules", cat: "server", icon: "rdp", isNew: true, configure: "server" },
+  { id: "rdpRules", cat: "server", icon: "rdp", isNew: true, configure: "server", serverOnly: true },
   { id: "updates", cat: "server", icon: "update", isNew: true, configure: "server" },
   { id: "power", cat: "server", icon: "restart", isNew: true },
   { id: "broadcast", cat: "more", icon: "cast", section: "broadcast" },
@@ -36,11 +39,21 @@ const IDS = FEATURES.map((f) => f.id);
 // Свои выключатели каталога (остальные — у модулей). По умолчанию всё включено: так работало до каталога.
 const OWN = ["clip", "files", "sendToMac", "ups", "remote", "power"];
 const THEMES = ["system", "light", "dark"];
+// Функции, которым нужен Mac: в «Просто ПК» выключены, без них (и без связанного Mac) раздела «Связь с Mac» нет.
+const MAC_FEATURES = ["clip", "files", "sendToMac", "links", "power", "ups"];
+// Как пользуются ПК — ответ на вопрос первого запуска: «Просто ПК», «ПК и мой Mac», «Сервер». Это набор выключателей:
+// потом любую функцию включают в «Функциях». "ask" — новая установка, ещё не ответили (работает как «Просто ПК»).
+const SETUPS = {
+  pc: { mac: false, serverMode: false, updates: "idle" },
+  mac: { mac: true, serverMode: false, updates: "idle" },
+  server: { mac: true, serverMode: true, updates: null }, // обновления — как по умолчанию, ночью
+};
 
 class StationPrefs {
   constructor(file) {
     this.file = file || null;
-    this.data = { features: Object.fromEntries(OWN.map((id) => [id, true])), theme: "system", seenAt: 0, lastVersion: "", since: 0, lang: "" };
+    this.data = { features: Object.fromEntries(OWN.map((id) => [id, true])), theme: "system", seenAt: 0, lastVersion: "", since: 0, lang: "", setup: null, serverMode: true };
+    this.existed = !!this.file && fs.existsSync(this.file); // файл без setup — от прежней версии (initSetup)
     if (this.file) {
       try {
         const d = JSON.parse(fs.readFileSync(this.file, "utf8"));
@@ -49,9 +62,21 @@ class StationPrefs {
         if (Number.isFinite(d?.seenAt)) this.data.seenAt = d.seenAt;
         if (typeof d?.lastVersion === "string") this.data.lastVersion = d.lastVersion.slice(0, 40);
         if (Number.isFinite(d?.since)) this.data.since = d.since;
+        if (d?.setup === "ask" || Object.hasOwn(SETUPS, d?.setup ?? "")) this.data.setup = d.setup;
+        if (typeof d?.serverMode === "boolean") this.data.serverMode = d.serverMode;
         if (LANGS.includes(d?.lang)) this.data.lang = d.lang; // "" — ещё не выбран (main берёт установщик или систему)
       } catch (_) {}
     }
+  }
+
+  /**
+   * Первый запуск версии с вопросом. Уже стояла (upgraded или station.json без setup) — вопроса нет, всё как было. Новая — "ask", функции
+   * для Mac выключены до ответа. Сохраняется сразу: со второго запуска настройки есть и у новой установки.
+   */
+  initSetup(upgraded) {
+    if (this.data.setup !== null) return;
+    this.set(upgraded || this.existed ? { setup: "server", serverMode: true }
+      : { setup: "ask", serverMode: false, features: Object.fromEntries(OWN.map((id) => [id, false])) });
   }
 
   set(patch) {
@@ -91,4 +116,4 @@ function createCatalog(prefs, adapters = {}, { log = () => {}, onChange = () => 
   return { isOn, available, set, states };
 }
 
-module.exports = { CATEGORIES, FEATURES, IDS, OWN, THEMES, StationPrefs, createCatalog };
+module.exports = { CATEGORIES, FEATURES, IDS, OWN, THEMES, SETUPS, MAC_FEATURES, StationPrefs, createCatalog };

@@ -1392,6 +1392,15 @@ test("каталог доходит до MU Link: featureOn читает station
   } finally { host.stop(); }
 });
 
+test("новая установка: до ответа «Как вы пользуетесь этим ПК?» MU Link и «Удалённые подключения» получают выключенные функции", async () => {
+  const w = screenWorld();
+  const host = await start(w);
+  try {
+    for (const id of ["clip", "files", "sendToMac", "ups", "power", "remote"]) assert.equal(w.linkOpts.featureOn(id), false, id);
+    assert.equal(JSON.parse(fs.readFileSync(path.join(w.logs, "station.json"), "utf8")).setup, "ask");
+  } finally { host.stop(); }
+});
+
 test("share-screen: настройка по умолчанию вкл, сохраняется; остаться в трее — только с треем; ошибки main — в журнал только в Electron", () => {
   const S = require("../share-screen");
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "screen-"));

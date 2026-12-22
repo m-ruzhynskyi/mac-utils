@@ -808,6 +808,8 @@ app.whenReady().then(() => {
   // Обновились с «Mac Utils Share» (настройки уже были) — «Пока вас не было» скажет про новое имя.
   const upgraded = ["mu-link.json", "share-screen.json", "server.json", "remote-connections.json"].some((f) => fs.existsSync(path.join(userData, f)));
   stationPrefs = new StationPrefs(path.join(userData, "station.json"));
+  // Новая установка — вопрос «Как вы пользуетесь этим ПК?»; уже стояла — всё как было. До MU Link: он читает выключатели.
+  stationPrefs.initSetup(upgraded);
   // Язык интерфейса (i18n/): выбор установщика (install-lang.txt — пишет только ручная установка, тихое обновление нет) →
   // сохранённый → язык Windows (обновились с Mac Utils Share без выбора — иначе русский, как было; новая установка — English).
   // Файл установщика — разовый: прочитали и удалили, дальше язык живёт в station.json.
