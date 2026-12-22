@@ -73,7 +73,7 @@ final class LinkSecurityATests: XCTestCase {
         let on = env(names: ["ptah": ["100.101.102.103"], "mixed": ["100.101.102.103", "192.168.1.9"], "lan": ["192.168.1.9"]],
                      reverse: ["100.101.102.104": "pc.tail1234.ts.net."])
         XCTAssertEqual(LinkTailscale.check(host: " 100.101.102.104 ", env: on), .ok(address: "100.101.102.104", node: "pc.tail1234.ts.net"))
-        XCTAssertEqual(LinkTailscale.check(host: "ptah", env: on), .ok(address: "100.101.102.103", node: "ptah"))
+        XCTAssertEqual(LinkTailscale.check(host: "ptah", env: on), .ok(address: "100.101.102.103", node: nil), "обратного имени нет — введённое за имя узла не выдаём")
         XCTAssertEqual(LinkTailscale.check(host: "mixed", env: on), .notTailscale)
         XCTAssertEqual(LinkTailscale.check(host: "lan", env: on), .notTailscale)
         XCTAssertEqual(LinkTailscale.check(host: "nobody", env: on), .unresolved)
@@ -108,10 +108,49 @@ final class LinkSecurityATests: XCTestCase {
         XCTAssertEqual(client.pairingCheck(host: "ptah"), .notTailscale)
 
         XCTAssertEqual(LinkSettingsView.checkLine(.ok(address: "100.101.102.103", node: "ptah"))?.text,
-                       L("Узел Tailscale: %@", "ptah"))
+                       L("Узел Tailscale: %@", "ptah · 100.101.102.103"))
         XCTAssertEqual(LinkSettingsView.checkLine(.ok(address: "100.101.102.103", node: "ptah"))?.ok, true)
         XCTAssertEqual(LinkSettingsView.checkLine(.tailscaleOff)?.ok, false)
         XCTAssertNil(LinkSettingsView.checkLine(nil))
+    }
+
+    /// recheck-a п. 3: DNS подменён, «ptah» ведёт на чужой узел — окно показывает настоящее имя узла и адрес.
+    func testF1WindowShowsRealNodeAndAddressNotTypedName() {
+        let spoofed = env(names: ["ptah": ["100.101.102.103"]], reverse: ["100.101.102.103": "evil.tail1.ts.net."])
+        XCTAssertEqual(LinkSettingsView.checkLine(LinkTailscale.check(host: "ptah", env: spoofed))?.text,
+                       L("Узел Tailscale: %@", "evil.tail1.ts.net · 100.101.102.103"))
+        let nameless = env(names: ["ptah": ["100.101.102.103"]])
+        XCTAssertEqual(LinkSettingsView.checkLine(LinkTailscale.check(host: "ptah", env: nameless))?.text,
+                       L("Узел Tailscale: %@", "100.101.102.103"))
+    }
+
+    /// Связываемся с тем адресом, который человек видел в окне: имя заново не разрешается (ответ DNS мог смениться).
+    @MainActor
+    func testF1PairUsesShownAddressWithoutResolvingAgain() async throws {
+        let asked = Lines()
+        let network = LinkTailscale.Env(interfaces: { [(name: "utun4", address: "100.101.1.2")] },
+                                        resolve: { asked.add($0); return ["192.168.1.9"] }, reverse: { _ in nil })
+        let client = LinkClient(signer: LinkKey(), storage: MemoryLinkPairStorage(), appVersion: "1.0.0", macName: "Тестовый Mac",
+                                pairingNetwork: network, log: { _ in })
+        addTeardownBlock { client.stop() }
+        // Адрес не из Tailscale — отказ до подключения: тест не выходит в сеть.
+        let outcome = await client.pair(host: "ptah", code: "123456", address: "192.168.1.8")
+        XCTAssertEqual(outcome, .refused(LinkTailscale.Check.notTailscale.refusal!))
+        XCTAssertEqual(asked.all, [], "имя разрешалось ещё раз")
+    }
+
+    /// recheck-a п. 2: Tailscale включили, адрес не меняли — проверка повторяется, пока не станет можно, и на этом кончается.
+    @MainActor
+    func testF1CheckRepeatsUntilTailscaleIsOn() async {
+        let probes = Lines()
+        let ok = LinkTailscale.Check.ok(address: "100.101.102.103", node: nil)
+        var seen: [LinkTailscale.Check] = []
+        await LinkSettingsView.watch(every: .milliseconds(10), {
+            probes.add("x")
+            return probes.all.count < 4 ? .tailscaleOff : ok
+        }) { seen.append($0) }
+        XCTAssertEqual(seen, [.tailscaleOff, .tailscaleOff, .tailscaleOff, ok])
+        XCTAssertEqual(probes.all.count, 4, "стало можно — больше не спрашиваем")
     }
 
     // MARK: - F15

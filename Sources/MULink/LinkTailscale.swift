@@ -27,7 +27,8 @@ package enum LinkTailscale {
 
     /// Можно ли начинать сопряжение с этим адресом.
     package enum Check: Equatable, Sendable {
-        /// Да: подключаться к `address`; `node` — имя узла Tailscale, чтобы человек увидел его до ввода кода.
+        /// Да: подключаться к `address`; `node` — имя узла Tailscale из обратного запроса, чтобы человек увидел его до ввода
+        /// кода. Введённое имя сюда не попадает: при подмене DNS оно ведёт на чужой узел.
         case ok(address: String, node: String?)
         /// Tailscale на Mac выключен (нет интерфейса utun с адресом Tailscale).
         case tailscaleOff
@@ -93,7 +94,7 @@ package enum LinkTailscale {
         guard addresses.allSatisfy(isTailscaleIP) else { return .notTailscale }
         // IPv4 первым: так же подключается и Moonlight; адрес — проверенный, а не имя заново.
         let address = addresses.first { !$0.contains(":") } ?? addresses[0]
-        return .ok(address: address, node: nodeName(host) ?? env.reverse(address).flatMap(nodeName))
+        return .ok(address: address, node: env.reverse(address).flatMap(nodeName))
     }
 
     /// Имя узла для показа: без точки в конце; только похожее на имя хоста (буквы, цифры, «-», «.»), не длиннее 253.

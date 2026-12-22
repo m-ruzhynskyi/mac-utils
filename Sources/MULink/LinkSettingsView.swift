@@ -58,9 +58,7 @@ package struct LinkSettingsView: View {
                         let (client, typed) = (client, host)
                         guard !typed.trimmingCharacters(in: .whitespaces).isEmpty else { return }
                         try? await Task.sleep(for: .milliseconds(400))
-                        guard !Task.isCancelled else { return }
-                        let result = await Task.detached { client.pairingCheck(host: typed) }.value
-                        if !Task.isCancelled { check = result }
+                        await Self.watch({ client.pairingCheck(host: typed) }) { if check != $0 { check = $0 } }
                     }
                 if let line = Self.checkLine(check) {
                     Text(line.text).font(DS.Font.caption)
@@ -99,22 +97,39 @@ package struct LinkSettingsView: View {
     }
 
     private func pair() {
-        guard !busy, code.count == 6 else { return }
+        // Enter в поле кода — по тем же правилам, что и кнопка.
+        guard !busy, code.count == 6, case let .ok(address, _) = check else { return }
         busy = true
         result = nil
         let (host, code) = (host, code)
         Task { @MainActor in
-            let outcome = await client.pair(host: host, code: code)
+            let outcome = await client.pair(host: host, code: code, address: address)
             busy = false
             result = outcome
             if outcome.isSuccess { self.code = ""; showForm = false }
         }
     }
 
+    /// Проверять адрес, пока не станет можно: человек включил Tailscale — «Связать» оживает сама, адрес менять не нужно.
+    /// Кончается на `ok` или с отменой задачи (адрес изменили, окно закрыли).
+    package static func watch(every pause: Duration = .seconds(2), _ probe: @escaping @Sendable () -> LinkTailscale.Check,
+                              update: @MainActor (LinkTailscale.Check) -> Void) async {
+        while !Task.isCancelled {
+            let result = await Task.detached(operation: probe).value
+            guard !Task.isCancelled else { return }
+            await update(result)
+            if result.isOK { return }
+            try? await Task.sleep(for: pause)
+        }
+    }
+
     /// Строка под адресом: имя узла Tailscale, с которым Mac свяжется, или почему нельзя.
     package static func checkLine(_ check: LinkTailscale.Check?) -> (text: String, ok: Bool)? {
         guard let check else { return nil }
-        if case let .ok(address, node) = check { return (L("Узел Tailscale: %@", node ?? address), true) }
+        if case let .ok(address, node) = check { 
+            // Адрес — всегда: к нему Mac и подключится. Имя — только из обратного запроса, не то, что введено.
+            return (L("Узел Tailscale: %@", node.map { "\($0) · \(address)" } ?? address), true)
+        }
         return check.refusal.map { ($0, false) }
     }
 

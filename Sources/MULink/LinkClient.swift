@@ -508,8 +508,9 @@ package final class LinkClient: ObservableObject, @unchecked Sendable {
         entry.done(result)
     }
 
+    /// `address` — адрес, который человек видел в окне: к нему и подключаемся, имя заново не разрешаем.
     /// Сопряжение: адрес ПК и код с экрана ПК. Текущая связь (если была) рвётся; при неудаче старая пара остаётся.
-    package func pair(host: String, code: String, completion: @escaping @Sendable (PairOutcome) -> Void) {
+    package func pair(host: String, code: String, address: String? = nil, completion: @escaping @Sendable (PairOutcome) -> Void) {
         queue.async { [self] in
             let digits = code.filter(\.isNumber)
             guard digits.count == 6, LinkWire.url(host: host, port: port) != nil else {
@@ -519,7 +520,7 @@ package final class LinkClient: ObservableObject, @unchecked Sendable {
             // Только узел Tailscale: подключаться к проверенному адресу, а не разрешать имя заново (аудит F1).
             var target = host.trimmingCharacters(in: .whitespacesAndNewlines)
             if let env = pairingNetwork {
-                let check = LinkTailscale.check(host: host, env: env)
+                let check = LinkTailscale.check(host: address ?? host, env: env)
                 guard case .ok(let address, _) = check, let url = LinkWire.url(host: address, port: port), url.host != nil else {
                     log("сопряжение не начато: \(check)")
                     let why = check.refusal ?? L("неверный адрес")
@@ -558,8 +559,8 @@ package final class LinkClient: ObservableObject, @unchecked Sendable {
         return LinkTailscale.check(host: host, env: env)
     }
 
-    package func pair(host: String, code: String) async -> PairOutcome {
-        await withCheckedContinuation { c in pair(host: host, code: code) { c.resume(returning: $0) } }
+    package func pair(host: String, code: String, address: String? = nil) async -> PairOutcome {
+        await withCheckedContinuation { c in pair(host: host, code: code, address: address) { c.resume(returning: $0) } }
     }
 
     // MARK: - Подключение
