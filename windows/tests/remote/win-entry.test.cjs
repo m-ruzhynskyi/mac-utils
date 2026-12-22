@@ -52,6 +52,21 @@ const sender = (fake, rc) => { rc.openWindow(); return { sender: fake.windows.fi
 
 // ---------- 1–4: вход без файла ----------
 
+test("модуль выключен в каталоге (новая установка до ответа, «Просто ПК»): подсказки нет и она не потрачена; включили — одна подсказка", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "rc-entry-"));
+  const fake = fakeElectron(), notes = [];
+  const opts = { userData: dir, icon: "icon.png", locator: NO_LOCATOR, externalTray: true, active: false, notify: (_t, text) => notes.push(text) };
+  const rc = init(fake.electron, opts);
+  assert.deepEqual([notes, fake.registered.length], [[], 0], "клавиша не занята — и не обещана");
+  assert.equal(rc.settings.data.entryHintShown, false);
+  rc.setActive(true);
+  assert.equal(notes.length, 1);
+  assert.equal(fake.registered.length, 1);
+  rc.setActive(false); rc.setActive(true);
+  assert.equal(notes.length, 1, "один раз");
+  rc.dispose();
+});
+
 test("без файла: значок в трее и Win+Shift+A есть; первый запуск — одна подсказка в трее, второй — без неё; модальных окон нет", async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "rc-entry-"));
   const fake = fakeElectron();

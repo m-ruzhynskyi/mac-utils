@@ -123,3 +123,28 @@ test("буфер через RDP (§6.6): пауза в обе стороны; р
   assert.deepEqual(mod.server.status().load, { cpu: 1, mem: 2, diskFreeGB: 3, uptime: 4 });
   assert.ok(lines.some((l) => /общий буфер на паузе — буфер переносит RDP/.test(l)));
 });
+
+test("поиск ДБЖ в MU Link: нашёлся без связанного Mac — found; Windows сменила питание — искать сразу; без upsSearch — ни таймера, ни чтения", async (t) => {
+  const fs = require("fs"), os = require("os"), path = require("path");
+  const { EventEmitter } = require("events");
+  const link = require("../../link/index");
+  const start = (upsSearch) => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "link-ups-"));
+    const powerMonitor = new EventEmitter();
+    const electron = { app: { getPath: () => dir, getVersion: () => "9.9.9", isPackaged: false }, BrowserWindow: class {}, ipcMain: { handle() {} }, powerMonitor, shell: {}, clipboard: {}, nativeImage: {} };
+    const l = link.init(electron, { userData: dir, featureOn: () => false, upsSearch });
+    t.after(() => l.dispose());
+    return { l, powerMonitor };
+  };
+  let wanted = true, reads = 0, found = 0, sample = { source: "unknown", via: null };
+  const w = start({ delays: [3600000], wanted: () => wanted, found: () => { found++; wanted = false; }, read: async () => { reads++; return sample; } });
+  assert.equal(reads, 0);
+  w.powerMonitor.emit("on-battery"); await new Promise(setImmediate);
+  assert.deepEqual([reads, found], [1, 0]);
+  sample = { source: "ac", via: "windows" };
+  w.powerMonitor.emit("on-ac"); await new Promise(setImmediate);
+  assert.deepEqual([reads, found, w.l.power.polls], [2, 1, 0], "состояние для Mac без Mac не опрашивается");
+  w.powerMonitor.emit("on-ac"); await new Promise(setImmediate);
+  assert.equal(reads, 2, "нашли — больше не ищем");
+  start(undefined).powerMonitor.emit("on-battery");
+});
