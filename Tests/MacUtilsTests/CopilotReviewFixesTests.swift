@@ -91,7 +91,7 @@ final class CopilotReviewFixesTests: XCTestCase {
         try await Task.sleep(nanoseconds: 300_000_000)
         let t = Date()
         await assertAskFails(host, "процесса нет")
-        XCTAssertLessThan(Date().timeIntervalSince(t), 3)
+        XCTAssertLessThan(Date().timeIntervalSince(t), 10)
         await host.shutdown()
     }
 

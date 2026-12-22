@@ -2,7 +2,9 @@ name: MU Stream
 
 # MU Stream (папка MUStream/, GPL-3.0) собирается и проверяется отдельно от Mac Utils. Ничего не публикует.
 on:
+  # PR в main (выпуск development → main) не нужен: то же дерево уже проверил push в development.
   pull_request:
+    branches-ignore: [main]
     paths: ["MUStream/**", ".github/workflows/mu-stream.yml"]
   push:
     branches: [development]
