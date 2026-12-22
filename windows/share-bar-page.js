@@ -30,9 +30,14 @@ window.bar.onView((v) => render(v, () => {
   const d = el("div", "details");
   if (v.details.title) d.append(el("h2", "", v.details.title));
   if (v.details.text) d.append(el("p", "", v.details.text));
+  if (v.details.top?.length) { const b = el("div", "row wrap top"); b.append(...v.details.top.map(button)); d.append(b); }
   if (v.details.rows?.length) {
     const list = el("div", "list");
     for (const r of v.details.rows) {
+      if (r.pick) {
+        const b = button({ act: r.act, arg: r.arg, label: r.label, kind: r.on ? "pick on" : "pick" });
+        b.setAttribute("aria-pressed", String(!!r.on)); list.append(b); continue;
+      }
       if (!r.act) { list.append(el("div", "", r.text)); continue; }
       const label = el("label"), input = el("input");
       input.type = "checkbox"; input.checked = r.checked; input.onchange = () => window.bar.act(r.act, r.arg);

@@ -685,7 +685,9 @@ app.whenReady().then(() => {
       const all = screen.getAllDisplays(), at = monitor && all.find((d) => place.same(physOf(d), monitor));
       return monitorsList.numberOf(at || screen.getPrimaryDisplay(), all);
     },
-    monitors: hostMonitors, allowMonitor: (n) => { barMonitor = { n, until: Date.now() + USER_ACTION_MS }; },
+    monitors: hostMonitors, allowMonitor: (n, windowId = null) => { barMonitor = { n, windowId, until: Date.now() + USER_ACTION_MS }; },
+    windows: async () => withoutOwnWindows(await desktopCapturer.getSources({ types: ["window"], thumbnailSize: { width: 0, height: 0 } }))
+      .filter((s) => /^window:/.test(s.id || "")).map((s) => ({ id: s.id, name: s.name, on: s.id === chosen?.source?.id })),
     audioApps: () => audioApps(), openWindow: openMainWindow, shield, copyText: (text) => copyText(text),
     notify: (what) => ui?.notify({ key: `station.ev.${what}` }, { kind: "broadcast", group: "station.nav.broadcast" }),
   });
@@ -822,12 +824,12 @@ app.whenReady().then(() => {
       return false;
     }
     previousSource = null;
-    // С окна на экран — только по кнопке ведущего на плашке; зритель переключает лишь мониторы.
-    const byHost = barMonitor?.n === n && Date.now() <= barMonitor.until;
+    // С окна на экран и на другое окно — только по кнопке ведущего на плашке; зритель переключает лишь мониторы.
+    const byHost = barMonitor?.n === n && Date.now() <= barMonitor.until, windowId = byHost ? barMonitor.windowId : null;
     barMonitor = null;
     if (!broadcasting || !Number.isInteger(n) || n < 1 || !(byHost || /^screen:/.test(chosen?.source?.id || ""))) return false;
-    const sources = await desktopCapturer.getSources({ types: ["screen"] });
-    const source = monitorsList.sourceFor(n, sources, screen.getAllDisplays());
+    const sources = await desktopCapturer.getSources({ types: [windowId ? "window" : "screen"], thumbnailSize: { width: 0, height: 0 } });
+    const source = windowId ? withoutOwnWindows(sources).find((s) => s.id === windowId) : monitorsList.sourceFor(n, sources, screen.getAllDisplays());
     if (!source || !chosen) return false;
     nextSource = source;
     // Chromium пускает getDisplayMedia только по действию пользователя, а переключение приходит от зрителя по сети:

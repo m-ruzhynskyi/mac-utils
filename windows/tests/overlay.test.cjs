@@ -741,6 +741,54 @@ test("плашка: с окна на весь экран — только по �
   } finally { host.stop(); }
 });
 
+test("плашка: другое окно в том же эфире — только по кнопке ведущего; метки идут за новым окном; отмена возвращает экран", async () => {
+  const d = monitor(7, { x: 0, y: 0, width: 1920, height: 1080 }, 1, [0, 0], true);
+  const w = world([d], [screenSource(d, 1), { id: "window:4242:0", name: "Окно" }, { id: "window:4343:0", name: "Другое" }]);
+  const host = await start(w);
+  try {
+    await host.share("screen:1:0");
+    const bar = host.fake.windows.find((x) => /Эфир/.test(x.opts.title || ""));
+    w.sources.push({ id: `window:${bar.hwnd}:0`, name: "Эфир" });
+    const act = async (name, arg) => { host.fake.ipc.get("bar:act")({ sender: bar.webContents }, name, arg); await tick(); };
+    const state = (extra = {}) => host.fake.ipc.get("bar-state")(page({ sender: host.main.webContents }), { viewers: ["Саша"], monitors: true, ...extra });
+    const ask = (n) => host.fake.handles.get("switchTo")(page(), n);
+    const view = () => bar.sent.filter(([c]) => c === "bar:view").at(-1)[1];
+    host.fake.ipc.get("bar:size")({ sender: bar.webContents }, { w: 500, h: 50 });
+    state();
+    assert.equal(await ask(60), false, "зритель или страница сами окно не выберут");
+    await act("screens");
+    assert.deepEqual(view().details.rows.filter((r) => r.pick).map((r) => r.label), ["Окно", "Другое"], "своих окон в списке нет");
+    await act("window", `window:${bar.hwnd}:0`);
+    assert.equal(await ask(60), false, "своё окно");
+
+    await act("window", "window:4242:0");
+    assert.equal(await ask(60), true);
+    assert.equal(host.getDisplayMedia().streams.video.id, "window:4242:0"); await tick();
+    state({ switched: 60 });
+    assert.equal(await ask(60), false, "разрешение — на один раз");
+    assert.equal((await host.fake.handles.get("displays")(page())).current, 0, "зрителям: переключать нельзя");
+    assert.equal(await ask(1), false, "зритель с окна на экран не переключит");
+    assert.deepEqual(host.spawned.at(-1), ["track", "4242"]);
+    const rect = { x: 100, y: 50, width: 800, height: 600 };
+    host.track(rect); host.mark(...P); await tick(80);
+    near(host.landed(), expected(rect, ...P), "метка — в новом окне");
+    assert.ok(!bar.destroyed && bar.visible && bar.affinity === 0x11, "плашка та же и защищена");
+
+    await act("screens"); await act("window", "window:4343:0");
+    assert.equal(await ask(60), true);
+    host.getDisplayMedia(); await tick();
+    assert.equal(await ask(0), false); // страница не взяла поток
+    await tick();
+    assert.deepEqual(host.spawned.at(-1), ["track", "4242"], "снова прежнее окно");
+    await act("screens");
+    assert.deepEqual(view().details.rows.filter((r) => r.on).map((r) => r.label), ["Окно"]);
+
+    w.sources.splice(w.sources.findIndex((s) => s.id === "window:4343:0"), 1);
+    await act("window", "window:4343:0");
+    assert.equal(await ask(60), false, "окно закрылось, пока список был открыт");
+  } finally { host.stop(); }
+});
+
 test("выбор монитора без getDisplayMedia (страница не смогла) отменяется switchTo(0): следующий захват — прежний экран", async () => {
   const k = katya();
   const host = await start(world([k.a, k.b, k.c], k.sources));

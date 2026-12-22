@@ -39,9 +39,9 @@ function setup(over = {}) {
     globalShortcut: { register: (k, f) => { if (over.keyTaken) return false; keys.set(k, f); return true; }, unregister: (k) => keys.delete(k) } };
   const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "mu-bar-")), "share-bar.json");
   // Что помощник видит на окне: по умолчанию защита встаёт, как просили.
-  const world = { display: DISPLAY, affinity: (win) => (win.protect ? 0x11 : 0), notes: [], copied: [] };
+  const world = { display: DISPLAY, affinity: (win) => (win.protect ? 0x11 : 0), notes: [], copied: [], open: [{ id: "window:7:0", name: "Отчёт — Word" }, { id: "window:8:0", name: "Чат", on: true }] };
   const bar = createShareBar(electron, { t: i18n.translator("ru"), file, icon: "tray-live.png", command: (c) => commands.push(c), display: () => world.display, windowMonitor: () => 1,
-    monitors: () => ({ list: [{ n: 1 }, { n: 2 }], current: world.display ? 1 : 0 }), allowMonitor: (n) => allowed.push(n), audioApps: async () => ["discord.exe"], shield: createShield((win, done) => done(world.affinity(win)), over.verifyMs), notify: (n) => world.notes.push(n), copyText: (x) => world.copied.push(x), openWindow: () => commands.push("window") });
+    monitors: () => ({ list: [{ n: 1 }, { n: 2 }], current: world.display ? 1 : 0 }), allowMonitor: (n, id) => allowed.push(id ? [n, id] : n), windows: async () => world.open, audioApps: async () => ["discord.exe"], shield: createShield((win, done) => done(world.affinity(win)), over.verifyMs), notify: (n) => world.notes.push(n), copyText: (x) => world.copied.push(x), openWindow: () => commands.push("window") });
   const find = (name) => windows.filter((w) => !w.destroyed && w.file === name);
   return { bar, world, windows, ipc, keys, trays, commands, allowed, file,
     win: () => find("share-bar.html")[0], tools: () => find("share-bar.html")[1], canvas: () => find("share-draw.html")[0],
@@ -142,7 +142,7 @@ test("показывают окно: «Рисовать» объясняет и 
   w.bar.update({ ...STATE, switched: 1 });
   assert.equal(w.bar.state.drawing, true);
   w.bar.update({ ...STATE, switched: 0 });
-  assert.equal(w.bar.view().details.title, "Не получилось переключить экран");
+  assert.equal(w.bar.view().details.title, "Не получилось переключить");
 });
 
 test("звук и экран: только известные программы и мониторы; команда — странице", async () => {
@@ -282,4 +282,46 @@ test("«Зрители»: ваш ID и «Скопировать ID»; стара
 
 test("подсказок в отдельных окнах нет: их увидели бы зрители", () => {
   assert.doesNotMatch(fs.readFileSync(path.join(__dirname, "../share-bar-page.js"), "utf8"), /\.title\s*=/);
+});
+
+test("«Сменить экран»: мониторы и чужие окна; выбранное окно — странице номером 60, только из показанного списка", async () => {
+  const w = setup();
+  w.begin(); w.bar.update(STATE);
+  w.press("window", "window:7:0"); assert.deepEqual(w.commands, [], "список ещё не показан");
+  w.press("screens");
+  assert.equal(w.bar.view().details.rows[0].text, "Ищу открытые окна…");
+  await new Promise(setImmediate);
+  const { top, rows } = w.bar.view().details;
+  assert.deepEqual(top.map((b) => b.label), ["Экран 1", "Экран 2"]);
+  assert.deepEqual(rows.map((r) => r.label || r.text), ["Окна", "Отчёт — Word", "Чат"]);
+  w.press("window", "window:99:0"); w.press("window", "window:8:0");
+  assert.deepEqual(w.commands, [], "не из списка и уже показываемое — ничего не переключаем");
+  w.press("screens"); await new Promise(setImmediate);
+  w.press("window", "window:7:0");
+  assert.deepEqual([w.allowed, w.commands], [[[60, "window:7:0"]], [{ type: "monitor", n: 60 }]]);
+  w.world.display = null; w.bar.begin(); w.bar.update({ ...STATE, id: "4829173056", switched: 60 });
+  assert.equal(w.bar.view().details, null, "переключилось");
+  assert.ok(w.win().visible && w.win().safe, "плашка на месте и защищена");
+  w.press("viewers"); assert.equal(w.bar.view().details.rows[0].text, "Ваш ID: 482 917 3056");
+  w.press("draw"); assert.equal(w.bar.view().details.title, "Зрители не увидят рисунок");
+});
+
+test("окно выбрали во время рисования: рисунок убран, сказано, что в окне рисовать нельзя; обратно на экран — без подсказки", async () => {
+  const w = setup();
+  w.begin(); w.bar.update(STATE); w.press("draw"); w.press("screens"); await new Promise(setImmediate);
+  w.press("window", "window:7:0");
+  w.world.display = null; w.bar.begin(); w.bar.update({ ...STATE, switched: 60 });
+  assert.equal(w.bar.state.drawing, false);
+  assert.equal(w.bar.view().details.title, "Зрители не увидят рисунок");
+  w.press("monitor", 2); w.world.display = DISPLAY; w.bar.begin(); w.bar.update({ ...STATE, switched: 2 });
+  assert.equal(w.bar.view().details, null);
+});
+
+test("окно закрылось до переключения: сказано, что показываем прежнее; смена источника сразу перепроверяет защиту", async () => {
+  const w = setup();
+  w.begin(); w.bar.update(STATE); w.press("screens"); await new Promise(setImmediate);
+  w.press("window", "window:7:0"); w.bar.update({ ...STATE, switched: 0 });
+  assert.equal(w.bar.view().details.title, "Не получилось переключить");
+  w.world.affinity = () => 0; w.bar.begin();
+  assert.ok(!w.win().visible);
 });

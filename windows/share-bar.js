@@ -7,6 +7,7 @@
 // Состояние эфира присылает страница ретранслятора (window.mu.barState). Старая страница его не шлёт — остаются кнопки,
 // которым оно не нужно: рисовать, скрыть, завершить.
 
+const { PICKED_WINDOW } = require("./displays");
 const fs = require("fs");
 const path = require("path");
 
@@ -44,14 +45,15 @@ function resized(bounds, size, area) {
 /**
  * deps: { t, log, theme(), file (JSON «подсказка показана»), icon (значок «Эфир»), command(c) → странице, display() → монитор эфира
  *   или null (показывают окно), windowMonitor() → номер монитора этого окна, monitors() → { list, current },
- *   shield (capture-shield.js), notify("barUnsafe" | "toolsUnsafe"), copyText(text), allowMonitor(n) — ведущий сам выбрал монитор, audioApps() → Promise<string[]|null>, openWindow() }
+ *   shield (capture-shield.js), notify("barUnsafe" | "toolsUnsafe"), copyText(text), allowMonitor(n, windowId) — ведущий сам выбрал монитор или
+ *   окно (n = PICKED_WINDOW), windows() → Promise<[{ id, name, on }]> — чужие окна, audioApps() → Promise<string[]|null>, openWindow() }
  */
 function createShareBar(electron, deps) {
   const { BrowserWindow, Tray, Menu, globalShortcut, ipcMain, nativeImage, screen } = electron;
   const { t } = deps;
   const log = deps.log || (() => {});
   let blocked = false; // защита плашки от захвата не встала: до «Показать плашку» не показываем
-  let live = false, hidden = false, section = null, page = null, hotkey = false, tray = null, apps = null, pendingDraw = false;
+  let live = false, hidden = false, section = null, page = null, hotkey = false, tray = null, apps = null, windows = null, pendingDraw = false;
   let bar = null, tools = null, canvas = null;
   let pen = { tool: "pen", color: "red", fade: false };
   let explained = false;
@@ -70,8 +72,9 @@ function createShareBar(electron, deps) {
     if (section === "drawingGone") return { title: t("station.bar.drawingGone"), text: t("station.bar.drawingGoneText"), buttons: [button("closeSection", "close")] };
     if (section === "screens") {
       const { list, current } = deps.monitors();
-      if (list.length < 2 && current) return { rows: [{ text: t("station.bar.oneScreen") }] };
-      return { title: t("station.bar.pickScreen"), buttons: list.map((d) => ({ act: "monitor", arg: d.n, label: t("station.bar.screen", { n: d.n }), kind: d.n === current ? "on" : "" })) };
+      const rows = windows === null ? [{ text: t("station.bar.windowsLoading") }] : !windows.length ? [{ text: t("station.bar.noWindows") }]
+        : [{ text: t("station.bar.windows") }, ...windows.map((w) => ({ act: "window", arg: w.id, label: w.name || t("station.bar.untitled"), pick: true, on: w.on }))];
+      return { title: t("station.bar.pickScreen"), rows, top: list.map((d) => ({ act: "monitor", arg: d.n, label: t("station.bar.screen", { n: d.n }), kind: d.n === current ? "on" : "" })) };
     }
     if (section === "sound") {
       const names = [...new Set([...(page?.muted || []), ...(apps || [])])].sort((a, b) => a.localeCompare(b));
@@ -86,7 +89,7 @@ function createShareBar(electron, deps) {
       return { title: t("station.bar.oneWindowTitle"), text: t(page?.monitors ? "station.bar.oneWindowText" : "station.bar.oneWindowManual"),
                buttons: [...(page?.monitors ? [button("wholeScreen", "wholeScreen", "pri")] : []), button("closeSection", "dontDraw")] };
     }
-    if (section === "switchFailed") return { title: t("station.bar.switchFailed"), buttons: [button("closeSection", "close")] };
+    if (section === "switchFailed") return { title: t("station.bar.switchFailed"), text: t("station.bar.switchFailedText"), buttons: [button("closeSection", "close")] };
     return null;
   }
   function view() {
@@ -165,8 +168,9 @@ function createShareBar(electron, deps) {
 
   /** Захват начался или перешёл на другой источник. */
   function begin() {
-    if (live) { section = null; return dropDrawing(); }
-    live = true; hidden = false; blocked = false; section = null; page = null; apps = null; pendingDraw = false;
+    // Источник другой, окно плашки то же: защиту перепроверяем сразу, не дожидаясь срока.
+    if (live) { section = null; windows = null; if (alive(bar)) deps.shield.verify(bar); return dropDrawing(); }
+    live = true; hidden = false; blocked = false; section = null; page = null; apps = null; windows = null; pendingDraw = false;
     try { hotkey = globalShortcut.register(HOTKEY, toggle) === true; } catch (_) { hotkey = false; }
     makeBar();
     try {
@@ -179,7 +183,7 @@ function createShareBar(electron, deps) {
 
   function end() {
     if (!live) return;
-    live = false; page = null; section = null; hidden = false; pendingDraw = false;
+    live = false; page = null; windows = null; section = null; hidden = false; pendingDraw = false;
     stopDrawing();
     if (hotkey) try { globalShortcut.unregister(HOTKEY); } catch (_) {}
     hotkey = false;
@@ -197,7 +201,7 @@ function createShareBar(electron, deps) {
     if (next.switched !== null) {
       const draw = pendingDraw && next.switched > 0;
       pendingDraw = false; // «Рисунок убран» поставил begin() этого же переключения — не прячем.
-      section = !next.switched ? "switchFailed" : section === "drawingGone" && !draw ? section : null;
+      section = !next.switched ? "switchFailed" : !draw && (section === "drawingGone" || (section === "oneWindow" && !deps.display())) ? section : null;
       if (draw) startDrawing();
     }
     refresh();
@@ -264,7 +268,7 @@ function createShareBar(electron, deps) {
   }
   /** Показ перешёл на другой экран или экран изменился: рисунок стоял на прежнем — убираем и говорим об этом. */
   function dropDrawing() {
-    if (alive(canvas)) { stopDrawing(); section = "drawingGone"; }
+    if (alive(canvas)) { stopDrawing(); section = deps.display() ? "drawingGone" : "oneWindow"; }
     refresh();
   }
   /** Запросы — в окне MU Station под холстом: клики должны проходить сквозь него. */
@@ -287,12 +291,27 @@ function createShareBar(electron, deps) {
   const ACTIONS = {
     draw, hide, confirmHide,
     closeSection: () => { section = null; refresh(); },
-    viewers: () => flip("viewers"), screens: () => flip("screens"),
+    viewers: () => flip("viewers"), 
+    screens: () => {
+      windows = null; flip("screens");
+      if (section !== "screens") return;
+      const got = (list) => { windows = (Array.isArray(list) ? list : []).filter((w) => typeof w?.id === "string").slice(0, 60).map((w) => ({ id: w.id, name: line(w.name), on: !!w.on })); refresh(); };
+      Promise.resolve(deps.windows()).then(got, () => got([]));
+    },
     sound: () => {
       flip("sound");
       if (section === "sound") Promise.resolve(deps.audioApps()).then((list) => { apps = programs(list); refresh(); }, () => {});
     },
     monitor: (n) => monitor(n),
+    // Только окно из показанного списка; уже показываемое — нечего менять.
+    window: (id) => {
+      const picked = page?.monitors && (windows || []).find((w) => w.id === id);
+      if (!picked) return;
+      if (picked.on) { section = null; return refresh(); }
+      pendingDraw = false;
+      deps.allowMonitor(PICKED_WINDOW, id);
+      deps.command({ type: "monitor", n: PICKED_WINDOW });
+    },
     wholeScreen: () => monitor(deps.windowMonitor(), true),
     mute: (name) => {
       if (!page?.sound || typeof name !== "string" || ![...page.muted, ...(apps || [])].includes(name)) return;
