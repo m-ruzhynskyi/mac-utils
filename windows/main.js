@@ -806,7 +806,9 @@ app.whenReady().then(() => {
   const userData = app.getPath("userData");
   screenPrefs = new shareScreen.ScreenPrefs(path.join(userData, "share-screen.json"));
   // Обновились с «Mac Utils Share» (настройки уже были) — «Пока вас не было» скажет про новое имя.
-  const upgraded = ["mu-link.json", "share-screen.json", "server.json", "remote-connections.json"].some((f) => fs.existsSync(path.join(userData, f)));
+  const upgraded = ["mu-link.json", "share-screen.json", "server.json", "remote-connections.json"].some((f) => fs.existsSync(path.join(userData, f)))
+    // Очень старая версия без настроек оставила только журналы; в этом запуске в них ещё ничего не писали.
+    || ["mu-link.log", "winter.log", "overlay.log"].some((f) => fs.existsSync(path.join(app.getPath("logs"), f)));
   stationPrefs = new StationPrefs(path.join(userData, "station.json"));
   // Новая установка — вопрос «Как вы пользуетесь этим ПК?»; уже стояла — всё как было. До MU Link: он читает выключатели.
   stationPrefs.initSetup(upgraded);
@@ -897,6 +899,7 @@ app.whenReady().then(() => {
       install: (version) => { quitReason ||= `тихое обновление до ${version}`; autoUpdater.quitAndInstall(true, true); },
       quitNow: (reason) => quitWith(reason) });
   } catch (e) { linkLog(`server: не запустился: ${e && e.message}`); station = null; }
+  try { ui?.serverReady(); } catch (e) { linkLog(`ui: обновления до ответа: ${e && e.message}`); }
   try {
     remoteConnections = require("./remote").init(require("electron"), { icon: path.join(__dirname, "assets", "icon.png"), copyText,
       externalTray: true, onTrayChange: refreshTray, active: ui ? ui.featureOn("remote") : true,

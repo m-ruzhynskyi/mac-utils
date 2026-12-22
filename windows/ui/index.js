@@ -108,7 +108,7 @@ function init(electron, deps) {
     let osName = facts.os || "";
     if (!osName) { try { osName = checklist.editionName(os.version(), os.release()); } catch (_) {} }
     return {
-      now: Date.now(), lang: i18n.getLang(), appName: deps.appName, version: deps.version, theme: prefs.data.theme, setup: prefs.data.setup, since: prefs.data.since,
+      now: Date.now(), lang: i18n.getLang(), appName: deps.appName, version: deps.version, theme: prefs.data.theme, setup: prefs.data.setup, fresh: prefs.data.fresh, since: prefs.data.since,
       host: { name: l?.store?.name || os.hostname(), os: osName, uptimeSec },
       features, available,
       link: linkState(),
@@ -127,6 +127,11 @@ function init(electron, deps) {
   }
   const model = () => view.build(snapshot());
 
+  /** «Сервер» поднялся (main.js): пока на вопрос не ответили, обновления — как в «Просто ПК». */
+  function serverReady() {
+    if (prefs.data.setup === "ask" && mod("server")) ACTIONS.setUpdateMode(SETUPS.pc.updates);
+  }
+
   // ---------- действия окна ----------
   const ACTIONS = {
     feature: (a) => (a && typeof a.id === "string" ? catalog.set(a.id, !!a.on) : false),
@@ -143,7 +148,7 @@ function init(electron, deps) {
       mod("link")?.applyFeatures?.();
       mod("remote")?.setActive?.(p.mac);
       readChecklist();
-      if (p.updates) ACTIONS.setUpdateMode(p.updates);
+      ACTIONS.setUpdateMode(p.updates);
       return true;
     },
     setWinterRdp: (m) => { if (!view.WINTER_RDP.some((o) => o.id === m)) return false; need("server").setWinterRdp(m); return true; },
@@ -410,7 +415,7 @@ function init(electron, deps) {
   const offLang = i18n.onChange(() => { try { tray?.refresh?.(); } catch (_) {} i18n.broadcast(electron.BrowserWindow); refresh(); });
 
   return {
-    catalog, featureOn, journal, prefs, menu, trayIcon, attachTray, refresh, notify, fileReceived, batchReceived, sendEvent, sendRejected, sessionChanged,
+    catalog, featureOn, journal, prefs, menu, trayIcon, attachTray, refresh, notify, fileReceived, batchReceived, sendEvent, sendRejected, sessionChanged, serverReady,
     open: (section) => win.open(section), isOpen: () => win.isOpen(), model,
     dispose() { disposed = true; offLang(); timers.forEach(clearInterval); clearTimeout(pending); toaster.dispose(); win.dispose(); },
   };

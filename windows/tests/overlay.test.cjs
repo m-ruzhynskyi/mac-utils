@@ -950,6 +950,7 @@ const sessionLine = (host, d) => {
 test("обновление без окон: скачанное не спрашивает ни в эфире, ни без него; «Обновить сейчас» — тихая установка с перезапуском", async () => {
   const d = monitor(7, { x: 0, y: 0, width: 1920, height: 1080 }, 1, [0, 0], true);
   const w = world([d], [screenSource(d, 1)]);
+  fs.writeFileSync(path.join(w.logs, "server.json"), JSON.stringify({ updates: "night" })); // уже стояла; новая до ответа ставит сразу
   const host = await start(w);
   try {
     const downloaded = host.updater.get("update-downloaded");
@@ -1398,8 +1399,25 @@ test("новая установка: до ответа «Как вы польз�
   try {
     for (const id of ["clip", "files", "sendToMac", "ups", "power", "remote"]) assert.equal(w.linkOpts.featureOn(id), false, id);
     assert.equal(JSON.parse(fs.readFileSync(path.join(w.logs, "station.json"), "utf8")).setup, "ask");
+    assert.equal(JSON.parse(fs.readFileSync(path.join(w.logs, "server.json"), "utf8")).updates, "idle", "обновления до ответа — как в «Просто ПК»");
   } finally { host.stop(); }
 });
+
+for (const [file, text] of [["server.json", JSON.stringify({ updates: "night" })], ["mu-link.json", "{}"], ["remote-connections.json", "{}"], ["mu-link.log", "x\n"], ["winter.log", "x\n"], ["overlay.log", "x\n"]]) {
+  test(`уже стояла (от прежней версии остался только ${file}): вопроса нет, функции включены, обновления ночью`, async () => {
+    const w = screenWorld();
+    fs.writeFileSync(path.join(w.logs, file), text);
+    const host = await start(w);
+    try {
+      const saved = JSON.parse(fs.readFileSync(path.join(w.logs, "station.json"), "utf8"));
+      assert.deepEqual([saved.setup, saved.serverMode], ["server", true]);
+      for (const id of ["clip", "files", "sendToMac", "ups", "power", "remote"]) assert.equal(w.linkOpts.featureOn(id), true, id);
+      assert.equal(w.remoteOpts.active, true);
+      const srv = path.join(w.logs, "server.json");
+      if (fs.existsSync(srv)) assert.equal(JSON.parse(fs.readFileSync(srv, "utf8")).updates ?? "night", "night");
+    } finally { host.stop(); }
+  });
+}
 
 test("share-screen: настройка по умолчанию вкл, сохраняется; остаться в трее — только с треем; ошибки main — в журнал только в Electron", () => {
   const S = require("../share-screen");

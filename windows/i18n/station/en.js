@@ -123,14 +123,17 @@ module.exports = {
   // ---------- updates ----------
   "station.update.night.title": "At night, 03:00–06:00",
   "station.update.night.sub": "if there is no RDP or broadcast; otherwise the next night",
+  "station.update.night.subPc": "if no one is connected and there is no broadcast; otherwise the next night",
   "station.update.idle.title": "As soon as no one is connected",
   "station.update.idle.sub": "RDP disconnected or the PC is idle — after 5 min",
+  "station.update.idle.subPc": "no one is connected or the PC is idle — after 5 min",
   "station.update.manual.title": "Manually only",
   "station.update.manual.sub": "the “Update now” button in Overview",
   "station.updateTile.title": "Update",
   "station.updateTile.chipReady": "downloaded",
   "station.updateTile.ready": "Version {v} is ready",
   "station.updateTile.plan.night": "I’ll install it at night (03:00–06:00) when there is no RDP or broadcast.",
+  "station.updateTile.plan.nightPc": "I’ll install it at night (03:00–06:00) when no one is connected and there is no broadcast.",
   "station.updateTile.plan.idle": "I’ll install it once no one has been working for 5 min.",
   "station.updateTile.plan.manual": "Waiting for your click.",
   "station.updateTile.gap": "The Mac link drops for about 10 s.",
@@ -298,6 +301,7 @@ module.exports = {
 
   // ---------- Settings ----------
   "station.params.about": "{app} {v} — {subtitle}. Formerly “Mac Utils Share”: your Mac link, PC key and settings were kept.",
+  "station.params.aboutNew": "{app} {v} — {subtitle}.",
 
   // ---------- tray ----------
   "station.tray.open": "Open MU Station",

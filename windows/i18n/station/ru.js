@@ -122,14 +122,17 @@ module.exports = {
   // ---------- обновления ----------
   "station.update.night.title": "Ночью, 03:00–06:00",
   "station.update.night.sub": "если нет RDP и трансляции; иначе — следующей ночью",
+  "station.update.night.subPc": "если никто не подключён и нет трансляции; иначе — следующей ночью",
   "station.update.idle.title": "Сразу, когда никто не подключён",
   "station.update.idle.sub": "RDP отключился или ПК простаивает — через 5 мин",
+  "station.update.idle.subPc": "никто не подключён или ПК простаивает — через 5 мин",
   "station.update.manual.title": "Только вручную",
   "station.update.manual.sub": "кнопка «Обновить сейчас» в «Обзоре»",
   "station.updateTile.title": "Обновление",
   "station.updateTile.chipReady": "скачано",
   "station.updateTile.ready": "Версия {v} готова",
   "station.updateTile.plan.night": "Поставлю ночью (03:00–06:00), когда нет RDP и трансляции.",
+  "station.updateTile.plan.nightPc": "Поставлю ночью (03:00–06:00), когда никто не подключён и нет трансляции.",
   "station.updateTile.plan.idle": "Поставлю, когда никто не работает 5 мин.",
   "station.updateTile.plan.manual": "Ждёт вашей кнопки.",
   "station.updateTile.gap": "Связь с Mac прервётся на ~10 с.",
@@ -297,6 +300,7 @@ module.exports = {
 
   // ---------- «Параметры» ----------
   "station.params.about": "{app} {v} — {subtitle}. Раньше называлась «Mac Utils Share»: связь с Mac, ключ ПК и настройки сохранены.",
+  "station.params.aboutNew": "{app} {v} — {subtitle}.",
 
   // ---------- трей ----------
   "station.tray.open": "Открыть MU Station",

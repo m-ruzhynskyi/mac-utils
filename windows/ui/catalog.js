@@ -46,13 +46,13 @@ const MAC_FEATURES = ["clip", "files", "sendToMac", "links", "power", "ups"];
 const SETUPS = {
   pc: { mac: false, serverMode: false, updates: "idle" },
   mac: { mac: true, serverMode: false, updates: "idle" },
-  server: { mac: true, serverMode: true, updates: null }, // обновления — как по умолчанию, ночью
+  server: { mac: true, serverMode: true, updates: "night" },
 };
 
 class StationPrefs {
   constructor(file) {
     this.file = file || null;
-    this.data = { features: Object.fromEntries(OWN.map((id) => [id, true])), theme: "system", seenAt: 0, lastVersion: "", since: 0, lang: "", setup: null, serverMode: true };
+    this.data = { features: Object.fromEntries(OWN.map((id) => [id, true])), theme: "system", seenAt: 0, lastVersion: "", since: 0, lang: "", setup: null, fresh: false, serverMode: true };
     this.existed = !!this.file && fs.existsSync(this.file); // файл без setup — от прежней версии (initSetup)
     if (this.file) {
       try {
@@ -63,6 +63,7 @@ class StationPrefs {
         if (typeof d?.lastVersion === "string") this.data.lastVersion = d.lastVersion.slice(0, 40);
         if (Number.isFinite(d?.since)) this.data.since = d.since;
         if (d?.setup === "ask" || Object.hasOwn(SETUPS, d?.setup ?? "")) this.data.setup = d.setup;
+        this.data.fresh = d?.fresh === true;
         if (typeof d?.serverMode === "boolean") this.data.serverMode = d.serverMode;
         if (LANGS.includes(d?.lang)) this.data.lang = d.lang; // "" — ещё не выбран (main берёт установщик или систему)
       } catch (_) {}
@@ -71,12 +72,12 @@ class StationPrefs {
 
   /**
    * Первый запуск версии с вопросом. Уже стояла (upgraded или station.json без setup) — вопроса нет, всё как было. Новая — "ask", функции
-   * для Mac выключены до ответа. Сохраняется сразу: со второго запуска настройки есть и у новой установки.
+   * для Mac выключены до ответа; fresh — «раньше называлась…» ей не говорим. Сохраняется сразу: со второго запуска настройки есть и у новой установки.
    */
   initSetup(upgraded) {
     if (this.data.setup !== null) return;
     this.set(upgraded || this.existed ? { setup: "server", serverMode: true }
-      : { setup: "ask", serverMode: false, features: Object.fromEntries(OWN.map((id) => [id, false])) });
+      : { setup: "ask", fresh: true, serverMode: false, features: Object.fromEntries(OWN.map((id) => [id, false])) });
   }
 
   set(patch) {

@@ -40,6 +40,7 @@ function world(t, { dir = fs.mkdtempSync(path.join(os.tmpdir(), "setup-")), upgr
     spawn: () => { const c = Object.assign(new EventEmitter(), { stdout: new EventEmitter(), stdin: { end() {} }, kill() {} }); w.kids.push(c); return c; },
     peers: () => [{ name: "MacBook", address: "100.64.0.7" }], onRules: (r) => w.rules.push(r), install: (v) => w.installs.push(v),
     loadDeps: { cpus: () => [], totalmem: () => 8e9, freemem: () => 2e9, uptime: () => 10, statfs: () => ({ bavail: 1e6, bsize: 1000 }) } });
+  w.ui.serverReady(); // main.js — сразу после server.init
   w.session = (d) => w.kids[0].stdout.emit("data", Buffer.from(JSON.stringify({ sid: 2, proto: 2, state: 0, locked: 0, w: 1920, h: 1080, rdpclip: 1, client: "MACBOOK", addr: "100.64.0.7", ...d }) + "\n"));
   w.act = async (name, arg) => { // как окно: через station:act
     if (!w.ui.isOpen()) w.ui.open("overview");
@@ -95,6 +96,8 @@ test("новая: вопрос до ответа, и после перезапу
   const w = world(t);
   assert.deepEqual(w.ui.model().first, { suggest: "pc" });
   for (const id of [...MAC, "remote", "serverMode"]) assert.equal(w.ui.featureOn(id), false, id);
+  assert.equal(w.server.prefs.data.updates, "idle", "до ответа обновления — как в «Просто ПК»");
+  assert.equal(w.server.planner.mode, "idle");
   // Второй запуск: server.json уже есть — main считает установку старой, но вопрос остаётся.
   const again = new catalog.StationPrefs(path.join(w.dir, "station.json"));
   again.initSetup(true);
@@ -176,7 +179,7 @@ test("«Сервер»: всё, обновления ночью; «Режим с
   const w = world(t);
   await w.act("chooseSetup", "server");
   assert.deepEqual(tiles(w.ui.model()), ["link", "session", "power", "load", "update", "server"]);
-  assert.equal(w.server.prefs.data.updates, "night");
+  assert.equal(w.server.prefs.data.updates, "night", "до ответа было «сразу» — «Сервер» возвращает ночь");
   await w.act("setWinterRdp", "pause");
   const before = { ...w.server.prefs.data };
   await w.act("feature", { id: "serverMode", on: false });
@@ -187,15 +190,42 @@ test("«Сервер»: всё, обновления ночью; «Режим с
   assert.deepEqual(w.server.prefs.data, before);
 });
 
-test("status для Mac одинаков с «Режимом сервера» и без него", async (t) => {
-  const w = world(t);
-  await w.act("chooseSetup", "server");
-  w.session({});
-  const on = w.server.extraStatus();
-  await w.act("feature", { id: "serverMode", on: false });
-  const off = w.server.extraStatus();
-  assert.deepEqual(off, on);
-  for (const k of ["session", "load", "update", "wol"]) assert.ok(off[k], k);
+test("status для Mac — настоящие сеанс, нагрузка и Wake-on-LAN при любом ответе; «Режим сервера» их не меняет", async (t) => {
+  for (const id of ["pc", "mac", "server"]) {
+    const w = world(t);
+    await w.act("chooseSetup", id);
+    w.session({});
+    w.server.setUpdate({ version: "10.0.0" });
+    for (const on of [true, false]) {
+      await w.act("feature", { id: "serverMode", on });
+      const s = w.server.extraStatus();
+      assert.deepEqual([s.session.kind, s.session.state, s.session.client], ["rdp", "active", "MACBOOK"], id);
+      assert.ok(s.load, id);
+      assert.equal(s.wol.mac, "AA:BB:CC:DD:EE:FF", id);
+      assert.deepEqual(s.update, { pending: "10.0.0", when: id === "server" ? "night" : "idle" }, id);
+    }
+  }
+});
+
+test("без режима сервера: в «Параметрах» и плитке обновления нет RDP, новой установке не говорят про прежнее имя", async (t) => {
+  for (const lang of i18n.LANGS) {
+    const w = world(t);
+    await w.act("chooseSetup", "pc");
+    i18n.setLang(lang);
+    w.server.setUpdate({ version: "10.0.0" });
+    for (const mode of view.UPDATE_MODES) {
+      await w.act("setUpdateMode", mode);
+      const m = w.ui.model();
+      assert.doesNotMatch(JSON.stringify([m.server.updates, m.params, m.overview.tiles.find((x) => x.id === "update")]), /RDP|Mac Utils Share|"station\./, `${lang} ${mode}`);
+    }
+    await w.act("feature", { id: "serverMode", on: true });
+    assert.match(JSON.stringify(w.ui.model().server.updates), /RDP/, "на сервере — как было");
+    const old = fs.mkdtempSync(path.join(os.tmpdir(), "setup-"));
+    const u = world(t, { dir: old, upgraded: true });
+    i18n.setLang(lang);
+    assert.match(u.ui.model().params.about, /Mac Utils Share/, "обновились — прежнее имя названо");
+  }
+  i18n.setLang("ru");
 });
 
 test("вопрос и окно «Просто ПК» — на трёх языках, en без кириллицы", () => {

@@ -615,13 +615,17 @@ function init(electron, options = {}) {
   applyEnabled();
   refreshPrograms();
   ensureWindowMenu();
-  // Первый запуск без файла — один раз подсказка в трее (без модальных окон): где вход в подключения.
-  if (!settings.data.file && !settings.data.entryHintShown && (options.externalTray ? typeof options.notify === "function" : typeof tray?.displayBalloon === "function")) {
+  // Первый запуск без файла — один раз подсказка в трее (без модальных окон): где вход в подключения. Модуль выключен в
+  // каталоге (новая установка до ответа, «Просто ПК») — клавиши и пункта нет: подсказка ждёт включения.
+  function firstHint() {
+    if (!active || settings.data.file || settings.data.entryHintShown) return;
+    if (options.externalTray ? typeof options.notify !== "function" : typeof tray?.displayBalloon !== "function") return;
     try {
       balloon(tr("remote.title"), tr("remote.hint.first", { hotkey: settings.data.hotkey }));
       settings.update({ entryHintShown: true });
     } catch (_) {}
   }
+  firstHint();
 
   function setActive(on) {
     if (active === !!on) return;
@@ -633,6 +637,7 @@ function init(electron, options = {}) {
       try { secretClipboard.flush(); } catch (_) {}
     }
     applyEnabled();
+    firstHint();
   }
 
   return {

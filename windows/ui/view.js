@@ -13,7 +13,8 @@ const NEW_DAYS = 30; // плашка «новое» у функций с isNew �
 const UPDATE_MODES = ["night", "idle", "manual"];
 const WINTER_MODES = ["eco", "normal", "pause"];
 
-const updateOptions = (t) => UPDATE_MODES.map((id) => ({ id, title: t(`station.update.${id}.title`), sub: t(`station.update.${id}.sub`) }));
+// Без режима сервера — те же сроки, но без слова RDP.
+const updateOptions = (t, srv) => UPDATE_MODES.map((id) => ({ id, title: t(`station.update.${id}.title`), sub: t(`station.update.${id}.${srv || id === "manual" ? "sub" : "subPc"}`) }));
 const winterOptions = (t) => WINTER_MODES.map((id) => ({ id, title: t(`station.winterRdp.${id}`) }));
 // Для проверки имён в ui/index.js (setUpdateMode, setWinterRdp) — без текста.
 const UPDATE_OPTIONS = UPDATE_MODES.map((id) => ({ id }));
@@ -128,7 +129,7 @@ function updateTile(s, t) {
   const title = t("station.updateTile.title");
   if (u.pending) {
     return { id: "update", icon: "update", title, chip: { kind: "info", text: t("station.updateTile.chipReady") }, big: t("station.updateTile.ready", { v: u.pending }),
-      sub: `${t(`station.updateTile.plan.${mode}`)} ${linkShown(s) ? t("station.updateTile.gap") : ""}`.trim(), actions: [{ act: "installUpdate", label: t("station.common.updateNow"), kind: "p" }] };
+      sub: `${t(mode === "night" && !serverOn(s) ? "station.updateTile.plan.nightPc" : `station.updateTile.plan.${mode}`)} ${linkShown(s) ? t("station.updateTile.gap") : ""}`.trim(), actions: [{ act: "installUpdate", label: t("station.common.updateNow"), kind: "p" }] };
   }
   return { id: "update", icon: "update", title, chip: { kind: "mute", text: t(mode === "manual" ? "station.updateTile.chipManual" : "station.updateTile.chipAuto") }, big: t("station.updateTile.version", { v: s.version || "—" }),
     sub: mode === "manual" ? t("station.updateTile.manualSub") : t(`station.updateTile.auto.${mode}`),
@@ -346,7 +347,7 @@ function build(s) {
     server: {
       session: { ...sess, chips: [sess.chip, s.rules?.fromLinkedMac ? { kind: "ok", text: t("station.session.sameMac") } : null].filter(Boolean) },
       rules: rulesRows(s, t),
-      updates: { value: s.update?.mode || "night", options: updateOptions(t), pending: s.update?.pending || null },
+      updates: { value: s.update?.mode || "night", options: updateOptions(t, srv), pending: s.update?.pending || null },
       checklist: { title: list.length ? t("station.server.checklistCount", { ok: sum.ok, total: list.length }) : t("station.server.checklist"), items },
     },
     sections: sectionsView(s, t),
@@ -354,7 +355,7 @@ function build(s) {
       serverMode: srv, link: linkShown(s),
       autostart: { on: !!s.features.autostart, blocked: s.features.autostart && s.server?.autostartActive === false },
       updates: s.update?.mode || "night", theme: s.theme || "system", lang: t.lang,
-      about: t("station.params.about", { app: s.appName || "MU Station", v: s.version || "", subtitle }),
+      about: t(s.fresh ? "station.params.aboutNew" : "station.params.about", { app: s.appName || "MU Station", v: s.version || "", subtitle }),
     },
     tray: { tooltip: `${s.appName || "MU Station"} · ${head.text}${head.tail ? ` · ${head.tail}` : ""}` },
   };
