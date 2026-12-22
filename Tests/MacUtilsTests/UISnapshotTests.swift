@@ -1021,14 +1021,16 @@ final class UISnapshotTests: XCTestCase {
                 ShareViewerToolbar(tool: .constant(.draw), color: .constant("green"), playGame: {}).padding(26)
             }
         }
-        bothThemes("mac-watch-status", size: NSSize(width: 760, height: 760)) {
+        bothThemes("mac-watch-status", size: NSSize(width: 760, height: 900)) {
             ZStack {
                 Color.black
                 VStack(spacing: 16) {
                     ViewerStatusCard(.progress("Подключаюсь…"))
                     ViewerStatusCard(.progress("Ждём, пока 603 118 4472 разрешит подключение…"))
-                    ViewerStatusCard(.notice("Ведущий переподключается…"))
-                    ViewerStatusCard(.reconnecting("Переподключаюсь… попытка 2", disconnect: {}))
+                    ViewerStatusCard(.message("Связь прервалась", detail: "Подключаюсь снова, попытка 2 из 7.", busy: true, close: {}))
+                    ViewerStatusCard(.message("Связь оборвалась", detail: "Саша: связь пропала и не вернулась за 45 секунд. На экране последний кадр.",
+                                              retryTitle: "Подключиться снова", retry: {}, close: {}))
+                    ShareStoppedCard(reason: "Связь с сервером прервалась", restart: {}, close: {})
                     ViewerStatusCard(.ended("Трансляция завершена", warning: "Ключ этого компьютера изменился.",
                                             accept: {}, dismiss: {}))
                 }

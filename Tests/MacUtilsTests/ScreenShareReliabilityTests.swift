@@ -120,13 +120,61 @@ final class ScreenShareReliabilityTests: XCTestCase {
         XCTAssertGreaterThan(total, TimeInterval([1, 2, 3, 5, 8, 10, 15].reduce(0, +)))
     }
 
-    func testRetriesEndWithHonestMessage() {
+    func testRetriesEndWithHonestReason() {
         let limit = ShareViewerReconnect.delays.count
-        XCTAssertEqual(ShareViewerReconnect.onDrop(wasWatching: false, attemptsMade: limit, status: 404), .end("Трансляция завершена"))
-        XCTAssertEqual(ShareViewerReconnect.onDrop(wasWatching: false, attemptsMade: limit, status: nil),
-                       .end("Связь с ведущим потеряна — переподключиться не удалось"))
-        XCTAssertEqual(ShareViewerReconnect.onDrop(wasWatching: false, attemptsMade: limit, status: 429),
-                       .end("Связь с ведущим потеряна — переподключиться не удалось"))
+        for status in [404, nil, 429] {
+            XCTAssertEqual(ShareViewerReconnect.onDrop(wasWatching: false, attemptsMade: limit, status: status), .end)
+        }
+        XCTAssertEqual(ShareViewerEnding.onFailure(status: 404), .notLive)
+        for status in [nil, 0, 101] { XCTAssertEqual(ShareViewerEnding.onFailure(status: status), .noServer) }
+        for status in [403, 426, 429, 500] { XCTAssertEqual(ShareViewerEnding.onFailure(status: status), .failed) }
+        XCTAssertEqual(ShareViewerEnding.onError(code: "rate-limited"), .failed)
+        XCTAssertNil(ShareViewerEnding.onError(code: "id-claimed"), "повтор не поможет — кнопки нет")
+        XCTAssertNil(ShareViewerEnding.onError(code: "upgrade-required"))
+    }
+
+    // MARK: - Конец трансляции: закончили или обрыв
+
+    func testEndedMeansFinishedUnlessHostWasReconnecting() {
+        XCTAssertEqual(ShareViewerEnding.onEnded(hostReconnecting: false), .finished)
+        XCTAssertEqual(ShareViewerEnding.onEnded(hostReconnecting: true), .hostLost)
+    }
+
+    /// Ведущий закончил — окно закрылось; связь пропала — то же окно с причиной, «Подключиться снова» и «Закрыть».
+    @MainActor func testViewerWindowAfterTheEnd() {
+        let viewer = ShareViewer.shared
+        defer { viewer.windowClosed() }
+        viewer.showWindow()
+        viewer.broadcastEnded()
+        XCTAssertFalse(viewer.isWindowOpen)
+        XCTAssertEqual(viewer.state, .idle)
+
+        viewer.showWindow()
+        viewer.hostReconnecting = true
+        viewer.broadcastEnded()
+        XCTAssertTrue(viewer.isWindowOpen, "окно остаётся")
+        XCTAssertEqual(viewer.ending, .hostLost)
+        XCTAssertFalse(viewer.hostReconnecting)
+        guard case .ended = viewer.state else { return XCTFail("\(viewer.state)") }
+        XCTAssertFalse(viewer.state.isConnected, "после конца сами не подключаемся")
+
+        viewer.finish(.declined)
+        XCTAssertEqual(viewer.ending?.retryTitle, "Попросить ещё раз")
+        XCTAssertTrue(viewer.isWindowOpen)
+        viewer.closeWindow()
+        XCTAssertFalse(viewer.isWindowOpen)
+    }
+
+    /// Неверный ID: повторять нечего, прошлая причина не остаётся.
+    @MainActor func testBadIDHasNothingToRetry() {
+        let viewer = ShareViewer.shared
+        defer { viewer.windowClosed() }
+        viewer.finish(.notLive)
+        viewer.watch(code: "12")
+        XCTAssertNil(viewer.ending)
+        let state = viewer.state
+        viewer.retry()
+        XCTAssertEqual(viewer.state, state)
     }
 
     /// Снова пошла картинка — счётчик обнулён (в коде), и следующий обрыв опять начинается с первой попытки.
@@ -135,7 +183,7 @@ final class ScreenShareReliabilityTests: XCTestCase {
     }
 
     func testStatusText() {
-        XCTAssertEqual(ShareViewerReconnect.status(attempt: 2), "Связь потеряна, переподключаюсь… (попытка 2 из 7)")
+        XCTAssertEqual(ShareViewerReconnect.status(attempt: 2), "Подключаюсь снова, попытка 2 из 7.")
     }
 
     func testSilentConnectionDetection() {

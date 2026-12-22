@@ -1,6 +1,23 @@
 {
   "sourceLanguage" : "ru",
   "strings" : {
+    "%@ больше не показывает экран." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ is no longer sharing their screen."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ більше не показує екран."
+          }
+        }
+      }
+    },
     "%@ вышел из игры" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -150,6 +167,57 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%@: перемикання моніторів вимкнено"
+          }
+        }
+      }
+    },
+    "%@: пропала связь" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@: connection lost"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@: зник зв’язок"
+          }
+        }
+      }
+    },
+    "%@: решает, показать ли вам экран." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ is deciding whether to show you the screen."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@: вирішує, чи показати вам екран."
+          }
+        }
+      }
+    },
+    "%@: связь пропала и не вернулась за 45 секунд." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@: the connection was lost and didn’t return within 45 seconds."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@: зв’язок зник і не повернувся за 45 секунд."
           }
         }
       }
@@ -324,19 +392,19 @@
         }
       }
     },
-    "Вам не разрешили подключиться" : {
+    "Вам не разрешили смотреть" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "You weren’t allowed to connect"
+            "value" : "You weren’t allowed to watch"
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Вам не дозволили підключитися"
+            "value" : "Вам не дозволили дивитися"
           }
         }
       }
@@ -388,23 +456,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ведучий більше не підтверджує ключ: перевірте й підтвердьте підключення"
-          }
-        }
-      }
-    },
-    "Ведущий переподключается…" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "The host is reconnecting…"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ведучий перепідключається…"
           }
         }
       }
@@ -730,19 +781,36 @@
         }
       }
     },
-    "Ждём, пока %@ разрешит подключение…" : {
+    "Ждём до 45 секунд." : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Waiting for %@ to allow the connection…"
+            "value" : "Waiting up to 45 seconds."
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Чекаємо, поки %@ дозволить підключення…"
+            "value" : "Чекаємо до 45 секунд."
+          }
+        }
+      }
+    },
+    "Ждём ответа" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Waiting for a reply"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Чекаємо на відповідь"
           }
         }
       }
@@ -862,6 +930,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Запит від %@ відхилено: немає відповіді 3 хвилини"
+          }
+        }
+      }
+    },
+    "Запрос отклонён или остался без ответа." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The request was declined or not answered."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Запит відхилено або він лишився без відповіді."
           }
         }
       }
@@ -1049,6 +1134,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Зелений"
+          }
+        }
+      }
+    },
+    "Зрители ваш экран больше не видят." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Viewers can no longer see your screen."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Глядачі більше не бачать ваш екран."
           }
         }
       }
@@ -1563,6 +1665,23 @@
         }
       }
     },
+    "На экране последний кадр." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The last frame is on screen."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "На екрані останній кадр."
+          }
+        }
+      }
+    },
     "Например, Саша — работа" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1576,6 +1695,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Наприклад, Саша — робота"
+          }
+        }
+      }
+    },
+    "Начать снова" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Start again"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Почати знову"
           }
         }
       }
@@ -1644,6 +1780,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Не вдалося почати захоплення екрана"
+          }
+        }
+      }
+    },
+    "Не удалось подключиться" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn’t connect"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не вдалося підключитися"
           }
         }
       }
@@ -1729,6 +1882,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Немає зв’язку із сервером трансляції"
+          }
+        }
+      }
+    },
+    "Нет связи. Пробую снова, %lld из %lld" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No connection. Retrying, %lld of %lld"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Немає зв’язку. Пробую знову, %lld з %lld"
           }
         }
       }
@@ -1852,40 +2022,6 @@
         }
       }
     },
-    "Отключено" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Disconnected"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Відключено"
-          }
-        }
-      }
-    },
-    "Отключиться" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Disconnect"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Відключитися"
-          }
-        }
-      }
-    },
     "Откроется выбор: весь экран, окно или программа" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1950,6 +2086,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Скасувати"
+          }
+        }
+      }
+    },
+    "Отменить запрос" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cancel request"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Скасувати запит"
           }
         }
       }
@@ -2073,23 +2226,6 @@
         }
       }
     },
-    "Переподключаюсь…" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Reconnecting…"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Перепідключаюся…"
-          }
-        }
-      }
-    },
     "Перехват звука" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2137,6 +2273,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Перемога: %@"
+          }
+        }
+      }
+    },
+    "Подключаюсь снова, попытка %lld из %lld." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reconnecting, attempt %lld of %lld."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Підключаюся знову, спроба %lld з %lld."
           }
         }
       }
@@ -2192,6 +2345,23 @@
         }
       }
     },
+    "Подключиться снова" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reconnect"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Підключитися знову"
+          }
+        }
+      }
+    },
     "Подпись ведущего не сошлась: подключение отменено" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2239,6 +2409,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Поки ніхто не дивиться."
+          }
+        }
+      }
+    },
+    "Показать" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Показати"
           }
         }
       }
@@ -2324,6 +2511,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Отримати новий ID…"
+          }
+        }
+      }
+    },
+    "Попросить ещё раз" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ask again"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Попросити ще раз"
+          }
+        }
+      }
+    },
+    "Проверьте интернет или VPN на этом компьютере." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Check the internet or VPN on this computer."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Перевірте інтернет або VPN на цьому комп’ютері."
           }
         }
       }
@@ -2532,36 +2753,36 @@
         }
       }
     },
-    "Связь потеряна, переподключаюсь… (попытка %lld из %lld)" : {
+    "Связь оборвалась" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Connection lost, reconnecting… (attempt %lld of %lld)"
+            "value" : "Connection lost"
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Зв’язок утрачено, перепідключаюся… (спроба %lld з %lld)"
+            "value" : "Зв’язок обірвався"
           }
         }
       }
     },
-    "Связь с ведущим потеряна — переподключиться не удалось" : {
+    "Связь прервалась" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Connection to the host lost — couldn’t reconnect"
+            "value" : "Connection interrupted"
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Зв’язок із ведучим утрачено — перепідключитися не вдалося"
+            "value" : "Зв’язок перервався"
           }
         }
       }
@@ -2617,19 +2838,19 @@
         }
       }
     },
-    "Сейчас этот ID ничего не транслирует" : {
+    "Сейчас экран не показывают" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "This ID isn’t sharing anything right now"
+            "value" : "The screen isn’t being shared right now"
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Зараз цей ID нічого не транслює"
+            "value" : "Зараз екран не показують"
           }
         }
       }
@@ -3127,6 +3348,23 @@
         }
       }
     },
+    "Тот же экран и тот же ID; зрители подключаются заново" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Same screen and same ID; viewers reconnect"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Той самий екран і той самий ID; глядачі підключаються заново"
+          }
+        }
+      }
+    },
     "Трансляция · %@" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -3144,19 +3382,53 @@
         }
       }
     },
-    "Трансляция завершена" : {
+    "Трансляция закончена или на той стороне пропала связь." : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The screen share has ended"
+            "value" : "The broadcast has ended or the other side lost its connection."
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Трансляцію завершено"
+            "value" : "Трансляцію завершено або на тому боці зник зв’язок."
+          }
+        }
+      }
+    },
+    "Трансляция закончилась" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Broadcast ended"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Трансляція закінчилася"
+          }
+        }
+      }
+    },
+    "Трансляция остановилась" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Broadcast stopped"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Трансляція зупинилася"
           }
         }
       }

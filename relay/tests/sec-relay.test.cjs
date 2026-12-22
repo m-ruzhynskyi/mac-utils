@@ -76,11 +76,23 @@ test('L4: хэши считаются из самой страницы — пр�
 const requestCode = html.slice(html.indexOf('// Зритель просится'), html.indexOf('function showRequest'));
 function pageHost({ keyed, trusted }) {
   const answers = [];
-  const ctx = vm.createContext({ myId: '1000000000', hostAuth: keyed ? { keyed: true } : null, answers,
+  const timers = [];
+  const ctx = vm.createContext({ myId: '1000000000', hostAuth: keyed ? { keyed: true } : null, answers, setTimeout: (fn, ms) => timers.push({ fn, ms }),
     trustedList: () => trusted, B64U_KEY: /^[A-Za-z0-9_-]{43}$/, answer: (...args) => answers.push(args), showRequest: () => {} });
   vm.runInContext(`${requestCode}\nthis.onRequest = onRequest; this.pending = () => requests;`, ctx);
-  return { ctx, answers };
+  return { ctx, answers, timers };
 }
+
+test('запрос без ответа 3 минуты отклоняется (как на Mac), отвеченный — нет', () => {
+  const { ctx, answers, timers } = pageHost({ keyed: false, trusted: [] });
+  ctx.onRequest({ type: 'request', viewer: '2000000000', name: 'Анна', rid: 'r1' });
+  assert.equal(timers[0].ms, 180_000);
+  timers[0].fn();
+  assert.deepEqual(answers.map((a) => a.slice(0, 3)), [['2000000000', false, 'r1']]);
+  assert.equal(ctx.pending().length, 0);
+  timers[0].fn();
+  assert.equal(answers.length, 1);
+});
 
 test('M3: ведущий-страница без ключа не впускает «доверенного» зрителя по ID — спрашивает, как Mac', () => {
   const { ctx, answers } = pageHost({ keyed: false, trusted: [{ id: '2000000000', pub: null }] });
