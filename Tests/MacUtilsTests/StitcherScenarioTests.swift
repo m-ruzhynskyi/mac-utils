@@ -595,19 +595,24 @@ final class StitcherScenarioTests: XCTestCase {
     /// Строки колонки чата с тёмными пикселями (текст, время): ключ строки — их места и яркость. Обои и пузыри светлые
     /// и не входят — эталон без обоев сравним с итогом поверх обоев.
     private func darkRows(_ image: CGImage, from left: Int) -> [Int: Int] {
-        let data = pixels(image), stride = image.width * 4
+        let data = pixels(image), stride = image.width * 4, width = image.width
         var out: [Int: Int] = [:]
-        for r in 0..<image.height {
-            var key = 5381, dark = false
-            for x in left..<image.width {
-                let i = r * stride + x * 4
-                let value = (Int(data[i]) + 2 * Int(data[i + 1]) + Int(data[i + 2])) / 4
-                if value < 110 {
-                    dark = true
-                    key = (key &* 33) &+ x &* 7 &+ value
+        // Указатель и `while`: в debug-сборке перебор массива по индексу в разы дольше, а здесь — каждый пиксель ленты.
+        data.withUnsafeBufferPointer { buffer in
+            guard let base = buffer.baseAddress else { return }
+            for r in 0..<image.height {
+                var key = 5381, dark = false, x = left, p = base + (r * stride + left * 4)
+                while x < width {
+                    let value = (Int(p[0]) + 2 * Int(p[1]) + Int(p[2])) / 4
+                    if value < 110 {
+                        dark = true
+                        key = (key &* 33) &+ x &* 7 &+ value
+                    }
+                    x += 1
+                    p += 4
                 }
+                if dark { out[key, default: 0] += 1 }
             }
-            if dark { out[key, default: 0] += 1 }
         }
         return out
     }

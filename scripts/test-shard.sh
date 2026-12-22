@@ -3,6 +3,7 @@
 #   swift build --build-tests && ./scripts/test-shard.sh 0 3
 #   SHARD_PRELOAD=0=170 — секунды шарда не на тесты (см. scripts/test-shard.py)
 #   SHARD_REPORT=файл   — куда записать «listed= assigned= executed= tree= scope= count= retried=» для сверки шардов
+#   SHARD_STALL=300     — сколько секунд тишины в выводе считать зависанием (стеки xctest — в лог, шард падает сразу)
 #   TEST_SCOPE_BASE=SHA — PR: гонять только тесты модулей, затронутых против SHA (scripts/ci-test-scope.py); иначе все
 # Падает, если XCTest выполнил не столько тестов, сколько досталось шарду: тест не теряется молча.
 set -euo pipefail
@@ -23,6 +24,12 @@ if [[ -n "${TEST_SCOPE_BASE:-}" ]]; then
         # Строки списка: «Цель.Класс/тест»; оставляем только тесты нужных целей.
         PATTERN="^($(sed 's/,/|/g' <<< "$TARGETS"))\\."
         grep -E "$PATTERN" "$WORK/all.txt" > "$WORK/scoped.txt" || true
+        SKIP="$(sed -n 's/^skip=//p' <<< "$SCOPE_OUT")"
+        if [[ -n "$SKIP" ]]; then
+            grep -vE "^MacUtilsTests\.($(sed 's/,/|/g' <<< "$SKIP"))" "$WORK/scoped.txt" > "$WORK/light.txt" || true
+            echo "Долгие классы не затронуты и пропущены: $SKIP ($(($(wc -l < "$WORK/scoped.txt") - $(wc -l < "$WORK/light.txt"))) тестов)"
+            mv "$WORK/light.txt" "$WORK/scoped.txt"
+        fi
         [[ -s "$WORK/scoped.txt" ]] || { echo "::error::В выбранных целях ($TARGETS) нет тестов"; exit 1; }
         mv "$WORK/scoped.txt" "$WORK/all.txt"
         echo "Область: модули $TARGETS"
@@ -46,15 +53,55 @@ executed_in() {
         END { print s + 0 }' "$1"
 }
 
+# Потомки процесса $1 с именем xctest: только свои, чужие процессы не трогаем.
+own_xctest() {
+    ps -axo pid=,ppid=,comm= | awk -v root="$1" '
+        { parent[$1] = $2; name[$1] = $3 }
+        END {
+            for (pid in parent) {
+                if (name[pid] !~ /(^|\/)xctest$/) continue
+                for (p = parent[pid]; p != "" && p != 0 && p != 1; p = parent[p]) if (p == root) { print pid; break }
+            }
+        }'
+}
+
 # swift test по списку тестов (файл $1), лог — в $2; код возврата swift test.
+# Сторож (из #250): вывод молчит SHARD_STALL секунд — тест завис. В лог — его имя и стеки xctest, шард падает сразу, а не
+# через 40 мин по тайм-ауту задачи. Слова «тесты молчат» в логе $2 запрещают повтор (test-shard.py --crash).
 run_tests() {
     # Имена — только [A-Za-z0-9_./]; точку экранируем, якоря не дают захватить чужой тест по префиксу.
-    local filter status
+    local filter status=0 test_pid tail_pid pid last size=0 now quiet=0 hung="" stall="${SHARD_STALL:-300}"
     filter="^($(sed 's/\./\\./g' "$1" | paste -sd'|' -))\$"
-    set +e
-    swift test --skip-build --filter "$filter" 2>&1 | tee "$2"
-    status=${PIPESTATUS[0]}
-    set -e
+    : > "$2"
+    swift test --skip-build --filter "$filter" > "$2" 2>&1 &
+    test_pid=$!
+    tail -n +1 -f "$2" &
+    tail_pid=$!
+    while kill -0 "$test_pid" 2>/dev/null; do
+        sleep 2
+        now=$(wc -c < "$2")
+        if [[ "$now" -ne "$size" ]]; then size=$now; quiet=0; continue; fi
+        quiet=$((quiet + 2))
+        if (( quiet >= stall )); then hung=1; break; fi
+    done
+    if [[ -n "$hung" ]]; then
+        last=$(grep -oE "Test Case '[^']*' started" "$2" | tail -1 || true)
+        echo "::error::Шард $INDEX: тесты молчат $stall с — завис: ${last:-ни один тест не начат}" >> "$2"   # в вывод попадёт через tail
+        for pid in $(own_xctest "$test_pid"); do
+            echo "::group::Стеки xctest $pid (sample)"
+            sample "$pid" 3 2>/dev/null | sed -n '1,400p' || true
+            echo "::endgroup::"
+            kill -ABRT "$pid" 2>/dev/null || true
+        done
+        sleep 3
+        for pid in $(own_xctest "$test_pid"); do kill -KILL "$pid" 2>/dev/null || true; done
+        kill "$test_pid" 2>/dev/null || true
+    fi
+    wait "$test_pid" || status=$?
+    sleep 1   # tail дочитывает конец лога
+    kill "$tail_pid" 2>/dev/null || true
+    wait "$tail_pid" 2>/dev/null || true
+    [[ -z "$hung" || "$status" -ne 0 ]] || status=1
     return "$status"
 }
 

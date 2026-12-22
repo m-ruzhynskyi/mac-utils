@@ -1,6 +1,10 @@
 // swift-tools-version:5.9
 import PackageDescription
 
+// Склейка снимков перебирает пиксели кадров: в debug — тоже с оптимизацией (как в выпуске). Без неё её тесты занимали
+// больше половины времени CI. `@testable` и проверки переполнения остаются.
+let optimizedInDebug: [SwiftSetting] = [.unsafeFlags(["-O"], .when(configuration: .debug))]
+
 let package = Package(
     name: "MacUtils",
     platforms: [.macOS(.v14)],
@@ -187,7 +191,8 @@ let package = Package(
             name: "MUScreenshot",
             dependencies: ["MUL10n", "MUCore", "MUDesign", "MUAIBackend", "MUDownloadsSorter", "MUSmoothScroll"],
             path: "Sources/MUScreenshot",
-            resources: [.copy("Localizable.xcstrings")]
+            resources: [.copy("Localizable.xcstrings")],
+            swiftSettings: optimizedInDebug
         ),
         .target(
             name: "MUVideoPlayer",
