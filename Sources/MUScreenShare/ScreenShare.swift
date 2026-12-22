@@ -128,7 +128,6 @@ package final class ScreenShare: NSObject, ObservableObject {
     /// Страховка переподключения (см. `ShareHostReconnect.watchdogLimit`).
     private var reconnectWatchdog: Timer?
     private var sender: FrameSender?
-    private var hud: NSPanel?
 
     package static var server: String { UserDefaults.standard.string(forKey: Pref.shareServer) ?? "" }
 
@@ -266,7 +265,8 @@ package final class ScreenShare: NSObject, ObservableObject {
                 state = .live(code: code, viewers: 0)
                 ShareMarksOverlay.shared.attach(to: videoFilter ?? filter, display: videoDisplayID)
                 listen(socket)
-                showHUD()
+                ShareBar.shared.begin()
+                refreshVideoFilter()
                 watchDisplays()
                 announceDisplays()
             }
@@ -751,7 +751,8 @@ package final class ScreenShare: NSObject, ObservableObject {
     }
 
     package static var hiddenWindowNumbers: Set<Int> {
-        Set([ShareMarksOverlay.shared.windowNumber, ScreenShare.shared.hud?.windowNumber, ShareRequestQueue.shared.windowNumber].compactMap { $0 })
+        Set([ShareMarksOverlay.shared.windowNumber, ShareBar.shared.windowNumber, ShareRequestQueue.shared.windowNumber,
+             AppRouter.shared.drawingWindowNumber()].compactMap { $0 })
             .union(AppRouter.shared.shareHiddenWindowNumbers())
     }
 
@@ -806,7 +807,7 @@ package final class ScreenShare: NSObject, ObservableObject {
         let list = hostDisplays.map(\.display)
         let message = ShareDisplays.message(rev: displaysRevision.update(list), list: list, current: currentDisplayNumber,
                                             allowed: UserDefaults.standard.bool(forKey: Pref.shareAllowMonitorSwitch),
-                                            video: sender?.videoMode)
+                                            video: sender?.videoMode, marksAllowed: UserDefaults.standard.bool(forKey: Pref.shareAllowMarks))
         socket.send(.string(message)) { _ in }
         lastDisplaysAnnounce = Date()
     }
@@ -999,6 +1000,17 @@ package final class ScreenShare: NSObject, ObservableObject {
         ShareMarksOverlay.shared.attach(to: filter, display: id)
         ShareRequestQueue.shared.screenChanged()
         return noticeHidden
+    }
+
+    /// Показывали окно — показать экран, на котором оно находится (рисунок поверх окна зрители не видят).
+    package func showWholeScreen() async -> Bool {
+        guard isLive, videoDisplayID == nil, !switchingDisplay,
+              let id = (ShareMarksOverlay.shared.screen ?? NSScreen.withMouse ?? NSScreen.main)?.displayID else { return false }
+        switchingDisplay = true
+        defer { switchingDisplay = false }
+        guard await switchDisplay(to: id) != nil else { return false }
+        announceDisplays()
+        return true
     }
 
     /// Появилось или пропало служебное окно — обновляем, что исключено из картинки.
@@ -1299,8 +1311,8 @@ package final class ScreenShare: NSObject, ObservableObject {
         heartbeat = nil
         socket?.cancel(with: .normalClosure, reason: nil)
         socket = nil
-        hud?.orderOut(nil)
-        hud = nil
+        ShareBar.shared.end()
+        AppRouter.shared.stopDrawing()
         state = reason.map { .failed($0) } ?? .idle
     }
 
@@ -1365,106 +1377,6 @@ package final class ScreenShare: NSObject, ObservableObject {
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(code, forType: .string)
         Toast.show(L("Код %@ скопирован", "\(ShareCode.display(code))"), symbol: "doc.on.doc.fill")
-    }
-
-    private func showHUD() {
-        guard let screen = NSScreen.withMouse ?? NSScreen.main else { return }
-        let host = FirstMouseHostingView(rootView: ShareHUD(share: self))
-        let size = host.fittingSize
-        // Правый верхний угол, под строкой меню — не мешает.
-        let panel = HUDPanel(contentRect: NSRect(x: screen.visibleFrame.maxX - size.width - 8,
-                                                 y: screen.visibleFrame.maxY - size.height - 6,
-                                                 width: size.width, height: size.height),
-                             styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
-        panel.isOpaque = false
-        panel.backgroundColor = .clear
-        panel.hasShadow = true
-        panel.level = .statusBar
-        panel.isMovableByWindowBackground = true
-        panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
-        panel.contentView = host
-        panel.orderFrontRegardlessOnScreen()
-        hud = panel
-        refreshVideoFilter()
-    }
-}
-
-/// Маленький индикатор эфира в углу (в саму трансляцию не попадает): точка и «Эфир»;
-/// при наведении — код, зрители и «Стоп».
-private struct ShareHUD: View {
-    @ObservedObject package var share: ScreenShare
-    @ObservedObject private var queue = ShareRequestQueue.shared
-    @State private var expanded = false
-
-    package var body: some View {
-        Group {
-            if case .live(let code, let viewers) = share.state {
-                ShareHUDPill(code: code, viewers: viewers, requests: queue.items.count, reconnecting: share.reconnecting, attempt: share.reconnectAttempt,
-                             expanded: expanded, copy: { share.copyCode() }, showRequests: { queue.show() },
-                             changeSource: { share.changeSource() }, stop: { share.stop() })
-            } else {
-                ShareHUDPill(code: nil, viewers: 0, requests: 0, reconnecting: false, expanded: false,
-                             copy: {}, showRequests: {}, changeSource: {}, stop: {})
-            }
-        }
-        .onHover { inside in withAnimation(.easeOut(duration: 0.15)) { expanded = inside } }
-        .fixedSize()
-        .frame(width: 330, height: 40, alignment: .trailing)
-    }
-}
-
-/// Капсула эфира (вид из `MacHost.dc.html`): пульсирующая точка и «Эфир · N»; в развёрнутом виде — код, зрители,
-/// счётчик запросов, «Другой экран», «Стоп». Значения готовые, без модели.
-package struct ShareHUDPill: View {
-    package let code: String?
-    package let viewers: Int
-    package let requests: Int
-    package let reconnecting: Bool
-    package var attempt = 1
-    package let expanded: Bool
-    package let copy: () -> Void
-    package let showRequests: () -> Void
-    package let changeSource: () -> Void
-    package let stop: () -> Void
-
-    package var body: some View {
-        HStack(spacing: 10) {
-            PulsingDot(color: .dsRec)
-            if let code {
-                if expanded {
-                    Button(action: copy) {
-                        Text(ShareCode.display(code)).font(DS.Font.mono(13, relativeTo: .caption)).foregroundStyle(.dsText)
-                    }
-                    .buttonStyle(.plain)
-                    .help(L("Скопировать код"))
-                    Label("\(viewers)", systemImage: "eye").font(DS.Font.caption).foregroundStyle(.dsMute)
-                    if requests > 0 { requestsButton }
-                    HUDIconButton(symbol: "rectangle.on.rectangle", help: L("Показать другой экран или окно"), kind: .plain, action: changeSource)
-                    HUDIconButton(symbol: "stop.fill", help: L("Остановить трансляцию"), kind: .stop, action: stop)
-                } else if requests > 0 {
-                    // Запросов ждут ответа: счётчик виден всегда и по клику открывает панель.
-                    requestsButton
-                } else {
-                    Text(reconnecting ? L("Нет связи. Пробую снова, %lld из %lld", attempt, ShareHostReconnect.delays.count) : viewers > 0 ? L("Эфир · %lld", viewers) : L("Эфир"))
-                        .font(DS.Font.caption)
-                        .foregroundStyle(reconnecting ? DS.Tone.warning.text : Color.dsText)
-                }
-            }
-        }
-        .padding(.vertical, 5)
-        .padding(.leading, 12)
-        .padding(.trailing, expanded ? 6 : 12)
-        .capsuleFill(Color.dsPanel, border: Color.dsLine)
-        .opacity(expanded ? 1 : 0.8)
-    }
-
-    private var requestsButton: some View {
-        Button(action: showRequests) {
-            Text(L("Запросов: %lld", requests)).font(DS.Font.manrope(12, .bold, relativeTo: .caption))
-                .foregroundStyle(DS.Tone.warning.text)
-        }
-        .buttonStyle(.plain)
-        .help(L("Показать запросы на подключение"))
     }
 }
 
@@ -1852,7 +1764,9 @@ package final class ShareViewer: ObservableObject {
     /// Метки зрителей (свои и чужие) поверх картинки.
     package let marks = ShareMarkStore()
 
-    package enum Tool: String { case ping, draw, off }
+    package enum Tool: String { case ping, draw, arrow, rectangle, off }
+    /// Ведущий запретил метки: инструментов нет, вместо них — почему.
+    @Published package private(set) var marksForbidden = false
     @Published package var tool: Tool = .ping
     @Published package var color = "red"
 
@@ -1893,6 +1807,7 @@ package final class ShareViewer: ObservableObject {
         pictures = nil
         hostVideo = nil
         marks.inVideo = false
+        marksForbidden = false
         lastVideoAt = nil
         video.reset()
         resetMonitors()
@@ -2309,6 +2224,8 @@ package final class ShareViewer: ObservableObject {
     fileprivate func received(displays json: [String: Any]) {
         if hostVideo != ShareVideoMode.host(from: json) { hostVideo = ShareVideoMode.host(from: json) }
         marks.inVideo = ShareVideoMode.marksInVideo(from: json)
+        let forbidden = ShareVideoMode.marksForbidden(from: json)
+        if marksForbidden != forbidden { marksForbidden = forbidden }
         guard let parsed = ShareDisplays.parse(json) else { return }
         let change = monitors.apply(parsed)
         if change.done { monitorWaitTask?.cancel() }
@@ -2490,7 +2407,7 @@ private struct ShareViewerView: View {
             .overlay(alignment: .top) { monitorNotice.padding(.top, 54) }
             .overlay(alignment: .bottom) { toolbar.padding(14) }
         }
-        .frame(minWidth: 480, minHeight: 300)
+        .frame(minWidth: 720, minHeight: 300)
     }
 
     /// Где картинка внутри окна (вписана с сохранением пропорций).
@@ -2501,16 +2418,21 @@ private struct ShareViewerView: View {
     private func drawGesture(rect: CGRect) -> some Gesture {
         DragGesture(minimumDistance: 0)
             .onChanged { value in
-                guard viewer.tool == .draw, viewer.state == .watching,
-                      let point = normalized(value.location, in: rect) else { return }
-                stroke.append(point)
+                guard !viewer.marksForbidden, viewer.state == .watching, let point = normalized(value.location, in: rect) else { return }
+                switch viewer.tool {
+                case .draw: stroke.append(point)
+                case .arrow, .rectangle:
+                    guard let start = normalized(value.startLocation, in: rect) else { return }
+                    stroke = viewer.tool == .arrow ? ShareShape.arrow(from: start, to: point, size: rect.size) : ShareShape.rectangle(from: start, to: point)
+                case .ping, .off: break
+                }
             }
             .onEnded { value in
-                guard viewer.state == .watching else { return }
+                guard viewer.state == .watching, !viewer.marksForbidden else { return stroke = [] }
                 switch viewer.tool {
                 case .ping:
                     if let point = normalized(value.location, in: rect) { viewer.sendPing(point) }
-                case .draw:
+                case .draw, .arrow, .rectangle:
                     // Длинную линию упрощаем: не больше ~300 точек.
                     let step = max(1, stroke.count / 300)
                     let points = stride(from: 0, to: stroke.count, by: step).map { stroke[$0] }
@@ -2590,7 +2512,8 @@ private struct ShareViewerView: View {
     @ViewBuilder private var toolbar: some View {
         if viewer.state == .watching {
             ShareViewerToolbar(tool: $viewer.tool, color: $viewer.color, monitors: viewer.monitors,
-                               requestDisplay: { viewer.requestDisplay($0) }) { viewer.playGame() }
+                               forbidden: viewer.marksForbidden ? viewer.hostLabel : nil,
+                               requestDisplay: { viewer.requestDisplay($0) }, leave: { viewer.closeWindow() }) { viewer.playGame() }
         }
     }
 }
@@ -2701,31 +2624,59 @@ package struct ShareViewerBadge: View {
     }
 }
 
-/// Панель инструментов зрителя (как в `MacWatch.dc.html`): метка, рисование, выкл — значками (активный — лайм), цвет,
-/// «Сыграть». Подписи — во всплывающих подсказках. Цвета те же, что понимает ведущий (`ShareMark.palette`).
+/// Панель инструментов зрителя: смотреть, указать, перо, стрелка, рамка (активный — лайм), цвет, «Сыграть», «Отключиться».
+/// `forbidden` — имя ведущего, который запретил рисовать: вместо инструментов — объяснение. Цвета те же, что понимает ведущий (`ShareMark.palette`).
 /// Толщины линии в протоколе нет — её в панели нет.
 package struct ShareViewerToolbar: View {
     @Binding package var tool: ShareViewer.Tool
     @Binding package var color: String
     /// Мониторы ведущего: раздел есть, только если ведущий их объявил.
     package let monitors: ShareMonitorPicker
+    package let forbidden: String?
     package let requestDisplay: (Int) -> Void
+    package let leave: () -> Void
     package let playGame: () -> Void
 
     package init(tool: Binding<ShareViewer.Tool>, color: Binding<String>, monitors: ShareMonitorPicker = ShareMonitorPicker(),
-         requestDisplay: @escaping (Int) -> Void = { _ in }, playGame: @escaping () -> Void) {
+                 forbidden: String? = nil, requestDisplay: @escaping (Int) -> Void = { _ in }, leave: @escaping () -> Void = {}, playGame: @escaping () -> Void) {
         _tool = tool
         _color = color
         self.monitors = monitors
+        self.forbidden = forbidden
         self.requestDisplay = requestDisplay
+        self.leave = leave
         self.playGame = playGame
     }
 
     package var body: some View {
         HStack(spacing: 4) {
-            toolButton(.ping, symbol: "scope", title: L("Метка"))
-            toolButton(.draw, symbol: "pencil", title: L("Рисовать"))
-            toolButton(.off, symbol: "hand.raised.slash", title: L("Выкл"))
+            if let forbidden {
+                Text(L("%@: рисовать не разрешено", forbidden)).font(DS.Font.rowSub).foregroundStyle(.dsMute).lineLimit(1).padding(.horizontal, 8)
+            } else {
+                tools
+            }
+            separator
+            ViewerToolButton(symbol: "number", title: L("Сыграть"), selected: false, action: playGame)
+                .help(L("Крестики-нолики с ведущим"))
+            if !monitors.list.isEmpty {
+                separator
+                MonitorSwitcher(picker: monitors, request: requestDisplay)
+            }
+            separator
+            Button(L("Отключиться"), action: leave).buttonStyle(.graphite(.secondary, size: .compact))
+        }
+        .padding(8)
+        .background(Color.dsPanel, in: RoundedRectangle(cornerRadius: DS.Radius.floating, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: DS.Radius.floating, style: .continuous).strokeBorder(Color.dsLine, lineWidth: 1))
+    }
+
+    @ViewBuilder private var tools: some View {
+        Group {
+            toolButton(.off, symbol: "eye", title: L("Смотреть")).help(L("Просто смотреть: клики ничего не рисуют"))
+            toolButton(.ping, symbol: "scope", title: L("Указать")).help(L("Клик ставит метку «сюда» на экране ведущего"))
+            toolButton(.draw, symbol: "pencil", title: L("Перо")).help(L("Ведите мышью: линия на экране ведущего, через 5 секунд исчезнет"))
+            toolButton(.arrow, symbol: "arrow.up.right", title: L("Стрелка")).help(L("Потяните от начала к цели"))
+            toolButton(.rectangle, symbol: "rectangle", title: L("Рамка")).help(L("Потяните от угла к углу"))
             separator
             ForEach(ShareMark.palette, id: \.name) { item in
                 Button { color = item.name } label: {
@@ -2740,18 +2691,7 @@ package struct ShareViewerToolbar: View {
                 .accessibilityLabel(Self.colorTitle(item.name))
                 .accessibilityAddTraits(color == item.name ? .isSelected : [])
             }
-            separator
-            ViewerToolButton(symbol: "number", title: L("Сыграть"), selected: false, action: playGame)
-                .help(L("Крестики-нолики с ведущим"))
-            if !monitors.list.isEmpty {
-                separator
-                MonitorSwitcher(picker: monitors, request: requestDisplay)
-            }
         }
-        .padding(8)
-        .background(Color.dsPanel, in: RoundedRectangle(cornerRadius: DS.Radius.floating, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: DS.Radius.floating, style: .continuous).strokeBorder(Color.dsLine, lineWidth: 1))
-        .help(L("Клик — метка «сюда!» на экране ведущего; «Рисовать» — ведите мышью. Всё исчезает само через пару секунд."))
     }
 
     private var separator: some View {
@@ -2774,7 +2714,7 @@ package struct ShareViewerToolbar: View {
     }
 }
 
-/// Кнопка-значок панели зрителя: 44×44, радиус 12; выбранная — лайм.
+/// Кнопка панели зрителя: значок и подпись; выбранная — лайм.
 private struct ViewerToolButton: View {
     package let symbol: String
     package let title: String
@@ -2786,16 +2726,18 @@ private struct ViewerToolButton: View {
     package var body: some View {
         let shape = RoundedRectangle(cornerRadius: DS.Radius.iconButton, style: .continuous)
         Button(action: action) {
-            Image(systemName: symbol)
-                .font(.system(size: 18, weight: .medium))
+            VStack(spacing: 2) {
+                Image(systemName: symbol).font(.system(size: 16, weight: .medium)).frame(height: 20)
+                Text(title).font(DS.Font.manrope(11, .semibold, relativeTo: .caption)).lineLimit(1).fixedSize()
+            }
                 .foregroundStyle(selected ? Color.dsAccInk : Color.dsText)
-                .frame(width: 44, height: 44)
+                .padding(.horizontal, 8)
+                .frame(minWidth: 52, minHeight: 44)
                 .background(selected ? Color.dsAcc : (hovered ? Color.dsField : .clear), in: shape)
                 .contentShape(shape)
         }
         .buttonStyle(PressScaleStyle())
         .onHover { hovered = $0 }
-        .help(title)
         .accessibilityLabel(title)
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
@@ -2904,6 +2846,7 @@ package struct ScreenSharePage: View {
         }
         // В эфире — сразу: у зрителей кнопка пропадает или появляется.
         .onChange(of: allowMonitorSwitch) { share.announceDisplays() }
+        .onChange(of: allowMarks) { share.announceDisplays() }
 
         GroupLabel(L("Звук"))
         ListCard {
@@ -3456,7 +3399,7 @@ private final class Picker: NSObject, SCContentSharingPickerObserver {
 /// «Не передавать звук этих программ» — единственное, что не идёт зрителям (кроме самого Mac Utils): звонки и
 /// остальной звук системы передаются, пока программу здесь не отметили.
 /// Заглушённая программа — красный чип (как в окне зрителя и на Windows).
-private struct MutedAppsList: View {
+struct MutedAppsList: View {
     package var demo = false
     @State private var muted: Set<String> = []
     @State private var apps: [(id: String, name: String, icon: NSImage)] = []

@@ -45,7 +45,7 @@ function page({ mu = {}, live = async (ids) => Object.fromEntries(ids.map((id) =
     fetchLive: live, history: () => (entry ? [entry] : []), digits: (v) => (/^\d{10}$/.test(v) ? v : ''), display: (id) => id,
     esc: (v) => v, authParam: () => '', getMyName: () => 'Я', wsBase: 'ws://x', pageKeySupported: () => true, retryPageKey: async () => false,
     AUTH_ERRORS: {}, CLOSE_CODES: { 4403: 'id-claimed', 4408: 'auth-timeout', 4429: 'rate-limited' }, authText: (c, m) => m || `ошибка ${c}`, VIDEO_MODES: [], VIEW_ACK_EVERY: 30,
-    jpegIsBridge: () => true, visited() {}, renderMonitors() {}, resetMonitors() {}, onViewerDisplays() {}, onSwitchResult() {}, addMark() {},
+    jpegIsBridge: () => true, visited() {}, renderMonitors() {}, resetMonitors() {}, onViewerDisplays() {}, setMarksOff() {}, onSwitchResult() {}, addMark() {},
     gameReceive() {}, viewGameSend() {}, gamePeerGone() {}, viewerChallenge() {}, playPCM() {}, playH264() {}, viewStatsFlush() {}, closeDecoder() {},
     renderSwitchButton() {}, showRequest() {}, announceDisplays() {}, hostClosed() {},
     share: () => { calls.shares++; },

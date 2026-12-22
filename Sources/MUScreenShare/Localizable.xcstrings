@@ -205,6 +205,23 @@
         }
       }
     },
+    "%@: рисовать не разрешено" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@: drawing isn’t allowed"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@: малювати не дозволено"
+          }
+        }
+      }
+    },
     "%@: связь пропала и не вернулась за 45 секунд." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -409,6 +426,40 @@
         }
       }
     },
+    "Вас видят: %lld" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Watching you: %lld"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Вас бачать: %lld"
+          }
+        }
+      }
+    },
+    "Ваш ID" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your ID"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ваш ID"
+          }
+        }
+      }
+    },
     "Ваш ход (%@)" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -422,6 +473,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ваш хід (%@)"
+          }
+        }
+      }
+    },
+    "Ваш экран транслируется" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your screen is being shared"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ваш екран транслюється"
+          }
+        }
+      }
+    },
+    "Ведите мышью: линия на экране ведущего, через 5 секунд исчезнет" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Drag the mouse: a line on the host’s screen that disappears after 5 seconds"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ведіть мишею: лінія на екрані ведучого, за 5 секунд зникне"
           }
         }
       }
@@ -613,19 +698,19 @@
         }
       }
     },
-    "Выкл" : {
+    "Вы показываете одно окно. Чтобы рисовать для зрителей, покажите весь экран." : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Off"
+            "value" : "You’re sharing a single window. To draw for viewers, share the whole screen."
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Вимк."
+            "value" : "Ви показуєте одне вікно. Щоб малювати для глядачів, покажіть увесь екран."
           }
         }
       }
@@ -849,6 +934,40 @@
         }
       }
     },
+    "Завершить" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "End"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Завершити"
+          }
+        }
+      }
+    },
+    "Завершить трансляцию" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "End broadcast"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Завершити трансляцію"
+          }
+        }
+      }
+    },
     "Заглушённые программы зрители не слышат; у вас звук остаётся. Меняется и во время трансляции." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1053,6 +1172,23 @@
         }
       }
     },
+    "Звук не передаётся: он выключен в настройках трансляции." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sound isn’t being sent: it’s turned off in broadcast settings."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Звук не передається: його вимкнено в налаштуваннях трансляції."
+          }
+        }
+      }
+    },
     "Звук передаётся" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1138,6 +1274,23 @@
         }
       }
     },
+    "Зрители" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Viewers"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Глядачі"
+          }
+        }
+      }
+    },
     "Зрители ваш экран больше не видят." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1185,6 +1338,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Глядачі можуть перемикати мої монітори"
+          }
+        }
+      }
+    },
+    "Зрители не увидят рисунок" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Viewers won’t see the drawing"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Глядачі не побачать малюнок"
           }
         }
       }
@@ -1410,19 +1580,19 @@
         }
       }
     },
-    "Клик — метка «сюда!» на экране ведущего; «Рисовать» — ведите мышью. Всё исчезает само через пару секунд." : {
+    "Клик ставит метку «сюда» на экране ведущего" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Click to put a “here!” mark on the host’s screen; choose Draw and move the mouse. Everything disappears by itself after a couple of seconds."
+            "value" : "Click to put a “here” marker on the host’s screen"
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Клік — позначка «сюди!» на екрані ведучого; «Малювати» — водіть мишею. Усе зникає саме за кілька секунд."
+            "value" : "Клік ставить позначку «сюди» на екрані ведучого"
           }
         }
       }
@@ -1542,23 +1712,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Особу глядачів не підтверджено, «Завжди дозволяти» недоступно."
-          }
-        }
-      }
-    },
-    "Метка" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Mark"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Позначка"
           }
         }
       }
@@ -1767,6 +1920,40 @@
         }
       }
     },
+    "Не рисовать" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Don’t draw"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не малювати"
+          }
+        }
+      }
+    },
+    "Не скрывать" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keep it"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не ховати"
+          }
+        }
+      }
+    },
     "Не удалось начать захват экрана" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1971,23 +2158,6 @@
         }
       }
     },
-    "Остановить трансляцию" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Stop Screen Sharing"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Зупинити трансляцію"
-          }
-        }
-      }
-    },
     "Отказаться" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2018,6 +2188,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Відхилити"
+          }
+        }
+      }
+    },
+    "Отключиться" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Disconnect"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Від’єднатися"
           }
         }
       }
@@ -2243,6 +2430,23 @@
         }
       }
     },
+    "Перо" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pen"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Перо"
+          }
+        }
+      }
+    },
     "По умолчанию выключено. Включите — и зритель сам выберет, какой из ваших мониторов смотреть, без вопроса. Картинка сменится у всех зрителей, а у вас мелькнёт уведомление. Когда показываете окно или программу, мониторы зрителям не видны." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2430,6 +2634,23 @@
         }
       }
     },
+    "Показать весь экран" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Share whole screen"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Показати весь екран"
+          }
+        }
+      }
+    },
     "Показать другой экран или окно" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2460,6 +2681,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Показати запити на підключення"
+          }
+        }
+      }
+    },
+    "Показать плашку" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show bar"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Показати плашку"
           }
         }
       }
@@ -2532,6 +2770,40 @@
         }
       }
     },
+    "Потяните от начала к цели" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Drag from the start to the target"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Потягніть від початку до цілі"
+          }
+        }
+      }
+    },
+    "Потяните от угла к углу" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Drag from corner to corner"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Потягніть від кута до кута"
+          }
+        }
+      }
+    },
     "Проверьте интернет или VPN на этом компьютере." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2562,6 +2834,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Перегляд зупинено"
+          }
+        }
+      }
+    },
+    "Просто смотреть: клики ничего не рисуют" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Just watch: clicks don’t draw anything"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Просто дивитися: кліки нічого не малюють"
           }
         }
       }
@@ -2664,6 +2953,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Дозволити один раз"
+          }
+        }
+      }
+    },
+    "Рамка" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Box"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Рамка"
           }
         }
       }
@@ -3042,6 +3348,23 @@
         }
       }
     },
+    "Скопировать" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copy"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Скопіювати"
+          }
+        }
+      }
+    },
     "Скопировать ID" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -3059,23 +3382,6 @@
         }
       }
     },
-    "Скопировать код" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Copy Code"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Скопіювати код"
-          }
-        }
-      }
-    },
     "Скопировать ссылку" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -3089,6 +3395,57 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Скопіювати посилання"
+          }
+        }
+      }
+    },
+    "Скрыть" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hide"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сховати"
+          }
+        }
+      }
+    },
+    "Скрыть плашку" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hide bar"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сховати плашку"
+          }
+        }
+      }
+    },
+    "Скрыть плашку?" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hide the bar?"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сховати плашку?"
           }
         }
       }
@@ -3123,6 +3480,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Забагато спроб. Зачекайте кілька хвилин і повторіть."
+          }
+        }
+      }
+    },
+    "Сменить экран" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Change screen"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Змінити екран"
           }
         }
       }
@@ -3297,6 +3671,23 @@
         }
       }
     },
+    "Стрелка" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Arrow"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Стрілка"
+          }
+        }
+      }
+    },
     "Сыграть" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -3450,6 +3841,40 @@
         }
       }
     },
+    "Трансляция продолжится. Вернуть плашку: значок «Эфир» в строке меню или %@." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The broadcast will continue. To bring the bar back, use the “Live” icon in the menu bar or %@."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Трансляція триватиме. Повернути плашку: значок «Ефір» у рядку меню або %@."
+          }
+        }
+      }
+    },
+    "Трансляция продолжится. Вернуть плашку: значок «Эфир» в строке меню." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The broadcast will continue. To bring the bar back, use the “Live” icon in the menu bar."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Трансляція триватиме. Повернути плашку: значок «Ефір» у рядку меню."
+          }
+        }
+      }
+    },
     "Трансляция с этим ID продолжена в другом окне." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -3518,6 +3943,23 @@
         }
       }
     },
+    "Убрать плашку с экрана, трансляция продолжится" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remove the bar from the screen; the broadcast continues"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Прибрати плашку з екрана, трансляція триватиме"
+          }
+        }
+      }
+    },
     "Удалить из истории" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -3531,6 +3973,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Видалити з історії"
+          }
+        }
+      }
+    },
+    "Указать" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Point"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Вказати"
           }
         }
       }
@@ -3684,23 +4143,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ефір"
-          }
-        }
-      }
-    },
-    "Эфир · %lld" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Live · %lld"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ефір · %lld"
           }
         }
       }

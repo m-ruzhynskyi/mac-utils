@@ -1,4 +1,4 @@
-import CoreGraphics
+import AppKit
 import Foundation
 
 /// Связь функций с приложением без прямых вызовов: функция просит действие по идентификатору горячей клавиши,
@@ -42,6 +42,13 @@ package final class AppRouter {
     package var refreshRecordingFilter: () -> Void = {}
     /// Окна других функций, которые трансляция экрана не показывает зрителям (например, оверлей «Зимы», пока он скрыт от захвата).
     package var shareHiddenWindowNumbers: () -> Set<Int> = { [] }
+
+    /// Рисование поверх экрана для трансляции: начать на этом экране, закончить (если его начала трансляция), номер окна
+    /// панели инструментов (зрителям не показываем) и сообщение, что рисование началось или кончилось.
+    package var drawOnScreen: (NSScreen?) -> Void = { _ in }
+    package var stopDrawing: () -> Void = {}
+    package var drawingWindowNumber: () -> Int? = { nil }
+    package var drawingChanged: (Bool) -> Void = { _ in }
 
     private init() {}
 }

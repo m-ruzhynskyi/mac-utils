@@ -25,7 +25,7 @@ extension AppAction {
         case .meeting: return "meetings"
         case .breakNow, .warmPreview, .warmToggle, .keepAwake: return "wellbeing"
         case .sortDownloads, .openDownloads: return "downloads"
-        case .shareStart, .shareStop, .shareToggle, .watch, .viewerMonitor: return "share"
+        case .shareStart, .shareStop, .shareToggle, .shareBar, .watch, .viewerMonitor: return "share"
         case .player, .playerOpen, .playerTogglePlay, .playerContinue: return "videoPlayer"
         case .remoteConnections: return "remote"
         case .pcDesktop, .openOnPC, .connectPC: return "pc"

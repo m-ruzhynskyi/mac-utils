@@ -137,6 +137,9 @@
   #tools .mon { display: none; align-items: center; gap: 8px; padding: 0 4px; }
   #tools.monitors .mon, #tools.monitors .monSep { display: inline-flex; }
   #tools .monSep { display: none; }
+  #noMarks { display: none; padding: 0 10px; font-size: 13px; color: var(--mute); overflow-wrap: anywhere; }
+  #tools.noMarks #noMarks { display: inline; }
+  #tools.noMarks [data-tool], #tools.noMarks .color, #tools.noMarks .markSep { display: none; }
   #tools.wrapped .monSep { display: none; }
   #tools.wrapped .mon { flex-basis: 100%; justify-content: center; border-top: 1px solid var(--line); margin-top: 6px; padding-top: 8px; }
   #tools .mon .lbl2 { font-size: 13px; font-weight: 700; color: var(--mute); white-space: nowrap; }
@@ -288,10 +291,13 @@
   <canvas id="video"></canvas>
   <canvas id="marks"></canvas>
   <div id="tools">
-    <button data-tool="ping" class="on" title="Клик — метка «сюда!» на экране ведущего" aria-label="Метка"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z"/></svg><span class="tl">Метка</span></button>
-    <button data-tool="draw" title="Ведите мышью — линия на экране ведущего" aria-label="Рисовать"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l4-1 11-11-3-3L5 16z"/></svg><span class="tl">Рисовать</span></button>
-    <button data-tool="off" title="Выключить метки и рисование" aria-label="Выкл"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg><span class="tl">Выкл</span></button>
-    <span class="sep"></span>
+    <span id="noMarks"></span>
+    <button data-tool="off" title="Просто смотреть: клики ничего не рисуют" aria-label="Смотреть"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.600-7 10-7 10 7 10 7-3.600 7-10 7S2 12 2 12zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z"/></svg><span class="tl">Смотреть</span></button>
+    <button data-tool="ping" class="on" title="Клик ставит метку «сюда» на экране ведущего" aria-label="Указать"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z"/></svg><span class="tl">Указать</span></button>
+    <button data-tool="draw" title="Ведите мышью: линия на экране ведущего, через 5 секунд исчезнет" aria-label="Перо"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l4-1 11-11-3-3L5 16z"/></svg><span class="tl">Перо</span></button>
+    <button data-tool="arrow" title="Потяните от начала к цели" aria-label="Стрелка"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19L19 5M10 5h9v9"/></svg><span class="tl">Стрелка</span></button>
+    <button data-tool="rect" title="Потяните от угла к углу" aria-label="Рамка"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16v12H4z"/></svg><span class="tl">Рамка</span></button>
+    <span class="sep markSep"></span>
     <span class="color on" data-color="red" style="background:#ff453a" title="Красный"></span>
     <span class="color" data-color="yellow" style="background:#ffd60a" title="Жёлтый"></span>
     <span class="color" data-color="green" style="background:#30d158" title="Зелёный"></span>
@@ -624,6 +630,15 @@ let tool = "ping", color = "red", drawing = null;
 
 // Ведущий сообщил `marks: "video"` — его метки поверх экрана уже в видео: чужие не рисуем, своя — короткий отклик.
 let viewMarksInVideo = false;
+// Ведущий запретил метки (`marks: "off"` в displays): вместо инструментов — объяснение. Старый ведущий поля не шлёт.
+let viewMarksOff = false;
+function setMarksOff(off) {
+  viewMarksOff = off;
+  $("tools").classList.toggle("noMarks", off);
+  $("noMarks").textContent = off ? `${hostTitle()}: рисовать не разрешено` : "";
+  $("marks").style.cursor = off || tool === "off" ? "default" : "crosshair";
+  if (off) drawing = null;
+}
 const ECHO_SECONDS = 0.3;
 function addMark(mark, own = false) {
   if (viewMarksInVideo) { if (!own) return; mark.echo = true; }
@@ -698,13 +713,31 @@ function sendMark(mark) {
   if (viewSocket && viewSocket.readyState === 1) viewSocket.send(JSON.stringify(mark));
 }
 
+// <shapes>
+// Стрелка и рамка уходят обычной линией (`stroke`): протокол не меняется, их видят и старые версии. Точки — доли кадра, w и h —
+// его размер на экране, иначе наконечник был бы сплюснут. Та же геометрия — ShareShape на Mac.
+function shapePoints(kind, [ax, ay], [bx, by], w, h) {
+  if (ax === bx && ay === by) return [];
+  if (kind === "rect") return [[ax, ay], [bx, ay], [bx, by], [ax, by], [ax, ay]];
+  const dx = (bx - ax) * w, dy = (by - ay) * h, angle = Math.atan2(dy, dx);
+  const head = Math.min(Math.hypot(dx, dy) * 0.4, Math.max(w, h) * 0.025);
+  const clamp = (v) => Math.min(1, Math.max(0, v));
+  const wing = (turn) => [clamp(bx - head * Math.cos(angle + turn) / w), clamp(by - head * Math.sin(angle + turn) / h)];
+  return [[ax, ay], [bx, by], wing(0.5), [bx, by], wing(-0.5)];
+}
+// </shapes>
 $("marks").onpointerdown = (e) => {
-  if (!watching || tool === "off") return;
+  if (!watching || viewMarksOff || tool === "off") return;
   const p = framePoint(e); if (!p) return;
   if (tool === "ping") return sendMark({ type: "ping", x: p[0], y: p[1], color });
   drawing = [p]; requestAnimationFrame(renderMarks);
 };
-$("marks").onpointermove = (e) => { if (drawing) { const p = framePoint(e); if (p) drawing.push(p); } };
+$("marks").onpointermove = (e) => { 
+  if (!drawing) return;
+  const p = framePoint(e), rect = imageRect(); if (!p || !rect) return;
+  if (tool === "arrow" || tool === "rect") drawing = [drawing[0], ...shapePoints(tool, drawing[0], p, rect.w, rect.h).slice(1)];
+  else drawing.push(p);
+};
 window.onpointerup = () => {
   if (!drawing) return;
   const step = Math.max(1, Math.floor(drawing.length / 300));
@@ -1084,7 +1117,7 @@ function openView(id) {
       }
       else if (m.type === "resumed") { hostGone = false; status(""); }
       else if (m.type === "ping" || m.type === "stroke") addMark(m);
-      else if (m.type === "displays") { setViewVideo(viewKind, VIDEO_MODES.includes(m.video) ? m.video : ""); viewMarksInVideo = m.marks === "video"; onViewerDisplays(m); }
+      else if (m.type === "displays") { setViewVideo(viewKind, VIDEO_MODES.includes(m.video) ? m.video : ""); viewMarksInVideo = m.marks === "video"; setMarksOff(m.marks === "off"); onViewerDisplays(m); }
       else if (m.type === "switch-result") onSwitchResult(m);
       return;
     }
@@ -1141,7 +1174,7 @@ async function onAccepted(ws, id, m) {
   if (decision.startsWith("reject")) return refuseView("host-key", decision === "reject-bad" ? "Подпись ведущего не сошлась: подключение отменено" : "Ведущий раньше подписывал принятие, а теперь нет: подключение отменено");
   viewRetries = 0; hostName = m.name || ""; visited(id, m.name, viewHostKey, decision === "accept-signed");
   if (hasPicture()) statusCard({ title: "Жду картинку…", frozen: true }); else status("Жду картинку…");
-  watching = true; $("tools").style.display = "flex"; $("marks").style.cursor = "crosshair"; renderMonitors();
+  watching = true; $("tools").style.display = "flex"; setMarksOff(false); renderMonitors();
 }
 
 // <host-sig>

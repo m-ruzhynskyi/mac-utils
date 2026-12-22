@@ -71,9 +71,10 @@ package enum ShareDisplays {
 
     /// JSON `displays`; переключать нельзя (настройка, окно, нет текущего) — пустой список без `current`.
     /// `video` — как ведущий кодирует (hw / sw / jpeg): необязательное поле, старые зрители его не читают.
-    package static func message(rev: Int, list: [ShareDisplay], current: Int?, allowed: Bool, video: String? = nil) -> String {
+    package static func message(rev: Int, list: [ShareDisplay], current: Int?, allowed: Bool, video: String? = nil, marksAllowed: Bool = true) -> String {
         var object: [String: Any] = ["type": "displays", "v": 1, "rev": rev]
         if let video, ShareVideoMode.hostModes.contains(video) { object["video"] = video }
+        if !marksAllowed { object["marks"] = "off" }
         if allowed, let current, list.contains(where: { $0.n == current }) {
             object["current"] = current
             object["list"] = list.prefix(maxCount).map { display -> [String: Any] in
@@ -297,6 +298,8 @@ package enum ShareVideoMode {
 
     /// `marks: "video"` из `displays`: метки поверх экрана ведущего попадают в видео (Windows без подтверждённого
     /// исключения окна из захвата). Нет поля или другое значение — false: зритель рисует метки сам, как раньше.
+    /// Ведущий не разрешает метки и рисунки (`marks: "off"`). Старый ведущий или relay поля не пришлёт — инструменты на месте.
+    package static func marksForbidden(from json: [String: Any]) -> Bool { json["marks"] as? String == "off" }
     package static func marksInVideo(from json: [String: Any]) -> Bool { json["marks"] as? String == "video" }
 
     /// JPEG после H.264 — мост ведущего (кодер пересоздаётся), только если H.264 не было дольше `bridgeGap`. Иначе это кадры
