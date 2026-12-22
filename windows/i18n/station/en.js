@@ -421,7 +421,7 @@ module.exports = {
   "station.feature.sendToMac.name": "Send to Mac",
   "station.feature.sendToMac.desc": "“Send to Mac” in the File Explorer menu and a drop zone in “Files”.",
   "station.files.receive": "Receive files from Mac",
-  "station.files.receiveSub": "Drop on the PC icon on the Mac — the file lands in “Desktop\\С Mac”",
+  "station.files.receiveSub": "Drop on the PC icon on the Mac — the file lands in “Desktop\\С Mac”; dropped into the MU Stream window — in the folder under the pointer",
   "station.files.explorer": "Send to Mac in the File Explorer menu",
   "station.files.explorerSub": "Right-click a file or folder → “Send to Mac”",
   "station.files.cancel": "Cancel",
