@@ -38,6 +38,8 @@ jobs:
           cargo clippy --locked --all-targets -- -D warnings
       - name: Тесты расчётов
         run: cargo test --locked --lib
+      - name: Временно — какие окна можно снимать
+        run: cargo run --locked --example kinds
       - name: Тест на настоящем рабочем столе
         run: |
           export PATH="$PATH:/c/ProgramData/chocolatey/bin"
