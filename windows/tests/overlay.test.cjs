@@ -92,6 +92,8 @@ function electron(world) {
     hide() { this.visible = false; }
     close() { if (this.destroyed) return; this.destroyed = true; this.emit("closed"); }
     isDestroyed() { return this.destroyed; }
+    isVisible() { return this.visible; }
+    setParentWindow(win) { this.parent = win; }
     isMinimized() { return !!this.minimized; }
     setAlwaysOnTop() {} flashFrame() {} focus() {} restore() {}
   }
@@ -719,6 +721,26 @@ test("Катя: зритель переключает A → B → C — окно
   } finally { host.stop(); }
 });
 
+test("плашка: с окна на весь экран — только по кнопке ведущего и только на выбранный монитор", async () => {
+  const d = monitor(7, { x: 0, y: 0, width: 1920, height: 1080 }, 1, [0, 0], true), e = monitor(8, { x: 1920, y: 0, width: 1920, height: 1080 }, 1, [1920, 0]);
+  const w = world([d, e], [screenSource(d, 1), screenSource(e, 2), { id: "window:4242:0", name: "Окно" }]);
+  const host = await start(w);
+  try {
+    await host.share("window:4242:0");
+    const bar = host.fake.windows.find((x) => /Эфир/.test(x.opts.title || ""));
+    assert.ok(bar && !bar.destroyed, "плашка создана");
+    const act = (name, arg) => host.fake.ipc.get("bar:act")({ sender: bar.webContents }, name, arg);
+    host.fake.ipc.get("bar-state")(page({ sender: host.main.webContents }), { viewers: [], monitors: true });
+    assert.equal(await host.fake.handles.get("switchTo")(page(), 2), false, "зритель с окна не переключит");
+    act("monitor", 2);
+    assert.equal(await host.fake.handles.get("switchTo")(page(), 1), false, "другой монитор");
+    act("monitor", 2);
+    assert.equal(await switchTo(host, 2), true);
+    host.fake.ipc.get("stopped")(page());
+    assert.ok(bar.destroyed && w.trays.at(-1).destroyed && !w.trays[0].destroyed, "конец эфира — плашки и значка «Эфир» нет");
+  } finally { host.stop(); }
+});
+
 test("выбор монитора без getDisplayMedia (страница не смогла) отменяется switchTo(0): следующий захват — прежний экран", async () => {
   const k = katya();
   const host = await start(world([k.a, k.b, k.c], k.sources));
@@ -934,9 +956,10 @@ test("отмеченная программа исключается целик�
 });
 
 // Этап «Сервер»: окна «Перезапустить?» нет совсем — скачанное ставится тихо (server/updates.js), «Обновить сейчас» — в трее.
-const trayMenu = (w) => w.trays?.at(-1)?.menu || [];
+// Первый значок — MU Station; второй, «Эфир» (share-bar.js), живёт только во время трансляции.
+const trayMenu = (w) => w.trays?.at(0)?.menu || [];
 const trayFind = (w, label) => trayMenu(w).flatMap((i) => [i, ...(i.submenu || [])]).find((i) => i.label === label);
-const balloons = (w) => (w.trays?.at(-1)?.balloons || []).map((b) => b.title);
+const balloons = (w) => (w.trays?.at(0)?.balloons || []).map((b) => b.title);
 // Свои тосты MU Station (ui/toast.js) вместо балунов: заголовки, ушедшие в окно тоста.
 const toasts = (host) => host.fake.windows.filter((x) => x.opts.title === "MU Station · Уведомление").flatMap((x) => x.sent.filter(([c]) => c === "toast:show").map(([, t]) => t.title));
 const stationAct = async (host, name, arg) => (await host.fake.handles.get("station:act")({ sender: host.station.webContents }, name, arg))?.ok;

@@ -11,6 +11,7 @@ const fs = require("fs");
 const place = require("./overlay-place");
 const monitorsList = require("./displays");
 const guard = require("./guard");
+const { createShareBar } = require("./share-bar");
 const shareEvent = require("./share-event"); // конец просмотра и эфира: тост и закрытие окна
 const marks = require("./marks");
 const picker = require("./picker");
@@ -41,6 +42,8 @@ let quitting = false; // before-quit: Share выходит, закрытие о�
 let broadcasting = false; // идёт эфир: захват начат и страница не сообщила `stopped`
 let nextSource = null; // монитор, выбранный зрителем (switchTo): его отдаст следующий getDisplayMedia страницы
 let previousSource = null; // экран до этого переключения: страница не получила поток (switchTo(0)) — возвращаемся на него
+let shareBar = null; // плашка транслирующего поверх экрана, рисование, значок «Эфир» в трее (share-bar.js)
+let barMonitor = null; // { n, until } — монитор, который ведущий сам выбрал на плашке: на него можно перейти и с окна
 let pendingNotice = null; // уведомление «‹имя› переключает на монитор N» — ждёт окна меток, как метки
 let overlay = null; // прозрачное окно поверх экрана ведущего: метки и рисунки зрителей
 let tracker = null; // следит, где транслируемое окно, — метки ложатся точно на него
@@ -646,6 +649,7 @@ app.whenReady().then(() => {
     const audio = chosen.audio && !hasHelper() && request.audioRequested;
     callback(audio ? { video: chosen.source, audio: "loopback" } : { video: chosen.source });
     prepareOverlay();
+    shareBar?.begin();
   });
 
   // Мониторы подключили, отключили или поменяли масштаб — метки снова на нужном экране.
@@ -654,6 +658,7 @@ app.whenReady().then(() => {
     screen.on(event, () => {
       // Странице — список мониторов для зрителей заново.
       if (window && !window.isDestroyed()) window.webContents.send("displays-changed");
+      shareBar?.stopDrawing(); // холст стоял по старым границам монитора
       if (!overlay || overlay.isDestroyed()) return;
       // Масштаб монитора сменился — Windows меняет и размер окна меток (WM_DPICHANGED): ставим его заново.
       placedOn = null; placing = null;
@@ -661,6 +666,20 @@ app.whenReady().then(() => {
       else if (trackedRect) setTarget(trackedRect, event);
     });
   }
+
+  shareBar = createShareBar(require("electron"), {
+    t: i18n.t, log: (line) => linkLog(line), theme: () => stationPrefs?.data.theme, file: path.join(app.getPath("userData"), "share-bar.json"),
+    icon: path.join(__dirname, "assets", "tray-live.png"),
+    command: (command) => { if (window && !window.isDestroyed()) window.webContents.send("bar-command", command); },
+    display: sharedDisplay,
+    windowMonitor: () => {
+      const all = screen.getAllDisplays(), at = monitor && all.find((d) => place.same(physOf(d), monitor));
+      return monitorsList.numberOf(at || screen.getPrimaryDisplay(), all);
+    },
+    monitors: hostMonitors, allowMonitor: (n) => { barMonitor = { n, until: Date.now() + USER_ACTION_MS }; },
+    audioApps: () => audioApps(), openWindow: openMainWindow,
+  });
+  i18n.onChange(() => shareBar.refresh());
 
   // sendSync: ответ нужен всегда (иначе страница зависнет), версия — только своим страницам.
   ipcMain.on("version", (event) => { event.returnValue = guard.fromRelay(event) || guard.fromLocal(event, __dirname) ? app.getVersion() : ""; });
@@ -691,6 +710,7 @@ app.whenReady().then(() => {
     if (result.toast) ui?.shareToast(result.toast);
     if (result.close) window.close();
   }));
+  ipcMain.on("bar-state", relayOnly((event, state) => { if (window && event.sender === window.webContents) shareBar?.update(state); }));
   ipcMain.on("page-log", relayOnly((event, line) => { if (window && event.sender === window.webContents) logPage(line); }));
   ipcMain.on("stopped", relayOnly(() => {
     nextSource = null; previousSource = null; hideOverlay(); stopAudio();
@@ -704,12 +724,13 @@ app.whenReady().then(() => {
   });
 
   // Программы, у которых сейчас есть звук, — для списка «Не передавать звук программ».
-  ipcMain.handle("audioApps", relayOnly(() => new Promise((resolve) => {
+  const audioApps = () => new Promise((resolve) => {
     if (!hasHelper()) return resolve(null);
     execFile(HELPER, ["list"], { windowsHide: true, timeout: 5000 }, (error, stdout) => {
       try { resolve(error ? null : JSON.parse(stdout).map((a) => a.name).filter(Boolean)); } catch (_) { resolve(null); }
     });
-  }), null));
+  });
+  ipcMain.handle("audioApps", relayOnly(() => audioApps(), null));
 
   // Звук всех программ, кроме выбранных: PCM 24 кГц моно — странице, она отправляет зрителям.
   ipcMain.on("startAudio", relayOnly((event) => startAudio(event.sender)));
@@ -767,12 +788,13 @@ app.whenReady().then(() => {
 
   // Мониторы для зрителей (SHARE-PROTOCOL §4.1): номер, основной, физические пиксели, масштаб, место в DIP — без имён
   // и ID устройств. current — номер транслируемого монитора, 0 — транслируется окно (переключать нельзя).
-  ipcMain.handle("displays", relayOnly(() => {
+  function hostMonitors() {
     const all = screen.getAllDisplays();
     const list = monitorsList.list(all, screen.getPrimaryDisplay(), physOf);
     const current = /^screen:/.test(chosen?.source?.id || "") ? monitorsList.numberOf(sharedDisplay(), all) : 0;
     return { list, current };
-  }, { list: [], current: 0 }));
+  }
+  ipcMain.handle("displays", relayOnly(hostMonitors, { list: [], current: 0 }));
 
   // Зритель выбрал монитор n: источник запоминается, страница берёт его новым getDisplayMedia. 0 — переключение не
   // состоялось: выбор забывается, а если обработчик getDisplayMedia уже отдал новый экран (и переставил окно меток), а
@@ -785,11 +807,15 @@ app.whenReady().then(() => {
         chosen.source = previousSource;
         previousSource = null;
         prepareOverlay();
+        shareBar?.begin();
       }
       return false;
     }
     previousSource = null;
-    if (!broadcasting || !Number.isInteger(n) || n < 1 || !/^screen:/.test(chosen?.source?.id || "")) return false;
+    // С окна на экран — только по кнопке ведущего на плашке; зритель переключает лишь мониторы.
+    const byHost = barMonitor?.n === n && Date.now() <= barMonitor.until;
+    barMonitor = null;
+    if (!broadcasting || !Number.isInteger(n) || n < 1 || !(byHost || /^screen:/.test(chosen?.source?.id || ""))) return false;
     const sources = await desktopCapturer.getSources({ types: ["screen"] });
     const source = monitorsList.sourceFor(n, sources, screen.getAllDisplays());
     if (!source || !chosen) return false;
@@ -1014,6 +1040,8 @@ function checkForUpdates() {
 // Эфир кончился (страница сказала `stopped`) или страница пропала (перезагрузка, ошибка загрузки, падение отрисовки).
 function endBroadcast() {
   broadcasting = false;
+  barMonitor = null;
+  shareBar?.end();
   winter?.setBroadcasting(false);
 }
 

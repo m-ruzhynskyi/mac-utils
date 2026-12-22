@@ -1,0 +1,287 @@
+"use strict";
+// Плашка транслирующего поверх экрана (как на Mac, ShareBar.swift): кто смотрит, рисование, экран, звук, «Скрыть», «Завершить».
+// Окна плашки и инструментов исключены из захвата (setContentProtection) — зрители их не видят; холст рисования — видят, он и
+// есть рисунок. Скрытая плашка исчезает до конца этой трансляции; что эфир идёт, всегда видно по значку «Эфир» в трее.
+// Решения и тексты — здесь; страницы (share-bar.html, share-draw.html) только рисуют и присылают имя кнопки.
+// Состояние эфира присылает страница ретранслятора (window.mu.barState). Старая страница его не шлёт — остаются кнопки,
+// которым оно не нужно: рисовать, скрыть, завершить.
+
+const fs = require("fs");
+const path = require("path");
+
+// Ctrl+Alt — это AltGr (набор символов), Win+Shift+A занято «Удалёнными подключениями».
+const HOTKEY = "Super+Shift+E", HOTKEY_TITLE = "Win+Shift+E";
+const COLORS = ["red", "yellow", "green", "blue", "white"];
+const TOOLS = ["mouse", "pen", "marker", "arrow", "rect"];
+const ON_TOP = "screen-saver";
+const TOP = 8, BOTTOM = 14;
+
+/** Обрыв связи виден и при скрытой плашке. */
+const isShown = ({ live, hidden, attempt }) => !!live && (!hidden || attempt > 0);
+
+const int = (v, max) => (Number.isInteger(v) && v > 0 ? Math.min(v, max) : 0);
+const line = (v) => (typeof v === "string" ? v.replace(/[\u0000-\u001f]/g, " ").trim().slice(0, 60) : "");
+const programs = (list) => (Array.isArray(list) ? list.filter((m) => typeof m === "string" && /^[^"\\/]{1,120}$/.test(m)).slice(0, 50) : []);
+
+/** Состояние от страницы (она из сети): только известные поля нужного вида. */
+function cleanState(raw) {
+  if (!raw || typeof raw !== "object") return null;
+  return { viewers: (Array.isArray(raw.viewers) ? raw.viewers : []).slice(0, 50).map(line), requests: int(raw.requests, 99),
+           attempt: int(raw.attempt, 99), attempts: int(raw.attempts, 99), sound: raw.sound === true, monitors: raw.monitors === true,
+           muted: programs(raw.muted), switched: Number.isInteger(raw.switched) && raw.switched >= 0 && raw.switched <= 64 ? raw.switched : null };
+}
+
+/** Окно размером size: верхний край и середина на месте, чтобы плашка не прыгала; за край рабочей области не выходит. */
+function resized(bounds, size, area) {
+  const width = Math.min(Math.max(Math.ceil(size.w) || 0, 40), area.width), height = Math.min(Math.max(Math.ceil(size.h) || 0, 30), area.height);
+  const x = Math.round(bounds.x + bounds.width / 2 - width / 2);
+  return { x: Math.min(Math.max(x, area.x), area.x + area.width - width), y: Math.min(Math.max(bounds.y, area.y), area.y + area.height - height), width, height };
+}
+
+/**
+ * deps: { t, log, theme(), file (JSON «подсказка показана»), icon (значок «Эфир»), command(c) → странице, display() → монитор эфира
+ *   или null (показывают окно), windowMonitor() → номер монитора этого окна, monitors() → { list, current },
+ *   allowMonitor(n) — ведущий сам выбрал монитор, audioApps() → Promise<string[]|null>, openWindow() }
+ */
+function createShareBar(electron, deps) {
+  const { BrowserWindow, Tray, Menu, globalShortcut, ipcMain, nativeImage, screen } = electron;
+  const { t } = deps;
+  const log = deps.log || (() => {});
+  let live = false, hidden = false, section = null, page = null, hotkey = false, tray = null, apps = null, pendingDraw = false;
+  let bar = null, tools = null, canvas = null;
+  let pen = { tool: "pen", color: "red", fade: false };
+  let explained = false;
+  try { explained = JSON.parse(fs.readFileSync(deps.file, "utf8")).explained === true; } catch (_) {}
+
+  const alive = (win) => !!win && !win.isDestroyed();
+  const area = () => (deps.display() || screen.getPrimaryDisplay()).workArea || (deps.display() || screen.getPrimaryDisplay()).bounds;
+
+  // ---------- что показать ----------
+  const button = (act, label, kind = "", arg) => ({ act, label: t(`station.bar.${label}`), kind, arg });
+  function details() {
+    if (section === "viewers") return { rows: page?.viewers.length ? page.viewers.map((name) => ({ text: name || t("station.bar.viewer") })) : [{ text: t("station.bar.noViewers") }] };
+    if (section === "screens") {
+      const { list, current } = deps.monitors();
+      if (list.length < 2 && current) return { rows: [{ text: t("station.bar.oneScreen") }] };
+      return { title: t("station.bar.pickScreen"), buttons: list.map((d) => ({ act: "monitor", arg: d.n, label: t("station.bar.screen", { n: d.n }), kind: d.n === current ? "on" : "" })) };
+    }
+    if (section === "sound") {
+      const names = [...new Set([...(page?.muted || []), ...(apps || [])])].sort((a, b) => a.localeCompare(b));
+      return { title: t(names.length ? "station.bar.soundTitle" : "station.bar.noSound"),
+               rows: names.map((name) => ({ act: "mute", arg: name, label: name.replace(/\.exe$/i, ""), checked: !page.muted.includes(name) })) };
+    }
+    if (section === "hideHint") {
+      return { title: t("station.bar.hideTitle"), text: hotkey ? t("station.bar.hideText", { key: HOTKEY_TITLE }) : t("station.bar.hideTextNoKey"),
+               buttons: [button("confirmHide", "hide", "pri"), button("closeSection", "keep")] };
+    }
+    if (section === "oneWindow") {
+      return { title: t("station.bar.oneWindowTitle"), text: t(page?.monitors ? "station.bar.oneWindowText" : "station.bar.oneWindowManual"),
+               buttons: [...(page?.monitors ? [button("wholeScreen", "wholeScreen", "pri")] : []), button("closeSection", "dontDraw")] };
+    }
+    if (section === "switchFailed") return { title: t("station.bar.switchFailed"), buttons: [button("closeSection", "close")] };
+    return null;
+  }
+  function view() {
+    const theme = deps.theme?.() || "system";
+    if (page?.attempt) return { theme, warn: true, title: t("station.bar.retrying", { i: page.attempt, total: page.attempts || page.attempt }), buttons: [button("stop", "stop", "stop")], details: null };
+    return { theme, warn: false, title: page ? t("station.bar.watching", { n: page.viewers.length }) : t("station.bar.live"),
+             buttons: [page?.requests ? { ...button("requests", "requests", "pri"), label: t("station.bar.requests", { n: page.requests }) } : null,
+                       button("draw", "draw", page?.requests ? "" : "pri"), page && button("viewers", "viewers"), page?.monitors && button("screens", "changeScreen"),
+                       page?.sound && button("sound", "sound"), button("hide", "hide"), button("stop", "stop", "stop")].filter(Boolean),
+             details: details() };
+  }
+  function toolsView() {
+    const tool = (name) => ({ act: "tool", arg: name, icon: name, label: t(`station.bar.tool.${name}`), on: pen.tool === name });
+    return { theme: deps.theme?.() || "system", tools: TOOLS.map(tool), colors: COLORS.map((c) => ({ act: "color", arg: c, label: t(`station.bar.color.${c}`), on: pen.color === c })),
+             rest: [{ act: "fade", icon: "fade", label: t("station.bar.tool.fade"), on: pen.fade }, { act: "undo", icon: "undo", label: t("station.bar.tool.undo") },
+                    { act: "clear", icon: "clear", label: t("station.bar.tool.clear") }, { act: "done", icon: "done", label: t("station.bar.tool.done") }] };
+  }
+
+  // ---------- окна ----------
+  function makeWindow(kind, bounds) {
+    const win = new BrowserWindow({ ...bounds, show: false, frame: false, transparent: true, resizable: false, minimizable: false, maximizable: false, fullscreenable: false,
+      skipTaskbar: true, focusable: kind === "draw", hasShadow: false, alwaysOnTop: true, enableLargerThanScreen: kind === "draw", movable: kind === "bar",
+      backgroundColor: "#00000000", title: `MU Station · ${t("station.bar.live")}`,
+      webPreferences: { preload: path.join(__dirname, "share-bar-preload.js"), contextIsolation: true, sandbox: true, nodeIntegration: false } });
+    win.setAlwaysOnTop(true, ON_TOP);
+    if (kind !== "draw") win.setContentProtection(true);
+    win.webContents.on("will-navigate", (e) => e.preventDefault());
+    Promise.resolve(win.loadFile(path.join(__dirname, kind === "draw" ? "share-draw.html" : "share-bar.html"))).catch(() => {});
+    return win;
+  }
+  // Защита от захвата может слететь при показе (см. protectOverlay в main.js): ставится и после него.
+  function reveal(win) { win.showInactive(); win.setContentProtection(true); }
+
+  function refresh() {
+    if (alive(bar)) {
+      bar.webContents.send("bar:view", view());
+      const show = bar.ready && isShown({ live, hidden, attempt: page?.attempt || 0 });
+      if (show && !bar.isVisible()) reveal(bar);
+      else if (!show && bar.isVisible()) bar.hide();
+    }
+    if (alive(tools)) tools.webContents.send("bar:tools", toolsView());
+    if (alive(canvas)) canvas.webContents.send("draw:pen", pen);
+    if (tray) try { tray.setContextMenu(Menu.buildFromTemplate(menu())); } catch (e) { log(`bar: меню: ${e && e.message}`); }
+  }
+
+  function menu() {
+    const key = hotkey ? `\t${HOTKEY_TITLE}` : "";
+    return [{ label: t(hidden ? "station.bar.menuShow" : "station.bar.menuHide") + key, click: hidden ? show : hide },
+            ...(page?.requests ? [{ label: t("station.bar.requests", { n: page.requests }), click: () => deps.openWindow() }] : []),
+            { type: "separator" }, { label: t("station.bar.menuStop"), click: () => deps.command({ type: "stop" }) }];
+  }
+
+  // ---------- трансляция ----------
+  /** Захват начался или перешёл на другой источник. */
+  function begin() {
+    if (live) { stopDrawing(); section = null; return refresh(); }
+    live = true; hidden = false; section = null; page = null; apps = null; pendingDraw = false;
+    try { hotkey = globalShortcut.register(HOTKEY, toggle) === true; } catch (_) { hotkey = false; }
+    const a = area();
+    bar = makeWindow("bar", { x: Math.round(a.x + a.width / 2 - 200), y: a.y + TOP, width: 400, height: 48 });
+    bar.on("closed", () => { bar = null; });
+    bar.webContents.once("did-finish-load", refresh);
+    try {
+      tray = new Tray(nativeImage.createFromPath(deps.icon));
+      tray.setToolTip(t("station.bar.trayTip"));
+      tray.on("click", show);
+    } catch (e) { tray = null; log(`bar: значок: ${e && e.message}`); }
+    refresh();
+  }
+
+  function end() {
+    if (!live) return;
+    live = false; page = null; section = null; hidden = false; pendingDraw = false;
+    stopDrawing();
+    if (hotkey) try { globalShortcut.unregister(HOTKEY); } catch (_) {}
+    hotkey = false;
+    if (alive(bar)) bar.close();
+    bar = null;
+    try { tray?.destroy(); } catch (_) {}
+    tray = null;
+  }
+
+  /** Состояние от страницы ретранслятора. */
+  function update(raw) {
+    const next = live ? cleanState(raw) : null;
+    if (!next) return;
+    page = next;
+    if (next.switched !== null) {
+      const draw = pendingDraw && next.switched > 0;
+      pendingDraw = false; section = next.switched ? null : "switchFailed";
+      if (draw) startDrawing();
+    }
+    refresh();
+  }
+
+  // ---------- скрыть и вернуть ----------
+  function hide() {
+    if (!explained) { hidden = false; section = "hideHint"; return refresh(); }
+    section = null; hidden = true; refresh();
+  }
+  function confirmHide() {
+    explained = true;
+    try { fs.writeFileSync(deps.file, JSON.stringify({ explained: true })); } catch (_) {}
+    hide();
+  }
+  function show() { if (!live) return; hidden = false; section = null; refresh(); }
+  function toggle() { if (live) hidden ? show() : hide(); }
+
+  // ---------- рисование ----------
+  function draw() {
+    // Окно захватывается отдельно от экрана: рисунок поверх него зрители не увидят — говорим сразу.
+    if (!deps.display()) { section = "oneWindow"; return refresh(); }
+    section = null; startDrawing(); refresh();
+  }
+  function startDrawing() {
+    const display = deps.display();
+    if (!display || alive(canvas)) return;
+    pen = { ...pen, tool: "pen" };
+    canvas = makeWindow("draw", display.bounds);
+    const mine = canvas;
+    mine.on("closed", () => { if (canvas === mine) { canvas = null; stopDrawing(); } });
+    mine.webContents.on("before-input-event", (e, input) => {
+      if (input.type !== "keyDown") return;
+      if (input.key === "Escape") { e.preventDefault(); stopDrawing(); }
+      else if (input.control && String(input.code) === "KeyZ") { e.preventDefault(); mine.webContents.send("draw:undo"); }
+    });
+    mine.webContents.once("did-finish-load", () => {
+      if (canvas !== mine) return;
+      mine.show();
+      mine.setBounds(display.bounds); // после показа: на мониторе с другим масштабом Windows меняет размер
+      refresh();
+    });
+    // Клик по холсту поднимает его над остальными окнами; плашка и инструменты — его дочерние, поэтому всегда выше.
+    const a = display.workArea || display.bounds;
+    tools = makeWindow("tools", { x: Math.round(a.x + a.width / 2 - 300), y: a.y + a.height - 72 - BOTTOM, width: 600, height: 72 });
+    try { tools.setParentWindow(mine); if (alive(bar)) bar.setParentWindow(mine); } catch (_) {}
+    tools.webContents.once("did-finish-load", refresh);
+  }
+  function stopDrawing() {
+    if (alive(bar)) try { bar.setParentWindow(null); } catch (_) {}
+    for (const win of [tools, canvas]) if (alive(win)) { try { win.setParentWindow?.(null); } catch (_) {} }
+    const old = [tools, canvas];
+    tools = null; canvas = null;
+    for (const win of old) if (alive(win)) win.close();
+  }
+  function setPen(change) {
+    pen = { ...pen, ...change };
+    // «Мышь»: рисунок остаётся, клики проходят в программы под ним.
+    if (alive(canvas)) canvas.setIgnoreMouseEvents(pen.tool === "mouse");
+    refresh();
+  }
+
+  // ---------- кнопки ----------
+  const flip = (name) => { section = section === name ? null : name; refresh(); };
+  function monitor(n, thenDraw = false) {
+    if (!page?.monitors || !deps.monitors().list.some((d) => d.n === n)) return;
+    pendingDraw = thenDraw;
+    deps.allowMonitor(n);
+    deps.command({ type: "monitor", n });
+  }
+  const ACTIONS = {
+    draw, hide, confirmHide,
+    closeSection: () => { section = null; refresh(); },
+    viewers: () => flip("viewers"), screens: () => flip("screens"),
+    sound: () => {
+      flip("sound");
+      if (section === "sound") Promise.resolve(deps.audioApps()).then((list) => { apps = programs(list); refresh(); }, () => {});
+    },
+    monitor: (n) => monitor(n),
+    wholeScreen: () => monitor(deps.windowMonitor(), true),
+    mute: (name) => {
+      if (!page?.sound || typeof name !== "string" || ![...page.muted, ...(apps || [])].includes(name)) return;
+      page.muted = page.muted.includes(name) ? page.muted.filter((m) => m !== name) : [...page.muted, name];
+      deps.command({ type: "mute", muted: page.muted });
+      refresh();
+    },
+    requests: () => deps.openWindow(),
+    stop: () => deps.command({ type: "stop" }),
+    tool: (name) => { if (TOOLS.includes(name)) setPen({ tool: name }); },
+    color: (name) => { if (COLORS.includes(name)) setPen({ color: name }); },
+    fade: () => setPen({ fade: !pen.fade }),
+    undo: () => { if (alive(canvas)) canvas.webContents.send("draw:undo"); },
+    clear: () => { if (alive(canvas)) canvas.webContents.send("draw:clear"); },
+    done: () => stopDrawing(),
+  };
+  const owner = (e) => [bar, tools].find((win) => alive(win) && e?.sender === win.webContents) || null;
+  ipcMain.on("bar:act", (e, name, arg) => {
+    if (!live || !owner(e) || typeof name !== "string" || !Object.hasOwn(ACTIONS, name)) return;
+    try { ACTIONS[name](arg); } catch (err) { log(`bar: ${name}: ${err && err.message}`); }
+  });
+  ipcMain.on("bar:size", (e, size) => {
+    const win = owner(e);
+    if (!win || !Number.isFinite(size?.w) || !Number.isFinite(size?.h)) return;
+    const a = area(), next = resized(win.getBounds(), size, a);
+    if (win === tools) next.y = a.y + a.height - next.height - BOTTOM;
+    win.setBounds(next);
+    if (win === tools) { if (!win.isVisible()) reveal(win); return; }
+    win.ready = true;
+    if (!win.isVisible()) refresh();
+  });
+
+  return { begin, end, update, refresh, toggle, show, hide, stopDrawing, menu, view, toolsView, act: (name, arg) => ACTIONS[name]?.(arg),
+           get state() { return { live, hidden, section, hotkey, drawing: alive(canvas), pen: { ...pen } }; } };
+}
+
+module.exports = { createShareBar, cleanState, isShown, resized, HOTKEY, HOTKEY_TITLE };

@@ -1,5 +1,12 @@
 const { contextBridge, ipcRenderer } = require("electron");
 
+// Кнопка плашки. Старая страница ретранслятора её не знает: «Завершить» нажимает кнопку самой страницы.
+let barCommand = null;
+ipcRenderer.on("bar-command", (_e, command) => {
+  if (barCommand) barCommand(command);
+  else if (command?.type === "stop") document.getElementById("stop")?.click();
+});
+
 // То, что страница ретранслятора может попросить у приложения.
 contextBridge.exposeInMainWorld("mu", {
   // В изолированном preload нельзя require локальных файлов — версию спрашиваем у приложения.
@@ -20,6 +27,9 @@ contextBridge.exposeInMainWorld("mu", {
   // Где ведущий видит метки: { screen: false, reason } — поверх экрана нельзя (исключение из захвата не встало), страница
   // рисует их у себя.
   onMarksState: (callback) => { ipcRenderer.removeAllListeners("marks-state"); ipcRenderer.on("marks-state", (_e, state) => callback(state)); },
+  // Плашка транслирующего поверх экрана (share-bar.js): состояние эфира — приложению, кнопки плашки — странице.
+  barState: (state) => ipcRenderer.send("bar-state", state),
+  onBarCommand: (callback) => { barCommand = callback; },
   // Чем кончился просмотр или эфир: { kind, name, hosting } — приложение закроет окно или уведомит (share-event.js).
   shareEvent: (event) => ipcRenderer.send("share-event", event),
   stopped: () => { ipcRenderer.removeAllListeners("audio"); ipcRenderer.send("stopped"); },
