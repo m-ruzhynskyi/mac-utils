@@ -217,6 +217,23 @@ test("защита инструментов не встала: рисовани�
   assert.deepEqual(w.world.notes, ["toolsUnsafe"]);
 });
 
+test("ведущий сам сменил экран во время рисования: «Рисунок убран» остаётся и после ответа страницы", () => {
+  const w = setup();
+  w.begin(); w.bar.update(STATE); w.press("draw"); w.press("monitor", 2);
+  w.bar.begin(); w.bar.update({ ...STATE, switched: 2 });
+  assert.equal(w.bar.view().details.title, "Рисунок убран");
+});
+
+test("окно закрылось само: про него помощника больше не спрашивают", async () => {
+  let asked = 0;
+  const shield = createShield((win, done) => { assert.ok(!win.destroyed, "у закрытого окна нет номера"); asked++; done(0x11); }, 5);
+  const win = { destroyed: false, isDestroyed() { return this.destroyed; } };
+  shield.start(win, () => {});
+  win.destroyed = true;
+  await new Promise((r) => setTimeout(r, 30));
+  assert.equal(asked, 1);
+});
+
 test("ответ помощника о защите", () => {
   assert.equal(parseAffinity("affinity=0x11 err=5 exstyle=0x80088\n"), 0x11);
   assert.equal(parseAffinity("affinity=0x0 err=5"), 0);

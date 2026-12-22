@@ -32,6 +32,7 @@ function createShield(query, verifyMs = 15_000) {
   function check(win, job, order) {
     const turn = ++job.turn;
     clearTimeout(job.timer);
+    if (win.isDestroyed()) return stop(win); // у закрытого окна номера нет — помощника спрашивать не о чем
     query(win, (affinity) => {
       if (jobs.get(win) !== job || job.turn !== turn || win.isDestroyed()) return;
       if (affinity === EXCLUDED) {
