@@ -70,6 +70,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         AppRouter.shared.stopDrawing = { ScreenAnnotator.shared.stopForShare() }
         AppRouter.shared.drawingWindowNumber = { ScreenAnnotator.shared.toolbarWindowNumber }
         AppRouter.shared.drawingChanged = { ShareBar.shared.drawingChanged($0) }
+        AppRouter.shared.hideFromViewers = { ScreenShare.shared.hideFromViewers(then: $0) }
         AppRouter.shared.cheatFrontGroups = { PlayerWindowController.isKey ? [PlayerShortcuts.cheatGroup] : [] }
         AppRouter.shared.cheatMacUtilsGroup = { MainActor.assumeIsolated { CheatSheetGroups.macUtilsGroup() } }
         AppRouter.shared.isInApplications = { MoveToApplications.isInApplications }

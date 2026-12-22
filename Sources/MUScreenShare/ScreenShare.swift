@@ -723,6 +723,8 @@ package final class ScreenShare: NSObject, ObservableObject {
     /// Сменить, что показываем, не прерывая трансляцию.
     package func changeSource() {
         guard isLive, let stream else { return }
+        // Холст рисования накрывает и системный выбор: клики рисовали бы, а не выбирали. И на новом источнике рисунка не будет.
+        AppRouter.shared.stopDrawing()
         Picker.shared.choose(for: stream) { filter in
             guard let filter else { return }
             let config = Self.videoConfiguration(for: filter)
@@ -1014,12 +1016,30 @@ package final class ScreenShare: NSObject, ObservableObject {
     }
 
     /// Появилось или пропало служебное окно — обновляем, что исключено из картинки.
-    package func refreshVideoFilter() {
+    package func refreshVideoFilter() { hideFromViewers {} }
+
+    /// Обновить фильтр и сообщить, когда он встал: до этого своё окно держим прозрачным, чтобы оно не мелькнуло у зрителей.
+    /// Обновления идут по очереди: иначе старый список окон мог лечь поверх нового. Фильтр не встал — сообщаем всё равно
+    /// (окно нужно ведущему), ошибка — в журнал.
+    package func hideFromViewers(then done: @escaping @MainActor () -> Void) {
+        let before = filterUpdate
+        filterUpdate = Task {
+            await before?.value
+            await updateVideoFilter()
+            done()
+        }
+    }
+
+    private var filterUpdate: Task<Void, Never>?
+
+    private func updateVideoFilter() async {
         guard let id = videoDisplayID, let stream else { return }
-        Task {
-            guard let content = try? await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: false),
-                  let display = content.displays.first(where: { $0.displayID == id }) else { return }
-            try? await stream.updateContentFilter(Self.displayFilter(display, content: content))
+        do {
+            let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: false)
+            guard videoDisplayID == id, let display = content.displays.first(where: { $0.displayID == id }) else { return }
+            try await stream.updateContentFilter(Self.displayFilter(display, content: content))
+        } catch {
+            Log.capture.error("Трансляция: фильтр окон не обновился, код \((error as NSError).code)")
         }
     }
 
