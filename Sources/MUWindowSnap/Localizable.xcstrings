@@ -288,6 +288,23 @@
         }
       }
     },
+    "Окно Mac Utils закрепить нельзя. Перейдите к окну другой программы" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mac Utils windows can’t be kept on top. Switch to another app’s window"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Вікно Mac Utils закріпити не можна. Перейдіть до вікна іншої програми"
+          }
+        }
+      }
+    },
     "Открепить" : {
       "extractionState" : "manual",
       "localizations" : {

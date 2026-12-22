@@ -187,6 +187,8 @@ package final class ShareMarksOverlay {
 
     /// Окно меток — его в трансляцию не берём.
     package var windowNumber: Int? { panel?.windowNumber }
+    /// Экран, на котором сейчас транслируемая область.
+    package var screen: NSScreen? { panel?.screen }
 
     package func attach(to filter: SCContentFilter, display: CGDirectDisplayID? = nil) {
         self.filter = filter

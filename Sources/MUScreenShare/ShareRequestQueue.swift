@@ -114,6 +114,9 @@ package final class ShareRequestQueue: ObservableObject {
         item.answer(answer)
     }
 
+    /// Уровень окна: во время рисования — над холстом, иначе на запрос не нажать.
+    package func setLevel(_ level: NSWindow.Level) { panel?.level = level }
+
     private func makePanel() {
         guard panel == nil else { return }
         let host = FirstMouseHostingView(rootView: ShareRequestQueueView(queue: self))

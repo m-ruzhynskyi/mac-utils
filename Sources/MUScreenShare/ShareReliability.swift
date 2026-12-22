@@ -65,7 +65,7 @@ package enum ShareViewerReconnect {
 
     package enum Decision: Equatable {
         case reconnect(attempt: Int, delay: UInt64)
-        case end(String)
+        case end
     }
 
     /// nil — это не обрыв просмотра (например, не удалось подключиться с первого раза): обычное сообщение об ошибке.
@@ -77,11 +77,7 @@ package enum ShareViewerReconnect {
         if attemptsMade < delays.count {
             return .reconnect(attempt: attemptsMade + 1, delay: delays[attemptsMade])
         }
-        return .end(endMessage(status: status))
-    }
-
-    package static func endMessage(status: Int?) -> String {
-        status == 404 ? L("Трансляция завершена") : L("Связь с ведущим потеряна — переподключиться не удалось")
+        return .end
     }
 
     /// Сервер шлёт heartbeat каждые 30 с (и во время ожидания разрешения): тишина дольше этого — связь умерла молча
@@ -105,7 +101,7 @@ package enum ShareViewerReconnect {
     }
 
     package static func status(attempt: Int) -> String {
-        L("Связь потеряна, переподключаюсь… (попытка %lld из %lld)", attempt, delays.count)
+        L("Подключаюсь снова, попытка %lld из %lld.", attempt, delays.count)
     }
 }
 

@@ -7,7 +7,7 @@
 «abandoned»: без раннера и без единого шага) или потерял раннер посреди работы. Перезапуск (`gh run rerun --failed`,
 та же запись прогона, следующая попытка) — только если ВСЕ упавшие задачи такие; сводная задача test и release, упавшие
 следом за ними, не в счёт. Настоящий провал (тест, сборка, проверка зависимостей) — никогда не перезапускается.
-Попыток всего не больше трёх: исходная и два автоматических повтора.
+Попыток всего не больше четырёх: исходная и три автоматических повтора.
 """
 import json
 import os
@@ -16,7 +16,7 @@ import subprocess
 import sys
 import time
 
-MAX_ATTEMPTS = 3
+MAX_ATTEMPTS = 4
 INFRA = re.compile(r"not acquired by Runner|lost communication with the server|runner has received a shutdown signal"
                    r"|The hosted runner encountered an error", re.I)
 # Сводные задачи: падают, потому что упала задача, от которой они зависят.
@@ -67,7 +67,7 @@ def self_test():
     assert not classify([job("test-shard 0", "cancelled", steps=("success", "cancelled"))], ann)[0]
     assert not classify([job("test", "failure")], ann)[0], "только сводная — нечего повторять"
     assert not classify([job("app", "success")], ann)[0]
-    # Цикл: попытка 1 — сбой раннера → перезапуск; попытка 2 — снова сбой → перезапуск; попытка 3 — предел.
+    # Цикл: попытка 1 — сбой раннера → перезапуск; так до попытки 4 — предел.
     state = {"attempt": 1, "t": 0, "reruns": 0}
     infra_jobs = [abandoned, job("test", "failure")]
 
@@ -81,7 +81,7 @@ def self_test():
     def sleep(seconds):
         state["t"] += seconds
     loop = lambda jobs, attempt=1: rerun_loop(1, attempt, get_run, lambda r, a: jobs, ann, rerun, sleep, lambda: state["t"], 3600)
-    assert len(loop(infra_jobs)) == 2 and state["reruns"] == 2 and state["attempt"] == 3
+    assert len(loop(infra_jobs)) == 3 and state["reruns"] == 3 and state["attempt"] == 4
     state.update(attempt=1, reruns=0)
     assert loop([job("test-shard 0", "failure", steps=("success", "failure"))]) == [] and state["reruns"] == 0, "настоящий провал"
     state.update(attempt=2, reruns=0)

@@ -47,7 +47,7 @@ final class PCFilesCenterTests: XCTestCase {
         try twin.start()
         let client = LinkClient(signer: LinkKey(), storage: MemoryLinkPairStorage(), appVersion: "1.0.0", macName: "Тестовый Mac",
                                 port: twin.port, retryDelays: [0.1, 0.2], pingInterval: 0.2, silenceTimeout: 1, handshakeTimeout: 2,
-                                commandTimeout: 0.5, log: { _ in })
+                                commandTimeout: 0.5, pairingNetwork: nil, log: { _ in })
         defer { client.stop(); twin.stop() }
         client.start()
         _ = core.openPairing(code: "777777")

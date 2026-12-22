@@ -274,6 +274,9 @@ package actor CodexWarmHost {
 
     private let executable: String
     private var process: WarmProcess?
+    /// Вывод процесса закончился: ответов больше не будет. `process.isRunning` узнаёт об этом позже (или никогда, если процесс
+    /// закрыл только stdout), и запрос, посланный в этот промежуток, ждал бы ответа вечно.
+    private var outputEnded = false
     private var reader: Task<Void, Never>?
     private var nextID = 1
     private var pending: [Int: CheckedContinuation<Reply, Never>] = [:]
@@ -296,7 +299,7 @@ package actor CodexWarmHost {
     private func request(_ make: (Int) -> Data) async -> Reply {
         // Процесса уже нет (остановлен инструментом другой половины гибрида, упал): ответа не будет — ошибка сразу,
         // вопрос уходит холодным запуском, а не ждёт 45-секундного сторожа.
-        guard let process, process.isRunning else { return Reply(error: L("процесс Codex не запущен")) }
+        guard let process, !outputEnded, process.isRunning else { return Reply(error: L("процесс Codex не запущен")) }
         let id = nextID; nextID += 1
         return await withCheckedContinuation { continuation in
             pending[id] = continuation
@@ -305,7 +308,7 @@ package actor CodexWarmHost {
     }
 
     package func warmUp() async throws {
-        if ready, process?.isRunning == true { return }
+        if ready, !outputEnded, process?.isRunning == true { return }
         if let starting { return try await starting.value }
         let task = Task { try await self.launch() }
         starting = task
@@ -346,10 +349,11 @@ package actor CodexWarmHost {
                                   directory: AIWorkspace.directory)
         do { try process.start() } catch { throw WarmFailure("Codex: \(error.localizedDescription)", category: "process-start-failed") }
         self.process = process
+        outputEnded = false
         let lines = process.lines
         reader = Task { [weak self] in
             for await line in lines { await self?.handle(line) }
-            await self?.processEnded()
+            await self?.outputDidEnd(of: process)
         }
         let result = await request { WarmProtocol.codexInitialize(id: $0) }
         guard epoch == startedEpoch else { throw CancellationError() }
@@ -380,6 +384,13 @@ package actor CodexWarmHost {
         ready = false
         spareThreads = [:]
         preparing = []
+        processEnded()
+    }
+
+    /// Читатель дошёл до конца вывода. Читатель прошлого процесса (его остановили и запустили новый) чужих запросов не трогает.
+    private func outputDidEnd(of ended: WarmProcess) {
+        guard process === ended else { return }
+        outputEnded = true
         processEnded()
     }
 
