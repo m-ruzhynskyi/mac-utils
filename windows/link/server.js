@@ -92,7 +92,7 @@ class LinkServer extends EventEmitter {
     this.store = o.store;
     this.version = o.version || "";
     // Файлы ключа и пар (аудит F12): null | "plain" | "locked" | "broken" — предупреждение в окне и трее.
-    this.storage = o.storage || null;
+    this.storage = typeof o.storage === "function" ? o.storage : () => o.storage || null;
     // Старые Mac, которым отказано: ключ → "downgrade" (пара уже была на v2) | "refused" (старые не пускаются).
     this.oldMacs = new Map();
     // Имя приложения в hello и status (§4): Mac показывает его в своих строках. Ни одна сторона его не проверяет —
@@ -945,6 +945,8 @@ class LinkServer extends EventEmitter {
   // MARK: управление из окна и трея
 
   openPairing() {
+    // Ключ ПК не расшифрован: постоянный ключ нужен до связывания, иначе новая пара пропала бы после перезапуска.
+    try { this.identity.prepareForPairing?.(); } catch (e) { this.log(`link: ключ ПК не записан: ${e && e.message}`); }
     const code = this.pairing.open();
     clearTimeout(this.pairTimer);
     this.pairTimer = setTimeout(() => this.reconcile(), this.pairing.expires - this.now() + 50);
@@ -1034,7 +1036,7 @@ class LinkServer extends EventEmitter {
       macs: this.store.macs.map((m) => ({ ...m, fingerprint: P.fingerprint(m.pub), online: online.has(m.pub), rtt: online.get(m.pub)?.rtt ?? null,
         secure: !!online.get(m.pub)?.secure, old: online.has(m.pub) && !online.get(m.pub).secure ? "legacy" : this.oldMacs.get(m.pub) || null })),
       allowOld: this.store.allowOld,
-      storage: this.storage,
+      storage: this.storage(),
     };
   }
 

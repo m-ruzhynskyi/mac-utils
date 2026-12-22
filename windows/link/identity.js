@@ -19,19 +19,36 @@ function signer(key) {
 
 class Identity {
   constructor(file, { sealer = null, log = () => {} } = {}) {
-    this.file = file;
-    const { data, state } = sealedFile.read(file, sealer);
+    Object.assign(this, { file, sealer, log });
+    this.load(false);
+  }
+
+  /**
+   * Прочитать ключ. Запечатанный файл есть, но не открылся (DPAPI недоступна или не расшифровала) — файл не затирать: сбой
+   * может пройти, а с новым ключом все Mac пришлось бы связывать заново. До тех пор ключ временный.
+   * replace — человек сам открыл «Связать с Mac»: нерасшифрованный ключ заменить новым (копия рядом).
+   */
+  load(replace) {
+    const { data, state, sealed } = sealedFile.read(this.file, this.sealer);
     const s = P.fromB64u(data?.seed);
     let seed = s && s.length === 32 ? s : null;
-    // Прежний ключ запечатан, а DPAPI сейчас нет: файл не затирать, ключ на этот запуск — временный.
-    this.temporary = !seed && state === "locked";
-    const fresh = !seed;
-    if (state === "broken" || this.temporary) log(`link: ключ ПК не прочитан (${state}) — ${this.temporary ? "временный ключ до перезапуска" : "создан новый, Mac нужно связать заново"}`);
+    const fresh = !seed, undecrypted = fresh && (state === "sealed" || (state === "broken" && sealed));
+    this.temporary = fresh && (state === "locked" || (undecrypted && !replace));
+    /** Для предупреждения в окне и трее: null | "locked" | "broken". */
+    this.problem = !fresh || state === "missing" ? null : state === "locked" ? "locked" : "broken";
+    if (this.problem) this.log(`link: ключ ПК не прочитан (${state}) — ${this.temporary ? "файл не тронут, временный ключ" : "создан новый, Mac нужно связать заново"}`);
     if (fresh) seed = crypto.randomBytes(32);
-    if (!this.temporary && (fresh || (sealer && state === "plain"))) {
-      try { sealedFile.write(file, { v: 1, seed: P.b64u(seed) }, sealer); } catch (e) { if (fresh) throw e; }
+    if (!this.temporary && (fresh || (this.sealer && state === "plain"))) {
+      try { sealedFile.write(this.file, { v: 1, seed: P.b64u(seed) }, this.sealer); } catch (e) { if (fresh) throw e; }
     }
     Object.assign(this, signer(P.privateKeyFromSeed(seed)));
+  }
+
+  /** Человек открыл «Связать с Mac»: временный ключ — ещё раз прочитать прежний, не вышло — создать постоянный. */
+  prepareForPairing() {
+    if (!this.temporary) return;
+    // Новый не записался — ключ всё ещё временный: при следующем открытии окна попробовать снова.
+    try { this.load(true); } catch (e) { this.temporary = true; throw e; }
   }
 }
 

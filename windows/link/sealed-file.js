@@ -34,7 +34,7 @@ function windowsSealer(electron, { platform = process.platform } = {}) {
 
 /**
  * { data, state }: "missing" | "plain" | "sealed" — прочитан; "locked" — запечатан, а печати сейчас нет (файл не трогать);
- * "broken" — не разобрать: копия рядом (.unreadable), можно начинать заново.
+ * "broken" — не разобрать: копия рядом (.unreadable-<дата>). sealed: true — файл был запечатан: сбой DPAPI может пройти.
  */
 function read(file, sealer) {
   let text;
@@ -46,15 +46,22 @@ function read(file, sealer) {
   try {
     const raw = JSON.parse(text);
     sealed = typeof raw?.sealed === "string";
-    if (!sealed) return raw && typeof raw === "object" ? { data: raw, state: "plain" } : broken(file);
+    if (!sealed) return raw && typeof raw === "object" ? { data: raw, state: "plain" } : broken(file, text, sealed);
     if (!sealer) return { data: null, state: "locked" };
     return { data: JSON.parse(sealer.open(raw.sealed)), state: "sealed" };
-  } catch (_) { return broken(file); }
+  } catch (_) { return broken(file, text, sealed); }
 }
 
-function broken(file) {
-  try { fs.copyFileSync(file, `${file}.unreadable`); } catch (_) {}
-  return { data: null, state: "broken" };
+/** Копия с датой: следующий сбой не затирает прежнюю, а тот же файл при каждом запуске не копируется заново. */
+function broken(file, text, sealed) {
+  try {
+    const dir = path.dirname(file), prefix = `${path.basename(file)}.unreadable`;
+    const same = (name) => { try { return fs.readFileSync(path.join(dir, name), "utf8") === text; } catch (_) { return false; } };
+    if (!fs.readdirSync(dir).some((name) => name.startsWith(prefix) && same(name))) {
+      fs.writeFileSync(`${file}.unreadable-${new Date().toISOString().replace(/[:.]/g, "-")}`, text, { mode: 0o600, flag: "wx" });
+    }
+  } catch (_) {}
+  return { data: null, state: "broken", sealed };
 }
 
 /** Атомарная запись: с печатью — запечатанный файл, без неё — открытый JSON, как раньше. Бросает при ошибке диска. */

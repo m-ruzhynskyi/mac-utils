@@ -4,6 +4,8 @@ const os = require("os");
 const sealedFile = require("./sealed-file");
 
 const MAX_NAME = 60;
+/** «Пускать старые Mac», пока человек не выбрал сам. В файл не пишется: следующий выпуск сменит умолчание (Б2). */
+const ALLOW_OLD_DEFAULT = true;
 const cleanName = (s) => String(s || "").replace(/[\u0000-\u001f]/g, "").trim().slice(0, MAX_NAME);
 
 class LinkStore {
@@ -13,7 +15,7 @@ class LinkStore {
     this.sealer = sealer;
     /** Чем кончилось чтение (sealed-file.js): "locked" — запечатан, а DPAPI нет: файл не затирается. */
     this.fileState = "missing";
-    this.data = { v: 1, name: "", macs: [], allowOld: true };
+    this.data = { v: 1, name: "", macs: [] };
     // Аудит F6: изменения ещё не в файле (error — код ошибки); revoked — отвязанные Mac, чья отвязка не записана.
     this.dirty = false;
     this.error = null;
@@ -27,7 +29,7 @@ class LinkStore {
         this.data.macs = Array.isArray(d.macs) ? d.macs.filter((m) => m && typeof m.pub === "string").map((m) => ({
           pub: m.pub, name: cleanName(m.name) || "Mac", pairedAt: String(m.pairedAt || ""), ...(m.proto === 2 ? { proto: 2 } : {}),
           ...(typeof m.address === "string" && m.address ? { address: m.address.slice(0, 64) } : {}) })) : [];
-        this.data.allowOld = d.allowOld !== false;
+        if (typeof d.allowOld === "boolean") this.data.allowOld = d.allowOld;
         // Перенос: открытый файл прежней версии — сразу под печать. Не вышло — остаётся dirty, сервер повторит.
         if (sealer && state === "plain") this.save();
       }
@@ -52,8 +54,8 @@ class LinkStore {
     this.save();
   }
 
-  /** «Пускать старые Mac (без защиты сеанса)». */
-  get allowOld() { return this.data.allowOld !== false; }
+  /** «Пускать старые Mac (без защиты сеанса)». В файле — только явный выбор. */
+  get allowOld() { return this.data.allowOld ?? ALLOW_OLD_DEFAULT; }
   setAllowOld(on) { this.data.allowOld = !!on; this.save(); }
 
   /** Mac сменил ключ (key-update): то же имя и адрес. false — файл не записан, действует старый ключ. */

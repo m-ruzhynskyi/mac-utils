@@ -63,7 +63,8 @@ async function writeClipboardImage(electron, png, attempts = 3, { log = () => {}
 function lazyIdentity(file, options) {
   let id = null;
   const get = () => (id ||= new Identity(file, options));
-  return { get publicKey() { return get().publicKey; }, sign: (m) => get().sign(m), sign2: (label, th) => get().sign2(label, th) };
+  return { get problem() { return id ? id.problem : null; }, prepareForPairing: () => get().prepareForPairing(),
+    get publicKey() { return get().publicKey; }, sign: (m) => get().sign(m), sign2: (label, th) => get().sign2(label, th) };
 }
 
 /** Строки состояния для трея и окна (чистая функция — в тестах). */
@@ -112,7 +113,9 @@ function init(electron, options = {}) {
   const identity = lazyIdentity(identityFile, { sealer, log });
   // Прежний открытый ключ — под печать сразу, а не при первой связи.
   if (sealer && fs.existsSync(identityFile)) { try { void identity.publicKey; } catch (e) { log(`link: ключ ПК не запечатан: ${e && e.message}`); } }
-  const storage = ["locked", "broken"].includes(store.fileState) ? store.fileState : process.platform === "win32" && !sealer ? "plain" : null;
+  const storageState = () => (["locked", "broken"].includes(store.fileState) ? store.fileState
+    : identity.problem || (process.platform === "win32" && !sealer ? "plain" : null));
+  const storage = storageState();
   if (storage) log(`link: защита файлов ключа — ${{ locked: "файл запечатан, DPAPI недоступна", broken: "файл не расшифрован, копия рядом", plain: "DPAPI недоступна, файлы открыты" }[storage]}`);
   // ДБЖ (§6.3): только чтение состояния для связанного Mac; при пропаже света Share ПК не выключает (решение 29.11).
   const power = new PowerMonitor({ log, paired: () => store.hasPairs,
@@ -153,7 +156,7 @@ function init(electron, options = {}) {
   const cursor = new dropTarget.DropHelper({ exe: options.dropHelper || null, log });
   cursor.start();
   const canWrite = dropTarget.cachedWritable();
-  const server = new LinkServer({ identity, store, storage, version: options.version || app.getVersion(), lock: () => lockWindows(), log,
+  const server = new LinkServer({ identity, store, storage: storageState, version: options.version || app.getVersion(), lock: () => lockWindows(), log,
     dropTarget: () => dropTarget.resolve({ helper: cursor, canWrite }),
     // Курсор — только пока идёт стрим Sunshine (§7.2).
     streamActive: () => cursor.sunshine(),

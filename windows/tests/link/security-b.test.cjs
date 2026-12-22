@@ -8,6 +8,7 @@ const os = require("os");
 const path = require("path");
 const { S2, cpace, until, sleep, makeServer, portOf, mac, P, fromSeed } = require("./helpers.cjs");
 const { LinkStore } = require("../../link/store");
+const { LinkServer } = require("../../link/server");
 const { Identity } = require("../../link/identity");
 const { windowsSealer } = require("../../link/sealed-file");
 const { acceptUpgrade, connect } = require("../../link/ws");
@@ -433,7 +434,79 @@ test("F12: запечатано, а DPAPI недоступна — файлы н
   assert.equal(new Identity(idFile, { sealer: fakeSealer }).publicKey, id.publicKey);
   const other = { seal: fakeSealer.seal, open: () => { throw new Error("DPAPI: другой пользователь"); } };
   assert.equal(new LinkStore(storeFile, { sealer: other }).fileState, "broken");
-  assert.equal(fs.readFileSync(`${storeFile}.unreadable`, "utf8"), before[1]);
+  const copies = () => fs.readdirSync(dir).filter((f) => f.startsWith("store.json.unreadable-"));
+  assert.deepEqual(copies().map((f) => fs.readFileSync(path.join(dir, f), "utf8")), [before[1]]);
+  new LinkStore(storeFile, { sealer: other });
+  assert.equal(copies().length, 1, "тот же файл второй раз не копируется");
+});
+
+test("F12: запечатанный ключ не расшифрован — файл цел, сбой прошёл — ключ прежний; новый — только при «Связать с Mac»", (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "mu-seal-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const file = path.join(dir, "id.json"), id = new Identity(file, { sealer: fakeSealer }), before = fs.readFileSync(file, "utf8");
+  let fails = true;
+  const flaky = { seal: fakeSealer.seal, open: (b) => { if (fails) throw new Error("DPAPI"); return fakeSealer.open(b); } };
+  const copies = () => fs.readdirSync(dir).filter((f) => f.startsWith("id.json.unreadable-")).map((f) => fs.readFileSync(path.join(dir, f), "utf8"));
+
+  const temp = new Identity(file, { sealer: flaky });
+  assert.ok(temp.temporary && temp.publicKey !== id.publicKey);
+  assert.equal(temp.problem, "broken");
+  assert.equal(fs.readFileSync(file, "utf8"), before, "файл ключа не тронут");
+
+  // Сбой прошёл: и после перезапуска, и при «Связать с Mac» ключ прежний.
+  fails = false;
+  assert.equal(new Identity(file, { sealer: flaky }).publicKey, id.publicKey);
+  temp.prepareForPairing();
+  assert.deepEqual([temp.publicKey, temp.temporary, temp.problem], [id.publicKey, false, null]);
+
+  // Не прошёл: человек открыл «Связать с Mac» — новый постоянный ключ, прежний файл в копии.
+  fails = true;
+  const full = new Identity(file, { sealer: { open: flaky.open, seal: () => { throw new Error("ENOSPC"); } } });
+  assert.throws(() => full.prepareForPairing(), /ENOSPC/);
+  assert.ok(full.temporary, "не записался — попробует снова");
+  assert.equal(fs.readFileSync(file, "utf8"), before);
+  const lost = new Identity(file, { sealer: flaky });
+  const server = new LinkServer({ identity: lost, store: new LinkStore(null), addresses: () => [], storage: () => lost.problem });
+  server.openPairing();
+  t.after(() => { server.closePairing(); server.stop(); });
+  assert.equal(lost.temporary, false);
+  assert.equal(server.state.storage, "broken", "предупреждение остаётся: Mac нужно связать заново");
+  assert.deepEqual(copies(), [before]);
+  fails = false;
+  assert.equal(new Identity(file, { sealer: flaky }).publicKey, lost.publicKey);
+  const key = lost.publicKey;
+  server.openPairing();
+  assert.equal(lost.publicKey, key, "повторно ключ не меняется");
+});
+
+test("F12: ключ не расшифрован — при запуске файл цел, окно и трей предупреждают", (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "mu-seal-")), file = path.join(dir, "mu-link-identity.json");
+  new Identity(file, { sealer: fakeSealer });
+  const before = fs.readFileSync(file, "utf8");
+  const electron = { app: { getPath: () => dir, getVersion: () => "1.0.0" }, BrowserWindow: class {}, ipcMain: { handle() {} },
+    powerMonitor: { on() {} }, nativeImage: {}, shell: {} };
+  const mod = index.init(electron, { userData: dir, sealer: { seal: fakeSealer.seal, open: () => { throw new Error("DPAPI"); } } });
+  t.after(() => { mod.dispose("тест"); fs.rmSync(dir, { recursive: true, force: true }); });
+  assert.equal(fs.readFileSync(file, "utf8"), before);
+  assert.equal(mod.server.state.storage, "broken");
+  assert.match(index.describe(mod.server.state).problem, /расшифровать/);
+});
+
+test("«Пускать старые Mac»: в файл попадает только явный выбор — умолчание следующего выпуска дойдёт до всех", (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "mu-old-")), file = path.join(dir, "store.json");
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const saved = () => JSON.parse(fs.readFileSync(file, "utf8"));
+  const store = new LinkStore(file);
+  assert.equal(store.allowOld, true);
+  store.add(newKey().publicKey, "Mac"); store.setName("ПК");
+  assert.ok(!("allowOld" in saved()));
+  const again = new LinkStore(file); again.setName("Другое");
+  assert.ok(!("allowOld" in saved()), "и после перезапуска");
+  for (const on of [false, true]) {
+    again.setAllowOld(on);
+    assert.equal(saved().allowOld, on);
+    assert.equal(new LinkStore(file).allowOld, on);
+  }
 });
 
 test("F12: печать — только Windows и только когда DPAPI доступна (на Mac safeStorage открыл бы «Связку ключей»)", () => {
