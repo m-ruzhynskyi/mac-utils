@@ -116,7 +116,16 @@ impl Rig {
             if let Some(x) = self.frames[from..].iter().find(|x| f(&x.info)) {
                 return x.info.clone();
             }
-            assert!(Instant::now() < end, "не дождались кадра «{what}», последний: {:?}", self.frames.last().map(|f| &f.info));
+            if Instant::now() >= end {
+                let last = self.frames.last().map(|f| f.info.clone());
+                // Кто застрял: тестовая программа не закрыла окно или помощник не видит этого.
+                let popup = unsafe { FindWindowW(w!("MuDemoPopup"), None) }.is_ok_and(|h| unsafe { IsWindowVisible(h) }.as_bool());
+                let n = self.frames.len();
+                self.say("key");
+                self.rest(2000);
+                let alive = self.frames.len() - n;
+                panic!("не дождались кадра «{what}»; второе окно на ПК: {popup}; кадров по просьбе: {alive}; последний: {last:?}");
+            }
             self.take(Duration::from_millis(50));
         }
     }
