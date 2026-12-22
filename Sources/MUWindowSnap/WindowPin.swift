@@ -13,18 +13,40 @@ package final class WindowPin: ObservableObject {
 
     @Published package private(set) var pins: [PinnedWindow] = []
 
-    /// Последняя чужая программа впереди: панель Mac Utils сама выходит вперёд, а закрепить просят окно под ней.
-    private var lastOther: NSRunningApplication?
-    private var activationObserver: Any?
+    /// Обращения к системе (в тестах — подмена).
+    package struct System {
+        package var frontPID: @MainActor () -> pid_t? = { NSWorkspace.shared.frontmostApplication?.processIdentifier }
+        /// У Mac Utils на этом рабочем столе открыто обычное окно (панели и поповер не считаются).
+        package var ownWindowVisible: @MainActor () -> Bool = {
+            NSApp.windows.contains { $0.isVisible && $0.isOnActiveSpace && $0.level == .normal && $0.canBecomeMain }
+        }
+        package var app: @MainActor (pid_t) -> NSRunningApplication? = { NSRunningApplication(processIdentifier: $0) }
+        package var activate: @MainActor (NSRunningApplication) -> Void = { $0.activate() }
+        package var focusedWindow: @MainActor (pid_t) -> (element: AXUIElement, id: CGWindowID)? = { pid in
+            guard let window = WindowTiler.focusedWindow(of: pid), let id = AXWindowID.of(window) else { return nil }
+            return (window, id)
+        }
+        package var canCapture: @MainActor () -> Bool = { Permissions.screenRecording }
+        package var start: @MainActor (PinnedWindow) async throws -> Void = { try await $0.start() }
+
+        package init() {}
+    }
+
+    private let system: System
+    package private(set) var origin: PinOrigin
+    private var observers: [Any] = []
+
+    package init(system: System = System(), own: pid_t = ProcessInfo.processInfo.processIdentifier) {
+        self.system = system
+        origin = PinOrigin(own: own)
+    }
 
     package func sync() {
         let center = HotKeyCenter.shared
         guard UserDefaults.standard.bool(forKey: Pref.windowPin) else {
             center.unregister(id: HotKeyID.windowPin)
             unpinAll()
-            if let activationObserver { NSWorkspace.shared.notificationCenter.removeObserver(activationObserver) }
-            activationObserver = nil
-            lastOther = nil
+            stopTracking()
             return
         }
         trackOtherApps()
@@ -34,55 +56,53 @@ package final class WindowPin: ObservableObject {
     }
 
     private func trackOtherApps() {
-        guard activationObserver == nil else { return }
-        noteActive(NSWorkspace.shared.frontmostApplication)
-        activationObserver = NSWorkspace.shared.notificationCenter.addObserver(
-            forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main) { [weak self] note in
-            let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
-            MainActor.assumeIsolated { self?.noteActive(app) }
+        guard observers.isEmpty else { return }
+        if let front = NSWorkspace.shared.frontmostApplication { noteActive(front) }
+        let center = NSWorkspace.shared.notificationCenter
+        func observe(_ name: Notification.Name, _ handle: @escaping @MainActor (WindowPin, NSRunningApplication) -> Void) {
+            observers.append(center.addObserver(forName: name, object: nil, queue: .main) { [weak self] note in
+                guard let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication else { return }
+                MainActor.assumeIsolated { if let self { handle(self, app) } }
+            })
         }
+        observe(NSWorkspace.didActivateApplicationNotification) { $0.noteActive($1) }
+        observe(NSWorkspace.didTerminateApplicationNotification) { $0.origin.terminated($1.processIdentifier) }
     }
 
-    private func noteActive(_ app: NSRunningApplication?) {
-        guard let app, app.processIdentifier != ProcessInfo.processInfo.processIdentifier else { return }
-        lastOther = app
+    private func noteActive(_ app: NSRunningApplication) {
+        origin.activated(app.processIdentifier, isRegular: app.activationPolicy == .regular)
     }
 
-    /// Чьё окно закреплять.
-    package enum Target: Equatable {
-        case app(pid_t)
-        /// Впереди окно самого Mac Utils: копию своего окна не делаем.
-        case ownWindow
-        case none
+    private func stopTracking() {
+        observers.forEach(NSWorkspace.shared.notificationCenter.removeObserver)
+        observers = []
+        origin = PinOrigin(own: origin.own)
     }
 
-    /// `front` — программа впереди, `last` — последняя чужая. Из панели Mac Utils впереди он сам, поэтому берём `last`;
-    /// по ⌃⌥P и из меню — только то, что действительно впереди.
-    package nonisolated static func target(front: pid_t?, own: pid_t, last: pid_t?, fromPanel: Bool) -> Target {
-        if let front, front != own { return .app(front) }
-        if fromPanel { return last.map { .app($0) } ?? .none }
-        return front == own ? .ownWindow : .none
+    /// Вызывать до того, как панель или окно инструментов выведет Mac Utils вперёд.
+    package func panelWillOpen() {
+        origin.panelWillOpen(front: system.frontPID(), ownWindowVisible: system.ownWindowVisible())
     }
 
     package func toggleFocused(fromPanel: Bool = false) {
-        let last = lastOther.flatMap { $0.isTerminated ? nil : $0.processIdentifier }
-        let target = Self.target(front: NSWorkspace.shared.frontmostApplication?.processIdentifier,
-                                 own: ProcessInfo.processInfo.processIdentifier, last: last, fromPanel: fromPanel)
+        let front = system.frontPID()
+        let target = origin.target(front: front, ownWindowVisible: system.ownWindowVisible(), fromPanel: fromPanel)
         Log.window.notice("Поверх всех: вызов из \(fromPanel ? "панели" : "сочетания или меню", privacy: .public), цель \(String(describing: target), privacy: .public), закреплено \(self.pins.count)")
         if target == .ownWindow {
             Toast.show(L("Окно Mac Utils закрепить нельзя. Перейдите к окну другой программы"), symbol: "pin.slash", tint: .orange)
             return
         }
-        guard case .app(let pid) = target, let app = NSRunningApplication(processIdentifier: pid),
-              let window = WindowTiler.focusedWindow(of: pid), let id = AXWindowID.of(window) else {
+        guard case .app(let pid) = target, let app = system.app(pid), let (window, id) = system.focusedWindow(pid) else {
             Toast.show(L("Нет активного окна"), symbol: "pin.slash", tint: .orange)
             return
         }
+        // Фокус — обратно программе: дальше всё как по ⌃⌥P из неё самой, и повторное ⌃⌥P открепляет.
+        if front != pid { system.activate(app) }
         if let pin = pins.first(where: { $0.windowID == id }) {
             unpin(pin)
             return
         }
-        guard Permissions.screenRecording else {
+        guard system.canCapture() else {
             Toast.show(L("Нужно разрешение «Запись экрана»"), symbol: "exclamationmark.triangle.fill", tint: .orange)
             return
         }
@@ -90,7 +110,7 @@ package final class WindowPin: ObservableObject {
         pins.append(pin)
         Task {
             do {
-                try await pin.start()
+                try await system.start(pin)
                 Toast.show(L("«%@» поверх всех. Снять — ⌃⌥P", "\(app.localizedName ?? L("Окно"))"), symbol: "pin.fill", tint: .blue)
             } catch is CancellationError {
                 // Закрепление сняли (повторное ⌃⌥P) ещё до конца запуска: копию не оставляем, ошибки нет.
