@@ -30,6 +30,11 @@ contextBridge.exposeInMainWorld("mu", {
   // Плашка транслирующего поверх экрана (share-bar.js): состояние эфира — приложению, кнопки плашки — странице.
   barState: (state) => ipcRenderer.send("bar-state", state),
   onBarCommand: (callback) => { barCommand = callback; },
+  // Уведомление «Саша показывает экран» (share-people.js): люди из истории, кто в эфире; обратно — кого смотреть и о ком молчать.
+  people: (list) => ipcRenderer.send("share-people", list),
+  peopleLive: (message) => ipcRenderer.send("share-people-live", message),
+  onPeople: (callback) => { ipcRenderer.removeAllListeners("share-people"); ipcRenderer.on("share-people", (_e, message) => callback(message)); },
+  unmutePerson: (id) => ipcRenderer.send("share-unmute", id),
   // Чем кончился просмотр или эфир: { kind, name, hosting } — приложение закроет окно или уведомит (share-event.js).
   shareEvent: (event) => ipcRenderer.send("share-event", event),
   stopped: () => { ipcRenderer.removeAllListeners("audio"); ipcRenderer.send("stopped"); },

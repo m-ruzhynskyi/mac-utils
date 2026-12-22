@@ -12,6 +12,7 @@ const place = require("./overlay-place");
 const monitorsList = require("./displays");
 const guard = require("./guard");
 const { createShareBar } = require("./share-bar");
+const { createSharePeople } = require("./share-people");
 const shareEvent = require("./share-event"); // конец просмотра и эфира: тост и закрытие окна
 const marks = require("./marks");
 const picker = require("./picker");
@@ -42,6 +43,7 @@ let quitting = false; // before-quit: Share выходит, закрытие о�
 let broadcasting = false; // идёт эфир: захват начат и страница не сообщила `stopped`
 let nextSource = null; // монитор, выбранный зрителем (switchTo): его отдаст следующий getDisplayMedia страницы
 let previousSource = null; // экран до этого переключения: страница не получила поток (switchTo(0)) — возвращаемся на него
+let sharePeople = null; // уведомление «Саша показывает экран» (share-people.js)
 let shareBar = null; // плашка транслирующего поверх экрана, рисование, значок «Эфир» в трее (share-bar.js)
 let barMonitor = null; // { n, until } — монитор, который ведущий сам выбрал на плашке: на него можно перейти и с окна
 let pendingNotice = null; // уведомление «‹имя› переключает на монитор N» — ждёт окна меток, как метки
@@ -552,6 +554,7 @@ function createWindow() {
     if (quitting) return; // Share уже выходит (трей, обновление, Windows) — окно закрывается вместе со всем
     // Страницы с эфиром больше нет: метки, звук и выбор источника — как при уходе страницы.
     hideOverlay(); stopAudio(); forgetChoice(); endBroadcast();
+    sharePeople?.sync();
     refreshTray();
     if (!stayInTray() && !ui?.isOpen()) return quitWith("закрыто окно трансляции");
     linkLog("share: окно трансляции закрыто — MU Station остаётся в трее");
@@ -574,6 +577,7 @@ function createWindow() {
   window.webContents.on("will-navigate", stay);
   window.webContents.on("will-frame-navigate", stay);
   window.webContents.on("will-redirect", stay);
+  sharePeople?.sync(); // окно открыто — скрытая страница не нужна
   window.loadURL(RELAY).catch(() => window.loadFile(path.join(__dirname, "offline.html")));
   window.webContents.on("did-fail-load", () => window.loadFile(path.join(__dirname, "offline.html")));
   // Новые окна не открываются; внешние ссылки — в браузере, только https и хосты из guard.EXTERNAL_HOSTS.
@@ -905,6 +909,7 @@ app.whenReady().then(() => {
       trayIcons: { light: path.join(__dirname, "assets", "tray-light.png"), dark: path.join(__dirname, "assets", "tray-dark.png") },
       execFile, link: () => muLink, server: () => station, winter: () => winter, remote: () => remoteConnections,
       screen: { enabled: () => !!screenPrefs?.enabled, set: setScreen, open: openMainWindow, close: closeBroadcast,
+        watch: (id) => sharePeople?.watch(id), mute: (id) => sharePeople?.setMuted(id, true),
         isOpen: () => !!window && !window.isDestroyed(), live: () => broadcasting },
       filesFolder: () => path.join(app.getPath("desktop"), "С Mac"), logsFolder: () => app.getPath("logs"),
       quit: (reason) => (station ? station.requestQuit(reason) : quitWith(reason)), onSessionEnd: sessionEnd });
@@ -936,6 +941,19 @@ app.whenReady().then(() => {
       externalTray: true, onTrayChange: refreshTray, active: ui ? ui.featureOn("remote") : true,
       notify: (title, content) => (ui ? ui.notify(title, content, { kind: "remote", group: "station.nav.remote" }) : tray?.notify(title, content)) });
   } catch (e) { linkLog(`remote: не запустился: ${e && e.message}`); }
+  // Кто начал трансляцию: скрытая страница — не раньше, чем MU Station запустилась.
+  sharePeople = createSharePeople({
+    file: path.join(app.getPath("userData"), "share-people.json"), log: linkLog,
+    enabled: () => !!screenPrefs?.enabled && !quitting, hasWindow: () => !!window && !window.isDestroyed(),
+    announce: (person) => ui?.personLive(person), openWindow: openMainWindow,
+    send: (message) => { if (window && !window.isDestroyed()) window.webContents.send("share-people", message); },
+    createBackground: createPeoplePage,
+  });
+  const fromWindow = (event) => !!window && !window.isDestroyed() && event.sender === window.webContents;
+  ipcMain.on("share-people", relayOnly((event, list) => sharePeople.update(list, fromWindow(event))));
+  ipcMain.on("share-people-live", relayOnly((_event, message) => sharePeople.live(message)));
+  ipcMain.on("share-unmute", relayOnly((event, id) => { if (fromWindow(event)) sharePeople.setMuted(id, false); }));
+  setTimeout(() => sharePeople.sync(), 10_000).unref?.();
   // Окно MU Station — при обычном запуске; трея нет — и при автозапуске (иначе приложение не достать).
   if (sendEarly) { muLink?.gather(sendEarly); sendEarly = null; }
   if (sendAtStart) { /* запуск из Проводника — без окна */ } else if (ui && (!atLogin || !tray)) ui.open("overview");
@@ -962,6 +980,20 @@ async function confirmLargeSend({ count, total }) {
     detail: t("link.sendToMac.largeBody", { n: count, size }), buttons: [t("link.sendToMac.largeSend"), t("link.sendToMac.largeCancel")],
     defaultId: 0, cancelId: 1, noLink: true });
   return r.response === 0;
+}
+
+// Скрытая страница ретранслятора для уведомлений о начале (share-people.js): без показа и захвата, мост — только люди.
+function createPeoplePage(onFail) {
+  const page = new BrowserWindow({ width: 400, height: 300, show: false, skipTaskbar: true, title: "MU Station · Люди",
+    webPreferences: { preload: path.join(__dirname, "share-people-preload.js"), contextIsolation: true, sandbox: true, nodeIntegration: false } });
+  const stay = (event, url) => { if (!guard.navigationAllowed(event?.url ?? url)) event.preventDefault(); };
+  for (const name of ["will-navigate", "will-frame-navigate", "will-redirect"]) page.webContents.on(name, stay);
+  let closed = false;
+  const fail = () => { if (!closed) onFail(); };
+  page.webContents.on("did-fail-load", fail);
+  page.webContents.on("render-process-gone", fail);
+  Promise.resolve(page.loadURL(`${RELAY}?background`)).catch(fail);
+  return { close() { closed = true; if (!page.isDestroyed()) page.close(); } };
 }
 
 // Окно трансляции: из раздела «Трансляция», трея («Экран трансляции») или без окна MU Station. Выключена в «Функциях» — нет.
@@ -1007,6 +1039,7 @@ function setScreen(on) {
   screenPrefs.set(on);
   linkLog(`share: трансляция ${on ? "вкл" : "выкл"}`);
   if (!on) closeBroadcast();
+  sharePeople?.sync();
   refreshTray();
 }
 // Выход: секреты «Удалённых подключений» стираются из буфера до конца процесса. Чтение буфера в Electron 44 асинхронное — выход

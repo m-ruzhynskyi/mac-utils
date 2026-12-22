@@ -41,6 +41,8 @@
       "share-draw.css",
       "share-draw-page.js",
       "share-event.js",
+      "share-people.js",
+      "share-people-preload.js",
       "share-screen.js",
       "user-data.js",
       "tray.js",
