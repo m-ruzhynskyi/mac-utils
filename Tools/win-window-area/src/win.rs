@@ -2,7 +2,7 @@
 //! аргументами (буфери нашого розміру, дескриптори з самого WinAPI), пояснення — біля кожного блоку.
 
 use std::cell::RefCell;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::ffi::c_void;
 use std::io::IsTerminal;
 use std::mem::size_of;
@@ -18,9 +18,9 @@ use windows::Win32::System::Threading::{OpenProcess, QueryFullProcessImageNameW,
 use windows::Win32::UI::Accessibility::{SetWinEventHook, UnhookWinEvent, HWINEVENTHOOK};
 use windows::Win32::UI::HiDpi::{SetProcessDpiAwarenessContext, DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2};
 use windows::Win32::UI::WindowsAndMessaging::{
-    DispatchMessageW, EnumWindows, GetForegroundWindow, GetMessageW, GetWindow, GetWindowLongPtrW, GetWindowTextW, GetWindowThreadProcessId,
-    IsIconic, IsWindowVisible, PostQuitMessage, TranslateMessage, GWL_EXSTYLE, GW_OWNER, MSG, WINEVENT_OUTOFCONTEXT, WINEVENT_SKIPOWNPROCESS,
-    WS_EX_APPWINDOW, WS_EX_TOOLWINDOW,
+    DispatchMessageW, EnumChildWindows, EnumWindows, GetForegroundWindow, GetMessageW, GetWindow, GetWindowLongPtrW, GetWindowRect, GetWindowTextW,
+    GetWindowThreadProcessId, IsIconic, IsWindowVisible, PostQuitMessage, TranslateMessage, GWL_EXSTYLE, GWL_STYLE, GW_OWNER, MSG,
+    WINEVENT_OUTOFCONTEXT, WINEVENT_SKIPOWNPROCESS, WS_CAPTION, WS_EX_APPWINDOW, WS_EX_MDICHILD, WS_EX_TOOLWINDOW, WS_MAXIMIZEBOX,
 };
 
 use crate::area::{Args, Rect, Report, DEFAULT_NEEDLE};
@@ -123,7 +123,7 @@ fn show(args: &Args, picked: &Program, all: bool) -> i32 {
         Look::Seen(report) => report,
         Look::Hidden => {
             eprintln!(
-                "Усі вікна «{}» згорнуто або вони поза екранами. Розгорніть потрібне й повторіть.",
+                "Програму «{}» знайдено, але її вікна згорнуто. Розгорніть потрібне на ПК і повторіть.",
                 picked.exe
             );
             return 1;
@@ -335,9 +335,9 @@ fn look(id: &str, all: bool, owners: &mut HashMap<u32, String>) -> Look {
     // SAFETY: без аргументів; вікна може не бути — тоді нуль, якого немає серед вікон.
     let foreground = unsafe { GetForegroundWindow() }.0 as isize;
     let report = pick(&windows, foreground, all).and_then(|(main, parts)| {
-        let (monitor_rect, number) = monitor_of(HWND(main.id as *mut c_void))?;
+        let (screen, number) = monitor_of(HWND(main.id as *mut c_void))?;
         let exe = exe_of(main.pid).1;
-        Report::new(&parts, monitor_rect, number, &exe, &main.title)
+        Report::new(&parts, screen, number, &exe, &main.title)
     });
     report.map_or(Look::Hidden, Look::Seen)
 }
@@ -362,35 +362,49 @@ fn program_id(pid: u32) -> String {
 fn programs() -> Vec<Program> {
     let mut groups: Vec<(String, Program, Vec<Window>)> = Vec::new();
     let mut known: HashMap<u32, (Option<String>, String)> = HashMap::new();
-    for window in top_windows() {
+    for (window, place) in all_top_windows() {
         let (path, exe) = known.entry(window.pid).or_insert_with(|| exe_of(window.pid)).clone();
         // Провідник: той самий процес тримає робочий стіл і панель задач — область була б на весь екран.
         if window.pid == std::process::id() || is_own_console(&window.title) || exe.eq_ignore_ascii_case("explorer.exe") {
             continue;
         }
         let id = key(path.as_deref(), &exe);
-        match groups.iter_mut().find(|(k, ..)| *k == id) {
-            Some((_, _, windows)) => windows.push(window),
-            None => groups.push((
+        let at = groups.iter().position(|(k, ..)| *k == id).unwrap_or_else(|| {
+            groups.push((
                 id,
                 Program {
                     exe,
                     path,
                     ..Default::default()
                 },
-                vec![window],
-            )),
+                Vec::new(),
+            ));
+            groups.len() - 1
+        });
+        let Some((_, program, windows)) = groups.get_mut(at) else { continue };
+        let titled = !window.title.trim().is_empty();
+        match place {
+            Place::Screen => {
+                let (tabs, rest) = inner_titles(&window);
+                program.tabs.extend(tabs);
+                program.inner.extend(rest);
+                windows.push(window);
+            }
+            Place::Outside if titled && window.button => program.tabs.push(window.title),
+            _ if titled => program.inner.push(window.title),
+            _ => {}
         }
     }
     groups
         .into_iter()
-        .filter_map(|(_, program, windows)| {
+        .filter_map(|(_, mut program, windows)| {
             let mains = main_windows(&windows);
-            (!mains.is_empty()).then(|| Program {
-                titles: mains.iter().map(|w| w.title.clone()).collect(),
-                minimized: mains.iter().all(|w| w.minimized),
-                ..program
-            })
+            program.titles = mains.iter().map(|w| w.title.clone()).collect();
+            program.minimized = mains.iter().all(|w| w.minimized);
+            // Та сама вкладка буває і дочірнім вікном, і мініатюрою.
+            let mut seen: HashSet<String> = program.titles.iter().cloned().collect();
+            program.tabs.retain(|t| seen.insert(t.clone()));
+            (!mains.is_empty()).then_some(program)
         })
         .collect()
 }
@@ -402,61 +416,120 @@ fn pid_of(hwnd: HWND) -> u32 {
     pid
 }
 
-/// Видимі, не приховані DWM верхні вікна з непорожньою рамкою — згори вниз.
+/// Верхні вікна згори вниз: ті, що на екрані або згорнуті.
 fn top_windows() -> Vec<Window> {
+    all_top_windows()
+        .into_iter()
+        .filter_map(|w| (w.1 == Place::Screen).then_some(w.0))
+        .collect()
+}
+
+/// Де верхнє вікно.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Place {
+    /// На моніторі або згорнуте.
+    Screen,
+    /// Видиме, але поза всіма моніторами: так програми тримають мініатюри вкладок для панелі задач.
+    Outside,
+    /// Невидиме, порожнє, приховане DWM.
+    Hidden,
+}
+
+fn all_top_windows() -> Vec<(Window, Place)> {
     let mut list: Vec<HWND> = Vec::new();
     // SAFETY: `lparam` — вказівник на наш `Vec`, живий до кінця синхронного виклику EnumWindows.
     unsafe {
         let _ = EnumWindows(Some(collect_window), LPARAM(&mut list as *mut Vec<HWND> as isize));
     }
-    list.into_iter().filter_map(describe).collect()
+    let screens: Vec<Rect> = monitors().into_iter().filter_map(monitor_rect).collect();
+    list.into_iter().map(|w| describe(w, &screens)).collect()
+}
+
+/// Назви всередині вікна: MDI-вікна та інші дочірні із заголовком — і решта дочірніх (кнопки, панелі) лише для пошуку.
+fn inner_titles(window: &Window) -> (Vec<String>, Vec<String>) {
+    let mut list: Vec<HWND> = Vec::new();
+    // SAFETY: `lparam` — наш `Vec`, живий до кінця синхронного виклику; вікно зникло — список лишиться порожнім.
+    unsafe {
+        let parent = HWND(window.id as *mut c_void);
+        let _ = EnumChildWindows(Some(parent), Some(collect_window), LPARAM(&mut list as *mut Vec<HWND> as isize));
+    }
+    let (mut tabs, mut rest) = (Vec::new(), Vec::new());
+    for hwnd in list {
+        let title = title_of(hwnd);
+        if title.trim().is_empty() {
+            continue;
+        }
+        // SAFETY: лише читання стилів; вікно зникло — нуль.
+        let (style, extended) = unsafe { (GetWindowLongPtrW(hwnd, GWL_STYLE) as u32, GetWindowLongPtrW(hwnd, GWL_EXSTYLE) as u32) };
+        let framed = extended & WS_EX_MDICHILD.0 != 0 || style & WS_CAPTION.0 == WS_CAPTION.0;
+        if framed { &mut tabs } else { &mut rest }.push(title);
+    }
+    (tabs, rest)
+}
+
+/// Заголовок вікна. Для чужих процесів Windows бере його з власної пам'яті, не питаючи програму, — не зависає.
+fn title_of(hwnd: HWND) -> String {
+    let mut buf = [0u16; 512];
+    // SAFETY: буфер наш, довжину передає сам зріз.
+    let len = usize::try_from(unsafe { GetWindowTextW(hwnd, &mut buf) }).unwrap_or(0).min(buf.len());
+    String::from_utf16_lossy(&buf[..len])
 }
 
 unsafe extern "system" fn collect_window(hwnd: HWND, lparam: LPARAM) -> BOOL {
-    // SAFETY: `lparam` — наш `&mut Vec<HWND>` з `top_windows`, інших викликів немає.
+    // SAFETY: `lparam` — наш `&mut Vec<HWND>` з `all_top_windows` чи `inner_titles`, інших викликів немає.
     let list = unsafe { &mut *(lparam.0 as *mut Vec<HWND>) };
     list.push(hwnd);
     BOOL(1)
 }
 
-fn describe(hwnd: HWND) -> Option<Window> {
+fn describe(hwnd: HWND, screens: &[Rect]) -> (Window, Place) {
     // SAFETY: `hwnd` — щойно від EnumWindows (могло зникнути — тоді виклики повертають помилку, не падають);
     // буфери й структури — наші, розмір передано.
     unsafe {
-        if !IsWindowVisible(hwnd).as_bool() {
-            return None;
-        }
         let mut cloaked: u32 = 0;
-        if DwmGetWindowAttribute(hwnd, DWMWA_CLOAKED, &mut cloaked as *mut u32 as *mut c_void, size_of::<u32>() as u32).is_ok() && cloaked != 0 {
-            return None; // інший віртуальний стіл, вікна UWP «за лаштунками»
-        }
+        // Приховане DWM: інший віртуальний стіл, вікна UWP «за лаштунками».
+        let cloaked =
+            DwmGetWindowAttribute(hwnd, DWMWA_CLOAKED, &mut cloaked as *mut u32 as *mut c_void, size_of::<u32>() as u32).is_ok() && cloaked != 0;
+        let visible = IsWindowVisible(hwnd).as_bool() && !cloaked;
         let mut rect = RECT::default();
-        DwmGetWindowAttribute(
+        let _ = DwmGetWindowAttribute(
             hwnd,
             DWMWA_EXTENDED_FRAME_BOUNDS,
             &mut rect as *mut RECT as *mut c_void,
             size_of::<RECT>() as u32,
-        )
-        .ok()?;
+        );
         let rect = Rect::new(rect.left, rect.top, rect.right, rect.bottom);
-        if rect.is_empty() {
-            return None;
-        }
-        let owner = GetWindow(hwnd, GW_OWNER).map_or(0, |o| o.0 as isize); // без власника — помилка
-        let style = GetWindowLongPtrW(hwnd, GWL_EXSTYLE) as u32;
-        // Правило панелі задач: кнопка — у вікон без власника (крім «інструментальних») і в тих, хто просить її сам.
-        let button = style & WS_EX_APPWINDOW.0 != 0 || (owner == 0 && style & WS_EX_TOOLWINDOW.0 == 0);
-        let mut buf = [0u16; 512];
-        let len = usize::try_from(GetWindowTextW(hwnd, &mut buf)).unwrap_or(0).min(buf.len());
-        Some(Window {
+        let minimized = IsIconic(hwnd).as_bool();
+        let place = if visible && (minimized || screens.iter().any(|s| !s.intersection(&rect).is_empty())) {
+            Place::Screen
+        } else if visible && !rect.is_empty() {
+            Place::Outside
+        } else {
+            Place::Hidden
+        };
+        let owner = GetWindow(hwnd, GW_OWNER).unwrap_or_default(); // без власника — помилка
+        let mut frame = RECT::default();
+        let ghost = !owner.is_invalid()
+            && (!IsWindowVisible(owner).as_bool()
+                || GetWindowRect(owner, &mut frame).is_err()
+                || frame.left >= frame.right
+                || frame.top >= frame.bottom);
+        let style = GetWindowLongPtrW(hwnd, GWL_STYLE) as u32;
+        let extended = GetWindowLongPtrW(hwnd, GWL_EXSTYLE) as u32;
+        // Правило панелі задач: кнопка — у вікон без власника (крім «інструментальних») і в тих, хто просить її сам. Є
+        // програми, де всі вікна належать невидимому: там самостійне те, що розгортається на весь екран, решта — діалоги.
+        let button = extended & WS_EX_APPWINDOW.0 != 0
+            || (extended & WS_EX_TOOLWINDOW.0 == 0 && (owner.is_invalid() || ghost && style & WS_MAXIMIZEBOX.0 != 0));
+        let window = Window {
             id: hwnd.0 as isize,
             pid: pid_of(hwnd),
-            title: String::from_utf16_lossy(&buf[..len]),
+            title: title_of(hwnd),
             rect,
-            owner,
+            owner: owner.0 as isize,
             button,
-            minimized: IsIconic(hwnd).as_bool(),
-        })
+            minimized,
+        };
+        (window, place)
     }
 }
 
@@ -499,19 +572,24 @@ fn exe_names() -> HashMap<u32, String> {
 
 /// Монітор вікна: межі у фізичних пікселях і номер з 1 у порядку Windows.
 fn monitor_of(hwnd: HWND) -> Option<(Rect, usize)> {
-    // SAFETY: структура наша, `cbSize` заповнено; дескриптор монітора — від MonitorFromWindow.
+    // SAFETY: лише запит; вікно зникло — найближчий монітор.
     let monitor = unsafe { MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST) };
+    let rect = monitor_rect(monitor)?;
+    let number = monitors().iter().position(|m| *m == monitor).map_or(1, |i| i + 1);
+    Some((rect, number))
+}
+
+fn monitor_rect(monitor: HMONITOR) -> Option<Rect> {
     let mut info = MONITORINFO {
         cbSize: size_of::<MONITORINFO>() as u32,
         ..Default::default()
     };
-    // SAFETY: див. вище.
+    // SAFETY: структура наша, `cbSize` заповнено; дескриптор монітора — від Windows.
     if !unsafe { GetMonitorInfoW(monitor, &mut info) }.as_bool() {
         return None;
     }
     let r = info.rcMonitor;
-    let number = monitors().iter().position(|m| *m == monitor).map_or(1, |i| i + 1);
-    Some((Rect::new(r.left, r.top, r.right, r.bottom), number))
+    Some(Rect::new(r.left, r.top, r.right, r.bottom))
 }
 
 fn monitors() -> Vec<HMONITOR> {

@@ -26,7 +26,7 @@ fn big(w: &Window) -> bool {
 /// Самостійні вікна програми. Немає жодного з кнопкою й заголовком — беремо те, що схоже на вікно.
 pub fn main_windows(windows: &[Window]) -> Vec<&Window> {
     let tests: [fn(&Window) -> bool; 3] = [
-        |w| w.button && !w.title.trim().is_empty(),
+        |w| w.button && !w.title.trim().is_empty() && (w.minimized || big(w)),
         |w| w.button && big(w),
         |w| !w.title.trim().is_empty() || big(w),
     ];

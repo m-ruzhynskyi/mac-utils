@@ -8,6 +8,11 @@ use std::io::{self, BufRead, Write};
 pub struct Program {
     /// Заголовки самостійних вікон, верхнє — перше. Можуть бути порожні: є програми, що самі малюють заголовок.
     pub titles: Vec<String>,
+    /// Вікна всередині головного (MDI) і мініатюри вкладок із панелі задач: окремо їх не показати, але людина знає саме
+    /// ці назви.
+    pub tabs: Vec<String>,
+    /// Решта назв усередині програми — лише для пошуку.
+    pub inner: Vec<String>,
     /// Ім'я exe; Windows дає його і тоді, коли шлях закрито.
     pub exe: String,
     /// Повний шлях; `None` — Windows не показує (зазвичай програма від адміністратора).
@@ -26,7 +31,7 @@ pub fn key(path: Option<&str>, exe: &str) -> String {
 pub enum Query {
     /// Частина заголовка, імені exe чи шляху.
     Name(String),
-    /// Шлях до exe або саме ім'я `щось.exe`.
+    /// Шлях до exe, саме ім'я `щось.exe` або тека програми.
     Path(String),
 }
 
@@ -71,31 +76,44 @@ pub fn is_own_console(title: &str) -> bool {
     title.to_lowercase().contains("win-window-area")
 }
 
-/// Усі програми, які підходять, найкраща — перша. Назва: спершу збіг у заголовку чи імені exe, а немає — у шляху
-/// (`C:\BRAVO\shell.exe`). Шлях: той самий файл, а немає (ярлик на іншу копію, шлях закрито) — таке саме ім'я exe.
+/// Усі програми, які підходять; від певнішого збігу до слабшого, далі йдемо, лише коли певніших немає.
+/// Назва: заголовок вікна чи ім'я exe → вікна всередині програми → шлях (`C:\BRAVO\shell.exe`).
+/// Шлях: той самий файл → будь-який exe в цій теці → таке саме ім'я exe (інша копія, шлях закрито).
 pub fn find<'a>(list: &'a [Program], query: &Query) -> Vec<&'a Program> {
-    let strong: Box<dyn Fn(&Program) -> bool>;
-    let weak: Box<dyn Fn(&Program) -> bool>;
-    match query {
-        Query::Name(name) => {
-            let needle = name.trim().to_lowercase();
-            if needle.is_empty() {
-                return Vec::new();
+    let has = |text: &str, part: &str| text.to_lowercase().contains(part);
+    let mut found: Vec<&Program> = Vec::new();
+    for step in 0..3 {
+        found = match query {
+            Query::Name(name) => {
+                let part = name.trim().to_lowercase();
+                if part.is_empty() {
+                    break;
+                }
+                list.iter()
+                    .filter(|c| match step {
+                        0 => has(&c.exe, &part) || c.titles.iter().any(|t| has(t, &part)),
+                        1 => c.tabs.iter().chain(&c.inner).any(|t| has(t, &part)),
+                        _ => c.path.as_ref().is_some_and(|p| has(p, &part)),
+                    })
+                    .collect()
             }
-            let same = needle.clone();
-            strong = Box::new(move |c| c.titles.iter().any(|t| t.to_lowercase().contains(&needle)) || c.exe.to_lowercase().contains(&needle));
-            weak = Box::new(move |c| c.path.as_ref().is_some_and(|p| p.to_lowercase().contains(&same)));
+            Query::Path(path) => {
+                let full = normal(path);
+                let folder = format!("{}\\", full.trim_end_matches('\\'));
+                let name = file_name(&full);
+                list.iter()
+                    .filter(|c| match (step, &c.path) {
+                        (0, Some(p)) => normal(p) == full,
+                        (1, Some(p)) => normal(p).starts_with(&folder),
+                        (2, _) => !name.is_empty() && c.exe.to_lowercase() == name,
+                        _ => false,
+                    })
+                    .collect()
+            }
+        };
+        if !found.is_empty() {
+            break;
         }
-        Query::Path(path) => {
-            let full = normal(path);
-            let name = file_name(&full).to_string();
-            strong = Box::new(move |c| c.path.as_ref().is_some_and(|p| normal(p) == full));
-            weak = Box::new(move |c| !name.is_empty() && c.exe.to_lowercase() == name);
-        }
-    }
-    let mut found: Vec<&Program> = list.iter().filter(|c| strong(c)).collect();
-    if found.is_empty() {
-        found = list.iter().filter(|c| weak(c)).collect();
     }
     found.sort_by_key(|c| c.minimized); // решта — у порядку вікон: верхня програма перша
     found
@@ -103,6 +121,8 @@ pub fn find<'a>(list: &'a [Program], query: &Query) -> Vec<&'a Program> {
 
 /// Скільки заголовків показати в кожної програми.
 const TITLES: usize = 4;
+/// Скільки вікон усередині програми показати: за ними її й упізнають.
+const TABS: usize = 10;
 
 /// Список для людини: номер, exe, скільки вікон, шлях і заголовки верхніх вікон.
 pub fn rows(list: &[Program]) -> String {
@@ -112,18 +132,18 @@ pub fn rows(list: &[Program]) -> String {
         let state = if c.minimized { ", усі згорнуто" } else { "" };
         let path = c.path.as_deref().unwrap_or("шлях закрито: програму, мабуть, запущено від адміністратора");
         out.push_str(&format!("{:>3}. {exe}  (вікон: {}{state})\n     {path}\n", i + 1, c.titles.len()));
-        for title in c.titles.iter().take(TITLES) {
-            out.push_str(&format!(
-                "       - {}\n",
-                if title.trim().is_empty() {
+        for (kind, titles, limit) in [("- ", &c.titles, TITLES), ("  усередині: ", &c.tabs, TABS)] {
+            for title in titles.iter().take(limit) {
+                let title = if title.trim().is_empty() {
                     "(без заголовка)"
                 } else {
                     title.trim()
-                }
-            ));
-        }
-        if c.titles.len() > TITLES {
-            out.push_str(&format!("       … ще {}\n", c.titles.len() - TITLES));
+                };
+                out.push_str(&format!("       {kind}{title}\n"));
+            }
+            if titles.len() > limit {
+                out.push_str(&format!("       {kind}… ще {}\n", titles.len() - limit));
+            }
         }
     }
     out
@@ -182,7 +202,7 @@ pub fn not_found(query: &Query) -> String {
     match query {
         q if q.is_shortcut() => format!("«{}» — це ярлик, а потрібен сам exe. Виберіть програму зі списку.", file_name(q.text())),
         Query::Path(p) => format!("Немає відкритих вікон програми «{p}». Можливо, вікно відкриває інший exe — подивіться у списку."),
-        Query::Name(n) => format!("Немає вікна, де «{n}» є в заголовку, імені exe чи шляху."),
+        Query::Name(n) => format!("Немає вікна, де «{n}» є в заголовку, назвах вікон усередині програми, імені exe чи шляху."),
     }
 }
 
@@ -195,7 +215,7 @@ mod tests {
             titles: titles.iter().map(|t| t.to_string()).collect(),
             exe: file_name(path).into(),
             path: Some(path.into()),
-            minimized: false,
+            ..Default::default()
         }
     }
 
@@ -249,6 +269,35 @@ mod tests {
     }
 
     #[test]
+    fn inner_windows_lead_to_their_program() {
+        // Одне головне вікно з іншим заголовком; журнали — всередині нього.
+        let mdi = Program {
+            tabs: vec!["Журнал А - Приклад".into()],
+            inner: vec!["Довідник".into()],
+            ..app(&["Головне"], "D:\\Programs\\Lab\\shell.exe")
+        };
+        let list = [app(&["Документ"], "C:\\Windows\\notepad.exe"), mdi];
+        assert_eq!(found(&list, "журнал а"), [1]);
+        assert_eq!(found(&list, "довідник"), [1]);
+        assert!(
+            rows(&list).contains("       - Головне\n         усередині: Журнал А - Приклад\n"),
+            "{}",
+            rows(&list)
+        );
+        assert!(!rows(&list).contains("Довідник"), "службові назви не показуємо");
+        let titled = [list[1].clone(), app(&["Журнал А"], "C:\\x.exe")];
+        assert_eq!(found(&titled, "журнал а"), [1], "власний заголовок певніший");
+    }
+
+    #[test]
+    fn folder_of_the_program() {
+        let list = [app(&["x"], "D:\\Programs\\Lab2\\a.exe"), app(&["y"], "D:\\Programs\\Lab\\bin\\shell.exe")];
+        assert_eq!(found(&list, "d:\\programs\\lab"), [1]);
+        assert_eq!(found(&list, "\"D:\\Programs\\Lab\\\""), [1]);
+        assert_eq!(found(&list, "D:\\Other"), NONE);
+    }
+
+    #[test]
     fn minimized_goes_last() {
         let list = [
             Program {
@@ -269,7 +318,7 @@ mod tests {
         };
         let text = rows(&[app(&["А", "Б", "В", "Г", "Ґ", "Д"], "C:\\Каса\\k.exe"), hidden]);
         assert!(text.starts_with("  1. k.exe  (вікон: 6)\n     C:\\Каса\\k.exe\n       - А\n"), "{text}");
-        assert!(text.contains("       - Г\n       … ще 2\n"), "{text}");
+        assert!(text.contains("       - Г\n       - … ще 2\n"), "{text}");
         assert!(text.contains("  2. admin.exe  (вікон: 1, усі згорнуто)\n     шлях закрито"), "{text}");
         assert!(text.ends_with("- (без заголовка)\n"), "{text}");
     }

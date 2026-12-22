@@ -1,4 +1,5 @@
-# Live check on Windows (CI): a test program with two windows whose titles do not contain its name.
+# Live check on Windows (CI): a test program with two windows whose titles do not contain its name, then one
+# main window with an MDI child and an off-screen taskbar tab window.
 # ASCII only: Windows PowerShell reads files without BOM as ANSI.
 param([Parameter(Mandatory)][string]$Source)
 $ErrorActionPreference = 'Continue'
@@ -15,6 +16,15 @@ static class P {
         f.Bounds = new Rectangle(x, y, w, h); f.Show(); return f;
     }
     [STAThread] static void Main(string[] args) {
+        if (args.Length > 0 && args[0] != "move") {
+            var main = new Form { Text = "Main Frame", FormBorderStyle = FormBorderStyle.None, StartPosition = FormStartPosition.Manual, IsMdiContainer = true };
+            main.Bounds = new Rectangle(200, 150, 400, 300); main.Show();
+            new Form { Text = "Inner Journal", MdiParent = main }.Show();
+            Make("Tab Thumbnail", -5000, -5000, 300, 200);
+            if (args[0] == "minimized") main.WindowState = FormWindowState.Minimized;
+            Application.Run();
+            return;
+        }
         Make("Journal A", 100, 100, 300, 200);
         var b = Make("Journal B", 500, 300, 250, 150);
         b.Activate(); b.BringToFront();
@@ -55,4 +65,21 @@ $text = Get-Content $out -Raw
 Check 'watch: first area' $text $active
 Check 'watch: after the move' $text 'MU-AREA x=520 y=310 w=250 h=150 screen='
 Check 'watch: exits when the program closes' "$ended" 'True'
+
+$frame = 'MU-AREA x=200 y=150 w=400 h=300 screen='
+$p = Start-Process $app -ArgumentList mdi -PassThru
+Start-Sleep 3
+Check 'MDI child title leads to the main window' (& $tool 'inner journal' 2>$null) $frame
+Check 'taskbar tab title leads to the main window' (& $tool 'tab thumbnail' 2>$null) $frame
+Check 'by the folder of the program' (& $tool $dir 2>$null) $frame
+Stop-Process $p
+
+$p = Start-Process $app -ArgumentList minimized -PassThru
+Start-Sleep 3
+$err = Join-Path $dir 'min-err.txt'
+$w = Start-Process $tool -ArgumentList '"inner journal"' -RedirectStandardError $err -RedirectStandardOutput (Join-Path $dir 'min-out.txt') -PassThru -WindowStyle Hidden
+if (-not $w.WaitForExit(10000)) { Stop-Process $w }
+$expand = -join (0x0420, 0x043E, 0x0437, 0x0433, 0x043E, 0x0440, 0x043D | ForEach-Object { [char]$_ })
+Check 'minimized: asks to restore, not "not found"' (Get-Content $err -Raw -Encoding UTF8) $expand
+Stop-Process $p
 exit $script:failed
