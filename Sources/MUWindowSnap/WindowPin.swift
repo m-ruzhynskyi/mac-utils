@@ -13,20 +13,68 @@ package final class WindowPin: ObservableObject {
 
     @Published package private(set) var pins: [PinnedWindow] = []
 
+    /// Последняя чужая программа впереди: панель Mac Utils сама выходит вперёд, а закрепить просят окно под ней.
+    private var lastOther: NSRunningApplication?
+    private var activationObserver: Any?
+
     package func sync() {
         let center = HotKeyCenter.shared
         guard UserDefaults.standard.bool(forKey: Pref.windowPin) else {
             center.unregister(id: HotKeyID.windowPin)
             unpinAll()
+            if let activationObserver { NSWorkspace.shared.notificationCenter.removeObserver(activationObserver) }
+            activationObserver = nil
+            lastOther = nil
             return
         }
+        trackOtherApps()
         center.register(id: HotKeyID.windowPin, keyCode: kVK_ANSI_P, modifiers: controlKey | optionKey) {
             AppRouter.shared.runHotKey(HotKeyID.windowPin)
         }
     }
 
-    package func toggleFocused() {
-        guard let window = WindowTiler.focusedWindow(), let id = AXWindowID.of(window) else {
+    private func trackOtherApps() {
+        guard activationObserver == nil else { return }
+        noteActive(NSWorkspace.shared.frontmostApplication)
+        activationObserver = NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main) { [weak self] note in
+            let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
+            MainActor.assumeIsolated { self?.noteActive(app) }
+        }
+    }
+
+    private func noteActive(_ app: NSRunningApplication?) {
+        guard let app, app.processIdentifier != ProcessInfo.processInfo.processIdentifier else { return }
+        lastOther = app
+    }
+
+    /// Чьё окно закреплять.
+    package enum Target: Equatable {
+        case app(pid_t)
+        /// Впереди окно самого Mac Utils: копию своего окна не делаем.
+        case ownWindow
+        case none
+    }
+
+    /// `front` — программа впереди, `last` — последняя чужая. Из панели Mac Utils впереди он сам, поэтому берём `last`;
+    /// по ⌃⌥P и из меню — только то, что действительно впереди.
+    package nonisolated static func target(front: pid_t?, own: pid_t, last: pid_t?, fromPanel: Bool) -> Target {
+        if let front, front != own { return .app(front) }
+        if fromPanel { return last.map { .app($0) } ?? .none }
+        return front == own ? .ownWindow : .none
+    }
+
+    package func toggleFocused(fromPanel: Bool = false) {
+        let last = lastOther.flatMap { $0.isTerminated ? nil : $0.processIdentifier }
+        let target = Self.target(front: NSWorkspace.shared.frontmostApplication?.processIdentifier,
+                                 own: ProcessInfo.processInfo.processIdentifier, last: last, fromPanel: fromPanel)
+        Log.window.notice("Поверх всех: вызов из \(fromPanel ? "панели" : "сочетания или меню", privacy: .public), цель \(String(describing: target), privacy: .public), закреплено \(self.pins.count)")
+        if target == .ownWindow {
+            Toast.show(L("Окно Mac Utils закрепить нельзя. Перейдите к окну другой программы"), symbol: "pin.slash", tint: .orange)
+            return
+        }
+        guard case .app(let pid) = target, let app = NSRunningApplication(processIdentifier: pid),
+              let window = WindowTiler.focusedWindow(of: pid), let id = AXWindowID.of(window) else {
             Toast.show(L("Нет активного окна"), symbol: "pin.slash", tint: .orange)
             return
         }
@@ -38,7 +86,6 @@ package final class WindowPin: ObservableObject {
             Toast.show(L("Нужно разрешение «Запись экрана»"), symbol: "exclamationmark.triangle.fill", tint: .orange)
             return
         }
-        guard let app = NSWorkspace.shared.frontmostApplication else { return }
         let pin = PinnedWindow(windowID: id, element: window, app: app)
         pins.append(pin)
         Task {
@@ -50,6 +97,7 @@ package final class WindowPin: ObservableObject {
                 unpin(pin)
             } catch {
                 unpin(pin)
+                Log.window.error("Поверх всех: не удалось закрепить: \(error.localizedDescription, privacy: .public)")
                 Toast.show(L("Не удалось закрепить окно"), symbol: "exclamationmark.triangle.fill", tint: .orange)
             }
         }
