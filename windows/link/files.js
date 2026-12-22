@@ -16,22 +16,34 @@ const FILES = {
   maxName: 1024,
   maxBatches: 200, // папок пакетов в mu-link-batches.json — старые выкидываются
 };
-const RESERVED = /^(con|prn|aux|nul|com[1-9¹²³]|lpt[1-9¹²³]|conin\$|conout\$)(\..*)?$/i;
+const RESERVED = /^(con|prn|aux|nul|com[1-9¹²³]|lpt[1-9¹²³]|conin\$|conout\$) *(\..*)?$/i;
+// Аудит F13: файлы, которые Проводник исполняет или читает уже при просмотре папки (ярлыки, библиотеки, оформление папки).
+const SHELL_FILES = /^(desktop\.ini|autorun\.inf|folder\.htt)$/i;
+const SHELL_TYPES = /\.(lnk|url|website|pif|scf|library-ms|search-ms|searchconnector-ms|appref-ms|settingcontent-ms|\{[0-9a-f-]{36}\})$/i;
 
 /**
  * Один сегмент имени для Windows: запрещённые, управляющие и невидимые/направляющие символы Юникода (Cf: U+200B–U+200F,
  * U+202A–U+202E, U+2066–U+2069, U+FEFF…) → «_» («отчёт‮fdp.exe» не притворится PDF); без точек и пробелов в конце;
- * зарезервированные — с «_».
+ * зарезервированные («CON», «CON .txt») и служебные Проводника (desktop.ini) — с «_» впереди, служебные типы (.lnk, .url,
+ * .library-ms, папка с CLSID…) — с «_» в конце: «ярлык.lnk_» Windows как ярлык не откроет.
  */
 function cleanSegment(seg) {
   let s = String(seg).replace(/[<>:"\\|?*\u0000-\u001f\u007f]|\p{Cf}/gu, "_").replace(/[. ]+$/g, "");
   if (!s) return null;
-  if (RESERVED.test(s)) s = "_" + s;
   if (s.length > FILES.maxSegment) {
     const ext = path.extname(s);
-    s = ext && ext.length < 32 ? s.slice(0, FILES.maxSegment - ext.length) + ext : s.slice(0, FILES.maxSegment);
+    s = ext && ext.length < 32 ? s.slice(0, FILES.maxSegment - ext.length) + ext : s.slice(0, FILES.maxSegment).replace(/[. ]+$/g, "");
   }
+  // Проверки — после укорачивания: обрезанный хвост не должен открыть «.lnk».
+  if (RESERVED.test(s) || SHELL_FILES.test(s)) s = ("_" + s).slice(0, FILES.maxSegment);
+  if (SHELL_TYPES.test(s)) s = s.slice(0, FILES.maxSegment - 1) + "_";
   return s;
+}
+
+/** Имя из сети — в журнал (аудит F16): одной строкой, без управляющих и направляющих символов, не длиннее 120. */
+function logName(name) {
+  const s = String(name ?? "").replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, "_");
+  return s.length > 120 ? s.slice(0, 119) + "…" : s;
 }
 
 /**
@@ -238,7 +250,7 @@ class FileReceiver {
       await fsp.mkdir(path.dirname(target), { recursive: true });
       // Созданные папки — настоящие и внутри цели: точка соединения или ссылка на пути — bad-name.
       if (!(await this.realInside(base, path.dirname(target)))) {
-        this.log(`files: «${f.name}» — путь уводит за папку (ссылка или точка соединения)`);
+        this.log(`files: «${logName(f.name)}» — путь уводит за папку (ссылка или точка соединения)`);
         return { cancel: "bad-name" };
       }
       // Под курсором — настоящая проба записи (ACL Windows): EACCES/EPERM уйдёт в catch → «С Mac».
@@ -280,7 +292,7 @@ class FileReceiver {
         await this.setBatchTarget(f.batch, { kind: "default" });
         return this.offer(f, { forceDefault: true });
       }
-      this.log(`files: не принять «${f.name}»: ${e && e.message}`);
+      this.log(`files: не принять «${logName(f.name)}»: ${(e && e.code) || "ошибка"}`);
       return { cancel: "io" };
     }
   }
@@ -337,7 +349,7 @@ class FileReceiver {
       try { await this.markWeb(final); } catch (_) {}
       const name = path.relative(path.resolve(st.base), final).split(path.sep).join("/");
       const where = st.where || { kind: "default", folder: "" };
-      this.log(`files: «${name}» (${st.size} байт) — в ${where.kind === "default" ? "«С Mac»" : where.kind === "desktop" ? "«Рабочий стол»" : "папку под курсором"}`);
+      this.log(`files: «${logName(name)}» (${st.size} байт) — в ${where.kind === "default" ? "«С Mac»" : where.kind === "desktop" ? "«Рабочий стол»" : "папку под курсором"}`);
       try { this.onReceived({ name, path: final, size: st.size, kind: where.kind, folder: where.folder || "", dir: st.base }); } catch (_) {}
       this.countBatch(st, final);
       return [{ type: "file-done", fields: { file: st.file, name } }];
@@ -385,4 +397,4 @@ class FileReceiver {
   }
 }
 
-module.exports = { FILES, cleanSegment, safeRelative, inside, freeName, partPath, FileReceiver, sha256File, freeBytes, markFromInternet, ZONE_IDENTIFIER };
+module.exports = { FILES, cleanSegment, logName, safeRelative, inside, freeName, partPath, FileReceiver, sha256File, freeBytes, markFromInternet, ZONE_IDENTIFIER };

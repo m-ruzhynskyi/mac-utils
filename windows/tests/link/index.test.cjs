@@ -18,7 +18,7 @@ test("блокировка Windows: на не-Windows — unsupported; на Wind
     const { EventEmitter } = require("events");
     const fake = (cmd, args) => { calls.push([cmd, args]); const c = new EventEmitter(); setImmediate(() => c.emit("exit", 0)); return c; };
     assert.equal(await lockWindows(fake), null);
-    assert.deepEqual(calls, [["rundll32.exe", ["user32.dll,LockWorkStation"]]]);
+    assert.deepEqual(calls, [[require("../../link/system-tool").systemTool("rundll32.exe"), ["user32.dll,LockWorkStation"]]]);
   }
 });
 

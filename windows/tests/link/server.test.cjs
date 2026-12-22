@@ -193,15 +193,16 @@ test("переименование ПК сразу уходит связанно
   assert.equal(second.closed, P.CLOSE.timeout);
 });
 
-test("не больше 16 соединений без рукопожатия; после ready место освобождается", async (t) => {
+test("соединений без рукопожатия не больше предела: новое с того же адреса вытесняет старое; после ready место освобождается", async (t) => {
   const { server } = setup(t, { limits: { pending: 3 } });
   server.openPairing();
   const raw = [];
   for (let i = 0; i < 3; i++) raw.push(await mac(server, { raw: true }));
   await until(() => server.sessions.size === 3);
-  const port = await portOf(server);
-  await assert.rejects(ws.connect({ host: "127.0.0.1", port, path: P.PATH, timeoutMs: 1000 }), "четвёртое — сразу закрыто");
-  for (const r of raw) r.conn.destroy();
+  const fourth = await mac(server, { raw: true });
+  await until(() => raw[0].closed !== null, 2000, "самое старое закрыто");
+  assert.equal(server.sessions.size, 3);
+  for (const r of [...raw, fourth]) r.conn.destroy();
   await until(() => server.sessions.size === 0);
   const { m } = await pairMac(server);
   await m.waitFor((f) => f.type === "ready");
@@ -211,7 +212,9 @@ test("не больше 16 соединений без рукопожатия; �
 // MARK: картинка в буфер ПК (§6.2)
 
 function fakePNG(size) {
-  return Buffer.concat([P.CLIP.png, crypto.randomBytes(size - 8)]);
+  // Подпись и заголовок IHDR 100×100, дальше — случайные байты: размер ПК читает из заголовка (аудит F14).
+  const ihdr = Buffer.from("0000000d4948445200000064000000640806000000", "hex");
+  return Buffer.concat([P.CLIP.png, ihdr, crypto.randomBytes(size - 8 - ihdr.length)]);
 }
 
 function sendClip(m, png, { id = "c9", transfer = crypto.randomUUID(), width = 100, height = 100, sha = null, chunks = null } = {}) {

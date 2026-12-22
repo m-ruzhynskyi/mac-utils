@@ -14,6 +14,7 @@ const checklist = require("./checklist");
 const trayMenu = require("./tray-menu");
 const { createStationWindow } = require("./window");
 const { createToaster } = require("./toast");
+const { systemTool } = require("../link/system-tool");
 const i18n = require("../i18n");
 const { t } = i18n;
 
@@ -337,7 +338,7 @@ function init(electron, deps) {
   function readTaskbar() {
     if (process.platform !== "win32" || !deps.trayIcons) return;
     try {
-      execFile("reg.exe", ["query", "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize", "/v", "SystemUsesLightTheme"],
+      execFile(systemTool("reg.exe"), ["query", "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize", "/v", "SystemUsesLightTheme"],
         { windowsHide: true, timeout: 3000 }, (err, out) => {
           const v = err ? null : checklist.parseReg(out, "SystemUsesLightTheme");
           const light = v === 1;

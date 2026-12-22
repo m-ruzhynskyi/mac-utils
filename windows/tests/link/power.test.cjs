@@ -2,6 +2,7 @@
 // ДБЖ на ПК (MOON-7, docs/mu-link-protocol.md §6.3): разбор NUT / ViewPower / Windows, выбор одного источника, автовыключение
 // по времени на батарее, отмена при возвращении света, ViewPower запущен → своё автовыключение выключено, команда Mac.
 const test = require("node:test");
+const { systemTool } = require("../../link/system-tool");
 const assert = require("node:assert/strict");
 const W = require("../../link/power");
 const { PowerMonitor, pollDelay, POLL_AC_MS, POLL_BATTERY_MS, POLL_NONE_MS } = require("../../link/power-monitor");
@@ -237,7 +238,7 @@ test("ViewPower по HTTP: ответ больше 1 МБ — не монито�
 });
 
 test("readSample: ViewPower ответил — via viewpower и его состояние (Windows ДБЖ не видит)", async () => {
-  const execFile = (file, args, opts, cb) => cb(null, file === "tasklist.exe" ? '"ViewPower.exe","5120","Services","0","88 000 K"' : '{"line":"Online","batteries":[],"portable":false}');
+  const execFile = (file, args, opts, cb) => cb(null, file === systemTool("tasklist.exe") ? '"ViewPower.exe","5120","Services","0","88 000 K"' : '{"line":"Online","batteries":[],"portable":false}');
   const s = await W.readSample({ execFile, platform: "win32", readViewPower: async () => ({ source: "battery", low: false, percent: 80, minutesLeft: 25 }) });
   assert.deepEqual(s, { via: "viewpower", source: "battery", low: false, percent: 80, minutesLeft: 25 });
   const silent = await W.readSample({ execFile, platform: "win32", readViewPower: async () => null });
