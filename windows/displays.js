@@ -3,6 +3,9 @@
 // направо, затем сверху вниз (как «Screen 1, 2…» у Windows и overlay-place.js), проверяется общей фикстурой displays.json.
 (function (exports) {
   const MAX_DISPLAYS = 8;
+  // «Монитор» с этим номером — окно, которое ведущий выбрал на плашке (share-bar.js): страница переключает его тем же путём,
+  // что и монитор, поэтому ей и зрителям новое поле не нужно. Зрителям этот номер не показывается и от них не принимается.
+  const PICKED_WINDOW = 60;
   const round2 = (v) => Math.round(v * 100) / 100;
   const clampPixels = (v) => Math.min(Math.max(Math.round(v), 1), 32768);
 
@@ -51,6 +54,7 @@
   }
 
   exports.MAX_DISPLAYS = MAX_DISPLAYS;
+  exports.PICKED_WINDOW = PICKED_WINDOW;
   exports.numbered = numbered;
   exports.list = list;
   exports.numberOf = numberOf;

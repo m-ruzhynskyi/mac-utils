@@ -193,6 +193,7 @@ html[data-theme=dark] .chk .st.ok { background:color-mix(in srgb, var(--acc) 25%
 /* Тост */
 body.toast { background:transparent; overflow:hidden; }
 .tst { margin:0; background:var(--menu); color:var(--text); border:1px solid var(--line); border-radius:9px; box-shadow:0 8px 24px rgba(0,0,0,.25); padding:12px 14px; font-size:12.5px; position:relative; }
+.tst:empty { visibility:hidden; }
 .tst .th { display:flex; align-items:center; gap:8px; font-size:11.5px; color:var(--mute); font-weight:700; margin-bottom:6px; }
 .tst .th .av { width:16px; height:16px; }
 .tst b { display:block; font-size:13.5px; margin-bottom:2px; overflow-wrap:anywhere; }

@@ -1,5 +1,12 @@
 const { contextBridge, ipcRenderer } = require("electron");
 
+// Кнопка плашки. Старая страница ретранслятора её не знает: «Завершить» нажимает кнопку самой страницы.
+let barCommand = null;
+ipcRenderer.on("bar-command", (_e, command) => {
+  if (barCommand) barCommand(command);
+  else if (command?.type === "stop") document.getElementById("stop")?.click();
+});
+
 // То, что страница ретранслятора может попросить у приложения.
 contextBridge.exposeInMainWorld("mu", {
   // В изолированном preload нельзя require локальных файлов — версию спрашиваем у приложения.
@@ -20,6 +27,16 @@ contextBridge.exposeInMainWorld("mu", {
   // Где ведущий видит метки: { screen: false, reason } — поверх экрана нельзя (исключение из захвата не встало), страница
   // рисует их у себя.
   onMarksState: (callback) => { ipcRenderer.removeAllListeners("marks-state"); ipcRenderer.on("marks-state", (_e, state) => callback(state)); },
+  // Плашка транслирующего поверх экрана (share-bar.js): состояние эфира — приложению, кнопки плашки — странице.
+  barState: (state) => ipcRenderer.send("bar-state", state),
+  onBarCommand: (callback) => { barCommand = callback; },
+  // Уведомление «Саша показывает экран» (share-people.js): люди из истории, кто в эфире; обратно — кого смотреть и о ком молчать.
+  people: (list) => ipcRenderer.send("share-people", list),
+  peopleLive: (message) => ipcRenderer.send("share-people-live", message),
+  onPeople: (callback) => { ipcRenderer.removeAllListeners("share-people"); ipcRenderer.on("share-people", (_e, message) => callback(message)); },
+  unmutePerson: (id) => ipcRenderer.send("share-unmute", id),
+  // Чем кончился просмотр или эфир: { kind, name, hosting } — приложение закроет окно или уведомит (share-event.js).
+  shareEvent: (event) => ipcRenderer.send("share-event", event),
   stopped: () => { ipcRenderer.removeAllListeners("audio"); ipcRenderer.send("stopped"); },
   // Зрители переключают мониторы ведущего: список (без имён и ID устройств), его изменения, выбор монитора по номеру
   // и уведомление ведущему в окне меток.
