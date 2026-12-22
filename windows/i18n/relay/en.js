@@ -33,6 +33,7 @@ module.exports = {
   "relay.Рисовать": "Draw",
   "relay.Выключить метки и рисование": "Turn off markers and drawing",
   "relay.Выкл": "Off",
+  "relay.Снова сообщать о начале трансляции": "Notify about broadcasts again",
   "relay.Просто смотреть: клики ничего не рисуют": "Just watch: clicks don’t draw anything",
   "relay.Клик ставит метку «сюда» на экране ведущего": "Click to put a “here” marker on the host’s screen",
   "relay.Указать": "Point",
