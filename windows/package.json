@@ -32,6 +32,7 @@
       "guard.js",
       "marks.js",
       "picker.js",
+      "share-event.js",
       "share-screen.js",
       "user-data.js",
       "tray.js",

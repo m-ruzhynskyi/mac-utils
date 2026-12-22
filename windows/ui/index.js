@@ -196,6 +196,12 @@ function init(electron, deps) {
     refresh();
   }
 
+  /** Конец просмотра или эфира (share-event.js): только тост, в журнал не пишется. */
+  function shareToast({ title, body, name, show }) {
+    toaster.show({ title: t(title), body: body ? t(body, { name }) : "", group: `MU Station · ${t("station.window.broadcast")}`, closeLabel: t("station.toast.close"),
+      actions: show ? [{ label: t("station.share.show"), act: "openBroadcast" }] : [] });
+  }
+
   // ---------- файлы ----------
   // Принятые этим запуском (папка под курсором — не «С Mac»): «Показать файл» и «Открыть папку» — только для них.
   const received = new Set(), receivedDirs = new Set();
@@ -386,7 +392,7 @@ function init(electron, deps) {
   const offLang = i18n.onChange(() => { try { tray?.refresh?.(); } catch (_) {} i18n.broadcast(electron.BrowserWindow); refresh(); });
 
   return {
-    catalog, featureOn, journal, prefs, menu, trayIcon, attachTray, refresh, notify, fileReceived, batchReceived, sendEvent, sendRejected, sessionChanged,
+    catalog, featureOn, journal, prefs, menu, trayIcon, attachTray, refresh, notify, shareToast, fileReceived, batchReceived, sendEvent, sendRejected, sessionChanged,
     open: (section) => win.open(section), isOpen: () => win.isOpen(), model,
     dispose() { disposed = true; offLang(); timers.forEach(clearInterval); clearTimeout(pending); toaster.dispose(); win.dispose(); },
   };

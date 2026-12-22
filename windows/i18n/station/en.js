@@ -317,6 +317,13 @@ module.exports = {
   "station.notice.viewers": "Viewers see this screen",
 
   // ---------- notifications ----------
+  "station.share.finished": "Broadcast ended",
+  "station.share.finishedBody": "{name} is no longer sharing their screen.",
+  "station.share.lost": "Broadcast connection lost",
+  "station.share.lostBody": "{name}: the picture is gone. You can reconnect in the broadcast window.",
+  "station.share.stopped": "Broadcast stopped",
+  "station.share.stoppedBody": "Viewers can no longer see your screen. The reason is in the broadcast window.",
+  "station.share.show": "Show",
   "station.toast.close": "Close",
   "station.toast.inTray.title": "MU Station keeps running in the tray",
   "station.toast.inTray.body": "To open it, click the tray icon; to quit, choose “Quit MU Station…”.",

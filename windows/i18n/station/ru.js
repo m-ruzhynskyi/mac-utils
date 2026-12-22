@@ -316,6 +316,13 @@ module.exports = {
   "station.notice.viewers": "Зрители видят этот экран",
 
   // ---------- тосты ----------
+  "station.share.finished": "Трансляция закончилась",
+  "station.share.finishedBody": "{name} больше не показывает экран.",
+  "station.share.lost": "Связь с трансляцией прервалась",
+  "station.share.lostBody": "{name}: картинки больше нет. Подключиться снова можно в окне трансляции.",
+  "station.share.stopped": "Трансляция остановилась",
+  "station.share.stoppedBody": "Зрители ваш экран больше не видят. Причина — в окне трансляции.",
+  "station.share.show": "Показать",
   "station.toast.close": "Закрыть",
   "station.toast.inTray.title": "MU Station работает в трее",
   "station.toast.inTray.body": "Открыть — значок в трее; выйти — «Выйти из MU Station…».",

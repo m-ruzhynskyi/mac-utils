@@ -20,6 +20,8 @@ contextBridge.exposeInMainWorld("mu", {
   // Где ведущий видит метки: { screen: false, reason } — поверх экрана нельзя (исключение из захвата не встало), страница
   // рисует их у себя.
   onMarksState: (callback) => { ipcRenderer.removeAllListeners("marks-state"); ipcRenderer.on("marks-state", (_e, state) => callback(state)); },
+  // Чем кончился просмотр или эфир: { kind, name, hosting } — приложение закроет окно или уведомит (share-event.js).
+  shareEvent: (event) => ipcRenderer.send("share-event", event),
   stopped: () => { ipcRenderer.removeAllListeners("audio"); ipcRenderer.send("stopped"); },
   // Зрители переключают мониторы ведущего: список (без имён и ID устройств), его изменения, выбор монитора по номеру
   // и уведомление ведущему в окне меток.

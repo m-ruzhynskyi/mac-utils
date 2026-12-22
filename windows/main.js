@@ -11,6 +11,7 @@ const fs = require("fs");
 const place = require("./overlay-place");
 const monitorsList = require("./displays");
 const guard = require("./guard");
+const shareEvent = require("./share-event"); // конец просмотра и эфира: тост и закрытие окна
 const marks = require("./marks");
 const picker = require("./picker");
 const shareScreen = require("./share-screen");
@@ -680,6 +681,15 @@ app.whenReady().then(() => {
     pendingMarks.push(mark);
     if (pendingMarks.length > 50) pendingMarks.splice(0, pendingMarks.length - 50);
     flushMarks();
+  }));
+  // Просмотр или эфир кончился: тост, если окна не видно; ведущий закончил сам — окно просмотра закрывается.
+  ipcMain.on("share-event", relayOnly((event, raw) => {
+    if (!window || window.isDestroyed() || event.sender !== window.webContents) return;
+    const seen = window.isVisible() && !window.isMinimized() && window.isFocused();
+    const result = shareEvent.decide(raw, { broadcasting, seen, canClose: stayInTray() || !!ui?.isOpen() });
+    if (!result) return;
+    if (result.toast) ui?.shareToast(result.toast);
+    if (result.close) window.close();
   }));
   ipcMain.on("page-log", relayOnly((event, line) => { if (window && event.sender === window.webContents) logPage(line); }));
   ipcMain.on("stopped", relayOnly(() => {
