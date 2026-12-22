@@ -31,18 +31,12 @@ jobs:
       - name: Инструменты
         run: |
           rustc --version
-          if ! command -v ffmpeg; then choco install ffmpeg -y --no-progress | tail -3; fi
       - name: Оформление и правила кода
         run: |
           cargo fmt --check
           cargo clippy --locked --all-targets -- -D warnings
       - name: Тесты расчётов
         run: cargo test --locked --lib
-      - name: Тест на настоящем рабочем столе
-        run: |
-          export PATH="$PATH:/c/ProgramData/chocolatey/bin"
-          cargo build --locked --bins --examples
-          cargo test --locked --test e2e -- --nocapture --test-threads=1
       - name: Сборка
         run: cargo build --locked --release
       - name: В программе нет сети, ввода и буфера обмена
@@ -54,41 +48,35 @@ jobs:
           if grep -iE "SendInput|keybd_event|mouse_event|OpenClipboard|GetClipboardData|winhttp|wininet|SetWindowsHook|WSASend|WSAConnect| connect$" imports.txt; then
             echo "лишние функции Windows"; exit 1
           fi
-  soak:
-    # Долгая работа отдельно, чтобы не задерживать остальное. Час из плана — запуском вручную с MU_SOAK: 3600.
-    runs-on: windows-latest
-    timeout-minutes: 20
+  desktop:
+    # Windows Server не даёт снимать меню, списки и диалоги (CreateForWindow отвечает 0x80070057), Windows 11 сборки
+    # 26200 — даёт. Поэтому настоящий рабочий стол проверяется на ней.
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: "весь путь", args: "--nocapture --test-threads=1" }
+          - { name: "пять минут без остановки", args: "soak --ignored --nocapture" }
+    name: desktop (${{ matrix.name }})
+    runs-on: windows-11-arm
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
-      - name: Пять минут без остановки
+      - name: Тест на настоящем рабочем столе
         working-directory: windows/mu-apps
         shell: bash
         env:
           MU_SOAK: 300
-        run: |
-          if ! command -v ffmpeg; then choco install ffmpeg -y --no-progress | tail -3; fi
-          export PATH="$PATH:/c/ProgramData/chocolatey/bin"
-          cargo build --locked --bins --examples
-          cargo test --locked --test e2e soak -- --ignored --nocapture
-  kinds:
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [windows-2022, windows-2025, windows-11-arm]
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-        with:
-          persist-credentials: false
-      - name: Временно — какие окна можно снимать
-        working-directory: windows/mu-apps
-        shell: bash
+          ARGS: ${{ matrix.args }}
         run: |
           cmd //c ver
-          cargo run --locked --example kinds
+          if ! command -v ffmpeg; then choco install ffmpeg -y --no-progress | tail -3; fi
+          export PATH="$PATH:/c/ProgramData/chocolatey/bin"
+          ffmpeg -version | head -1
+          cargo build --locked --bins --examples
+          cargo test --locked --test e2e -- $ARGS
   audit:
     runs-on: ubuntu-latest
     steps:
