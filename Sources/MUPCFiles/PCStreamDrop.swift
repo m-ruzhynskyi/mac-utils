@@ -23,6 +23,8 @@ package enum PCStreamDrop {
         case noLink
         case oldPC
         case busy
+        /// В окне — не тот ПК, куда уходят файлы (имя того ПК): брошенное легло бы не туда.
+        case otherPC(String)
     }
 
     /// `files-dropped`: `session` события и текущего сеанса, пути, точка на картинке (false — на чёрной полосе), `drag` —
@@ -51,6 +53,7 @@ package enum PCStreamDrop {
         case .noLink: return L("Файлы сейчас недоступны: нет связи с %@", PCAppName.current)
         case .oldPC: return L("%@ на ПК не принимает файлы — обновите его", PCAppName.current)
         case .busy: return PCFileTransfer.busyText
+        case .otherPC(let name): return L("В окно этого ПК файлы не уходят: они идут на «%@» — перетащите на полку", name)
         }
     }
 }

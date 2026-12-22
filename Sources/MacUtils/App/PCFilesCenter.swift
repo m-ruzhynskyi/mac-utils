@@ -32,7 +32,7 @@ enum PCFilesCenter {
         session: { PCDesktopCenter.component.currentSession },
         blocker: { streamBlocker },
         canProbe: { LinkCenter.client.canDropToCursor },
-        pcName: { PCStatusCenter.monitor.target?.name ?? LinkCenter.client.pair?.pcName ?? L("ПК") },
+        pcName: { LinkCenter.client.pair?.displayName ?? L("ПК") },
         probe: { drag, done in
             LinkCenter.client.probeDropTarget(drag: drag) { target in
                 MainActor.assumeIsolated { done(target.map(LinkFilesTransport.place)) }
@@ -49,8 +49,19 @@ enum PCFilesCenter {
         if !PCFilesPrefs.isEnabled() { return .off }
         if case .online = LinkCenter.client.state {} else { return .noLink }
         if !transport.canSend { return .oldPC }
+        if !streamIsFilesPC { return .otherPC(LinkCenter.client.pair?.displayName ?? L("ПК")) }
         if transfer.isActive { return .busy }
         return nil
+    }
+
+    /// В стриме — ПК, куда уходят файлы (`LinkCenter.client`, первый ПК MU Link), а не другой ПК из вкладки «ПК».
+    /// Адрес стрима не нашёлся в списке ПК — не мешаем: скорее это тот же ПК под другим адресом, а ПК сам проверит,
+    /// что стрим идёт с этого Mac (§7.2), и без этого положит в «С Mac».
+    static var streamIsFilesPC: Bool {
+        guard let active = PCDesktopCenter.session.activeTarget else { return true }
+        let id = PCPanelRules.rosterPC(PCRemoteCenter.model.pcs, host: active.host,
+                                       aliases: PCStatusCenter.monitor.aliases(of: active.host))
+        return id == nil || id == LinkRoster.mainID
     }
 
     /// «Отменить» над стримом: отправку, а нет её — приём.

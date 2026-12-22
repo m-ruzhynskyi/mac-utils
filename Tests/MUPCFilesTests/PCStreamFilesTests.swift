@@ -164,4 +164,15 @@ final class PCStreamFilesTests: XCTestCase {
         rig.advance(2)
         XCTAssertEqual(rig.progress.count, 4)
     }
+
+    /// В окне — другой ПК, чем тот, куда уходят файлы: подсказка «нельзя» с именем того ПК, брошенное не уходит.
+    func testOtherPCBlocksDrop() {
+        let hint = PCStreamDrop.hint(count: 1, pcName: "B", place: nil, blocker: .otherPC("A"))
+        XCTAssertFalse(hint.on)
+        XCTAssertEqual(hint.text, PCStreamDrop.text(.otherPC("A")))
+        let decision = PCStreamDrop.decide(session: 1, current: 1, paths: ["/tmp/a.txt"], pointInside: true, truncated: false,
+                                           drag: "d", blocker: .otherPC("A"))
+        guard case .refuse(let text) = decision else { return XCTFail("\(decision)") }
+        XCTAssertEqual(text, PCStreamDrop.text(.otherPC("A")))
+    }
 }

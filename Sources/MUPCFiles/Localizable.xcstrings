@@ -305,6 +305,23 @@
         }
       }
     },
+    "В окно этого ПК файлы не уходят: они идут на «%@» — перетащите на полку" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Files don’t go to this PC’s window: they go to “%@” — drag them to the shelf"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "У вікно цього ПК файли не йдуть: вони йдуть на «%@» — перетягніть на полицю"
+          }
+        }
+      }
+    },
     "Выбрать" : {
       "extractionState" : "manual",
       "localizations" : {
