@@ -144,6 +144,7 @@ extension LinkClient.PairOutcome {
         case .codeBurned: return "сгорел"
         case .refused: return "отказ"
         case .closed: return "закрыто"
+        case .updateMac: return "старый Mac"
         case .paired: return "связано"
         case .failed(let r): return r.text
         }
