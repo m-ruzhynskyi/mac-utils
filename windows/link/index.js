@@ -4,10 +4,12 @@
 // ссылки, общий буфер) — только связанному Mac (docs/mu-link-protocol.md §6.1). ДБЖ (§6.3) — power-monitor.js: только чтение
 // и только при связанном Mac; сам Share при пропаже света ПК не выключает. Перезагрузка, выключение и сон по команде
 // человека с Mac — power-control.js (§6.8).
+const fs = require("fs");
 const path = require("path");
 const { spawn } = require("child_process");
 const { Identity } = require("./identity");
 const { LinkStore } = require("./store");
+const { windowsSealer } = require("./sealed-file");
 const { LinkServer } = require("./server");
 const { PowerMonitor } = require("./power-monitor");
 const { ClipSync, startWatcher } = require("./clip");
@@ -58,10 +60,10 @@ async function writeClipboardImage(electron, png, attempts = 3, { log = () => {}
 }
 
 /** Ключ ПК создаётся при первой нужде (связывание), а не при запуске Share у всех. */
-function lazyIdentity(file) {
+function lazyIdentity(file, options) {
   let id = null;
-  const get = () => (id ||= new Identity(file));
-  return { get publicKey() { return get().publicKey; }, sign: (m) => get().sign(m) };
+  const get = () => (id ||= new Identity(file, options));
+  return { get publicKey() { return get().publicKey; }, sign: (m) => get().sign(m), sign2: (label, th) => get().sign2(label, th) };
 }
 
 /** Строки состояния для трея и окна (чистая функция — в тестах). */
@@ -82,7 +84,19 @@ function describe(state) {
       : i18n.t("link.problem.notSaved", { error: state.unsaved.error });
     lines.push(problem);
   }
-  return { lines, problem, anyOnline: online.length > 0 };
+  // Версия 2: старая Mac Utils — связь без защиты сеанса или отказ; ключ без DPAPI. Видно в трее, в окне и на странице связи.
+  const warnings = [];
+  for (const m of state.macs) {
+    if (m.old === "legacy") warnings.push(i18n.t("link.old.legacy", { name: m.name }));
+    if (m.old === "refused") warnings.push(i18n.t("link.old.refused", { name: m.name }));
+    if (m.old === "downgrade") warnings.push(i18n.t("link.old.downgrade", { name: m.name }));
+  }
+  if (state.storage === "locked") warnings.push(i18n.t("link.storage.locked"));
+  else if (state.storage === "broken") warnings.push(i18n.t("link.storage.broken"));
+  else if (state.storage === "plain") warnings.push(i18n.t("link.storage.plain"));
+  lines.push(...warnings);
+  if (!problem && warnings.length) problem = warnings.join(". ");
+  return { lines, problem, warnings, anyOnline: online.length > 0 };
 }
 
 function init(electron, options = {}) {
@@ -91,8 +105,15 @@ function init(electron, options = {}) {
   const log = options.log || (() => {});
   // Выключатели каталога «Функции» MU Station (ui/catalog.js): "clip", "files", "ups". Нет — всё включено, как раньше.
   const featureOn = (id) => { try { return typeof options.featureOn === "function" ? options.featureOn(id) !== false : true; } catch (_) { return true; } };
-  const store = new LinkStore(path.join(userData, "mu-link.json"));
-  const identity = lazyIdentity(path.join(userData, "mu-link-identity.json"));
+  // Аудит F12: список пар и ключ ПК — под DPAPI (только Windows).
+  const sealer = options.sealer !== undefined ? options.sealer : windowsSealer(electron);
+  const store = new LinkStore(path.join(userData, "mu-link.json"), { sealer });
+  const identityFile = path.join(userData, "mu-link-identity.json");
+  const identity = lazyIdentity(identityFile, { sealer, log });
+  // Прежний открытый ключ — под печать сразу, а не при первой связи.
+  if (sealer && fs.existsSync(identityFile)) { try { void identity.publicKey; } catch (e) { log(`link: ключ ПК не запечатан: ${e && e.message}`); } }
+  const storage = ["locked", "broken"].includes(store.fileState) ? store.fileState : process.platform === "win32" && !sealer ? "plain" : null;
+  if (storage) log(`link: защита файлов ключа — ${{ locked: "файл запечатан, DPAPI недоступна", broken: "файл не расшифрован, копия рядом", plain: "DPAPI недоступна, файлы открыты" }[storage]}`);
   // ДБЖ (§6.3): только чтение состояния для связанного Mac; при пропаже света Share ПК не выключает (решение 29.11).
   const power = new PowerMonitor({ log, paired: () => store.hasPairs,
     pushStatus: () => server.pushStatus(),
@@ -132,7 +153,7 @@ function init(electron, options = {}) {
   const cursor = new dropTarget.DropHelper({ exe: options.dropHelper || null, log });
   cursor.start();
   const canWrite = dropTarget.cachedWritable();
-  const server = new LinkServer({ identity, store, version: options.version || app.getVersion(), lock: () => lockWindows(), log,
+  const server = new LinkServer({ identity, store, storage, version: options.version || app.getVersion(), lock: () => lockWindows(), log,
     dropTarget: () => dropTarget.resolve({ helper: cursor, canWrite }),
     // Курсор — только пока идёт стрим Sunshine (§7.2).
     streamActive: () => cursor.sunshine(),
@@ -238,6 +259,8 @@ function init(electron, options = {}) {
   ipcMain.handle("link:newCode", (e) => { if (trusted(e)) server.openPairing(); return trusted(e) ? view() : null; });
   ipcMain.handle("link:unpair", (e, pub) => { if (trusted(e) && typeof pub === "string") server.unpair(pub); return trusted(e) ? view() : null; });
   ipcMain.handle("link:rename", (e, name) => { if (trusted(e)) server.rename(String(name || "")); return trusted(e) ? view() : null; });
+
+  ipcMain.handle("link:allowOld", (e, on) => { if (trusted(e)) server.setAllowOld(on === true); return trusted(e) ? view() : null; });
 
   function trayItems() {
     const d = describe(server.state);

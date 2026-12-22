@@ -91,9 +91,9 @@ test("F3: до входа фрагменты запрещены — поток �
 test("F3: после входа — до 64 фрагментов на сообщение; обычное сообщение из трёх частей проходит", async (t) => {
   const ctx = setup(t);
   const { m, key } = await paired(ctx);
-  const text = Buffer.from(P.encode("ping", { t: 7 }, "p1"));
+  const text = m.v2.send.seal(1, Buffer.from(P.encode("ping", { t: 7 }, "p1", 2)));
   const part = (b0, b) => m.conn.socket.write(frame(b0, b));
-  part(0x01, text.subarray(0, 5)); part(0x00, text.subarray(5, 9)); part(0x80, text.subarray(9));
+  part(0x02, text.subarray(0, 5)); part(0x00, text.subarray(5, 9)); part(0x80, text.subarray(9));
   assert.equal((await m.waitFor((f) => f.type === "pong" && f.id === "p1")).t, 7);
   const m2 = await mac(ctx.server, { key });
   await m2.waitFor((f) => f.type === "ready");
@@ -107,7 +107,7 @@ test("F3: до входа кадр не больше 4 КБ, после вход
   const { m } = await paired(ctx);
   m.send("ping", { t: 1, pad: "x".repeat(500000) }, "big");
   await m.waitFor((f) => f.type === "pong" && f.id === "big");
-  const evil = await mac(ctx.server, { raw: true });
+  const evil = await mac(ctx.server, { raw: true, old: true });
   evil.send("ping", { pad: "x".repeat(5000) });
   await until(() => evil.closed !== null, 1500, "большой кадр до входа — разрыв");
   assert.equal(evil.closed, 1009);
@@ -173,7 +173,7 @@ test("F4: общий предел — место связанному Mac ест
 test("F5: до входа чужие поля не возвращаются, отказ — один на соединение", async (t) => {
   const ctx = setup(t);
   ctx.server.openPairing();
-  const evil = await mac(ctx.server, { raw: true });
+  const evil = await mac(ctx.server, { raw: true, old: true });
   for (let i = 0; i < 20; i++) evil.send("file-offer", { file: "МЕТКА".repeat(300), name: "x" });
   await evil.waitFor((f) => f.type === "file-cancel" && f.reason === "not-paired");
   await sleep(150);
@@ -184,7 +184,7 @@ test("F5: до входа чужие поля не возвращаются, о�
 test("F5: до входа клиент не читает — очередь отправки больше 64 КБ рвёт соединение", async (t) => {
   const ctx = setup(t);
   ctx.server.openPairing();
-  const evil = await mac(ctx.server, { raw: true });
+  const evil = await mac(ctx.server, { raw: true, old: true });
   await until(() => ctx.server.sessions.size === 1);
   const [s] = ctx.server.sessions;
   Object.defineProperty(s.ws.socket, "writableLength", { get: () => 70 * 1024 });
@@ -234,7 +234,7 @@ test("F8: неверная подпись — один ответ, связан 
   const ctx = setup(t);
   const { key } = await paired(ctx);
   const answer = async (pub) => {
-    const x = await mac(ctx.server, { raw: true });
+    const x = await mac(ctx.server, { raw: true, old: true });
     x.send("hello", { role: "mac", app: "Mac Utils", version: "1", pub, nonce: P.newNonce() });
     await x.waitFor((f) => f.type === "hello");
     x.send("auth", { sig: newKey().sign("mu-link/1\nчужая подпись"), name: "x" });

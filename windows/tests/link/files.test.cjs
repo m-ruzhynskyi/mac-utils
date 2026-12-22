@@ -155,7 +155,7 @@ test("сервер: связанный Mac шлёт файл кусками → 
   assert.ok(fs.readFileSync(path.join(folder, "Папка", "данные.bin")).equals(data));
 
   // Чужой Mac: даже до проверки подписи файл не принимается.
-  const stranger = await mac(server, { raw: true });
+  const stranger = await mac(server, { raw: true, old: true });
   stranger.send("file-offer", { ...offer, file: crypto.randomUUID() });
   const no = await stranger.waitFor((f) => f.type === "file-cancel", 3000, "отказ чужому");
   assert.equal(no.reason, "not-paired");
@@ -212,7 +212,7 @@ test("сервер: отменили без связи — file-cancel с sha256
   m.conn.close();
   await until(() => m.closed !== null, 3000, "обрыв");
   // Чужой Mac с тем же ключом недокачанного — не трогает.
-  const stranger = await mac(server, { raw: true });
+  const stranger = await mac(server, { raw: true, old: true });
   stranger.send("file-cancel", { file, reason: "cancelled", sha256: sha(data), size: data.length });
   await new Promise((r) => setTimeout(r, 200));
   assert.equal(parts().length, 1, "чужому — нельзя");

@@ -20,6 +20,7 @@
     <div class="label" data-i18n="link.pair.codeLabel">Код для Mac</div>
     <div id="code" class="code mono" aria-live="polite">— — —</div>
     <div id="codeNote" class="mute"></div>
+    <div id="codeFailed" class="small warn" role="status" hidden></div>
     <button id="newCode" class="btn" type="button" data-i18n="link.pair.newCode">Новый код</button>
     <p class="mute small"><span data-i18n="link.pair.howBefore">На Mac: Mac Utils → Настройки → </span><b data-i18n="link.pair.howPc">Windows-ПК</b><span data-i18n="link.pair.howAfter"> → «Адрес ПК» и этот код → «Связать».</span></p>
     <div id="address" class="small"></div>
@@ -40,6 +41,7 @@
     <div class="label" data-i18n="link.pair.macsLabel">Связанные Mac</div>
     <ul id="macs"></ul>
     <p id="noMacs" class="mute small" data-i18n="link.pair.noMacs">Пока нет. Без связанного Mac блокировка, общий буфер, файлы и ссылки с Mac выключены.</p>
+    <label class="check small"><input id="allowOld" type="checkbox"><span data-i18n="link.pair.allowOld">Пускать старые Mac (без защиты сеанса)</span></label>
   </section>
 
   <details class="small">

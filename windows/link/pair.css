@@ -25,3 +25,6 @@ ul { margin:0; padding-left:18px; }
 .banner { border:1px solid var(--warn); color:var(--warn); border-radius:10px; padding:10px 12px; font-size:13px; }
 .ok { color:var(--acc-line); }
 details summary { cursor:pointer; color:var(--mute); }
+.warn { color:var(--warn); }
+.check { display:flex; gap:8px; align-items:center; cursor:pointer; }
+.check input { flex:none; width:16px; height:16px; }

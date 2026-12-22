@@ -50,7 +50,7 @@ test("file-target: проба — ответ с тем же id (kind, folder); �
   t.after(() => server.stop());
   const m = await mac(server, { code: server.openPairing(), caps: V.helloMacFiles.caps });
   await m.waitFor((f) => f.type === "ready", 3000, "ready");
-  assert.deepEqual(m.pc.caps, V.helloPcFiles2.caps.filter((c) => P.CAPS.includes(c)));
+  assert.deepEqual(m.pc.caps, V.helloPcFiles2.caps.filter((c) => P.CAPS.includes(c)).concat("key-update"));
   assert.ok(m.pc.caps.includes("files-drop") && m.pc.caps.includes("files-out"));
 
   m.send("file-target", { at: V.fileTarget.at, drag: V.fileTarget.drag }, "t1");
@@ -129,7 +129,7 @@ test("file-target: помощник упал или вернул чужое — 
   server.dropTarget = async () => ({ kind: "evil", dir: "C:\\Windows" });
   m.send("file-target", { at: "cursor", drag: V.fileTarget.drag }, "p2");
   assert.equal((await m.waitFor((f) => f.type === "file-target" && f.id === "p2")).kind, "default");
-  const stranger = await mac(server, { raw: true });
+  const stranger = await mac(server, { raw: true, old: true });
   stranger.send("file-target", { at: "cursor" }, "p3");
   assert.equal((await stranger.waitFor((f) => f.type === "error")).code, "not-paired");
 });
