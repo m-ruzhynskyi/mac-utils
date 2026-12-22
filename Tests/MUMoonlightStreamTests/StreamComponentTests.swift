@@ -23,6 +23,8 @@ final class StreamComponentTests: XCTestCase {
         XCTAssertEqual(String(decoding: StreamWire.Command.connect(host: "pc.local", settings: settings, id: 3).line, as: UTF8.self),
                        #"{"cmd":"connect","host":"pc.local","id":3,"settings":{"app":"","bitrateKbps":25000,"codec":"hevc","fps":60,"height":1664,"#
                        + #""macKeys":true,"sound":true,"width":2560,"window":"space","yuv444":true}}"#)
+        settings.keepScale = true
+        XCTAssertTrue(String(decoding: StreamWire.Command.connect(host: "pc.local", settings: settings, id: 3).line, as: UTF8.self).contains(#""keepScale":true"#))
         XCTAssertEqual(String(decoding: StreamWire.Command.quit.line, as: UTF8.self), #"{"cmd":"quit"}"#)
         XCTAssertEqual(String(decoding: StreamWire.Command.disconnect.line, as: UTF8.self), #"{"cmd":"disconnect"}"#)
         XCTAssertEqual(String(decoding: StreamWire.Command.show.line, as: UTF8.self), #"{"cmd":"show"}"#)
@@ -39,6 +41,8 @@ final class StreamComponentTests: XCTestCase {
         XCTAssertEqual(event(#"{"event":"stats","stats":{"decodeMs":1.5,"fps":59.9,"lossPercent":0,"mbps":21,"rttMs":24}}"#)?.stats?.rttMs, 24)
         XCTAssertEqual(event(#"{"event":"notice","message":"ПК не закрив сеанс"}"#), .notice("ПК не закрив сеанс"))
         XCTAssertEqual(event(#"{"event":"closed"}"#), .closed)
+        XCTAssertEqual(event(#"{"event":"keep-scale","on":true}"#), .keepScale(true))
+        XCTAssertNil(event(#"{"event":"keep-scale"}"#))
         XCTAssertEqual(event(#"{"event":"disconnect-requested"}"#), .disconnectRequested)
         XCTAssertEqual(StreamWire.Event.parse(Data(#"{"event":"closed","session":4}"#.utf8))?.session, 4)
         XCTAssertNil(StreamWire.Event.parse(Data(#"{"event":"closed"}"#.utf8))?.session, "старая MU Stream — без номера")

@@ -955,7 +955,7 @@ final class WindowTests: XCTestCase {
         XCTAssertEqual(display.applied, [2, 1, 2], "прокинулися — 1:1 на новому")
     }
 
-    /// «Перемикати роздільність екрана Mac»: вимкнено — екран не чіпаємо; ввімкнули під час сеансу — перемикаємо.
+    /// «Не змінювати масштаб Mac»: увімкнено — екран не чіпаємо; вимкнули під час сеансу — перемикаємо.
     func testDisplaySwitchingSetting() {
         StreamWindow.captureDefaults.set(false, forKey: StreamWindow.switchDisplayKey)
         let window = Offscreen()
@@ -969,6 +969,67 @@ final class WindowTests: XCTestCase {
         window.toggleDisplaySwitching(nil)
         XCTAssertEqual(display.applied, [2, 1])
         XCTAssertNil(window.switchedDisplay)
+    }
+
+    /// Увімкнено на весь екран: режим екрана той самий, картинка на тому ж місці, кадри збільшуються до пікселів екрана,
+    /// плашка звичайна. У вікні й вимкнене — кадри як є. Mac Utils дізнається про перемикання в меню.
+    func testKeepScale() throws {
+        let window = Offscreen()
+        var told: [Bool] = []
+        window.onKeepScale = { told.append($0) }
+        XCTAssertTrue(window.switchesDisplay, "типово вимкнено")
+        var s = settings(.cover)
+        (s.width, s.height, s.keepScale) = (2560, 1664, true)
+        window.begin(name: "ПК", settings: s)
+        window.show(.streaming, name: "ПК")
+        let view = try XCTUnwrap(window.contentView?.subviews.first { $0 is VideoView } as? VideoView)
+        view.layoutSubtreeIfNeeded()
+        XCTAssertEqual(display.applied, [], "режим екрана не перемикається")
+        XCTAssertEqual(window.panelScale, 1)
+        XCTAssertEqual(view.video.frame.width, 1710, accuracy: 1, "картинка на весь екран під вирізом")
+        let sharp = StreamWindow.sharpSize(surface: try XCTUnwrap(view.surface), stream: view.streamSize, on: true)
+        XCTAssertEqual(window.sharpSize, sharp)
+        if window.backingScaleFactor == 2 { XCTAssertEqual(try XCTUnwrap(window.sharpSize).width, 3420, accuracy: 2) }
+        XCTAssertEqual(told, [], "від Mac Utils — назад не шлемо")
+
+        let item = NSMenuItem(title: "", action: #selector(StreamWindow.toggleDisplaySwitching(_:)), keyEquivalent: "")
+        XCTAssertTrue(window.validateMenuItem(item))
+        XCTAssertEqual(item.state, .on)
+        window.toggleDisplaySwitching(nil)
+        XCTAssertNil(window.sharpSize)
+        XCTAssertEqual(display.applied, [2], "вимкнули — 1:1, як раніше")
+        window.toggleDisplaySwitching(nil)
+        XCTAssertEqual(display.applied, [2, 1])
+        XCTAssertEqual(window.sharpSize, sharp)
+        XCTAssertEqual(told, [false, true])
+        s.keepScale = false
+        window.begin(name: "ПК", settings: s)
+        XCTAssertNil(window.sharpSize, "перепідключення в тому ж вікні бере нове налаштування")
+        s.keepScale = true
+        window.begin(name: "ПК", settings: s)
+        // Приховане вікно тесту `begin` ще й перемірює — точний розмір тут не важливий.
+        XCTAssertNotNil(window.sharpSize)
+        _ = window.handleKey(toggleChord())
+        XCTAssertEqual(window.mode, .window)
+        XCTAssertNil(window.sharpSize, "у вікні — як є")
+        s.keepScale = nil
+        window.begin(name: "ПК", settings: s)
+        XCTAssertFalse(window.switchesDisplay, "Mac Utils мовчить — збережене лишається")
+    }
+
+    func testSharpSizeOnlyEnlarges() {
+        let stream = CGSize(width: 2560, height: 1664)
+        XCTAssertEqual(StreamWindow.sharpSize(surface: CGSize(width: 3420, height: 2223), stream: stream, on: true), CGSize(width: 3420, height: 2223))
+        XCTAssertNil(StreamWindow.sharpSize(surface: CGSize(width: 3420, height: 2223), stream: stream, on: false))
+        XCTAssertNil(StreamWindow.sharpSize(surface: stream, stream: stream, on: true), "1:1")
+        XCTAssertNil(StreamWindow.sharpSize(surface: CGSize(width: 2100, height: 1365), stream: stream, on: true), "зменшення")
+    }
+
+    func testKeepScaleTitle() {
+        XCTAssertEqual(KeepScaleText.title(["uk-UA"]), "Не змінювати масштаб Mac")
+        XCTAssertEqual(KeepScaleText.title(["ru-UA", "uk"]), "Не менять масштаб Mac")
+        XCTAssertEqual(KeepScaleText.title(["de-DE", "en-GB"]), "Keep Mac scale")
+        XCTAssertEqual(KeepScaleText.title([]), "Не змінювати масштаб Mac")
     }
 
     func testFullScreenSwitchesDisplayToNativeAndBack() {

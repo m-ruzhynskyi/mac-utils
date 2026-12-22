@@ -14,7 +14,11 @@ package struct BuiltinOptions: Equatable, Sendable {
     package enum Codec: String, CaseIterable, Sendable { case auto, hevc, h264 }
     package var codec: Codec
     package var yuv444: Bool
-    package init(codec: Codec = .auto, yuv444: Bool = false) { self.codec = codec; self.yuv444 = yuv444 }
+    /// «Не менять масштаб Mac» на весь экран; nil — здесь ещё не выбирали, MU Stream оставляет своё.
+    package var keepScale: Bool?
+    package init(codec: Codec = .auto, yuv444: Bool = false, keepScale: Bool? = nil) {
+        self.codec = codec; self.yuv444 = yuv444; self.keepScale = keepScale
+    }
 }
 
 /// Встроенный стрим. Настоящий — `MUMoonlightStream.StreamComponent` (связка в приложении), в тестах — подделка.

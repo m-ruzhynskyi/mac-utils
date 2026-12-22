@@ -28,6 +28,8 @@ final class PCDesktopCenterTests: XCTestCase {
         var auto = preset
         auto.bitrate = MoonlightPreset.autoBitrate
         XCTAssertEqual(BuiltinStream.settings(auto, options: BuiltinOptions()).customBitrate, false, "«авто» — считает MU Stream")
+        XCTAssertNil(full.keepScale, "не выбирали — MU Stream оставляет своё")
+        XCTAssertEqual(BuiltinStream.settings(preset, options: BuiltinOptions(keepScale: true)).keepScale, true)
         var other = preset
         other.displayMode = .borderless
         XCTAssertEqual(BuiltinStream.settings(other, options: BuiltinOptions()).window, .cover)
@@ -42,8 +44,12 @@ final class PCDesktopCenterTests: XCTestCase {
     func testBuiltinEventsRouting() {
         var log: [String] = []
         func route(_ event: StreamWire.Event) {
-            BuiltinEvents.handle(event, disconnect: { log.append("disconnect") }, ended: { log.append("ended") }, notify: { log.append("тост: \($0)") })
+            BuiltinEvents.handle(event, disconnect: { log.append("disconnect") }, ended: { log.append("ended") }, notify: { log.append("тост: \($0)") },
+                                 keepScale: { log.append("масштаб: \($0)") })
         }
+        route(.keepScale(true))
+        XCTAssertEqual(log, ["масштаб: true"])
+        log = []
         route(.disconnectRequested)
         route(.notice("ПК не закрив сеанс"))
         route(.closed)

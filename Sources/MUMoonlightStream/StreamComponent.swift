@@ -313,7 +313,7 @@ package final class StreamComponent: ObservableObject {
                 // Окно сеанса закрыто — значок больше не нужен. Уже выходит — не трогать подключение в очереди.
                 closedSent = true
                 if !quitting { quit() }
-            case .hello, .notice, .disconnectRequested, .filesDrag, .filesDropped, .filesCancel: break
+            case .hello, .notice, .disconnectRequested, .filesDrag, .filesDropped, .filesCancel, .keepScale: break
             }
             onEvent?(event)
         }
