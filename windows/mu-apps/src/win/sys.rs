@@ -1,7 +1,8 @@
 //! Окна, процессы и время. Обёртки без указателей наружу.
 use crate::geo::Area;
+use crate::lock;
 use crate::wire::{kind_of, Kind};
-use std::sync::OnceLock;
+use std::sync::{Mutex, OnceLock};
 use windows::core::BOOL;
 use windows::Win32::Foundation::*;
 use windows::Win32::Graphics::Dwm::*;
@@ -203,4 +204,31 @@ pub fn prepare() -> windows::core::Result<()> {
         let _ = SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_ABOVE_NORMAL);
     }
     Ok(())
+}
+
+/// Где сейчас главный цикл и с какого времени.
+static STEP: Mutex<(&str, i64)> = Mutex::new(("", 0));
+/// Отмечает шаг главного цикла.
+pub fn step(name: &'static str) {
+    *lock(&STEP) = (name, now100());
+}
+/// Главный цикл не должен стоять. Встал — называем шаг и выходим: MU Station запустит помощника заново.
+pub fn watchdog() {
+    step("старт");
+    std::thread::spawn(|| {
+        let mut told = false;
+        loop {
+            std::thread::sleep(std::time::Duration::from_millis(500));
+            let (name, at) = *lock(&STEP);
+            let stuck = now100() - at;
+            if stuck > 20_000_000 && !told {
+                eprintln!("главный цикл стоит: {name}");
+            }
+            told = stuck > 20_000_000;
+            if stuck > 80_000_000 {
+                eprintln!("главный цикл не ожил, выхожу: {name}");
+                std::process::exit(3);
+            }
+        }
+    });
 }

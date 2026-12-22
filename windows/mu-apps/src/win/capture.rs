@@ -155,12 +155,15 @@ pub struct Layer {
 impl Drop for Layer {
     fn drop(&mut self) {
         if let Some(s) = &self.session {
+            step("закрытие сеанса");
             let _ = s.Close();
         }
         if let Some(p) = &self.pool {
+            step("закрытие пула");
             let _ = p.Close();
         }
         let rest = std::mem::take(&mut *lock(&self.frames));
+        step("закрытие кадров");
         for (f, _) in rest {
             let _ = f.Close();
         }

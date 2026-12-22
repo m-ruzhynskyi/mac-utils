@@ -152,6 +152,7 @@ impl App {
                 }
             })
         };
+        sys::watchdog();
         let (mut watch, mut sizing, mut polish) = (Watch::default(), Sizing::default(), Polish::default());
         let mut main: Hwnd = 0;
         let mut video: Option<Video> = None;
@@ -167,7 +168,9 @@ impl App {
         let mut told = now100();
         let (mut forced, mut resets) = (0u32, 0u32);
         loop {
+            sys::step("ожидание");
             self.wake.wait(6);
+            sys::step("команды");
             for c in self.rx.try_iter() {
                 match c {
                     Cmd::Go(n) => credit = credit.saturating_add(n).min(600),
@@ -186,6 +189,7 @@ impl App {
             }
 
             // Программа и её главное окно.
+            sys::step("главное окно");
             let process = self.process.alive();
             if process && !(main != 0 && sys::visible(main)) {
                 main = sys::find_main(self.process.pid).unwrap_or(0);
@@ -215,6 +219,7 @@ impl App {
                 self.out.event(&format!(r#"{{"ev":"size","n":{n},"w":{w},"h":{h}}}"#));
             }
 
+            sys::step("холст");
             // Холст — экран, на котором программа. Сменился экран или умер кодировщик — всё заново.
             let at = canvas_of(sys::monitor(main).0);
             if at.w() < 16 || at.h() < 16 {
@@ -237,9 +242,11 @@ impl App {
             }
             let Some(v) = &mut video else { continue };
 
+            sys::step("список окон");
             // Окна: что закрылось, что открылось, что сдвинулось.
             let mut wins = sys::app_windows(self.process.pid, main);
             wins.retain(|(_, a)| !a.cut(&at).empty());
+            sys::step("закрытие съёмки");
             layers.retain(|l| {
                 let live = wins.iter().any(|w| w.0 == l.hwnd);
                 if !live {
@@ -247,6 +254,7 @@ impl App {
                 }
                 live
             });
+            sys::step("открытие съёмки");
             ids.retain(|h, _| wins.iter().any(|w| w.0 == *h));
             later.retain(|h, _| wins.iter().any(|w| w.0 == *h));
             for (h, _) in &wins {
@@ -276,6 +284,7 @@ impl App {
                     self.out.event(&format!(r#"{{"ev":"error","code":"{e}"}}"#));
                 }
             }
+            sys::step("кадры окон");
             let mut changed = wins != geometry;
             for l in &mut layers {
                 let Some((_, a)) = wins.iter().find(|w| w.0 == l.hwnd) else { continue };
@@ -302,6 +311,7 @@ impl App {
             // Кадр уходит, только если его ждут, кодировщик свободен и главное окно уже нарисовано.
             let main_ready = layers.iter().any(|l| l.hwnd == main && l.ready());
             if (dirty || key) && credit > 0 && main_ready && v.enc.ready() {
+                sys::step("сборка картинки");
                 v.canvas.clear(&v.gpu);
                 let mut shown = vec![];
                 for (h, _) in geometry.iter().rev() {
@@ -320,6 +330,7 @@ impl App {
                     }
                 }
                 let info = FrameInfo { epoch, frame, canvas: (at.w() as u16, at.h() as u16), wins: shown };
+                sys::step("сжатие");
                 match v.enc.encode(&v.gpu, &v.canvas, Job { info, since: since.take() }, key) {
                     Ok(()) => {
                         frame = frame.wrapping_add(1);
@@ -337,6 +348,7 @@ impl App {
                 }
             }
 
+            sys::step("отчёт");
             if now - told > 50_000_000 {
                 told = now;
                 let s = std::mem::take(&mut *lock(&stats));
