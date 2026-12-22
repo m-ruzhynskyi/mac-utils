@@ -171,7 +171,7 @@ function electron(world) {
         setPermissionRequestHandler: (fn) => { permissions.request = fn; }, setPermissionCheckHandler: (fn) => { permissions.check = fn; } } },
       dialog: { showMessageBox: async (...args) => { world.dialogs = (world.dialogs || 0) + 1; return { response: 1 }; } },
       // Трей — ядро Share (tray.js): меню — сам шаблон, подсказки копятся в balloons.
-      Tray: class { constructor() { (world.trays ||= []).push(this); this.balloons = []; } setToolTip() {} on() {} setContextMenu(m) { this.menu = m; }
+      Tray: class { constructor() { if (world.noTray) throw new Error("нет трея"); (world.trays ||= []).push(this); this.balloons = []; } setToolTip() {} on() {} setContextMenu(m) { this.menu = m; }
         displayBalloon(b) { this.balloons.push(b); } destroy() { this.destroyed = true; } },
       Menu: { buildFromTemplate: (t) => t },
       nativeImage: { createFromPath: () => ({ resize: () => ({}) }), createEmpty: () => ({}) },
@@ -1454,4 +1454,43 @@ test("журнал ПК 29.11: падения страницы и служебн
     assert.equal(lines[2], "share: процесс завершён (код 0)");
     assert.equal(S.logErrors(() => {}, proc), false, "один раз на процесс");
   } finally { host.stop(); }
+});
+
+// Уведомление «Саша показывает экран» во время своего эфира: с именем человека, поэтому только при подтверждённой защите.
+test("уведомление о человеке в своём эфире: показано, только если помощник подтвердил исключение из захвата", async () => {
+  for (const [extra, shown] of [[{}, true], [{ protectFails: true }, false], [{ oldWindows: true }, false], [{ helperBroken: true }, false]]) {
+    const world = { displays: [monitor(1, { x: 0, y: 0, width: 1920, height: 1080 }, 1, [0, 0], true)], sources: [{ id: "screen:1:0", name: "Screen 1", display_id: "1" }],
+      logs: fs.mkdtempSync(path.join(os.tmpdir(), "mu-people-")), ...extra };
+    const host = await start(world), { fake } = host;
+    try {
+      await host.share("screen:1:0");
+      const from = page({ sender: host.main.webContents }), person = { id: "4829173056", name: "Саша" };
+      fake.ipc.get("share-people")(from, [person]);
+      fake.ipc.get("share-people-live")(from, { live: [] });
+      fake.ipc.get("share-people-live")(from, { live: [person.id] });
+      // Тосты идут по одному: закрываем те, что уже стояли в очереди (подсказка при запуске, «Плашка скрыта»).
+      const toasts = fake.windows.filter((w) => /Уведомление/.test(w.opts.title || ""));
+      const last = () => toasts.flatMap((w) => w.sent).filter(([c]) => c === "toast:show").at(-1)?.[1].title || "";
+      for (let i = 0; i < 4; i++) {
+        await tick(300);
+        if (/Саша/.test(last())) break;
+        for (const w of toasts) fake.ipc.get("toast:close")({ sender: w.webContents });
+      }
+      const named = toasts.flatMap((w) => w.sent).filter(([c, t]) => c === "toast:show" && /Саша/.test(t.title));
+      assert.equal(named.length, shown ? 1 : 0, JSON.stringify(extra));
+    } finally { host.stop(); }
+  }
+});
+
+test("без значка в трее скрытой страницы людей нет: иначе приложение не вышло бы, а окон не видно", async () => {
+  for (const noTray of [false, true]) {
+    const world = { displays: [monitor(1, { x: 0, y: 0, width: 1920, height: 1080 }, 1, [0, 0], true)], sources: [], openBroadcast: false, noTray,
+      logs: fs.mkdtempSync(path.join(os.tmpdir(), "mu-people-")) };
+    const host = await start(world);
+    try {
+      host.fake.ipc.get("share-people")(page({ sender: {} }), [{ id: "4829173056", name: "Саша" }]);
+      const hidden = host.fake.windows.filter((w) => w.opts.title === "MU Station · Люди");
+      assert.equal(hidden.length, noTray ? 0 : 1);
+    } finally { host.stop(); }
+  }
 });

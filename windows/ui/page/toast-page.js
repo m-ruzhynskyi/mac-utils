@@ -7,6 +7,7 @@ const theme = (t) => {
   document.documentElement.dataset.theme = dark ? "dark" : "light";
 };
 
+window.toast.onClear(() => box.replaceChildren());
 window.toast.onShow((t) => {
   theme(t.theme);
   box.replaceChildren();

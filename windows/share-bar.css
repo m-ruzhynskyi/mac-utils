@@ -5,6 +5,8 @@
 html, body { margin: 0; background: transparent; overflow: hidden; user-select: none; }
 body { font: 500 14px/1.35 "Segoe UI Variable", "Segoe UI", system-ui, sans-serif; color: var(--text); }
 #box { display: inline-block; max-width: 1100px; padding: 8px; background: var(--panel); border: 1px solid var(--line); border-radius: 16px; -webkit-app-region: drag; }
+/* Пока защита от захвата не подтверждена, зрители могли бы увидеть окно: оно пустое (размер при этом известен). */
+body:not(.safe) #box { visibility: hidden; }
 .row { display: flex; align-items: center; gap: 8px; white-space: nowrap; }
 .wrap { flex-wrap: wrap; white-space: normal; }
 .dot { flex: none; width: 10px; height: 10px; margin-left: 6px; border-radius: 50%; background: var(--rec); }

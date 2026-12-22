@@ -179,7 +179,7 @@ function init(electron, deps) {
 
   // ---------- тосты и журнал ----------
   const sessionAway = () => mod("server")?.session?.state === "disconnected";
-  const toaster = createToaster(electron, { log, theme: () => prefs.data.theme, canShow: () => !sessionAway(),
+  const toaster = createToaster(electron, { log, theme: () => prefs.data.theme, canShow: () => !sessionAway(), shield: deps.shield, broadcasting: () => !!deps.screen?.live?.(),
     onAction: (a) => { if (Object.hasOwn(ACTIONS, a.act)) act(a.act, a.arg); } });
 
   /**
@@ -207,7 +207,7 @@ function init(electron, deps) {
 
   /** «Саша показывает экран» (share-people.js): только тост; закрыть его — «не сейчас». */
   function personLive({ id, name }) {
-    toaster.show({ title: t("station.share.started", { name }), body: t("station.share.startedBody"), group: `MU Station · ${t("station.window.broadcast")}`, closeLabel: t("station.share.notNow"),
+    toaster.show({ private: true, title: t("station.share.started", { name }), body: t("station.share.startedBody"), group: `MU Station · ${t("station.window.broadcast")}`, closeLabel: t("station.share.notNow"),
       actions: [{ label: t("station.share.watch"), act: "watchPerson", arg: id }, { label: t("station.share.mute"), act: "mutePerson", arg: id }] });
   }
 
@@ -401,7 +401,7 @@ function init(electron, deps) {
   const offLang = i18n.onChange(() => { try { tray?.refresh?.(); } catch (_) {} i18n.broadcast(electron.BrowserWindow); refresh(); });
 
   return {
-    catalog, featureOn, journal, prefs, menu, trayIcon, attachTray, refresh, notify, shareToast, personLive, fileReceived, batchReceived, sendEvent, sendRejected, sessionChanged,
+    catalog, featureOn, journal, prefs, menu, trayIcon, attachTray, refresh, notify, shareToast, personLive, broadcastStarted: () => toaster.broadcastStarted(), fileReceived, batchReceived, sendEvent, sendRejected, sessionChanged,
     open: (section) => win.open(section), isOpen: () => win.isOpen(), model,
     dispose() { disposed = true; offLang(); timers.forEach(clearInterval); clearTimeout(pending); toaster.dispose(); win.dispose(); },
   };

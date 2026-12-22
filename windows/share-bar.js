@@ -1,6 +1,7 @@
 "use strict";
 // Плашка транслирующего поверх экрана (как на Mac, ShareBar.swift): кто смотрит, рисование, экран, звук, «Скрыть», «Завершить».
-// Окна плашки и инструментов исключены из захвата (setContentProtection) — зрители их не видят; холст рисования — видят, он и
+// Окна плашки и инструментов исключены из захвата, и это проверяется (capture-shield.js): пока защита не подтверждена, они
+// пустые, не встала — скрыты, ведущему сказано почему. Холст рисования зрители видят, он и
 // есть рисунок. Скрытая плашка исчезает до конца этой трансляции; что эфир идёт, всегда видно по значку «Эфир» в трее.
 // Решения и тексты — здесь; страницы (share-bar.html, share-draw.html) только рисуют и присылают имя кнопки.
 // Состояние эфира присылает страница ретранслятора (window.mu.barState). Старая страница его не шлёт — остаются кнопки,
@@ -23,10 +24,12 @@ const int = (v, max) => (Number.isInteger(v) && v > 0 ? Math.min(v, max) : 0);
 const line = (v) => (typeof v === "string" ? v.replace(/[\u0000-\u001f]/g, " ").trim().slice(0, 60) : "");
 const programs = (list) => (Array.isArray(list) ? list.filter((m) => typeof m === "string" && /^[^"\\/]{1,120}$/.test(m)).slice(0, 50) : []);
 
+const spaced = (id) => id.replace(/^(\d{3})(\d{3})(\d{4})$/, "$1 $2 $3");
+
 /** Состояние от страницы (она из сети): только известные поля нужного вида. */
 function cleanState(raw) {
   if (!raw || typeof raw !== "object") return null;
-  return { viewers: (Array.isArray(raw.viewers) ? raw.viewers : []).slice(0, 50).map(line), requests: int(raw.requests, 99),
+  return { id: typeof raw.id === "string" && /^\d{10}$/.test(raw.id) ? raw.id : "", viewers: (Array.isArray(raw.viewers) ? raw.viewers : []).slice(0, 50).map(line), requests: int(raw.requests, 99),
            attempt: int(raw.attempt, 99), attempts: int(raw.attempts, 99), sound: raw.sound === true, monitors: raw.monitors === true,
            muted: programs(raw.muted), switched: Number.isInteger(raw.switched) && raw.switched >= 0 && raw.switched <= 64 ? raw.switched : null };
 }
@@ -41,12 +44,13 @@ function resized(bounds, size, area) {
 /**
  * deps: { t, log, theme(), file (JSON «подсказка показана»), icon (значок «Эфир»), command(c) → странице, display() → монитор эфира
  *   или null (показывают окно), windowMonitor() → номер монитора этого окна, monitors() → { list, current },
- *   allowMonitor(n) — ведущий сам выбрал монитор, audioApps() → Promise<string[]|null>, openWindow() }
+ *   shield (capture-shield.js), notify("barUnsafe" | "toolsUnsafe"), copyText(text), allowMonitor(n) — ведущий сам выбрал монитор, audioApps() → Promise<string[]|null>, openWindow() }
  */
 function createShareBar(electron, deps) {
   const { BrowserWindow, Tray, Menu, globalShortcut, ipcMain, nativeImage, screen } = electron;
   const { t } = deps;
   const log = deps.log || (() => {});
+  let blocked = false; // защита плашки от захвата не встала: до «Показать плашку» не показываем
   let live = false, hidden = false, section = null, page = null, hotkey = false, tray = null, apps = null, pendingDraw = false;
   let bar = null, tools = null, canvas = null;
   let pen = { tool: "pen", color: "red", fade: false };
@@ -59,7 +63,11 @@ function createShareBar(electron, deps) {
   // ---------- что показать ----------
   const button = (act, label, kind = "", arg) => ({ act, label: t(`station.bar.${label}`), kind, arg });
   function details() {
-    if (section === "viewers") return { rows: page?.viewers.length ? page.viewers.map((name) => ({ text: name || t("station.bar.viewer") })) : [{ text: t("station.bar.noViewers") }] };
+    if (section === "viewers") {
+      const names = page?.viewers.length ? page.viewers.map((name) => ({ text: name || t("station.bar.viewer") })) : [{ text: t("station.bar.noViewers") }];
+      return { rows: [...(page?.id ? [{ text: t("station.bar.yourId", { id: spaced(page.id) }) }] : []), ...names], buttons: page?.id ? [button("copyId", "copyId")] : [] };
+    }
+    if (section === "drawingGone") return { title: t("station.bar.drawingGone"), text: t("station.bar.drawingGoneText"), buttons: [button("closeSection", "close")] };
     if (section === "screens") {
       const { list, current } = deps.monitors();
       if (list.length < 2 && current) return { rows: [{ text: t("station.bar.oneScreen") }] };
@@ -109,15 +117,32 @@ function createShareBar(electron, deps) {
     Promise.resolve(win.loadFile(path.join(__dirname, kind === "draw" ? "share-draw.html" : "share-bar.html"))).catch(() => {});
     return win;
   }
-  // Защита от захвата может слететь при показе (см. protectOverlay в main.js): ставится и после него.
-  function reveal(win) { win.showInactive(); win.setContentProtection(true); }
+  // Показываем пустым; содержимое — когда помощник подтвердил защиту. Она может слететь при показе: ставится и после него.
+  function reveal(win) {
+    const safe = (on) => win.webContents.send("bar:safe", on);
+    safe(false);
+    win.setContentProtection(true);
+    win.showInactive();
+    win.setContentProtection(true);
+    deps.shield.start(win, (ok) => {
+      if (ok !== false) return safe(ok === true);
+      safe(false);
+      win.hide();
+      const what = win === tools ? "toolsUnsafe" : "barUnsafe";
+      log(`bar: защита от захвата не встала (${what})`);
+      if (win === tools) stopDrawing(); else blocked = true; // без панели из рисования не выйти мышью
+      deps.notify(what);
+      refresh();
+    });
+  }
+  function conceal(win) { deps.shield.stop(win); win.webContents.send("bar:safe", false); win.hide(); }
 
   function refresh() {
     if (alive(bar)) {
       bar.webContents.send("bar:view", view());
-      const show = bar.ready && isShown({ live, hidden, attempt: page?.attempt || 0 });
+      const show = bar.ready && !blocked && isShown({ live, hidden, attempt: page?.attempt || 0 });
       if (show && !bar.isVisible()) reveal(bar);
-      else if (!show && bar.isVisible()) bar.hide();
+      else if (!show && bar.isVisible()) conceal(bar);
     }
     if (alive(tools)) tools.webContents.send("bar:tools", toolsView());
     if (alive(canvas)) canvas.webContents.send("draw:pen", pen);
@@ -126,21 +151,24 @@ function createShareBar(electron, deps) {
 
   function menu() {
     const key = hotkey ? `\t${HOTKEY_TITLE}` : "";
-    return [{ label: t(hidden ? "station.bar.menuShow" : "station.bar.menuHide") + key, click: hidden ? show : hide },
-            ...(page?.requests ? [{ label: t("station.bar.requests", { n: page.requests }), click: () => deps.openWindow() }] : []),
+    return [{ label: t(hidden || blocked ? "station.bar.menuShow" : "station.bar.menuHide") + key, click: hidden || blocked ? show : hide },
+            ...(page?.requests ? [{ label: t("station.bar.requests", { n: page.requests }), click: openRequests }] : []),
             { type: "separator" }, { label: t("station.bar.menuStop"), click: () => deps.command({ type: "stop" }) }];
   }
 
   // ---------- трансляция ----------
+  function makeBar() {
+    const a = area(), mine = bar = makeWindow("bar", { x: Math.round(a.x + a.width / 2 - 200), y: a.y + TOP, width: 400, height: 48 });
+    mine.on("closed", () => { if (bar === mine) bar = null; });
+    mine.webContents.once("did-finish-load", refresh);
+  }
+
   /** Захват начался или перешёл на другой источник. */
   function begin() {
-    if (live) { stopDrawing(); section = null; return refresh(); }
-    live = true; hidden = false; section = null; page = null; apps = null; pendingDraw = false;
+    if (live) { section = null; return dropDrawing(); }
+    live = true; hidden = false; blocked = false; section = null; page = null; apps = null; pendingDraw = false;
     try { hotkey = globalShortcut.register(HOTKEY, toggle) === true; } catch (_) { hotkey = false; }
-    const a = area();
-    bar = makeWindow("bar", { x: Math.round(a.x + a.width / 2 - 200), y: a.y + TOP, width: 400, height: 48 });
-    bar.on("closed", () => { bar = null; });
-    bar.webContents.once("did-finish-load", refresh);
+    makeBar();
     try {
       tray = new Tray(nativeImage.createFromPath(deps.icon));
       tray.setToolTip(t("station.bar.trayTip"));
@@ -184,8 +212,13 @@ function createShareBar(electron, deps) {
     try { fs.writeFileSync(deps.file, JSON.stringify({ explained: true })); } catch (_) {}
     hide();
   }
-  function show() { if (!live) return; hidden = false; section = null; refresh(); }
-  function toggle() { if (live) hidden ? show() : hide(); }
+  function show() {
+    if (!live) return;
+    hidden = false; blocked = false; section = null;
+    if (!alive(bar)) makeBar(); // окно закрылось не по нашей команде
+    refresh();
+  }
+  function toggle() { if (live) hidden || blocked || !alive(bar) ? show() : hide(); }
 
   // ---------- рисование ----------
   function draw() {
@@ -199,6 +232,8 @@ function createShareBar(electron, deps) {
     pen = { ...pen, tool: "pen" };
     canvas = makeWindow("draw", display.bounds);
     const mine = canvas;
+    // Alt+F4 на холсте: вместе с окном-владельцем Windows уничтожает дочерние — сначала отцепляем плашку и инструменты.
+    mine.on("close", detach);
     mine.on("closed", () => { if (canvas === mine) { canvas = null; stopDrawing(); } });
     mine.webContents.on("before-input-event", (e, input) => {
       if (input.type !== "keyDown") return;
@@ -214,16 +249,25 @@ function createShareBar(electron, deps) {
     // Клик по холсту поднимает его над остальными окнами; плашка и инструменты — его дочерние, поэтому всегда выше.
     const a = display.workArea || display.bounds;
     tools = makeWindow("tools", { x: Math.round(a.x + a.width / 2 - 300), y: a.y + a.height - 72 - BOTTOM, width: 600, height: 72 });
-    try { tools.setParentWindow(mine); if (alive(bar)) bar.setParentWindow(mine); } catch (_) {}
+    try { tools.setParentWindow(mine); if (alive(bar)) { bar.setParentWindow(mine); deps.shield.verify(bar); } } catch (_) {}
     tools.webContents.once("did-finish-load", refresh);
   }
+  function detach() {
+    for (const win of [bar, tools]) if (alive(win)) { try { win.setParentWindow(null); deps.shield.verify(win); } catch (_) {} }
+  }
   function stopDrawing() {
-    if (alive(bar)) try { bar.setParentWindow(null); } catch (_) {}
-    for (const win of [tools, canvas]) if (alive(win)) { try { win.setParentWindow?.(null); } catch (_) {} }
+    detach();
     const old = [tools, canvas];
     tools = null; canvas = null;
     for (const win of old) if (alive(win)) win.close();
   }
+  /** Показ перешёл на другой экран или экран изменился: рисунок стоял на прежнем — убираем и говорим об этом. */
+  function dropDrawing() {
+    if (alive(canvas)) { stopDrawing(); section = "drawingGone"; }
+    refresh();
+  }
+  /** Запросы — в окне MU Station под холстом: клики должны проходить сквозь него. */
+  function openRequests() { if (alive(canvas)) setPen({ tool: "mouse" }); deps.openWindow(); }
   function setPen(change) {
     pen = { ...pen, ...change };
     // «Мышь»: рисунок остаётся, клики проходят в программы под ним.
@@ -255,7 +299,8 @@ function createShareBar(electron, deps) {
       deps.command({ type: "mute", muted: page.muted });
       refresh();
     },
-    requests: () => deps.openWindow(),
+    requests: openRequests,
+    copyId: () => { if (page?.id) deps.copyText(page.id); },
     stop: () => deps.command({ type: "stop" }),
     tool: (name) => { if (TOOLS.includes(name)) setPen({ tool: name }); },
     color: (name) => { if (COLORS.includes(name)) setPen({ color: name }); },
@@ -280,8 +325,8 @@ function createShareBar(electron, deps) {
     if (!win.isVisible()) refresh();
   });
 
-  return { begin, end, update, refresh, toggle, show, hide, stopDrawing, menu, view, toolsView, act: (name, arg) => ACTIONS[name]?.(arg),
-           get state() { return { live, hidden, section, hotkey, drawing: alive(canvas), pen: { ...pen } }; } };
+  return { begin, end, update, refresh, toggle, show, hide, stopDrawing, dropDrawing, menu, view, toolsView, act: (name, arg) => ACTIONS[name]?.(arg),
+           get state() { return { live, hidden, blocked, section, hotkey, drawing: alive(canvas), pen: { ...pen } }; } };
 }
 
 module.exports = { createShareBar, cleanState, isShown, resized, HOTKEY, HOTKEY_TITLE };

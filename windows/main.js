@@ -13,6 +13,7 @@ const monitorsList = require("./displays");
 const guard = require("./guard");
 const { createShareBar } = require("./share-bar");
 const { createSharePeople } = require("./share-people");
+const { createShield, parseAffinity } = require("./capture-shield");
 const shareEvent = require("./share-event"); // конец просмотра и эфира: тост и закрытие окна
 const marks = require("./marks");
 const picker = require("./picker");
@@ -114,6 +115,9 @@ function hwndOf(win) {
   const handle = win.getNativeWindowHandle();
   return String(handle.length >= 8 ? handle.readBigUInt64LE(0) : handle.readUInt32LE(0));
 }
+
+// Окна, которых не должны видеть зрители (плашка, инструменты, уведомления): защиту подтверждает помощник.
+const shield = createShield((win, done) => (hasHelper() ? runHelper(["protect", hwndOf(win)], (out) => done(parseAffinity(out))) : done(null)), VERIFY_MS);
 
 function runHelper(args, done) {
   execFile(HELPER, args.map(String), { windowsHide: true, timeout: 3000 }, (error, stdout) => done(error ? "" : String(stdout || "")));
@@ -644,6 +648,7 @@ app.whenReady().then(() => {
     // Сеанс RDP отключён (окно RDP закрыто): транслировать нечего — Windows не рисует экран без клиента.
     if (station?.rules.broadcastBlocked) { appendOverlayLog("capture denied reason=rdp-disconnected stage=display"); broadcastBlockedNotice(); return callback(null); }
     broadcasting = true;
+    ui?.broadcastStarted();
     winter?.setBroadcasting(true, !!chosen?.audio); // эфир со звуком — звук зимы молчит
     // Зритель переключил монитор: тот же эфир, другой экран; окно меток (prepareOverlay) — на него.
     if (nextSource) { previousSource = chosen.source; chosen.source = nextSource; nextSource = null; }
@@ -662,7 +667,7 @@ app.whenReady().then(() => {
     screen.on(event, () => {
       // Странице — список мониторов для зрителей заново.
       if (window && !window.isDestroyed()) window.webContents.send("displays-changed");
-      shareBar?.stopDrawing(); // холст стоял по старым границам монитора
+      shareBar?.dropDrawing(); // холст стоял по старым границам монитора
       if (!overlay || overlay.isDestroyed()) return;
       // Масштаб монитора сменился — Windows меняет и размер окна меток (WM_DPICHANGED): ставим его заново.
       placedOn = null; placing = null;
@@ -681,7 +686,8 @@ app.whenReady().then(() => {
       return monitorsList.numberOf(at || screen.getPrimaryDisplay(), all);
     },
     monitors: hostMonitors, allowMonitor: (n) => { barMonitor = { n, until: Date.now() + USER_ACTION_MS }; },
-    audioApps: () => audioApps(), openWindow: openMainWindow,
+    audioApps: () => audioApps(), openWindow: openMainWindow, shield, copyText: (text) => copyText(text),
+    notify: (what) => ui?.notify({ key: `station.ev.${what}` }, { kind: "broadcast", group: "station.nav.broadcast" }),
   });
   i18n.onChange(() => shareBar.refresh());
 
@@ -907,7 +913,7 @@ app.whenReady().then(() => {
     ui = require("./ui").init(require("electron"), { log: linkLog, userData, prefs: stationPrefs, upgraded, appName: "MU Station", version: app.getVersion(),
       icon: path.join(__dirname, "assets", "icon.png"),
       trayIcons: { light: path.join(__dirname, "assets", "tray-light.png"), dark: path.join(__dirname, "assets", "tray-dark.png") },
-      execFile, link: () => muLink, server: () => station, winter: () => winter, remote: () => remoteConnections,
+      execFile, shield, link: () => muLink, server: () => station, winter: () => winter, remote: () => remoteConnections,
       screen: { enabled: () => !!screenPrefs?.enabled, set: setScreen, open: openMainWindow, close: closeBroadcast,
         watch: (id) => sharePeople?.watch(id), mute: (id) => sharePeople?.setMuted(id, true),
         isOpen: () => !!window && !window.isDestroyed(), live: () => broadcasting },
@@ -944,7 +950,8 @@ app.whenReady().then(() => {
   // Кто начал трансляцию: скрытая страница — не раньше, чем MU Station запустилась.
   sharePeople = createSharePeople({
     file: path.join(app.getPath("userData"), "share-people.json"), log: linkLog,
-    enabled: () => !!screenPrefs?.enabled && !quitting, hasWindow: () => !!window && !window.isDestroyed(),
+    // Без значка в трее скрытая страница не дала бы приложению выйти: окон не видно, а процесс живёт.
+    enabled: () => !!screenPrefs?.enabled && !quitting && stayInTray(), hasWindow: () => !!window && !window.isDestroyed(),
     announce: (person) => ui?.personLive(person), openWindow: openMainWindow,
     send: (message) => { if (window && !window.isDestroyed()) window.webContents.send("share-people", message); },
     createBackground: createPeoplePage,
