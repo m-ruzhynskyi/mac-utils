@@ -21,7 +21,7 @@ struct PCClipboardCard: View {
                       systemImage: "doc.on.clipboard", isOn: $enabled)
             if enabled {
                 Row(L("Когда"), subtitle: PCClipboardCopy.whenSubtitle(always: always, active: service.active)) {
-                    Segmented(selection: $always, options: [(false, L("Пока открыт Moonlight")), (true, L("Всегда"))])
+                    Segmented(selection: $always, options: [(false, L("Пока открыт стрим")), (true, L("Всегда"))])
                 }
                 ToggleRow(L("Не передавать пароли"), subtitle: L("Что менеджеры паролей пометили скрытым, остаётся на своём компьютере"),
                           systemImage: "lock", isOn: $keepPasswords)
@@ -40,7 +40,7 @@ struct PCClipboardCard: View {
 
 enum PCClipboardCopy {
     static func whenSubtitle(always: Bool, active: Bool) -> String {
-        let base = always ? L("Всегда, пока ПК на связи") : L("Только пока запущен Moonlight: к ПК есть доступ и у других людей")
+        let base = always ? L("Всегда, пока ПК на связи") : L("Только пока ПК открыт в MU Stream или Moonlight: к ПК есть доступ и у других людей")
         return active ? L("%@ · сейчас работает", base) : base
     }
 
