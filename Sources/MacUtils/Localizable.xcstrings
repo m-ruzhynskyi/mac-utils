@@ -2726,6 +2726,23 @@
         }
       }
     },
+    "«Окна поверх всех»: строка в панели Mac Utils теперь нажимается и закрепляет окно программы, в которой вы работали" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Always on Top: the row in the Mac Utils panel is now clickable and pins the window of the app you were using"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "«Вікна поверх усіх»: рядок у панелі Mac Utils тепер натискається й закріплює вікно програми, у якій ви працювали"
+          }
+        }
+      }
+    },
     "«Отключиться» блокирует тот ПК, чей рабочий стол открыт, а на плашке над стримом — его имя и пинг" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -21088,6 +21105,23 @@
         }
       }
     },
+    "Рисуйте для зрителей прямо на своём экране, а зрители могут указать место, провести линию, стрелку или рамку" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Draw for your viewers right on your screen; viewers can point at a spot or add a line, an arrow or a box"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Малюйте для глядачів прямо на своєму екрані, а глядачі можуть вказати місце, провести лінію, стрілку або рамку"
+          }
+        }
+      }
+    },
     "Ровная стрелка / квадрат при рисовании." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -21492,6 +21526,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Зв’язок із MU Station на ПК через Tailscale: стан, Moonlight, буфер, файли, посилання."
+          }
+        }
+      }
+    },
+    "Связь с ПК безопаснее: связать новый ПК можно только через Tailscale, и до ввода кода видно, какой это компьютер" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Safer PC connection: a new PC can be paired only over Tailscale, and you see which computer it is before entering the code"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Зв’язок із ПК безпечніший: зв’язати новий ПК можна лише через Tailscale, і до введення коду видно, який це комп’ютер"
           }
         }
       }
@@ -24624,6 +24675,23 @@
         }
       }
     },
+    "Трансляция оборвалась — видно причину и кнопку «Подключиться снова», а не пустое окно" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "If a screen share drops, you see the reason and a Reconnect button instead of an empty window"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Трансляція обірвалася — видно причину й кнопку «Підключитися знову», а не порожнє вікно"
+          }
+        }
+      }
+    },
     "Трансляция экрана" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -24637,6 +24705,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Трансляція екрана"
+          }
+        }
+      }
+    },
+    "Трансляция: плашка поверх экрана — кто смотрит, «Рисовать», «Сменить экран», «Звук», «Завершить». Мешает — «Скрыть», вернуть можно через ⌃⌥B или значок «Эфир» в строке меню" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Screen Sharing: a bar on top of your screen shows who is watching, with Draw, Change screen, Audio and End. If it’s in the way, choose Hide; bring it back with ⌃⌥B or the Live icon in the menu bar"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Трансляція: плашка поверх екрана — хто дивиться, «Малювати», «Змінити екран», «Звук», «Завершити». Заважає — «Сховати», повернути можна через ⌃⌥B або значок «Ефір» у рядку меню"
           }
         }
       }
@@ -25028,6 +25113,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Сповіщення про підключення"
+          }
+        }
+      }
+    },
+    "Уведомление, когда человек из вашей истории начинает трансляцию. Приходит, если вы сами хоть раз показывали экран; выключается колокольчиком в истории" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A notification when someone from your history starts sharing. You get it if you have shared your own screen at least once; turn it off with the bell in the history"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сповіщення, коли людина з вашої історії починає трансляцію. Надходить, якщо ви самі хоч раз показували екран; вимикається дзвіночком в історії"
           }
         }
       }
