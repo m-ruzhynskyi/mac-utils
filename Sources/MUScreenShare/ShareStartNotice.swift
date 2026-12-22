@@ -123,8 +123,10 @@ package final class ShareStartNotice: ObservableObject {
         }
         let isNew = self.panel == nil
         self.panel = panel
+        // Имя человека: прозрачной, пока окно не исключено из картинки для зрителей своей трансляции.
+        if isNew { panel.alphaValue = 0 }
         panel.orderFrontRegardlessOnScreen()
-        if isNew { ScreenShare.shared.refreshVideoFilter() }
+        if isNew { ScreenShare.shared.hideFromViewers { [weak panel] in panel?.alphaValue = 1 } }
     }
 }
 
@@ -149,7 +151,7 @@ package struct ShareStartCards: View {
                         Button(L("Смотреть")) { run(item, .watch) }.buttonStyle(.graphite(.primary, size: .compact))
                         Button(L("Не сейчас")) { run(item, .later) }.buttonStyle(.graphite(.secondary, size: .compact))
                         Button(L("Больше не сообщать")) { run(item, .mute) }.buttonStyle(.graphite(.secondary, size: .compact))
-                            .help(L("Об этом человеке; вернуть можно в истории трансляций"))
+                            .accessibilityHint(L("Об этом человеке; вернуть можно в истории трансляций"))
                     }
                 }
                 .frame(width: 380, alignment: .leading)
