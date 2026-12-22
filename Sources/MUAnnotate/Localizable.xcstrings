@@ -1,6 +1,23 @@
 {
   "sourceLanguage" : "ru",
   "strings" : {
+    "Готово" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Done"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Готово"
+          }
+        }
+      }
+    },
     "Закончить (Esc или ⌃⌥A)" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -18,6 +35,40 @@
         }
       }
     },
+    "Исчезает" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fades"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Зникає"
+          }
+        }
+      }
+    },
+    "Маркер" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Highlighter"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Маркер"
+          }
+        }
+      }
+    },
     "Маркер (4)" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -31,6 +82,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Маркер (4)"
+          }
+        }
+      }
+    },
+    "Мышь" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mouse"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Миша"
           }
         }
       }
@@ -86,6 +154,23 @@
         }
       }
     },
+    "Отменить" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Undo"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Скасувати"
+          }
+        }
+      }
+    },
     "Отменить (⌘Z)" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -103,6 +188,23 @@
         }
       }
     },
+    "Перо" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pen"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Перо"
+          }
+        }
+      }
+    },
     "Перо (1)" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -116,6 +218,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Перо (1)"
+          }
+        }
+      }
+    },
+    "Рамка" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Box"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Рамка"
           }
         }
       }
@@ -150,6 +269,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Малювання: клацання йдуть на полотно (⌥ — пропустити клацання)"
+          }
+        }
+      }
+    },
+    "Рисунок остаётся, мышь работает с программами" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The drawing stays and the mouse works with apps"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Малюнок лишається, миша працює з програмами"
           }
         }
       }
@@ -239,6 +375,23 @@
         }
       }
     },
+    "Стереть" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Erase"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Стерти"
+          }
+        }
+      }
+    },
     "Стереть всё (⌫)" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -256,6 +409,23 @@
         }
       }
     },
+    "Стрелка" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Arrow"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Стрілка"
+          }
+        }
+      }
+    },
     "Стрелка (2)" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -269,6 +439,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Стрілка (2)"
+          }
+        }
+      }
+    },
+    "Убрать рисунок и закончить (Esc)" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remove the drawing and finish (Esc)"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Прибрати малюнок і закінчити (Esc)"
+          }
+        }
+      }
+    },
+    "Цвет" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Color"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Колір"
           }
         }
       }

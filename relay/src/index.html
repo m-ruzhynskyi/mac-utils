@@ -120,6 +120,9 @@
   #status::before { content: "i"; position: absolute; left: 18px; top: 16px; width: 26px; height: 26px; border-radius: 9px; display: grid; place-items: center;
                     background: var(--acc); color: var(--acc-ink); font: 800 14px/1 var(--mono); }
   #status .muted { display: block; margin-top: 4px; font-weight: 500; }
+  #status .row { display: flex; gap: 8px; margin-top: 12px; flex-wrap: wrap; }
+  #status b, #status .muted { overflow-wrap: anywhere; }
+  #stage.frozen #video, #stage.frozen #screen { opacity: .45; }
   #tools { position: absolute; z-index: 2; bottom: 18px; left: 50%; transform: translateX(-50%); display: none; gap: 4px; align-items: center; justify-content: center; flex-wrap: wrap;
            width: max-content; max-width: calc(100% - 16px); background: var(--panel); border: 1px solid var(--line); border-radius: 20px; padding: 8px; box-shadow: var(--shadow); }
   #tools button { height: 44px; min-width: 44px; padding: 0 12px; border-radius: 12px; background: transparent; border-color: transparent; display: inline-flex; align-items: center; justify-content: center; gap: 8px; font-size: 13px; }
@@ -134,6 +137,9 @@
   #tools .mon { display: none; align-items: center; gap: 8px; padding: 0 4px; }
   #tools.monitors .mon, #tools.monitors .monSep { display: inline-flex; }
   #tools .monSep { display: none; }
+  #noMarks { display: none; padding: 0 10px; font-size: 13px; color: var(--mute); overflow-wrap: anywhere; }
+  #tools.noMarks #noMarks { display: inline; }
+  #tools.noMarks [data-tool], #tools.noMarks .color, #tools.noMarks .markSep { display: none; }
   #tools.wrapped .monSep { display: none; }
   #tools.wrapped .mon { flex-basis: 100%; justify-content: center; border-top: 1px solid var(--line); margin-top: 6px; padding-top: 8px; }
   #tools .mon .lbl2 { font-size: 13px; font-weight: 700; color: var(--mute); white-space: nowrap; }
@@ -158,6 +164,10 @@
   #monitorNote::before { content: "i"; position: absolute; left: 18px; top: 16px; width: 26px; height: 26px; border-radius: 9px; display: grid; place-items: center;
                          background: var(--acc); color: var(--acc-ink); font: 800 14px/1 var(--mono); }
   #monitorNote .muted { display: block; margin-top: 4px; font-weight: 500; }
+  #hostNote { position: absolute; z-index: 2; right: 16px; bottom: 16px; display: none; max-width: min(360px, calc(100% - 32px)); padding: 12px; background: var(--panel); color: var(--text);
+              border: 1px solid var(--line); border-radius: 16px; font-size: 13px; overflow-wrap: anywhere; }
+  #hostNote b, #hostNote span { display: block; margin-bottom: 4px; }
+  #hostNote .row { display: flex; gap: 8px; margin-top: 8px; }
   #hostMarks { position: absolute; z-index: 1; top: 16px; left: 50%; transform: translateX(-50%); display: none; max-width: calc(100% - 32px); padding: 10px;
                border-radius: 16px; background: var(--side); border: 1px solid var(--line); box-shadow: var(--shadow); font-weight: 600; }
   #hostMarksMap { display: block; width: min(420px, calc(100vw - 64px)); aspect-ratio: 16 / 9; background: #000; border-radius: 10px; }
@@ -285,10 +295,13 @@
   <canvas id="video"></canvas>
   <canvas id="marks"></canvas>
   <div id="tools">
-    <button data-tool="ping" class="on" title="Клик — метка «сюда!» на экране ведущего" aria-label="Метка"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z"/></svg><span class="tl">Метка</span></button>
-    <button data-tool="draw" title="Ведите мышью — линия на экране ведущего" aria-label="Рисовать"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l4-1 11-11-3-3L5 16z"/></svg><span class="tl">Рисовать</span></button>
-    <button data-tool="off" title="Выключить метки и рисование" aria-label="Выкл"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg><span class="tl">Выкл</span></button>
-    <span class="sep"></span>
+    <span id="noMarks"></span>
+    <button data-tool="off" title="Просто смотреть: клики ничего не рисуют" aria-label="Смотреть"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.600-7 10-7 10 7 10 7-3.600 7-10 7S2 12 2 12zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z"/></svg><span class="tl">Смотреть</span></button>
+    <button data-tool="ping" class="on" title="Клик ставит метку «сюда» на экране ведущего" aria-label="Указать"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z"/></svg><span class="tl">Указать</span></button>
+    <button data-tool="draw" title="Ведите мышью: линия на экране ведущего, через 5 секунд исчезнет" aria-label="Перо"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l4-1 11-11-3-3L5 16z"/></svg><span class="tl">Перо</span></button>
+    <button data-tool="arrow" title="Потяните от начала к цели" aria-label="Стрелка"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19L19 5M10 5h9v9"/></svg><span class="tl">Стрелка</span></button>
+    <button data-tool="rect" title="Потяните от угла к углу" aria-label="Рамка"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16v12H4z"/></svg><span class="tl">Рамка</span></button>
+    <span class="sep markSep"></span>
     <span class="color on" data-color="red" style="background:#ff453a" title="Красный"></span>
     <span class="color" data-color="yellow" style="background:#ffd60a" title="Жёлтый"></span>
     <span class="color" data-color="green" style="background:#30d158" title="Зелёный"></span>
@@ -300,6 +313,7 @@
     <div class="mon" id="monitors" role="group" aria-label="Монитор ведущего"><span class="lbl2" id="monitorsLabel">Монитор</span><div class="map" id="monitorMap"></div></div>
   </div>
   <div id="monitorNote" role="status"></div>
+  <div id="hostNote" role="status"></div>
   <div id="hostMarks" role="status"><canvas id="hostMarksMap"></canvas><div id="hostMarksNote"></div></div>
   <div id="status">Введите ID собеседника и нажмите «Смотреть» — или транслируйте свой экран.<br>
   <span class="muted">Свой ID сообщите тому, кто будет смотреть вас. Каждого зрителя вы сначала разрешаете.</span></div>
@@ -339,7 +353,30 @@ let viewSocket = null, hostSocket = null, watchingId = null, audio = null, playA
 let watching = false;
 let forceKey = true;
 
-function status(text) { $("status").innerHTML = text; $("status").style.display = text ? "" : "none"; }
+function status(text) { $("stage").classList.remove("frozen"); $("status").innerHTML = text; $("status").style.display = text ? "" : "none"; }
+// Сообщение с кнопками: заголовок, пояснения (каждое — отдельной строкой, имена — только текстом), действия. frozen — на экране
+// остался последний кадр: притушен, чтобы не приняли за живой.
+function fillCard(box, { title, lines = [], actions = [] }) {
+  box.textContent = "";
+  const add = (parent, tag, className, text) => {
+    const el = document.createElement(tag);
+    if (className) el.className = className;
+    if (text) el.textContent = text;
+    parent.appendChild(el);
+    return el;
+  };
+  add(box, "b", "", title);
+  for (const line of lines) if (line) add(box, "span", "muted", line);
+  if (actions.length) {
+    const row = add(box, "div", "row", "");
+    actions.forEach((a, i) => { add(row, "button", a.primary ? "primary" : "", a.label).onclick = a.run; });
+  }
+}
+function statusCard(card) {
+  status(" ");
+  fillCard($("status"), card);
+  $("stage").classList.toggle("frozen", !!card.frozen);
+}
 // Только 10-значные ID: 6-значные relay больше не принимает.
 function digits(text) { const d = text.replace(/\D/g, ""); return d.length === 10 ? d : null; }
 function display(id) { return id.length === 10 ? `${id.slice(0, 3)} ${id.slice(3, 6)} ${id.slice(6)}` : id; }
@@ -490,6 +527,7 @@ const VIEW_ACK_EVERY = 10;
 const CLOSE_CODES = { 4400: "id-format", 4401: "bad-signature", 4403: "id-claimed", 4408: "auth-timeout",
                       4409: "replaced", 4426: "upgrade-required", 4429: "rate-limited" };
 // Текст для статуса (HTML): свои сообщения — как есть, сообщение relay — экранированным.
+const authText = (code, relayMessage) => AUTH_ERRORS[code] || relayMessage || "Сервер разорвал соединение"; // обычный текст — для карточек
 function authError(code, relayMessage) { return AUTH_ERRORS[code] || esc(relayMessage || "Сервер разорвал соединение"); }
 
 // ---- История и доверенные ----
@@ -599,6 +637,15 @@ let tool = "ping", color = "red", drawing = null;
 
 // Ведущий сообщил `marks: "video"` — его метки поверх экрана уже в видео: чужие не рисуем, своя — короткий отклик.
 let viewMarksInVideo = false;
+// Ведущий запретил метки (`marks: "off"` в displays): вместо инструментов — объяснение. Старый ведущий поля не шлёт.
+let viewMarksOff = false;
+function setMarksOff(off) {
+  viewMarksOff = off;
+  $("tools").classList.toggle("noMarks", off);
+  $("noMarks").textContent = off ? `${hostTitle()}: рисовать не разрешено` : "";
+  $("marks").style.cursor = off || tool === "off" ? "default" : "crosshair";
+  if (off) drawing = null;
+}
 const ECHO_SECONDS = 0.3;
 function addMark(mark, own = false) {
   if (viewMarksInVideo) { if (!own) return; mark.echo = true; }
@@ -673,13 +720,31 @@ function sendMark(mark) {
   if (viewSocket && viewSocket.readyState === 1) viewSocket.send(JSON.stringify(mark));
 }
 
+// <shapes>
+// Стрелка и рамка уходят обычной линией (`stroke`): протокол не меняется, их видят и старые версии. Точки — доли кадра, w и h —
+// его размер на экране, иначе наконечник был бы сплюснут. Та же геометрия — ShareShape на Mac.
+function shapePoints(kind, [ax, ay], [bx, by], w, h) {
+  if (ax === bx && ay === by) return [];
+  if (kind === "rect") return [[ax, ay], [bx, ay], [bx, by], [ax, by], [ax, ay]];
+  const dx = (bx - ax) * w, dy = (by - ay) * h, angle = Math.atan2(dy, dx);
+  const head = Math.min(Math.hypot(dx, dy) * 0.4, Math.max(w, h) * 0.025);
+  const clamp = (v) => Math.min(1, Math.max(0, v));
+  const wing = (turn) => [clamp(bx - head * Math.cos(angle + turn) / w), clamp(by - head * Math.sin(angle + turn) / h)];
+  return [[ax, ay], [bx, by], wing(0.5), [bx, by], wing(-0.5)];
+}
+// </shapes>
 $("marks").onpointerdown = (e) => {
-  if (!watching || tool === "off") return;
+  if (!watching || viewMarksOff || tool === "off") return;
   const p = framePoint(e); if (!p) return;
   if (tool === "ping") return sendMark({ type: "ping", x: p[0], y: p[1], color });
   drawing = [p]; requestAnimationFrame(renderMarks);
 };
-$("marks").onpointermove = (e) => { if (drawing) { const p = framePoint(e); if (p) drawing.push(p); } };
+$("marks").onpointermove = (e) => { 
+  if (!drawing) return;
+  const p = framePoint(e), rect = imageRect(); if (!p || !rect) return;
+  if (tool === "arrow" || tool === "rect") drawing = [drawing[0], ...shapePoints(tool, drawing[0], p, rect.w, rect.h).slice(1)];
+  else drawing.push(p);
+};
 window.onpointerup = () => {
   if (!drawing) return;
   const step = Math.max(1, Math.floor(drawing.length / 300));
@@ -944,8 +1009,66 @@ async function watch() {
   stopWatch();
   status("Подключаюсь…");
   watchingId = id;
-  viewRetries = 0; viewEverOpened = false; keyRetried = false;
+  viewRetries = 0; viewEverOpened = false; keyRetried = false; hostName = "";
   openView(id);
+}
+
+// ---- Конец просмотра ----
+// <view-end>
+// Чем кончился просмотр. Relay шлёт `ended` и на «Завершить», и когда ведущий не вернулся за 45 с; разница — был ли перед ним
+// `reconnecting`. Больше relay не сообщает, поэтому и текст — только о том, что известно точно.
+const viewEndKind = (hostGone) => (hostGone ? "lost" : "finished");
+// Подключиться не вышло: WebSocket причины не отдаёт, один запрос /status — на связи ли сервер и в эфире ли ID.
+async function viewFailureKind(id, ask) {
+  try { return (await ask([id]))[id] === false ? "not-live" : "failed"; } catch (_) { return "no-server"; }
+}
+const VIEW_ENDS = {
+  finished: { title: "Трансляция закончилась", line: (name) => `${name} больше не показывает экран.` },
+  lost: { title: "Связь оборвалась", line: (name) => `${name}: связь пропала и не вернулась за 45 секунд.`, retry: "Подключиться снова" },
+  "not-live": { title: "Сейчас экран не показывают", line: () => "Трансляция закончена или на той стороне пропала связь.", retry: "Подключиться снова" },
+  "no-server": { title: "Нет связи с сервером", line: () => "Проверьте интернет или VPN на этом компьютере.", retry: "Подключиться снова" },
+  declined: { title: "Вам не разрешили смотреть", line: () => "Запрос отклонён или остался без ответа.", retry: "Попросить ещё раз" },
+  failed: { title: "Не удалось подключиться", line: () => "", retry: "Подключиться снова" },
+  // Новая попытка не поможет (ключ, версия, ID): только причина.
+  refused: { title: "Не удалось подключиться", line: () => "" },
+};
+// </view-end>
+const hostTitle = () => { const e = history().find((e) => e.id === watchingId); return e?.label || e?.name || hostName || display(watchingId || ""); };
+const hasPicture = () => $("video").style.display === "block" || !!$("screen").getAttribute("src");
+let hostGone = false;
+// Приложение для Windows: закрыть окно после конца, уведомить, если окна не видно. Старое приложение этого не умеет.
+function tellApp(kind, name) {
+  try { window.mu?.shareEvent?.({ kind, name: String(name || "").slice(0, 60), hosting: !!capture }); } catch (_) {}
+}
+// watchingId сбрасывается: ответ /status, пришедший после «Закрыть», карточку не вернёт.
+function closeView() { stopWatch(); watchingId = null; status(""); }
+// reason — готовое объяснение вместо общего.
+function endView(kind, reason) {
+  const end = VIEW_ENDS[kind], name = hostTitle(), id = watchingId, watched = hasPicture();
+  // Закончили сами — картинка больше ни к чему; обрыв — остаётся последний кадр.
+  stopWatch(true, kind !== "finished");
+  if (kind === "finished") $("screen").removeAttribute("src");
+  const frozen = hasPicture(), actions = [];
+  if (end.retry) actions.push({ label: end.retry, primary: true, run: () => retryView(id) });
+  actions.push({ label: "Закрыть", run: closeView });
+  statusCard({ title: end.title, lines: [reason || end.line(name), frozen ? "На экране последний кадр." : ""], actions, frozen });
+  if (watched || kind === "finished") tellApp(kind, name);
+}
+// Relay закрыл соединение с кодом: лимит и время исправит новая попытка, остальное — нет.
+function refuseView(code, message) {
+  endView(code === "rate-limited" || code === "auth-timeout" ? "failed" : "refused", message);
+}
+// «Подключиться снова»: одна новая попытка здесь же, последний кадр остаётся до нового.
+function retryView(id) {
+  if (!id || viewSocket) return;
+  watchingId = id;
+  viewRetries = 0; viewEverOpened = false; keyRetried = false;
+  statusCard({ title: "Подключаюсь…", frozen: hasPicture() });
+  openView(id);
+}
+async function failView(id) {
+  const kind = await viewFailureKind(id, fetchLive);
+  if (watchingId === id && !viewSocket) endView(kind);
 }
 
 // Повторы после обрыва: как на Mac (`ShareViewerReconnect`) — 1, 2, 4, 8, 15, 15, 15 с, последний кадр остаётся на экране.
@@ -961,15 +1084,17 @@ async function recoverMissingKey() {
 }
 const missingKeyText = (code) => (code === "upgrade-required" && pageKeySupported() && !pageKey ? AUTH_ERRORS["no-storage"] : null);
 function scheduleViewRetry(id) {
-  if (viewRetries >= VIEW_RETRY_SECONDS.length) { status("Сейчас этот ID ничего не транслирует (или связь прервалась)"); return; }
+  if (viewRetries >= VIEW_RETRY_SECONDS.length) return failView(id);
   const delay = VIEW_RETRY_SECONDS[viewRetries++];
-  status(`Связь потеряна, переподключаюсь… (${viewRetries} из ${VIEW_RETRY_SECONDS.length})`);
+  viewStale = true;
+  statusCard({ title: "Связь прервалась", lines: [`Подключаюсь снова, попытка ${viewRetries} из ${VIEW_RETRY_SECONDS.length}.`, hasPicture() ? "На экране последний кадр." : ""],
+               actions: [{ label: "Закрыть", run: closeView }], frozen: hasPicture() });
   clearTimeout(viewRetryTimer);
   viewRetryTimer = setTimeout(() => { if (watchingId === id && !viewSocket) openView(id); }, delay * 1000);
 }
 
 function openView(id) {
-  viewHostKey = null; viewError = null;
+  viewHostKey = null; viewError = null; hostGone = false; viewStale = true;
   $("leave").style.display = "";
   const h264 = typeof VideoDecoder !== "undefined" ? "&h264=1" : "";
   const auth = authParam("signViewer") ? `&${authParam("signViewer")}` : "";
@@ -986,15 +1111,20 @@ function openView(id) {
       else if (m.type === "heartbeat") {
         if (viewSocket && viewSocket.readyState === 1) viewSocket.send(JSON.stringify({ type: "heartbeat" }));
       }
-      else if (m.type === "waiting") status(`Ждём, пока ${display(id)} разрешит подключение…`);
+      else if (m.type === "waiting") statusCard({ title: "Ждём ответа", lines: [`${hostTitle()}: решает, показать ли вам экран.`],
+                                                   actions: [{ label: "Отменить запрос", run: closeView }], frozen: hasPicture() });
       else if (m.type === "game") gameReceive(m, "host", hostName || display(id), viewGameSend);
       else if (m.type === "accepted") onAccepted(ws, id, m);
-      else if (m.type === "declined") { status("Вам не разрешили подключиться"); stopWatch(true); }
-      else if (m.type === "ended") { status("Трансляция завершена"); stopWatch(true); }
-      else if (m.type === "reconnecting") status("Ведущий переподключается…");
-      else if (m.type === "resumed") status("");
+      else if (m.type === "declined") endView("declined");
+      else if (m.type === "ended") endView(viewEndKind(hostGone));
+      else if (m.type === "reconnecting") {
+        hostGone = true;
+        statusCard({ title: `${hostTitle()}: пропала связь`, lines: ["Ждём до 45 секунд.", hasPicture() ? "На экране последний кадр." : ""],
+                     actions: [{ label: "Закрыть", run: closeView }], frozen: hasPicture() });
+      }
+      else if (m.type === "resumed") { hostGone = false; status(""); }
       else if (m.type === "ping" || m.type === "stroke") addMark(m);
-      else if (m.type === "displays") { setViewVideo(viewKind, VIDEO_MODES.includes(m.video) ? m.video : ""); viewMarksInVideo = m.marks === "video"; onViewerDisplays(m); }
+      else if (m.type === "displays") { setViewVideo(viewKind, VIDEO_MODES.includes(m.video) ? m.video : ""); viewMarksInVideo = m.marks === "video"; setMarksOff(m.marks === "off"); onViewerDisplays(m); }
       else if (m.type === "switch-result") onSwitchResult(m);
       return;
     }
@@ -1009,7 +1139,8 @@ function openView(id) {
       // Ведущий перешёл на картинки (мост, пока кодер пересоздаётся): показываем их, а не застывший кадр видео.
       if ($("video").style.display === "block") { $("video").style.display = "none"; $("screen").style.display = ""; }
       if (viewKind !== "jpeg") setViewVideo("jpeg", viewHostVideo);
-      status("");
+      viewStale = false;
+      if (!hostGone) status("");
     } else if (bytes[0] === 2) {
       playPCM(event.data.slice(1));
     } else if (bytes[0] === 3) {
@@ -1023,16 +1154,16 @@ function openView(id) {
     const code = CLOSE_CODES[event.code];
     if (code === "upgrade-required" && !pageKey && pageKeySupported()) {
       viewSocket = null;
-      recoverMissingKey().then((ok) => { if (watchingId === id && !viewSocket) { if (ok) openView(id); else status(missingKeyText(code) || authError(code)); } });
+      recoverMissingKey().then((ok) => { if (watchingId === id && !viewSocket) { if (ok) openView(id); else refuseView(code, missingKeyText(code) || authText(code)); } });
       return;
     }
-    if (code) { status(authError(code, viewError?.message)); return; }
+    if (code) return refuseView(code, authText(code, viewError?.message));
     // Обрыв сети, сон, перезапуск relay: до 7 попыток; не повторяем, если ведущий отказал (`declined`) или закончил (`ended`) —
     // там stopWatch сам закрывает сокет с кодом 1000 и сюда не попадаем.
     viewSocket = null;
     // ID без трансляции (relay отвечает 404 на подключение, код 1006 без открытия) и опечатка в ID — сразу сообщение,
     // без повторов: они нужны, только если соединение уже было.
-    if (!viewEverOpened) { status("Сейчас этот ID ничего не транслирует (или связь прервалась)"); return; }
+    if (!viewEverOpened) return failView(id);
     scheduleViewRetry(id);
   };
 }
@@ -1047,9 +1178,10 @@ async function onAccepted(ws, id, m) {
   if (ws !== viewSocket) return;
   const signedBefore = !!viewHostKey && history().find((e) => e.id === id)?.hostSignedKey === viewHostKey;
   const decision = hostSigDecision(result, signedBefore);
-  if (decision.startsWith("reject")) { status(decision === "reject-bad" ? "Подпись ведущего не сошлась: подключение отменено" : "Ведущий раньше подписывал принятие, а теперь нет: подключение отменено"); return stopWatch(true); }
+  if (decision.startsWith("reject")) return refuseView("host-key", decision === "reject-bad" ? "Подпись ведущего не сошлась: подключение отменено" : "Ведущий раньше подписывал принятие, а теперь нет: подключение отменено");
   viewRetries = 0; hostName = m.name || ""; visited(id, m.name, viewHostKey, decision === "accept-signed");
-  status("Жду картинку…"); watching = true; $("tools").style.display = "flex"; $("marks").style.cursor = "crosshair"; renderMonitors();
+  if (hasPicture()) statusCard({ title: "Жду картинку…", frozen: true }); else status("Жду картинку…");
+  watching = true; $("tools").style.display = "flex"; setMarksOff(false); renderMonitors();
 }
 
 // <host-sig>
@@ -1093,18 +1225,18 @@ function hostSigDecision(result, signedBefore) {
 let viewHostKey = null, viewError = null, viewRid = null, viewMyPub = null;
 async function viewerChallenge(ws, id, m) {
   if (ws !== viewSocket) return;
-  if (!canSign("signViewer") || typeof m.nonce !== "string" || typeof m.rid !== "string") { status(AUTH_ERRORS["no-key"]); return stopWatch(true); }
+  if (!canSign("signViewer") || typeof m.nonce !== "string" || typeof m.rid !== "string") return refuseView("no-key", AUTH_ERRORS["no-key"]);
   const hostKey = typeof m.hostKey === "string" && B64U_KEY.test(m.hostKey) ? m.hostKey : null;
   const known = history().find((e) => e.id === id)?.hostKey;
   if (hostKey && known && known !== hostKey &&
       !confirm(`Ключ компьютера ${display(id)} изменился (новый отпечаток ${m.hostFp || "неизвестен"}). Так бывает после переустановки или смены ID, но так же выглядит и подмена. Подключиться и запомнить новый ключ?`)) {
-    if (ws === viewSocket) { status("Подключение отменено: ключ ведущего изменился"); stopWatch(true); }
+    if (ws === viewSocket) refuseView("host-key", "Подключение отменено: ключ ведущего изменился");
     return;
   }
   if (ws !== viewSocket) return;
   viewHostKey = hostKey; viewRid = m.rid;
   try { viewMyPub = appSigns("signViewer") ? (await myIdentity()).pub : (pageKey ? pageKey.pub : null); } catch (_) { viewMyPub = null; }
-  if (!(await sendAuth(ws, "signViewer", [id, myId, m.rid, m.nonce])) && ws === viewSocket) { status(AUTH_ERRORS["no-key"]); stopWatch(true); }
+  if (!(await sendAuth(ws, "signViewer", [id, myId, m.rid, m.nonce])) && ws === viewSocket) refuseView("no-key", AUTH_ERRORS["no-key"]);
 }
 
 // ---- Видео H.264: аппаратное декодирование WebCodecs ----
@@ -1118,6 +1250,7 @@ const VIEW_LAG_DROP_MS = 500, VIEW_LAG_SLOW_MS = 200, VIEW_SLOW_HOLD_MS = 2000, 
 const VIEW_KEY_ASK_MS = 1000, VIEW_SLOW_ASK_MS = 5000, VIEW_STATS_MS = 60_000;
 let decoder = null, decoderSps = "", decoderConfig = null, decoderHwFailed = false;
 let waitKey = false, latestFrame = null, paintQueued = false;
+let viewStale = false;   // на экране кадр прошлого соединения: первый новый убирает сообщение
 let viewPending = [], viewLastInput = -Infinity, viewLagSince = null, viewKeyAskAt = -Infinity, viewSlowAskAt = -Infinity, viewFreezeAt = null, viewDropAt = -Infinity;
 const viewStatsNew = (now) => ({ since: now, received: 0, decoded: 0, painted: 0, dropped: 0, maxQueue: 0, maxLagMs: 0,
                                  freezes: 0, freezeMs: 0, keyAsks: 0, slowAsks: 0, errors: 0, size: "-" });
@@ -1171,7 +1304,7 @@ function paintFrame() {
   if (canvas.width !== frame.displayWidth || canvas.height !== frame.displayHeight) { canvas.width = frame.displayWidth; canvas.height = frame.displayHeight; }
   canvas.getContext("2d").drawImage(frame, 0, 0); frame.close();
   viewStats.painted++;
-  if (canvas.style.display !== "block") { canvas.style.display = "block"; $("screen").style.display = "none"; status(""); }
+  if (canvas.style.display !== "block" || viewStale) { viewStale = false; canvas.style.display = "block"; $("screen").style.display = "none"; status(""); }
 }
 // Аппаратный декодер, если есть («prefer-hardware»); нет — тот, что выберет браузер. Отказ аппаратного (ошибка до первого
 // кадра или isConfigSupported) запоминается до конца страницы, ключевой кадр просим заново.
@@ -1257,14 +1390,15 @@ function setViewVideo(kind, host) {
   $("videoMode").style.display = label ? "" : "none";
 }
 
-function stopWatch(keepStatus) {
+function stopWatch(keepStatus, keepFrame) {
   $("leave").style.display = "none";
   setViewVideo("", ""); lastH264At = -Infinity;
   if (game.peer === "host") gamePeerGone("host");
   viewStatsFlush(performance.now(), true);
   closeDecoder(); waitKey = false; viewFreezeAt = null;
   if (latestFrame) { latestFrame.close(); latestFrame = null; }
-  $("video").style.display = "none"; $("screen").style.display = "";
+  if (!keepFrame) { $("video").style.display = "none"; $("screen").style.display = ""; }
+  hostGone = false;
   clearTimeout(viewRetryTimer); viewRetries = 0;
   if (viewSocket) { viewSocket.onclose = null; viewSocket.close(1000); viewSocket = null; }
   watching = false; $("tools").style.display = "none";
@@ -1535,6 +1669,10 @@ async function share() {
   // ID закреплён за ключом страницы, а ключ не загрузился (медленная или зависшая IndexedDB): сначала грузим ключ ещё раз.
   if (!ok && !pageKey && pageKeySupported() && (await hostCheckReason()) === "id-claimed" && (await retryPageKey())) ok = await openHost(myId);
   if (!ok) { stream.getTracks().forEach((t) => t.stop()); if (window.mu && window.mu.stopped) window.mu.stopped(); return explainHostFailure(); }
+  // Карточка конца чужой трансляции уходит вместе с её последним кадром; подключение к кому-то не трогаем.
+  // И повторную попытку после обрыва тоже: она ещё может дождаться ведущего.
+  if (!watching && !viewSocket && !viewRetries && watchingId) closeView();
+  $("hostNote").style.display = "none";
   startCapture(stream, myId);
   announceDisplays();
 }
@@ -1602,18 +1740,19 @@ function hostClosed(code, event) {
   if (reason && reason !== "auth-timeout" && reason !== "rate-limited") {
     // Ведущего без ключа вытеснил владелец ID с ключом: это не «другое окно», а чужое (или новое своё) устройство.
     const keyless = reason === "replaced" && !hostAuth?.keyed;
-    stopHost(keyless ? "К этому ID подключилось устройство с ключом владельца, трансляция остановлена. Если это не вы — получите новый ID."
-                     : authError(reason, hostError?.message));
-    if (reason === "id-claimed" || keyless) offerNewId();
+    hostStopped(keyless ? "К этому ID подключилось устройство с ключом владельца, трансляция остановлена. Если это не вы — получите новый ID."
+                     : authText(reason, hostError?.message), reason === "replaced" && !keyless);
+    if (reason === "id-claimed" || keyless) offerNewId(false, watching ? "hostNote" : "status");
     return;
   }
   reconnectHost(code);
 }
 
-function offerNewId(restart = false) {
+function offerNewId(restart = false, box = "status") {
   if (idFromApp && !(window.mu && typeof window.mu.resetId === "function")) return;
-  $("status").insertAdjacentHTML("beforeend", '<br><button id="newId" style="margin-top:8px">Получить новый ID</button>');
+  $(box).insertAdjacentHTML("beforeend", '<br><button id="newId" style="margin-top:8px">Получить новый ID</button>');
   $("newId").onclick = async () => {
+    $("hostNote").style.display = "none";
     let next = null;
     if (window.mu && typeof window.mu.resetId === "function") { try { next = await window.mu.resetId(); } catch (_) {} }
     if (typeof next !== "string" || !/^\d{10}$/.test(next)) {
@@ -1649,10 +1788,18 @@ function onRequest(msg) {
   if (kind === "key" && pub && msg.self === true && hostAuth?.keyed) return answer(viewer, true, rid, pub);
   // Автоприём только если ID принадлежит этому ключу: при idVerified:false он закреплён за другим устройством.
   if (kind === "key" && pub && entry && entry.pub === pub && msg.idVerified !== false) return answer(viewer, true, rid, pub);
-  requests.push({ viewer, name, rid, kind, pub, entry, idVerified: msg.idVerified,
-                  fp: typeof msg.fp === "string" ? msg.fp.slice(0, 19) : null });
+  const item = { viewer, name, rid, kind, pub, entry, idVerified: msg.idVerified,
+                 fp: typeof msg.fp === "string" ? msg.fp.slice(0, 19) : null };
+  requests.push(item);
   showRequest();
+  // Без ответа — отказ, как на Mac: зритель не ждёт бесконечно.
+  setTimeout(() => {
+    const i = requests.indexOf(item);
+    if (i < 0) return;
+    requests.splice(i, 1); answer(viewer, false, rid, null, "timeout"); showRequest();
+  }, REQUEST_TIMEOUT_MS);
 }
+const REQUEST_TIMEOUT_MS = 180_000;
 function showRequest() {
   const r = requests[0]; if (!r) { $("request").style.display = "none"; return; }
   $("requestTitle").textContent = `${r.name} хочет посмотреть ваш экран`;
@@ -1681,9 +1828,11 @@ function showRequest() {
   $("request").style.display = "flex";
   if (window.mu && window.mu.attention) window.mu.attention();
 }
-async function answer(viewer, accept, rid, viewerPub) {
+// reason: "timeout" — ведущий не ответил: relay не считает это отказом (пять отказов подряд ставят комнату на паузу).
+async function answer(viewer, accept, rid, viewerPub, reason) {
   const reply = { type: accept ? "accept" : "decline", viewer, name: getMyName() };
   if (typeof rid === "string") reply.rid = rid;
+  if (!accept && reason) reply.reason = reason;
   // Принятие подписывается ключом страницы (приложение для Windows ключа не даёт): зритель сверит подпись с ключом ведущего.
   if (accept && typeof rid === "string" && typeof viewerPub === "string" && B64U_KEY.test(viewerPub) && pageKey && !appSigns("signHost") && hostAuth?.keyed) {
     try { reply.hostSig = await pageKey.sign(acceptMessage(myId, viewerPub, rid)); } catch (_) {}
@@ -2198,7 +2347,7 @@ async function onVideoEnded() {
     } catch (_) {}
     videoRecovering = false;
   }
-  stopHost("Захват остановлен (монитор отключён или окно закрыто) — трансляция завершена");
+  hostStopped("Монитор отключён или окно, которое вы показывали, закрыто.");
 }
 
 // Новый монитор в тот же эфир: приложение выбирает источник, страница берёт его новым getDisplayMedia (только видео).
@@ -2353,13 +2502,12 @@ function onHostMessage(ws, event) {
 async function reconnectHost(code) {
   if (!capture) return;
   hostSocket = null;
-  $("liveText").textContent = "Переподключаюсь…";
-  // 44 с частых попыток (relay ждёт ведущего 45 с), затем раз в 30 с ещё 10 минут: захват идёт, эфир вернётся под тем же ID.
-  const delays = [1, 2, 3, 5, 8, 10, 15, ...Array(20).fill(30)];
+  // 44 с: relay ждёт ведущего 45 с и отключает зрителей — дальше показывать некому, трансляция останавливается с причиной.
+  const delays = [1, 2, 3, 5, 8, 10, 15];
   for (const [i, delay] of delays.entries()) {
+    $("liveText").textContent = `Нет связи. Пробую снова, ${i + 1} из ${delays.length}`;
     await new Promise((r) => setTimeout(r, delay * 1000));
     if (!capture) return;
-    if (i >= 7) $("liveText").textContent = `Нет связи с сервером, пробую снова… (${i - 6} из 20)`;
     if (await openHost(code)) {
       hostSocket.onclose = (event) => hostClosed(code, event);
       $("liveText").textContent = "В эфире";
@@ -2367,8 +2515,22 @@ async function reconnectHost(code) {
       return;
     }
   }
-  stopHost("Связь с сервером прервалась");
+  hostStopped("Связь с сервером прервалась.");
 }
+
+// Трансляция остановилась не по воле ведущего: причина и «Начать снова» — здесь, а приложение ещё и уведомит, если окна не видно.
+function hostStopped(reason, again = true) {
+  stopHost();
+  tellApp("host-stopped", "");
+  // Смотрят чужую трансляцию — её картинку не закрываем: та же карточка, но в углу.
+  const corner = $("hostNote"), inCorner = watching, hide = () => (inCorner ? (corner.style.display = "none") : status(""));
+  const card = { title: "Трансляция остановилась", lines: [reason, "Зрители ваш экран больше не видят."],
+               actions: [...(again ? [{ label: "Начать снова", primary: true, run: () => { hide(); share(); } }] : []), { label: "Закрыть", run: hide }] };
+  if (!inCorner) return statusCard(card);
+  fillCard(corner, card); corner.style.display = "block";
+}
+// Окно закрыли или страницу перезагрузили посреди эфира: relay должен узнать, что трансляция закончена, а не ждать 45 с.
+window.addEventListener("pagehide", () => { if (capture || hostSocket) stopHost(); });
 
 function stopHost(message) {
   audience = []; $("gameButton").style.display = "none";

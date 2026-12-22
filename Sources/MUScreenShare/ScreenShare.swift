@@ -92,7 +92,7 @@ package final class ScreenShare: NSObject, ObservableObject {
         case failed(ShareNote)
     }
 
-    @Published package private(set) var state: State = .idle
+    @Published package private(set) var state: State = .idle { didSet { stateChanged(from: oldValue) } }
     /// Ретранслятор не объявил mu-share-2: работаем по-старому, личность зрителей не проверяется.
     @Published package private(set) var relayWithoutKeys = false
     /// Keychain недоступен: ключ не сохранить, трансляция и просмотр идут по mu-share-1 без проверки ключом.
@@ -128,7 +128,6 @@ package final class ScreenShare: NSObject, ObservableObject {
     /// Страховка переподключения (см. `ShareHostReconnect.watchdogLimit`).
     private var reconnectWatchdog: Timer?
     private var sender: FrameSender?
-    private var hud: NSPanel?
 
     package static var server: String { UserDefaults.standard.string(forKey: Pref.shareServer) ?? "" }
 
@@ -173,6 +172,36 @@ package final class ScreenShare: NSObject, ObservableObject {
             }
             self.connect(filter: filter, attempt: attempt)
         }
+    }
+
+    /// Что показывали, когда трансляция остановилась не по воле ведущего, — для «Начать снова». nil — выбирать заново.
+    private var lastSource: SCContentFilter?
+    /// Идёт «Начать снова»: неудача тоже показывается поверх экрана.
+    private var restarting = false
+
+    /// Сбой в эфире: индикатор пропал, а страница трансляции чаще всего закрыта — причину показываем поверх экрана.
+    private func stateChanged(from old: State) {
+        var wasLive = false
+        if case .live = old { wasLive = true }
+        switch state {
+        case .failed(let note):
+            if wasLive || restarting { ShareStoppedPanel.show(note) { ScreenShare.shared.restart() } }
+            restarting = false
+        case .live, .idle:
+            restarting = false
+            ShareStoppedPanel.hide()
+        case .connecting:
+            break
+        }
+    }
+
+    /// «Начать снова» после сбоя: тот же экран или окно, тот же ID.
+    package func restart() {
+        guard isFailed else { return }
+        guard let source = lastSource, Permissions.screenRecording, !Self.server.isEmpty else { return start() }
+        restarting = true
+        state = .connecting
+        connect(filter: source, attempt: attempts.begin())
     }
 
     /// «Отмена» во время подключения: выбор экрана, рукопожатие и начало захвата прерываются, эфир не начнётся.
@@ -220,6 +249,8 @@ package final class ScreenShare: NSObject, ObservableObject {
                     teardownCapture()
                     socket.cancel(with: .goingAway, reason: nil)
                     self.socket = nil
+                    // Того экрана или окна больше нет: следующее «Начать снова» предложит выбрать.
+                    lastSource = nil
                     if attempts.isCurrent(attempt) { state = .failed(ShareNote { L("Не удалось начать захват экрана") }) }
                     return
                 }
@@ -234,7 +265,8 @@ package final class ScreenShare: NSObject, ObservableObject {
                 state = .live(code: code, viewers: 0)
                 ShareMarksOverlay.shared.attach(to: videoFilter ?? filter, display: videoDisplayID)
                 listen(socket)
-                showHUD()
+                ShareBar.shared.begin()
+                refreshVideoFilter()
                 watchDisplays()
                 announceDisplays()
             }
@@ -691,6 +723,8 @@ package final class ScreenShare: NSObject, ObservableObject {
     /// Сменить, что показываем, не прерывая трансляцию.
     package func changeSource() {
         guard isLive, let stream else { return }
+        // Холст рисования накрывает и системный выбор: клики рисовали бы, а не выбирали. И на новом источнике рисунка не будет.
+        AppRouter.shared.stopDrawing()
         Picker.shared.choose(for: stream) { filter in
             guard let filter else { return }
             let config = Self.videoConfiguration(for: filter)
@@ -719,7 +753,8 @@ package final class ScreenShare: NSObject, ObservableObject {
     }
 
     package static var hiddenWindowNumbers: Set<Int> {
-        Set([ShareMarksOverlay.shared.windowNumber, ScreenShare.shared.hud?.windowNumber, ShareRequestQueue.shared.windowNumber].compactMap { $0 })
+        Set([ShareMarksOverlay.shared.windowNumber, ShareBar.shared.windowNumber, ShareRequestQueue.shared.windowNumber,
+             AppRouter.shared.drawingWindowNumber()].compactMap { $0 })
             .union(AppRouter.shared.shareHiddenWindowNumbers())
     }
 
@@ -774,7 +809,7 @@ package final class ScreenShare: NSObject, ObservableObject {
         let list = hostDisplays.map(\.display)
         let message = ShareDisplays.message(rev: displaysRevision.update(list), list: list, current: currentDisplayNumber,
                                             allowed: UserDefaults.standard.bool(forKey: Pref.shareAllowMonitorSwitch),
-                                            video: sender?.videoMode)
+                                            video: sender?.videoMode, marksAllowed: UserDefaults.standard.bool(forKey: Pref.shareAllowMarks))
         socket.send(.string(message)) { _ in }
         lastDisplaysAnnounce = Date()
     }
@@ -810,7 +845,7 @@ package final class ScreenShare: NSObject, ObservableObject {
         if isLive, let audio = audioStream, audio === stopped { return restartFallbackAudio() }
         // Остановился не текущий поток (старый, уже заменённый) или пересборка уже идёт — ничего не делаем.
         guard isLive, !recoveringCapture, stream == nil || stream === stopped else { return }
-        guard videoDisplayID != nil else { return stop(reason: ShareNote { L("Захват остановлен: окно закрыто или недоступно") }) }
+        guard videoDisplayID != nil else { videoFilter = nil; return stop(reason: ShareNote { L("Захват остановлен: окно закрыто или недоступно") }) }
         recoverCapture(afterSleep: false)
     }
 
@@ -969,13 +1004,42 @@ package final class ScreenShare: NSObject, ObservableObject {
         return noticeHidden
     }
 
+    /// Показывали окно — показать экран, на котором оно находится (рисунок поверх окна зрители не видят).
+    package func showWholeScreen() async -> Bool {
+        guard isLive, videoDisplayID == nil, !switchingDisplay,
+              let id = (ShareMarksOverlay.shared.screen ?? NSScreen.withMouse ?? NSScreen.main)?.displayID else { return false }
+        switchingDisplay = true
+        defer { switchingDisplay = false }
+        guard await switchDisplay(to: id) != nil else { return false }
+        announceDisplays()
+        return true
+    }
+
     /// Появилось или пропало служебное окно — обновляем, что исключено из картинки.
-    package func refreshVideoFilter() {
+    package func refreshVideoFilter() { hideFromViewers {} }
+
+    /// Обновить фильтр и сообщить, когда он встал: до этого своё окно держим прозрачным, чтобы оно не мелькнуло у зрителей.
+    /// Обновления идут по очереди: иначе старый список окон мог лечь поверх нового. Фильтр не встал — сообщаем всё равно
+    /// (окно нужно ведущему), ошибка — в журнал.
+    package func hideFromViewers(then done: @escaping @MainActor () -> Void) {
+        let before = filterUpdate
+        filterUpdate = Task {
+            await before?.value
+            await updateVideoFilter()
+            done()
+        }
+    }
+
+    private var filterUpdate: Task<Void, Never>?
+
+    private func updateVideoFilter() async {
         guard let id = videoDisplayID, let stream else { return }
-        Task {
-            guard let content = try? await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: false),
-                  let display = content.displays.first(where: { $0.displayID == id }) else { return }
-            try? await stream.updateContentFilter(Self.displayFilter(display, content: content))
+        do {
+            let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: false)
+            guard videoDisplayID == id, let display = content.displays.first(where: { $0.displayID == id }) else { return }
+            try await stream.updateContentFilter(Self.displayFilter(display, content: content))
+        } catch {
+            Log.capture.error("Трансляция: фильтр окон не обновился, код \((error as NSError).code)")
         }
     }
 
@@ -1176,9 +1240,11 @@ package final class ScreenShare: NSObject, ObservableObject {
 
     /// Идёт переподключение к серверу (трансляция не остановлена).
     @Published package private(set) var reconnecting = false
+    /// Которая попытка (с 1) — для индикатора.
+    @Published package private(set) var reconnectAttempt = 1
 
     /// Связь оборвалась: захват не останавливаем, переподключаемся с тем же ID.
-    /// Зрители остаются на месте — сервер ждёт ведущего до 45 секунд.
+    /// Зрители остаются на месте — сервер ждёт ведущего до 45 секунд; дольше и мы не пробуем: смотреть уже некому.
     package func connectionLost(_ socket: URLSessionWebSocketTask) {
         guard isLive, self.socket === socket, !reconnecting else { return }
         reconnecting = true
@@ -1189,7 +1255,8 @@ package final class ScreenShare: NSObject, ObservableObject {
         Log.capture.info("Трансляция: переподключаюсь")
         armReconnectWatchdog()
         Task {
-            for delay in ShareHostReconnect.delays {
+            for (index, delay) in ShareHostReconnect.delays.enumerated() {
+                reconnectAttempt = index + 1
                 try? await Task.sleep(nanoseconds: delay * 1_000_000_000)
                 guard isLive, reconnecting else { return }
                 switch await openHostSocket() {
@@ -1247,6 +1314,7 @@ package final class ScreenShare: NSObject, ObservableObject {
     }
 
     package func stop(reason: ShareNote? = nil) {
+        lastSource = reason == nil ? nil : videoFilter
         attempts.cancel()
         reconnecting = false
         disarmReconnectWatchdog()
@@ -1263,8 +1331,8 @@ package final class ScreenShare: NSObject, ObservableObject {
         heartbeat = nil
         socket?.cancel(with: .normalClosure, reason: nil)
         socket = nil
-        hud?.orderOut(nil)
-        hud = nil
+        ShareBar.shared.end()
+        AppRouter.shared.stopDrawing()
         state = reason.map { .failed($0) } ?? .idle
     }
 
@@ -1329,105 +1397,6 @@ package final class ScreenShare: NSObject, ObservableObject {
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(code, forType: .string)
         Toast.show(L("Код %@ скопирован", "\(ShareCode.display(code))"), symbol: "doc.on.doc.fill")
-    }
-
-    private func showHUD() {
-        guard let screen = NSScreen.withMouse ?? NSScreen.main else { return }
-        let host = FirstMouseHostingView(rootView: ShareHUD(share: self))
-        let size = host.fittingSize
-        // Правый верхний угол, под строкой меню — не мешает.
-        let panel = HUDPanel(contentRect: NSRect(x: screen.visibleFrame.maxX - size.width - 8,
-                                                 y: screen.visibleFrame.maxY - size.height - 6,
-                                                 width: size.width, height: size.height),
-                             styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
-        panel.isOpaque = false
-        panel.backgroundColor = .clear
-        panel.hasShadow = true
-        panel.level = .statusBar
-        panel.isMovableByWindowBackground = true
-        panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
-        panel.contentView = host
-        panel.orderFrontRegardlessOnScreen()
-        hud = panel
-        refreshVideoFilter()
-    }
-}
-
-/// Маленький индикатор эфира в углу (в саму трансляцию не попадает): точка и «Эфир»;
-/// при наведении — код, зрители и «Стоп».
-private struct ShareHUD: View {
-    @ObservedObject package var share: ScreenShare
-    @ObservedObject private var queue = ShareRequestQueue.shared
-    @State private var expanded = false
-
-    package var body: some View {
-        Group {
-            if case .live(let code, let viewers) = share.state {
-                ShareHUDPill(code: code, viewers: viewers, requests: queue.items.count, reconnecting: share.reconnecting,
-                             expanded: expanded, copy: { share.copyCode() }, showRequests: { queue.show() },
-                             changeSource: { share.changeSource() }, stop: { share.stop() })
-            } else {
-                ShareHUDPill(code: nil, viewers: 0, requests: 0, reconnecting: false, expanded: false,
-                             copy: {}, showRequests: {}, changeSource: {}, stop: {})
-            }
-        }
-        .onHover { inside in withAnimation(.easeOut(duration: 0.15)) { expanded = inside } }
-        .fixedSize()
-        .frame(width: 330, height: 40, alignment: .trailing)
-    }
-}
-
-/// Капсула эфира (вид из `MacHost.dc.html`): пульсирующая точка и «Эфир · N»; в развёрнутом виде — код, зрители,
-/// счётчик запросов, «Другой экран», «Стоп». Значения готовые, без модели.
-package struct ShareHUDPill: View {
-    package let code: String?
-    package let viewers: Int
-    package let requests: Int
-    package let reconnecting: Bool
-    package let expanded: Bool
-    package let copy: () -> Void
-    package let showRequests: () -> Void
-    package let changeSource: () -> Void
-    package let stop: () -> Void
-
-    package var body: some View {
-        HStack(spacing: 10) {
-            PulsingDot(color: .dsRec)
-            if let code {
-                if expanded {
-                    Button(action: copy) {
-                        Text(ShareCode.display(code)).font(DS.Font.mono(13, relativeTo: .caption)).foregroundStyle(.dsText)
-                    }
-                    .buttonStyle(.plain)
-                    .help(L("Скопировать код"))
-                    Label("\(viewers)", systemImage: "eye").font(DS.Font.caption).foregroundStyle(.dsMute)
-                    if requests > 0 { requestsButton }
-                    HUDIconButton(symbol: "rectangle.on.rectangle", help: L("Показать другой экран или окно"), kind: .plain, action: changeSource)
-                    HUDIconButton(symbol: "stop.fill", help: L("Остановить трансляцию"), kind: .stop, action: stop)
-                } else if requests > 0 {
-                    // Запросов ждут ответа: счётчик виден всегда и по клику открывает панель.
-                    requestsButton
-                } else {
-                    Text(reconnecting ? L("Переподключаюсь…") : viewers > 0 ? L("Эфир · %lld", viewers) : L("Эфир"))
-                        .font(DS.Font.caption)
-                        .foregroundStyle(reconnecting ? DS.Tone.warning.text : Color.dsText)
-                }
-            }
-        }
-        .padding(.vertical, 5)
-        .padding(.leading, 12)
-        .padding(.trailing, expanded ? 6 : 12)
-        .capsuleFill(Color.dsPanel, border: Color.dsLine)
-        .opacity(expanded ? 1 : 0.8)
-    }
-
-    private var requestsButton: some View {
-        Button(action: showRequests) {
-            Text(L("Запросов: %lld", requests)).font(DS.Font.manrope(12, .bold, relativeTo: .caption))
-                .foregroundStyle(DS.Tone.warning.text)
-        }
-        .buttonStyle(.plain)
-        .help(L("Показать запросы на подключение"))
     }
 }
 
@@ -1747,6 +1716,10 @@ package final class ShareViewer: ObservableObject {
     }
 
     @Published package private(set) var state: State = .idle
+    /// Чем кончился просмотр (для `.ended`); nil — повторять нечего: неверный ID, другой ключ, нужна новая версия.
+    @Published package private(set) var ending: ShareViewerEnding?
+    /// На экране кадр прошлого соединения: после обрыва он остаётся, пока не придёт новый.
+    @Published package private(set) var stale = false
     @Published package private(set) var frame: NSImage?
     /// Кадров JPEG с начала просмотра (для журнала, когда картинки нет).
     private var jpegFrames = 0
@@ -1811,7 +1784,9 @@ package final class ShareViewer: ObservableObject {
     /// Метки зрителей (свои и чужие) поверх картинки.
     package let marks = ShareMarkStore()
 
-    package enum Tool: String { case ping, draw, off }
+    package enum Tool: String { case ping, draw, arrow, rectangle, off }
+    /// Ведущий запретил метки: инструментов нет, вместо них — почему.
+    @Published package private(set) var marksForbidden = false
     @Published package var tool: Tool = .ping
     @Published package var color = "red"
 
@@ -1831,6 +1806,7 @@ package final class ShareViewer: ObservableObject {
 
     package func watch(code input: String) {
         guard let code = ShareCode.normalized(input) else {
+            ending = nil
             state = .ended(ShareNote { L("ID — 10 цифр") })
             return
         }
@@ -1841,12 +1817,17 @@ package final class ShareViewer: ObservableObject {
         }
         disconnect()
         self.code = code
+        ending = nil
+        stale = false
+        hostReconnecting = false
+        hostName = ""
         keyChange = nil
         frame = nil
         jpegFrames = 0
         pictures = nil
         hostVideo = nil
         marks.inVideo = false
+        marksForbidden = false
         lastVideoAt = nil
         video.reset()
         resetMonitors()
@@ -1854,6 +1835,54 @@ package final class ShareViewer: ObservableObject {
         showWindow()
         generation += 1
         open(url, generation: generation)
+    }
+
+    /// «Подключиться снова»: одна новая попытка в этом же окне, последний кадр остаётся до нового.
+    package func retry() {
+        guard case .ended = state, ending != nil, !code.isEmpty,
+              let url = ShareCode.url(server: ScreenShare.server, code: code, role: "viewer") else { return }
+        disconnect()
+        ending = nil
+        hostReconnecting = false
+        stale = hasPicture
+        state = .connecting
+        generation += 1
+        open(url, generation: generation)
+    }
+
+    package var hasPicture: Bool { frame != nil || video.size != nil }
+
+    /// Как назвать ведущего: подпись из истории, имя, которое он назвал, или ID.
+    package var hostLabel: String { ShareHistory.shared.label(for: code) ?? (hostName.isEmpty ? ShareCode.display(code) : hostName) }
+
+    /// Просмотр кончился. Ведущий закончил сам — окно закрывается и остаётся короткое сообщение; иначе окно остаётся с
+    /// последним кадром и причиной, а если его не видно — сообщаем.
+    package func finish(_ ending: ShareViewerEnding, note: ShareNote? = nil) {
+        let name = hostLabel, seen = isWindowSeen, watched = hasPicture
+        self.ending = ending
+        state = .ended(note ?? ShareNote { ending.title })
+        disconnect()
+        hostReconnecting = false
+        if ending == .finished {
+            closeWindow()
+            Toast.show(ending.title, symbol: "dot.radiowaves.left.and.right", detail: ending.detail(name: name), duration: 4)
+        } else if watched, isWindowOpen, !seen {
+            ShareNotice.show(note?.text ?? ending.title, detail: ending.detail(name: name),
+                             action: Toast.Action(title: L("Показать")) { ShareViewer.shared.showWindow() })
+        }
+    }
+
+    /// Relay: трансляции больше нет.
+    package func broadcastEnded() { finish(.onEnded(hostReconnecting: hostReconnecting)) }
+
+    /// «Закрыть» в окне: просмотр (и попытки) прекращается вместе с окном.
+    package func closeWindow() {
+        if let window, window.isVisible || window.isMiniaturized { window.close() } else { windowClosed() }
+    }
+
+    private var isWindowSeen: Bool {
+        guard let window else { return false }
+        return window.isVisible && !window.isMiniaturized && window.occlusionState.contains(.visible)
     }
 
     /// Новое соединение с тем же ID (первое и при переподключении): протокол и проверка ключа ведущего — заново.
@@ -1921,11 +1950,11 @@ package final class ShareViewer: ObservableObject {
         if ShareGame.shared.peer == "host" { ShareGame.shared.peerGone("host") }
         switch decision {
         case .end:
-            state = .ended(ShareNote { ShareViewerReconnect.endMessage(status: status) })
-            disconnect()
+            finish(.onFailure(status: status))
         case .reconnect(let attempt, let delay):
             reconnectsMade = attempt
             hostReconnecting = false
+            stale = hasPicture
             state = .reconnecting(attempt: attempt)
             Log.capture.info("Просмотр: связь потеряна, попытка \(attempt) через \(delay) с")
             generation += 1
@@ -2035,6 +2064,7 @@ package final class ShareViewer: ObservableObject {
                         if viewer.state != .watching { viewer.state = .watching }
                         viewer.reconnectsMade = 0
                         viewer.lastVideoAt = Date()
+                        if viewer.stale { viewer.stale = false }
                         if viewer.pictures != false { viewer.pictures = false }
                     }
                 }
@@ -2069,6 +2099,7 @@ package final class ShareViewer: ObservableObject {
                         viewer.jpegFrames += 1
                         if ShareVideoMode.jpegIsBridge(now: Date(), lastVideo: viewer.lastVideoAt), let image {
                             viewer.frame = image
+                            if viewer.stale { viewer.stale = false }
                             if viewer.pictures != true { viewer.pictures = true }
                         }
                     }
@@ -2114,6 +2145,7 @@ package final class ShareViewer: ObservableObject {
                         } else if type == "error" {
                             let code = json?["code"] as? String ?? "unknown"
                             let relay = json?["message"] as? String
+                            viewer.ending = .onError(code: code)
                             viewer.state = .ended(ShareNote { ShareErrorText.message(code: code, relayMessage: relay) })
                             viewer.disconnect()
                         } else if type == "accepted" {
@@ -2139,11 +2171,9 @@ package final class ShareViewer: ObservableObject {
                             viewer.received(switchResult: json ?? [:])
                             viewer.receive(socket)
                         } else if type == "declined" {
-                            viewer.state = .ended(ShareNote { L("Вам не разрешили подключиться") })
-                            viewer.disconnect()
+                            viewer.finish(.declined)
                         } else if type == "ended" {
-                            viewer.state = .ended(ShareNote { L("Трансляция завершена") })
-                            viewer.disconnect()
+                            viewer.broadcastEnded()
                         } else {
                             viewer.receive(socket)
                         }
@@ -2155,15 +2185,12 @@ package final class ShareViewer: ObservableObject {
                         if viewer.dropped(status: status) { return }
                         switch viewer.state {
                         case .connecting, .waiting:
-                            viewer.state = .ended(ShareNote { status == 404 ? L("Сейчас этот ID ничего не транслирует")
-                                                  : status == 429 ? L("Слишком много зрителей")
-                                                  : status == 403 || status == 426 ? L("Сервер не принял подключение — попробуйте ещё раз") : L("Нет связи с сервером") })
-                        case .watching:
-                            viewer.state = .ended(ShareNote { L("Трансляция завершена") })
+                            let note: ShareNote? = status == 429 ? ShareNote { L("Слишком много зрителей") }
+                                : status == 403 || status == 426 ? ShareNote { L("Сервер не принял подключение — попробуйте ещё раз") } : nil
+                            viewer.finish(.onFailure(status: status), note: note)
                         default:
-                            break
+                            viewer.disconnect()
                         }
-                        viewer.disconnect()
                     @unknown default:
                         viewer.receive(socket)
                     }
@@ -2201,8 +2228,6 @@ package final class ShareViewer: ObservableObject {
     private var monitorWaitTask: Task<Void, Never>?
     private var keyMonitor: Any?
 
-    private var hostLabel: String { hostName.isEmpty ? ShareCode.display(code) : hostName }
-
     /// Клик по плитке или клавиша 1…9: переключить монитор ведущего (сразу, без вопроса — если ведущий разрешил).
     package func requestDisplay(_ n: Int) {
         guard state == .watching, let socket, let message = monitors.request(n, now: Date()) else { return }
@@ -2219,6 +2244,8 @@ package final class ShareViewer: ObservableObject {
     fileprivate func received(displays json: [String: Any]) {
         if hostVideo != ShareVideoMode.host(from: json) { hostVideo = ShareVideoMode.host(from: json) }
         marks.inVideo = ShareVideoMode.marksInVideo(from: json)
+        let forbidden = ShareVideoMode.marksForbidden(from: json)
+        if marksForbidden != forbidden { marksForbidden = forbidden }
         guard let parsed = ShareDisplays.parse(json) else { return }
         let change = monitors.apply(parsed)
         if change.done { monitorWaitTask?.cancel() }
@@ -2262,9 +2289,6 @@ package final class ShareViewer: ObservableObject {
         monitors = ShareMonitorPicker()
         monitorNotice = nil
     }
-
-    /// Пользователь прервал переподключение.
-    package func endManually() { state = .ended(ShareNote { L("Отключено") }) }
 
     /// Имя компьютера ведущего (для игры).
     package var hostName = ""
@@ -2387,6 +2411,8 @@ private struct ShareViewerView: View {
                 }
                 // Идёт переключение монитора — картинка притушена до нового кадра.
                 .opacity(viewer.monitors.pending == nil ? 1 : 0.55)
+                // Последний кадр прошлого соединения: притушен, чтобы не приняли за живой.
+                if frozen { Color.black.opacity(0.55) }
                 ShareMarksLayer(store: viewer.marks, rect: rect)
                 // Свой рисунок, пока ведёте мышью.
                 if stroke.count > 1 {
@@ -2401,7 +2427,7 @@ private struct ShareViewerView: View {
             .overlay(alignment: .top) { monitorNotice.padding(.top, 54) }
             .overlay(alignment: .bottom) { toolbar.padding(14) }
         }
-        .frame(minWidth: 480, minHeight: 300)
+        .frame(minWidth: 720, minHeight: 300)
     }
 
     /// Где картинка внутри окна (вписана с сохранением пропорций).
@@ -2412,16 +2438,21 @@ private struct ShareViewerView: View {
     private func drawGesture(rect: CGRect) -> some Gesture {
         DragGesture(minimumDistance: 0)
             .onChanged { value in
-                guard viewer.tool == .draw, viewer.state == .watching,
-                      let point = normalized(value.location, in: rect) else { return }
-                stroke.append(point)
+                guard !viewer.marksForbidden, viewer.state == .watching, let point = normalized(value.location, in: rect) else { return }
+                switch viewer.tool {
+                case .draw: stroke.append(point)
+                case .arrow, .rectangle:
+                    guard let start = normalized(value.startLocation, in: rect) else { return }
+                    stroke = viewer.tool == .arrow ? ShareShape.arrow(from: start, to: point, size: rect.size) : ShareShape.rectangle(from: start, to: point)
+                case .ping, .off: break
+                }
             }
             .onEnded { value in
-                guard viewer.state == .watching else { return }
+                guard viewer.state == .watching, !viewer.marksForbidden else { return stroke = [] }
                 switch viewer.tool {
                 case .ping:
                     if let point = normalized(value.location, in: rect) { viewer.sendPing(point) }
-                case .draw:
+                case .draw, .arrow, .rectangle:
                     // Длинную линию упрощаем: не больше ~300 точек.
                     let step = max(1, stroke.count / 300)
                     let points = stride(from: 0, to: stroke.count, by: step).map { stroke[$0] }
@@ -2433,21 +2464,31 @@ private struct ShareViewerView: View {
             }
     }
 
+    /// Кадр есть, но он не живой: обрыв, конец или ведущий переподключается.
+    private var frozen: Bool { viewer.hasPicture && (viewer.stale || viewer.hostReconnecting || viewer.state != .watching) }
+
+    private func withLastFrame(_ text: String) -> String { viewer.hasPicture ? text + " " + L("На экране последний кадр.") : text }
+
     @ViewBuilder private var status: some View {
         switch viewer.state {
         case .connecting:
             ViewerStatusCard(.progress(L("Подключаюсь…")))
-        case .watching where viewer.frame == nil && video.size == nil:
-            ViewerStatusCard(.progress(L("Жду картинку…")))
         case .watching where viewer.hostReconnecting:
-            ViewerStatusCard(.notice(L("Ведущий переподключается…")))
+            ViewerStatusCard(.message(L("%@: пропала связь", viewer.hostLabel), detail: withLastFrame(L("Ждём до 45 секунд.")), busy: true,
+                                      close: { viewer.closeWindow() }))
+        case .watching where viewer.stale || !viewer.hasPicture:
+            ViewerStatusCard(.progress(L("Жду картинку…")))
         case .waiting:
-            ViewerStatusCard(.progress(L("Ждём, пока %@ разрешит подключение…", "\(ShareCode.display(viewer.code))")))
+            ViewerStatusCard(.message(L("Ждём ответа"), detail: L("%@: решает, показать ли вам экран.", viewer.hostLabel), busy: true,
+                                      closeTitle: L("Отменить запрос"), close: { viewer.closeWindow() }))
         case .reconnecting(let attempt):
-            ViewerStatusCard(.reconnecting(ShareViewerReconnect.status(attempt: attempt)) {
-                viewer.disconnect()
-                viewer.endManually()
-            })
+            ViewerStatusCard(.message(L("Связь прервалась"), detail: withLastFrame(ShareViewerReconnect.status(attempt: attempt)), busy: true,
+                                      close: { viewer.closeWindow() }))
+        case .ended(let message) where viewer.keyChange == nil:
+            let detail = viewer.ending?.detail(name: viewer.hostLabel)
+            ViewerStatusCard(.message(message.text, detail: viewer.hasPicture ? withLastFrame(detail ?? "").trimmingCharacters(in: .whitespaces) : detail,
+                                      retryTitle: viewer.ending?.retryTitle, retry: viewer.ending == nil ? nil : { viewer.retry() },
+                                      close: { viewer.closeWindow() }))
         case .ended(let message):
             // Кнопки и в окне просмотра: из поповера или по macutils://watch страницы настроек перед глазами нет.
             ViewerStatusCard(.ended(message.text, warning: viewer.keyChange?.warning,
@@ -2481,7 +2522,7 @@ private struct ShareViewerView: View {
 
     /// Метка в углу: идёт трансляция и качество картинки.
     @ViewBuilder private var badge: some View {
-        if viewer.state == .watching, frameSize != nil || viewer.frame != nil {
+        if viewer.state == .watching, !frozen, frameSize != nil || viewer.frame != nil {
             ShareViewerBadge(height: frameSize.map { Int($0.height) }, mode: viewer.videoModeLabel)
                 .padding(12)
         }
@@ -2491,7 +2532,8 @@ private struct ShareViewerView: View {
     @ViewBuilder private var toolbar: some View {
         if viewer.state == .watching {
             ShareViewerToolbar(tool: $viewer.tool, color: $viewer.color, monitors: viewer.monitors,
-                               requestDisplay: { viewer.requestDisplay($0) }) { viewer.playGame() }
+                               forbidden: viewer.marksForbidden ? viewer.hostLabel : nil,
+                               requestDisplay: { viewer.requestDisplay($0) }, leave: { viewer.closeWindow() }) { viewer.playGame() }
         }
     }
 }
@@ -2500,7 +2542,9 @@ private struct ShareViewerView: View {
 package enum ViewerStatusContent {
     case progress(String)
     case notice(String)
-    case reconnecting(String, disconnect: () -> Void)
+    /// Заголовок, пояснение и кнопки: ожидание, обрыв, конец. `busy` — что-то ещё происходит само.
+    case message(String, detail: String?, busy: Bool = false, retryTitle: String? = nil, retry: (() -> Void)? = nil,
+                 closeTitle: String? = nil, close: () -> Void)
     case ended(String, warning: String?, accept: (() -> Void)?, dismiss: (() -> Void)?)
 }
 
@@ -2528,12 +2572,21 @@ package struct ViewerStatusCard: View {
                 Text(text).font(DS.Font.bodyStrong).foregroundStyle(.dsText)
             }
             .floating(.pill)
-        case .reconnecting(let text, let disconnect):
-            VStack(spacing: DS.Space.m) {
-                ProgressView()
-                Text(text).font(DS.Font.bodyStrong).foregroundStyle(.dsText).multilineTextAlignment(.center)
-                Button(L("Отключиться"), action: disconnect).buttonStyle(.graphite(.secondary, size: .compact))
+        case .message(let title, let detail, let busy, let retryTitle, let retry, let closeTitle, let close):
+            VStack(alignment: .leading, spacing: DS.Space.m) {
+                HStack(spacing: DS.Space.s) {
+                    if busy { ProgressView().controlSize(.small) }
+                    Text(title).font(DS.Font.dialogTitle).foregroundStyle(.dsText).fixedSize(horizontal: false, vertical: true)
+                }
+                if let detail, !detail.isEmpty {
+                    Text(detail).font(DS.Font.rowSub).foregroundStyle(.dsMute).fixedSize(horizontal: false, vertical: true)
+                }
+                HStack(spacing: DS.Space.s) {
+                    if let retry, let retryTitle { Button(retryTitle, action: retry).buttonStyle(.graphite(.primary, size: .compact)) }
+                    Button(closeTitle ?? L("Закрыть"), action: close).buttonStyle(.graphite(.secondary, size: .compact))
+                }
             }
+            .frame(width: 380, alignment: .leading)
             .padding(DS.Space.l).floating(.panel)
         case .ended(let message, let warning, let accept, let dismiss):
             VStack(spacing: DS.Space.m) {
@@ -2591,31 +2644,59 @@ package struct ShareViewerBadge: View {
     }
 }
 
-/// Панель инструментов зрителя (как в `MacWatch.dc.html`): метка, рисование, выкл — значками (активный — лайм), цвет,
-/// «Сыграть». Подписи — во всплывающих подсказках. Цвета те же, что понимает ведущий (`ShareMark.palette`).
+/// Панель инструментов зрителя: смотреть, указать, перо, стрелка, рамка (активный — лайм), цвет, «Сыграть», «Отключиться».
+/// `forbidden` — имя ведущего, который запретил рисовать: вместо инструментов — объяснение. Цвета те же, что понимает ведущий (`ShareMark.palette`).
 /// Толщины линии в протоколе нет — её в панели нет.
 package struct ShareViewerToolbar: View {
     @Binding package var tool: ShareViewer.Tool
     @Binding package var color: String
     /// Мониторы ведущего: раздел есть, только если ведущий их объявил.
     package let monitors: ShareMonitorPicker
+    package let forbidden: String?
     package let requestDisplay: (Int) -> Void
+    package let leave: () -> Void
     package let playGame: () -> Void
 
     package init(tool: Binding<ShareViewer.Tool>, color: Binding<String>, monitors: ShareMonitorPicker = ShareMonitorPicker(),
-         requestDisplay: @escaping (Int) -> Void = { _ in }, playGame: @escaping () -> Void) {
+                 forbidden: String? = nil, requestDisplay: @escaping (Int) -> Void = { _ in }, leave: @escaping () -> Void = {}, playGame: @escaping () -> Void) {
         _tool = tool
         _color = color
         self.monitors = monitors
+        self.forbidden = forbidden
         self.requestDisplay = requestDisplay
+        self.leave = leave
         self.playGame = playGame
     }
 
     package var body: some View {
         HStack(spacing: 4) {
-            toolButton(.ping, symbol: "scope", title: L("Метка"))
-            toolButton(.draw, symbol: "pencil", title: L("Рисовать"))
-            toolButton(.off, symbol: "hand.raised.slash", title: L("Выкл"))
+            if let forbidden {
+                Text(L("%@: рисовать не разрешено", forbidden)).font(DS.Font.rowSub).foregroundStyle(.dsMute).lineLimit(1).padding(.horizontal, 8)
+            } else {
+                tools
+            }
+            separator
+            ViewerToolButton(symbol: "number", title: L("Сыграть"), selected: false, action: playGame)
+                .help(L("Крестики-нолики с ведущим"))
+            if !monitors.list.isEmpty {
+                separator
+                MonitorSwitcher(picker: monitors, request: requestDisplay)
+            }
+            separator
+            Button(L("Отключиться"), action: leave).buttonStyle(.graphite(.secondary, size: .compact))
+        }
+        .padding(8)
+        .background(Color.dsPanel, in: RoundedRectangle(cornerRadius: DS.Radius.floating, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: DS.Radius.floating, style: .continuous).strokeBorder(Color.dsLine, lineWidth: 1))
+    }
+
+    @ViewBuilder private var tools: some View {
+        Group {
+            toolButton(.off, symbol: "eye", title: L("Смотреть")).help(L("Просто смотреть: клики ничего не рисуют"))
+            toolButton(.ping, symbol: "scope", title: L("Указать")).help(L("Клик ставит метку «сюда» на экране ведущего"))
+            toolButton(.draw, symbol: "pencil", title: L("Перо")).help(L("Ведите мышью: линия на экране ведущего, через 5 секунд исчезнет"))
+            toolButton(.arrow, symbol: "arrow.up.right", title: L("Стрелка")).help(L("Потяните от начала к цели"))
+            toolButton(.rectangle, symbol: "rectangle", title: L("Рамка")).help(L("Потяните от угла к углу"))
             separator
             ForEach(ShareMark.palette, id: \.name) { item in
                 Button { color = item.name } label: {
@@ -2630,18 +2711,7 @@ package struct ShareViewerToolbar: View {
                 .accessibilityLabel(Self.colorTitle(item.name))
                 .accessibilityAddTraits(color == item.name ? .isSelected : [])
             }
-            separator
-            ViewerToolButton(symbol: "number", title: L("Сыграть"), selected: false, action: playGame)
-                .help(L("Крестики-нолики с ведущим"))
-            if !monitors.list.isEmpty {
-                separator
-                MonitorSwitcher(picker: monitors, request: requestDisplay)
-            }
         }
-        .padding(8)
-        .background(Color.dsPanel, in: RoundedRectangle(cornerRadius: DS.Radius.floating, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: DS.Radius.floating, style: .continuous).strokeBorder(Color.dsLine, lineWidth: 1))
-        .help(L("Клик — метка «сюда!» на экране ведущего; «Рисовать» — ведите мышью. Всё исчезает само через пару секунд."))
     }
 
     private var separator: some View {
@@ -2664,7 +2734,7 @@ package struct ShareViewerToolbar: View {
     }
 }
 
-/// Кнопка-значок панели зрителя: 44×44, радиус 12; выбранная — лайм.
+/// Кнопка панели зрителя: значок и подпись; выбранная — лайм.
 private struct ViewerToolButton: View {
     package let symbol: String
     package let title: String
@@ -2676,16 +2746,18 @@ private struct ViewerToolButton: View {
     package var body: some View {
         let shape = RoundedRectangle(cornerRadius: DS.Radius.iconButton, style: .continuous)
         Button(action: action) {
-            Image(systemName: symbol)
-                .font(.system(size: 18, weight: .medium))
+            VStack(spacing: 2) {
+                Image(systemName: symbol).font(.system(size: 16, weight: .medium)).frame(height: 20)
+                Text(title).font(DS.Font.manrope(11, .semibold, relativeTo: .caption)).lineLimit(1).fixedSize()
+            }
                 .foregroundStyle(selected ? Color.dsAccInk : Color.dsText)
-                .frame(width: 44, height: 44)
+                .padding(.horizontal, 8)
+                .frame(minWidth: 52, minHeight: 44)
                 .background(selected ? Color.dsAcc : (hovered ? Color.dsField : .clear), in: shape)
                 .contentShape(shape)
         }
         .buttonStyle(PressScaleStyle())
         .onHover { hovered = $0 }
-        .help(title)
         .accessibilityLabel(title)
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
@@ -2794,6 +2866,7 @@ package struct ScreenSharePage: View {
         }
         // В эфире — сразу: у зрителей кнопка пропадает или появляется.
         .onChange(of: allowMonitorSwitch) { share.announceDisplays() }
+        .onChange(of: allowMarks) { share.announceDisplays() }
 
         GroupLabel(L("Звук"))
         ListCard {
@@ -3133,12 +3206,10 @@ package enum ShareJPEG {
     }
 }
 
-/// Паузы между попытками ведущего вернуться на сервер: 44 с частых попыток (relay ждёт ведущего 45 с, потом зрителей
-/// отключает), затем раз в 30 с ещё 10 минут — захват не останавливается, после возврата эфир идёт под тем же ID.
+/// Паузы между попытками ведущего вернуться на сервер: 44 с — relay ждёт ведущего 45 с, потом отключает зрителей. Дальше
+/// показывать некому: трансляция останавливается, а ведущий видит причину и «Начать снова».
 package enum ShareHostReconnect {
-    package static let quick: [UInt64] = [1, 2, 3, 5, 8, 10, 15]
-    package static let slow: [UInt64] = Array(repeating: 30, count: 20)
-    package static var delays: [UInt64] { quick + slow }
+    package static let delays: [UInt64] = [1, 2, 3, 5, 8, 10, 15]
     /// Сколько секунд отводится на одну попытку сверх паузы (рукопожатие висит не дольше системных 60 с).
     package static let attemptAllowance: UInt64 = 60
 
@@ -3348,7 +3419,7 @@ private final class Picker: NSObject, SCContentSharingPickerObserver {
 /// «Не передавать звук этих программ» — единственное, что не идёт зрителям (кроме самого Mac Utils): звонки и
 /// остальной звук системы передаются, пока программу здесь не отметили.
 /// Заглушённая программа — красный чип (как в окне зрителя и на Windows).
-private struct MutedAppsList: View {
+struct MutedAppsList: View {
     package var demo = false
     @State private var muted: Set<String> = []
     @State private var apps: [(id: String, name: String, icon: NSImage)] = []

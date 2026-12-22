@@ -16940,6 +16940,23 @@
         }
       }
     },
+    "Плашка трансляции: скрыть и показать" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Broadcast bar: hide and show"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Плашка трансляції: сховати й показати"
+          }
+        }
+      }
+    },
     "Плеер Mac Utils" : {
       "extractionState" : "manual",
       "localizations" : {

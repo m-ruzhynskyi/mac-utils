@@ -91,7 +91,7 @@ enum AppAction: Equatable {
     case breakNow, warmPreview, warmToggle
     case keepAwake(KeepAwakeChoice)
     case sortDownloads, openDownloads
-    case shareStart(screen: Bool), shareStop, shareToggle(screen: Bool)
+    case shareStart(screen: Bool), shareStop, shareToggle(screen: Bool), shareBar
     case watch(code: String)
     case viewerMonitor(Int)
     case player, playerOpen(path: String), playerTogglePlay, playerContinue
@@ -139,6 +139,7 @@ enum AppAction: Equatable {
         case .pcDesktop: self = .pcDesktop
         case .openOnPC: self = .openOnPC
         case .connectPC: self = .connectPC
+        case .shareBar: self = .shareBar
         }
     }
 
@@ -207,6 +208,7 @@ enum AppAction: Equatable {
         case .copilotPanel: CopilotGlue.shared.togglePanel()
         case .openOnPC: PCLinksGlue.openSelection()
         case .connectPC: PCRemoteCenter.connectPrimary()
+        case .shareBar: ShareBar.shared.toggle()
         case .hiddenScreenToggle:
             let c = HiddenScreenUI.controller
             c.setEnabled(!c.state.isEnabled)

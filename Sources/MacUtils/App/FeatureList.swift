@@ -122,7 +122,7 @@ enum FeatureList {
           category: .calls, keys: [Pref.annotate], hotKeyIDs: ids(.annotate), permissions: [.screenRecording]),
         F(id: "share", section: .share, title: LK("Трансляция экрана"),
           summary: LK("Показать свой экран по коду, без сторонних программ."), symbol: "dot.radiowaves.left.and.right",
-          category: .calls, keys: own("share"), ownsKey: true, permissions: [.screenRecording]),
+          category: .calls, keys: own("share"), ownsKey: true, hotKeyIDs: ids(.shareBar), permissions: [.screenRecording]),
         F(id: "gaze", section: .gaze, title: LK("Взгляд в камеру"),
           summary: LK("В звонке взгляд направлен в камеру, даже когда вы смотрите на экран."), symbol: "eye",
           category: .calls, keys: own("gaze"), ownsKey: true, freshDefault: false, permissions: [.camera]),

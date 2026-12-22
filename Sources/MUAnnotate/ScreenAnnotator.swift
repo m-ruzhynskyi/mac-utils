@@ -38,6 +38,9 @@ package final class ScreenAnnotator: ObservableObject {
     /// Штрихи сами исчезают через несколько секунд — удобно на демонстрации.
     @Published package var fading = false
     @Published package private(set) var isActive = false
+    /// Рисование для зрителей трансляции: панель внизу с подписями (зрители её не видят), без снимка экрана.
+    @Published package private(set) var forShare = false
+    package var toolbarWindowNumber: Int? { toolbarPanel?.windowNumber }
 
     /// Рисовать «сквозь клики»: рисунок остаётся, мышь работает с программами. Удержание ⌥ на время переворачивает режим.
     @Published package var clickThrough = false {
@@ -78,17 +81,44 @@ package final class ScreenAnnotator: ObservableObject {
                    uniquingKeysWith: { first, _ in first })
     }
 
-    package func start() {
-        guard !isActive, let mouseScreen = NSScreen.withMouse ?? NSScreen.main else { return }
+    /// «Рисовать» на плашке трансляции. Уже рисуют (⌃⌥A) — рисунок остаётся, панель меняется на панель для зрителей.
+    package func startForShare(on screen: NSScreen?) {
+        clickThrough = false
+        guard isActive else {
+            forShare = true
+            return start(on: screen)
+        }
+        guard !forShare else { return }
+        forShare = true
+        toolbarPanel?.orderOut(nil)
+        if let screen = screen ?? NSScreen.withMouse ?? NSScreen.main { showToolbar(on: screen) }
+        AppRouter.shared.drawingChanged(true)
+    }
+
+    package func stopForShare() { if forShare { stop() } }
+
+    package func start(on screen: NSScreen? = nil) {
+        guard !isActive, let mouseScreen = screen ?? NSScreen.withMouse ?? NSScreen.main else { return }
         isActive = true
         optionHeld = false
         // Холст на каждом экране: рисовать можно на любом мониторе без перезапуска.
         rebuildOverlays(preferred: mouseScreen.displayID)
+        showToolbar(on: mouseScreen)
 
+        screenObserver = NotificationCenter.default.addObserver(
+            forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { _ in
+            MainActor.assumeIsolated { ScreenAnnotator.shared.screensChanged() }
+        }
+        installOptionMonitors()
+        AppRouter.shared.refreshRecordingFilter()
+        AppRouter.shared.drawingChanged(true)
+    }
+
+    private func showToolbar(on mouseScreen: NSScreen) {
         let host = FirstMouseHostingView(rootView: AnnotationToolbar(annotator: self))
         let size = host.fittingSize
         let bar = HUDPanel(contentRect: NSRect(x: mouseScreen.frame.midX - size.width / 2,
-                                               y: mouseScreen.visibleFrame.maxY - size.height - 12,
+                                               y: forShare ? mouseScreen.visibleFrame.minY + 14 : mouseScreen.visibleFrame.maxY - size.height - 12,
                                                width: size.width, height: size.height),
                            styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         bar.isOpaque = false
@@ -98,20 +128,17 @@ package final class ScreenAnnotator: ObservableObject {
         bar.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
         bar.isMovableByWindowBackground = true
         bar.contentView = host
-        bar.orderFrontRegardlessOnScreen()
         toolbarPanel = bar
-
-        screenObserver = NotificationCenter.default.addObserver(
-            forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { _ in
-            MainActor.assumeIsolated { ScreenAnnotator.shared.screensChanged() }
-        }
-        installOptionMonitors()
-        AppRouter.shared.refreshRecordingFilter()
+        // Для трансляции — прозрачной, пока окно не исключено из картинки для зрителей.
+        if forShare { bar.alphaValue = 0 }
+        bar.orderFrontRegardlessOnScreen()
+        if forShare { AppRouter.shared.hideFromViewers { [weak bar] in bar?.alphaValue = 1 } }
     }
 
     package func stop() {
         guard isActive else { return }
         isActive = false
+        forShare = false
         for overlay in overlays.values { overlay.panel.orderOut(nil) }
         overlays = [:]
         toolbarPanel?.orderOut(nil)
@@ -124,6 +151,7 @@ package final class ScreenAnnotator: ObservableObject {
         for monitor in flagMonitors { NSEvent.removeMonitor(monitor) }
         flagMonitors = []
         AppRouter.shared.refreshRecordingFilter()
+        AppRouter.shared.drawingChanged(false)
     }
 
     // MARK: Экраны
@@ -402,6 +430,10 @@ private struct AnnotationToolbar: View {
     @ObservedObject package var annotator: ScreenAnnotator
 
     package var body: some View {
+        if annotator.forShare { ShareDrawingToolbar(annotator: annotator) } else { compact }
+    }
+
+    private var compact: some View {
         HStack(spacing: 6) {
             ForEach(ScreenAnnotator.Tool.allCases) { tool in
                 Button { annotator.tool = tool } label: {
@@ -447,5 +479,74 @@ private struct AnnotationToolbar: View {
         .padding(.vertical, 6)
         .background(.regularMaterial, in: Capsule())
         .padding(2)
+    }
+}
+
+/// Панель рисования для трансляции: те же инструменты, но с подписями и «Мышь» отдельной кнопкой.
+/// Без `.help`: подсказка — отдельное окно, её увидели бы зрители.
+package struct ShareDrawingToolbar: View {
+    @ObservedObject package var annotator: ScreenAnnotator
+
+    package init(annotator: ScreenAnnotator) { self.annotator = annotator }
+
+    package var body: some View {
+        HStack(spacing: 4) {
+            item(L("Мышь"), "cursorarrow", selected: annotator.clickThrough) { annotator.clickThrough = true }
+                .accessibilityHint(L("Рисунок остаётся, мышь работает с программами"))
+            tool(.pen, L("Перо"))
+            tool(.highlighter, L("Маркер"))
+            tool(.arrow, L("Стрелка"))
+            tool(.rectangle, L("Рамка"))
+            divider
+            ForEach(ScreenAnnotator.colors, id: \.self) { color in
+                Button { annotator.color = color } label: {
+                    Circle().fill(Color(nsColor: color)).frame(width: 22, height: 22)
+                        .overlay(Circle().strokeBorder(Color.black.opacity(0.25), lineWidth: 1))
+                        .padding(3)
+                        .overlay(Circle().strokeBorder(annotator.color == color ? Color.dsText : .clear, lineWidth: 2))
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(L("Цвет"))
+                .accessibilityAddTraits(annotator.color == color ? .isSelected : [])
+            }
+            divider
+            item(L("Исчезает"), "timer", selected: annotator.fading) { annotator.fading.toggle() }
+                .accessibilityHint(annotator.fading ? L("Штрихи исчезают через 3 секунды") : L("Штрихи остаются"))
+            item(L("Отменить"), "arrow.uturn.backward") { annotator.undo() }
+            item(L("Стереть"), "trash") { annotator.clear() }
+            item(L("Готово"), "checkmark") { annotator.stop() }
+                .accessibilityHint(L("Убрать рисунок и закончить (Esc)"))
+        }
+        .padding(8)
+        .background(Color.dsPanel, in: RoundedRectangle(cornerRadius: DS.Radius.floating, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: DS.Radius.floating, style: .continuous).strokeBorder(Color.dsLine, lineWidth: 1))
+        .fixedSize()
+    }
+
+    private var divider: some View { Rectangle().fill(Color.dsLine).frame(width: 1, height: 28).padding(.horizontal, 4).accessibilityHidden(true) }
+
+    private func tool(_ tool: ScreenAnnotator.Tool, _ title: String) -> some View {
+        item(title, tool.symbol, selected: !annotator.clickThrough && annotator.tool == tool) {
+            annotator.tool = tool
+            annotator.clickThrough = false
+        }
+    }
+
+    private func item(_ title: String, _ symbol: String, selected: Bool = false, action: @escaping () -> Void) -> some View {
+        let shape = RoundedRectangle(cornerRadius: DS.Radius.iconButton, style: .continuous)
+        return Button(action: action) {
+            VStack(spacing: 2) {
+                Image(systemName: symbol).font(.system(size: 16, weight: .medium)).frame(height: 20)
+                Text(title).font(DS.Font.manrope(11, .semibold, relativeTo: .caption)).fixedSize()
+            }
+            .foregroundStyle(selected ? Color.dsAccInk : Color.dsText)
+            .padding(.horizontal, 8)
+            .frame(minWidth: 52, minHeight: 44)
+            .background(selected ? Color.dsAcc : .clear, in: shape)
+            .contentShape(shape)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(title)
+        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 }
