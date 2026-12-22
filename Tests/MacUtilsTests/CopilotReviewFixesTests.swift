@@ -86,13 +86,35 @@ final class CopilotReviewFixesTests: XCTestCase {
 
     /// п.5: процесса Codex уже нет — запрос сразу ошибка, а не 45 с ожидания.
     func testRequestToDeadCodexFailsAtOnce() async throws {
-        let host = CodexWarmHost(executable: try fakeCodex(mcp: "echo '[]'", started: folder.appendingPathComponent("s").path, exitAfterInit: true))
+        let host = CodexWarmHost(executable: try fakeCodex(mcp: "echo '[]'", started: folder.appendingPathComponent("s").path, afterInit: "exit 0;"))
         try await host.warmUp()
         try await Task.sleep(nanoseconds: 300_000_000)
         let t = Date()
-        do { _ = try await host.ask(prompt: "вопрос", system: "s", model: nil, effort: nil); XCTFail("процесса нет") } catch {}
+        await assertAskFails(host, "процесса нет")
         XCTAssertLessThan(Date().timeIntervalSince(t), 3)
         await host.shutdown()
+    }
+
+    /// Вывод Codex закончился, а сам процесс ещё числится живым (на занятой машине так бывает и при обычном выходе): запрос —
+    /// ошибка, а не вечное ожидание. Раньше `testRequestToDeadCodexFailsAtOnce` из-за этого висел до тайм-аута шарда CI.
+    func testRequestAfterCodexOutputEndedDoesNotHang() async throws {
+        let host = CodexWarmHost(executable: try fakeCodex(mcp: "echo '[]'", started: folder.appendingPathComponent("s").path,
+                                                           afterInit: "exec >&-; sleep 20; exit 0;"))
+        try await host.warmUp()
+        try await Task.sleep(nanoseconds: 300_000_000)
+        await assertAskFails(host, "вывода больше нет")
+        await host.shutdown()
+    }
+
+    /// Вопрос кончается ошибкой за 10 с. Не кончился — провал теста, а не зависание: `shutdown()` отпускает ожидающий запрос.
+    private func assertAskFails(_ host: CodexWarmHost, _ message: String, file: StaticString = #filePath, line: UInt = #line) async {
+        let watchdog = Task {
+            try await Task.sleep(nanoseconds: 10_000_000_000)
+            XCTFail("\(message): вопрос завис", file: file, line: line)
+            await host.shutdown()
+        }
+        do { _ = try await host.ask(prompt: "вопрос", system: "s", model: nil, effort: nil); XCTFail(message, file: file, line: line) } catch {}
+        watchdog.cancel()
     }
 
     // MARK: п.4 — отмена у тёплого Claude
@@ -187,13 +209,13 @@ final class CopilotReviewFixesTests: XCTestCase {
     // MARK: Помощники
 
     /// Подставной codex: `mcp list` — по `mcp`, `app-server` — отмечает запуск в `started` и отвечает на initialize.
-    private func fakeCodex(mcp: String, started: String, exitAfterInit: Bool = false) throws -> String {
+    private func fakeCodex(mcp: String, started: String, afterInit: String = "") throws -> String {
         try script("codex", """
         if printf '%s ' "$@" | grep -q 'mcp list'; then \(mcp); exit 0; fi
         touch '\(started)'
         while IFS= read -r line; do
           id=$(printf '%s' "$line" | sed -n 's/^{"id":\\([0-9][0-9]*\\),.*/\\1/p')
-          if [ -n "$id" ]; then printf '{"id":%s,"result":{}}\\n' "$id"; \(exitAfterInit ? "exit 0;" : "") fi
+          if [ -n "$id" ]; then printf '{"id":%s,"result":{}}\\n' "$id"; \(afterInit) fi
         done
         """)
     }
