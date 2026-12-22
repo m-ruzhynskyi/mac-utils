@@ -291,8 +291,8 @@ fn soak() {
     println!("кругов {round}, память: {early} → {last} КБ, событий состояния {state}");
     assert!(round > 20 && last < early + 40_000, "память растёт: {early} → {last} КБ");
     assert!(!r.events.iter().any(|e| e.contains(r#""ev":"error""#)), "были ошибки: {:?}", r.events);
-    let closing = r.events.iter().rev().find_map(|e| e.split(r#""closing":"#).nth(1)).unwrap().trim_end_matches('}').parse::<u32>().unwrap();
-    assert!(closing <= 2, "съёмки не закрываются: {closing}");
+    let stuck = r.events.iter().rev().find_map(|e| e.split(r#""stuck":"#).nth(1)).unwrap().trim_end_matches('}').parse::<u32>().unwrap();
+    assert!(stuck == 0, "съёмки не закрываются: {stuck}");
     decode(&r.frames);
 }
 

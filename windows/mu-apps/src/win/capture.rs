@@ -7,7 +7,6 @@ use super::Shared;
 use crate::gate::{black_area, grid, Gate, Tick};
 use crate::geo::{corner_radius, rounded_parts, Area};
 use crate::lock;
-use std::sync::atomic::{AtomicU32, Ordering::SeqCst};
 use std::sync::{Arc, Mutex};
 use windows::core::{Interface, Result};
 use windows::Foundation::TypedEventHandler;
@@ -134,8 +133,23 @@ impl Canvas {
 type Tex = (ID3D11Texture2D, i32, i32);
 /// Когда пришёл самый старый из ещё не забранных кадров.
 type Arrived = Arc<Mutex<Option<i64>>>;
-/// Сколько съёмок сейчас закрывается.
-pub static CLOSING: AtomicU32 = AtomicU32::new(0);
+/// Съёмки, которые сейчас закрываются: номер окна, начало, шаг.
+static CLOSING: Mutex<Vec<(u32, i64, &str)>> = Mutex::new(vec![]);
+/// Сколько съёмок закрывается дольше пяти секунд. Новые называет в журнале.
+pub fn stuck(told: &mut usize) -> usize {
+    let now = now100();
+    let old: Vec<_> = lock(&CLOSING).iter().filter(|c| now - c.1 > 50_000_000).copied().collect();
+    for (id, _, at) in old.iter().skip(*told) {
+        eprintln!("съёмка окна {id} не закрывается: {at}");
+    }
+    *told = old.len();
+    old.len()
+}
+fn closing(begin: i64, at: &'static str) {
+    if let Some(c) = lock(&CLOSING).iter_mut().find(|c| c.1 == begin) {
+        c.2 = at;
+    }
+}
 
 /// Одно снимаемое окно.
 pub struct Layer {
@@ -160,22 +174,25 @@ impl Drop for Layer {
     fn drop(&mut self) {
         let (Some(pool), Some(session)) = (self.pool.take(), self.session.take()) else { return };
         let (own, token, id) = (Shared((pool, session)), self.token, self.id);
-        CLOSING.fetch_add(1, SeqCst);
-        // Windows иногда надолго застревает в закрытии сеанса. Главный цикл из-за этого стоять не должен.
+        let begin = now100();
+        lock(&CLOSING).push((id, begin, "ожидание"));
+        // Окно обычно закрылось только что, и Windows сама ещё убирает его съёмку. Закрывать её в этот же миг
+        // опасно: вызов может застрять внутри Windows навсегда. Поэтому отдельный поток и пауза.
         std::thread::spawn(move || {
-            let begin = now100();
             let (pool, session) = own.get();
             let _ = pool.RemoveFrameArrived(token);
+            std::thread::sleep(std::time::Duration::from_millis(500));
+            closing(begin, "сеанс");
             let _ = session.Close();
+            closing(begin, "кадры");
             while let Ok(f) = pool.TryGetNextFrame() {
                 let _ = f.Close();
             }
+            closing(begin, "пул");
             let _ = pool.Close();
-            let ms = (now100() - begin) / 10_000;
-            if ms > 1000 {
-                eprintln!("съёмка окна {id} закрывалась {ms} мс");
-            }
-            CLOSING.fetch_sub(1, SeqCst);
+            closing(begin, "объекты");
+            drop(own);
+            lock(&CLOSING).retain(|c| c.1 != begin);
         });
     }
 }
