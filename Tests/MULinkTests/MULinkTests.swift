@@ -374,6 +374,7 @@ final class MULinkTests: XCTestCase {
     /// Двойник ПК — как новый Share: на `shutdown` от связанного Mac — `ack` `ok: false` `unsupported`, без связи — `not-paired`.
     func testTwinAnswersShutdownUnsupported() throws {
         let core = LinkPCCore(key: LinkKey(), name: "ПК", version: "1")
+        core.speaks = 1
         let mac = LinkKey()
         var session = LinkPCSession(core: core)
         let shutdown = LinkCodec.encode(LinkFrame(id: "c4", message: .unknown(type: "shutdown")))
@@ -415,12 +416,13 @@ final class MULinkTests: XCTestCase {
     func testFiveWrongCodesBurnTheCode() async throws {
         let twin = try makeTwin()
         let client = makeClient(twin)
+        twin.core.maxAttemptsPerAddress = .max // адрес у тестов один; предел на адрес — в LinkV2Tests
         let code = twin.core.openPairing(code: "424242")
         var results: [LinkClient.PairOutcome] = []
         for _ in 1...5 { results.append(await client.pair(host: "127.0.0.1", code: "000000")) }
         XCTAssertEqual(results, [4, 3, 2, 1].map { .badCode(attemptsLeft: $0) } + [.codeBurned])
         let r5 = await client.pair(host: "127.0.0.1", code: code)
-        XCTAssertEqual(r5, .closed)
+        XCTAssertEqual(r5, .codeBurned)
         XCTAssertEqual(client.state, .notPaired)
     }
 

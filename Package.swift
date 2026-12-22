@@ -4,6 +4,9 @@ import PackageDescription
 let package = Package(
     name: "MacUtils",
     platforms: [.macOS(.v14)],
+    // Единственная внешняя зависимость: libsodium (ISC) — только ristretto255 для сопряжения MU Link v2, её нет в CryptoKit.
+    // Версия закреплена точно, коммит — в Package.resolved. Лицензия — Resources/Licenses, список — THIRD_PARTY.md.
+    dependencies: [.package(url: "https://github.com/jedisct1/swift-sodium.git", exact: "0.12.0")],
     targets: [
         // Языки интерфейса (uk, en, ru): выбранный язык, строки из каталогов модулей без перезапуска. Ни от чего не зависит.
         .target(
@@ -247,10 +250,16 @@ let package = Package(
             resources: [.copy("Localizable.xcstrings")]
         ),
         // «Взгляд в камеру»: поправка взгляда (MediaPipe Iris в Core ML) и свой сервер Syphon для OBS.
+        // Криптография MU Link v2: CPace, журнал, ключи, запечатанные записи. Только склейка CryptoKit и libsodium по спецификации.
+        .target(
+            name: "MULinkCrypto",
+            dependencies: [.product(name: "Clibsodium", package: "swift-sodium")],
+            path: "Sources/MULinkCrypto"
+        ),
         // MU Link: прямой канал Mac Utils ↔ Mac Utils Share на ПК через Tailscale (docs/mu-link-protocol.md). Mac только подключается.
         .target(
             name: "MULink",
-            dependencies: ["MUL10n", "MUCore", "MUDesign"],
+            dependencies: ["MUL10n", "MUCore", "MUDesign", "MULinkCrypto"],
             path: "Sources/MULink",
             resources: [.copy("Localizable.xcstrings")]
         ),
@@ -376,8 +385,13 @@ let package = Package(
         ),
         // MU Link: свои тесты, без приложения (двойник ПК на 127.0.0.1, общие векторы Tests/Fixtures/mu-link).
         .testTarget(
+            name: "MULinkCryptoTests",
+            dependencies: ["MULinkCrypto"],
+            path: "Tests/MULinkCryptoTests"
+        ),
+        .testTarget(
             name: "MULinkTests",
-            dependencies: ["MULink", "MUCore"],
+            dependencies: ["MULink", "MULinkCrypto", "MUCore"],
             path: "Tests/MULinkTests"
         ),
         .testTarget(

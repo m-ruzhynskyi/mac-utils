@@ -28,6 +28,7 @@ package struct LinkSettingsView: View {
         GroupLabel(L("Связь с ПК"))
         ListCard {
             FeatureStatusRow(tone: tone, label: client.state.text, detail: detail)
+            if let protection { FeatureStatusRow(tone: protection.tone, label: protection.text, detail: nil) }
             if let pair = client.pair {
                 Row(pair.displayName,
                     subtitle: LinkCrypto.fingerprint(pair.pcKey).map { L("%@ · ключ %@", pair.host, $0) } ?? pair.host, systemImage: "pc") {
@@ -133,12 +134,23 @@ package struct LinkSettingsView: View {
         return check.refusal.map { ($0, false) }
     }
 
+    /// Защита сеанса, пока ПК на связи: v2 — защищён, старый ПК — предупреждение.
+    private var protection: (tone: DS.Tone, text: String)? { Self.protection(client.isProtected) }
+
+    package static func protection(_ isProtected: Bool?) -> (tone: DS.Tone, text: String)? {
+        switch isProtected {
+        case nil: return nil
+        case true?: return (.success, L("Связь защищена"))
+        case false?: return (.warning, L("%@ на ПК устарела — связь без защиты сеанса. Обновите %@", PCAppName.current, PCAppName.current))
+        }
+    }
+
     private var tone: DS.Tone {
         switch client.state {
         case .online: return .success
         case .connecting, .pairing: return .info
         case .notPaired: return .neutral
-        case .offline(.forgotten, _), .offline(.otherPC, _): return .warning
+        case .offline(.forgotten, _), .offline(.otherPC, _), .offline(.downgraded, _): return .warning
         case .offline: return .danger
         }
     }

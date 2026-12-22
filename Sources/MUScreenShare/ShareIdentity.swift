@@ -20,6 +20,7 @@ package struct KeychainError: Error, CustomStringConvertible {
 /// привязан к хешу конкретной сборки (`partition_id cdhash:…`), и после каждого обновления macOS снова просит пароль.
 package struct FileKeyStore: ShareKeyStore {
     package let url: URL
+    package init(url: URL) { self.url = url }
 
     package static var standard: FileKeyStore {
         let folder = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
@@ -229,6 +230,14 @@ package final class ShareIdentity: @unchecked Sendable {
     package func sign(link message: String) -> String {
         guard message.hasPrefix("mu-link/1\n") else { return "" }
         return sign(message)
+    }
+
+    /// Подпись MU Link v2 для пар, связанных этим ключом до v2: только `mu-link/2 mac-auth`, нулевой байт и ровно 32 байта
+    /// журнала. nil — другое не подписывается.
+    package func sign(linkV2 message: Data) -> Data? {
+        let prefix = Data("mu-link/2 mac-auth".utf8) + [0]
+        guard message.count == prefix.count + 32, message.starts(with: prefix) else { return nil }
+        return try? key().signature(for: message)
     }
 
     private func sign(_ message: String) -> String {
