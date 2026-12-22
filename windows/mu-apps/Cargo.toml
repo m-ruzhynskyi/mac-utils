@@ -35,6 +35,8 @@ unsafe_op_in_unsafe_fn = "deny"
 
 [lints.clippy]
 unwrap_used = "deny"
+# Замок, взятый в заголовке `for` или `match`, держится до конца тела: так помощник зависал при закрытии окна.
+significant_drop_in_scrutinee = "deny"
 expect_used = "deny"
 undocumented_unsafe_blocks = "deny"
 

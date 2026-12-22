@@ -160,7 +160,8 @@ impl Drop for Layer {
         if let Some(p) = &self.pool {
             let _ = p.Close();
         }
-        for (f, _) in lock(&self.frames).drain(..) {
+        let rest = std::mem::take(&mut *lock(&self.frames));
+        for (f, _) in rest {
             let _ = f.Close();
         }
     }
@@ -245,7 +246,9 @@ impl Layer {
         }
         let mut newest: Option<Direct3D11CaptureFrame> = None;
         let mut oldest = i64::MAX;
-        for (f, arrived) in std::mem::take(&mut *lock(&self.frames)) {
+        // Замок отпускаем до `Close`: он ждёт поток захвата, а тот может ждать этот же замок.
+        let fresh = std::mem::take(&mut *lock(&self.frames));
+        for (f, arrived) in fresh {
             // Метка Windows — момент показа и бывает в будущем.
             oldest = oldest.min(f.SystemRelativeTime().map_or(arrived, |t| t.Duration.min(arrived)));
             if let Some(old) = newest.replace(f) {
