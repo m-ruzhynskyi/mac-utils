@@ -120,6 +120,23 @@
         }
       }
     },
+    "%@ показывает экран" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ is sharing their screen"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ показує екран"
+          }
+        }
+      }
+    },
     "%@ уже играет с другим" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -371,6 +388,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Білий"
+          }
+        }
+      }
+    },
+    "Больше не сообщать" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Don’t notify again"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Більше не повідомляти"
           }
         }
       }
@@ -1716,6 +1750,23 @@
         }
       }
     },
+    "Можно подключиться." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You can join."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Можна під’єднатися."
+          }
+        }
+      }
+    },
     "Мой ID" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1937,6 +1988,23 @@
         }
       }
     },
+    "Не сейчас" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not now"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не зараз"
+          }
+        }
+      }
+    },
     "Не скрывать" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2137,6 +2205,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Потрібен дозвіл «Запис екрана»"
+          }
+        }
+      }
+    },
+    "Об этом человеке; вернуть можно в истории трансляций" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "About this person; you can turn it back on in broadcast history"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Про цю людину; повернути можна в історії трансляцій"
           }
         }
       }
@@ -3565,6 +3650,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Дивляться: %@"
+          }
+        }
+      }
+    },
+    "Снова сообщать о начале трансляции" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Notify about broadcasts again"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Знову повідомляти про початок трансляції"
           }
         }
       }

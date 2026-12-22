@@ -57,10 +57,13 @@ package final class LinkClient: ObservableObject, @unchecked Sendable {
         case codeBurned
         case closed
         case failed(Reason)
+        /// Mac не начал сопряжение: адрес не Tailscale или Tailscale выключен (аудит F1) — причина для человека.
+        case refused(String)
 
         package var text: String {
             switch self {
             case .paired(let name): return L("Связано с «%@»", name)
+            case .refused(let why): return why
             case .badCode(let left): return left.map { L("Неверный код, осталось попыток: %lld", $0) } ?? L("Неверный код")
             case .codeBurned: return L("Код сгорел после 5 неверных попыток. На ПК снова откройте «Связать с Mac» — появится новый код")
             case .closed: return L("На ПК не открыто «Связать с Mac» или код истёк")
@@ -166,6 +169,9 @@ package final class LinkClient: ObservableObject, @unchecked Sendable {
     private var lastSeen = Date()
     private var pings: [String: Date] = [:]
     private var pendingPair: (host: String, code: String, done: (PairOutcome) -> Void)?
+    /// Сеть для проверки адреса перед сопряжением (только Tailscale, аудит F1); nil — любой адрес (тесты и самопроверка
+    /// на loopback).
+    private let pairingNetwork: LinkTailscale.Env?
     private var phase = Phase.idle
     private var lastError: LinkMessage?
     private var qState: State = .notPaired
@@ -197,8 +203,10 @@ package final class LinkClient: ObservableObject, @unchecked Sendable {
                  pingInterval: TimeInterval = LinkWire.pingInterval, silenceTimeout: TimeInterval = LinkWire.silenceTimeout,
                  handshakeTimeout: TimeInterval = LinkWire.handshakeTimeout, commandTimeout: TimeInterval = LinkWire.commandTimeout,
                  clipAckTimeout: TimeInterval = LinkClipImage.ackTimeout, clipRetryWindow: TimeInterval = LinkClipImage.retryWindow, reportsAppName: Bool = true,
+                 pairingNetwork: LinkTailscale.Env? = .system,
                  log: @escaping (String) -> Void = { Log.link.info("\($0, privacy: .public)") }) {
         self.reportsAppName = reportsAppName
+        self.pairingNetwork = pairingNetwork
         self.signer = signer; self.storage = storage; self.appVersion = appVersion; self.macName = macName; self.port = port
         self.retryDelays = retryDelays.isEmpty ? LinkWire.retryDelays : retryDelays
         self.pingInterval = pingInterval; self.silenceTimeout = silenceTimeout; self.handshakeTimeout = handshakeTimeout
@@ -500,13 +508,26 @@ package final class LinkClient: ObservableObject, @unchecked Sendable {
         entry.done(result)
     }
 
+    /// `address` — адрес, который человек видел в окне: к нему и подключаемся, имя заново не разрешаем.
     /// Сопряжение: адрес ПК и код с экрана ПК. Текущая связь (если была) рвётся; при неудаче старая пара остаётся.
-    package func pair(host: String, code: String, completion: @escaping @Sendable (PairOutcome) -> Void) {
+    package func pair(host: String, code: String, address: String? = nil, completion: @escaping @Sendable (PairOutcome) -> Void) {
         queue.async { [self] in
             let digits = code.filter(\.isNumber)
             guard digits.count == 6, LinkWire.url(host: host, port: port) != nil else {
                 DispatchQueue.main.async { completion(.failed(.protocolError(digits.count == 6 ? L("неверный адрес") : L("код — 6 цифр")))) }
                 return
+            }
+            // Только узел Tailscale: подключаться к проверенному адресу, а не разрешать имя заново (аудит F1).
+            var target = host.trimmingCharacters(in: .whitespacesAndNewlines)
+            if let env = pairingNetwork {
+                let check = LinkTailscale.check(host: address ?? host, env: env)
+                guard case .ok(let address, _) = check, let url = LinkWire.url(host: address, port: port), url.host != nil else {
+                    log("сопряжение не начато: \(check)")
+                    let why = check.refusal ?? L("неверный адрес")
+                    DispatchQueue.main.async { completion(.refused(why)) }
+                    return
+                }
+                target = address
             }
             // Снимок и файлы прежнему ПК новому не уходят.
             endClip(.notConnected)
@@ -528,12 +549,18 @@ package final class LinkClient: ObservableObject, @unchecked Sendable {
             running = true
             pendingPair = (host.trimmingCharacters(in: .whitespacesAndNewlines), digits, { outcome in DispatchQueue.main.async { completion(outcome) } })
             setState(.pairing)
-            open(host: host)
+            open(host: target)
         }
     }
 
-    package func pair(host: String, code: String) async -> PairOutcome {
-        await withCheckedContinuation { c in pair(host: host, code: code) { c.resume(returning: $0) } }
+    /// Проверка адреса для окна сопряжения (имя узла до ввода кода). Блокирует (DNS) — звать не с главного потока.
+    package func pairingCheck(host: String) -> LinkTailscale.Check {
+        guard let env = pairingNetwork else { return .ok(address: host, node: nil) }
+        return LinkTailscale.check(host: host, env: env)
+    }
+
+    package func pair(host: String, code: String, address: String? = nil) async -> PairOutcome {
+        await withCheckedContinuation { c in pair(host: host, code: code, address: address) { c.resume(returning: $0) } }
     }
 
     // MARK: - Подключение
@@ -567,6 +594,18 @@ package final class LinkClient: ObservableObject, @unchecked Sendable {
     }
 
     private var isReady: Bool { if case .ready = phase { return true }; return false }
+
+    /// Код ошибки от ПК для журнала и окна: только `[a-z0-9-]`, не длиннее 40; иное — «?» (аудит F15).
+    package static func safeCode(_ code: String) -> String {
+        guard !code.isEmpty, code.count <= 40,
+              code.unicodeScalars.allSatisfy({ ("a"..."z").contains($0) || ("0"..."9").contains($0) || $0 == "-" }) else { return "?" }
+        return code
+    }
+
+    /// Текст проверенного ПК для журнала: без управляющих символов и переводов строк, не длиннее 200.
+    package static func safeText(_ text: String) -> String {
+        String(String.UnicodeScalarView(text.unicodeScalars.map { CharacterSet.controlCharacters.contains($0) ? " " : $0 }).prefix(200))
+    }
 
     // MARK: - Для отправки файлов (только на `queue`)
 
@@ -778,7 +817,8 @@ package final class LinkClient: ObservableObject, @unchecked Sendable {
 
         case (_, .error(let code, let message, _)):
             lastError = frame.message
-            log("ПК: ошибка \(code) — \(message)")
+            // Текст ПК — в журнал только после проверки его подписи (ready); до неё — лишь код (аудит F15).
+            log(isReady ? "ПК: ошибка \(Self.safeCode(code)) — \(Self.safeText(message))" : "ПК: ошибка \(Self.safeCode(code))")
 
         default:
             // Незнакомые сообщения (новая версия ПК) и не к месту пришедшие — молча мимо.
@@ -805,7 +845,8 @@ package final class LinkClient: ObservableObject, @unchecked Sendable {
             case let .error("bad-code", _, left)?: outcome = .badCode(attemptsLeft: left)
             case .error("code-burned", _, _)?: outcome = .codeBurned
             case .error("pairing-closed", _, _)?: outcome = .closed
-            case let .error(code, message, _)?: outcome = .failed(.protocolError(message.isEmpty ? code : message))
+            // Сопряжение — до проверки ключа Mac: текст узла в окно не попадает, только его код (аудит F15).
+            case let .error(code, _, _)?: outcome = .failed(.protocolError(Self.safeCode(code)))
             default: outcome = .failed(.unreachable(error))
             }
             log("сопряжение не вышло: \(outcome.text)")
