@@ -768,7 +768,7 @@ final class UISnapshotTests: XCTestCase {
             }
             .padding(16).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading).background(Color.dsBg)
         }
-        bothThemes("hud-share-bar", size: NSSize(width: 1000, height: 900)) {
+        bothThemes("hud-share-bar", size: NSSize(width: 1000, height: 1000)) {
             VStack(alignment: .leading, spacing: 12) {
                 ShareBarView(code: "4829173056", viewers: 0) { _ in }
                 ShareBarView(code: "4829173056", viewers: 2, names: ["Марко", "Саша"], section: .viewers) { _ in }
