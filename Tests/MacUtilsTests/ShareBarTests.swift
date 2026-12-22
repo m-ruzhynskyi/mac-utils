@@ -100,6 +100,14 @@ final class ShareBarTests: XCTestCase {
         XCTAssertEqual(order, [1, 2])
     }
 
+    /// Система зависла — плашка всё равно появится, очередь идёт дальше.
+    func testFilterUpdateHasTimeLimit() async {
+        let late = await ScreenShare.finishes(within: 0.05) { try? await Task.sleep(for: .seconds(1)) }
+        XCTAssertFalse(late)
+        let quick = await ScreenShare.finishes(within: 5) {}
+        XCTAssertTrue(quick)
+    }
+
     /// Подсказка `.help` — отдельное окно, которого нет в списке скрытых от зрителей.
     func testNoTooltipsOnBarSeenByViewers() throws {
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
@@ -108,6 +116,8 @@ final class ShareBarTests: XCTestCase {
         let annotator = try String(contentsOf: root.appendingPathComponent("Sources/MUAnnotate/ScreenAnnotator.swift"), encoding: .utf8)
         let toolbar = try XCTUnwrap(annotator.components(separatedBy: "package struct ShareDrawingToolbar").last)
         XCTAssertFalse(toolbar.contains(".help("))
+        let notice = try String(contentsOf: root.appendingPathComponent("Sources/MUScreenShare/ShareStartNotice.swift"), encoding: .utf8)
+        XCTAssertFalse(notice.contains(".help("))
     }
 
     // MARK: Фигуры зрителя — те же числа, что в relay/tests/page-shapes.test.cjs

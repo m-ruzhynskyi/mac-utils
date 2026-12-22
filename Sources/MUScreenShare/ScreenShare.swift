@@ -1025,18 +1025,39 @@ package final class ScreenShare: NSObject, ObservableObject {
         let before = filterUpdate
         filterUpdate = Task {
             await before?.value
-            await updateVideoFilter()
+            // Система не ответила — не ждём: иначе плашка осталась бы прозрачной, а следующие обновления встали бы за этим.
+            if await !Self.finishes(within: 3, { await self.updateVideoFilter() }) { Log.capture.error("Трансляция: фильтр окон не обновился за 3 с") }
             done()
         }
     }
+
+    /// Дождаться работы, но не дольше срока; false — не успела (она может закончиться и позже).
+    package static func finishes(within seconds: Double, _ work: @escaping @MainActor () async -> Void) async -> Bool {
+        let once = FirstAnswer()
+        return await withCheckedContinuation { continuation in
+            once.continuation = continuation
+            Task { await work(); once.answer(true) }
+            Task { try? await Task.sleep(for: .seconds(seconds)); once.answer(false) }
+        }
+    }
+
+    @MainActor private final class FirstAnswer {
+        var continuation: CheckedContinuation<Bool, Never>?
+        func answer(_ value: Bool) { continuation?.resume(returning: value); continuation = nil }
+    }
+
+    /// Номер последнего обновления: опоздавшее старый список окон поверх нового не кладёт.
+    private var filterTurn = 0
 
     private var filterUpdate: Task<Void, Never>?
 
     private func updateVideoFilter() async {
         guard let id = videoDisplayID, let stream else { return }
+        filterTurn += 1
+        let turn = filterTurn
         do {
             let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: false)
-            guard videoDisplayID == id, let display = content.displays.first(where: { $0.displayID == id }) else { return }
+            guard turn == filterTurn, videoDisplayID == id, let display = content.displays.first(where: { $0.displayID == id }) else { return }
             try await stream.updateContentFilter(Self.displayFilter(display, content: content))
         } catch {
             Log.capture.error("Трансляция: фильтр окон не обновился, код \((error as NSError).code)")
