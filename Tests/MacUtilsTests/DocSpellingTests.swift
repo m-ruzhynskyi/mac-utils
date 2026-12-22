@@ -88,7 +88,7 @@ final class DocSpellingTests: XCTestCase {
         XCTAssertTrue(marked.contains("speling"), "английская опечатка: \(marked)")
         XCTAssertFalse(marked.contains { $0.contains("Ксенофонтович") }, "значение $ не проверяется")
         XCTAssertFalse(marked.contains("This"), "верные слова не помечены")
-        let bad = document.spelling.misspelled[0]
+        let bad = try XCTUnwrap(document.spelling.misspelled.first)
         XCTAssertNotNil(document.layoutManager.temporaryAttribute(.spellingState, atCharacterIndex: bad.location, effectiveRange: nil), "подчёркнуто временным атрибутом")
         XCTAssertNil(document.storage.attribute(.spellingState, at: bad.location, effectiveRange: nil), "в тексте атрибута нет")
         XCTAssertEqual(tab.text as String, bytes, "подчёркивание не меняет байты")
