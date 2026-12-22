@@ -1,6 +1,7 @@
 import AppKit
 import SwiftUI
 import MUCore
+import MUWindowSnap
 import MUDesign
 import MUWellbeing
 import MUUpdate
@@ -70,7 +71,10 @@ final class ToolsWindowController: NSObject, NSWindowDelegate {
     func showWindow() {
         AppStatusItem.shared.closeTools()
         let window = self.window ?? make()
-        if !window.isVisible { FocusReturn.remember() }
+        if !window.isVisible {
+            WindowPin.shared.panelWillOpen()
+            FocusReturn.remember()
+        }
         ScreenOutput.activateApp()
         window.makeKeyAndOrderFrontOnScreen()
     }
