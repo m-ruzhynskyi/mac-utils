@@ -219,6 +219,27 @@ for (const side of ["ПК", "Mac"]) {
   });
 }
 
+test("F6: «Обзор» не пишет «Всё работает», пока отвязка не записана, — и когда связанных Mac уже нет", () => {
+  const view = require("../../ui/view");
+  const { IDS } = require("../../ui/catalog");
+  const i18n = require("../../i18n");
+  const flags = Object.fromEntries(IDS.map((id) => [id, true]));
+  for (const lang of i18n.LANGS) {
+    const ok = i18n.translator(lang)("station.head.ok");
+    for (const link of [{ macs: [], paired: false }, { macs: [{ name: "Другой", online: true, rtt: 5 }], paired: true }, { macs: [{ name: "Другой", online: false }], paired: true }]) {
+      const build = (l) => view.build({ lang, now: Date.now(), features: flags, available: flags, link: l, update: { pending: null, mode: "night" }, checklist: [] });
+      const problem = "Отвязка «MacBook» не завершена (EPERM)";
+      const o = build({ ...link, problem, unsaved: "unpair" }).overview;
+      assert.equal(o.chip.kind, "warn");
+      assert.ok(o.chip.text !== ok && !/station\./.test(o.chip.text), o.chip.text);
+      assert.notEqual(o.chip.text, build({ ...link, problem, unsaved: "list" }).overview.chip.text, "отвязка и просто список — разные слова");
+      const tile = o.tiles.find((x) => x.id === "link");
+      assert.deepEqual([tile.chip.kind, tile.sub], ["warn", problem], "плитка говорит, что случилось");
+      if (link.macs[0]?.online !== false) assert.equal(build(link).overview.chip.text, ok, "записалось — снова всё работает");
+    }
+  }
+});
+
 // MARK: F7
 
 test("F7: 100.64.0.0/10 на чужом адаптере (модем оператора) — не Tailscale", () => {
@@ -332,4 +353,53 @@ test("F16: имя файла из сети в журнале — одной ст
   assert.equal((await r2.offer(offer("ссылка/" + evil))).cancel, "bad-name");
   assert.equal(lines.length, 2);
   for (const l of lines) { assert.ok(!/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(l), JSON.stringify(l)); assert.ok(l.length < 220, `${l.length}`); }
+});
+
+// MARK: F17
+
+test("F17: метка «из интернета» не записалась — строка в журнале; программа не принимается, документ — да", async (t) => {
+  const dir = tmp(t);
+  const lines = [], got = [];
+  const data = Buffer.from("MZ-данные");
+  const sha256 = crypto.createHash("sha256").update(data).digest("hex");
+  let mark = async () => false;
+  const r = new FileReceiver({ folder: () => dir, log: (l) => lines.push(l), onReceived: (e) => got.push(e.name), markWeb: (f) => mark(f) });
+  const send = async (name) => {
+    const o = await r.offer({ file: crypto.randomUUID(), name, size: data.length, sha256 });
+    assert.ok(o.accept, name);
+    return (await r.chunk(o.state, { offset: 0, data })).at(-1);
+  };
+  for (const name of ["setup.exe", "Скрипт.PS1", "папка/a.bat", "x.hta", "y.js", "z.msi", ".exe", "образ.iso", "a.exe. "]) {
+    lines.length = 0;
+    const last = await send(name);
+    assert.deepEqual([last.type, last.fields.reason], ["file-cancel", "io"], name);
+    assert.ok(lines.some((l) => /метка «из интернета» не записана/.test(l) && /не принята/.test(l)), name);
+  }
+  mark = async () => { throw new Error("FAT32"); };
+  assert.equal((await send("ещё.exe")).type, "file-cancel", "исключение — то же, что «не записалась»");
+  const files = () => fs.readdirSync(dir, { recursive: true, withFileTypes: true }).filter((e) => e.isFile()).map((e) => e.name).sort();
+  assert.deepEqual(files(), [], "ни программ, ни .mu-part");
+  assert.deepEqual([got, Object.keys(r.index)], [[], []]);
+
+  lines.length = 0;
+  assert.equal((await send("отчёт.pdf")).type, "file-done", "документ принимается и без метки");
+  assert.ok(lines.some((l) => /метка «из интернета» не записана/.test(l)));
+
+  // Метка есть — программа принимается; ставится до появления файла под настоящим именем.
+  lines.length = 0;
+  let before = null;
+  mark = async (f) => { before = [path.basename(f), fs.existsSync(path.join(dir, "ok.exe"))]; return true; };
+  assert.equal((await send("ok.exe")).type, "file-done");
+  assert.deepEqual(before, ["ok.exe.mu-part", false]);
+  assert.ok(!lines.some((l) => /метка/.test(l)));
+  assert.deepEqual(files(), ["ok.exe", "отчёт.pdf"]);
+});
+
+test("F17: настоящая метка Windows переезжает с .mu-part на готовый файл", { skip: process.platform !== "win32" }, async (t) => {
+  const dir = tmp(t);
+  const data = Buffer.from("MZ"), sha256 = crypto.createHash("sha256").update(data).digest("hex");
+  const r = new FileReceiver({ folder: () => dir });
+  const o = await r.offer({ file: crypto.randomUUID(), name: "a.exe", size: data.length, sha256 });
+  assert.equal((await r.chunk(o.state, { offset: 0, data })).at(-1).type, "file-done");
+  assert.match(fs.readFileSync(path.join(dir, "a.exe:Zone.Identifier"), "utf8"), /ZoneId=3/);
 });

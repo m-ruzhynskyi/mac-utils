@@ -40,6 +40,8 @@ module.exports = {
   // ---------- шапка ----------
   "station.head.ok": "Всё работает",
   "station.head.updateWaits": "обновление {v} ждёт",
+  "station.head.unpairNotSaved": "отвязка Mac не завершена",
+  "station.head.linkNotSaved": "список связанных Mac не записан",
   "station.head.tips": { one: "{n} совет в «Сервер и RDP»", few: "{n} совета в «Сервер и RDP»", many: "{n} советов в «Сервер и RDP»", other: "{n} совета в «Сервер и RDP»" },
 
   // ---------- «Обзор»: связь ----------
@@ -49,6 +51,7 @@ module.exports = {
   "station.link.notPairedSub": "Свяжите Mac — заработают общий буфер, файлы, ссылки и блокировка Windows с Mac.",
   "station.link.pair": "Связать с Mac",
   "station.link.chipOffline": "нет связи",
+  "station.link.chipUnsaved": "не записано",
   "station.link.offline": "{name} — нет связи",
   "station.link.offlineSub": "Mac выключен, спит или не в Tailscale. Связь вернётся сама.",
   "station.link.chipOnline": "на связи",

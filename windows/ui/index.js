@@ -87,7 +87,9 @@ function init(electron, deps) {
     if (!l) return { macs: [], paired: false };
     let v = {};
     try { v = l.view?.() || {}; } catch (e) { log(`ui: связь: ${e && e.message}`); }
-    return { macs: (v.macs || []).map((m) => ({ name: m.name, online: !!m.online, rtt: m.rtt ?? null })), paired: !!l.store?.hasPairs, problem: v.problem || null };
+    return { macs: (v.macs || []).map((m) => ({ name: m.name, online: !!m.online, rtt: m.rtt ?? null })), paired: !!l.store?.hasPairs, problem: v.problem || null,
+      // Аудит F6: список связанных Mac не записан — "unpair" (не завершена отвязка) или "list" (другая правка).
+      unsaved: v.unsaved ? (v.unsaved.revoked.length ? "unpair" : "list") : null };
   }
   function remoteState() {
     const r = mod("remote");
