@@ -17,7 +17,7 @@ const flush = () => new Promise((r) => setImmediate(() => setImmediate(r)));
 
 function world(t, { dir = fs.mkdtempSync(path.join(os.tmpdir(), "setup-")), upgraded = false, paired = false } = {}) {
   i18n.setLang("ru");
-  const w = { dir, runs: [], applied: 0, remote: [], ipc: new Map(), installs: [], rules: [], kids: [], opened: 0 };
+  const w = { dir, runs: [], applied: 0, remote: [], ipc: new Map(), installs: [], rules: [], kids: [], opened: 0, pairs: 0 };
   class BrowserWindow extends EventEmitter {
     constructor() { super(); this.webContents = Object.assign(new EventEmitter(), { setWindowOpenHandler() {}, send() {} }); }
     loadFile() { return Promise.resolve(); } isDestroyed() { return !!this.gone; } destroy() { this.gone = true; } close() { this.gone = true; }
@@ -28,7 +28,7 @@ function world(t, { dir = fs.mkdtempSync(path.join(os.tmpdir(), "setup-")), upgr
     powerMonitor: { getSystemIdleTime: () => 0 },
     ipcMain: { handle: (n, f) => w.ipc.set(n, f), removeHandler() {}, on() {}, removeListener() {}, removeAllListeners() {} } };
   const link = { linkPrefs: { enabled: true, set(on) { this.enabled = on; } }, store: { name: "PC", hasPairs: paired }, view: () => ({ macs: paired ? [{ name: "MacBook", online: true, rtt: 5 }] : [] }),
-    power: { power: () => ({ source: "ac" }), line: () => "ДБЖ" }, applyFeatures: () => { w.applied++; }, openWindow() {} };
+    power: { power: () => ({ source: "ac" }), line: () => "ДБЖ" }, applyFeatures: () => { w.applied++; }, openWindow: () => { w.pairs++; } };
   const prefs = new catalog.StationPrefs(path.join(dir, "station.json"));
   prefs.initSetup(upgraded);
   w.prefs = prefs; w.link = link;
@@ -54,6 +54,7 @@ function world(t, { dir = fs.mkdtempSync(path.join(os.tmpdir(), "setup-")), upgr
 const grabSender = (w) => w.ui.open("overview").webContents;
 const tiles = (m) => m.overview.tiles.map((x) => x.id);
 const cards = (m) => Object.fromEntries(m.features.categories.flatMap((c) => c.cards).map((c) => [c.id, c.on]));
+const upsCard = (m) => m.features.categories.flatMap((c) => c.cards).find((c) => c.id === "ups");
 const trayText = (w) => w.ui.menu.sections.flatMap((f) => f()).map((i) => i.label).join(" | ");
 
 test("уже стояла: вопроса нет, все разделы, плитки и выключатели на месте, обновления не тронуты", async (t) => {
@@ -174,10 +175,15 @@ test("«Просто ПК», нашёлся ДБЖ (до ответа или п�
     assert.deepEqual(tiles(m), ["broadcast", "winter", "update"]);
     assert.doesNotMatch(trayText(w), /Mac/);
     assert.match(JSON.stringify(m.features), /ДБЖ найден, ждёт связи с Mac/);
+    // Раздела «Связь с Mac» и пункта трея нет — связать можно прямо с карточки.
+    assert.deepEqual(upsCard(m).action, { act: "openPair", label: "Связать с Mac", kind: "" });
+    assert.equal((await w.act("openPair")).ok, true);
+    assert.equal(w.pairs, 1, "открылось окно связывания");
     assert.deepEqual([saved(w).features.ups, saved(w).upsAuto], [true, "on"]);
     w.link.store.hasPairs = true;
     assert.ok(tiles(w.ui.model()).includes("power"), "связали Mac — плитка «Питание»");
     assert.doesNotMatch(JSON.stringify(w.ui.model().features), /ДБЖ найден/);
+    assert.equal(upsCard(w.ui.model()).action, undefined, "уже связан — кнопки нет");
   }
 });
 

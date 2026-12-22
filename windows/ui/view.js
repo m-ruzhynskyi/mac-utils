@@ -203,7 +203,7 @@ function featureCards(s, t) {
     broadcast: () => ({ pill: srv && { kind: "warn", text: t("station.card.broadcastRdp") }, configure: s.features.broadcast ? "broadcast" : null }),
     remote: () => ({ kbd: s.remote?.hotkey || null, configure: s.features.remote ? "remote" : null }),
     ups: () => (s.features.ups && s.link?.paired && (s.power?.source || "unknown") === "unknown" && !s.power?.via ? { note: t("station.power.none") }
-      : s.features.ups && s.upsAuto === "on" && !s.link?.paired ? { note: t("station.card.upsFound") } : {}),
+      : s.features.ups && s.upsAuto === "on" && !s.link?.paired ? { note: t("station.card.upsFound"), action: { act: "openPair", label: t("station.link.pair"), kind: "" } } : {}),
     winter: () => ({ pill: srv && { kind: "rdp", text: t(`station.card.winterRdp.${winterMode}`) }, configure: s.features.winter ? "winter" : null }),
   };
   const onlineName = s.link?.macs?.find((m) => m.online)?.name;

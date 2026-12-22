@@ -132,6 +132,19 @@ test("поиск ДБЖ без Mac: ViewPower без ДБЖ и сбой чтен
   assert.equal(s.timer, null, "таймера не осталось");
 });
 
+test("поиск ДБЖ: found() бросил — ошибка в журнале, наружу не выходит, следующая попытка по расписанию", async () => {
+  let wanted = true, tries = 0;
+  const lines = [];
+  const s = new UpsSearch({ delays: [0], log: (l) => lines.push(l), wanted: () => wanted, read: async () => S("ac", { via: "nut" }),
+    found: () => { if (++tries === 1) throw new Error("диск полон"); wanted = false; } });
+  await s.look();
+  assert.equal(tries, 1);
+  assert.ok(lines.some((l) => /не включён: диск полон/.test(l)), lines.join(" | "));
+  assert.notEqual(s.timer, null, "следующая попытка запланирована");
+  await new Promise((r) => setTimeout(r, 30));
+  assert.deepEqual([tries, s.timer], [2, null], "со второй попытки включился, поиск окончен");
+});
+
 test("поиск ДБЖ: не нужен — ни одного чтения; человек решил, пока читали, или MU Station вышел — ничего не включаем", async () => {
   let reads = 0, found = 0, wanted = false, release;
   const make = () => new UpsSearch({ delays: [0], wanted: () => wanted, found: () => found++, read: () => { reads++; return new Promise((r) => { release = r; }); } });
