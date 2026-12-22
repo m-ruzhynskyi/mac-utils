@@ -68,6 +68,9 @@ package struct ShortcutRecorder: View {
             }
         }
         .onDisappear { stop() }
+        // Окно настроек при закрытии не освобождается, onDisappear не приходит: без этого запись осталась бы включённой,
+        // сочетание — снятым до перезапуска, а следующее нажатие в окнах Mac Utils записалось бы вместо него.
+        .onScreen { visible in if !visible { stop() } }
     }
 
     private func start() {

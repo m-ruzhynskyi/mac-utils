@@ -71,6 +71,7 @@ package final class HotKeyCenter: ObservableObject {
 
     /// Пометка «приостановлено» (идёт запись в настройках) сохраняется: её снимает только `resume`.
     package func unregister(id: UInt32) {
+        if requests[id] != nil { Log.hotKey.notice("клавиша \(id): снята, функция выключена") }
         removeCarbon(id)
         requests[id] = nil
         setActive(id, nil)
@@ -85,6 +86,7 @@ package final class HotKeyCenter: ObservableObject {
     /// Временно снять сочетание (запись нового в настройках), не забывая, что функция его просила.
     package func suspend(id: UInt32) {
         suspended.insert(id)
+        Log.hotKey.notice("клавиша \(id): приостановлена на время записи")
         removeCarbon(id)
         setActive(id, nil)
     }
@@ -110,8 +112,12 @@ package final class HotKeyCenter: ObservableObject {
     private func apply(_ id: UInt32) -> Bool {
         guard let request = requests[id] else { return false }
         removeCarbon(id)
-        guard !suspended.contains(id) else { return false }
+        guard !suspended.contains(id) else {
+            Log.hotKey.notice("клавиша \(id): не ставлю, идёт запись сочетания")
+            return false
+        }
         guard isAllowed(id) else {
+            Log.hotKey.notice("клавиша \(id): не ставлю, функция выключена в каталоге")
             setActive(id, nil)
             setFailure(id, nil)
             return false
@@ -123,12 +129,13 @@ package final class HotKeyCenter: ObservableObject {
         let status = RegisterEventHotKey(UInt32(combo.keyCode), UInt32(combo.modifiers), hotKeyID,
                                          GetApplicationEventTarget(), 0, &ref)
         guard status == noErr, let ref else {
-            Log.window.error("Горячая клавиша \(id) (\(combo.title, privacy: .public)) не зарегистрирована: \(status)")
+            Log.hotKey.error("Горячая клавиша \(id) (\(combo.title, privacy: .public)) не зарегистрирована: \(status)")
             setActive(id, nil)
             setFailure(id, status == noErr ? -1 : status)
             return false
         }
         refs[id] = ref
+        Log.hotKey.notice("клавиша \(id): стоит, \(combo.title, privacy: .public)\(combo == request.combo ? "" : ", изменена в настройках", privacy: .public)")
         setActive(id, combo)
         setFailure(id, nil)
         return true
@@ -150,7 +157,11 @@ package final class HotKeyCenter: ObservableObject {
     }
 
     fileprivate func fire(_ id: UInt32) {
-        guard refs[id] != nil else { return }
+        guard refs[id] != nil else {
+            Log.hotKey.error("клавиша \(id): нажата, но уже снята")
+            return
+        }
+        Log.hotKey.notice("клавиша \(id): нажата")
         requests[id]?.handler()
     }
 }
