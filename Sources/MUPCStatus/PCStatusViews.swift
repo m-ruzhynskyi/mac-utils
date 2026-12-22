@@ -25,14 +25,18 @@ package struct PCStatusActions {
     package var connectKey: String?
     /// «Пресеты…» в настройках: nil — свой лист «Пресеты Moonlight».
     package var openPresets: (() -> Void)?
+    /// «Рабочий стол» в строке другого ПК (не основного `monitor.target`): его адрес и имя. nil — только основной.
+    package var connectPC: ((PCTarget, MoonlightPreset) -> Void)?
 
     package init(connect: @escaping (MoonlightPreset) -> Void, openSettings: @escaping () -> Void,
-                 connectTitle: String? = nil, connectKey: String? = nil, openPresets: (() -> Void)? = nil) {
+                 connectTitle: String? = nil, connectKey: String? = nil, openPresets: (() -> Void)? = nil,
+                 connectPC: ((PCTarget, MoonlightPreset) -> Void)? = nil) {
         self.connect = connect
         self.openSettings = openSettings
         self.connectTitle = connectTitle ?? L("Подключить в Moonlight")
         self.connectKey = connectKey
         self.openPresets = openPresets
+        self.connectPC = connectPC
     }
 }
 
@@ -156,7 +160,7 @@ package struct PCStatusSettingsView: View {
                 Row(target.name, subtitle: "\(monitor.headline) · \(monitor.detail)", systemImage: "pc") {
                     HStack(spacing: 8) {
                         // С MU Link имя меняется в блоке «Связь с ПК»; без него — здесь.
-                        if monitor.link.host == nil {
+                        if !monitor.linkMatches(target.host) {
                             Button(L("Переименовать")) { newName = target.name; renaming = true }
                                 .buttonStyle(.graphite(.secondary, size: .compact))
                         }

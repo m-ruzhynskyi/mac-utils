@@ -11,6 +11,8 @@ final class StreamFilesTests: XCTestCase {
     override func setUpWithError() throws {
         folder = FileManager.default.temporaryDirectory.appending(path: "mu-stream-files-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        // Не настоящая позначка: у человека может идти сеанс MU Stream под Mac Utils.
+        StreamComponent.defaultHeldKeysMarker = folder.appending(path: "held-keys-mac-utils.json")
     }
 
     override func tearDown() { try? FileManager.default.removeItem(at: folder) }

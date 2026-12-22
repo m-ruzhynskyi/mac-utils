@@ -477,6 +477,23 @@
         }
       }
     },
+    "Если Moonlight не подключится, добавьте и свяжите ПК в нём или выберите «Встроенный» в «Чем открывать»" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "If Moonlight can’t connect, add and pair the PC in it, or choose “Built-in” under “Open with”"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Якщо Moonlight не підключиться, додайте й зв’яжіть ПК у ньому або виберіть «Вбудований» у «Чим відкривати»"
+          }
+        }
+      }
+    },
     "Если поддерживает видеокарта ПК; нагрузка на сеть больше" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1061,6 +1078,23 @@
         }
       }
     },
+    "ПК «%@» не найден в Moonlight" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "PC “%@” wasn’t found in Moonlight"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ПК «%@» не знайдено в Moonlight"
+          }
+        }
+      }
+    },
     "ПК может быть не заблокирован" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1091,6 +1125,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "ПК зник — вікно Moonlight закривається, замість нього «ПК зник»"
+          }
+        }
+      }
+    },
+    "Переподключить к «%@» с пресетом «%@»? Текущий стрим закроется." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reconnect to “%@” with the “%@” preset? The current stream will close."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Перепідключити до «%@» з пресетом «%@»? Поточний стрим закриється."
           }
         }
       }

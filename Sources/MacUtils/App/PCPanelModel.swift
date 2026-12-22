@@ -45,12 +45,43 @@ enum PCPanelRules {
         return onBattery || fresh ? .warn : nil
     }
 
-    /// Какой ПК из списка — тот, что в Moonlight: с тем же адресом, иначе первый (`LinkRoster.mainID`: его адрес и так
-    /// берётся из Moonlight). nil — Moonlight не настроен.
-    static func moonlightPC(_ pcs: [PCRemoteInfo], targetHost: String?) -> String? {
+    /// Какой ПК из списка — тот, что в Moonlight: тот же адрес или другой адрес того же хоста Moonlight (`aliases`: имя
+    /// Tailscale и IP). Ни один не совпал — первый (`LinkRoster.mainID`), только если у него своего адреса нет (тогда его
+    /// адрес и так берётся из Moonlight); с другим адресом это другой ПК — nil. nil — и когда Moonlight не настроен.
+    static func moonlightPC(_ pcs: [PCRemoteInfo], targetHost: String?, aliases: [String] = []) -> String? {
         guard let targetHost else { return nil }
-        if let same = pcs.first(where: { $0.host?.caseInsensitiveCompare(targetHost) == .orderedSame }) { return same.id }
-        return pcs.contains { $0.id == LinkRoster.mainID } ? LinkRoster.mainID : nil
+        if let id = rosterPC(pcs, host: targetHost, aliases: aliases) { return id }
+        guard let main = pcs.first(where: { $0.id == LinkRoster.mainID }), main.host?.trimmingCharacters(in: .whitespaces).isEmpty != false
+        else { return nil }
+        return main.id
+    }
+
+    /// ПК списка (MU Link) с этим адресом или его псевдонимом; nil — такого нет. Без запасного «первого»: по нему
+    /// блокируется ПК стрима, и чужой ПК тут хуже, чем никакого (тогда Win+L в стрим).
+    static func rosterPC(_ pcs: [PCRemoteInfo], host: String, aliases: [String] = []) -> String? {
+        let all = [host] + aliases
+        return pcs.first { PCTarget.matches($0.host, any: all) }?.id
+    }
+
+    /// С какого момента ПК молчит: связь MU Link пропала тогда-то, а порт RDP не отвечает. nil — на связи или неизвестно
+    /// с какого момента (молчит с запуска Mac Utils — стрим, видимо, шёл не через MU Link: не закрываем).
+    static func offlineSince(_ pc: PCRemoteInfo) -> Date? {
+        guard !pc.isReachable, case .offline(let since?) = pc.link else { return nil }
+        return since
+    }
+
+    /// Чей «Рабочий стол» в строке ПК: основного (монитор Moonlight, ⌃⌥⌘W) или другого по его адресу.
+    enum DesktopRow: Equatable {
+        case main
+        case other(PCTarget)
+    }
+
+    /// У каждого ПК с адресом — «Рабочий стол» (pc-row-desk-1221); строка ПК из Moonlight — основной, остальные — по
+    /// своему адресу. Без адреса (и не основной) — кнопки нет: открывать нечего.
+    static func desktopRow(_ pc: PCRemoteInfo, moonlightID: String?) -> DesktopRow? {
+        if pc.id == moonlightID { return .main }
+        guard let host = pc.host?.trimmingCharacters(in: .whitespaces), !host.isEmpty else { return nil }
+        return .other(PCTarget(host: host, name: pc.name, source: .link))
     }
 
     /// Одна строка состояния ПК из Moonlight: монитор Moonlight (пинг, Tailscale, «похоже, нет света»), ДБЖ — один раз

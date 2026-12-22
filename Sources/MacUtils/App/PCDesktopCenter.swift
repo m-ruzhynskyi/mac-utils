@@ -8,6 +8,7 @@ import MULink
 import MUMoonlightKeys
 import MUMoonlightStream
 import MUPCDesktop
+import MUPCRemote
 import MUPCStatus
 
 /// «Рабочий стол ПК» (MOON-6) в приложении: сессия `MUPCDesktop` поверх статуса ПК, горячая клавиша, плашка стрима,
@@ -55,6 +56,17 @@ enum PCDesktopCenter {
         overlay.onDisconnect = { disconnect() }
         // Пункт «<имя ПК>» в ⌥Tab — рядом с программами Mac, даже когда стрим не запущен.
         AppSwitcher.shared.extraItems = { switcherItems() }
+        // Стрим другого ПК (из его строки): точка на плашке и «пропал» — по строке этого ПК (MU Link и порт RDP).
+        PCRemoteCenter.model.$pcs
+            .receive(on: RunLoop.main)
+            .sink { pcs in MainActor.assumeIsolated { noteRows(pcs) } }
+            .store(in: &cancellables)
+        // ПК стрима сменился — точка сразу по его строке, не ждать следующего `status` (после присвоения: `receive(on:)`).
+        session.$activeTarget
+            .removeDuplicates()
+            .receive(on: RunLoop.main)
+            .sink { _ in MainActor.assumeIsolated { noteRows(PCRemoteCenter.model.pcs) } }
+            .store(in: &cancellables)
         // Сочетание — только пока адрес ПК известен: у кого ПК нет, оно не занято во всей системе.
         PCStatusCenter.monitor.$target
             .map { $0 != nil }
@@ -100,6 +112,14 @@ enum PCDesktopCenter {
         }
     }
 
+    /// Строки вкладки «ПК» → сессии: на связи ли ПК стрима, если он не основной, и сколько уже молчит.
+    static func noteRows(_ pcs: [PCRemoteInfo]) {
+        guard let active = session.activeTarget, !session.activeIsMain,
+              let id = PCPanelRules.rosterPC(pcs, host: active.host, aliases: PCStatusCenter.monitor.aliases(of: active.host)),
+              let pc = pcs.first(where: { $0.id == id }) else { return }
+        session.noteOtherPC(host: active.host, reachable: pc.isReachable, offlineSince: PCPanelRules.offlineSince(pc))
+    }
+
     /// Плашка следит за курсором, только пока Moonlight открыт.
     private static func syncOverlay() {
         moonlight.isRunning ? overlay.start() : overlay.stop()
@@ -128,6 +148,11 @@ enum PCDesktopCenter {
         session.open(preset)
     }
 
+    /// «Рабочий стол» в строке другого ПК во вкладке «ПК»: его адрес, тем, что выбрано в «Чем открывать».
+    static func open(_ preset: MoonlightPreset, pc: PCTarget) {
+        session.open(preset, pc: pc)
+    }
+
     static func disconnect() {
         Task { @MainActor in await session.disconnect() }
     }
@@ -138,7 +163,7 @@ enum PCDesktopCenter {
     /// Действия вкладки «ПК» и настроек: главная кнопка — «Рабочий стол ПК» с сочетанием, «Пресеты…» — лист рабочего стола.
     static func statusActions(openSettings: @escaping () -> Void) -> PCStatusActions {
         PCStatusActions(connect: { open($0) }, openSettings: openSettings, connectTitle: L("Рабочий стол ПК"), connectKey: hotKeyTitle,
-                        openPresets: { session.settingsShown = true })
+                        openPresets: { session.settingsShown = true }, connectPC: { open($1, pc: $0) })
     }
 
     /// `--pc-desktop-selftest`: команды пресетов, выбранный монитор, разбор примера `vdd_settings.xml` — печать и выход.
@@ -209,12 +234,21 @@ final class BuiltinStream: BuiltinStreaming {
     }
 }
 
-/// Блокировка Windows через MU Link: `lock` и `ack` за 3 с (`LinkClient.lock`).
+/// Блокировка Windows через MU Link: `lock` и `ack` за 3 с (`LinkClient.lock`) — тому ПК списка, чей стрим открыт
+/// (по адресу или его псевдониму из Moonlight). Такого ПК нет или он не на связи — nil: запасной путь, Win+L в стрим.
 @MainActor
 final class LinkLocker: PCLocking {
-    func lockWithAck() async -> PCLockResult? {
-        let client = LinkCenter.client
-        guard case .online = client.state else { return nil }
+    func lockWithAck(host: String) async -> PCLockResult? {
+        guard let id = PCPanelRules.rosterPC(PCRemoteCenter.model.pcs, host: host, aliases: PCStatusCenter.monitor.aliases(of: host)) else {
+            // Адрес стрима записан не так, как у пары MU Link (или ПК не связан): видно в журнале, без адресов.
+            Log.pcStatus.info("блокировка: ПК стрима не найден среди ПК MU Link — Win+L в стрим")  // l10n: data — строка журнала
+            return nil
+        }
+        let client = PCRemoteCenter.client(for: id)
+        guard case .online = client.state else {
+            Log.pcStatus.info("блокировка: ПК стрима не на связи MU Link — Win+L в стрим")  // l10n: data — строка журнала
+            return nil
+        }
         return Self.map(await client.lock())
     }
 
