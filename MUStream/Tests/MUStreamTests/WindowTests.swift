@@ -764,9 +764,14 @@ final class WindowTests: XCTestCase {
         window.pass(2.1)
         XCTAssertEqual(display.applied, [2, 1], "браузер закрив картинку — «Більше місця»")
         window.above = []
-        window.pass(1.1)
-        XCTAssertEqual(display.applied, [2, 1, 2], "браузер закрили — 1:1, хоч MU Stream і неактивна")
+        window.pass(10)
+        XCTAssertEqual(display.applied, [2, 1], "браузер закрили — під неактивною MU Stream 1:1 не вмикається")
+        window.active = true
+        window.appBecameActive()
+        XCTAssertEqual(display.applied, [2, 1, 2], "повернулися в MU Stream — 1:1")
         // Вікно з’явилося пізно (запуск програми), без жодної події — опитування.
+        window.active = false
+        window.appResignedActive()
         window.above = [window.browser]
         window.pass(1.1)
         window.pass(2.1)
@@ -833,13 +838,48 @@ final class WindowTests: XCTestCase {
         window.above = [MouseWatch.Window(number: 70, owner: 2, layer: 0, alpha: 1, bounds: CGRect(x: 0, y: 0, width: 400, height: 400))]
         for _ in 0..<50 { window.pass(0.1) }
         XCTAssertEqual(display.applied, [2, 1])
-        // Закрили — 1:1, хоч MU Stream і неактивна; те саме вікно знову — одне повернення.
+        // Закрили — під неактивною MU Stream 1:1 не вмикається; повернулися в MU Stream — вмикається, і те саме вікно
+        // знову — одне повернення.
         window.above = []
-        window.pass(1.1)
+        for _ in 0..<50 { window.pass(0.1) }
+        XCTAssertEqual(display.applied, [2, 1])
+        window.active = true
+        window.appBecameActive()
         XCTAssertEqual(display.applied, [2, 1, 2])
+        window.active = false
+        window.appResignedActive()
         window.above = [MouseWatch.Window(number: 70, owner: 2, layer: 0, alpha: 1, bounds: CGRect(x: 0, y: 0, width: 1000, height: 700))]
         for _ in 0..<300 { window.pass(0.1) }
         XCTAssertEqual(display.applied, [2, 1, 2, 1])
+    }
+
+    /// Журнал 22.12 09:15: MU Stream неактивна, а покриття скаче 60 % ↔ 0 % кожні 3 с (вікно іншої програми міняє місце
+    /// разом із режимом екрана). Раніше — повернення й 1:1 по колу, екран моргав. Тепер — не більше одного перемикання.
+    func testOscillatingCoverUnderOtherAppSwitchesOnce() {
+        let window = Offscreen()
+        var lines: [String] = []
+        window.displayLog = { lines.append($0) }
+        streamingCover(window)
+        XCTAssertEqual(display.applied, [2])
+        let f = window.frame
+        let big = MouseWatch.Window(number: 80, owner: 2, layer: 0, alpha: 1, bounds: CGRect(x: f.minX, y: f.minY, width: f.width * 0.6, height: f.height))
+        window.active = false
+        window.appResignedActive()
+        for step in 0..<20 {
+            window.above = step % 2 == 0 ? [big] : []
+            window.otherAppActivated()
+            for _ in 0..<30 { window.pass(0.1) }
+        }
+        XCTAssertLessThanOrEqual(display.applied.count - 1, 1, "за 60 с — не більше одного перемикання: \(display.applied)")
+        XCTAssertEqual(display.applied, [2, 1])
+        window.active = true
+        window.appBecameActive()
+        XCTAssertEqual(display.applied, [2, 1, 2], "клацнули у вікно — 1:1")
+        // Кожне перемикання — у журналі: причина, покриття, власник верхнього вікна (bundle id чи pid, без назв).
+        XCTAssertEqual(lines.count, 3, "\(lines)")
+        XCTAssertTrue(lines[0].contains("MU Stream попереду; покриття 0 %"), lines[0])
+        XCTAssertTrue(lines[1].hasPrefix("екран: повернуто 1710×1112 pt — закрито вікнами інших програм; покриття 58 %, згори pid 2"), lines[1])
+        XCTAssertTrue(lines[2].contains("MU Stream попереду"), lines[2])
     }
 
     /// Вікно переїхало на інший екран, поки MU Stream неактивна (монітор від’єднали), — під браузер: старий режим повернуто,
@@ -860,7 +900,10 @@ final class WindowTests: XCTestCase {
         window.pass(5)
         XCTAssertEqual(display.applied, [2, 1], "старий повернуто, під браузером 1:1 не вмикається")
         window.above = []
-        window.pass(1.1)
+        window.pass(5)
+        XCTAssertEqual(display.applied, [2, 1], "і без браузера — лише з поверненням фокуса")
+        window.active = true
+        window.appBecameActive()
         XCTAssertEqual(display.applied, [2, 1, 2])
     }
 
@@ -963,6 +1006,9 @@ final class WindowTests: XCTestCase {
         window.hiddenBySystem = false
         window.appHiddenChanged()
         window.pass(0)
+        XCTAssertEqual(display.applied, [2, 1], "показали, але попереду інша програма — чекаємо фокуса")
+        window.active = true
+        window.appBecameActive()
         XCTAssertEqual(display.applied, [2, 1, 2])
     }
 
@@ -1022,11 +1068,11 @@ final class WindowTests: XCTestCase {
         XCTAssertEqual(display.applied, [2, 1], "інший простір — колишній «Більше місця»")
         window.visibleSpace = true
         window.spaceChanged()
-        XCTAssertEqual(display.applied, [2, 1, 2], "повернулися на простір з картинкою")
+        XCTAssertEqual(display.applied, [2, 1], "повернулися на простір, але MU Stream неактивна — чекаємо фокуса")
         window.active = true
         window.key = true
         window.windowDidBecomeKey(note)
-        XCTAssertEqual(display.applied, [2, 1, 2])
+        XCTAssertEqual(display.applied, [2, 1, 2], "фокус повернувся — 1:1")
         _ = window.handleKey(toggleChord())
         XCTAssertEqual(window.mode, .window)
         XCTAssertEqual(display.applied.last, 1, "вийшли з повного екрана")
