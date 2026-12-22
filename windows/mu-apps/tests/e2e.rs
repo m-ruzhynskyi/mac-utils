@@ -31,6 +31,10 @@ impl Drop for Kill {
     }
 }
 
+fn demo_exe() -> PathBuf {
+    PathBuf::from(env!("CARGO_BIN_EXE_mu-apps")).parent().unwrap().join("examples/demo.exe")
+}
+
 struct Rig {
     demo: Kill,
     main: isize,
@@ -40,9 +44,9 @@ struct Rig {
     frames: Vec<Frame>,
 }
 impl Rig {
-    fn start() -> Self {
+    fn start(mode: &[&str]) -> Self {
         let bin = PathBuf::from(env!("CARGO_BIN_EXE_mu-apps"));
-        let demo = Kill(Command::new(bin.parent().unwrap().join("examples/demo.exe")).spawn().unwrap());
+        let demo = Kill(Command::new(demo_exe()).args(mode).spawn().unwrap());
         let end = Instant::now() + Duration::from_secs(10);
         let main = loop {
             if let Ok(h) = unsafe { FindWindowW(w!("MuDemoMain"), None) } {
@@ -143,7 +147,7 @@ fn of(i: &FrameInfo, k: Kind) -> Option<mu_apps::geo::Area> {
 
 #[test]
 fn whole_life() {
-    let mut r = Rig::start();
+    let mut r = Rig::start(&[]);
     r.event(0, r#""state":"ready""#, 10);
     // Заголовок с кавычками доходит целым.
     assert!(r.event(0, r#""ev":"title""#, 5).contains(r#"Проба \"окно\""#));
@@ -168,6 +172,28 @@ fn whole_life() {
     r.say("size 4 420 300");
     r.event(from, r#""n":4"#, 5);
     r.rest(500);
+
+    // Чужой процесс положил своё окно поверх и назвал владельцем окно программы. На Mac его быть не должно.
+    let stranger = Kill(Command::new(demo_exe()).args(["stranger", &r.main.to_string()]).spawn().unwrap());
+    let end = Instant::now() + Duration::from_secs(10);
+    let h = loop {
+        match unsafe { FindWindowW(w!("MuDemoStranger"), None) } {
+            Ok(h) if unsafe { IsWindowVisible(h) }.as_bool() => break h,
+            _ => assert!(Instant::now() < end, "чужое окно не открылось"),
+        }
+        r.rest(50);
+    };
+    assert_eq!(unsafe { GetWindow(h, GW_OWNER) }.unwrap().0 as isize, r.main, "владелец не тот, тест ничего не проверяет");
+    r.rest(700);
+    let from = r.frames.len();
+    r.say("key");
+    r.rest(700);
+    assert!(r.frames.len() > from, "нет кадров при чужом окне");
+    for f in &r.frames[from..] {
+        assert_eq!(f.info.wins.len(), 1, "чужое окно попало в картинку: {:?}", f.info);
+    }
+    drop(stranger);
+    r.rest(300);
 
     // Список за краем: сначала чёрный, показать его можно только нарисованным.
     r.tell(1);
@@ -233,6 +259,15 @@ fn whole_life() {
     decode(&r.frames);
 }
 
+/// Главное окно со спрятанным владельцем — тоже главное.
+#[test]
+fn hidden_owner() {
+    let mut r = Rig::start(&["owned"]);
+    r.event(0, r#""state":"ready""#, 10);
+    r.say("go 60");
+    r.frame("главное окно", |i| of(i, Kind::Main).is_some());
+}
+
 /// Помощник без MU Station жить не должен.
 #[test]
 fn dies_with_parent() {
@@ -259,7 +294,7 @@ fn memory(pid: u32) -> u64 {
 #[ignore = "долгий: cargo test --test e2e soak -- --ignored"]
 fn soak() {
     let secs: u64 = std::env::var("MU_SOAK").ok().and_then(|s| s.parse().ok()).unwrap_or(60);
-    let mut r = Rig::start();
+    let mut r = Rig::start(&[]);
     r.event(0, r#""state":"ready""#, 10);
     let pid = r.helper.0.id();
     let begin = Instant::now();
@@ -319,6 +354,9 @@ fn decode(frames: &[Frame]) {
     let mut bad = vec![];
     while from.read_exact(&mut pic).is_ok() {
         let info = &frames[n].info;
+        // Цвет чужого окна: его нет ни в одном кадре, даже кусочком.
+        let alien = pic.as_chunks::<3>().0.iter().filter(|p| p[0] > 150 && p[1] < 70 && p[2] > 150).count();
+        assert!(alien < 20, "в кадре {n} видно чужое окно: {alien} точек");
         for win in &info.wins {
             let (mut black, mut all) = (0u32, 0u32);
             // Рамку и тень не считаем.

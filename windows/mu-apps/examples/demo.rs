@@ -1,5 +1,7 @@
 //! Тестовая программа для `mu-apps`: ведёт себя как неудобная рабочая программа.
 //! Медленно и по кускам рисует новый размер, меню сначала чёрное и вылезает за край, вопрос запрещает главное окно.
+//! `demo stranger <окно>` — чужой процесс, который кладёт своё окно поверх и назначает владельцем окно программы.
+//! `demo owned` — у главного окна есть спрятанный владелец, так бывает у старых программ.
 //! Команды — сообщения `WM_APP + n` её главному окну. В установщик не входит.
 #![allow(unsafe_op_in_unsafe_fn, clippy::undocumented_unsafe_blocks, clippy::unwrap_used)]
 
@@ -8,7 +10,11 @@ fn main() {}
 
 #[cfg(windows)]
 fn main() {
-    app::run().unwrap();
+    let a: Vec<String> = std::env::args().collect();
+    match a.get(1).map(String::as_str) {
+        Some("stranger") => app::stranger(a[2].parse().unwrap()).unwrap(),
+        mode => app::run(mode == Some("owned")).unwrap(),
+    }
 }
 
 #[cfg(windows)]
@@ -112,7 +118,30 @@ mod app {
         }
     }
 
-    pub fn run() -> Result<()> {
+    pub fn stranger(owner: isize) -> Result<()> {
+        unsafe {
+            let _ = SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
+            let owner = HWND(owner as *mut _);
+            let mut r = RECT::default();
+            GetWindowRect(owner, &mut r)?;
+            let wc = WNDCLASSW { lpfnWndProc: Some(plain), lpszClassName: w!("MuDemoStranger"), hbrBackground: CreateSolidBrush(rgb(220, 0, 220)), ..Default::default() };
+            RegisterClassW(&wc);
+            CreateWindowExW(WS_EX_NOACTIVATE, w!("MuDemoStranger"), w!("чужое"), WS_POPUP | WS_VISIBLE, r.left + 100, r.top + 100, 160, 120, Some(owner), None, None, None)?;
+            pump();
+        }
+        Ok(())
+    }
+    unsafe extern "system" fn plain(h: HWND, m: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
+        DefWindowProcW(h, m, wp, lp)
+    }
+    unsafe fn pump() {
+        let mut m = MSG::default();
+        while GetMessageW(&mut m, None, 0, 0).0 > 0 {
+            DispatchMessageW(&m);
+        }
+    }
+
+    pub fn run(owned: bool) -> Result<()> {
         unsafe {
             let _ = SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
             let inst: HINSTANCE = GetModuleHandleW(None)?.into();
@@ -122,11 +151,9 @@ mod app {
                     return Err(windows::core::Error::from_win32());
                 }
             }
-            CreateWindowExW(WINDOW_EX_STYLE(0), w!("MuDemoMain"), w!("Проба \"окно\""), WS_OVERLAPPEDWINDOW | WS_VISIBLE, 60, 50, 420, 300, None, None, Some(inst), None)?;
-            let mut m = MSG::default();
-            while GetMessageW(&mut m, None, 0, 0).0 > 0 {
-                DispatchMessageW(&m);
-            }
+            let owner = if owned { Some(CreateWindowExW(WINDOW_EX_STYLE(0), w!("MuDemoPopup"), w!(""), WS_POPUP, 0, 0, 0, 0, None, None, Some(inst), None)?) } else { None };
+            CreateWindowExW(WINDOW_EX_STYLE(0), w!("MuDemoMain"), w!("Проба \"окно\""), WS_OVERLAPPEDWINDOW | WS_VISIBLE, 60, 50, 420, 300, owner, None, Some(inst), None)?;
+            pump();
         }
         Ok(())
     }
