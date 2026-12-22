@@ -157,6 +157,70 @@ test("«Просто ПК» → включили буфер: появились 
   assert.equal(w.ui.model().nav.sections[0].id, "link", "порт открыт — человек это видит");
 });
 
+const saved = (w) => JSON.parse(fs.readFileSync(path.join(w.dir, "station.json"), "utf8"));
+
+test("«Просто ПК», нашёлся ДБЖ (до ответа или после): «ДБЖ для Mac» включён сам, остальное и вид окна — как у «Просто ПК»", async (t) => {
+  for (const before of [true, false]) {
+    const w = world(t);
+    assert.equal(w.prefs.upsWanted, true, "ищем и до ответа");
+    if (before) w.ui.upsFound();
+    await w.act("chooseSetup", "pc");
+    const applied = w.applied;
+    if (!before) { assert.equal(w.prefs.upsWanted, true); w.ui.upsFound(); assert.equal(w.applied, applied + 1, "MU Link применил"); }
+    assert.equal(w.ui.featureOn("ups"), true);
+    assert.equal(w.prefs.upsWanted, false, "нашли — больше не ищем");
+    for (const id of MAC.filter((x) => x !== "ups")) assert.equal(w.ui.featureOn(id), false, id);
+    const m = w.ui.model();
+    assert.deepEqual(tiles(m), ["broadcast", "winter", "update"]);
+    assert.doesNotMatch(trayText(w), /Mac/);
+    assert.match(JSON.stringify(m.features), /ДБЖ найден, ждёт связи с Mac/);
+    assert.deepEqual([saved(w).features.ups, saved(w).upsAuto], [true, "on"]);
+    w.link.store.hasPairs = true;
+    assert.ok(tiles(w.ui.model()).includes("power"), "связали Mac — плитка «Питание»");
+    assert.doesNotMatch(JSON.stringify(w.ui.model().features), /ДБЖ найден/);
+  }
+});
+
+test("ДБЖ: выбор человека важнее автоматики — выключил, и найденный ДБЖ ничего не включает, после перезапуска тоже", async (t) => {
+  const w = world(t);
+  await w.act("chooseSetup", "pc");
+  w.ui.upsFound();
+  await w.act("feature", { id: "ups", on: false });
+  w.ui.upsFound();
+  assert.equal(w.ui.featureOn("ups"), false);
+  const again = world(t, { dir: w.dir });
+  assert.equal(again.prefs.upsWanted, false);
+  again.ui.upsFound();
+  assert.equal(again.ui.featureOn("ups"), false);
+  // Включил и выключил сам до того, как ДБЖ нашёлся.
+  const x = world(t);
+  await x.act("chooseSetup", "pc");
+  await x.act("feature", { id: "ups", on: true });
+  assert.equal(x.ui.model().nav.sections[0].id, "link", "включил человек — «Связь с Mac» видна, как у любой функции для Mac");
+  await x.act("feature", { id: "ups", on: false });
+  assert.equal(x.prefs.upsWanted, false);
+});
+
+test("ДБЖ не найден — поиск продолжается после перезапуска; «ПК и мой Mac», «Сервер» и прежние установки не ищут", async (t) => {
+  const w = world(t);
+  await w.act("chooseSetup", "pc");
+  assert.equal(w.ui.featureOn("ups"), false);
+  assert.equal(new catalog.StationPrefs(path.join(w.dir, "station.json")).upsWanted, true);
+  for (const id of ["mac", "server"]) {
+    const m = world(t);
+    await m.act("chooseSetup", id);
+    assert.deepEqual([m.ui.featureOn("ups"), m.prefs.upsWanted], [true, false], id);
+    await m.act("feature", { id: "ups", on: false });
+    m.ui.upsFound();
+    assert.equal(m.ui.featureOn("ups"), false, id);
+  }
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "setup-"));
+  fs.writeFileSync(path.join(dir, "station.json"), JSON.stringify({ features: { ups: false } }));
+  const old = world(t, { dir, upgraded: true });
+  old.ui.upsFound();
+  assert.deepEqual([old.prefs.upsWanted, old.ui.featureOn("ups")], [false, false], "выключил в прежней версии — так и остаётся");
+});
+
 test("«ПК и мой Mac»: функции для Mac и подключения включены, сервера и нагрузки нет, чек-лист не читается", async (t) => {
   const w = world(t);
   await w.act("chooseSetup", "mac");

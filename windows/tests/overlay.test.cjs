@@ -1400,6 +1400,9 @@ test("новая установка: до ответа «Как вы польз�
     for (const id of ["clip", "files", "sendToMac", "ups", "power", "remote"]) assert.equal(w.linkOpts.featureOn(id), false, id);
     assert.equal(JSON.parse(fs.readFileSync(path.join(w.logs, "station.json"), "utf8")).setup, "ask");
     assert.equal(JSON.parse(fs.readFileSync(path.join(w.logs, "server.json"), "utf8")).updates, "idle", "обновления до ответа — как в «Просто ПК»");
+    assert.equal(w.linkOpts.upsSearch.wanted(), true);
+    w.linkOpts.upsSearch.found();
+    assert.deepEqual([w.linkOpts.featureOn("ups"), w.linkOpts.featureOn("clip"), w.linkOpts.upsSearch.wanted()], [true, false, false], "нашёлся ДБЖ — включился только он");
   } finally { host.stop(); }
 });
 
@@ -1413,6 +1416,7 @@ for (const [file, text] of [["server.json", JSON.stringify({ updates: "night" })
       assert.deepEqual([saved.setup, saved.serverMode], ["server", true]);
       for (const id of ["clip", "files", "sendToMac", "ups", "power", "remote"]) assert.equal(w.linkOpts.featureOn(id), true, id);
       assert.equal(w.remoteOpts.active, true);
+      assert.equal(w.linkOpts.upsSearch.wanted(), false, "прежняя установка ДБЖ не ищет");
       const srv = path.join(w.logs, "server.json");
       if (fs.existsSync(srv)) assert.equal(JSON.parse(fs.readFileSync(srv, "utf8")).updates ?? "night", "night");
     } finally { host.stop(); }

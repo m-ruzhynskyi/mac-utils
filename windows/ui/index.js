@@ -77,6 +77,7 @@ function init(electron, deps) {
     winter: { get: () => !!need("winter").settings.enabled, set: (on) => need("winter").setEnabled(on) },
   };
   const catalog = createCatalog(prefs, adapters, { log, onChange: (id, on) => {
+    if (id === "ups") prefs.set({ upsAuto: "" }); // решил человек — автоматика больше не трогает
     // Свои выключатели: модулю — применить (буфер, файлы, ДБЖ — MU Link; «Удалённые подключения» — клавиша и окна).
     if (["clip", "files", "sendToMac", "ups"].includes(id)) mod("link")?.applyFeatures?.();
     if (id === "remote") mod("remote")?.setActive?.(on);
@@ -108,7 +109,7 @@ function init(electron, deps) {
     let osName = facts.os || "";
     if (!osName) { try { osName = checklist.editionName(os.version(), os.release()); } catch (_) {} }
     return {
-      now: Date.now(), lang: i18n.getLang(), appName: deps.appName, version: deps.version, theme: prefs.data.theme, setup: prefs.data.setup, fresh: prefs.data.fresh, since: prefs.data.since,
+      now: Date.now(), lang: i18n.getLang(), appName: deps.appName, version: deps.version, theme: prefs.data.theme, setup: prefs.data.setup, fresh: prefs.data.fresh, upsAuto: prefs.data.upsAuto, since: prefs.data.since,
       host: { name: l?.store?.name || os.hostname(), os: osName, uptimeSec },
       features, available,
       link: linkState(),
@@ -132,6 +133,15 @@ function init(electron, deps) {
     if (prefs.data.setup === "ask" && mod("server")) ACTIONS.setUpdateMode(SETUPS.pc.updates);
   }
 
+  /** На ПК нашёлся ДБЖ (link/power-monitor.js, UpsSearch): «ДБЖ для Mac» включается сам, если человек ещё не решил. */
+  function upsFound() {
+    if (!prefs.upsWanted) return;
+    prefs.set({ upsAuto: "on", features: { ups: true } });
+    log("ui: найден ДБЖ — «ДБЖ для Mac» включён");
+    mod("link")?.applyFeatures?.();
+    refresh();
+  }
+
   // ---------- действия окна ----------
   const ACTIONS = {
     feature: (a) => (a && typeof a.id === "string" ? catalog.set(a.id, !!a.on) : false),
@@ -142,7 +152,9 @@ function init(electron, deps) {
     chooseSetup: (id) => {
       if (prefs.data.setup !== "ask" || !Object.hasOwn(SETUPS, id)) return false;
       const p = SETUPS[id];
-      prefs.set({ setup: id, serverMode: p.serverMode, features: Object.fromEntries(OWN.map((f) => [f, p.mac])) });
+      prefs.set({ setup: id, serverMode: p.serverMode, features: Object.fromEntries(OWN.map((f) => [f, p.mac || (f === "ups" && prefs.data.features.ups)])),
+        // «Просто ПК»: найденный ДБЖ остаётся включённым, не найденный — ищется дальше.
+        ...(p.mac ? { upsAuto: "" } : {}) });
       log(`ui: выбрано «${id}»`);
       catalog.set("links", p.mac);
       mod("link")?.applyFeatures?.();
@@ -415,7 +427,7 @@ function init(electron, deps) {
   const offLang = i18n.onChange(() => { try { tray?.refresh?.(); } catch (_) {} i18n.broadcast(electron.BrowserWindow); refresh(); });
 
   return {
-    catalog, featureOn, journal, prefs, menu, trayIcon, attachTray, refresh, notify, fileReceived, batchReceived, sendEvent, sendRejected, sessionChanged, serverReady,
+    catalog, featureOn, journal, prefs, menu, trayIcon, attachTray, refresh, notify, fileReceived, batchReceived, sendEvent, sendRejected, sessionChanged, serverReady, upsFound,
     open: (section) => win.open(section), isOpen: () => win.isOpen(), model,
     dispose() { disposed = true; offLang(); timers.forEach(clearInterval); clearTimeout(pending); toaster.dispose(); win.dispose(); },
   };

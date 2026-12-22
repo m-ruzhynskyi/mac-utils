@@ -42,8 +42,8 @@ function when(at, now, t = i18n.translator("ru")) {
 const pct = (v) => (Number.isFinite(v) ? `${Math.round(v)} %` : "—");
 /** «Режим сервера» включён: раздел «Сервер и RDP», его плитки, советы и пометки «под RDP». */
 const serverOn = (s) => s.features.serverMode !== false;
-/** «Связь с Mac» видна: выбран не «Просто ПК», либо включена любая функция для Mac, либо Mac уже связан. */
-const linkShown = (s) => !["pc", "ask"].includes(s.setup) || !!s.link?.paired || MAC_FEATURES.some((id) => s.features[id]);
+/** «Связь с Mac» видна: выбран не «Просто ПК», либо включена любая функция для Mac, либо Mac уже связан. ДБЖ включился сам — не в счёт. */
+const linkShown = (s) => !["pc", "ask"].includes(s.setup) || !!s.link?.paired || MAC_FEATURES.some((id) => s.features[id] && !(id === "ups" && s.upsAuto === "on"));
 const cap = (s) => String(s).replace(/^./, (c) => c.toUpperCase());
 
 // ---------- части ----------
@@ -196,7 +196,8 @@ function featureCards(s, t) {
     updates: () => ({ configure: srv ? "server" : "params", note: t(`station.card.updates.${UPDATE_MODES.includes(s.update?.mode) ? s.update.mode : "night"}`) }),
     broadcast: () => ({ pill: srv && { kind: "warn", text: t("station.card.broadcastRdp") }, configure: s.features.broadcast ? "broadcast" : null }),
     remote: () => ({ kbd: s.remote?.hotkey || null, configure: s.features.remote ? "remote" : null }),
-    ups: () => (s.features.ups && s.link?.paired && (s.power?.source || "unknown") === "unknown" && !s.power?.via ? { note: t("station.power.none") } : {}),
+    ups: () => (s.features.ups && s.link?.paired && (s.power?.source || "unknown") === "unknown" && !s.power?.via ? { note: t("station.power.none") }
+      : s.features.ups && s.upsAuto === "on" && !s.link?.paired ? { note: t("station.card.upsFound") } : {}),
     winter: () => ({ pill: srv && { kind: "rdp", text: t(`station.card.winterRdp.${winterMode}`) }, configure: s.features.winter ? "winter" : null }),
   };
   const onlineName = s.link?.macs?.find((m) => m.online)?.name;

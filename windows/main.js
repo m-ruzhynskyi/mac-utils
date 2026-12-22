@@ -850,6 +850,8 @@ app.whenReady().then(() => {
       appName: "MU Station", onTrayChange: refreshTray, extraStatus: () => station?.extraStatus() ?? null,
       // Каталог «Функции»: общий буфер, файлы, ДБЖ (выключены — Mac получает `off` / `disabled` / «ДБЖ не найден»).
       featureOn: (id) => (ui ? ui.featureOn(id) : stationPrefs.data.features[id] !== false),
+      // Новая установка: нашёлся ДБЖ — «ДБЖ для Mac» включается сам, пока человек не решил иначе.
+      upsSearch: { wanted: () => stationPrefs.upsWanted, found: () => ui?.upsFound() },
       onFileReceived: (file) => ui?.fileReceived(file),
       // §7.2, §7.3: тосты «Получено с Mac: N файлов → папка», отправка на Mac (раздел «Файлы»), > 2 ГБ — спросить на ПК.
       onFileBatch: (b) => ui?.batchReceived(b), onSendEvent: (e) => ui?.sendEvent(e), onSendRejected: (r) => ui?.sendRejected(r),

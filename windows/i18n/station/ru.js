@@ -248,6 +248,7 @@ module.exports = {
   "station.card.clipRdp": "RDP с Mac: через RDP",
   "station.card.filesRdp": "без RDP тоже",
   "station.card.autostartBlocked": "выключен в Диспетчере задач",
+  "station.card.upsFound": "ДБЖ найден, ждёт связи с Mac",
   "station.card.updates.night": "ночью",
   "station.card.updates.idle": "сразу",
   "station.card.updates.manual": "только вручную",

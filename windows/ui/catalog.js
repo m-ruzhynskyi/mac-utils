@@ -49,10 +49,14 @@ const SETUPS = {
   server: { mac: true, serverMode: true, updates: "night" },
 };
 
+// «ДБЖ для Mac» у новой установки (upsAuto): "search" — выключен, но включится сам, если на ПК найдётся ДБЖ; "on" — включился сам;
+// "" — решил человек (или установка прежняя): автоматика не трогает.
+const UPS_AUTO = ["search", "on", ""];
+
 class StationPrefs {
   constructor(file) {
     this.file = file || null;
-    this.data = { features: Object.fromEntries(OWN.map((id) => [id, true])), theme: "system", seenAt: 0, lastVersion: "", since: 0, lang: "", setup: null, fresh: false, serverMode: true };
+    this.data = { features: Object.fromEntries(OWN.map((id) => [id, true])), theme: "system", seenAt: 0, lastVersion: "", since: 0, lang: "", setup: null, fresh: false, serverMode: true, upsAuto: "" };
     this.existed = !!this.file && fs.existsSync(this.file); // файл без setup — от прежней версии (initSetup)
     if (this.file) {
       try {
@@ -64,6 +68,7 @@ class StationPrefs {
         if (Number.isFinite(d?.since)) this.data.since = d.since;
         if (d?.setup === "ask" || Object.hasOwn(SETUPS, d?.setup ?? "")) this.data.setup = d.setup;
         this.data.fresh = d?.fresh === true;
+        if (UPS_AUTO.includes(d?.upsAuto)) this.data.upsAuto = d.upsAuto;
         if (typeof d?.serverMode === "boolean") this.data.serverMode = d.serverMode;
         if (LANGS.includes(d?.lang)) this.data.lang = d.lang; // "" — ещё не выбран (main берёт установщик или систему)
       } catch (_) {}
@@ -77,8 +82,11 @@ class StationPrefs {
   initSetup(upgraded) {
     if (this.data.setup !== null) return;
     this.set(upgraded || this.existed ? { setup: "server", serverMode: true }
-      : { setup: "ask", fresh: true, serverMode: false, features: Object.fromEntries(OWN.map((id) => [id, false])) });
+      : { setup: "ask", fresh: true, serverMode: false, upsAuto: "search", features: Object.fromEntries(OWN.map((id) => [id, false])) });
   }
+
+  /** Ещё ищем ДБЖ? */
+  get upsWanted() { return this.data.upsAuto === "search" && !this.data.features.ups; }
 
   set(patch) {
     this.data = { ...this.data, ...patch, features: { ...this.data.features, ...(patch.features || {}) } };

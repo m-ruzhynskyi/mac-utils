@@ -249,6 +249,7 @@ module.exports = {
   "station.card.clipRdp": "RDP from Mac: via RDP",
   "station.card.filesRdp": "works without RDP",
   "station.card.autostartBlocked": "off in Task Manager",
+  "station.card.upsFound": "UPS found, waiting for a linked Mac",
   "station.card.updates.night": "at night",
   "station.card.updates.idle": "right away",
   "station.card.updates.manual": "manual only",
