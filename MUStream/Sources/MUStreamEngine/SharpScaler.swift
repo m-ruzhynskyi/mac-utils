@@ -85,7 +85,7 @@ public final class SharpScaler: @unchecked Sendable {
                 inFlight -= 1
                 let took = CFAbsoluteTimeGetCurrent() - started
                 if scaled != nil { (frames, seconds) = (frames + 1, seconds + took) } else { bypassed += 1 }
-                if took > Self.slowFrame { tooSlow() } else { slow = max(0, slow - 1) }
+                if scaled == nil || took > Self.slowFrame { tooSlow() } else { slow = max(0, slow - 1) }
                 pass(scaled ?? original, job.number)
             }
         }
@@ -102,14 +102,14 @@ public final class SharpScaler: @unchecked Sendable {
         slow += 1
         guard slow >= Self.slowLimit, !gaveUp else { return }
         gaveUp = true
-        StreamLog.shared.write("чітке масштабування не встигає: далі кадри збільшує macOS")
+        StreamLog.shared.write("чітке масштабування не встигає або не вдається: далі кадри збільшує macOS")
     }
 
     /// Рядок журналу про те, скільки це коштувало.
     private func report() {
-        if let target, frames > 0 {
+        if let target, frames + bypassed > 0 {
             StreamLog.shared.write("чітке масштабування до \(Int(target.width))×\(Int(target.height)): кадрів \(frames), у середньому "
-                + String(format: "%.1f", seconds / Double(frames) * 1000) + " мс, без нього \(bypassed)")
+                + String(format: "%.1f", seconds / Double(max(1, frames)) * 1000) + " мс, без нього \(bypassed)")
         }
         (frames, bypassed, seconds) = (0, 0, 0)
     }
@@ -147,24 +147,37 @@ final class CubicEngine: SharpScaling, @unchecked Sendable {
         work.commands.commit()
     }
 
-    /// 8 біт, дві площини; решту (10 біт) показуємо як є.
-    static let formats: Set<OSType> = [kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange, kCVPixelFormatType_420YpCbCr8BiPlanarFullRange,
-                                       kCVPixelFormatType_444YpCbCr8BiPlanarVideoRange, kCVPixelFormatType_444YpCbCr8BiPlanarFullRange]
+    /// Вхід → вихід: 8 біт, дві площини; решту (10 біт) показуємо як є. Апаратний декодер віддає кадри, стиснені без втрат
+    /// (`&8v0`, `&8f0`, `&8v4`, `&8f4`): читати їх шейдер може, писати — ні, тож вихід нестиснений.
+    static let formats: [OSType: OSType] = {
+        let v420 = kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange, f420 = kCVPixelFormatType_420YpCbCr8BiPlanarFullRange
+        let v444 = kCVPixelFormatType_444YpCbCr8BiPlanarVideoRange, f444 = kCVPixelFormatType_444YpCbCr8BiPlanarFullRange
+        func code(_ text: String) -> OSType { text.utf8.reduce(0) { $0 << 8 | OSType($1) } }
+        // Стиснених 4:4:4 у заголовках CoreVideo немає — лише код.
+        return [v420: v420, f420: f420, v444: v444, f444: f444, kCVPixelFormatType_Lossless_420YpCbCr8BiPlanarVideoRange: v420,
+                kCVPixelFormatType_Lossless_420YpCbCr8BiPlanarFullRange: f420, code("&8v4"): v444, code("&8f4"): f444]
+    }()
+    private var refused: OSType?
 
     private func prepare(_ image: CVPixelBuffer, _ size: CGSize) -> (commands: any MTLCommandBuffer, out: CVPixelBuffer, textures: [CVMetalTexture])? {
         let (width, height, format) = (CVPixelBufferGetWidth(image), CVPixelBufferGetHeight(image), CVPixelBufferGetPixelFormatType(image))
-        guard Self.formats.contains(format), CVImageBufferGetCleanRect(image) == CGRect(x: 0, y: 0, width: width, height: height),
-              let out = output(Int(size.width), Int(size.height), format) else { return nil }
+        guard let plain = Self.formats[format], CVImageBufferGetCleanRect(image) == CGRect(x: 0, y: 0, width: width, height: height) else {
+            if refused != format { StreamLog.shared.write("чітке масштабування не вміє кадрів \(VideoDecoder.describe(format)) \(width)×\(height)") }
+            refused = format
+            return nil
+        }
+        guard let out = output(Int(size.width), Int(size.height), plain) else { return nil }
         CVBufferPropagateAttachments(image, out)
-        var held: [CVMetalTexture] = []
+        var held: [CVMetalTexture] = [], planes: [(from: any MTLTexture, to: any MTLTexture)] = []
         for plane in 0..<2 {
-            guard let from = texture(image, plane, .shaderRead), let to = texture(out, plane, .shaderWrite) else { return nil }
+            guard let from = texture(image, plane, .shaderRead), let to = texture(out, plane, .shaderWrite),
+                  let source = CVMetalTextureGetTexture(from), let target = CVMetalTextureGetTexture(to) else { return nil }
             held += [from, to]
+            planes.append((source, target))
         }
         guard let commands = queue.makeCommandBuffer(), let encoder = commands.makeComputeCommandEncoder(dispatchType: .concurrent) else { return nil }
         encoder.setComputePipelineState(state)
-        for plane in 0..<2 {
-            guard let from = CVMetalTextureGetTexture(held[plane * 2]), let to = CVMetalTextureGetTexture(held[plane * 2 + 1]) else { continue }
+        for (plane, (from, to)) in planes.enumerated() {
             // 4:2:0 у H.264 і HEVC: CbCr стоїть на лівому пікселі пари, а не посередині — інакше колір з’їхав би відносно яскравості.
             var shift = SIMD2<Float>(0, 0)
             if from.width < width, plane == 1,
@@ -187,6 +200,7 @@ final class CubicEngine: SharpScaling, @unchecked Sendable {
             let attributes: [CFString: Any] = [kCVPixelBufferPixelFormatTypeKey: format, kCVPixelBufferWidthKey: width, kCVPixelBufferHeightKey: height,
                                                kCVPixelBufferIOSurfacePropertiesKey: [:] as [String: Any], kCVPixelBufferMetalCompatibilityKey: true]
             pool = nil
+            CVMetalTextureCacheFlush(cache, 0)
             CVPixelBufferPoolCreate(nil, nil, attributes as CFDictionary, &pool)
             poolKey = [width, height, Int(format)]
         }

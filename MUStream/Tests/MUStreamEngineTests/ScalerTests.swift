@@ -1,6 +1,7 @@
 import AppKit
 import CoreMedia
 import CoreVideo
+import VideoToolbox
 import XCTest
 @testable import MUStreamEngine
 
@@ -190,5 +191,76 @@ final class ScalerTests: XCTestCase {
             return Double(value(image, 0, k, 30)) * (1 - f) + Double(value(image, 0, k + 1, 30)) * f
         }
         XCTAssertGreaterThan(contrast(sharp), contrast(linear) * 1.2)
+    }
+
+    // MARK: Кадри справжнього декодера
+
+    private static func code(_ text: String) -> OSType { text.utf8.reduce(0) { $0 << 8 | OSType($1) } }
+
+    /// Кодер → наш `VideoDecoder` (без жодних побажань до формату, як у сеансі) → кадр.
+    private func decoded(_ codec: VideoDecoder.Codec, _ format: OSType) throws -> CMSampleBuffer {
+        // Дрібна картинка з різкими краями й кольором; зсув площин чи переплутані Cb і Cr її зіпсували б.
+        let image = try buffer(CGSize(width: 640, height: 416), format) { plane, x, y in
+            plane == 0 ? ((x / 3 + y / 5) % 2 == 0 ? 60 : 190, 0) : ((x / 40) % 2 == 0 ? 90 : 170, (y / 40) % 2 == 0 ? 110 : 150)
+        }
+        let deep = format == Self.code("444v") || format == Self.code("444f")
+        let units = try TestEncoder.encode(codec == .hevc ? kCMVideoCodecType_HEVC : kCMVideoCodecType_H264, [image], profile: deep ? "HEVC_Main444_AutoLevel" : nil)
+        let shown = Shown(), decoder = VideoDecoder(codec: codec, onFrame: { shown.add($0) }, onDecoded: { _ in })
+        XCTAssertEqual(decoder.submit(sets: units[0].sets, picture: units[0].picture, time: CMTime(value: 7, timescale: 60)), .ok)
+        decoder.finish()
+        decoder.close()
+        return try XCTUnwrap(shown.frames.first)
+    }
+
+    /// Апаратний декодер віддає стиснені `&8v0`, `&8f0`, `&8v4`, `&8f4` (у віртуальному Mac можуть бути й звичайні). Збільшуються всі, вихід
+    /// нестиснений, а картинка — байт у байт та сама, що з розпакованої копії того самого кадру.
+    func testFramesOfTheRealDecoder() throws {
+        let engine = try engine(), size = CGSize(width: 856, height: 556)
+        for (codec, plain, packed) in [(VideoDecoder.Codec.hevc, "420v", "&8v0"), (.h264, "420v", "&8v0"), (.hevc, "420f", "&8f0"), (.h264, "420f", "&8f0"),
+                                       (.hevc, "444v", "&8v4"), (.hevc, "444f", "&8f4")] {
+            let sample: CMSampleBuffer
+            do { sample = try decoded(codec, Self.code(plain)) } catch is XCTSkip { continue }  // кодер цього Mac не вміє 4:4:4
+            let image = try XCTUnwrap(CMSampleBufferGetImageBuffer(sample)), format = CVPixelBufferGetPixelFormatType(image), name = "\(codec) \(VideoDecoder.describe(format))"
+            XCTAssertTrue([Self.code(plain), Self.code(packed)].contains(format), name)
+            #if arch(arm64)
+            if !Self.isVirtual { XCTAssertEqual(format, Self.code(packed), "справжній Mac: саме стиснений кадр, інакше тест нічого не доводить") }
+            #endif
+
+            // Уся дорога сеансу, а не лише рушій: показано має бути збільшений кадр.
+            let shown = Shown(), scaler = SharpScaler(show: { shown.add($0) }, engine: { engine })
+            scaler.setTarget(size)
+            for _ in 0..<400 where !shown.lock.withLock({ shown.frames.contains { CMSampleBufferGetImageBuffer($0).map(CVPixelBufferGetWidth) == 856 } }) {
+                scaler.frame(sample)
+                usleep(10_000)
+            }
+            let result = try XCTUnwrap(shown.lock.withLock { shown.frames.last }.flatMap(CMSampleBufferGetImageBuffer))
+            XCTAssertEqual([CVPixelBufferGetWidth(result), CVPixelBufferGetHeight(result)], [856, 556], name)
+            XCTAssertEqual(CVPixelBufferGetPixelFormatType(result), Self.code(plain), name)
+
+            let copy = try buffer(CGSize(width: 640, height: 416), Self.code(plain)) { _, _, _ in (0, 0) }
+            var transfer: VTPixelTransferSession?
+            VTPixelTransferSessionCreate(allocator: nil, pixelTransferSessionOut: &transfer)
+            XCTAssertEqual(VTPixelTransferSessionTransferImage(try XCTUnwrap(transfer), from: image, to: copy), noErr)
+            CVBufferPropagateAttachments(image, copy)
+            let reference = try XCTUnwrap(try scale(engine, copy, size).flatMap(CMSampleBufferGetImageBuffer))
+            XCTAssertEqual(try bytes(result), try bytes(reference), name)
+            XCTAssertGreaterThan(Set(try bytes(result)[0]).count, 20, "справді картинка")
+        }
+    }
+
+    private static let isVirtual: Bool = {
+        var value: Int32 = 0, size = MemoryLayout<Int32>.size
+        return sysctlbyname("kern.hv_vmm_present", &value, &size, nil, 0) == 0 && value != 0
+    }()
+
+    /// Площини без відступів у кінці рядків.
+    private func bytes(_ image: CVPixelBuffer) throws -> [Data] {
+        CVPixelBufferLockBaseAddress(image, .readOnly)
+        defer { CVPixelBufferUnlockBaseAddress(image, .readOnly) }
+        return try (0..<2).map { plane in
+            let base = try XCTUnwrap(CVPixelBufferGetBaseAddressOfPlane(image, plane)), row = CVPixelBufferGetBytesPerRowOfPlane(image, plane)
+            let width = CVPixelBufferGetWidthOfPlane(image, plane) * (plane + 1)
+            return (0..<CVPixelBufferGetHeightOfPlane(image, plane)).reduce(into: Data()) { $0.append(Data(bytes: base + $1 * row, count: width)) }
+        }
     }
 }
