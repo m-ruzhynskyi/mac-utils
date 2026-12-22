@@ -141,6 +141,7 @@ function features() {
         h("div", { class: "top" }, h("span", { class: "ci" }, ic(card.icon)), h("span", { class: "name" }, card.name), card.isNew ? h("span", { class: "pill new" }, S("new")) : null),
         h("div", { class: "desc" }, card.desc),
         h("div", { class: "foot" }, pill(card.pill), card.kbd ? h("span", { class: "kbd" }, card.kbd) : null, card.note ? h("span", { class: "small" }, card.note) : null,
+          card.action ? button(card.action) : null,
           card.configure && card.on ? button({ act: "section", arg: card.configure, label: S("configure"), kind: "" }) : null, featureToggle(card)))))))
       : h("p", { class: "nothing" }, S("nothing")),
   ];

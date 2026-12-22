@@ -62,7 +62,8 @@ class UpsSearch {
     if (this.stopped || !this.wanted()) return;
     if (sample && sample.source !== "unknown") {
       this.log(`power: найден ДБЖ, источник ${sample.via}`);
-      this.found();
+      // Включение сорвалось (настройки, окно) — не падаем и ищем дальше: пока wanted(), следующая попытка — по расписанию.
+      try { this.found(); } catch (e) { this.log(`power: ДБЖ найден, но не включён: ${e && e.message}`); }
     }
     this.schedule();
   }
