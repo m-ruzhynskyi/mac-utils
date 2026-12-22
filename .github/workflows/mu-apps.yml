@@ -1,0 +1,66 @@
+name: mu-apps
+
+# Помощник MU Station на Rust (windows/mu-apps): снимает окна одной программы. Только сборка и тесты — в установщик
+# и релизы он пока не входит. Собирается обычными библиотеками Microsoft; Rust на машине GitHub уже есть, сторонних
+# действий нет. Права — только чтение, токен не остаётся в .git/config.
+on:
+  pull_request:
+    branches: [windows]
+    paths: ["windows/mu-apps/**", ".github/workflows/mu-apps.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mu-apps-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: windows/mu-apps
+        shell: bash
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - name: Инструменты
+        run: |
+          rustc --version
+          if ! command -v ffmpeg; then choco install ffmpeg -y --no-progress | tail -3; fi
+      - name: Оформление и правила кода
+        run: |
+          cargo fmt --check
+          cargo clippy --locked --all-targets -- -D warnings
+      - name: Тесты расчётов
+        run: cargo test --locked --lib
+      - name: Тест на настоящем рабочем столе
+        run: |
+          export PATH="$PATH:/c/ProgramData/chocolatey/bin"
+          cargo test --locked --test e2e -- --nocapture --test-threads=1
+      - name: Сборка
+        run: cargo build --locked --release
+      - name: В программе нет сети, ввода и буфера обмена
+        run: |
+          DUMPBIN=$(ls "/c/Program Files/Microsoft Visual Studio"/*/*/VC/Tools/MSVC/*/bin/Hostx64/x64/dumpbin.exe "/c/Program Files (x86)/Microsoft Visual Studio"/*/*/VC/Tools/MSVC/*/bin/Hostx64/x64/dumpbin.exe 2>/dev/null | tail -1)
+          "$DUMPBIN" -nologo -imports target/release/mu-apps.exe > imports.txt
+          grep -q user32.dll -i imports.txt
+          ls -l target/release/mu-apps.exe
+          if grep -iE "SendInput|keybd_event|mouse_event|OpenClipboard|GetClipboardData|winhttp|wininet|SetWindowsHook|WSASend|WSAConnect| connect$" imports.txt; then
+            echo "лишние функции Windows"; exit 1
+          fi
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - name: Известные дыры в библиотеках
+        working-directory: windows/mu-apps
+        run: |
+          cargo install cargo-audit --locked --quiet
+          cargo audit --deny warnings
