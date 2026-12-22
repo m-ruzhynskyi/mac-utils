@@ -532,7 +532,29 @@ function authError(code, relayMessage) { return AUTH_ERRORS[code] || esc(relayMe
 
 // ---- История и доверенные ----
 function history() { return store.get("mu-history", []); }
-function saveHistory(list) { store.set("mu-history", list); renderHistory(); }
+function saveHistory(list) { store.set("mu-history", list); renderHistory(); tellPeople(); }
+// <people>
+// Уведомление «Саша показывает экран» (приложение для Windows): страница отдаёт людей из истории, опрашивает сервер и
+// показывает приложение. Окно трансляции закрыто — приложение держит эту же страницу скрытой (`?background`): ключ для
+// подписанного опроса живёт только в ней. О ком не сообщать, помнит приложение.
+const inBackground = typeof location !== "undefined" && new URLSearchParams(location.search).has("background");
+let mutedPeople = new Set();
+function tellPeople() {
+  if (typeof window.mu?.people !== "function") return;
+  try { window.mu.people(history().filter((e) => /^\d{10}$/.test(e.id)).map((e) => ({ id: e.id, name: String(e.label || e.name || display(e.id)).slice(0, 60), last: e.last || 0 }))); } catch (_) {}
+}
+function initPeople() {
+  if (typeof window.mu?.onPeople !== "function") return;
+  window.mu.onPeople((message) => {
+    if (Array.isArray(message?.muted)) { mutedPeople = new Set(message.muted); renderHistory(); }
+    if (/^\d{10}$/.test(message?.watch || "")) { $("code").value = message.watch; watch(); }
+  });
+  tellPeople();
+}
+function tellLive(ids) {
+  try { window.mu?.peopleLive?.({ live: ids, watching: watching && watchingId ? watchingId : "" }); } catch (_) {}
+}
+// </people>
 function visited(id, name, hostKey, signed = false) {
   const list = history(); let entry = list.find((e) => e.id === id);
   if (!entry) { entry = { id, name: "", label: "" }; list.push(entry); }
@@ -585,6 +607,12 @@ function renderHistory() {
       const label = prompt("Подпись", e.label || e.name || ""); if (label === null) return;
       const all = history(); all.find((x) => x.id === e.id).label = label.trim(); saveHistory(all);
     };
+    if (mutedPeople.has(e.id)) {
+      const bell = document.createElement("button");
+      bell.textContent = "🔕"; bell.title = "Снова сообщать о начале трансляции"; bell.setAttribute("aria-label", bell.title);
+      bell.onclick = () => window.mu.unmutePerson(e.id);
+      row.querySelector('[data-a="del"]').before(bell);
+    }
     row.querySelector('[data-a="del"]').onclick = () => saveHistory(history().filter((x) => x.id !== e.id));
     box.appendChild(row);
   }
@@ -623,10 +651,10 @@ async function refreshLive() {
   // Relay опрашивает только 10-значные ID, не больше 20 — берём самые свежие.
   const ids = history().filter((e) => /^\d{10}$/.test(e.id)).sort((a, b) => (b.last || 0) - (a.last || 0)).slice(0, 20).map((e) => e.id);
   if (!ids.length) return;
-  try { const json = await fetchLive(ids); live = new Set(ids.filter((id) => json[id] === true)); renderHistory(); } catch (_) {}
+  try { const json = await fetchLive(ids); live = new Set(ids.filter((id) => json[id] === true)); renderHistory(); tellLive([...live]); } catch (_) {}
 }
 $("historyButton").onclick = () => { const p = $("historyPanel"); p.style.display = p.style.display === "block" ? "none" : "block"; refreshLive(); };
-setInterval(refreshLive, 10000);
+setInterval(refreshLive, inBackground ? 60000 : 10000);
 renderHistory(); refreshLive();
 
 // ---- Метки и рисунки (как пинг в League of Legends) ----
@@ -2558,6 +2586,7 @@ $("code").onkeydown = (e) => { if (e.key === "Enter") watch(); };
 $("share").onclick = share;
 $("stop").onclick = () => stopHost("Трансляция остановлена");
 if (window.mu) document.querySelector("header b").textContent = `Mac Utils Share ${window.mu.version}`;
+initPeople();
 const fromLink = new URLSearchParams(location.search).get("code");
 if (fromLink) { $("code").value = fromLink; watch(); }
 </script>

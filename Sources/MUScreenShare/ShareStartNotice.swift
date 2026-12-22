@@ -56,6 +56,9 @@ package final class ShareStartNotice: ObservableObject {
             return
         }
         watch = ShareStartWatch()
+        // Relay отвечает «кто в эфире» только на подписанный запрос. Ключ берём, лишь если его файл уже есть: опрос не должен
+        // создавать ключ и вызывать запрос Связки ключей.
+        if ShareHistory.statusIdentity == nil, (try? FileKeyStore.standard.load()) != nil { ShareHistory.statusIdentity = .shared }
         let timer = Timer(timeInterval: Self.pollInterval, repeats: true) { _ in
             MainActor.assumeIsolated { ShareHistory.shared.refreshInBackground() }
         }
