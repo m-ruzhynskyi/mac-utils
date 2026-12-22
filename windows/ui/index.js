@@ -7,7 +7,7 @@
 const fs = require("fs");
 const path = require("path");
 const os = require("os");
-const { createCatalog, FEATURES, THEMES } = require("./catalog");
+const { createCatalog, FEATURES, THEMES, OWN, SETUPS } = require("./catalog");
 const { Journal } = require("./journal");
 const view = require("./view");
 const checklist = require("./checklist");
@@ -56,9 +56,13 @@ function init(electron, deps) {
   const timers = [];
   const every = (fn, ms) => { const t = setInterval(() => { try { fn(); } catch (e) { log(`ui: ${e && e.message}`); } }, ms); t.unref?.(); timers.push(t); };
 
+  prefs.initSetup(!!deps.upgraded); // main.js уже вызвал — тогда ничего не меняет
+  const serverMode = () => prefs.data.serverMode;
+
   // ---------- каталог ----------
   const adapters = {
     links: { get: () => need("link").linkPrefs.enabled, set: (on) => need("link").linkPrefs.set(on) },
+    serverMode: { get: serverMode, set: (on) => prefs.set({ serverMode: !!on }) },
     autostart: { get: () => need("server").prefs.data.autostart, set: (on) => need("server").setAutostart(on) },
     rdpRules: { get: () => need("server").prefs.data.rdpRules !== false, set: (on) => need("server").setRdpRules(on) },
     updates: {
@@ -74,9 +78,11 @@ function init(electron, deps) {
     winter: { get: () => !!need("winter").settings.enabled, set: (on) => need("winter").setEnabled(on) },
   };
   const catalog = createCatalog(prefs, adapters, { log, onChange: (id, on) => {
+    if (id === "ups") prefs.set({ upsAuto: "" }); // решил человек — автоматика больше не трогает
     // Свои выключатели: модулю — применить (буфер, файлы, ДБЖ — MU Link; «Удалённые подключения» — клавиша и окна).
     if (["clip", "files", "sendToMac", "ups"].includes(id)) mod("link")?.applyFeatures?.();
     if (id === "remote") mod("remote")?.setActive?.(on);
+    if (id === "serverMode") readChecklist(); // вкл — читает сразу, выкл — забывает прочитанное
     refresh();
   } });
   const featureOn = (id) => catalog.isOn(id);
@@ -106,7 +112,7 @@ function init(electron, deps) {
     let osName = facts.os || "";
     if (!osName) { try { osName = checklist.editionName(os.version(), os.release()); } catch (_) {} }
     return {
-      now: Date.now(), lang: i18n.getLang(), appName: deps.appName, version: deps.version, theme: prefs.data.theme, since: prefs.data.since,
+      now: Date.now(), lang: i18n.getLang(), appName: deps.appName, version: deps.version, theme: prefs.data.theme, setup: prefs.data.setup, fresh: prefs.data.fresh, upsAuto: prefs.data.upsAuto, since: prefs.data.since,
       host: { name: l?.store?.name || os.hostname(), os: osName, uptimeSec },
       features, available,
       link: linkState(),
@@ -125,11 +131,41 @@ function init(electron, deps) {
   }
   const model = () => view.build(snapshot());
 
+  /** «Сервер» поднялся (main.js): пока на вопрос не ответили, обновления — как в «Просто ПК». */
+  function serverReady() {
+    if (prefs.data.setup === "ask" && mod("server")) ACTIONS.setUpdateMode(SETUPS.pc.updates);
+  }
+
+  /** На ПК нашёлся ДБЖ (link/power-monitor.js, UpsSearch): «ДБЖ для Mac» включается сам, если человек ещё не решил. */
+  function upsFound() {
+    if (!prefs.upsWanted) return;
+    prefs.set({ upsAuto: "on", features: { ups: true } });
+    log("ui: найден ДБЖ — «ДБЖ для Mac» включён");
+    mod("link")?.applyFeatures?.();
+    refresh();
+  }
+
   // ---------- действия окна ----------
   const ACTIONS = {
     feature: (a) => (a && typeof a.id === "string" ? catalog.set(a.id, !!a.on) : false),
     installUpdate: () => { const s = mod("server"); if (s?.planner?.pending) s.installNow("«Обновить сейчас» в окне MU Station"); return true; },
     setUpdateMode: (m) => { if (!view.UPDATE_OPTIONS.some((o) => o.id === m)) return false; if (m !== "manual") lastAuto = m; need("server").setUpdateMode(m); return true; },
+    // Ответ на вопрос первого запуска — набор выключателей. ПК без режима сервера на ночь выключают: обновления — сразу,
+    // когда никто не подключён.
+    chooseSetup: (id) => {
+      if (prefs.data.setup !== "ask" || !Object.hasOwn(SETUPS, id)) return false;
+      const p = SETUPS[id];
+      prefs.set({ setup: id, serverMode: p.serverMode, features: Object.fromEntries(OWN.map((f) => [f, p.mac || (f === "ups" && prefs.data.features.ups)])),
+        // «Просто ПК»: найденный ДБЖ остаётся включённым, не найденный — ищется дальше.
+        ...(p.mac ? { upsAuto: "" } : {}) });
+      log(`ui: выбрано «${id}»`);
+      catalog.set("links", p.mac);
+      mod("link")?.applyFeatures?.();
+      mod("remote")?.setActive?.(p.mac);
+      readChecklist();
+      ACTIONS.setUpdateMode(p.updates);
+      return true;
+    },
     setWinterRdp: (m) => { if (!view.WINTER_RDP.some((o) => o.id === m)) return false; need("server").setWinterRdp(m); return true; },
     setTheme: (th) => { if (!THEMES.includes(th)) return false; prefs.set({ theme: th }); win.setBackground(); return true; },
     // Язык — сразу, без перезапуска: окно, трей, тосты; старые окна перезагружаются (i18n.reloadOnChange).
@@ -297,6 +333,7 @@ function init(electron, deps) {
     { title: () => t("station.nav.link"), items: () => {
       const l = mod("link");
       if (!l) return [];
+      if (!view.linkShown(snapshot())) return []; // «Просто ПК»: функций для Mac нет
       const st = linkState(), rdp = featureOn("clip") && mod("server")?.rules?.clipboardViaRdp;
       const lines = st.macs.map((m) => ({ enabled: false, label: !m.online ? t("station.tray.macOffline", { name: m.name })
         : [m.name, m.rtt != null ? t("station.tray.ms", { n: m.rtt }) : null, rdp ? t("station.tray.clipRdp") : null].filter(Boolean).join(" · ") }));
@@ -370,9 +407,11 @@ function init(electron, deps) {
     pending.unref?.();
   }
 
+  // «Режим сервера» выключен — powercfg и reg для чек-листа не запускаются.
   function readChecklist() {
+    if (!serverMode()) { list = []; return; }
     checklist.readFacts({ execFile, autostart: () => mod("server")?.autostartActive?.() ?? null })
-      .then((f) => { facts = f; list = checklist.items(f); refresh(); })
+      .then((f) => { if (!serverMode()) return; facts = f; list = checklist.items(f); refresh(); })
       .catch((e) => log(`ui: чек-лист: ${e && e.message}`));
   }
 
@@ -384,13 +423,15 @@ function init(electron, deps) {
   }, PUSH_MS);
   every(readChecklist, CHECK_MS);
   setTimeout(readChecklist, 3000).unref?.();
+  // До ответа и ссылки с Mac выключены (своя настройка — links.json; остальные — StationPrefs.initSetup).
+  if (prefs.data.setup === "ask") catalog.set("links", false);
   readTaskbar();
   try { nativeTheme?.on?.("updated", () => { readTaskbar(); win.setBackground(); refresh(); }); } catch (_) {}
   // Язык сменился (setLang здесь или в main): трей и окно — сразу; окнам с preload — «i18n:changed».
   const offLang = i18n.onChange(() => { try { tray?.refresh?.(); } catch (_) {} i18n.broadcast(electron.BrowserWindow); refresh(); });
 
   return {
-    catalog, featureOn, journal, prefs, menu, trayIcon, attachTray, refresh, notify, fileReceived, batchReceived, sendEvent, sendRejected, sessionChanged,
+    catalog, featureOn, journal, prefs, menu, trayIcon, attachTray, refresh, notify, fileReceived, batchReceived, sendEvent, sendRejected, sessionChanged, serverReady, upsFound,
     open: (section) => win.open(section), isOpen: () => win.isOpen(), model,
     dispose() { disposed = true; offLang(); timers.forEach(clearInterval); clearTimeout(pending); toaster.dispose(); win.dispose(); },
   };

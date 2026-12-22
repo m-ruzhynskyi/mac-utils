@@ -5,7 +5,7 @@ const test = require("node:test");
 const { systemTool } = require("../../link/system-tool");
 const assert = require("node:assert/strict");
 const W = require("../../link/power");
-const { PowerMonitor, pollDelay, POLL_AC_MS, POLL_BATTERY_MS, POLL_NONE_MS } = require("../../link/power-monitor");
+const { PowerMonitor, UpsSearch, SEARCH_MS, pollDelay, POLL_AC_MS, POLL_BATTERY_MS, POLL_NONE_MS } = require("../../link/power-monitor");
 
 const nutOB = 'BEGIN LIST VAR ups\nVAR ups battery.charge "87"\nVAR ups battery.runtime "540"\nVAR ups ups.status "OB DISCHRG"\nEND LIST VAR ups\n';
 
@@ -117,6 +117,35 @@ test("друг без Mac: ни одного опроса (ни tasklist, ни p
     assert.equal(reads, 1, "отвязали — не опрашиваем");
     assert.equal(mon.power().source, "unknown", "старое показание забыто");
   } finally { mon.stop(); }
+});
+
+test("поиск ДБЖ без Mac: ViewPower без ДБЖ и сбой чтения — не нашёлся, ищем дальше; ответил — found один раз, больше не читаем", async () => {
+  let wanted = true, reads = 0, found = 0;
+  const answers = [S("unknown"), S("unknown", { via: "viewpower" }), new Error("нет powershell"), S("battery", { via: "nut" })];
+  const s = new UpsSearch({ delays: [0], wanted: () => wanted, found: () => { found++; wanted = false; },
+    read: async () => { const a = answers[reads++]; if (a instanceof Error) throw a; return a; } });
+  s.start();
+  await new Promise((r) => setTimeout(r, 60));
+  assert.deepEqual([reads, found], [4, 1]);
+  await s.look();
+  assert.equal(reads, 4);
+  assert.equal(s.timer, null, "таймера не осталось");
+});
+
+test("поиск ДБЖ: не нужен — ни одного чтения; человек решил, пока читали, или MU Station вышел — ничего не включаем", async () => {
+  let reads = 0, found = 0, wanted = false, release;
+  const make = () => new UpsSearch({ delays: [0], wanted: () => wanted, found: () => found++, read: () => { reads++; return new Promise((r) => { release = r; }); } });
+  let s = make();
+  s.start(); await s.look();
+  assert.deepEqual([reads, s.timer], [0, null]);
+  wanted = true;
+  let done = s.look(); s.look(); // второй вызов во время чтения — без второго чтения
+  wanted = false; release(S("ac")); await done;
+  assert.deepEqual([reads, found, s.timer], [1, 0, null]);
+  wanted = true; s = make();
+  done = s.look(); s.stop(); release(S("ac")); await done;
+  assert.deepEqual([reads, found, s.timer], [2, 0, null]);
+  assert.deepEqual(SEARCH_MS, [5000, 300000, 3600000], "запуск, через 5 мин, дальше раз в час");
 });
 
 test("status Mac: сразу при смене источника и раз в 10 с на батарее", async () => {

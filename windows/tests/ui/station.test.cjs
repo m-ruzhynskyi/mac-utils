@@ -59,7 +59,7 @@ test("каталог: функции модулей — через adapters (в�
   assert.equal(c.set("nope", true), false);
   assert.equal(c.set("clip", false), true, "то же значение — без onChange");
   assert.equal(calls.length, 2);
-  assert.equal(catalog.FEATURES.length, 12);
+  assert.equal(catalog.FEATURES.length, 13);
   assert.equal(c.isOn("power"), true, "«Питание с Mac» по умолчанию включено (§6.8)");
   for (const f of catalog.FEATURES) assert.ok(catalog.CATEGORIES.some((k) => k.id === f.cat), f.id);
 });
@@ -144,15 +144,15 @@ function snap(extra = {}) {
 test("модель окна: разделы «Обзор · Функции · Сервер и RDP · Параметры», выключенная функция — без раздела и без пунктов", () => {
   const m = view.build(snap());
   assert.equal(m.overview.chip.text, "Всё работает");
-  assert.equal(m.nav.featuresTail, "12 из 12");
+  assert.equal(m.nav.featuresTail, "13 из 13");
   assert.deepEqual(m.nav.sections.map((s) => s.id), ["link", "files", "remote", "broadcast", "winter"]);
   assert.ok(m.overview.tiles.length >= 6);
-  assert.equal(m.features.categories.flatMap((c) => c.cards).length, 12);
+  assert.equal(m.features.categories.flatMap((c) => c.cards).length, 13);
   const off = snap();
   off.features = { ...off.features, remote: false, winter: false, broadcast: false };
   const m2 = view.build(off);
   assert.deepEqual(m2.nav.sections.map((s) => s.id), ["link", "files"]);
-  assert.equal(m2.nav.featuresTail, "9 из 12");
+  assert.equal(m2.nav.featuresTail, "10 из 13");
   assert.ok(m2.server.rules.rows.find((r) => r.name === "Зима").dim, "строка правил выключенной функции приглушена");
   const away = view.build(snap({ link: { macs: [{ name: "MacBook", online: false }], paired: true }, update: { pending: "1.4.9", mode: "manual" } }));
   assert.equal(away.overview.chip.kind, "warn");

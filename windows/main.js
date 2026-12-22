@@ -806,8 +806,12 @@ app.whenReady().then(() => {
   const userData = app.getPath("userData");
   screenPrefs = new shareScreen.ScreenPrefs(path.join(userData, "share-screen.json"));
   // Обновились с «Mac Utils Share» (настройки уже были) — «Пока вас не было» скажет про новое имя.
-  const upgraded = ["mu-link.json", "share-screen.json", "server.json", "remote-connections.json"].some((f) => fs.existsSync(path.join(userData, f)));
+  const upgraded = ["mu-link.json", "share-screen.json", "server.json", "remote-connections.json"].some((f) => fs.existsSync(path.join(userData, f)))
+    // Очень старая версия без настроек оставила только журналы; в этом запуске в них ещё ничего не писали.
+    || ["mu-link.log", "winter.log", "overlay.log"].some((f) => fs.existsSync(path.join(app.getPath("logs"), f)));
   stationPrefs = new StationPrefs(path.join(userData, "station.json"));
+  // Новая установка — вопрос «Как вы пользуетесь этим ПК?»; уже стояла — всё как было. До MU Link: он читает выключатели.
+  stationPrefs.initSetup(upgraded);
   // Язык интерфейса (i18n/): выбор установщика (install-lang.txt — пишет только ручная установка, тихое обновление нет) →
   // сохранённый → язык Windows (обновились с Mac Utils Share без выбора — иначе русский, как было; новая установка — English).
   // Файл установщика — разовый: прочитали и удалили, дальше язык живёт в station.json.
@@ -846,6 +850,8 @@ app.whenReady().then(() => {
       appName: "MU Station", onTrayChange: refreshTray, extraStatus: () => station?.extraStatus() ?? null,
       // Каталог «Функции»: общий буфер, файлы, ДБЖ (выключены — Mac получает `off` / `disabled` / «ДБЖ не найден»).
       featureOn: (id) => (ui ? ui.featureOn(id) : stationPrefs.data.features[id] !== false),
+      // Новая установка: нашёлся ДБЖ — «ДБЖ для Mac» включается сам, пока человек не решил иначе.
+      upsSearch: { wanted: () => stationPrefs.upsWanted, found: () => ui?.upsFound() },
       onFileReceived: (file) => ui?.fileReceived(file),
       // §7.2, §7.3: тосты «Получено с Mac: N файлов → папка», отправка на Mac (раздел «Файлы»), > 2 ГБ — спросить на ПК.
       onFileBatch: (b) => ui?.batchReceived(b), onSendEvent: (e) => ui?.sendEvent(e), onSendRejected: (r) => ui?.sendRejected(r),
@@ -895,6 +901,7 @@ app.whenReady().then(() => {
       install: (version) => { quitReason ||= `тихое обновление до ${version}`; autoUpdater.quitAndInstall(true, true); },
       quitNow: (reason) => quitWith(reason) });
   } catch (e) { linkLog(`server: не запустился: ${e && e.message}`); station = null; }
+  try { ui?.serverReady(); } catch (e) { linkLog(`ui: обновления до ответа: ${e && e.message}`); }
   try {
     remoteConnections = require("./remote").init(require("electron"), { icon: path.join(__dirname, "assets", "icon.png"), copyText,
       externalTray: true, onTrayChange: refreshTray, active: ui ? ui.featureOn("remote") : true,
