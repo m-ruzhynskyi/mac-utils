@@ -26,7 +26,9 @@ fn main() -> ExitCode {
 
 #[cfg(windows)]
 fn run(args: &area::Args) -> u8 {
-    u8::try_from(win::run(args)).unwrap_or(1)
+    let code = u8::try_from(win::run(args)).unwrap_or(1);
+    win::pause_if_own_console();
+    code
 }
 
 #[cfg(not(windows))]

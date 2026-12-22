@@ -9,7 +9,7 @@ use windows::core::{BOOL, PWSTR};
 use windows::Win32::Foundation::{CloseHandle, HWND, LPARAM, RECT};
 use windows::Win32::Graphics::Dwm::{DwmGetWindowAttribute, DWMWA_CLOAKED, DWMWA_EXTENDED_FRAME_BOUNDS};
 use windows::Win32::Graphics::Gdi::{EnumDisplayMonitors, GetMonitorInfoW, MonitorFromWindow, HDC, HMONITOR, MONITORINFO, MONITOR_DEFAULTTONEAREST};
-use windows::Win32::System::Console::SetConsoleOutputCP;
+use windows::Win32::System::Console::{GetConsoleProcessList, SetConsoleOutputCP};
 use windows::Win32::System::Threading::{OpenProcess, QueryFullProcessImageNameW, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION};
 use windows::Win32::UI::Accessibility::{SetWinEventHook, UnhookWinEvent, HWINEVENTHOOK};
 use windows::Win32::UI::HiDpi::{SetProcessDpiAwarenessContext, DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2};
@@ -18,7 +18,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
     WINEVENT_OUTOFCONTEXT, WINEVENT_SKIPOWNPROCESS,
 };
 
-use crate::area::{matches, Args, Rect, Report};
+use crate::area::{is_lookalike, matches, Args, Rect, Report};
 
 /// Події, після яких область могла змінитися: меню, переміщення й розмір, згортання (системні) і показ, приховування,
 /// знищення, зміна місця вікон (об'єктні). Без таймера (ТЗ W5).
@@ -55,7 +55,10 @@ pub fn run(args: &Args) -> i32 {
             eprintln!("увага: не вдалося ввімкнути Per-Monitor DPI v2 — координати можуть бути не у фізичних пікселях");
         }
     }
-    let Some(target) = find_target(&args.needle) else {
+    let Some(target) = find_target(
+        |title, process| matches(&args.needle, title, process) && !is_lookalike(&args.needle, title, process),
+        None,
+    ) else {
         eprintln!("вікно «{}» не знайдено (частина заголовка чи імені процесу)", args.needle);
         return 1;
     };
@@ -70,6 +73,17 @@ pub fn run(args: &Args) -> i32 {
     watch(args, target, report)
 }
 
+/// Запущено подвійним клацанням: у консолі лише ми, і вона зникне разом з утилітою — тоді чекаємо Enter, щоб рядок
+/// можна було скопіювати.
+pub fn pause_if_own_console() {
+    let mut pids = [0u32; 2];
+    // SAFETY: буфер наш, довжину передає сам зріз; функція лише читає список процесів консолі.
+    if unsafe { GetConsoleProcessList(&mut pids) } == 1 {
+        eprintln!("Enter — закрити це вікно");
+        let _ = std::io::stdin().read_line(&mut String::new());
+    }
+}
+
 fn print_report(report: &Report, json_only: bool) {
     if !json_only {
         println!("{}", report.line());
@@ -79,7 +93,6 @@ fn print_report(report: &Report, json_only: bool) {
 
 /// Стан стеження: функція-обробник подій WinAPI не має контексту, тож він — у змінній потоку.
 struct Watching {
-    needle: String,
     pid: u32,
     json_only: bool,
     last: Option<Report>,
@@ -92,7 +105,6 @@ thread_local! {
 fn watch(args: &Args, target: Target, first: Report) -> i32 {
     WATCH.with(|w| {
         *w.borrow_mut() = Some(Watching {
-            needle: args.needle.clone(),
             pid: target.pid,
             json_only: args.json_only,
             last: Some(first),
@@ -158,7 +170,7 @@ unsafe extern "system" fn on_event(_: HWINEVENTHOOK, _event: u32, _hwnd: HWND, o
     WATCH.with(|w| {
         let mut slot = w.borrow_mut();
         let Some(state) = slot.as_mut() else { return };
-        let target = find_target(&state.needle).filter(|t| t.pid == state.pid);
+        let target = find_target(|_, _| true, Some(state.pid)); // заголовок міг змінитися — програма та сама
         match target.as_ref().and_then(report) {
             Some(report) => {
                 if state.last.as_ref() != Some(&report) {
@@ -187,11 +199,15 @@ fn report(target: &Target) -> Option<Report> {
     Report::new(&parts, monitor_rect, number, &target.process, &target.title)
 }
 
-fn find_target(needle: &str) -> Option<Target> {
+/// Найбільше вікно із заголовком, яке підходить (`fits` — заголовок і процес); `pid` — лише цього процесу.
+fn find_target(fits: impl Fn(&str, &str) -> bool, pid: Option<u32>) -> Option<Target> {
     let mut best: Option<(Window, String)> = None;
-    for window in top_windows().into_iter().filter(|w| !w.title.is_empty()) {
+    for window in top_windows()
+        .into_iter()
+        .filter(|w| !w.title.is_empty() && pid.is_none_or(|p| p == w.pid))
+    {
         let process = process_name(window.pid);
-        if !matches(needle, &window.title, &process) {
+        if !fits(&window.title, &process) {
             continue;
         }
         let area = |w: &Window| i64::from(w.rect.width()) * i64::from(w.rect.height());

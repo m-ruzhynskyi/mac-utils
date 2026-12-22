@@ -73,12 +73,16 @@ pub struct Report {
     pub title: String,
 }
 
+/// Тонші за це вікна — службові (рамки-тіні, приховані вікна 1×1 у кутку екрана): вони лише розтягли б область.
+const MIN_SIDE: i32 = 8;
+
 impl Report {
     /// Вікно програми з її меню й діалогами (`windows`) на моніторі `monitor_rect`: об'єднання, обрізане монітором,
     /// відносно його кута. Нічого не видно на моніторі — `None`.
     pub fn new(windows: &[Rect], monitor_rect: Rect, monitor: usize, process: &str, title: &str) -> Option<Report> {
         let joined = windows
             .iter()
+            .filter(|w| w.width() >= MIN_SIDE && w.height() >= MIN_SIDE)
             .map(|w| w.intersection(&monitor_rect))
             .fold(Rect::new(0, 0, 0, 0), |acc, r| acc.union(&r));
         if joined.is_empty() {
@@ -143,6 +147,12 @@ pub fn json_escape(text: &str) -> String {
 pub fn matches(needle: &str, title: &str, process: &str) -> bool {
     let needle = needle.trim().to_lowercase();
     !needle.is_empty() && (title.to_lowercase().contains(&needle) || process.to_lowercase().contains(&needle))
+}
+
+/// Не саме вікно програми, хоч назва й підходить: консоль із цією утилітою («… win-window-area.exe BRAVO») чи тека
+/// Провідника «BRAVO» (Провідник — лише коли шукають його самого).
+pub fn is_lookalike(needle: &str, title: &str, process: &str) -> bool {
+    title.to_lowercase().contains("win-window-area") || (process.eq_ignore_ascii_case("explorer.exe") && !matches(needle, "", process))
 }
 
 /// Аргументи: `[ІМ'Я] [--watch] [--json]`.
@@ -251,6 +261,27 @@ mod tests {
         assert!(matches("Shell.EXE", "Інше", "shell.exe"));
         assert!(!matches("  ", "BRAVO", "bravo.exe"));
         assert!(!matches("notepad", "BRAVO", "bravo.exe"));
+    }
+
+    #[test]
+    fn lookalikes() {
+        assert!(is_lookalike("BRAVO", "Командний рядок - win-window-area.exe BRAVO --watch", "cmd.exe"));
+        assert!(is_lookalike("BRAVO", "BRAVO", "explorer.exe"));
+        assert!(!is_lookalike("explorer", "BRAVO", "Explorer.EXE"));
+        assert!(!is_lookalike("BRAVO", "BRAVO Interface Shell", "shell.exe"));
+    }
+
+    #[test]
+    fn service_windows_do_not_stretch_the_area() {
+        let monitor = Rect::new(0, 0, 1920, 1080);
+        let r = Report::new(
+            &[Rect::new(0, 0, 1, 1), Rect::new(300, 200, 1300, 900), Rect::new(1300, 0, 1304, 1080)],
+            monitor,
+            1,
+            "p",
+            "t",
+        );
+        assert_eq!(r.map(|r| (r.x, r.y, r.width, r.height)), Some((300, 200, 1000, 700)));
     }
 
     #[test]
