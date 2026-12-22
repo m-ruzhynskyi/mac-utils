@@ -22,7 +22,7 @@ import sys
 
 NAME = re.compile(r"^MU[A-Za-z0-9]+$")
 # Файлы вне целей, которые видят только тесты приложения (версия, «Что нового») или никто.
-NEUTRAL = re.compile(r"^(docs/|MUStream/|Resources/Info\.plist$|[^/]+\.md$)")
+NEUTRAL = re.compile(r"^(docs/.*\.md$|MUStream/|Resources/Info\.plist$|[^/]+\.md$)")
 # PR только из них шарды не запускает. docs/*.json сюда нельзя: docs/winter-constants.json читают тесты.
 NO_SHARDS = re.compile(r"^(MUStream/|docs/.*\.md$|[^/]+\.md$)")
 # Образцы одного модуля: изменились — как если бы изменился сам модуль.
@@ -132,7 +132,7 @@ def self_test():
     assert scope(["Tests/MUQRTests/QRTests.swift"], t) == ("modules", ["MUQRTests"])
     assert scope(["Sources/MUQR/A.swift", "Tests/MUScreenShareTests/B.swift"], t) == ("modules", ["MUQRTests", "MUScreenShareTests", "MacUtilsAppTests"])
     assert scope(["Sources/MUCore/X.swift"], t)[0] == "modules" and "MUQRTests" in scope(["Sources/MUCore/X.swift"], t)[1]
-    for outside in (["Package.swift"], [".github/workflows/build.yml"], ["Resources/AppIcon.icns"], ["Tests/Fixtures/x.json"],
+    for outside in (["Package.swift"], [".github/workflows/build.yml"], ["Resources/AppIcon.icns"], ["Tests/Fixtures/x.json"], ["docs/winter-constants.json"],
                     ["Sources/MUQR/A.swift", "scripts/test-shard.sh"], []):
         assert scope(outside, t) == ("all", None), outside
     assert scope(["Sources/MUQRX/A.swift"], t) == ("all", None), "каталог не цель"
