@@ -8,6 +8,9 @@ const { EventEmitter } = require("events");
 
 const GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11";
 const OP = { cont: 0x0, text: 0x1, binary: 0x2, close: 0x8, ping: 0x9, pong: 0xa };
+// Фрагментов на одно сообщение (аудит F3): Mac (Network.framework) шлёт каждое сообщение одним кадром, а без предела
+// поток пустых продолжений держал главный процесс. До входа фрагменты не принимаются вовсе (`fragments: false`).
+const MAX_FRAGMENTS = 64;
 
 function acceptKey(key) { return crypto.createHash("sha1").update(key + GUID).digest("base64"); }
 
@@ -21,6 +24,11 @@ class WsConnection extends EventEmitter {
     this.buffer = head && head.length ? Buffer.from(head) : Buffer.alloc(0);
     this.fragments = null;
     this.fragmentOp = 0;
+    this.fragmentBytes = 0;
+    // До входа (сервер): фрагменты запрещены, а очередь отправки ограничена (аудит F3, F5). После `ready` сервер
+    // меняет `maxMessage`, `allowFragments` и `maxQueued` (см. LinkServer.becomeReady).
+    this.allowFragments = true;
+    this.maxQueued = Infinity;
     this.closed = false;
     this.closeSent = false;
     this.remoteAddress = socket.remoteAddress;
@@ -65,6 +73,8 @@ class WsConnection extends EventEmitter {
       big.writeBigUInt64BE(BigInt(len));
       head.push(...big);
     }
+    // Другая сторона не читает, а очередь растёт (аудит F5): закрыть, а не копить память.
+    if (!force && (this.socket.writableLength || 0) + len > this.maxQueued) { if (sent) setImmediate(() => sent(new Error("queue"))); return this._fail(1008); }
     let body = payload;
     if (mask) {
       const key = crypto.randomBytes(4);
@@ -125,6 +135,14 @@ class WsConnection extends EventEmitter {
       }
       return this._fail(1002);
     }
+    if (fin && op !== OP.cont && !this.fragments) {
+      // Обычный случай: сообщение одним кадром.
+      if (op === OP.text) this.emit("text", payload.toString("utf8"));
+      else if (op === OP.binary) this.emit("binary", payload);
+      else this._fail(1002);
+      return;
+    }
+    if (!this.allowFragments) return this._fail(1002);
     if (op === OP.cont) {
       if (!this.fragments) return this._fail(1002);
       this.fragments.push(payload);
@@ -132,13 +150,17 @@ class WsConnection extends EventEmitter {
       if (this.fragments) return this._fail(1002);
       this.fragments = [payload];
       this.fragmentOp = op;
+      this.fragmentBytes = 0;
     }
-    const total = this.fragments.reduce((n, b) => n + b.length, 0);
-    if (total > this.maxMessage) return this._fail(1009);
+    // Длина — счётчиком, а не пересчётом всего списка на каждый кадр (аудит F3).
+    this.fragmentBytes += payload.length;
+    if (this.fragmentBytes > this.maxMessage) return this._fail(1009);
+    if (this.fragments.length > MAX_FRAGMENTS) return this._fail(1009);
     if (!fin) return;
     const data = Buffer.concat(this.fragments);
     const kind = this.fragmentOp;
     this.fragments = null;
+    this.fragmentBytes = 0;
     if (kind === OP.text) this.emit("text", data.toString("utf8"));
     else if (kind === OP.binary) this.emit("binary", data);
     else this._fail(1002);
@@ -158,10 +180,16 @@ class WsConnection extends EventEmitter {
 }
 
 /** Обработчик `upgrade` http-сервера. Неверный путь или запрос — 400 и разрыв. Возвращает WsConnection или null. */
-function acceptUpgrade(req, socket, head, { path, maxMessage }) {
+function acceptUpgrade(req, socket, head, { path, maxMessage, setup }) {
   const key = req.headers["sec-websocket-key"];
   const url = (req.url || "").split("?")[0];
   const okUpgrade = String(req.headers.upgrade || "").toLowerCase() === "websocket";
+  // Браузер всегда шлёт Origin, Mac (Network.framework) — нет (аудит F9): сайт в браузере устройства tailnet сюда не пройдёт.
+  if (req.headers.origin !== undefined) {
+    try { socket.end("HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n"); } catch (_) {}
+    socket.destroy();
+    return null;
+  }
   if (req.method !== "GET" || url !== path || !okUpgrade || !key || req.headers["sec-websocket-version"] !== "13") {
     try { socket.end("HTTP/1.1 400 Bad Request\r\nConnection: close\r\n\r\n"); } catch (_) {}
     socket.destroy();
@@ -169,11 +197,14 @@ function acceptUpgrade(req, socket, head, { path, maxMessage }) {
   }
   socket.write("HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n" +
     `Sec-WebSocket-Accept: ${acceptKey(key)}\r\n\r\n`);
-  return new WsConnection(socket, "server", maxMessage, head);
+  const conn = new WsConnection(socket, "server", maxMessage, head);
+  // Ограничения до входа — до первого разбора кадров (`head` разбирается в setImmediate).
+  if (setup) setup(conn);
+  return conn;
 }
 
 /** Клиент (двойник Mac в тестах): ws://host:port/path. Обещание WsConnection; ошибка — отказ соединения и т. п. */
-function connect({ host, port, path, maxMessage = 1 << 20, timeoutMs = 5000 }) {
+function connect({ host, port, path, maxMessage = 1 << 20, timeoutMs = 5000, headers = "" }) {
   return new Promise((resolve, reject) => {
     const socket = net.connect({ host, port });
     const key = crypto.randomBytes(16).toString("base64");
@@ -183,7 +214,7 @@ function connect({ host, port, path, maxMessage = 1 << 20, timeoutMs = 5000 }) {
     socket.on("error", fail);
     socket.on("connect", () => {
       socket.write(`GET ${path} HTTP/1.1\r\nHost: ${host}:${port}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n` +
-        `Sec-WebSocket-Key: ${key}\r\nSec-WebSocket-Version: 13\r\n\r\n`);
+        `Sec-WebSocket-Key: ${key}\r\nSec-WebSocket-Version: 13\r\n${headers}\r\n`);
     });
     const onData = (d) => {
       buf = Buffer.concat([buf, d]);
@@ -204,4 +235,4 @@ function connect({ host, port, path, maxMessage = 1 << 20, timeoutMs = 5000 }) {
   });
 }
 
-module.exports = { WsConnection, acceptUpgrade, connect, acceptKey, OP };
+module.exports = { WsConnection, acceptUpgrade, connect, acceptKey, OP, MAX_FRAGMENTS };

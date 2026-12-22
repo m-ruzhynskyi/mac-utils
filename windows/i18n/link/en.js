@@ -34,6 +34,8 @@ module.exports = {
   "link.tray.macOffline": "Mac “{name}” — offline",
   "link.problem.tailscale": "Tailscale isn’t connected yet: waiting for a 100.x address (normal right after the PC starts)",
   "link.problem.norton": "{problem}. If Norton is installed, allow MU Station in its firewall",
+  "link.problem.unpairNotSaved": "Unlinking “{name}” isn’t finished: the list of linked Macs couldn’t be saved to disk ({error}). The Mac is already blocked and saving is being retried. Keep the PC on until this message disappears",
+  "link.problem.notSaved": "Mac link settings couldn’t be saved to disk ({error}). Saving is being retried",
   "link.port.busy": "Port {port} is used by another program",
   "link.port.closed": "Port {port} is closed or in use",
   "link.ups.notFound": "UPS: not found",

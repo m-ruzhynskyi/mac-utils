@@ -3,7 +3,7 @@
 // не выключает») отменено только для таких ручных команд: выключение при пропаже света — по-прежнему у ViewPower.
 // Без окон и звука на ПК: shutdown.exe без отсчёта, сон — PowerShell без окна.
 const { spawn } = require("child_process");
-const path = require("path");
+const { systemTool } = require("./system-tool");
 
 /** Команды §6.8. */
 const ACTIONS = ["restart", "shutdown", "sleep"];
@@ -32,15 +32,6 @@ const SLEEP_SCRIPT = "Add-Type -AssemblyName System.Windows.Forms; [Console]::Ou
   "if (-not [System.Windows.Forms.Application]::SetSuspendState('Suspend', $false, $false)) { exit 2 }";
 const SLEEP_SETTLE_MS = 1500;
 const SLEEP_TIMEOUT_MS = 5000;
-
-/**
- * Полный путь к программе Windows: короткое имя Windows ищет сначала в текущей папке и в PATH — там мог лежать чужой
- * shutdown.exe.
- */
-function systemTool(name, env = process.env) {
-  const sys32 = path.win32.join(env.SystemRoot || env.windir || "C:\\Windows", "System32");
-  return name === "powershell.exe" ? path.win32.join(sys32, "WindowsPowerShell", "v1.0", name) : path.win32.join(sys32, name);
-}
 
 function sleepArgs() {
   return ["-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden", "-Command", SLEEP_SCRIPT];

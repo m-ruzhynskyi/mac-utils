@@ -8,6 +8,7 @@ const $live = document.getElementById("live");
 const SECTIONS = ["overview", "features", "server", "link", "files", "remote", "broadcast", "winter", "params"];
 let model = null;
 let section = SECTIONS.includes(new URLSearchParams(location.search).get("section")) ? new URLSearchParams(location.search).get("section") : "overview";
+let pick = null; // вопрос первого запуска: "pc" | "mac" | "server"; null — как советует модель
 let query = "";
 let filter = "all"; // каталог: all | on | off
 const opened = new Set(); // раскрытые «Как» в чек-листе
@@ -78,12 +79,12 @@ function renderNav() {
     h("label", { class: "nsearch" }, search, ic("search")),
     navItem("overview", S("overview"), "home"),
     navItem("features", S("features"), "grid", { tail: v.nav.featuresTail }),
-    navItem("server", S("server"), "server", { dot: v.nav.serverDot }),
+    v.nav.server ? navItem("server", S("server"), "server", { dot: v.nav.serverDot }) : null,
     h("div", { class: "ngl" }, S("enabledGroup")),
     v.nav.sections.map((s) => navItem(s.id, s.title, s.icon, { tail: s.tail, dot: s.dot })),
     h("div", { class: "grow" }),
     navItem("params", S("params"), "gear"),
-  ].flat());
+  ].flat().filter(Boolean));
 }
 
 // ---------- разделы ----------
@@ -260,7 +261,7 @@ function winter() {
   return [
     head(S("winter"), w.line),
     h("section", { class: "block rows", "aria-label": S("winter") }, h("h2", {}, S("winter")),
-      h("div", { class: "frow" }, h("span", { class: "l" }, S("underRdp")), h("span", { class: "d" }, S("underRdpSub")), h("span", { class: "end" }, select(w.rdp, S("winterUnderRdp")))),
+      w.rdp && h("div", { class: "frow" }, h("span", { class: "l" }, S("underRdp")), h("span", { class: "d" }, S("underRdpSub")), h("span", { class: "end" }, select(w.rdp, S("winterUnderRdp")))),
       h("div", { class: "frow" }, h("span", { class: "l" }, S("winterLook")), h("span", { class: "d" }, S("winterLookSub")), h("span", { class: "end" }, button({ act: "openWinterSettings", label: S("winterSettings"), kind: "" })))),
     w.lines.length ? h("ul", { class: "lines" }, w.lines.map((n) => h("li", {}, n))) : null,
   ];
@@ -271,6 +272,9 @@ function params() {
   const themes = [["system", S("themeSystem")], ["light", S("themeLight")], ["dark", S("themeDark")]];
   return [
     head(S("params"), model.app.subtitle),
+    h("section", { class: "block rows", "aria-label": S("thisPc") }, h("h2", {}, S("thisPc")),
+      h("div", { class: "frow" }, h("span", { class: "l" }, S("serverMode")), h("span", { class: "d" }, S("serverModeSub")),
+        h("span", { class: "end" }, featureToggle({ id: "serverMode", name: S("serverMode"), on: p.serverMode, available: true })))),
     h("section", { class: "block rows", "aria-label": S("startup") }, h("h2", {}, S("startup")),
       h("div", { class: "frow" }, h("span", { class: "l" }, S("autostart")), h("span", { class: "d" }, p.autostart.blocked ? S("autostartBlocked") : S("autostartSub")),
         h("span", { class: "end" }, featureToggle({ id: "autostart", name: S("autostart"), on: p.autostart.on, available: true })))),
@@ -284,8 +288,22 @@ function params() {
     h("section", { class: "block rows", "aria-label": S("about") }, h("h2", {}, S("about")),
       h("div", { class: "frow" }, logo("av"), h("span", { class: "d" }, p.about)),
       h("div", { class: "frow" }, h("span", { class: "l" }, S("logs")), h("span", { class: "d" }, S("logsSub")), h("span", { class: "end" }, button({ act: "openLogs", label: S("openFolder"), kind: "" }))),
-      h("div", { class: "frow" }, h("span", { class: "l" }, S("quit")), h("span", { class: "d" }, S("quitSub")), h("span", { class: "end" }, button({ act: "quit", label: S("quitButton"), kind: "" })))),
+      h("div", { class: "frow" }, h("span", { class: "l" }, S("quit")), h("span", { class: "d" }, S(p.link ? "quitSub" : "quitSubPc")), h("span", { class: "end" }, button({ act: "quit", label: S("quitButton"), kind: "" })))),
   ];
+}
+
+// Первый запуск новой установки: один вопрос вместо окна (ui/view.js first). Ответ — chooseSetup, дальше обычное окно.
+function firstRun() {
+  const cur = pick || model.first.suggest;
+  const option = (id, iconName, title, sub, lines) => h("button", { type: "button", class: "pick", role: "radio", "data-focus": id, "aria-checked": cur === id ? "true" : "false",
+    on: { click: () => { pick = id; render(); } } }, h("span", { class: `ti${cur === id ? " on" : ""}` }, ic(iconName)), h("b", {}, title), h("span", { class: "small" }, sub),
+    lines.map((l) => h("span", { class: "li" }, l)));
+  return [h("div", { class: "fr" }, logo("av"), h("h1", {}, S("firstTitle")), h("p", {}, S("firstSub")),
+    h("div", { class: "picks", role: "radiogroup", "aria-label": S("firstTitle") },
+      option("pc", "mac", S("firstPc"), S("firstPcSub"), [S("firstPc1"), S("firstPc2")]),
+      option("mac", "link", S("firstMac"), S("firstMacSub"), [S("firstMac1"), S("firstMac2"), S("firstMac3")]),
+      option("server", "server", S("firstServer"), S("firstServerSub"), [S("firstServer1"), S("firstServer2"), S("firstServer3")])),
+    h("div", { class: "go" }, h("button", { type: "button", class: "btn p", "data-focus": "go", on: { click: () => act("chooseSetup", cur) } }, S("firstGo"))))];
 }
 
 const PAGES = { overview, features, server, link, files, remote, broadcast, winter, params };
@@ -300,6 +318,16 @@ function render() {
   if (!model) return;
   applyTheme();
   document.documentElement.lang = model.lang || "ru";
+  document.body.classList.toggle("first", !!model.first);
+  if (model.first) {
+    const focus = document.activeElement?.dataset?.focus;
+    $nav.replaceChildren();
+    $main.replaceChildren(...firstRun());
+    if (focus) document.querySelector(`[data-focus="${focus}"]`)?.focus();
+    document.title = "MU Station";
+    return;
+  }
+  if (section === "server" && !model.nav.server) section = "overview";
   // Раздел выключенной функции пропал из навигации — на «Обзор».
   if (["files", "remote", "broadcast", "winter"].includes(section) && !model.nav.sections.some((s) => s.id === section)) section = "overview";
   const active = document.activeElement;

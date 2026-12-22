@@ -1021,6 +1021,7 @@ const sessionLine = (host, d) => {
 test("обновление без окон: скачанное не спрашивает ни в эфире, ни без него; «Обновить сейчас» — тихая установка с перезапуском", async () => {
   const d = monitor(7, { x: 0, y: 0, width: 1920, height: 1080 }, 1, [0, 0], true);
   const w = world([d], [screenSource(d, 1)]);
+  fs.writeFileSync(path.join(w.logs, "server.json"), JSON.stringify({ updates: "night" })); // уже стояла; новая до ответа ставит сразу
   const host = await start(w);
   try {
     const downloaded = host.updater.get("update-downloaded");
@@ -1462,6 +1463,36 @@ test("каталог доходит до MU Link: featureOn читает station
     assert.ok(events.some((e) => e.kind === "file" && e.key === "station.ev.file" && e.params?.name === "отчёт.pdf"));
   } finally { host.stop(); }
 });
+
+test("новая установка: до ответа «Как вы пользуетесь этим ПК?» MU Link и «Удалённые подключения» получают выключенные функции", async () => {
+  const w = screenWorld();
+  const host = await start(w);
+  try {
+    for (const id of ["clip", "files", "sendToMac", "ups", "power", "remote"]) assert.equal(w.linkOpts.featureOn(id), false, id);
+    assert.equal(JSON.parse(fs.readFileSync(path.join(w.logs, "station.json"), "utf8")).setup, "ask");
+    assert.equal(JSON.parse(fs.readFileSync(path.join(w.logs, "server.json"), "utf8")).updates, "idle", "обновления до ответа — как в «Просто ПК»");
+    assert.equal(w.linkOpts.upsSearch.wanted(), true);
+    w.linkOpts.upsSearch.found();
+    assert.deepEqual([w.linkOpts.featureOn("ups"), w.linkOpts.featureOn("clip"), w.linkOpts.upsSearch.wanted()], [true, false, false], "нашёлся ДБЖ — включился только он");
+  } finally { host.stop(); }
+});
+
+for (const [file, text] of [["server.json", JSON.stringify({ updates: "night" })], ["mu-link.json", "{}"], ["remote-connections.json", "{}"], ["mu-link.log", "x\n"], ["winter.log", "x\n"], ["overlay.log", "x\n"]]) {
+  test(`уже стояла (от прежней версии остался только ${file}): вопроса нет, функции включены, обновления ночью`, async () => {
+    const w = screenWorld();
+    fs.writeFileSync(path.join(w.logs, file), text);
+    const host = await start(w);
+    try {
+      const saved = JSON.parse(fs.readFileSync(path.join(w.logs, "station.json"), "utf8"));
+      assert.deepEqual([saved.setup, saved.serverMode], ["server", true]);
+      for (const id of ["clip", "files", "sendToMac", "ups", "power", "remote"]) assert.equal(w.linkOpts.featureOn(id), true, id);
+      assert.equal(w.remoteOpts.active, true);
+      assert.equal(w.linkOpts.upsSearch.wanted(), false, "прежняя установка ДБЖ не ищет");
+      const srv = path.join(w.logs, "server.json");
+      if (fs.existsSync(srv)) assert.equal(JSON.parse(fs.readFileSync(srv, "utf8")).updates ?? "night", "night");
+    } finally { host.stop(); }
+  });
+}
 
 test("share-screen: настройка по умолчанию вкл, сохраняется; остаться в трее — только с треем; ошибки main — в журнал только в Electron", () => {
   const S = require("../share-screen");
