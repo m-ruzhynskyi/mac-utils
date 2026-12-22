@@ -267,6 +267,54 @@ final class LinkV2Tests: XCTestCase {
         XCTAssertEqual(storage.load()?.proto, 2)
     }
 
+    /// Связать заново, а MU Station старая: отказ «обновите», рабочая пара цела с обеих сторон (ревью Б, п. 2).
+    @MainActor
+    func testPairingWithOldPCKeepsWorkingPair() async throws {
+        let twin = try makeTwin(speaks: 1), key = LinkKey(), storage = oldPair(twin, key)
+        let client = makeClient(port: twin.port, key: key, storage: storage)
+        await eventually("на связи по v1") { self.isOnline(client) }
+        let pair = storage.load()
+        let outcome = await client.pair(host: "127.0.0.1", code: twin.core.openPairing(code: "123456"))
+        XCTAssertEqual(outcome, .updatePC)
+        XCTAssertNotNil(pair); XCTAssertEqual(storage.load(), pair)
+        XCTAssertTrue(twin.core.isKnown(key.publicKey), "ПК не получил unpair")
+        await eventually("снова на связи") { self.isOnline(client) && client.pair == pair }
+    }
+
+    /// Новая пара создана — прежний ПК забывает Mac; тот же ПК забывает прежний ключ Mac.
+    @MainActor
+    func testNewPairUnpairsPreviousPC() async throws {
+        let first = try makeTwin(), second = try makeTwin(), key = LinkKey(), identity = LinkIdentity.memory()
+        first.core.keyUpdateError = "save-failed" // пара остаётся на прежнем ключе
+        let proxy = try Proxy(to: first.port); addTeardownBlock { proxy.stop() }
+        let storage = oldPair(first, key), client = makeClient(port: proxy.port, key: key, identity: identity, storage: storage)
+        await eventually("на связи") { self.isOnline(client) }
+        let linkKey = try XCTUnwrap(identity.signer).publicKey
+
+        let same = await client.pair(host: "127.0.0.1", code: first.core.openPairing(code: "111111"))
+        XCTAssertEqual(same, .paired(pcName: "Рабочий ПК"))
+        await eventually("прежний ключ забыт") { !first.core.isKnown(key.publicKey) }
+        XCTAssertTrue(first.core.isKnown(linkKey))
+        await eventually("на связи с тем же ПК") { self.isOnline(client) }
+
+        proxy.target = second.port
+        let other = await client.pair(host: "127.0.0.1", code: second.core.openPairing(code: "222222"))
+        XCTAssertEqual(other, .paired(pcName: "Рабочий ПК"))
+        XCTAssertEqual(storage.load()?.pcKey, second.core.key.publicKey)
+        await eventually("прежний ПК забыл Mac") { first.core.knownMacs.isEmpty }
+        XCTAssertTrue(second.core.isKnown(linkKey))
+    }
+
+    /// `update-required` от ПК — просьба обновить Mac, а не код ошибки (ревью Б, п. 4).
+    @MainActor
+    func testUpdateRequiredAsksToUpdateMac() async throws {
+        let twin = try makeTwin(), proxy = try Proxy(to: twin.port); addTeardownBlock { proxy.stop() }
+        proxy.answerHello = LinkCodec.encode(.error(code: "update-required", message: "чужой текст", attemptsLeft: nil))
+        let outcome = await makeClient(port: proxy.port).pair(host: "127.0.0.1", code: "123456")
+        XCTAssertEqual(outcome, .updateMac)
+        XCTAssertFalse(outcome.text.contains("update-required")); XCTAssertFalse(outcome.text.contains("чужой"))
+    }
+
     /// Старый Mac и новый ПК (логика ПК — двойник): ответ v1 с меткой; пара работает, сопряжение и пара с v2 — нет.
     func testOldMacWithNewPC() throws {
         let core = LinkPCCore(key: LinkKey(), name: "ПК", version: "1"), mac = LinkKey()
@@ -373,7 +421,8 @@ private final class Proxy: @unchecked Sendable {
 
     private let queue = DispatchQueue(label: "link.v2.proxy")
     private let listener: NWListener
-    private let target: UInt16
+    private var targetPort: UInt16
+    var target: UInt16 { get { queue.sync { targetPort } } set { queue.sync { targetPort = newValue } } }
     private var pairs: [(mac: LinkConnection, pc: LinkConnection)] = []
     private var fromMacLog: [Frame] = [], fromPCLog: [Frame] = [], held: Frame?
     private var modeValue = Mode.pass
@@ -389,7 +438,7 @@ private final class Proxy: @unchecked Sendable {
     var answerHello: String? { get { queue.sync { answer } } set { queue.sync { answer = newValue } } }
 
     init(to target: UInt16) throws {
-        self.target = target
+        targetPort = target
         let p = LinkConnection.websocketParameters()
         p.requiredInterfaceType = .loopback
         p.requiredLocalEndpoint = .hostPort(host: "127.0.0.1", port: .any)
@@ -416,7 +465,7 @@ private final class Proxy: @unchecked Sendable {
     }
 
     private func accept(_ nw: NWConnection) {
-        guard let url = LinkWire.url(host: "127.0.0.1", port: target) else { return }
+        guard let url = LinkWire.url(host: "127.0.0.1", port: targetPort) else { return }
         // Замыкания держат соединения до конца теста; при закрытии LinkConnection отпускает их сам.
         let mac = LinkConnection(nw, queue: queue), pc = LinkConnection(url: url, queue: queue)
         var waiting: [Frame] = [], open = false

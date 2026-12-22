@@ -71,6 +71,8 @@ package final class LinkClient: ObservableObject, @unchecked Sendable {
         case busy
         /// ПК говорит только по старому протоколу: новые пары — только по v2.
         case updatePC
+        /// ПК новее и просит обновить Mac Utils (`update-required` — отказ старой стороне).
+        case updateMac
         /// Mac не начал сопряжение: адрес не Tailscale или Tailscale выключен (аудит F1) — причина для человека.
         case refused(String)
 
@@ -83,6 +85,7 @@ package final class LinkClient: ObservableObject, @unchecked Sendable {
             case .rateLimited: return L("Слишком много неверных попыток с этого Mac. На ПК снова откройте «Связать с Mac» — появится новый код")
             case .busy: return L("ПК сейчас связывается с другим Mac. Попробуйте ещё раз")
             case .updatePC: return L("Чтобы связать, обновите %@ на ПК", PCAppName.current)
+            case .updateMac: return L("Обновите Mac Utils, чтобы связать")
             case .closed: return L("На ПК не открыто «Связать с Mac» или код истёк")
             case .failed(let reason): return reason.text
             }
@@ -195,6 +198,8 @@ package final class LinkClient: ObservableObject, @unchecked Sendable {
     /// Сеть для проверки адреса перед сопряжением (только Tailscale, аудит F1); nil — любой адрес (тесты и самопроверка
     /// на loopback).
     private let pairingNetwork: LinkTailscale.Env?
+    /// Связь с прежним ПК на время сопряжения: кому и от какого ключа Mac слать `unpair`, если новая пара создана.
+    private var previous: (connection: LinkConnection, pcKey: String, macKey: String)?
     private var phase = Phase.idle
     /// Ключ этого подключения и отдельный ли он.
     private var active: (signer: LinkSigner, isLinkKey: Bool)?
@@ -278,7 +283,7 @@ package final class LinkClient: ObservableObject, @unchecked Sendable {
     }
 
     package func stop() {
-        queue.sync { running = false; endClip(.notConnected); files.abort("stopped"); incoming.abort(); teardown(); retryTimer?.cancel(); retryTimer = nil }
+        queue.sync { running = false; endClip(.notConnected); files.abort("stopped"); incoming.abort(); releasePrevious(pairedWith: nil); teardown(); retryTimer?.cancel(); retryTimer = nil }
     }
 
     /// Повторить сейчас (пробуждение Mac, смена сети, кнопка «Повторить»).
@@ -303,6 +308,11 @@ package final class LinkClient: ObservableObject, @unchecked Sendable {
                 c.send(.unpair)
                 queue.asyncAfter(deadline: .now() + 1) { c.close(code: LinkWire.Close.normal) }
             }
+            // Отвязали посреди сопряжения: прежний ПК тоже забывает Mac, начатое сопряжение — без итога.
+            releasePrevious(pairedWith: "")
+            let pending = pendingPair
+            pendingPair = nil
+            pending?.done(.failed(.unreachable(nil)))
             // Снимок и файлы не ждут переподключения: пары больше нет, и другому ПК они уйти не должны.
             endClip(.notConnected)
             files.abort("not-paired"); incoming.abort()
@@ -581,18 +591,15 @@ package final class LinkClient: ObservableObject, @unchecked Sendable {
             // Снимок и файлы прежнему ПК новому не уходят.
             endClip(.notConnected)
             files.abort("not-paired"); incoming.abort()
-            // Связать с другим (или тем же) ПК: прежний ПК сначала отвязывается, старая пара стирается.
-            if storage.load() != nil {
-                if isReady, let c = connection {
-                    // Как в `forget()`: close сразу следом мог обогнать `unpair` на ПК, и прежний ПК не забывал Mac.
+            // Связать с другим (или тем же) ПК: пара и прежняя связь ждут итога. Новой пары нет (неверный код, старая
+            // MU Station) — остаётся прежняя; `unpair` прежнему ПК — только когда новая сохранена (`releasePrevious`).
+            if let stored = storage.load() {
+                if isReady, let c = connection, let active {
                     connection = nil
                     c.onText = nil; c.onBinary = nil; c.onClose = nil
-                    c.send(.unpair)
-                    queue.asyncAfter(deadline: .now() + 1) { c.close(code: LinkWire.Close.normal) }
-                    log("связываю заново: прежний ПК отвязан")
+                    previous = (c, stored.pcKey, active.signer.publicKey)
                 }
-                try? storage.clear()
-                publish { $0.pair = nil; $0.status = nil }
+                publish { $0.status = nil }
             }
             teardown(); retryTimer?.cancel(); retryTimer = nil
             running = true
@@ -972,6 +979,7 @@ package final class LinkClient: ObservableObject, @unchecked Sendable {
                                    proto: LinkV2.version, macKey: isLinkKey ? .link : nil)
             do { try storage.save(newPair) } catch { log("пару не сохранить: \(error)"); return false }
             publish { $0.pair = newPair }
+            releasePrevious(pairedWith: pc.pub)
             log("связано, ключ ПК \(LinkCrypto.fingerprint(pc.pub) ?? "?")")
             return true
         }
@@ -1075,7 +1083,7 @@ package final class LinkClient: ObservableObject, @unchecked Sendable {
             case .error("pairing-closed", _, _)?: outcome = .closed
             case .error("rate-limited", _, _)?: outcome = .rateLimited
             case .error("busy", _, _)?: outcome = .busy
-            case .error("update-required", _, _)?: outcome = .updatePC
+            case .error("update-required", _, _)?: outcome = .updateMac
             // Сопряжение — до проверки ключа Mac: текст узла в окно не попадает, только его код (аудит F15).
             case let .error(code, _, _)?: outcome = .failed(.protocolError(Self.safeCode(code)))
             default: outcome = .failed(.unreachable(error))
@@ -1100,8 +1108,22 @@ package final class LinkClient: ObservableObject, @unchecked Sendable {
         fail(reason, detail: nil)
     }
 
+    /// Прежняя связь больше не нужна. `pairedWith` — ключ ПК новой пары: прежний ПК забывает Mac. Тот же ПК с тем же ключом
+    /// Mac уже записал новую пару поверх старой, `unpair` стёр бы её. nil — новой пары нет, прежняя остаётся.
+    private func releasePrevious(pairedWith pcKey: String?) {
+        guard let old = previous else { return }
+        previous = nil
+        let c = old.connection
+        guard let pcKey, pcKey != old.pcKey || active?.signer.publicKey != old.macKey else { return c.close(code: LinkWire.Close.normal) }
+        // Как в `forget()`: close сразу следом мог обогнать `unpair` на ПК, и прежний ПК не забывал Mac.
+        c.send(.unpair)
+        queue.asyncAfter(deadline: .now() + 1) { c.close(code: LinkWire.Close.normal) }
+        log("связано заново: прежний ПК отвязан")
+    }
+
     /// После неудачного сопряжения: вернуться к старой паре (если была).
     private func afterPairing() {
+        releasePrevious(pairedWith: nil)
         if storage.load() != nil, running { scheduleRetry(.unreachable(nil), immediate: true) } else { setState(storage.load() == nil ? .notPaired : .offline(.unreachable(nil), retryIn: nil)) }
     }
 

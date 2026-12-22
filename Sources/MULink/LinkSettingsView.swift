@@ -39,6 +39,7 @@ package struct LinkSettingsView: View {
                         Button(L("Переименовать")) { newName = pair.displayName; renaming = true }
                             .buttonStyle(.graphite(.secondary, size: .compact))
                         Button(L("Отвязать")) { client.forget(); showForm = true }.buttonStyle(.graphite(.secondary, size: .compact))
+                            .disabled(client.state == .pairing)
                     }
                 }
             }
@@ -102,6 +103,7 @@ package struct LinkSettingsView: View {
         guard !busy, code.count == 6, case let .ok(address, _) = check else { return }
         busy = true
         result = nil
+        showForm = true // прежняя пара остаётся до успеха: форма и ответ не должны пропасть
         let (host, code) = (host, code)
         Task { @MainActor in
             let outcome = await client.pair(host: host, code: code, address: address)

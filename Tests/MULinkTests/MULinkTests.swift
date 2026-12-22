@@ -486,7 +486,7 @@ final class MULinkTests: XCTestCase {
     }
 
     @MainActor
-    func testRepairingUnpairsPreviousPCAndStatusOnlyAfterReady() async throws {
+    func testRepairingKeepsPairUntilNewOneExists() async throws {
         let old = try makeTwin()
         let storage = MemoryLinkPairStorage()
         let client = makeClient(old, storage: storage)
@@ -496,14 +496,21 @@ final class MULinkTests: XCTestCase {
         await wait(3, "на связи") { isOnline(client) }
         XCTAssertEqual(old.core.knownMacs.count, 1)
 
-        // Связать заново (тот же двойник, новый код): прежний ПК сначала получает unpair.
+        // Неверный код: пара и на Mac, и на ПК прежняя, связь возвращается сама.
+        let pair = storage.load()
         _ = old.core.openPairing(code: "202020")
-        let againDone = Task { @MainActor in await client.pair(host: "127.0.0.1", code: "000000") }
-        await wait(3, "прежний ПК отвязан") { old.core.knownMacs.isEmpty }
-        let again = await againDone.value
+        let again = await client.pair(host: "127.0.0.1", code: "000000")
         XCTAssertEqual(again, .badCode(attemptsLeft: 4))
-        XCTAssertNil(storage.load(), "старая пара стёрта")
-        XCTAssertEqual(client.state, .notPaired)
+        XCTAssertEqual(storage.load(), pair)
+        XCTAssertEqual(old.core.knownMacs.count, 1)
+        await wait(3, "снова на связи") { isOnline(client) }
+
+        // Верный код, тот же ПК и тот же ключ Mac: `unpair` по прежней связи стёр бы новую запись.
+        let right = await client.pair(host: "127.0.0.1", code: "202020")
+        XCTAssertEqual(right, .paired(pcName: "Рабочий ПК"))
+        try await Task.sleep(nanoseconds: 300_000_000)
+        XCTAssertEqual(old.core.knownMacs.count, 1)
+        XCTAssertTrue(isOnline(client))
     }
 
     /// Имени ПК и признака «знаю ли этот ключ» в hello нет вовсе (§4): их получит только проверенный Mac.

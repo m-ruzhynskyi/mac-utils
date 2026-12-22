@@ -156,6 +156,7 @@ extension LinkClient.PairOutcome {
         case .rateLimited: return "предел адреса"
         case .busy: return "занят"
         case .updatePC: return "старый ПК"
+        case .updateMac: return "старый Mac"
         case .paired: return "связано"
         case .failed(let r): return r.text
         }

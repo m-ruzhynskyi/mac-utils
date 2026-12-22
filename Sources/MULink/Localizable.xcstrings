@@ -545,6 +545,23 @@
         }
       }
     },
+    "Обновите Mac Utils, чтобы связать" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Update Mac Utils to pair"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Оновіть Mac Utils, щоб зв’язати"
+          }
+        }
+      }
+    },
     "Отвязать" : {
       "extractionState" : "manual",
       "localizations" : {
