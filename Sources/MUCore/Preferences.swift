@@ -154,6 +154,8 @@ package enum Pref {
     package static let shareName = "shareName"
     /// Зрители могут ставить метки и рисовать поверх экрана ведущего.
     package static let shareAllowMarks = "shareAllowMarks"
+    /// Перед первым скрытием плашки трансляции уже показано, как её вернуть.
+    package static let shareBarHideExplained = "shareBarHideExplained"
     /// Зрители сами переключают, какой монитор ведущего транслируется (без вопроса; ведущему — уведомление).
     /// По умолчанию выключено (приватность): ведущий включает один раз в настройках трансляции.
     package static let shareAllowMonitorSwitch = "shareAllowMonitorSwitch"

@@ -23,6 +23,7 @@ import MUPCLinks
 @testable import MUPCDesktop
 @testable import MUPCFiles
 import MUL10n
+@testable import MUAnnotate
 import MUFeatureCatalog
 
 /// Снимки интерфейса в PNG, чтобы дизайн можно было посмотреть без запуска приложения.
@@ -767,20 +768,22 @@ final class UISnapshotTests: XCTestCase {
             }
             .padding(16).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading).background(Color.dsBg)
         }
-        bothThemes("hud-share-pill", size: NSSize(width: 520, height: 230)) {
-            VStack(alignment: .trailing, spacing: 12) {
-                ShareHUDPill(code: "4829173056", viewers: 0, requests: 0, reconnecting: false, expanded: false,
-                             copy: {}, showRequests: {}, changeSource: {}, stop: {})
-                ShareHUDPill(code: "4829173056", viewers: 2, requests: 0, reconnecting: false, expanded: false,
-                             copy: {}, showRequests: {}, changeSource: {}, stop: {})
-                ShareHUDPill(code: "4829173056", viewers: 2, requests: 1, reconnecting: false, expanded: false,
-                             copy: {}, showRequests: {}, changeSource: {}, stop: {})
-                ShareHUDPill(code: "4829173056", viewers: 2, requests: 0, reconnecting: true, expanded: false,
-                             copy: {}, showRequests: {}, changeSource: {}, stop: {})
-                ShareHUDPill(code: "4829173056", viewers: 2, requests: 1, reconnecting: false, expanded: true,
-                             copy: {}, showRequests: {}, changeSource: {}, stop: {})
+        bothThemes("hud-share-start", size: NSSize(width: 460, height: 320)) {
+            ShareStartCards(items: [.init(id: "4829173056", name: "Саша"), .init(id: "4829173057", name: "Марко, домашний компьютер с длинным именем")]) { _, _ in }
+                .padding(16).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading).background(Color.dsBg)
+        }
+        bothThemes("hud-share-bar", size: NSSize(width: 1000, height: 1000)) {
+            VStack(alignment: .leading, spacing: 12) {
+                ShareBarView(code: "4829173056", viewers: 0) { _ in }
+                ShareBarView(code: "4829173056", viewers: 2, names: ["Марко", "Саша"], section: .viewers) { _ in }
+                ShareBarView(code: "4829173056", viewers: 2, requests: 1) { _ in }
+                ShareBarView(code: "4829173056", viewers: 2, attempt: 3) { _ in }
+                ShareBarView(code: "4829173056", viewers: 2, section: .hideHint, hotKey: "⌃⌥B") { _ in }
+                ShareBarView(code: "4829173056", viewers: 2, section: .oneWindow) { _ in }
+                ShareBarView(code: "4829173056", viewers: 2, section: .sound, demo: true) { _ in }
+                ShareDrawingToolbar(annotator: ScreenAnnotator.shared)
             }
-            .padding(16).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing).background(Color.dsBg)
+            .padding(16).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading).background(Color.dsBg)
         }
     }
 
@@ -1002,8 +1005,7 @@ final class UISnapshotTests: XCTestCase {
         bothThemes("mac-host-scene", size: NSSize(width: 1000, height: 620), settle: 0.5) {
             ZStack(alignment: .topTrailing) {
                 DesktopBackdrop()
-                ShareHUDPill(code: "4829173056", viewers: 2, requests: 1, reconnecting: false, expanded: true,
-                             copy: {}, showRequests: {}, changeSource: {}, stop: {}).padding(20)
+                ShareBarView(code: "4829173056", viewers: 2, requests: 1) { _ in }.padding(20)
                 VStack {
                     Spacer()
                     ShareRequestCard(name: "Марко", viewer: "7312048815", fingerprint: nil,
@@ -1021,14 +1023,16 @@ final class UISnapshotTests: XCTestCase {
                 ShareViewerToolbar(tool: .constant(.draw), color: .constant("green"), playGame: {}).padding(26)
             }
         }
-        bothThemes("mac-watch-status", size: NSSize(width: 760, height: 760)) {
+        bothThemes("mac-watch-status", size: NSSize(width: 760, height: 900)) {
             ZStack {
                 Color.black
                 VStack(spacing: 16) {
                     ViewerStatusCard(.progress("Подключаюсь…"))
                     ViewerStatusCard(.progress("Ждём, пока 603 118 4472 разрешит подключение…"))
-                    ViewerStatusCard(.notice("Ведущий переподключается…"))
-                    ViewerStatusCard(.reconnecting("Переподключаюсь… попытка 2", disconnect: {}))
+                    ViewerStatusCard(.message("Связь прервалась", detail: "Подключаюсь снова, попытка 2 из 7.", busy: true, close: {}))
+                    ViewerStatusCard(.message("Связь оборвалась", detail: "Саша: связь пропала и не вернулась за 45 секунд. На экране последний кадр.",
+                                              retryTitle: "Подключиться снова", retry: {}, close: {}))
+                    ShareStoppedCard(reason: "Связь с сервером прервалась", restart: {}, close: {})
                     ViewerStatusCard(.ended("Трансляция завершена", warning: "Ключ этого компьютера изменился.",
                                             accept: {}, dismiss: {}))
                 }
