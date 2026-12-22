@@ -38,8 +38,6 @@ jobs:
           cargo clippy --locked --all-targets -- -D warnings
       - name: Тесты расчётов
         run: cargo test --locked --lib
-      - name: Временно — какие окна можно снимать
-        run: cargo run --locked --example kinds
       - name: Тест на настоящем рабочем столе
         run: |
           export PATH="$PATH:/c/ProgramData/chocolatey/bin"
@@ -74,6 +72,23 @@ jobs:
           export PATH="$PATH:/c/ProgramData/chocolatey/bin"
           cargo build --locked --bins --examples
           cargo test --locked --test e2e soak -- --ignored --nocapture
+  kinds:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, windows-2025, windows-11-arm]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - name: Временно — какие окна можно снимать
+        working-directory: windows/mu-apps
+        shell: bash
+        run: |
+          cmd //c ver
+          cargo run --locked --example kinds
   audit:
     runs-on: ubuntu-latest
     steps:
