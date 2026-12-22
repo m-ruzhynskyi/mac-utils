@@ -15,6 +15,8 @@ package struct LinkSettingsView: View {
     @State private var showForm = false
     @State private var renaming = false
     @State private var newName = ""
+    /// Проверка адреса (только Tailscale, аудит F1) и имя узла — до ввода кода; nil — ещё проверяется.
+    @State private var check: LinkTailscale.Check?
 
     /// `defaultHost` — адрес ПК из Moonlight (если есть), подставляется в «Адрес ПК».
     package init(client: LinkClient, defaultHost: String?) {
@@ -51,6 +53,20 @@ package struct LinkSettingsView: View {
                     .textFieldStyle(.graphiteMono)
                     .frame(maxWidth: 320, alignment: .leading)
                     .accessibilityLabel(L("Адрес ПК"))
+                    .task(id: host) {
+                        check = nil
+                        let (client, typed) = (client, host)
+                        guard !typed.trimmingCharacters(in: .whitespaces).isEmpty else { return }
+                        try? await Task.sleep(for: .milliseconds(400))
+                        guard !Task.isCancelled else { return }
+                        let result = await Task.detached { client.pairingCheck(host: typed) }.value
+                        if !Task.isCancelled { check = result }
+                    }
+                if let line = Self.checkLine(check) {
+                    Text(line.text).font(DS.Font.caption)
+                        .foregroundStyle(line.ok ? Color.dsMute : Color.dsRecInk)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
                 Text(L("Код с ПК")).font(DS.Font.rowTitle).foregroundStyle(.dsText)
                 HStack(spacing: 10) {
                     TextField("", text: $code, prompt: Text("000000"))
@@ -61,7 +77,7 @@ package struct LinkSettingsView: View {
                         .onSubmit(pair)
                     Button(busy ? L("Связываю…") : L("Связать"), action: pair)
                         .buttonStyle(.graphite(.primary, size: .compact))
-                        .disabled(busy || code.count != 6 || host.trimmingCharacters(in: .whitespaces).isEmpty)
+                        .disabled(busy || code.count != 6 || host.trimmingCharacters(in: .whitespaces).isEmpty || check?.isOK != true)
                 }
                 if let result {
                     Text(result.text).font(DS.Font.caption)
@@ -93,6 +109,13 @@ package struct LinkSettingsView: View {
             result = outcome
             if outcome.isSuccess { self.code = ""; showForm = false }
         }
+    }
+
+    /// Строка под адресом: имя узла Tailscale, с которым Mac свяжется, или почему нельзя.
+    package static func checkLine(_ check: LinkTailscale.Check?) -> (text: String, ok: Bool)? {
+        guard let check else { return nil }
+        if case let .ok(address, node) = check { return (L("Узел Tailscale: %@", node ?? address), true) }
+        return check.refusal.map { ($0, false) }
     }
 
     private var tone: DS.Tone {

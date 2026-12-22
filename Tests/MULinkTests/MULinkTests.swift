@@ -192,7 +192,7 @@ final class MULinkTests: XCTestCase {
                             delays: [TimeInterval] = [0.1, 0.2, 0.3], ping: TimeInterval = 0.2, silence: TimeInterval = 1) -> LinkClient {
         let client = LinkClient(signer: key, storage: storage, appVersion: "1.0.0", macName: "Тестовый Mac", port: twin.port,
                                 retryDelays: delays, pingInterval: ping, silenceTimeout: silence, handshakeTimeout: 2,
-                                commandTimeout: 0.5, log: { _ in })
+                                commandTimeout: 0.5, pairingNetwork: nil, log: { _ in })
         addTeardownBlock { client.stop() }
         client.start()
         return client
@@ -560,7 +560,7 @@ final class MULinkTests: XCTestCase {
     private func pairedClient(_ twin: LinkTwinServer, clipAck: TimeInterval = 1, clipWindow: TimeInterval = 5) async -> LinkClient {
         let client = LinkClient(signer: LinkKey(), storage: MemoryLinkPairStorage(), appVersion: "1.0.0", macName: "Тестовый Mac",
                                 port: twin.port, retryDelays: [0.1, 0.2], pingInterval: 0.2, silenceTimeout: 1, handshakeTimeout: 2,
-                                commandTimeout: 0.5, clipAckTimeout: clipAck, clipRetryWindow: clipWindow, log: { _ in })
+                                commandTimeout: 0.5, clipAckTimeout: clipAck, clipRetryWindow: clipWindow, pairingNetwork: nil, log: { _ in })
         addTeardownBlock { client.stop() }
         client.start()
         _ = twin.core.openPairing(code: "777777")
