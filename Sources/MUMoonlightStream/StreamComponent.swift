@@ -59,9 +59,13 @@ package final class StreamComponent: ObservableObject {
     /// Номер последнего `connect`.
     private var sessionID = 0
     /// `quit` отправлен, процесс выходит: команды ему уже не идут.
-    private var quitting = false
+    private var quitting = false { didSet { if quitting != oldValue { sessionMoved.send() } } }
     /// `connect`, пришедший во время выхода: уйдёт новому процессу.
-    private var pending: (host: String, settings: StreamWire.Settings)?
+    private var pending: (host: String, settings: StreamWire.Settings)? {
+        didSet { if (pending == nil) != (oldValue == nil) { sessionMoved.send() } }
+    }
+    /// `quitting` и `pending` — не `@Published`, а от них зависит `isSessionActive`: перемены — сюда (после записи).
+    private let sessionMoved = PassthroughSubject<Void, Never>()
     /// `closed` текущего сеанса уже передан приложению.
     private var closedSent = false
     /// От текущего сеанса пришло хоть одно событие.
@@ -81,8 +85,17 @@ package final class StreamComponent: ObservableObject {
 
     package var isAvailable: Bool { executable != nil }
 
+    /// Номер процесса MU Stream (тесты: «упала»).
+    package var processIDForTests: Int32? { process?.processIdentifier }
+
     /// Идёт сеанс: процесс жив, не выходит (или новый `connect` ждёт его выхода), а сеанс не закончился.
     package var isSessionActive: Bool { pending != nil || (isRunning && !quitting && state.isActive) }
+
+    /// Всё, от чего зависит `isSessionActive`: `state`, `isRunning`, `quitting`, `pending`. `@Published` шлёт до записи —
+    /// значение читать после доставки (`receive(on:)`). При подписке — сразу текущее.
+    package var sessionChanges: AnyPublisher<Void, Never> {
+        Publishers.Merge3($state.map { _ in () }, $isRunning.map { _ in () }, sessionMoved).eraseToAnyPublisher()
+    }
 
     /// Подключение ждёт, пока MU Stream закроет прежний сеанс и выйдет (до `quitTimeout`).
     package var isQueued: Bool { pending != nil }
