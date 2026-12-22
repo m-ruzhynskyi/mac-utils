@@ -2,27 +2,34 @@
 //! аргументами (буфери нашого розміру, дескриптори з самого WinAPI), пояснення — біля кожного блоку.
 
 use std::cell::RefCell;
+use std::collections::HashMap;
 use std::ffi::c_void;
+use std::io::IsTerminal;
 use std::mem::size_of;
+use std::path::PathBuf;
 
 use windows::core::{BOOL, PWSTR};
 use windows::Win32::Foundation::{CloseHandle, HWND, LPARAM, RECT};
 use windows::Win32::Graphics::Dwm::{DwmGetWindowAttribute, DWMWA_CLOAKED, DWMWA_EXTENDED_FRAME_BOUNDS};
 use windows::Win32::Graphics::Gdi::{EnumDisplayMonitors, GetMonitorInfoW, MonitorFromWindow, HDC, HMONITOR, MONITORINFO, MONITOR_DEFAULTTONEAREST};
 use windows::Win32::System::Console::{GetConsoleProcessList, SetConsoleOutputCP};
+use windows::Win32::System::Diagnostics::ToolHelp::{CreateToolhelp32Snapshot, Process32FirstW, Process32NextW, PROCESSENTRY32W, TH32CS_SNAPPROCESS};
 use windows::Win32::System::Threading::{OpenProcess, QueryFullProcessImageNameW, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION};
 use windows::Win32::UI::Accessibility::{SetWinEventHook, UnhookWinEvent, HWINEVENTHOOK};
 use windows::Win32::UI::HiDpi::{SetProcessDpiAwarenessContext, DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2};
 use windows::Win32::UI::WindowsAndMessaging::{
-    DispatchMessageW, EnumWindows, GetMessageW, GetWindowTextW, GetWindowThreadProcessId, IsWindowVisible, PostQuitMessage, TranslateMessage, MSG,
-    WINEVENT_OUTOFCONTEXT, WINEVENT_SKIPOWNPROCESS,
+    DispatchMessageW, EnumWindows, GetForegroundWindow, GetMessageW, GetWindow, GetWindowLongPtrW, GetWindowTextW, GetWindowThreadProcessId,
+    IsIconic, IsWindowVisible, PostQuitMessage, TranslateMessage, GWL_EXSTYLE, GW_OWNER, MSG, WINEVENT_OUTOFCONTEXT, WINEVENT_SKIPOWNPROCESS,
+    WS_EX_APPWINDOW, WS_EX_TOOLWINDOW,
 };
 
-use crate::area::{is_lookalike, matches, Args, Rect, Report};
+use crate::area::{Args, Rect, Report, DEFAULT_NEEDLE};
+use crate::family::{main_windows, pick, Window};
+use crate::pick::{ask, file_name, find, is_own_console, key, not_found, parse_saved, remembered, Program, Query};
 
-/// Події, після яких область могла змінитися: меню, переміщення й розмір, згортання (системні) і показ, приховування,
-/// знищення, зміна місця вікон (об'єктні). Без таймера (ТЗ W5).
-const EVENT_SYSTEM_MENUPOPUPSTART: u32 = 0x0006;
+/// Події, після яких область могла змінитися: інше активне вікно, меню, переміщення й розмір, згортання (системні) і
+/// показ, приховування, знищення, порядок, зміна місця вікон (об'єктні). Без таймера (ТЗ W5).
+const EVENT_SYSTEM_FOREGROUND: u32 = 0x0003;
 const EVENT_SYSTEM_MINIMIZEEND: u32 = 0x0017;
 const EVENT_OBJECT_DESTROY: u32 = 0x8001;
 const EVENT_OBJECT_LOCATIONCHANGE: u32 = 0x800B;
@@ -30,21 +37,8 @@ const OBJID_WINDOW: i32 = 0;
 const CHILDID_SELF: i32 = 0;
 const CP_UTF8: u32 = 65001;
 
-/// Верхнє вікно системи.
-struct Window {
-    hwnd: HWND,
-    pid: u32,
-    title: String,
-    rect: Rect,
-}
-
-/// Знайдене вікно програми: головне (найбільше з тих, що підходять) і процес.
-struct Target {
-    main: HWND,
-    pid: u32,
-    title: String,
-    process: String,
-}
+/// Файл пам'яті поруч з exe: лише шлях до вибраної програми.
+const MEMORY: &str = "win-window-area.txt";
 
 pub fn run(args: &Args) -> i32 {
     // SAFETY: прості виклики без вказівників. Помилка (уже задано маніфестом, стара Windows) не заважає: тоді
@@ -55,32 +49,158 @@ pub fn run(args: &Args) -> i32 {
             eprintln!("увага: не вдалося ввімкнути Per-Monitor DPI v2 — координати можуть бути не у фізичних пікселях");
         }
     }
-    let Some(target) = find_target(
-        |title, process| matches(&args.needle, title, process) && !is_lookalike(&args.needle, title, process),
-        None,
-    ) else {
-        eprintln!("вікно «{}» не знайдено (частина заголовка чи імені процесу)", args.needle);
-        return 1;
-    };
-    let Some(report) = report(&target) else {
-        eprintln!("вікно «{}» не видно на жодному моніторі (згорнуте?)", target.title);
-        return 1;
-    };
-    print_report(&report, args.json_only);
-    if !args.watch {
-        return 0;
+    let own_console = own_console();
+    let (mut query, mut choose, mut all) = (args.query.clone(), args.choose, args.all);
+    loop {
+        let code = match select(query.as_ref(), choose) {
+            Some(picked) => {
+                query = remembered(&picked).or(query);
+                show(args, &picked, all)
+            }
+            None => 1,
+        };
+        if !own_console {
+            return code;
+        }
+        // Подвійне клацання чи перетягнутий exe: консоль зникне разом з утилітою — тримаємо, доки людина не закриє.
+        eprint!("\n1 — активне вікно програми ще раз\n2 — усі її вікна однією рамкою\n0 — вибрати іншу програму\nEnter — закрити: ");
+        match read_line().as_deref() {
+            Some("1") => (choose, all) = (false, false),
+            Some("2") => (choose, all) = (false, true),
+            Some("0") => choose = true,
+            _ => return code,
+        }
+        eprintln!();
     }
-    watch(args, target, report)
 }
 
-/// Запущено подвійним клацанням: у консолі лише ми, і вона зникне разом з утилітою — тоді чекаємо Enter, щоб рядок
-/// можна було скопіювати.
-pub fn pause_if_own_console() {
+/// Програма: задана (аргумент, минулий вибір у цьому запуску), інакше запам'ятована, інакше BRAVO; не знайшлася чи підходить
+/// кілька — список. Запам'ятовується лише свідомий вибір: зі списку чи за шляхом.
+fn select(query: Option<&Query>, choose: bool) -> Option<Program> {
+    let interactive = choose || std::io::stdin().is_terminal();
+    if !choose {
+        let saved = if query.is_none() { load() } else { None };
+        let wanted = query
+            .cloned()
+            .or(saved.clone())
+            .unwrap_or_else(|| Query::Name(DEFAULT_NEEDLE.to_string()));
+        let list = programs();
+        let found = find(&list, &wanted);
+        let by_path = matches!(wanted, Query::Path(_));
+        match found.first() {
+            // Одна програма — вона; кілька різних за частиною назви — хай вирішить людина.
+            Some(best) if by_path || !interactive || found.iter().all(|c| c.exe == best.exe) => {
+                if saved.is_some() {
+                    eprintln!("Програма з минулого разу: {}", wanted.text());
+                } else if by_path {
+                    save(best);
+                }
+                return Some((*best).clone());
+            }
+            Some(_) => eprintln!("«{}» підходить кільком програмам.", wanted.text()),
+            None => eprintln!("{}", not_found(&wanted)),
+        }
+        if !interactive {
+            return None;
+        }
+    }
+    match ask(programs, &mut std::io::stdin().lock(), &mut std::io::stderr()) {
+        Ok(Some(picked)) => {
+            save(&picked);
+            Some(picked)
+        }
+        Ok(None) => None,
+        Err(e) => {
+            eprintln!("не вдалося прочитати відповідь: {e}");
+            None
+        }
+    }
+}
+
+fn show(args: &Args, picked: &Program, all: bool) -> i32 {
+    let id = key(picked.path.as_deref(), &picked.exe);
+    let report = match look(&id, all, &mut HashMap::new()) {
+        Look::Seen(report) => report,
+        Look::Hidden => {
+            eprintln!(
+                "Усі вікна «{}» згорнуто або вони поза екранами. Розгорніть потрібне й повторіть.",
+                picked.exe
+            );
+            return 1;
+        }
+        Look::Closed => {
+            eprintln!("Вікна «{}» уже закрито.", picked.exe);
+            return 1;
+        }
+    };
+    print_report(&report, args.json_only);
+    if picked.titles.len() > 1 {
+        let what = if all {
+            "узято всі видимі однією рамкою"
+        } else {
+            "узято активне (останнє, з яким працювали)"
+        };
+        eprintln!("Вікон у програми: {}, {what}.", picked.titles.len());
+    }
+    if picked.path.is_none() {
+        eprintln!("Windows не показує шлях цієї програми: її, мабуть, запущено від адміністратора. Область правильна, але --watch може");
+        eprintln!("не бачити змін, а клавіші й миша зі стриму до неї можуть не доходити.");
+    }
+    let monitors = monitors().len();
+    if monitors > 1 {
+        eprintln!(
+            "Вікно на моніторі {} з {monitors}: MU Stream має показувати саме цей монітор.",
+            report.monitor
+        );
+    }
+    if args.watch {
+        watch(args, id, &picked.exe, all, report)
+    } else {
+        0
+    }
+}
+
+fn memory_file() -> Option<PathBuf> {
+    std::env::current_exe().ok()?.parent().map(|dir| dir.join(MEMORY))
+}
+
+fn load() -> Option<Query> {
+    parse_saved(&std::fs::read_to_string(memory_file()?).ok()?)
+}
+
+fn save(picked: &Program) {
+    let Some((query, file)) = remembered(picked).zip(memory_file()) else {
+        return;
+    };
+    if load().as_ref() == Some(&query) {
+        return;
+    }
+    match std::fs::write(&file, format!("{}\r\n", query.text())) {
+        Ok(()) => eprintln!("Запам'ятовано у {}", file.display()),
+        Err(e) => eprintln!("не вдалося запам'ятати вибір ({}): {e}", file.display()),
+    }
+}
+
+/// Рядок від людини без пробілів; `None` — введення скінчилося.
+fn read_line() -> Option<String> {
+    let mut line = String::new();
+    match std::io::stdin().read_line(&mut line) {
+        Ok(n) if n > 0 => Some(line.trim().to_string()),
+        _ => None,
+    }
+}
+
+/// У консолі лише ми: вона зникне разом з утилітою.
+fn own_console() -> bool {
     let mut pids = [0u32; 2];
     // SAFETY: буфер наш, довжину передає сам зріз; функція лише читає список процесів консолі.
-    if unsafe { GetConsoleProcessList(&mut pids) } == 1 {
+    unsafe { GetConsoleProcessList(&mut pids) == 1 }
+}
+
+pub fn pause_if_own_console() {
+    if own_console() {
         eprintln!("Enter — закрити це вікно");
-        let _ = std::io::stdin().read_line(&mut String::new());
+        let _ = read_line();
     }
 }
 
@@ -93,7 +213,11 @@ fn print_report(report: &Report, json_only: bool) {
 
 /// Стан стеження: функція-обробник подій WinAPI не має контексту, тож він — у змінній потоку.
 struct Watching {
-    pid: u32,
+    /// Програма (`pick::key`): у неї може бути кілька процесів.
+    id: String,
+    all: bool,
+    /// Чия програма процес — щоб не питати Windows на кожну подію.
+    owners: HashMap<u32, String>,
     json_only: bool,
     last: Option<Report>,
 }
@@ -102,37 +226,23 @@ thread_local! {
     static WATCH: RefCell<Option<Watching>> = const { RefCell::new(None) };
 }
 
-fn watch(args: &Args, target: Target, first: Report) -> i32 {
+fn watch(args: &Args, id: String, exe: &str, all: bool, first: Report) -> i32 {
     WATCH.with(|w| {
         *w.borrow_mut() = Some(Watching {
-            pid: target.pid,
+            id,
+            all,
+            owners: HashMap::new(),
             json_only: args.json_only,
             last: Some(first),
         });
     });
     // SAFETY: обробник — `extern "system"` нашого модуля, живе весь час програми; без DLL (`WINEVENT_OUTOFCONTEXT`),
-    // події лише процесу програми. Гачки знімаються перед виходом.
+    // події всіх процесів: активним може стати вікно, якого ще немає; чужі відсіює обробник. Гачки знімаються перед виходом.
     let hooks = unsafe {
         let flags = WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS;
         [
-            SetWinEventHook(
-                EVENT_SYSTEM_MENUPOPUPSTART,
-                EVENT_SYSTEM_MINIMIZEEND,
-                None,
-                Some(on_event),
-                target.pid,
-                0,
-                flags,
-            ),
-            SetWinEventHook(
-                EVENT_OBJECT_DESTROY,
-                EVENT_OBJECT_LOCATIONCHANGE,
-                None,
-                Some(on_event),
-                target.pid,
-                0,
-                flags,
-            ),
+            SetWinEventHook(EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_MINIMIZEEND, None, Some(on_event), 0, 0, flags),
+            SetWinEventHook(EVENT_OBJECT_DESTROY, EVENT_OBJECT_LOCATIONCHANGE, None, Some(on_event), 0, 0, flags),
         ]
     };
     if hooks.iter().any(|h| h.is_invalid()) {
@@ -140,7 +250,7 @@ fn watch(args: &Args, target: Target, first: Report) -> i32 {
         unhook(&hooks);
         return 1;
     }
-    eprintln!("стежу за «{}» — Ctrl+C, щоб вийти", target.title);
+    eprintln!("стежу за «{exe}» — Ctrl+C, щоб вийти");
     let mut msg = MSG::default();
     // SAFETY: звичайний цикл повідомлень потоку; `msg` — наша змінна. Події WinEvent приходять сюди ж (out-of-context).
     unsafe {
@@ -162,65 +272,134 @@ fn unhook(hooks: &[HWINEVENTHOOK]) {
     }
 }
 
-/// Подія вікна програми: перерахувати область; змінилася — надрукувати. Вікно закрили — вийти.
-unsafe extern "system" fn on_event(_: HWINEVENTHOOK, _event: u32, _hwnd: HWND, object: i32, child: i32, _: u32, _: u32) {
+/// Подія вікна: якщо воно нашої програми — перерахувати область; змінилася — надрукувати. Усі вікна закрили — вийти.
+unsafe extern "system" fn on_event(_: HWINEVENTHOOK, event: u32, hwnd: HWND, object: i32, child: i32, _: u32, _: u32) {
     if object != OBJID_WINDOW || child != CHILDID_SELF {
         return; // рух курсора, каретки, елементів усередині вікна — область вікна не змінюють
     }
     WATCH.with(|w| {
-        let mut slot = w.borrow_mut();
+        let Ok(mut slot) = w.try_borrow_mut() else { return };
         let Some(state) = slot.as_mut() else { return };
-        let target = find_target(|_, _| true, Some(state.pid)); // заголовок міг змінитися — програма та сама
-        match target.as_ref().and_then(report) {
-            Some(report) => {
+        // Зміна активного вікна — завжди перевірка: так видно й програму, що зникла без власних подій.
+        if event != EVENT_SYSTEM_FOREGROUND {
+            let pid = pid_of(hwnd);
+            // Знищене вікно вже не скаже, чиє воно, — тоді перевіряємо; решта подій зниклих вікон не важить.
+            let ours = match pid {
+                0 => event == EVENT_OBJECT_DESTROY,
+                _ => *state.owners.entry(pid).or_insert_with(|| program_id(pid)) == state.id,
+            };
+            if !ours {
+                return;
+            }
+        } else {
+            state.owners.clear(); // Windows повторно використовує номери процесів
+        }
+        match look(&state.id, state.all, &mut state.owners) {
+            Look::Seen(report) => {
                 if state.last.as_ref() != Some(&report) {
                     print_report(&report, state.json_only);
                     state.last = Some(report);
                 }
             }
-            None if target.is_none() => {
-                eprintln!("вікно закрито");
+            Look::Closed => {
+                eprintln!("вікна програми закрито");
                 // SAFETY: завершує цикл повідомлень цього потоку.
                 unsafe { PostQuitMessage(0) };
             }
-            None => {
+            Look::Hidden => {
                 if state.last.take().is_some() {
-                    eprintln!("вікно не видно (згорнуте) — чекаю");
+                    eprintln!("вікна згорнуто — чекаю");
                 }
             }
         }
     });
 }
 
-/// Область програми: головне вікно разом із видимими меню й діалогами того ж процесу на його моніторі.
-fn report(target: &Target) -> Option<Report> {
-    let (monitor_rect, number) = monitor_of(target.main)?;
-    let parts: Vec<Rect> = top_windows().into_iter().filter(|w| w.pid == target.pid).map(|w| w.rect).collect();
-    Report::new(&parts, monitor_rect, number, &target.process, &target.title)
+/// Що зараз видно від програми.
+enum Look {
+    Seen(Report),
+    /// Вікна є, але згорнуті чи поза екранами.
+    Hidden,
+    Closed,
 }
 
-/// Найбільше вікно із заголовком, яке підходить (`fits` — заголовок і процес); `pid` — лише цього процесу.
-fn find_target(fits: impl Fn(&str, &str) -> bool, pid: Option<u32>) -> Option<Target> {
-    let mut best: Option<(Window, String)> = None;
-    for window in top_windows()
+/// Область програми `id`: активне вікно з його меню й діалогами (чи всі вікна) на моніторі активного вікна.
+fn look(id: &str, all: bool, owners: &mut HashMap<u32, String>) -> Look {
+    let windows: Vec<Window> = top_windows()
         .into_iter()
-        .filter(|w| !w.title.is_empty() && pid.is_none_or(|p| p == w.pid))
-    {
-        let process = process_name(window.pid);
-        if !fits(&window.title, &process) {
+        .filter(|w| owners.entry(w.pid).or_insert_with(|| program_id(w.pid)) == id)
+        .collect();
+    if main_windows(&windows).is_empty() {
+        return Look::Closed;
+    }
+    // SAFETY: без аргументів; вікна може не бути — тоді нуль, якого немає серед вікон.
+    let foreground = unsafe { GetForegroundWindow() }.0 as isize;
+    let report = pick(&windows, foreground, all).and_then(|(main, parts)| {
+        let (monitor_rect, number) = monitor_of(HWND(main.id as *mut c_void))?;
+        let exe = exe_of(main.pid).1;
+        Report::new(&parts, monitor_rect, number, &exe, &main.title)
+    });
+    report.map_or(Look::Hidden, Look::Seen)
+}
+
+/// Шлях (якщо Windows його дає) та ім'я exe процесу.
+fn exe_of(pid: u32) -> (Option<String>, String) {
+    match process_path(pid) {
+        Some(path) => {
+            let exe = file_name(&path).to_string();
+            (Some(path), exe)
+        }
+        None => (None, exe_names().remove(&pid).unwrap_or_default()),
+    }
+}
+
+fn program_id(pid: u32) -> String {
+    let (path, exe) = exe_of(pid);
+    key(path.as_deref(), &exe)
+}
+
+/// Відкриті програми — по одній на exe, верхня перша. Без нас самих і без робочого стола з панеллю задач.
+fn programs() -> Vec<Program> {
+    let mut groups: Vec<(String, Program, Vec<Window>)> = Vec::new();
+    let mut known: HashMap<u32, (Option<String>, String)> = HashMap::new();
+    for window in top_windows() {
+        let (path, exe) = known.entry(window.pid).or_insert_with(|| exe_of(window.pid)).clone();
+        // Провідник: той самий процес тримає робочий стіл і панель задач — область була б на весь екран.
+        if window.pid == std::process::id() || is_own_console(&window.title) || exe.eq_ignore_ascii_case("explorer.exe") {
             continue;
         }
-        let area = |w: &Window| i64::from(w.rect.width()) * i64::from(w.rect.height());
-        if best.as_ref().is_none_or(|(b, _)| area(&window) > area(b)) {
-            best = Some((window, process));
+        let id = key(path.as_deref(), &exe);
+        match groups.iter_mut().find(|(k, ..)| *k == id) {
+            Some((_, _, windows)) => windows.push(window),
+            None => groups.push((
+                id,
+                Program {
+                    exe,
+                    path,
+                    ..Default::default()
+                },
+                vec![window],
+            )),
         }
     }
-    best.map(|(w, process)| Target {
-        main: w.hwnd,
-        pid: w.pid,
-        title: w.title,
-        process,
-    })
+    groups
+        .into_iter()
+        .filter_map(|(_, program, windows)| {
+            let mains = main_windows(&windows);
+            (!mains.is_empty()).then(|| Program {
+                titles: mains.iter().map(|w| w.title.clone()).collect(),
+                minimized: mains.iter().all(|w| w.minimized),
+                ..program
+            })
+        })
+        .collect()
+}
+
+fn pid_of(hwnd: HWND) -> u32 {
+    let mut pid: u32 = 0;
+    // SAFETY: вікно могло зникнути — тоді pid лишається нулем.
+    unsafe { GetWindowThreadProcessId(hwnd, Some(&mut pid)) };
+    pid
 }
 
 /// Видимі, не приховані DWM верхні вікна з непорожньою рамкою — згори вниз.
@@ -263,36 +442,59 @@ fn describe(hwnd: HWND) -> Option<Window> {
         if rect.is_empty() {
             return None;
         }
-        let mut pid: u32 = 0;
-        GetWindowThreadProcessId(hwnd, Some(&mut pid));
+        let owner = GetWindow(hwnd, GW_OWNER).map_or(0, |o| o.0 as isize); // без власника — помилка
+        let style = GetWindowLongPtrW(hwnd, GWL_EXSTYLE) as u32;
+        // Правило панелі задач: кнопка — у вікон без власника (крім «інструментальних») і в тих, хто просить її сам.
+        let button = style & WS_EX_APPWINDOW.0 != 0 || (owner == 0 && style & WS_EX_TOOLWINDOW.0 == 0);
         let mut buf = [0u16; 512];
         let len = usize::try_from(GetWindowTextW(hwnd, &mut buf)).unwrap_or(0).min(buf.len());
         Some(Window {
-            hwnd,
-            pid,
+            id: hwnd.0 as isize,
+            pid: pid_of(hwnd),
             title: String::from_utf16_lossy(&buf[..len]),
             rect,
+            owner,
+            button,
+            minimized: IsIconic(hwnd).as_bool(),
         })
     }
 }
 
-/// Ім'я файлу процесу («bravo.exe»); немає доступу (програма від адміністратора) — порожньо.
-fn process_name(pid: u32) -> String {
+/// Повний шлях exe процесу; Windows не дає (зазвичай програма від адміністратора) — `None`.
+fn process_path(pid: u32) -> Option<String> {
     // SAFETY: дескриптор процесу лише для читання імені, закривається тут же; буфер наш, довжину передано.
     unsafe {
-        let Ok(handle) = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid) else {
-            return String::new();
-        };
-        let mut buf = [0u16; 1024];
+        let handle = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid).ok()?;
+        let mut buf = vec![0u16; 32768]; // найдовший шлях Windows
         let mut len = buf.len() as u32;
         let ok = QueryFullProcessImageNameW(handle, PROCESS_NAME_WIN32, PWSTR(buf.as_mut_ptr()), &mut len).is_ok();
         let _ = CloseHandle(handle);
-        if !ok {
-            return String::new();
-        }
-        let path = String::from_utf16_lossy(&buf[..(len as usize).min(buf.len())]);
-        path.rsplit(['\\', '/']).next().unwrap_or_default().to_string()
+        ok.then(|| String::from_utf16_lossy(&buf[..(len as usize).min(buf.len())]))
+            .filter(|p| !p.is_empty())
     }
+}
+
+/// Імена exe всіх процесів. Прав на самі процеси не треба, тож видно й запущені від адміністратора.
+fn exe_names() -> HashMap<u32, String> {
+    let mut names = HashMap::new();
+    // SAFETY: знімок закривається тут же; структура наша, `dwSize` заповнено.
+    unsafe {
+        let Ok(snapshot) = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) else {
+            return names;
+        };
+        let mut entry = PROCESSENTRY32W {
+            dwSize: size_of::<PROCESSENTRY32W>() as u32,
+            ..Default::default()
+        };
+        let mut more = Process32FirstW(snapshot, &mut entry).is_ok();
+        while more {
+            let len = entry.szExeFile.iter().position(|c| *c == 0).unwrap_or(entry.szExeFile.len());
+            names.insert(entry.th32ProcessID, String::from_utf16_lossy(&entry.szExeFile[..len]));
+            more = Process32NextW(snapshot, &mut entry).is_ok();
+        }
+        let _ = CloseHandle(snapshot);
+    }
+    names
 }
 
 /// Монітор вікна: межі у фізичних пікселях і номер з 1 у порядку Windows.
@@ -308,17 +510,21 @@ fn monitor_of(hwnd: HWND) -> Option<(Rect, usize)> {
         return None;
     }
     let r = info.rcMonitor;
+    let number = monitors().iter().position(|m| *m == monitor).map_or(1, |i| i + 1);
+    Some((Rect::new(r.left, r.top, r.right, r.bottom), number))
+}
+
+fn monitors() -> Vec<HMONITOR> {
     let mut all: Vec<HMONITOR> = Vec::new();
     // SAFETY: `lparam` — наш `Vec`, живий до кінця синхронного виклику.
     unsafe {
         let _ = EnumDisplayMonitors(None, None, Some(collect_monitor), LPARAM(&mut all as *mut Vec<HMONITOR> as isize));
     }
-    let number = all.iter().position(|m| *m == monitor).map_or(1, |i| i + 1);
-    Some((Rect::new(r.left, r.top, r.right, r.bottom), number))
+    all
 }
 
 unsafe extern "system" fn collect_monitor(monitor: HMONITOR, _: HDC, _: *mut RECT, lparam: LPARAM) -> BOOL {
-    // SAFETY: `lparam` — наш `&mut Vec<HMONITOR>` з `monitor_of`.
+    // SAFETY: `lparam` — наш `&mut Vec<HMONITOR>` з `monitors`.
     let list = unsafe { &mut *(lparam.0 as *mut Vec<HMONITOR>) };
     list.push(monitor);
     BOOL(1)

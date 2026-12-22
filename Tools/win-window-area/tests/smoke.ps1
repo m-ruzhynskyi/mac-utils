@@ -1,0 +1,58 @@
+# Live check on Windows (CI): a test program with two windows whose titles do not contain its name.
+# ASCII only: Windows PowerShell reads files without BOM as ANSI.
+param([Parameter(Mandatory)][string]$Source)
+$ErrorActionPreference = 'Continue'
+$dir = Join-Path ([IO.Path]::GetTempPath()) ("mu-area-" + [guid]::NewGuid())
+New-Item -ItemType Directory $dir | Out-Null
+$tool = Join-Path $dir 'win-window-area.exe'
+Copy-Item $Source $tool
+$app = Join-Path $dir 'twowindows.exe'
+Add-Type -OutputAssembly $app -OutputType WindowsApplication -ReferencedAssemblies System.Windows.Forms, System.Drawing -TypeDefinition @'
+using System; using System.Drawing; using System.Windows.Forms;
+static class P {
+    static Form Make(string title, int x, int y, int w, int h) {
+        var f = new Form { Text = title, FormBorderStyle = FormBorderStyle.None, StartPosition = FormStartPosition.Manual, TopMost = true };
+        f.Bounds = new Rectangle(x, y, w, h); f.Show(); return f;
+    }
+    [STAThread] static void Main(string[] args) {
+        Make("Journal A", 100, 100, 300, 200);
+        var b = Make("Journal B", 500, 300, 250, 150);
+        b.Activate(); b.BringToFront();
+        if (args.Length > 0) {
+            var move = new Timer { Interval = 5000 }; move.Tick += delegate { move.Stop(); b.Location = new Point(520, 310); }; move.Start();
+            var quit = new Timer { Interval = 9000 }; quit.Tick += delegate { Application.Exit(); }; quit.Start();
+        }
+        Application.Run();
+    }
+}
+'@
+$script:failed = 0
+function Check($name, $text, $pattern) {
+    if ("$text" -match $pattern) { Write-Host "ok   $name" } else { Write-Host "FAIL $name`n  expected: $pattern`n  got: $text"; $script:failed++ }
+}
+$active = 'MU-AREA x=500 y=300 w=250 h=150 screen='
+$p = Start-Process $app -PassThru
+Start-Sleep 3
+Check 'nothing found, no console input: exits' ('' | & $tool no-such-program 2>$null; "code $LASTEXITCODE") 'code 1'
+Check 'by title of any window' (& $tool 'journal a' 2>$null) $active
+Check 'by exe path: the active window' (& $tool $app 2>$null) $active
+Check 'only the path is remembered' (Get-Content (Join-Path $dir 'win-window-area.txt')) ('^' + [regex]::Escape($app) + '$')
+Check 'remembered program' (& $tool 2>$null) $active
+Check 'all windows in one frame' (& $tool --all 2>$null) 'MU-AREA x=100 y=100 w=650 h=350 screen='
+Remove-Item (Join-Path $dir 'win-window-area.txt')
+Check 'chosen from the list by a pasted path' ("`"$app`"" | & $tool --choose 2>$null) $active
+$list = '' | & $tool --choose 2>&1 | Out-String
+Check 'list is grouped by program' $list '(?s)\d+\. twowindows\.exe .*Journal B.*Journal A'
+Stop-Process $p
+
+$p = Start-Process $app -ArgumentList move -PassThru
+Start-Sleep 2
+$out = Join-Path $dir 'watch.txt'
+$w = Start-Process $tool -ArgumentList "`"$app`"", '--watch' -RedirectStandardOutput $out -RedirectStandardError (Join-Path $dir 'watch-err.txt') -PassThru -WindowStyle Hidden
+$ended = $w.WaitForExit(20000)
+if (-not $ended) { Stop-Process $w }
+$text = Get-Content $out -Raw
+Check 'watch: first area' $text $active
+Check 'watch: after the move' $text 'MU-AREA x=520 y=310 w=250 h=150 screen='
+Check 'watch: exits when the program closes' "$ended" 'True'
+exit $script:failed

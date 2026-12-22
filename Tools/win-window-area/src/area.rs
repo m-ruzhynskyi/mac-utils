@@ -1,7 +1,9 @@
 //! Чиста логіка без WinAPI: прямокутники, об'єднання, відносно монітора, вивід. Тестується на будь-якій системі.
 
+use crate::pick::Query;
+
 /// Прямокутник у фізичних пікселях Windows (ліво, верх, право, низ; право й низ — не включно), як `RECT`.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Rect {
     pub left: i32,
     pub top: i32,
@@ -143,60 +145,48 @@ pub fn json_escape(text: &str) -> String {
     out
 }
 
-/// Частина заголовка чи імені процесу, без урахування регістру. Порожній пошук нічого не знаходить.
-pub fn matches(needle: &str, title: &str, process: &str) -> bool {
-    let needle = needle.trim().to_lowercase();
-    !needle.is_empty() && (title.to_lowercase().contains(&needle) || process.to_lowercase().contains(&needle))
-}
-
-/// Не саме вікно програми, хоч назва й підходить: консоль із цією утилітою («… win-window-area.exe BRAVO») чи тека
-/// Провідника «BRAVO» (Провідник — лише коли шукають його самого).
-pub fn is_lookalike(needle: &str, title: &str, process: &str) -> bool {
-    title.to_lowercase().contains("win-window-area") || (process.eq_ignore_ascii_case("explorer.exe") && !matches(needle, "", process))
-}
-
-/// Аргументи: `[ІМ'Я] [--watch] [--json]`.
-#[derive(Debug, PartialEq, Eq)]
+/// Аргументи: `[ПРОГРАМА] [--all] [--watch] [--json] [--choose]`.
+#[derive(Debug, Default, PartialEq, Eq)]
 pub struct Args {
-    pub needle: String,
+    pub query: Option<Query>,
     pub watch: bool,
     pub json_only: bool,
+    /// Усі видимі вікна програми однією рамкою, а не лише активне.
+    pub all: bool,
+    /// Одразу показати список, навіть якщо програму вже запам'ятано.
+    pub choose: bool,
 }
 
 pub const DEFAULT_NEEDLE: &str = "BRAVO";
 
 pub fn parse_args<I: IntoIterator<Item = String>>(args: I) -> Result<Args, String> {
-    let mut out = Args {
-        needle: DEFAULT_NEEDLE.to_string(),
-        watch: false,
-        json_only: false,
-    };
-    let mut named = false;
+    let mut out = Args::default();
     for arg in args {
         match arg.as_str() {
             "--watch" | "-w" => out.watch = true,
             "--json" => out.json_only = true,
+            "--all" | "-a" => out.all = true,
+            "--choose" | "-c" => out.choose = true,
             "--help" | "-h" | "/?" => return Err(String::new()),
             other if other.starts_with('-') => return Err(format!("невідомий параметр {other}")),
             other => {
-                if named {
-                    return Err("ім'я вже задано; кілька слів — у лапках".to_string());
+                if out.query.is_some() {
+                    return Err("програму вже задано; назва з кількох слів — у лапках, файл — один".to_string());
                 }
-                out.needle = other.to_string();
-                named = true;
+                out.query = Some(Query::parse(other).ok_or("порожня назва")?);
             }
         }
-    }
-    if out.needle.trim().is_empty() {
-        return Err("порожнє ім'я".to_string());
     }
     Ok(out)
 }
 
-pub const USAGE: &str = "win-window-area [ІМ'Я] [--watch] [--json]
-  ІМ'Я     частина заголовка вікна чи імені процесу (типово BRAVO)
-  --watch  друкувати щоразу, коли вікно, його меню чи діалоги зсуваються або змінюють розмір
-  --json   лише JSON (без рядка MU-AREA)
+pub const USAGE: &str = "win-window-area [ПРОГРАМА] [--all] [--watch] [--json] [--choose]
+  ПРОГРАМА  шлях до exe (файл можна перетягнути на утиліту) або частина заголовка, імені exe чи шляху.
+            Без неї — вибрана минулого разу, а якщо такої немає — BRAVO; не знайшлося — список відкритих програм
+  --all     усі видимі вікна програми однією рамкою (типово — активне вікно з його меню й діалогами)
+  --choose  вибрати програму зі списку заново
+  --watch   друкувати щоразу, коли активним стає інше вікно програми або щось зсувається чи змінює розмір
+  --json    лише JSON (без рядка MU-AREA)
 Рядок MU-AREA скопіюйте в MU Stream: «Вікно → Показати лише область…».";
 
 #[cfg(test)]
@@ -256,22 +246,6 @@ mod tests {
     }
 
     #[test]
-    fn matching() {
-        assert!(matches("bravo", "BRAVO Interface Shell", "shell.exe"));
-        assert!(matches("Shell.EXE", "Інше", "shell.exe"));
-        assert!(!matches("  ", "BRAVO", "bravo.exe"));
-        assert!(!matches("notepad", "BRAVO", "bravo.exe"));
-    }
-
-    #[test]
-    fn lookalikes() {
-        assert!(is_lookalike("BRAVO", "Командний рядок - win-window-area.exe BRAVO --watch", "cmd.exe"));
-        assert!(is_lookalike("BRAVO", "BRAVO", "explorer.exe"));
-        assert!(!is_lookalike("explorer", "BRAVO", "Explorer.EXE"));
-        assert!(!is_lookalike("BRAVO", "BRAVO Interface Shell", "shell.exe"));
-    }
-
-    #[test]
     fn service_windows_do_not_stretch_the_area() {
         let monitor = Rect::new(0, 0, 1920, 1080);
         let r = Report::new(
@@ -287,28 +261,32 @@ mod tests {
     #[test]
     fn args() {
         let parse = |a: &[&str]| parse_args(a.iter().map(|s| s.to_string()));
+        assert_eq!(parse(&[]), Ok(Args::default()));
+        let notepad = Some(Query::Name("Notepad".into()));
         assert_eq!(
-            parse(&[]),
+            parse(&["Notepad", "-w"]),
             Ok(Args {
-                needle: "BRAVO".into(),
-                watch: false,
-                json_only: false
+                query: notepad,
+                watch: true,
+                ..Args::default()
             })
         );
+        let dropped = Some(Query::Path("C:\\Program Files\\B\\b.exe".into()));
         assert_eq!(
-            parse(&["Notepad", "--watch"]),
+            parse(&["C:\\Program Files\\B\\b.exe"]),
             Ok(Args {
-                needle: "Notepad".into(),
-                watch: true,
-                json_only: false
-            })
+                query: dropped,
+                ..Args::default()
+            }),
+            "перетягнутий exe"
         );
         assert_eq!(
-            parse(&["--json", "-w"]),
+            parse(&["--json", "-c", "-a"]),
             Ok(Args {
-                needle: "BRAVO".into(),
-                watch: true,
-                json_only: true
+                all: true,
+                json_only: true,
+                choose: true,
+                ..Args::default()
             })
         );
         assert!(parse(&["a", "b"]).is_err());

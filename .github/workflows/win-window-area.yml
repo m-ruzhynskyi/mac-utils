@@ -32,6 +32,9 @@ jobs:
         run: cargo test --locked
       - name: Build
         run: cargo build --release --locked
+      - name: Live windows
+        shell: powershell
+        run: ./tests/smoke.ps1 -Source target/release/win-window-area.exe
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: win-window-area
