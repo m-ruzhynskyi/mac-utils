@@ -93,9 +93,13 @@ final class DockDragTests: XCTestCase {
 
     /// Клик остаётся кликом, а перетаскивание им не становится. Окно за экраном, события — только ему.
     func testDragIsNotAClick() throws {
+        for placement in [DockPlacement.bottom, .left, .right] { try checkDragIsNotAClick(placement) }
+    }
+
+    private func checkDragIsNotAClick(_ placement: DockPlacement) throws {
         var opened = 0, steps: [String] = []
         let panel = DockPanel()
-        let state = DockPanelState(displayID: 1, items: [pin("a"), pin("b")], isCovered: false)
+        let state = DockPanelState(displayID: 1, items: [pin("a"), pin("b")], isCovered: false, placement: placement)
         panel.update(state, visible: CGRect(x: -20_000, y: -20_000, width: 1000, height: 700),
                      actions: DockPanelActions(icon: { _ in NSImage() }, open: { _ in opened += 1 }))
         var allowed = true
@@ -114,7 +118,8 @@ final class DockDragTests: XCTestCase {
         panel.contentView?.layoutSubtreeIfNeeded()
         RunLoop.main.run(until: Date().addingTimeInterval(0.1))
         let center = DockMetrics.iconCenter(0, iconSize: 44, state: state, panel: panel.dockFrame)
-        let start = CGPoint(x: center.x - panel.dockFrame.minX, y: panel.frame.height - panel.dockFrame.height / 2)
+        let target = placement.isVertical ? CGPoint(x: panel.dockFrame.midX, y: center.y) : CGPoint(x: center.x, y: panel.dockFrame.midY)
+        let start = panel.convertPoint(fromScreen: target)
         XCTAssertFalse(panel.contentView?.hitTest(start) is DockPointerView, "значок под курсором")
         func send(_ type: NSEvent.EventType, dx: CGFloat = 0) throws {
             panel.sendEvent(try XCTUnwrap(NSEvent.mouseEvent(with: type, location: CGPoint(x: start.x + dx, y: start.y), modifierFlags: [],

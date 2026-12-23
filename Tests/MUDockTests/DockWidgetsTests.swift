@@ -4,8 +4,8 @@ import XCTest
 @testable import MUDock
 
 final class DockWidgetsTests: XCTestCase {
-    private func state(_ length: CGFloat, items: Int = 3, trash: DockTrashState? = .empty) -> DockPanelState {
-        var state = DockPanelState(displayID: 1, items: (0..<items).map { DockItem(pid: pid_t($0 + 1), name: "A\($0)", windows: [], isActive: false) }, isCovered: false, trash: trash)
+    private func state(_ length: CGFloat, items: Int = 3, placement: DockPlacement = .bottom, trash: DockTrashState? = .empty) -> DockPanelState {
+        var state = DockPanelState(displayID: 1, items: (0..<items).map { DockItem(pid: pid_t($0 + 1), name: "A\($0)", windows: [], isActive: false) }, isCovered: false, placement: placement, trash: trash)
         state.widgets = DockWidgetSpan(length: length, revision: 1)
         return state
     }
@@ -27,8 +27,7 @@ final class DockWidgetsTests: XCTestCase {
     /// Сбоку полоса тоже забирает место у программ и стоит перед корзиной (внизу столбика).
     func testSidePanelLeavesRoomForWidgets() {
         for placement in [DockPlacement.left, .right] {
-            var bare = state(0, items: 20), full = state(300, items: 20)
-            (bare.placement, full.placement) = (placement, placement)
+            let bare = state(0, items: 20, placement: placement), full = state(300, items: 20, placement: placement)
             XCTAssertLessThan(DockMetrics.fit(full, visible: visible).shown, DockMetrics.fit(bare, visible: visible).shown)
             let panel = CGRect(x: 10, y: 50, width: 68, height: 700), strip = DockMetrics.widgets(full, iconSize: 48, panel: panel)
             XCTAssertEqual(strip.height, 300)

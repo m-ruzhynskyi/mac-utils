@@ -6445,6 +6445,23 @@
         }
       }
     },
+    "Где показывать" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Where to show"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Де показувати"
+          }
+        }
+      }
+    },
     "Где стоит панель" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -11432,6 +11449,23 @@
         }
       }
     },
+    "Место Dock: %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dock position: %@"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Місце Dock: %@"
+          }
+        }
+      }
+    },
     "Метель" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -16039,19 +16073,19 @@
         }
       }
     },
-    "Панель выезжает, когда курсор у нижнего края экрана" : {
+    "Панель выезжает, когда курсор у её края экрана" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The Dock slides out when the pointer is at the bottom edge of the display"
+            "value" : "The panel slides out when the pointer reaches its screen edge"
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Панель виїжджає, коли курсор біля нижнього краю екрана"
+            "value" : "Панель виїжджає, коли курсор біля її краю екрана"
           }
         }
       }
@@ -22227,6 +22261,23 @@
         }
       }
     },
+    "Сейчас панели нет ни на одном мониторе." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The panel isn’t shown on any display right now."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Зараз панелі немає на жодному моніторі."
+          }
+        }
+      }
+    },
     "Сейчас по расписанию" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -23247,6 +23298,23 @@
         }
       }
     },
+    "Слева" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Left"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ліворуч"
+          }
+        }
+      }
+    },
     "Слепить" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -23634,6 +23702,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Снігопад"
+          }
+        }
+      }
+    },
+    "Снизу" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bottom"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Знизу"
           }
         }
       }
@@ -24178,6 +24263,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Список"
+          }
+        }
+      }
+    },
+    "Справа" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Right"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Праворуч"
           }
         }
       }
