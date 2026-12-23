@@ -179,7 +179,9 @@ private struct CaptureQuick: View {
     }
 }
 
-private struct WindowsQuick: View {
+struct WindowsQuick: View {
+    var pin = WindowPin.shared
+    @AppStorage(Pref.windowPin) private var windowPin = true
     @AppStorage(Pref.switcher) private var switcher = true
     @AppStorage(Pref.switcherModifier) private var modifier = "option"
     @AppStorage(Pref.windowSnap) private var windowSnap = true
@@ -189,8 +191,10 @@ private struct WindowsQuick: View {
         QuickGroup(L("Окна и приложения")) {
             KeyedToggleRow(L("Переключатель приложений"), subtitle: L("Превью каждого окна"), systemImage: "rectangle.on.rectangle",
                            keys: switcherKeys(modifier), isOn: $switcher)
-            Row(L("Окна поверх всех"), subtitle: L("Закрепить активное окно"), systemImage: "pin") {
-                Keycap(action: .windowPin, compact: true, onPanel: true)
+            if windowPin {
+                QuickAction(title: L("Окна поверх всех"), subtitle: L("Закрепить активное окно"), systemImage: "pin", hotKey: .windowPin) {
+                    fromPanel { pin.toggleFocused(fromPanel: true) }
+                }
             }
             KeyedToggleRow(L("Раскладка окон"), subtitle: L("Половины, четверти, центр"), systemImage: "rectangle.split.2x2",
                            keys: [WindowSnapModifier.current.symbols, "←→"], isOn: $windowSnap)

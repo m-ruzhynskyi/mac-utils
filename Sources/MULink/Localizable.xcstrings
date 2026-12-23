@@ -222,6 +222,23 @@
         }
       }
     },
+    "Включите Tailscale на этом Mac: связать с ПК можно только через Tailscale" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Turn on Tailscale on this Mac: you can link to a PC only over Tailscale"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Увімкніть Tailscale на цьому Mac: зв’язати з ПК можна лише через Tailscale"
+          }
+        }
+      }
+    },
     "Готово" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -269,6 +286,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ім’я ПК на цьому Mac"
+          }
+        }
+      }
+    },
+    "Имя не найдено. Проверьте, что Tailscale включён, или введите адрес 100.x.y.z" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Name not found. Check that Tailscale is on, or enter a 100.x.y.z address"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ім’я не знайдено. Перевірте, що Tailscale увімкнено, або введіть адресу 100.x.y.z"
           }
         }
       }
@@ -932,6 +966,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Зберегти"
+          }
+        }
+      }
+    },
+    "Узел Tailscale: %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tailscale device: %@"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Вузол Tailscale: %@"
+          }
+        }
+      }
+    },
+    "Это не адрес Tailscale. Нужен адрес 100.x.y.z или имя ПК в Tailscale" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This isn’t a Tailscale address. Enter 100.x.y.z or the PC’s name in Tailscale"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Це не адреса Tailscale. Потрібна адреса 100.x.y.z або ім’я ПК у Tailscale"
           }
         }
       }

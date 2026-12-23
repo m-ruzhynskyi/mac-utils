@@ -55,6 +55,14 @@ final class DocRibbonTests: XCTestCase {
         return (tab, document, DocFormatter.of(document))
     }
 
+    /// Дождаться, пока страница после отмены снова показывает прежний текст: она перерисовывается по циклу событий, и на
+    /// нагруженном CI 0,1 с мало — на ней ещё «ДЕМОГРАД», и следующая кнопка не находит слова «Демоград».
+    private func waitShown(_ shown: String, in document: DocumentController, _ title: String) {
+        let deadline = Date().addingTimeInterval(10)
+        while document.storage.string != shown, Date() < deadline { settle(0.02) }
+        XCTAssertEqual(document.storage.string, shown, "«\(title)»: страница после отмены не вернулась за 10 с")
+    }
+
     private func select(_ text: String, in document: DocumentController) {
         let range = (document.storage.string as NSString).range(of: text)
         document.textViews.first?.setSelectedRange(range)
@@ -115,6 +123,7 @@ final class DocRibbonTests: XCTestCase {
     func testTableTabCommandsEditAndUndo() throws {
         let (tab, document, _) = try open()
         let original = tab.text as String
+        let shown = document.storage.string
         for command in DocRibbonTable.laidOut {
             select("Влажность", in: document)
             let context = document.tableContext
@@ -131,7 +140,7 @@ final class DocRibbonTests: XCTestCase {
             settle(0.05)
             tab.undo.undo()
             XCTAssertEqual(tab.text as String, original, "«\(command.title)»: отмена — байт в байт")
-            settle(0.1)
+            waitShown(shown, in: document, command.title)
         }
     }
 
@@ -159,6 +168,7 @@ final class DocRibbonTests: XCTestCase {
     func testInsertTabCommandsEditAndUndo() throws {
         let (tab, document, _) = try open()
         let original = tab.text as String
+        let shown = document.storage.string
         var performed = 0
         for command in InsertCommand.catalog {
             let word = (document.storage.string as NSString).range(of: "Демоград")
@@ -171,7 +181,7 @@ final class DocRibbonTests: XCTestCase {
             settle(0.05)
             tab.undo.undo()
             XCTAssertEqual(tab.text as String, original, "«\(command.title)»: отмена — байт в байт")
-            settle(0.1)
+            waitShown(shown, in: document, command.title)
             performed += 1
         }
         XCTAssertEqual(performed, InsertCommand.catalog.count, "в обычном абзаце доступно всё")
@@ -212,6 +222,7 @@ final class DocRibbonTests: XCTestCase {
         // Один документ на все кнопки: отмена возвращает его байт в байт, и следующая кнопка начинает с того же файла.
         let (tab, document, formatter) = try open()
         let original = tab.text as String
+        let shown = document.storage.string
         for (title, word, action) in buttons {
             select(word, in: document)
             action(formatter)
@@ -219,7 +230,7 @@ final class DocRibbonTests: XCTestCase {
             settle(0.05)
             tab.undo.undo()
             XCTAssertEqual(tab.text as String, original, "«\(title)»: отмена — байт в байт")
-            settle(0.1)  // страница перерисовывается после отмены по циклу событий — до поиска слова следующей кнопкой
+            waitShown(shown, in: document, title)
         }
     }
 

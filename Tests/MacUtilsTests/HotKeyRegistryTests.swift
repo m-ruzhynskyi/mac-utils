@@ -32,6 +32,7 @@ final class HotKeyRegistryTests: XCTestCase {
             .videoPlayer: "⌃⌥⌘P (З)", .remoteConnections: "⌃⌥⌘A",
             .copilot: "⌥⇧M", .copilotAnswer: "⌥⇧A", .copilotScreen: "⌥⇧S", .copilotPanel: "⌥⇧P (З)",
             .hiddenScreen: "⌥⇧H", .hiddenScreenWindow: "⌥Пробел", .pcDesktop: "⌃⌥⌘W", .openOnPC: "⌃⌥⌘O", .connectPC: "⌃⌥⌘R",
+            .shareBar: "⌃⌥B",
         ]
         for action in HotKeyAction.allCases {
             XCTAssertEqual(HotKeyRegistry.combo(for: action, defaults: defaults).title, expected[action], action.rawValue)

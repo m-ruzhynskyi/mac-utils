@@ -33,6 +33,8 @@ package final class LinkPCCore: @unchecked Sendable {
     package private(set) var macAcks: [String: String?] = [:]
     /// Тесты: что ответит ПК на текст (nil — положил в буфер).
     package var clipTextError: String?
+    /// Чужой узел на месте ПК (тесты аудита F15): на `pair` — ошибка с этим кодом и своим текстом.
+    package var pairRefusal: (code: String, message: String)?
     /// Что умеет двойник (тесты: ПК без `clip-image` или `files` — старый Share).
     package var caps = LinkPCCore.defaultCaps
     /// Файлы «на Рабочем столе\С Mac» двойника: имя (путь в пакете) → байты.
@@ -302,15 +304,17 @@ package struct LinkPCSession {
 
         case let .auth(sig, name):
             guard let mac = macHello, !isReady else { return fail("protocol", "auth до hello", close: LinkWire.Close.protocolError) }
-            guard core.isKnown(mac.pub) else { return fail("unknown-key", "Этот Mac не связан с ПК", close: LinkWire.Close.auth) }
+            // Как MU Station (аудит F8): сначала подпись, потом список — по ответу на чужой ключ не видно, связан ли он.
             guard LinkCrypto.verify(pub: mac.pub, sig: sig, message: clientMessage(mac)) else {
                 return fail("bad-signature", "Подпись Mac не сходится", close: LinkWire.Close.auth)
             }
+            guard core.isKnown(mac.pub) else { return fail("unknown-key", "Этот Mac не связан с ПК", close: LinkWire.Close.auth) }
             macName = name
             return becomeReady(mac)
 
         case let .pair(proof, sig, name):
             guard let mac = macHello, !isReady else { return fail("protocol", "pair до hello", close: LinkWire.Close.protocolError) }
+            if let refusal = core.pairRefusal { return fail(refusal.code, refusal.message, close: LinkWire.Close.pairing) }
             let pairMessage = LinkCrypto.message(.pairMac, macPub: mac.pub, pcPub: core.key.publicKey, clientNonce: mac.nonce, serverNonce: serverNonce)
             switch core.checkPair(proof: proof, message: pairMessage, now: now) {
             case .closed: return fail("pairing-closed", "На ПК не открыто «Связать с Mac»", close: LinkWire.Close.pairing)

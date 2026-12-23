@@ -1074,6 +1074,13 @@ test('displays: режим видео ведущего (video: hw | sw | jpeg) �
   f.room.webSocketMessage(host, '{"type":"displays","v":1,"rev":8,"list":[],"video":"sw"}');
   assert.deepEqual(viewer.messages.at(-1), { type: 'displays', v: 1, rev: 8, list: [], video: 'sw' }, 'и при пустом списке (окно, переключение выключено)');
 });
+test('displays: marks: "off" (рисовать нельзя) доходит до зрителей', () => {
+  const f = fixture(), host = hostLive(f);
+  const viewer = f.socket('viewer', { id: '1111111111', approved: true });
+  f.room.webSocketMessage(host, KATE.message.replace('"rev":7', '"rev":7,"marks":"off"'));
+  assert.deepEqual(viewer.messages.at(-1), { ...KATE.expected, marks: 'off' });
+});
+
 test('displays: marks: "video" (метки ведущего идут в видео) доходит до зрителей, чужое значение вырезается', () => {
   const f = fixture(), host = hostLive(f);
   const viewer = f.socket('viewer', { id: '1111111111', approved: true });

@@ -35,7 +35,7 @@ package enum LinkSelfTest {
         let delays = LinkWire.retryDelays.map { $0 * timeScale }
         let client = LinkClient(signer: signer, storage: MemoryLinkPairStorage(), appVersion: appVersion, macName: macName,
                                 port: twin.port, retryDelays: delays, pingInterval: LinkWire.pingInterval * timeScale,
-                                silenceTimeout: LinkWire.silenceTimeout * timeScale, log: { log("клиент: \($0)") })
+                                silenceTimeout: LinkWire.silenceTimeout * timeScale, pairingNetwork: nil, log: { log("клиент: \($0)") })
         defer { client.stop() }
         client.start()
 
@@ -88,7 +88,7 @@ package enum LinkSelfTest {
         // 6. Чужой ключ: ПК не знает этот Mac — отказ, без повторов.
         let strangerStore = MemoryLinkPairStorage(LinkPair(host: "127.0.0.1", pcKey: core.key.publicKey, pcName: core.name))
         let stranger = LinkClient(signer: LinkKey(), storage: strangerStore, appVersion: appVersion, macName: "чужой Mac",
-                                  port: twin.port, retryDelays: delays, log: { log("чужой: \($0)") })
+                                  port: twin.port, retryDelays: delays, pairingNetwork: nil, log: { log("чужой: \($0)") })
         stranger.start()
         let refused = await wait(5) { stranger.state == .offline(.forgotten, retryIn: nil) }
         step("чужой ключ отклонён", refused, stranger.state.text)
@@ -142,6 +142,7 @@ extension LinkClient.PairOutcome {
         switch self {
         case .badCode(let left): return left.map(String.init) ?? "?"
         case .codeBurned: return "сгорел"
+        case .refused: return "отказ"
         case .closed: return "закрыто"
         case .paired: return "связано"
         case .failed(let r): return r.text

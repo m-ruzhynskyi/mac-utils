@@ -12,7 +12,7 @@ import MUTextEditor
 enum HotKeyAction: String, CaseIterable, Identifiable {
     case settings, tools, featureSearch, screenshot, screenshotOCR, dropShelf, annotate, windowPin, fixText, meeting, focus, qr,
          appVolume, layoutFix, textEditor, videoPlayer, remoteConnections, hiddenScreen, hiddenScreenWindow, copilot, copilotAnswer, copilotScreen, copilotPanel,
-         pcDesktop, openOnPC, connectPC
+         pcDesktop, openOnPC, connectPC, shareBar
 
     var id: String { rawValue }
 
@@ -44,6 +44,7 @@ enum HotKeyAction: String, CaseIterable, Identifiable {
         case .pcDesktop: return HotKeyID.pcDesktop
         case .openOnPC: return HotKeyID.openOnPC
         case .connectPC: return HotKeyID.connectPC
+        case .shareBar: return HotKeyID.shareBar
         }
     }
 
@@ -75,6 +76,7 @@ enum HotKeyAction: String, CaseIterable, Identifiable {
         case .pcDesktop: return L("Рабочий стол ПК")
         case .openOnPC: return L("Открыть выделенную ссылку на ПК")
         case .connectPC: return PCRemoteText.hotKeyTitle
+        case .shareBar: return L("Плашка трансляции: скрыть и показать")
         }
     }
 
@@ -100,6 +102,7 @@ enum HotKeyAction: String, CaseIterable, Identifiable {
         case .pcDesktop: return .pc
         case .openOnPC: return .pc
         case .connectPC: return .pc
+        case .shareBar: return .share
         }
     }
 
@@ -138,6 +141,8 @@ enum HotKeyAction: String, CaseIterable, Identifiable {
         case .openOnPC: return LayoutHotKey(keyCode: kVK_ANSI_O, modifiers: cmdKey | optionKey | controlKey)
         // ⌃⌥⌘R свободна (⌃⌥⌘K — «Поиск функций»). Регистрируется, только когда у ПК есть адрес (`PCRemoteCenter`).
         case .connectPC: return LayoutHotKey(keyCode: kVK_ANSI_R, modifiers: cmdKey | optionKey | controlKey)
+        // Регистрируется, только пока идёт трансляция.
+        case .shareBar: return LayoutHotKey(keyCode: kVK_ANSI_B, modifiers: controlKey | optionKey)
         }
     }
 

@@ -451,7 +451,12 @@ package final class WindowTiler: ObservableObject {
     package static func focusedWindow() -> AXUIElement? {
         guard let app = NSWorkspace.shared.frontmostApplication,
               app.processIdentifier != ProcessInfo.processInfo.processIdentifier else { return nil }
-        let element = AXUIElementCreateApplication(app.processIdentifier)
+        return focusedWindow(of: app.processIdentifier)
+    }
+
+    /// Окно программы, которое у неё в фокусе (сама она может быть и не впереди).
+    package static func focusedWindow(of pid: pid_t) -> AXUIElement? {
+        let element = AXUIElementCreateApplication(pid)
         AXUIElementSetMessagingTimeout(element, 0.3)
         var value: CFTypeRef?
         guard AXUIElementCopyAttributeValue(element, kAXFocusedWindowAttribute as CFString, &value) == .success,

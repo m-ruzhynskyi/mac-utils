@@ -188,7 +188,7 @@ package final class LinkFileSender: @unchecked Sendable {
             cur.next = offset
             cur.acked = offset
             current = cur
-            if offset > 0 { log("файлы на ПК: докачка «\(item.name)» с \(offset) байт") }
+            if offset > 0 { log("файлы на ПК: докачка \(LinkFileReceiver.logName(item.name)) с \(offset) байт") }
             report()
             pump()
         case let .fileAck(file, offset) where file == cur.fileID:
