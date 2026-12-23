@@ -59,6 +59,9 @@ package struct DockAppMemory: Equatable {
         return !ordinary.contains(id) && (misses[id] ?? 0) >= Self.missesForService
     }
 
+    /// Accessibility подтвердила: окно обычное. Для программ без значка в системном Dock сомнение — не в пользу окна.
+    package func isKnownOrdinary(_ id: CGWindowID) -> Bool { facts[id]?.isOrdinary ?? ordinary.contains(id) }
+
     /// Свёрнутые окна, а у скрытой программы — все обычные.
     package func away(appHidden: Bool, visible: Set<CGWindowID>) -> [DockWindowFact] {
         facts.values.filter { $0.isOrdinary && ($0.isMinimized || appHidden) && !visible.contains($0.id) }.sorted { $0.id < $1.id }
@@ -76,11 +79,12 @@ final class DockWindowCatalog {
     var changed: () -> Void = {}
 
     /// Обычные окна из `visible`, свёрнутые и, если `allSpaces`, окна невидимых сейчас Space.
-    func windows(visible: [CGWindowEntry], apps: [pid_t: Bool], allSpaces: Bool) -> [DockWindow] {
+    /// `background` — программы без значка в системном Dock: их окна — только подтверждённые.
+    func windows(visible: [CGWindowEntry], apps: [pid_t: Bool], background: Set<pid_t> = [], allSpaces: Bool) -> [DockWindow] {
         let others = allSpaces ? elsewhere(visible: Set(visible.map(\.id)), apps: apps) : []
         guard Permissions.accessibility else {
             memory = [:]
-            return visible.map(DockWindow.init) + others
+            return visible.filter { !background.contains($0.pid) }.map(DockWindow.init) + others
         }
         memory = memory.filter { apps[$0.key] != nil }
         let byApp = Dictionary(grouping: visible.filter { apps[$0.pid] != nil }, by: \.pid)
@@ -93,7 +97,9 @@ final class DockWindowCatalog {
             }
         }
         spaces.remember(visible.map(\.id))
-        let shown = visible.filter { memory[$0.pid]?.isService($0.id) != true }.map(DockWindow.init)
+        let shown = visible.filter {
+            background.contains($0.pid) ? memory[$0.pid]?.isKnownOrdinary($0.id) == true : memory[$0.pid]?.isService($0.id) != true
+        }.map(DockWindow.init)
         let ids = Set(visible.map(\.id))
         let away = memory.sorted { $0.key < $1.key }.flatMap { pid, memory in
             memory.away(appHidden: apps[pid] ?? false, visible: ids)

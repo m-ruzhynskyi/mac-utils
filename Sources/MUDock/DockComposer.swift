@@ -200,6 +200,13 @@ package enum DockComposer {
     }
 }
 
+/// Что под курсором на панели.
+package enum DockSlot: Equatable, Sendable {
+    case item(Int), trash
+    /// «+N»; число — сколько иконок перед ней.
+    case rest(Int)
+}
+
 /// Размеры и место панели.
 package enum DockMetrics {
     package static let minIconSize: CGFloat = 32
@@ -250,6 +257,29 @@ package enum DockMetrics {
         guard offset >= 0 else { return nil }
         let index = Int(offset / step)
         return index < min(fit.shown, state.items.count) && offset - CGFloat(index) * step <= size ? index : nil
+    }
+
+    /// Место под курсором, вместе с «+N» и корзиной. Просветы, номер Space и поля — nil.
+    package static func slot(at point: CGPoint, fit: (iconSize: CGFloat, shown: Int), state: DockPanelState, panel: CGRect) -> DockSlot? {
+        guard panel.contains(point) else { return nil }
+        if let index = item(at: point, fit: fit, state: state, panel: panel) { return .item(index) }
+        let vertical = state.placement.isVertical
+        // Корзина прижата к концу панели, «+N» — сразу за последней иконкой.
+        let fromEnd = (vertical ? point.y - panel.minY : panel.maxX - point.x) - padding
+        if state.trash != nil, fromEnd >= 0, fromEnd <= fit.iconSize + (vertical ? dots : 0) { return .trash }
+        guard fit.shown < state.items.count else { return nil }
+        let center = iconCenter(fit.shown, iconSize: fit.iconSize, state: state, panel: panel)
+        return abs(vertical ? point.y - center.y : point.x - center.x) <= fit.iconSize / 2 ? .rest(fit.shown) : nil
+    }
+
+    /// Точка на краю панели против середины места: над ней встаёт подпись.
+    package static func center(_ slot: DockSlot, iconSize: CGFloat, state: DockPanelState, panel: CGRect) -> CGPoint {
+        switch slot {
+        case .item(let index), .rest(let index): return iconCenter(index, iconSize: iconSize, state: state, panel: panel)
+        case .trash:
+            guard state.placement.isVertical else { return CGPoint(x: panel.maxX - padding - iconSize / 2, y: panel.maxY) }
+            return CGPoint(x: state.placement == .left ? panel.maxX : panel.minX, y: panel.minY + padding + dots + iconSize / 2)
+        }
     }
 
     /// Середина иконки `index` на экране: у неё открывается выбор окна. Кнопка «+N» — сразу за последней иконкой.

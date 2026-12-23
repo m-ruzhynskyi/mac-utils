@@ -71,6 +71,23 @@ final class DockTrashTests: XCTestCase {
     func testPanelSnapshot() throws {
         guard let path = ProcessInfo.processInfo.environment["MU_SNAPSHOTS"], !path.isEmpty else { throw XCTSkip("нужна MU_SNAPSHOTS") }
         let icon = NSWorkspace.shared.icon(for: .application)
+        func save(_ view: NSView, _ name: String, dark: Bool) throws {
+            view.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+            view.frame = CGRect(origin: .zero, size: view.fittingSize)
+            view.layoutSubtreeIfNeeded()
+            let image = try XCTUnwrap(view.bitmapImageRepForCachingDisplay(in: view.bounds))
+            view.cacheDisplay(in: view.bounds, to: image)
+            try XCTUnwrap(image.representation(using: .png, properties: [:]))
+                .write(to: URL(fileURLWithPath: path).appendingPathComponent("\(name)-\(dark ? "dark" : "light").png"))
+        }
+        for dark in [false, true] {
+            let pointed = DockPointed()
+            pointed.set(.item(2))
+            let items = (1...4).map { DockItem(pid: pid_t($0), name: "App \($0)", windows: [CGWindowID($0)], isActive: $0 == 1) }
+            try save(NSHostingView(rootView: DockPanelView(state: DockPanelState(displayID: 1, items: items, isCovered: false, trash: .empty), fit: (44, 4),
+                                                           actions: DockPanelActions(icon: { _ in icon }), pointed: pointed)), "dock-pointed", dark: dark)
+            try save(NSHostingView(rootView: DockLabelView(text: "Mac Utils")), "dock-label", dark: dark)
+        }
         for trash in [DockTrashState.empty, .full] {
             for dark in [false, true] {
                 let items = (1...4).map { DockItem(pid: pid_t($0), name: "App \($0)", windows: Array(0..<CGWindowID($0)), isActive: $0 == 2) }

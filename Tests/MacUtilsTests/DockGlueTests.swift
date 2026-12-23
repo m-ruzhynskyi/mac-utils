@@ -1,3 +1,4 @@
+import AppKit
 import XCTest
 @testable import MacUtils
 import MUCore
@@ -65,5 +66,24 @@ final class DockGlueTests: XCTestCase {
         XCTAssertNil(clamp(CGPoint(x: 200, y: 699), .bottom, [screen], [screen, below]), "за краем другой монитор")
         XCTAssertNil(clamp(CGPoint(x: 600, y: 699), .bottom, [], [screen]), "экран не под охраной")
         XCTAssertGreaterThan(DockReveal.zone, 3)
+    }
+
+    /// Просмотр трансляции и редактор — обычные окна; панель, оверлей и плавающее окно в Dock не попадают.
+    func testOwnWindows() {
+        func window(_ title: String, _ style: NSWindow.StyleMask = [.titled, .closable], panel: Bool = false) -> NSWindow {
+            let rect = NSRect(x: -20_000, y: -20_000, width: 300, height: 200)
+            let window = panel ? NSPanel(contentRect: rect, styleMask: style, backing: .buffered, defer: false)
+                : NSWindow(contentRect: rect, styleMask: style, backing: .buffered, defer: false)
+            window.title = title
+            window.isReleasedWhenClosed = false
+            return window
+        }
+        let viewer = window("Трансляция · ПК"), panel = window("Панель", panel: true), overlay = window("Оверлей", [.borderless]), hidden = window("Закрытое")
+        let floating = window("Плавающее")
+        floating.level = .floating
+        let shown = [viewer, panel, overlay, floating]
+        shown.forEach { $0.orderFrontRegardless() }
+        defer { shown.forEach { $0.orderOut(nil) } }
+        XCTAssertEqual(DockGlue.ownWindows(shown + [hidden]).map(\.title), ["Трансляция · ПК"])
     }
 }

@@ -48,10 +48,11 @@ package struct DockPanelView: View {
     let shown: Int
     let iconSize: CGFloat
     let actions: DockPanelActions
+    let pointed: DockPointed
 
-    package init(state: DockPanelState, fit: (iconSize: CGFloat, shown: Int), actions: DockPanelActions) {
+    package init(state: DockPanelState, fit: (iconSize: CGFloat, shown: Int), actions: DockPanelActions, pointed: DockPointed? = nil) {
         (iconSize, shown) = fit
-        self.state = state; self.actions = actions
+        self.state = state; self.actions = actions; self.pointed = pointed ?? DockPointed()
     }
 
     private var isVertical: Bool { state.placement.isVertical }
@@ -68,10 +69,9 @@ package struct DockPanelView: View {
             if state.items.isEmpty {
                 Text(L("Здесь пусто")).font(DS.Font.rowSub).foregroundStyle(.dsMute).padding(.horizontal, isVertical ? 0 : DS.Space.s)
             }
-            ForEach(state.items.prefix(shown)) { item in
-                Button { actions.open(item) } label: { tile(item) }
+            ForEach(Array(state.items.prefix(shown).enumerated()), id: \.element.id) { index, item in
+                Button { actions.open(item) } label: { tile(item, slot: .item(index)) }
                     .buttonStyle(.plain)
-                    .tip(item.name, isHidden: actions.hidesTips)
                     .accessibilityLabel(item.windowCount > 0 ? L("%@, окон: %lld", item.name, item.windowCount) : item.name)
                     .accessibilityAddTraits(item.isActive ? .isSelected : [])
                     .menu(isHidden: actions.hidesTips) {
@@ -80,8 +80,8 @@ package struct DockPanelView: View {
                         panelMenu
                     }
             }
-            if shown < state.items.count { rest }
-            if let trash = state.trash { DockTrashTile(state: trash, size: iconSize, actions: actions.trash, hidesTips: actions.hidesTips) }
+            if shown < state.items.count { rest.modifier(DockPointedStyle(pointed: pointed, slot: .rest(shown))) }
+            if let trash = state.trash { DockTrashTile(state: trash, size: iconSize, actions: actions.trash, pointed: pointed) }
         }
         .padding(DockMetrics.padding)
         .background(shape.fill(Color.dsPanel).onTapGesture(perform: actions.dismiss))
@@ -126,9 +126,10 @@ package struct DockPanelView: View {
         .accessibilityLabel(L("Ещё программ: %lld", state.items.count - shown))
     }
 
-    private func tile(_ item: DockItem) -> some View {
+    private func tile(_ item: DockItem, slot: DockSlot) -> some View {
         VStack(spacing: DS.Space.xxs) {
             Image(nsImage: actions.icon(item)).resizable().interpolation(.high).frame(width: iconSize, height: iconSize)
+                .modifier(DockPointedStyle(pointed: pointed, slot: slot))
             HStack(spacing: 3) {
                 // Точек не больше трёх: дальше число окон читает VoiceOver.
                 ForEach(0..<min(item.windowCount, 3), id: \.self) { index in
@@ -147,7 +148,7 @@ private struct DockTrashTile: View {
     let state: DockTrashState
     let size: CGFloat
     let actions: DockTrashActions
-    let hidesTips: Bool
+    let pointed: DockPointed
     @State private var isTargeted = false
 
     var body: some View {
@@ -156,13 +157,13 @@ private struct DockTrashTile: View {
                 Image(nsImage: NSImage(named: state == .full ? NSImage.trashFullName : NSImage.trashEmptyName) ?? NSImage())
                     .resizable().interpolation(.high).frame(width: size, height: size)
                     .opacity(isTargeted ? 0.6 : 1)
+                    .modifier(DockPointedStyle(pointed: pointed, slot: .trash))
                 // Место под точки, как у программ: корзина стоит вровень.
                 Color.clear.frame(width: size, height: 4)
             }
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .tip(L("Корзина"), isHidden: hidesTips)
         .accessibilityLabel(state == .full ? L("Корзина, есть файлы") : L("Корзина"))
         .onDrop(of: [.fileURL], isTargeted: $isTargeted) { providers in
             Task { @MainActor in

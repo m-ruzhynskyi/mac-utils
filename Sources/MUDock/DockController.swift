@@ -21,6 +21,8 @@ package final class DockController: ObservableObject {
     private let store: DockSettingsStore
     private let catalog = DockWindowCatalog()
     private let picker = DockPicker()
+    /// Подпись под курсором — одна на все панели.
+    private let label = DockLabel()
     private var hover = DockHover()
     private var raising: Task<Void, Never>?
     private var states: [DockPanelState] = []
@@ -122,7 +124,7 @@ package final class DockController: ObservableObject {
 
     /// Номера окон панелей и выбора: из трансляции экрана их убирают.
     package var windowNumbers: Set<Int> {
-        Set((panels.values.map(\.windowNumber) + [picker.windowNumber]).filter { $0 > 0 })
+        Set((panels.values.map(\.windowNumber) + [picker.windowNumber, label.windowNumber]).filter { $0 > 0 })
     }
 
     private var veil: DockVeil { DockVeil(isLive: environment.isLive, hideFromViewers: environment.hideFromViewers) }
@@ -158,6 +160,7 @@ package final class DockController: ObservableObject {
         stopTimer()
         raising?.cancel()
         picker.close()
+        label.hide()
         for (center, token) in observers { center.removeObserver(token) }
         observers = []
         for panel in panels.values { panel.orderOut(nil) }
@@ -206,10 +209,14 @@ package final class DockController: ObservableObject {
     /// Запрос к WindowServer — доли миллисекунды, поэтому на главном потоке; Accessibility каталог читает в фоне.
     private static func snapshot(environment: DockEnvironment, settings: DockSettings, catalog: DockWindowCatalog, trash: DockTrashState?,
                                  installed: (String) -> String?) -> Snapshot {
-        let entries = CGWindowEntry.onScreen()
         let own = ProcessInfo.processInfo.processIdentifier
-        let running = NSWorkspace.shared.runningApplications
-            .filter { $0.activationPolicy == .regular && !$0.isTerminated && $0.processIdentifier != own }
+        let ownWindows = environment.ownWindows()
+        let entries = DockEligible.entries(CGWindowEntry.onScreen(), own: own, windows: ownWindows)
+        let withWindow = Set(entries.map(\.pid)).union(ownWindows.isEmpty ? [] : [own])
+        let running = NSWorkspace.shared.runningApplications.filter {
+            !$0.isTerminated && DockEligible.isCandidate($0.activationPolicy, isOwn: $0.processIdentifier == own,
+                                                         hasWindow: withWindow.contains($0.processIdentifier))
+        }
         let apps = running.map { DockApp(pid: $0.processIdentifier, name: $0.localizedName ?? $0.bundleIdentifier ?? "?",
                                          bundleID: $0.bundleIdentifier, launched: $0.launchDate) }
         let layouts = catalog.spaces.layout()
@@ -225,9 +232,12 @@ package final class DockController: ObservableObject {
         let hidden = Set(displays.map(\.id).filter(environment.isHiddenDisplay))
         var chosen: [pid_t: Bool] = [:]
         if !hidden.isEmpty { for app in running { chosen[app.processIdentifier] = environment.isChosenHidden(app.bundleIdentifier) } }
-        let windows = catalog.windows(visible: entries, apps: Dictionary(running.map { ($0.processIdentifier, $0.isHidden) },
-                                                                          uniquingKeysWith: { first, _ in first }),
-                                       allSpaces: !settings.currentSpaceOnly)
+        let others = running.filter { $0.processIdentifier != own }
+        var windows = catalog.windows(visible: entries, apps: Dictionary(others.map { ($0.processIdentifier, $0.isHidden) },
+                                                                         uniquingKeysWith: { first, _ in first }),
+                                      background: Set(others.filter { $0.activationPolicy != .regular }.map(\.processIdentifier)),
+                                      allSpaces: !settings.currentSpaceOnly)
+        windows += ownWindows.filter(\.isMinimized).map { DockWindow(id: $0.id, pid: own, frame: $0.frame, isAway: true) }
         let front = NSWorkspace.shared.frontmostApplication?.processIdentifier
         let active = windows.first { $0.pid == front && !$0.isAway && !$0.isElsewhere }?.id
         let states = DockComposer.panels(windows: windows, apps: apps, displays: displays, settings: settings, hidden: hidden, chosen: chosen,
@@ -262,6 +272,7 @@ package final class DockController: ObservableObject {
             let panel = panels[state.displayID] ?? DockPanel()
             panels[state.displayID] = panel
             panel.veil = veil
+            panel.onPointer = { [weak self] in self?.point() }
             panel.update(state, visible: screen.visibleFrame, actions: actions(state))
             let frames = snapshot.windows.filter { !$0.isAway && !$0.isElsewhere }.map { Self.cocoa($0.frame) }
             tucked[state.displayID] = Tucked(isOn: settings.autoHide || state.isCovered || DockReveal.isUnder(panel: panel.dockFrame, windows: frames),
@@ -271,6 +282,7 @@ package final class DockController: ObservableObject {
         checkSystemDock()
         updateKeeper()
         reveal()
+        point()
         followCursor(tucked.values.contains { $0.isOn && !$0.keepsEdge })
         updatePicker()
         updateHover()
@@ -317,6 +329,30 @@ package final class DockController: ObservableObject {
     /// Рамка CG (начало вверху слева главного экрана) → Cocoa.
     private static func cocoa(_ frame: CGRect) -> CGRect {
         CGRect(x: frame.minX, y: CGDisplayBounds(CGMainDisplayID()).height - frame.maxY, width: frame.width, height: frame.height)
+    }
+
+    /// Отклик на наведение: значок под курсором подсвечен, над ним — название. Выбор окон открыт — название уже в нём.
+    private func point() {
+        let cursor = NSEvent.mouseLocation
+        var text: (name: String, anchor: CGPoint, state: DockPanelState, visible: CGRect)?
+        for state in states {
+            guard let panel = panels[state.displayID] else { continue }
+            let fit = DockMetrics.fit(state, visible: panel.visibleArea)
+            let slot = panel.isShown && !panel.isMenuOpen ? DockMetrics.slot(at: cursor, fit: fit, state: state, panel: panel.dockFrame) : nil
+            panel.pointed.set(slot)
+            guard let slot, picker.target == nil else { continue }
+            let name: String
+            switch slot {
+            case .item(let index): name = state.items[index].name
+            case .rest(let shown): name = L("Ещё программ: %lld", state.items.count - shown)
+            case .trash: name = L("Корзина")
+            }
+            text = (name, DockMetrics.center(slot, iconSize: fit.iconSize, state: state, panel: panel.dockFrame), state, panel.visibleArea)
+        }
+        guard let text else { return label.hide() }
+        label.veil = veil
+        label.show(text.name, anchor: text.anchor, placement: text.state.placement, visible: text.visible)
+        noteWindows()
     }
 
     /// Наведение (A2). Иконку находим по положению курсора: события наведения в панели без фокуса приходят не всегда.
@@ -375,7 +411,8 @@ package final class DockController: ObservableObject {
         refresh()
         guard !wasOpen, let state = states.first(where: { $0.displayID == display }),
               let item = state.items.first(where: { $0.id == clicked.id }) else { return }
-        let canRaise = Permissions.accessibility
+        // Своему окну Accessibility не нужна.
+        let canRaise = Permissions.accessibility || item.pid == ProcessInfo.processInfo.processIdentifier
         switch DockClick.of(item, canRaise: canRaise) {
         case .nothing: break
         case .openApp:
@@ -389,6 +426,16 @@ package final class DockController: ObservableObject {
         }
     }
 
+    /// Своё окно: впереди только оно, окна Mac Utils на других экранах остаются на месте.
+    private func raiseOwn(_ id: CGWindowID) {
+        guard let window = NSApp.windows.first(where: { $0.windowNumber == Int(id) }),
+              ScreenOutput.mayShow("Dock: своё окно") else { return }
+        if window.isMiniaturized { window.deminiaturize(nil) }
+        ScreenOutput.activateApp()
+        window.makeKeyAndOrderFrontOnScreen()
+        refresh()
+    }
+
     private func mayPost(_ pid: pid_t) -> Bool { !environment.isStream(NSRunningApplication(processIdentifier: pid)?.bundleIdentifier) }
 
     private func raise(_ id: CGWindowID, _ item: DockItem) {
@@ -396,6 +443,7 @@ package final class DockController: ObservableObject {
         let elsewhere = windows[id]?.isElsewhere ?? false
         // Действует последний клик: прежний подъём не должен вернуть фокус своему окну.
         raising?.cancel()
+        if pid == ProcessInfo.processInfo.processIdentifier { return raiseOwn(id) }
         raising = Task {
             let result = await DockRaiser.raise(id, pid: pid, mayPost: mayPost(pid))
             guard result != .cancelled, !Task.isCancelled else { return }
@@ -411,7 +459,8 @@ package final class DockController: ObservableObject {
         guard let pid = item.pid, let panel = panels[state.displayID], panel.isShown, let index = state.items.firstIndex(of: item) else { return }
         let fit = DockMetrics.fit(state, visible: panel.visibleArea)
         let model = DockPickerModel(appName: item.name, icon: icon(item), cards: cards(item), showsImages: Permissions.screenRecording)
-        catalog.reread(pid)
+        if pid != ProcessInfo.processInfo.processIdentifier { catalog.reread(pid) }
+        label.hide()
         picker.veil = veil
         picker.open(DockPicker.Target(display: state.displayID, pid: pid), model: model,
                     anchor: DockMetrics.iconCenter(min(index, fit.shown), iconSize: fit.iconSize, state: state, panel: panel.dockFrame),
@@ -432,7 +481,9 @@ package final class DockController: ObservableObject {
 
     private func cards(_ item: DockItem) -> [DockCard] {
         guard let pid = item.pid else { return [] }
-        return item.windows.map { DockCard(id: $0, title: catalog.title($0, pid: pid), isAway: windows[$0]?.isAway ?? false, isActive: $0 == activeWindow) }
+        let own = pid == ProcessInfo.processInfo.processIdentifier
+            ? Dictionary(environment.ownWindows().map { ($0.id, $0.title) }, uniquingKeysWith: { first, _ in first }) : [:]
+        return item.windows.map { DockCard(id: $0, title: own[$0] ?? catalog.title($0, pid: pid), isAway: windows[$0]?.isAway ?? false, isActive: $0 == activeWindow) }
     }
 
     private func icon(_ item: DockItem) -> NSImage {
@@ -481,6 +532,8 @@ package struct DockEnvironment {
 
     /// Куда вернуть курсор от края с системным Dock; nil — оставить (`DockEdgeGuard` из «Скрытого экрана»).
     package let clamp: @MainActor (_ point: CGPoint, _ edge: DockPlacement, _ displays: [CGRect], _ neighbours: [CGRect]) -> CGPoint?
+    /// Обычные окна самого Mac Utils, в том числе свёрнутые на видимом Space.
+    package let ownWindows: () -> [DockOwnWindow]
     /// Идёт трансляция экрана Mac Utils: новое окно зрителям не показываем ни на миг.
     package let isLive: () -> Bool
     /// Убрать наши окна из картинки для зрителей и сообщить, когда это сделано.
@@ -489,10 +542,10 @@ package struct DockEnvironment {
     package let isAway: () -> Bool
 
     package init(isHiddenDisplay: @escaping (CGDirectDisplayID) -> Bool = { _ in false }, isChosenHidden: @escaping (String?) -> Bool? = { _ in nil },
-                 isStream: @escaping (String?) -> Bool = { _ in false }, isAway: @escaping () -> Bool = { false },
+                 isStream: @escaping (String?) -> Bool = { _ in false }, isAway: @escaping () -> Bool = { false }, ownWindows: @escaping () -> [DockOwnWindow] = { [] },
                  isLive: @escaping () -> Bool = { false }, hideFromViewers: @escaping @MainActor (@escaping @MainActor () -> Void) -> Void = { $0() },
                  clamp: @escaping @MainActor (CGPoint, DockPlacement, [CGRect], [CGRect]) -> CGPoint? = { _, _, _, _ in nil }) {
-        self.clamp = clamp; self.isLive = isLive; self.hideFromViewers = hideFromViewers
+        self.clamp = clamp; self.isLive = isLive; self.ownWindows = ownWindows; self.hideFromViewers = hideFromViewers
         self.isHiddenDisplay = isHiddenDisplay; self.isChosenHidden = isChosenHidden; self.isStream = isStream; self.isAway = isAway
     }
 }
@@ -512,7 +565,10 @@ package final class DockPanel: NSPanel {
     private var slide = DockSlide()
     private var link: CADisplayLink?
     private var lastFrame: CFTimeInterval = 0
-    private let clip = NSView()
+    private let clip = DockPointerView()
+    /// Курсор вошёл на панель, сдвинулся или ушёл.
+    var onPointer: () -> Void = {} { didSet { clip.changed = onPointer } }
+    let pointed = DockPointed()
     private var host: FirstMouseHostingView<DockPanelView>?
     /// Панель без запаса у края экрана; окно шире на этот просвет, чтобы она уходила за край, а не обрезалась раньше.
     private(set) var dockFrame: CGRect = .zero
@@ -560,7 +616,7 @@ package final class DockPanel: NSPanel {
         self.switches = switches
         self.state = state
         visibleArea = visible
-        let view = DockPanelView(state: state, fit: DockMetrics.fit(state, visible: visible), actions: actions)
+        let view = DockPanelView(state: state, fit: DockMetrics.fit(state, visible: visible), actions: actions, pointed: pointed)
         let host = host ?? FirstMouseHostingView(rootView: view)
         host.rootView = view
         if self.host == nil {
