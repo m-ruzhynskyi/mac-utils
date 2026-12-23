@@ -5,8 +5,8 @@ import MUDesign
 /// Полна ли корзина; nil в составе панели — корзину не показываем.
 package enum DockTrashState: Equatable, Sendable { case empty, full }
 
-/// Системная корзина на панели: значок, открыть в Finder, переместить в неё файлы. Своей корзины у Mac Utils нет, очистки
-/// здесь тоже нет. Обращения к системе подменяются: тесты настоящую корзину не трогают.
+/// Системная корзина на панели: значок, открыть в Finder, переместить в неё файлы. Своей корзины у Mac Utils нет,
+/// очистка — в `DockTrashEmptier`. Обращения к системе подменяются: тесты настоящую корзину не трогают.
 @MainActor
 package struct DockTrash {
     package var state: () -> DockTrashState

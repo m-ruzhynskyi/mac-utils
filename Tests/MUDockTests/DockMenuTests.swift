@@ -1,0 +1,141 @@
+import AppKit
+import SwiftUI
+import XCTest
+@testable import MUDock
+
+/// Меню значков и корзины. Программы и корзина — подменные: настоящие не трогаем.
+@MainActor
+final class DockMenuTests: XCTestCase {
+    private var sent: [String] = []
+
+    private func control(running: String? = "a") -> DockAppControl {
+        DockAppControl(own: 1, bundleID: { _ in running }, send: { [unowned self] in sent.append("\($0) \($1)") }, quitSelf: { [unowned self] in sent.append("self") })
+    }
+
+    private func item(_ pid: pid_t?, _ id: String? = "a", concealed: Bool = false) -> DockItem {
+        DockItem(pid: pid, bundleID: id, name: "A", windows: [], isActive: false, isPinned: pid == nil, isConcealed: concealed)
+    }
+
+    func testAppActions() {
+        let app = control()
+        XCTAssertEqual(app.actions(for: item(7)), [.hide, .quit, .forceQuit])
+        XCTAssertEqual(app.actions(for: item(7, "com.apple.finder")), [.hide], "Finder не завершаем")
+        XCTAssertEqual(app.actions(for: item(1)), [.quit], "Mac Utils — свой обычный выход")
+        XCTAssertEqual(app.actions(for: item(nil)), [], "закреплённая, но не запущена")
+        XCTAssertEqual(app.actions(for: item(7, concealed: true)), [], "на «Скрытом экране»")
+    }
+
+    func testPerform() {
+        let app = control()
+        app.perform(.quit, item(7)); app.perform(.forceQuit, item(7)); app.perform(.hide, item(7))
+        XCTAssertEqual(sent, ["quit 7", "forceQuit 7", "hide 7"])
+        sent = []
+        app.perform(.quit, item(1))
+        XCTAssertEqual(sent, ["self"])
+        sent = []
+        app.perform(.forceQuit, item(1)); app.perform(.quit, item(7, "com.apple.finder")); app.perform(.quit, item(nil))
+        control(running: "b").perform(.quit, item(7))
+        control(running: nil).perform(.forceQuit, item(7))
+        XCTAssertEqual(sent, [], "запрещённое и чужой процесс с тем же номером")
+    }
+
+    // MARK: Само меню
+
+    /// Меню, которое панель покажет по правому клику у левого края места `slot`; на экран ничего не выводится.
+    private func menu(_ slot: DockSlot, trash: DockTrashState = .full, isLive: Bool = false) throws -> NSMenu? {
+        let state = DockPanelState(displayID: 1, items: [item(7)], isCovered: false, trash: trash)
+        let actions = DockPanelActions(hidesTips: isLive, icon: { _ in NSImage(size: NSSize(width: 44, height: 44)) }, app: control())
+        let host = NSHostingView(rootView: DockPanelView(state: state, fit: (44, 1), actions: actions))
+        host.frame = CGRect(origin: .zero, size: host.fittingSize)
+        let window = NSWindow(contentRect: host.frame, styleMask: .borderless, backing: .buffered, defer: true)
+        window.isReleasedWhenClosed = false
+        window.contentView = host
+        host.layoutSubtreeIfNeeded()
+        let point = CGPoint(x: DockMetrics.center(slot, iconSize: 44, state: state, panel: host.frame).x, y: host.frame.midY)
+        let event = try XCTUnwrap(NSEvent.mouseEvent(with: .rightMouseDown, location: point, modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber,
+                                                     context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
+        let menu = host.hitTest(point)?.menu(for: event) ?? host.menu(for: event)
+        menu.map { $0.delegate?.menuNeedsUpdate?($0) }
+        return menu
+    }
+
+    func testAppMenuItems() throws {
+        let items = try XCTUnwrap(menu(.item(0))).items
+        XCTAssertNotNil(items.first { $0.title == L("Скрыть") }, "\(items)")
+        let quit = try XCTUnwrap(items.firstIndex { $0.title == L("Завершить") })
+        XCTAssertEqual(items[quit + 1].title, L("Завершить принудительно"))
+        if #available(macOS 15, *) {
+            XCTAssertTrue(items[quit + 1].isAlternate, "видно только с ⌥")
+            XCTAssertEqual(items[quit + 1].keyEquivalentModifierMask, .option)
+        }
+    }
+
+    func testTrashMenuItem() throws {
+        func item(_ state: DockTrashState) throws -> NSMenuItem? { try XCTUnwrap(menu(.trash, trash: state)).items.first { $0.title == L("Очистить Корзину") } }
+        XCTAssertEqual(try item(.full)?.isEnabled, true)
+        XCTAssertEqual(try item(.empty)?.isEnabled, false)
+    }
+
+    func testNoMenuWhileLive() throws {
+        for slot in [DockSlot.item(0), .trash] { XCTAssertEqual(try menu(slot, isLive: true)?.items.count ?? 0, 0) }
+    }
+
+    // MARK: Очистка корзины
+
+    private func run(state: DockTrashState = .full, live: Bool = false, agree: Bool = true, permission: DockTrashEmptier.Permission = .granted,
+                     works: Bool = true) async -> [String] {
+        var log: [String] = []
+        let emptier = DockTrashEmptier(access: .init(ask: { question, _ in log.append("\(question)"); return agree },
+                                                     permission: { log.append("permission"); return permission },
+                                                     empty: { log.append("empty"); return works },
+                                                     openSettings: { log.append("settings") }, failed: { log.append("failed") }))
+        await emptier.run(state: { state }, isLive: { live })
+        return log
+    }
+
+    func testEmptying() async {
+        var log = await run()
+        XCTAssertEqual(log, ["confirm", "permission", "empty"], "разрешение — только после согласия")
+        log = await run(agree: false)
+        XCTAssertEqual(log, ["confirm"])
+        log = await run(state: .empty)
+        XCTAssertEqual(log, [])
+        log = await run(live: true)
+        XCTAssertEqual(log, [], "вопрос увидели бы зрители")
+        log = await run(permission: .denied)
+        XCTAssertEqual(log, ["confirm", "permission", "denied", "settings"])
+        log = await run(permission: .unavailable)
+        XCTAssertEqual(log, ["confirm", "permission", "failed"])
+        log = await run(works: false)
+        XCTAssertEqual(log, ["confirm", "permission", "empty", "failed"])
+    }
+
+    /// Окно вопроса известно, пока оно открыто: по нему трансляция его прячет.
+    func testQuestionWindowIsKnownWhileOpen() async {
+        let window = NSWindow()
+        window.isReleasedWhenClosed = false
+        var emptier: DockTrashEmptier!, seen: NSWindow?
+        emptier = DockTrashEmptier(access: .init(ask: { _, opened in opened(window); seen = emptier.window; return false },
+                                                 permission: { .granted }, empty: { true }, openSettings: {}, failed: {}))
+        await emptier.run(state: { .full }, isLive: { false })
+        XCTAssertTrue(seen === window)
+        XCTAssertNil(emptier.window)
+    }
+
+    func testCodes() {
+        XCTAssertEqual(DockTrashEmptier.permission(0), .granted)
+        XCTAssertEqual(DockTrashEmptier.permission(-1743), .denied)
+        XCTAssertEqual(DockTrashEmptier.permission(-1744), .denied)
+        XCTAssertEqual(DockTrashEmptier.permission(-600), .unavailable)
+        XCTAssertEqual([0, -1712, -128, -1743, -10000].map(DockTrashEmptier.isAccepted), [true, true, true, false, false])
+    }
+
+    /// Под тестами настоящие действия выключены.
+    func testSystemAccessIsInertUnderTests() async {
+        let access = DockTrashEmptier.Access.system
+        XCTAssertFalse(access.ask(.confirm) { _ in })
+        let permission = await access.permission(), emptied = await access.empty()
+        XCTAssertEqual(permission, .unavailable)
+        XCTAssertFalse(emptied)
+    }
+}

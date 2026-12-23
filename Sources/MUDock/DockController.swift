@@ -34,6 +34,7 @@ package final class DockController: ObservableObject {
     /// О разрешении спрашиваем один раз за запуск и только по клику.
     private var askedAccess = false
     private let trash: DockTrash
+    private let emptier = DockTrashEmptier()
     private let system: SystemDock
     private lazy var keeper = DockEdgeKeeper(clamp: { [weak self] in self?.environment.clamp ?? { _, _, _, _ in nil } })
     private var checkedSystem: TimeInterval = 0
@@ -126,7 +127,7 @@ package final class DockController: ObservableObject {
 
     /// Номера окон панелей и выбора: из трансляции экрана их убирают.
     package var windowNumbers: Set<Int> {
-        Set((panels.values.map(\.windowNumber) + [picker.windowNumber, label.windowNumber] + (widgets?.windowNumbers ?? [])).filter { $0 > 0 })
+        Set((panels.values.map(\.windowNumber) + [picker.windowNumber, label.windowNumber, emptier.window?.windowNumber ?? 0] + (widgets?.windowNumbers ?? [])).filter { $0 > 0 })
     }
 
     package var veil: DockVeil { DockVeil(isLive: environment.isLive, hideFromViewers: environment.hideFromViewers) }
@@ -276,6 +277,8 @@ package final class DockController: ObservableObject {
             let panel = panels[state.displayID] ?? DockPanel()
             panels[state.displayID] = panel
             panel.veil = veil
+            // Меню — отдельное окно системы: началась трансляция — закрываем, чтобы его не увидели.
+            if environment.isLive() { panel.closeMenu() }
             panel.onPointer = { [weak self] in self?.point() }
             panel.update(state, visible: screen.visibleFrame, actions: actions(state))
             let frames = snapshot.windows.filter { !$0.isAway && !$0.isElsewhere }.map { Self.cocoa($0.frame) }
@@ -405,9 +408,16 @@ package final class DockController: ObservableObject {
                          autoHide: DockSwitch(isOn: settings.autoHide) { [weak self] in self?.settings.autoHide.toggle() },
                          hoverPreview: DockSwitch(isOn: settings.hoverPreview) { [weak self] in self?.settings.hoverPreview.toggle() },
                          trash: DockTrashActions(open: { [weak self] in self?.picker.close(); self?.trash.open() },
-                                                 drop: { [weak self] in self?.trash.recycle(DockTrash.movable($0)) }),
+                                                 drop: { [weak self] in self?.trash.recycle(DockTrash.movable($0)) },
+                                                 empty: { [weak self] in self?.emptyTrash() }),
                          settings: { [weak self] in self?.openSettings() },
                          allowWindows: Permissions.accessibility ? nil : { Permissions.requestAccessibility() })
+    }
+
+    private func emptyTrash() {
+        picker.close()
+        label.hide()
+        Task { [emptier, trash, environment] in await emptier.run(state: trash.state, isLive: environment.isLive) }
     }
 
     /// Клик по иконке на панели экрана `display` (A1).
@@ -631,6 +641,7 @@ package final class DockPanel: NSPanel {
     private var wasOrdered = false
     var veil = DockVeil()
     private var menus = 0
+    private weak var openMenu: NSMenu?
     private var slide = DockSlide()
     private var link: CADisplayLink?
     private var lastFrame: CFTimeInterval = 0
@@ -660,11 +671,13 @@ package final class DockPanel: NSPanel {
         clip.layer?.masksToBounds = true
         contentView = clip
         for (name, step) in [(NSMenu.didBeginTrackingNotification, 1), (NSMenu.didEndTrackingNotification, -1)] {
-            menuObservers.append(NotificationCenter.default.addObserver(forName: name, object: nil, queue: nil) { [weak self] _ in
+            menuObservers.append(NotificationCenter.default.addObserver(forName: name, object: nil, queue: nil) { [weak self] note in
+                nonisolated(unsafe) let menu = note.object as? NSMenu
                 MainActor.assumeIsolated {
                     // Чужие меню Mac Utils (значок в строке меню) панель не держат.
                     guard let self, step < 0 || self.frame.contains(NSEvent.mouseLocation) else { return }
                     self.menus = max(0, self.menus + step)
+                    if step > 0 { self.openMenu = self.openMenu ?? menu } else if self.menus == 0 { self.openMenu = nil }
                 }
             })
         }
@@ -676,6 +689,7 @@ package final class DockPanel: NSPanel {
     package override var canBecomeMain: Bool { false }
     /// Открыто меню панели: пока его не закроют, она не прячется.
     var isMenuOpen: Bool { menus > 0 }
+    func closeMenu() { openMenu?.cancelTracking() }
 
     /// Содержимое и место. Перерисовывает, только если что-то изменилось; показывает панель `setShown`.
     package func update(_ state: DockPanelState, visible: CGRect, actions: DockPanelActions) {

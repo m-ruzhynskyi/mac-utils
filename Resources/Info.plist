@@ -346,7 +346,7 @@
     <key>NSPrincipalClass</key>
     <string>NSApplication</string>
     <key>NSAppleEventsUsageDescription</key>
-    <string>Mac Utils управляет Finder, чтобы узнать выделенные файлы и открытую папку при вырезании и вставке, а System Events — чтобы прятать системный Dock, если вы это включили.</string>
+    <string>Mac Utils управляет Finder, чтобы узнать выделенные файлы и открытую папку при вырезании и вставке и очистить Корзину по вашей команде, а System Events — чтобы прятать системный Dock, если вы это включили.</string>
     <key>NSAudioCaptureUsageDescription</key>
     <string>Mac Utils меняет громкость отдельных приложений и передаёт звук системы в трансляцию без заглушённых программ (например, звонка). Ничего не записывается.</string>
     <key>NSLocalNetworkUsageDescription</key>

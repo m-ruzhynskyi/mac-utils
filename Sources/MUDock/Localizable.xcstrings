@@ -52,6 +52,23 @@
         }
       }
     },
+    "Всё, что в ней лежит, в том числе на внешних дисках, будет удалено навсегда. Отменить это нельзя." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Everything in it, including on external drives, will be deleted forever. You can’t undo this."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Усе, що в ньому лежить, зокрема на зовнішніх дисках, буде видалено назавжди. Скасувати це не можна."
+          }
+        }
+      }
+    },
     "Ещё программ: %lld" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -69,6 +86,40 @@
         }
       }
     },
+    "Завершить" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Quit"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Завершити"
+          }
+        }
+      }
+    },
+    "Завершить принудительно" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Force Quit"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Завершити примусово"
+          }
+        }
+      }
+    },
     "Закрепить в этом Space" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -82,23 +133,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Закріпити в цьому Space"
-          }
-        }
-      }
-    },
-    "Закрепить везде" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Pin Everywhere"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Закріпити всюди"
           }
         }
       }
@@ -154,6 +188,23 @@
         }
       }
     },
+    "Корзину очищает Finder. Разрешите Mac Utils управлять им: Системные настройки → Конфиденциальность и безопасность → Автоматизация. Потом повторите очистку." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Finder empties the Trash. Allow Mac Utils to control it in System Settings → Privacy & Security → Automation, then try again."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Смітник очищує Finder. Дозвольте Mac Utils керувати ним: Системні параметри → Конфіденційність і безпека → Автоматизація. Потім повторіть очищення."
+          }
+        }
+      }
+    },
     "Настройки Dock…" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -188,6 +239,40 @@
         }
       }
     },
+    "Не удалось очистить корзину" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn’t empty the Trash"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не вдалося очистити смітник"
+          }
+        }
+      }
+    },
+    "Нет разрешения управлять Finder" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No permission to control Finder"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Немає дозволу керувати Finder"
+          }
+        }
+      }
+    },
     "Окно %lld" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -205,19 +290,87 @@
         }
       }
     },
-    "Открепить" : {
+    "Оставить в Dock" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Unpin"
+            "value" : "Keep in Dock"
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Відкріпити"
+            "value" : "Залишити в Dock"
+          }
+        }
+      }
+    },
+    "Открыть настройки" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open Settings"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Відкрити параметри"
+          }
+        }
+      }
+    },
+    "Отмена" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cancel"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Скасувати"
+          }
+        }
+      }
+    },
+    "Очистить Корзину" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Empty Trash"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Очистити Смітник"
+          }
+        }
+      }
+    },
+    "Очистить Корзину безвозвратно?" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Permanently empty the Trash?"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Безповоротно очистити Смітник?"
           }
         }
       }
@@ -303,6 +456,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Приховувати автоматично"
+          }
+        }
+      }
+    },
+    "Скрыть" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hide"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сховати"
+          }
+        }
+      }
+    },
+    "Убрать из Dock" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remove from Dock"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Прибрати з Dock"
           }
         }
       }
