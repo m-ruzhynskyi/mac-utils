@@ -1,5 +1,5 @@
 import Foundation
-import MUCore
+import MUL10n
 
 /// Дневной лимит сервера трансляций (Cloudflare Durable Objects, бесплатный тариф): сброс в 00:00 UTC. Пока лимит исчерпан, повторы
 /// бесполезны — говорим причину и время. Сервер отвечает 503 с заголовком `x-relay-error: daily-limit` (SHARE-PROTOCOL §6).
