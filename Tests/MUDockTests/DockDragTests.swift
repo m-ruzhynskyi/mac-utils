@@ -58,10 +58,10 @@ final class DockDragTests: XCTestCase {
 
     func testApply() {
         var settings = DockSettings()
-        settings.pin("a", in: nil); settings.pin("b", in: nil)
+        settings.pin("a", .everywhere, at: DockPlace()); settings.pin("b", .everywhere, at: DockPlace())
         let f = DockSettings.finder
         func result(_ item: DockItem, _ target: DockDropTarget) -> [String] {
-            DockDrag.apply(target, item, items: items, space: nil, to: settings).pinned(in: nil)
+            DockDrag.apply(target, item, items: items, place: DockPlace(), to: settings).pinned(at: DockPlace(space: nil))
         }
         XCTAssertEqual(result(pin("a"), .pin(2)), [f, "b", "a"])
         XCTAssertEqual(result(pin("b"), .pin(1)), [f, "b", "a"])
@@ -76,16 +76,16 @@ final class DockDragTests: XCTestCase {
     func testOrderIsSharedAndSaved() throws {
         let one = DockSpaceKey(uuid: "1", display: "x"), two = DockSpaceKey(uuid: "2", display: "y")
         var settings = DockSettings()
-        settings.pin("a", in: nil); settings.pin("only2", in: two); settings.pin("b", in: nil); settings.pin("c", in: nil)
-        settings.movePin("c", after: DockSettings.finder, before: "a", in: one)
-        XCTAssertEqual(settings.pinned(in: one), [DockSettings.finder, "c", "a", "b"])
-        XCTAssertEqual(settings.pinned(in: two), [DockSettings.finder, "c", "a", "only2", "b"])
+        settings.pin("a", .everywhere, at: DockPlace()); settings.pin("only2", .space, at: DockPlace(space: two)); settings.pin("b", .everywhere, at: DockPlace()); settings.pin("c", .everywhere, at: DockPlace())
+        settings.movePin("c", after: DockSettings.finder, before: "a", at: DockPlace(space: one))
+        XCTAssertEqual(settings.pinned(at: DockPlace(space: one)), [DockSettings.finder, "c", "a", "b"])
+        XCTAssertEqual(settings.pinned(at: DockPlace(space: two)), [DockSettings.finder, "c", "a", "only2", "b"])
         let name = "dock-drag-\(UUID().uuidString)", defaults = try XCTUnwrap(UserDefaults(suiteName: name))
         defer { defaults.removePersistentDomain(forName: name) }
         DockSettingsStore(defaults).save(settings)
         XCTAssertEqual(DockSettingsStore(defaults).load().pins, settings.pins)
         let before = settings
-        settings.movePin("нет", after: nil, before: "a", in: one)
+        settings.movePin("нет", after: nil, before: "a", at: DockPlace(space: one))
         XCTAssertEqual(settings, before)
     }
 

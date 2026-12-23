@@ -137,6 +137,40 @@
         }
       }
     },
+    "Закрепить на всех мониторах" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pin on All Displays"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Закріпити на всіх моніторах"
+          }
+        }
+      }
+    },
+    "Закрепить на этом мониторе" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pin on This Display"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Закріпити на цьому моніторі"
+          }
+        }
+      }
+    },
     "Здесь пусто" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -290,19 +324,53 @@
         }
       }
     },
-    "Оставить в Dock" : {
+    "Открепить в этом Space" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Keep in Dock"
+            "value" : "Unpin in This Space"
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Залишити в Dock"
+            "value" : "Відкріпити в цьому Space"
+          }
+        }
+      }
+    },
+    "Открепить на всех мониторах" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unpin on All Displays"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Відкріпити на всіх моніторах"
+          }
+        }
+      }
+    },
+    "Открепить на этом мониторе" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unpin on This Display"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Відкріпити на цьому моніторі"
           }
         }
       }
@@ -473,23 +541,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Сховати"
-          }
-        }
-      }
-    },
-    "Убрать из Dock" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Remove from Dock"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Прибрати з Dock"
           }
         }
       }

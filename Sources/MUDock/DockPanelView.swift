@@ -26,9 +26,8 @@ package struct DockPanelActions {
     let icon: (DockItem) -> NSImage
     let open: (DockItem) -> Void
     let dismiss: () -> Void
-    /// Второе значение: во всех Space (true) или в этом.
-    let pin: (DockItem, Bool) -> Void
-    let unpin: (DockItem) -> Void
+    let pin: (DockItem, DockPinScope) -> Void
+    let unpin: (DockItem, DockPinScope) -> Void
     /// Скрыть и завершить программу.
     let app: DockAppControl
     let autoHide: DockSwitch?
@@ -39,7 +38,7 @@ package struct DockPanelActions {
     let allowWindows: (() -> Void)?
 
     @MainActor package init(hidesTips: Bool = false, icon: @escaping (DockItem) -> NSImage, open: @escaping (DockItem) -> Void = { _ in }, dismiss: @escaping () -> Void = {},
-                 pin: @escaping (DockItem, Bool) -> Void = { _, _ in }, unpin: @escaping (DockItem) -> Void = { _ in }, app: DockAppControl? = nil,
+                 pin: @escaping (DockItem, DockPinScope) -> Void = { _, _ in }, unpin: @escaping (DockItem, DockPinScope) -> Void = { _, _ in }, app: DockAppControl? = nil,
                  autoHide: DockSwitch? = nil, hoverPreview: DockSwitch? = nil, trash: DockTrashActions = DockTrashActions(),
                  settings: @escaping () -> Void = {}, allowWindows: (() -> Void)? = nil) {
         self.hidesTips = hidesTips; self.icon = icon; self.open = open; self.dismiss = dismiss; self.pin = pin; self.unpin = unpin; self.app = app ?? .system; self.trash = trash; self.settings = settings
@@ -90,8 +89,6 @@ package struct DockPanelView: View {
                         pinMenu(item)
                         Divider()
                         appMenu(item)
-                        Divider()
-                        panelMenu
                     }
             }
             if shown < state.items.count { rest.modifier(DockPointedStyle(pointed: pointed, slot: .rest(shown))) }
@@ -99,8 +96,6 @@ package struct DockPanelView: View {
                 DockTrashTile(state: trash, size: iconSize, actions: actions.trash, pointed: pointed)
                     .menu(isHidden: actions.hidesTips) {
                         Button(L("Очистить Корзину"), action: actions.trash.empty).disabled(trash == .empty)
-                        Divider()
-                        panelMenu
                     }
             }
         }
@@ -124,14 +119,29 @@ package struct DockPanelView: View {
         Toggle(title, isOn: Binding(get: { value.isOn }, set: { _ in value.toggle() }))
     }
 
+    /// Галочка — как закреплена сейчас; снять её можно и повторным выбором.
     @ViewBuilder
     private func pinMenu(_ item: DockItem) -> some View {
-        if item.isPinned {
-            Button(L("Убрать из Dock")) { actions.unpin(item) }
-        } else if item.bundleID != nil {
-            if state.space != nil { Button(L("Закрепить в этом Space")) { actions.pin(item, false) } }
-            Button(L("Оставить в Dock")) { actions.pin(item, true) }
+        if item.bundleID != nil {
+            if state.displayUUID != nil { pinToggle(L("Закрепить на этом мониторе"), .display, item) }
+            pinToggle(L("Закрепить на всех мониторах"), .everywhere, item)
+            if state.space != nil { pinToggle(L("Закрепить в этом Space"), .space, item) }
+            if let pin = item.pin {
+                Divider()
+                if pin.scope == .space {
+                    Button(L("Открепить в этом Space")) { actions.unpin(item, .space) }
+                } else if state.displayUUID != nil {
+                    Button(L("Открепить на этом мониторе")) { actions.unpin(item, .display) }
+                }
+                if pin.scope == .everywhere || pin.hasOthers || state.displayUUID == nil {
+                    Button(L("Открепить на всех мониторах")) { actions.unpin(item, .everywhere) }
+                }
+            }
         }
+    }
+
+    private func pinToggle(_ title: String, _ scope: DockPinScope, _ item: DockItem) -> some View {
+        toggle(title, DockSwitch(isOn: item.pin?.scope == scope) { item.pin?.scope == scope ? actions.unpin(item, scope) : actions.pin(item, scope) })
     }
 
     /// Как в системном Dock: «Завершить», а с ⌥ на его месте — «Завершить принудительно».

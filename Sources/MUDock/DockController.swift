@@ -415,11 +415,11 @@ package final class DockController: ObservableObject {
         DockPanelActions(hidesTips: environment.isLive(), icon: { [weak self] in self?.icon($0) ?? NSImage() },
                          open: { [weak self] in self?.click($0, on: state.displayID) },
                          dismiss: { [weak self] in self?.picker.close() },
-                         pin: { [weak self] item, everywhere in
+                         pin: { [weak self] item, scope in
                              guard let id = item.bundleID else { return }
-                             self?.settings.pin(id, in: everywhere ? nil : state.space)
+                             self?.settings.pin(id, scope, at: state.place)
                          },
-                         unpin: { [weak self] item in if let id = item.bundleID { self?.settings.unpin(id, in: state.space) } },
+                         unpin: { [weak self] item, scope in if let id = item.bundleID { self?.settings.unpin(id, scope, at: state.place) } },
                          autoHide: DockSwitch(isOn: settings.autoHide) { [weak self] in self?.settings.autoHide.toggle() },
                          hoverPreview: DockSwitch(isOn: settings.hoverPreview) { [weak self] in self?.settings.hoverPreview.toggle() },
                          trash: DockTrashActions(open: { [weak self] in self?.picker.close(); self?.trash.open() },
@@ -456,12 +456,14 @@ package final class DockController: ObservableObject {
             ghost.show(icon(item), size: fit.iconSize, center: point)
             if target == .remove {
                 label.veil = veil
-                label.show(L("Убрать из Dock"), anchor: CGPoint(x: point.x, y: point.y + fit.iconSize / 2), placement: .bottom, visible: panel.visibleArea)
+                let text = DockDrag.scope(item) == .space ? L("Открепить в этом Space")
+                    : state.displayUUID == nil ? L("Открепить на всех мониторах") : L("Открепить на этом мониторе")
+                label.show(text, anchor: CGPoint(x: point.x, y: point.y + fit.iconSize / 2), placement: .bottom, visible: panel.visibleArea)
             } else { label.hide() }
             noteWindows()
         case .ended(let point):
             guard let item = dragged?.item else { return false }
-            let changed = DockDrag.apply(target(item, point), item, items: state.items, space: state.space, to: settings)
+            let changed = DockDrag.apply(target(item, point), item, items: state.items, place: state.place, to: settings)
             // Сначала новый порядок, потом конец перетаскивания: значок не мелькает на старом месте.
             settings = changed
             endDrag()

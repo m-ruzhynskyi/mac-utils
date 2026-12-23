@@ -42,8 +42,10 @@ final class DockMenuTests: XCTestCase {
     // MARK: Само меню
 
     /// Меню, которое панель покажет по правому клику у левого края места `slot`; на экран ничего не выводится.
-    private func menu(_ slot: DockSlot, trash: DockTrashState = .full, isLive: Bool = false) throws -> NSMenu? {
-        let state = DockPanelState(displayID: 1, items: [item(7)], isCovered: false, trash: trash)
+    private func menu(_ slot: DockSlot?, trash: DockTrashState = .full, isLive: Bool = false, pin: DockPinInfo? = nil) throws -> NSMenu? {
+        var item = item(7)
+        item.pin = pin
+        let state = DockPanelState(displayID: 1, items: [item], isCovered: false, space: DockSpaceKey(uuid: "1", display: "D"), trash: trash, displayUUID: "D")
         let actions = DockPanelActions(hidesTips: isLive, icon: { _ in NSImage(size: NSSize(width: 44, height: 44)) }, app: control())
         let host = NSHostingView(rootView: DockPanelView(state: state, fit: (44, 1), actions: actions))
         host.frame = CGRect(origin: .zero, size: host.fittingSize)
@@ -51,7 +53,8 @@ final class DockMenuTests: XCTestCase {
         window.isReleasedWhenClosed = false
         window.contentView = host
         host.layoutSubtreeIfNeeded()
-        let point = CGPoint(x: DockMetrics.center(slot, iconSize: 44, state: state, panel: host.frame).x, y: host.frame.midY)
+        // nil — край панели, мимо значков.
+        let point = CGPoint(x: slot.map { DockMetrics.center($0, iconSize: 44, state: state, panel: host.frame).x } ?? 4, y: host.frame.midY)
         let event = try XCTUnwrap(NSEvent.mouseEvent(with: .rightMouseDown, location: point, modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber,
                                                      context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
         let menu = host.hitTest(point)?.menu(for: event) ?? host.menu(for: event)
@@ -67,6 +70,34 @@ final class DockMenuTests: XCTestCase {
         if #available(macOS 15, *) {
             XCTAssertTrue(items[quit + 1].isAlternate, "видно только с ⌥")
             XCTAssertEqual(items[quit + 1].keyEquivalentModifierMask, .option)
+        }
+    }
+
+    private var pinTitles: [String] { [L("Закрепить на этом мониторе"), L("Закрепить на всех мониторах"), L("Закрепить в этом Space")] }
+
+    /// Только пункты самой программы: общие настройки — в меню пустого места.
+    func testAppMenuHasOnlyItsOwnItems() throws {
+        let app = [L("Скрыть"), L("Завершить"), L("Завершить принудительно")]
+        func titles(_ pin: DockPinInfo?) throws -> [String] { try XCTUnwrap(menu(.item(0), pin: pin)).items.filter { !$0.isSeparatorItem }.map(\.title) }
+        XCTAssertEqual(try titles(nil), pinTitles + app)
+        let here = L("Открепить на этом мониторе"), all = L("Открепить на всех мониторах")
+        XCTAssertEqual(try titles(DockPinInfo(scope: .everywhere)), pinTitles + [here, all] + app)
+        XCTAssertEqual(try titles(DockPinInfo(scope: .display)), pinTitles + [here] + app)
+        XCTAssertEqual(try titles(DockPinInfo(scope: .display, hasOthers: true)), pinTitles + [here, all] + app)
+        XCTAssertEqual(try titles(DockPinInfo(scope: .space)), pinTitles + [L("Открепить в этом Space")] + app)
+        XCTAssertEqual(try XCTUnwrap(menu(.trash)).items.filter { !$0.isSeparatorItem }.map(\.title), [L("Очистить Корзину")])
+    }
+
+    func testEmptyPlaceKeepsPanelSettings() throws {
+        let titles = try XCTUnwrap(menu(nil)).items.map(\.title)
+        XCTAssertTrue(titles.contains(L("Настройки Dock…")), "\(titles)")
+        XCTAssertFalse(titles.contains(L("Завершить")))
+    }
+
+    func testCheckmarkShowsCurrentState() throws {
+        for (index, scope) in [DockPinScope.display, .everywhere, .space].enumerated() {
+            let items = try XCTUnwrap(menu(.item(0), pin: DockPinInfo(scope: scope))).items
+            XCTAssertEqual(pinTitles.map { title in items.first { $0.title == title }?.state == .on }, (0..<3).map { $0 == index }, "\(scope)")
         }
     }
 

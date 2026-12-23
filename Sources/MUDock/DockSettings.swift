@@ -25,16 +25,55 @@ package struct DockSpaceKey: Codable, Hashable, Sendable {
     package init(uuid: String, display: String) { self.uuid = uuid; self.display = display }
 }
 
-/// Закреплённая программа: везде или в одном Space.
+/// Где закрепить или открепить.
+package enum DockPinScope: Equatable, Sendable { case everywhere, display, space }
+
+/// Какая это панель: монитор по UUID и Space. nil — неизвестно или панель одна на все мониторы: подходит любое закрепление.
+package struct DockPlace: Equatable, Sendable {
+    package var display: String?
+    package var space: DockSpaceKey?
+    package init(display: String? = nil, space: DockSpaceKey? = nil) { self.display = display; self.space = space }
+}
+
+/// Как программа закреплена на этой панели — для галочек меню.
+package struct DockPinInfo: Equatable, Sendable {
+    package let scope: DockPinScope
+    /// Закреплена ещё где-то: есть что открепить и там.
+    package let hasOthers: Bool
+    package init(scope: DockPinScope, hasOthers: Bool = false) { self.scope = scope; self.hasOthers = hasOthers }
+}
+
+/// Закреплённая программа: на всех мониторах (кроме `except`), на одном мониторе или в одном Space. Записи прежних версий —
+/// без `display` и `except` — читаются как «на всех».
 package struct DockPin: Codable, Equatable, Sendable {
     package let bundleID: String
-    /// nil — во всех Space.
+    /// nil — не привязана к Space.
     package var space: DockSpaceKey?
+    /// UUID монитора; nil — не привязана к монитору.
+    package var display: String?
+    /// Мониторы, на которых «закреплённую на всех» открепили. Новый монитор закрепление получит.
+    package var except: [String]?
     /// С какого времени Space не видно (P2): через 30 дней закрепление удаляется.
     package var missingSince: Date?
 
-    package init(bundleID: String, space: DockSpaceKey? = nil, missingSince: Date? = nil) {
-        self.bundleID = bundleID; self.space = space; self.missingSince = missingSince
+    package init(bundleID: String, space: DockSpaceKey? = nil, display: String? = nil, except: [String]? = nil, missingSince: Date? = nil) {
+        self.bundleID = bundleID; self.space = space; self.display = display; self.except = except; self.missingSince = missingSince
+    }
+
+    var isEverywhere: Bool { space == nil && display == nil }
+
+    func isVisible(at place: DockPlace) -> Bool {
+        if let space { return place.space == nil || space == place.space }
+        guard let here = place.display else { return true }
+        return display.map { $0 == here } ?? !(except ?? []).contains(here)
+    }
+
+    func adding(except id: String) -> DockPin { with(except: (except ?? []).filter { $0 != id } + [id]) }
+    func removing(except id: String) -> DockPin { with(except: (except ?? []).filter { $0 != id }) }
+    private func with(except list: [String]) -> DockPin {
+        var pin = self
+        pin.except = list.isEmpty ? nil : list
+        return pin
     }
 }
 
@@ -78,36 +117,86 @@ package struct DockSettings: Codable, Equatable, Sendable {
 
     package func placement(_ display: String) -> DockPlacement { placements[display] ?? .bottom }
 
-    /// Закрепить: «везде» заменяет закрепления в отдельных Space, повторное ничего не меняет.
-    package mutating func pin(_ bundleID: String, in space: DockSpaceKey?) {
-        guard !pins.contains(where: { $0.bundleID == bundleID && ($0.space == nil || $0.space == space) }) else { return }
-        if space == nil { pins.removeAll { $0.bundleID == bundleID } }
-        pins.append(DockPin(bundleID: bundleID, space: space))
+    /// Закрепить. Пункты меню — как выбор одного: «на этом мониторе» у закреплённой на всех оставляет её только здесь.
+    /// Закрепление на других мониторах, сделанное отдельно, не трогаем. Место в порядке сохраняется.
+    package mutating func pin(_ bundleID: String, _ scope: DockPinScope, at place: DockPlace) {
+        let mine = pins.filter { $0.bundleID == bundleID }
+        let common = mine.first(where: \.isEverywhere)
+        switch scope {
+        case .everywhere:
+            replace(bundleID, with: [DockPin(bundleID: bundleID)])
+        case .display:
+            guard let here = place.display else { return }
+            // Закрепления в Space этого монитора в новое уже входят.
+            let rest = mine.filter { $0.space == nil || $0.space?.display != here && $0.space != place.space }
+            if let common {
+                if !common.isVisible(at: place) {
+                    replace(bundleID, with: rest.map { $0.isEverywhere ? $0.removing(except: here) : $0 })
+                } else if common.except == nil {
+                    replace(bundleID, with: [DockPin(bundleID: bundleID, display: here)])
+                }
+            } else if !mine.contains(where: { $0.display == here }) {
+                replace(bundleID, with: rest + [DockPin(bundleID: bundleID, display: here)])
+            }
+        case .space:
+            guard let space = place.space else { return }
+            let rest = mine.compactMap { pin -> DockPin? in
+                if pin.isEverywhere, pin.isVisible(at: place) { return pin.except == nil ? nil : place.display.map(pin.adding) }
+                return pin.space == space || pin.display != nil && pin.display == place.display ? nil : pin
+            }
+            replace(bundleID, with: rest + [DockPin(bundleID: bundleID, space: space)])
+        }
     }
 
-    /// Открепить там, где кликнули: общее закрепление и закрепление этого Space, другие Space остаются.
-    package mutating func unpin(_ bundleID: String, in space: DockSpaceKey?) {
-        pins.removeAll { $0.bundleID == bundleID && ($0.space == nil || $0.space == space) }
+    /// Открепить: на всех мониторах, только на этом или в этом Space. Остальные места остаются.
+    package mutating func unpin(_ bundleID: String, _ scope: DockPinScope, at place: DockPlace) {
+        let mine = pins.filter { $0.bundleID == bundleID }
+        switch scope {
+        case .everywhere: replace(bundleID, with: [])
+        case .display:
+            guard let here = place.display else { return replace(bundleID, with: []) }
+            replace(bundleID, with: mine.compactMap { pin in
+                if pin.isEverywhere { return pin.adding(except: here) }
+                return pin.display == here || pin.space != nil && (pin.space?.display == here || pin.space == place.space) ? nil : pin
+            })
+        case .space:
+            replace(bundleID, with: mine.filter { $0.space == nil || place.space != nil && $0.space != place.space })
+        }
+    }
+
+    /// Как закреплена здесь; nil — на этой панели не закреплена.
+    package func pinInfo(_ bundleID: String, at place: DockPlace) -> DockPinInfo? {
+        let mine = pins.filter { $0.bundleID == bundleID }, here = mine.filter { $0.isVisible(at: place) }
+        if let common = here.first(where: \.isEverywhere) {
+            return common.except == nil ? DockPinInfo(scope: .everywhere) : DockPinInfo(scope: .display, hasOthers: true)
+        }
+        guard !here.isEmpty else { return nil }
+        return DockPinInfo(scope: here.contains { $0.display != nil } ? .display : .space, hasOthers: mine.count > here.count)
+    }
+
+    private mutating func replace(_ bundleID: String, with new: [DockPin]) {
+        let index = pins.firstIndex { $0.bundleID == bundleID } ?? pins.count
+        pins.removeAll { $0.bundleID == bundleID }
+        pins.insert(contentsOf: new, at: min(index, pins.count))
     }
 
     /// Переставить закрепление рядом с соседями по панели: общий список один, поэтому порядок одинаков на всех экранах.
     /// Закрепления других Space между соседями остаются на своих местах.
-    package mutating func movePin(_ bundleID: String, after: String?, before: String?, in space: DockSpaceKey?) {
+    package mutating func movePin(_ bundleID: String, after: String?, before: String?, at place: DockPlace) {
         let moved = pins.filter { $0.bundleID == bundleID }
         var rest = pins.filter { $0.bundleID != bundleID }
-        func isHere(_ pin: DockPin) -> Bool { pin.space == nil || space == nil || pin.space == space }
-        let index = before.flatMap { id in rest.firstIndex { $0.bundleID == id && isHere($0) } }
-            ?? after.flatMap { id in rest.firstIndex { $0.bundleID == id && isHere($0) }.map { $0 + 1 } }
+        let index = before.flatMap { id in rest.firstIndex { $0.bundleID == id && $0.isVisible(at: place) } }
+            ?? after.flatMap { id in rest.firstIndex { $0.bundleID == id && $0.isVisible(at: place) }.map { $0 + 1 } }
         guard !moved.isEmpty, let index else { return }
         rest.insert(contentsOf: moved, at: index)
         pins = rest
     }
 
-    /// Закреплённые для панели; Finder первый. `space` nil — Space неизвестен (S2): закрепления отдельных Space видны везде.
-    package func pinned(in space: DockSpaceKey?) -> [String] {
+    /// Закреплённые для панели; Finder первый. Space неизвестен (S2) — закрепления отдельных Space видны везде.
+    package func pinned(at place: DockPlace) -> [String] {
         guard showsPins else { return [] }
         var ids: [String] = []
-        for pin in pins where (pin.space == nil || space == nil || pin.space == space) && !ids.contains(pin.bundleID) { ids.append(pin.bundleID) }
+        for pin in pins where pin.isVisible(at: place) && !ids.contains(pin.bundleID) { ids.append(pin.bundleID) }
         return ids.filter { $0 == Self.finder } + ids.filter { $0 != Self.finder }
     }
 
