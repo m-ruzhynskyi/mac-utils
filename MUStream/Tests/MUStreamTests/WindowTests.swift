@@ -1724,7 +1724,7 @@ final class WindowTests: XCTestCase {
         override func showConnect() { connects += 1 }
     }
 
-    /// Dock, рядок меню, команда `show`: поточне вікно сеансу або вікно підключення, але не обидва.
+    /// Dock, меню програми, команда `show`: поточне вікно сеансу або вікно підключення, але не обидва.
     func testShowCurrent() throws {
         let app = App(arguments: []), window = try XCTUnwrap(app.streamWindow as? Offscreen)
         app.showCurrent()
@@ -1753,6 +1753,56 @@ final class WindowTests: XCTestCase {
         let controlled = App(arguments: ["--control"])
         controlled.showCurrent()
         XCTAssertEqual(controlled.connects, 0, "керує Mac Utils — свого вікна підключення немає")
+    }
+
+    /// Значка в рядку меню немає (прохання користувача), а його дії лишилися: меню програми, клацання в Dock, команда `show`.
+    func testNoStatusItemButActionsRemain() throws {
+        let root = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        for file in try FileManager.default.contentsOfDirectory(at: root.appending(path: "Sources/MUStream"), includingPropertiesForKeys: nil) where file.pathExtension == "swift" {
+            XCTAssertFalse(try String(contentsOf: file, encoding: .utf8).contains("NSStatus"), file.lastPathComponent)
+        }
+        let menu = try XCTUnwrap(AppDelegate.menu().items.first?.submenu)
+        func item(_ title: String) throws -> NSMenuItem { try XCTUnwrap(menu.items.first { $0.title == title }, title) }
+        let show = try item("Показати вікно"), disconnect = try item("Відключитися"), quit = try item("Завершити сеанс на ПК")
+        // Без клавіш: під час сеансу вони йдуть на ПК. Без цілі: дію знаходить ланцюжок до делегата програми.
+        for i in [show, disconnect, quit] {
+            XCTAssertEqual(i.keyEquivalent, "", i.title)
+            XCTAssertNil(i.target, i.title)
+        }
+        for arguments in [[], ["--control"]] {
+            let app = App(arguments: arguments), window = try XCTUnwrap(app.streamWindow as? Offscreen), own = arguments.isEmpty
+            for i in [show, disconnect, quit] {
+                XCTAssertTrue(app.responds(to: i.action), i.title)
+                XCTAssertFalse(window.responds(to: i.action), "\(i.title): вікно не перехоплює")
+            }
+            XCTAssertEqual(app.validateMenuItem(show), own, "без сеансу: своє вікно підключення є лише окремо від Mac Utils")
+            XCTAssertFalse(app.validateMenuItem(disconnect))
+            XCTAssertFalse(app.validateMenuItem(quit), "ПК ще немає")
+
+            // Сховане під час стріму (⌘H, «Згорнути» на весь екран): Dock і `show` повертають те саме вікно.
+            window.begin(name: "ПК", settings: settings(.cover))
+            window.show(.streaming, name: "ПК")
+            XCTAssertTrue(app.validateMenuItem(show))
+            XCTAssertTrue(app.validateMenuItem(disconnect))
+            for back in [{ _ = app.applicationShouldHandleReopen(NSApplication.shared, hasVisibleWindows: false) }, { app.run(.show) }] {
+                window.performMiniaturize(nil)
+                XCTAssertFalse(window.active, "сховано")
+                let shown = window.shown
+                window.active = true
+                back()
+                XCTAssertGreaterThan(window.shown, shown)
+                XCTAssertTrue(window.isOpen, "сеанс триває")
+                XCTAssertEqual(app.connects, 0)
+            }
+
+            // Закрите вікно — це кінець сеансу: окремо — вікно підключення, під Mac Utils — `closed`, далі показує вона.
+            window.close()
+            XCTAssertEqual(app.connects, own ? 1 : 0)
+            _ = app.applicationShouldHandleReopen(NSApplication.shared, hasVisibleWindows: false)
+            XCTAssertEqual(app.connects, own ? 2 : 0)
+            XCTAssertEqual(app.delivered.last?.event, own ? nil : .closed)
+            XCTAssertFalse(app.validateMenuItem(disconnect))
+        }
     }
 
     /// Під керуванням Mac Utils: закрите вікно — `closed`; «Відключитися» — `disconnect-requested`, і лише якщо Mac Utils
@@ -1970,7 +2020,7 @@ final class WindowTests: XCTestCase {
         window.begin(name: "ПК", settings: settings(.cover))
         window.show(.streaming, name: "ПК")
         _ = window.handleKey(key(.keyDown, 4, .command))
-        window.makeKeyAndOrderFront(nil)  // рядок меню, команда `show`
+        window.makeKeyAndOrderFront(nil)  // меню програми, команда `show`
         let shown = window.shown
         window.active = true
         window.appBecameActive()
@@ -2035,7 +2085,7 @@ final class WindowTests: XCTestCase {
         func snapshot() -> StreamStats? { nil }
     }
 
-    /// Тримали Shift і кнопку миші, а сеанс завершили не клавішами (панель, рядок меню, вихід, сон): ПК дізнається про відпускання до зупинки.
+    /// Тримали Shift і кнопку миші, а сеанс завершили не клавішами (панель, меню програми, вихід, сон): ПК дізнається про відпускання до зупинки.
     func testHeldKeysAndButtonsAreReleasedBeforeTheStop() async throws {
         let host = try XCTUnwrap(fake_host_start("0000")), folder = FileManager.default.temporaryDirectory.appending(path: "mustream-\(UUID().uuidString)")
         defer { fake_host_stop(host); try? FileManager.default.removeItem(at: folder) }

@@ -122,7 +122,7 @@ class StreamWindow: NSWindow, NSWindowDelegate {
 
     // MARK: Сеанс
 
-    /// Що б не завершило сеанс (панель, рядок меню, вихід, сон, Mac Utils), клавіші відпускаються, поки з’єднання ще живе.
+    /// Що б не завершило сеанс (панель, меню програми, вихід, сон, Mac Utils), клавіші відпускаються, поки з’єднання ще живе.
     func releaseInputBeforeStop(of session: StreamSession) {
         session.onWillStop = { [weak self] in self?.releaseEverything() }
     }

@@ -10,7 +10,6 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     var session: StreamSession?
     private lazy var connectWindow = makeConnectWindow()
     private(set) lazy var streamWindow = makeStreamWindow()
-    private var statusItem: NSStatusItem?
     private var activity: (any NSObjectProtocol)?
     private var lines = LineBuffer()
     private let output = ControlOutput(.standardOutput)
@@ -242,7 +241,6 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     private func changed(_ state: SessionState) {
         let name = session.map { $0.hostName.isEmpty ? lastHost : $0.hostName } ?? lastHost
         streamWindow.show(state, name: name)
-        showStatusItem(state.isActive)
         keepAwake(state == .streaming)
         report(.state(state))
     }
@@ -254,23 +252,6 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         } else if !on, let current = activity {
             ProcessInfo.processInfo.endActivity(current)
             activity = nil
-        }
-    }
-
-    /// Те саме, що значок у Dock, але під рукою: показати вікно й відключитися.
-    private func showStatusItem(_ on: Bool) {
-        if on, statusItem == nil {
-            let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
-            item.button?.image = NSImage(systemSymbolName: "display", accessibilityDescription: "MU Stream")
-            let menu = NSMenu()
-            menu.addItem(withTitle: "Показати вікно", action: #selector(showCurrent), keyEquivalent: "").target = self
-            menu.addItem(withTitle: "Відключитися", action: #selector(disconnectPressed), keyEquivalent: "").target = self
-            menu.addItem(withTitle: "Завершити сеанс на ПК", action: #selector(quitOnPC(_:)), keyEquivalent: "").target = self
-            item.menu = menu
-            statusItem = item
-        } else if !on, let item = statusItem {
-            NSStatusBar.system.removeStatusItem(item)
-            statusItem = nil
         }
     }
 
@@ -320,7 +301,15 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         if open { streamWindow.close() }
     }
 
-    func validateMenuItem(_ item: NSMenuItem) -> Bool { item.action != #selector(quitOnPC(_:)) || (!lastHost.isEmpty && session != nil) }
+    func validateMenuItem(_ item: NSMenuItem) -> Bool {
+        switch item.action {
+        case #selector(quitOnPC(_:)): return !lastHost.isEmpty && session != nil
+        case #selector(disconnectPressed): return streamWindow.isOpen
+        // Під керуванням Mac Utils свого вікна підключення немає: без сеансу показувати нічого.
+        case #selector(showCurrent): return streamWindow.isOpen || !controlled
+        default: return true
+        }
+    }
 
     // MARK: Керування від Mac Utils
 
@@ -396,6 +385,9 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         others.keyEquivalentModifierMask = [.command, .option]
         app.addItem(withTitle: "Показати всі", action: #selector(NSApplication.unhideAllApplications(_:)), keyEquivalent: "")
         app.addItem(.separator())
+        // Значка в рядку меню немає: дії сеансу — тут, на плашці й у Dock (клацання показує вікно).
+        app.addItem(withTitle: "Показати вікно", action: #selector(showCurrent), keyEquivalent: "")
+        app.addItem(withTitle: "Відключитися", action: #selector(disconnectPressed), keyEquivalent: "")
         app.addItem(withTitle: "Завершити сеанс на ПК", action: #selector(quitOnPC(_:)), keyEquivalent: "")
         app.addItem(.separator())
         app.addItem(withTitle: "Завершити MU Stream", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
