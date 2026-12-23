@@ -195,6 +195,17 @@ final class ShareIdentityTests: XCTestCase {
         XCTAssertEqual(identity.availability, .keychainUnavailable, "сбой записи при сбросе снова даёт временный режим")
     }
 
+    /// MU Link v2: ключ трансляции подписывает только `mac-auth` с 32 байтами журнала — ни чужая метка, ни `key-update`.
+    func testSignsOnlyMacAuthOfLinkV2() throws {
+        let identity = ShareIdentity(store: MemoryStore()), th = Data(repeating: 9, count: 32)
+        func input(_ label: String, _ body: Data) -> Data { Data(label.utf8) + [0] + body }
+        XCTAssertEqual(try XCTUnwrap(identity.sign(linkV2: input("mu-link/2 mac-auth", th))).count, 64)
+        for bad in [input("mu-link/2 pc-auth", th), input("mu-link/2 mac-auth", th + [0]), input("mu-link/2 mac-auth", th.dropLast()),
+                    input("mu-link/2 key-update", th + th + th), Data("mu-share/v2\nhost\nx\ny".utf8), Data()] {
+            XCTAssertNil(identity.sign(linkV2: bad))
+        }
+    }
+
     func testFingerprintFormat() {
         let fp = ShareIdentity.fingerprint(ofPublicKey: Data(repeating: 7, count: 32))
         XCTAssertNotNil(fp.range(of: "^[0-9a-f]{4}(-[0-9a-f]{4}){3}$", options: .regularExpression))

@@ -8,11 +8,18 @@ import MUPCStatus
 import MUScreenShare
 import SystemConfiguration
 
-/// MU Link в приложении: один клиент на весь Mac Utils, ключ устройства — ключ трансляции `ShareIdentity`.
+/// MU Link в приложении: один клиент на весь Mac Utils. Ключ устройства — отдельный (`identity`); ключом трансляции
+/// `ShareIdentity` подписываются только пары, связанные до протокола v2, пока ПК не принял новый ключ.
 /// Пара хранится в `~/Library/Application Support/Mac Utils/mu-link.json`. Без пары в сеть не ходит.
 @MainActor
 enum LinkCenter {
-    static let client = LinkClient(signer: ShareIdentitySigner(), storage: FileLinkPairStorage.standard,
+    /// `~/Library/Application Support/Mac Utils/mu-link-identity.key` (0600) — один на все ПК.
+    static let identity: LinkIdentity = {
+        let store = FileKeyStore(url: FileKeyStore.standard.url.deletingLastPathComponent().appendingPathComponent("mu-link-identity.key"))
+        return LinkIdentity(load: { try store.load() }, save: { try store.save($0) }, log: { Log.link.error("\($0, privacy: .public)") })
+    }()
+
+    static let client = LinkClient(signer: ShareIdentitySigner(), identity: identity, storage: FileLinkPairStorage.standard,
                                    appVersion: appVersion, macName: macName)
 
     private static var wakeObserver: NSObjectProtocol?
@@ -78,12 +85,14 @@ final class LinkPCClipboard {
     }
 }
 
-/// Ключ трансляции как ключ устройства MU Link (подписывает только строки `mu-link/1`).
+/// Ключ трансляции как ключ устройства MU Link (подписывает только строки `mu-link/1` и `mac-auth` v2).
 struct ShareIdentitySigner: LinkSigner {
     /// false — ключ живёт только в памяти (нет доступа к файлу ключа): связывать нельзя, пара сломалась бы после перезапуска.
-    static var isPersistent: Bool { ShareIdentity.shared.isPersistent }
+    /// С протоколом v2 новая пара — на отдельном ключе; хватает того, что сохраняется хотя бы он.
+    static var isPersistent: Bool { LinkCenter.identity.signer != nil || ShareIdentity.shared.isPersistent }
     var publicKey: String { ShareIdentity.shared.publicKey }
     func sign(link message: String) -> String { ShareIdentity.shared.sign(link: message) }
+    func sign(linkV2 message: Data) -> Data? { ShareIdentity.shared.sign(linkV2: message) }
 }
 
 /// Адрес ПК из Moonlight-qt: чтение — `MoonlightPrefs` (MUPCStatus), только ключи адреса хостов, никогда — сертификаты

@@ -9,6 +9,12 @@ extension View {
     package func onScreen(_ changed: @escaping @MainActor (Bool) -> Void) -> some View {
         background(OnScreenProbe(changed: changed))
     }
+
+    /// Окно этого вида перестало быть активным: щёлкнули в другое окно или программу. Само окно при этом может остаться на виду,
+    /// поэтому `onScreen` такого не ловит.
+    package func onWindowResignKey(_ action: @escaping @MainActor () -> Void) -> some View {
+        background(ResignKeyProbe(action: action))
+    }
 }
 
 private struct OnScreenProbe: NSViewRepresentable {
@@ -27,6 +33,37 @@ private struct OnScreenProbe: NSViewRepresentable {
     package static func dismantleNSView(_ view: OnScreenView, coordinator: ()) {
         view.detach()
     }
+}
+
+private struct ResignKeyProbe: NSViewRepresentable {
+    let action: @MainActor () -> Void
+
+    func makeNSView(context: Context) -> ResignKeyView {
+        let view = ResignKeyView()
+        view.action = action
+        return view
+    }
+
+    func updateNSView(_ view: ResignKeyView, context: Context) {
+        view.action = action
+    }
+}
+
+private final class ResignKeyView: NSView {
+    var action: (@MainActor () -> Void)?
+
+    override func viewWillMove(toWindow newWindow: NSWindow?) {
+        super.viewWillMove(toWindow: newWindow)
+        let center = NotificationCenter.default
+        if let window { center.removeObserver(self, name: NSWindow.didResignKeyNotification, object: window) }
+        if let newWindow {
+            center.addObserver(self, selector: #selector(resigned), name: NSWindow.didResignKeyNotification, object: newWindow)
+        }
+    }
+
+    @objc private func resigned() { action?() }
+
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
 }
 
 package final class OnScreenView: NSView {

@@ -1,4 +1,6 @@
+import CryptoKit
 import Foundation
+import MULinkCrypto
 import Network
 
 /// Сторона ПК по `docs/mu-link-protocol.md` без сети: сопряжение кодом, проверка подписи Mac, пульс и `status`.
@@ -9,6 +11,21 @@ package final class LinkPCCore: @unchecked Sendable {
     package var version: String
     /// Связанные Mac: публичный ключ → имя.
     package private(set) var knownMacs: [String: String] = [:]
+    /// 1 — старая MU Station: `kx` не знает, отвечает и связывает по v1.
+    package var speaks = LinkV2.version
+    /// «Пускать старые Mac (без защиты сеанса)».
+    package var allowsLegacy = true
+    /// Пары, говорившие по v2: на v1 с ними ПК не соглашается.
+    package private(set) var v2Macs: Set<String> = []
+    /// Предел попыток с одного адреса (у двойника адрес один — петля), аудит F10.
+    package var maxAttemptsPerAddress = 2
+    /// Тесты: что ответит ПК на `key-update`; `dropsKeyUpdateAck` — записал смену, но оборвал связь до ответа (один раз).
+    package var keyUpdateError: String?
+    package var dropsKeyUpdateAck = false
+    package private(set) var keyUpdates = 0
+    /// Тесты: чужой узел на месте ПК — вместо `pc-auth` запечатанный (hs) `error` с этим кодом.
+    package var errorBeforeAuth: String?
+    private var pairingBusy = false
     private var pairingCode: String?
     private var pairingExpires = Date.distantPast
     private var attempts = 0
@@ -86,13 +103,49 @@ package final class LinkPCCore: @unchecked Sendable {
     /// «Связать с Mac»: новый код на 2 минуты.
     package func openPairing(now: Date = Date(), code: String = LinkCrypto.newCode()) -> String {
         lock.withLock {
-            pairingCode = code; pairingExpires = now.addingTimeInterval(Self.pairingLifetime); attempts = 0
+            pairingCode = code; pairingExpires = now.addingTimeInterval(Self.pairingLifetime); attempts = 0; pairingBusy = false
             return code
         }
     }
 
     /// Окно сопряжения открыто и код ещё действует.
     package var pairingOpen: Bool { lock.withLock { pairingCode != nil && Date() < pairingExpires } }
+
+    /// v2: `pake-a` пришёл — потратить попытку и отдать код. Попытка тратится здесь, а не по итогу: иначе обрыв после
+    /// `pake-b` был бы бесплатной догадкой.
+    package func beginPake(now: Date = Date()) -> Result<(code: String, attemptsLeft: Int), LinkV2.Failure> {
+        func refuse(_ code: String) -> Result<(code: String, attemptsLeft: Int), LinkV2.Failure> { .failure(.init(code: code, close: LinkWire.Close.pairing)) }
+        return lock.withLock {
+            guard let code = pairingCode, now < pairingExpires else { pairingCode = nil; return refuse(attempts >= Self.maxAttempts ? "code-burned" : "pairing-closed") }
+            guard !pairingBusy else { return refuse("busy") }
+            guard attempts < maxAttemptsPerAddress else { return refuse("rate-limited") }
+            attempts += 1
+            if attempts >= Self.maxAttempts { pairingCode = nil }
+            pairingBusy = true
+            return .success((code, Self.maxAttempts - attempts))
+        }
+    }
+    /// Попытка закончилась (верно, неверно или обрыв).
+    package func endPake() { lock.withLock { pairingBusy = false } }
+    package func completePake(macPub: String, macName: String) {
+        lock.withLock { knownMacs[macPub] = macName; v2Macs.insert(macPub); pairingCode = nil; pairingBusy = false }
+    }
+    package func noteV2(_ pub: String) { lock.withLock { _ = v2Macs.insert(pub) } }
+    package func usedV2(_ pub: String) -> Bool { lock.withLock { v2Macs.contains(pub) } }
+    /// `key-update`: заменить ключ Mac. nil — записано.
+    package func replaceKey(_ old: String, with new: String) -> String? {
+        lock.withLock {
+            keyUpdates += 1
+            if let keyUpdateError { return keyUpdateError }
+            if old == new { return nil }
+            guard knownMacs[new] == nil else { return "key-in-use" }
+            guard let name = knownMacs.removeValue(forKey: old) else { return "unknown-key" }
+            knownMacs[new] = name; v2Macs.remove(old); v2Macs.insert(new)
+            return nil
+        }
+    }
+    /// Тесты: Mac, связанный до v2.
+    package func remember(_ pub: String, name: String = "Mac") { lock.withLock { knownMacs[pub] = name } }
 
     package func closePairing() { lock.withLock { pairingCode = nil } }
     package func forgetAll() { lock.withLock { knownMacs = [:] } }
@@ -235,6 +288,102 @@ package struct LinkPCSession {
         case ready(macPub: String, macName: String)
         /// Двоичный кадр (кусок файла ПК → Mac).
         case binary(Data)
+        /// v2: с этого места запечатывать / открывать этим ключом.
+        case seal(LinkV2TrafficKey)
+        case open(LinkV2TrafficKey)
+    }
+
+    /// Рукопожатие v2 на стороне ПК.
+    private enum V2Phase { case waitAuth(LinkV2Handshake), waitPaired(LinkV2Handshake) }
+    private var v2Phase: V2Phase?
+    /// Сеанс v2: ключи есть.
+    package private(set) var isV2 = false
+    /// Попытка сопряжения этого соединения ещё не закончена.
+    package private(set) var holdsPake = false
+    private var thM: Data?
+
+    private func encode(_ message: LinkMessage, id: String = LinkCodec.newID()) -> String {
+        LinkCodec.encode(message, id: id, v: isV2 ? LinkV2.version : LinkWire.version)
+    }
+
+    private func fail(_ failure: LinkV2.Failure, attemptsLeft: Int? = nil) -> [Output] {
+        fail(failure.code, "Двойник: \(failure.code)", close: failure.close, attemptsLeft: attemptsLeft)
+    }
+
+    private mutating func startV2(_ mac: LinkHello, _ text: String) -> [Output] {
+        let kx = Curve25519.KeyAgreement.PrivateKey()
+        isV2 = true
+        let caps = core.caps.contains(LinkWire.Cap.keyUpdate) ? core.caps : core.caps + [LinkWire.Cap.keyUpdate]
+        let reply = encode(.hello(LinkHello(role: "pc", app: "Mac Utils Share", version: core.version, caps: caps, pub: core.key.publicKey,
+                                            nonce: LinkCrypto.newNonce(), kx: LinkCrypto.base64url(kx.publicKey.rawRepresentation))))
+        guard let peerKx = mac.kx.flatMap(LinkCrypto.key), let macPub = LinkCrypto.key(mac.pub), let pcPub = LinkCrypto.key(core.key.publicKey),
+              var h = try? LinkV2Handshake(ownKx: kx, peerKx: peerKx, macPub: macPub, pcPub: pcPub, macHello: Data(text.utf8), pcHello: Data(reply.utf8)),
+              let sig = core.key.sign(linkV2: h.pcAuthInput) else { return fail(.badHandshake) }
+        let keys = h.handshakeKeys
+        if let code = core.errorBeforeAuth {
+            return [.send(reply), .seal(keys.pcToMac), .open(keys.macToPC)] + fail(code, "", close: LinkWire.Close.auth)
+        }
+        let auth = encode(.pcAuth(sig: LinkCrypto.base64url(sig), fin: LinkCrypto.base64url(h.pcFin(sig: sig))))
+        h.addPCAuth(Data(auth.utf8))
+        v2Phase = .waitAuth(h)
+        return [.send(reply), .seal(keys.pcToMac), .open(keys.macToPC), .send(auth)]
+    }
+
+    private mutating func pakeA(_ state: LinkV2Handshake, _ text: String, y: String) -> [Output] {
+        var h = state
+        if let refusal = core.pairRefusal { return fail(refusal.code, refusal.message, close: LinkWire.Close.pairing) }
+        // Негодная точка попытки не тратит: `pake-b` не уйдёт.
+        guard let ya = LinkCrypto.key(y), Ristretto255.isValid(ya), ya != Data(count: 32) else { return fail(.badHandshake) }
+        let begun: (code: String, attemptsLeft: Int)
+        switch core.beginPake() {
+        case .failure(let failure): return fail(failure)
+        case .success(let value): begun = value
+        }
+        holdsPake = true
+        h.addPakeA(Data(text.utf8))
+        guard let share = h.pakeShare(code: begun.code), (try? h.derivePake(own: share, peer: ya, ya: ya, yb: share.point)) != nil,
+              let tag = h.pcTag else { return fail(.badHandshake) }
+        let reply = encode(.pakeB(y: LinkCrypto.base64url(share.point), tag: LinkCrypto.base64url(tag), attemptsLeft: begun.attemptsLeft))
+        h.addPakeB(Data(reply.utf8))
+        v2Phase = .waitPaired(h)
+        return [.send(reply)]
+    }
+
+    private mutating func macAuth(_ state: LinkV2Handshake, _ text: String, _ mac: LinkHello, sig: String, fin: String, name: String, tag: String?,
+                                  pairing: Bool) -> [Output] {
+        var h = state
+        v2Phase = nil
+        let tagOK = !pairing || h.checkMacTag(tag.flatMap(LinkCrypto.key) ?? Data())
+        let authentic = (try? h.receiveMacAuth(Data(text.utf8), sig: LinkCrypto.data(fromBase64url: sig) ?? Data(),
+                                               fin: LinkCrypto.data(fromBase64url: fin) ?? Data())) != nil
+        // Любой ответ на `mac-auth` — уже под ключами сеанса.
+        h = authentic ? h : { var x = state; x.addMacAuth(Data(text.utf8)); return x }()
+        guard let keys = h.applicationKeys else { return fail(.badHandshake) }
+        let switched: [Output] = [.seal(keys.pcToMac), .open(keys.macToPC)]
+        if !authentic { return switched + fail(.badSignature) }
+        if !tagOK { return switched + fail(.badCode) }
+        if pairing {
+            core.completePake(macPub: mac.pub, macName: name.isEmpty ? "Mac" : name)
+            holdsPake = false
+        } else {
+            guard core.isKnown(mac.pub) else { return switched + fail("unknown-key", "Этот Mac не связан с ПК", close: LinkWire.Close.auth) }
+            core.noteV2(mac.pub)
+        }
+        thM = h.thM
+        macName = name
+        return switched + becomeReady(mac)
+    }
+
+    private mutating func keyUpdate(_ mac: LinkHello, pub: String, sig: String, id: String) -> [Output] {
+        guard let thM, let old = LinkCrypto.key(mac.pub), let new = LinkCrypto.key(pub),
+              LinkV2.verify(pub: new, sig: LinkCrypto.data(fromBase64url: sig) ?? Data(),
+                            message: LinkV2.keyUpdateInput(thM: thM, oldPub: old, newPub: new)) else {
+            return [.send(encode(.ack(ok: false, error: "bad-signature"), id: id))]
+        }
+        if let error = core.replaceKey(mac.pub, with: pub) { return [.send(encode(.ack(ok: false, error: error), id: id))] }
+        macHello?.pub = pub
+        if core.dropsKeyUpdateAck { core.dropsKeyUpdateAck = false; return [.close(LinkWire.Close.normal)] }
+        return [.send(encode(.ack(ok: true, error: nil), id: id))]
     }
 
     /// Тесты (§7.3): предложить Mac файл. Куски — после его `file-accept`, не больше 16 МиБ без `file-ack`.
@@ -244,7 +393,7 @@ package struct LinkPCSession {
         outgoing = (file, data, 0, 0)
         let sha = sha256 ?? LinkClipImage.sha256Hex(data)
         let size = fakeSize ?? data.count
-        return [.send(LinkCodec.encode(.fileOffer(file: file.uuidString.lowercased(), name: name, size: size, sha256: sha, mime: nil,
+        return [.send(encode(.fileOffer(file: file.uuidString.lowercased(), name: name, size: size, sha256: sha, mime: nil,
                                                   batch: batch ?? file.uuidString.lowercased(), batchSize: batchSize ?? size)))]
     }
 
@@ -262,7 +411,7 @@ package struct LinkPCSession {
     }
 
     private let core: LinkPCCore
-    private let serverNonce = LinkCrypto.newNonce()
+    private var serverNonce = LinkCrypto.newNonce()
     private var macHello: LinkHello?
     private var code: String?
     package private(set) var isReady = false
@@ -281,7 +430,7 @@ package struct LinkPCSession {
     }
 
     private func fail(_ code: String, _ message: String, close: UInt16, attemptsLeft: Int? = nil) -> [Output] {
-        [.send(LinkCodec.encode(.error(code: code, message: message, attemptsLeft: attemptsLeft))), .close(close)]
+        [.send(encode(.error(code: code, message: message, attemptsLeft: attemptsLeft))), .close(close)]
     }
 
     package mutating func handle(_ text: String, now: Date = Date()) -> [Output] {
@@ -289,24 +438,48 @@ package struct LinkPCSession {
         do { frame = try LinkCodec.decode(text) } catch {
             return fail("protocol", "Кадр не разобран", close: LinkWire.Close.protocolError)
         }
+        // Рукопожатие v2: только по порядку.
+        if let phase = v2Phase, let mac = macHello {
+            switch (phase, frame.message) {
+            case let (.waitAuth(h), .pakeA(y)): return pakeA(h, text, y: y)
+            case let (.waitAuth(h), .macAuth(sig, fin, name, tag)): return macAuth(h, text, mac, sig: sig, fin: fin, name: name, tag: tag, pairing: false)
+            case let (.waitPaired(h), .macAuth(sig, fin, name, tag)): return macAuth(h, text, mac, sig: sig, fin: fin, name: name, tag: tag, pairing: true)
+            case (_, .error): return []
+            default: return fail(.badHandshake)
+            }
+        }
         switch frame.message {
+        case let .keyUpdate(pub, sig):
+            guard isReady, isV2, let mac = macHello else { return [] }
+            return keyUpdate(mac, pub: pub, sig: sig, id: frame.id)
+
         case .hello(let hello) where macHello == nil:
             guard hello.v >= 1 else { return fail("bad-version", "Версия протокола не поддерживается", close: LinkWire.Close.protocolError) }
             guard LinkCrypto.data(fromBase64url: hello.pub)?.count == 32, LinkCrypto.data(fromBase64url: hello.nonce) != nil else {
                 return fail("protocol", "Нет ключа или nonce", close: LinkWire.Close.protocolError)
             }
             macHello = hello; core.macCaps = hello.caps
+            if core.speaks >= LinkV2.version {
+                if hello.v >= LinkV2.version { return startV2(hello, text) }
+                // Отвечаем по v1, хотя умеем v2: метка в подписанном nonce.
+                let raw = LinkCrypto.key(serverNonce) ?? Data(count: 32)
+                serverNonce = LinkCrypto.base64url(raw.prefix(24) + LinkV2.downgradeMarker)
+            }
             let message = LinkCrypto.message(.server, macPub: hello.pub, pcPub: core.key.publicKey, clientNonce: hello.nonce, serverNonce: serverNonce)
             // Без имени ПК и без «знаю ли этот ключ»: это — только после проверки Mac (ready, error).
             let reply = LinkHello(role: "pc", app: "Mac Utils Share", version: core.version, caps: core.caps, pub: core.key.publicKey,
                                   nonce: serverNonce, sig: core.key.sign(link: message))
-            return [.send(LinkCodec.encode(.hello(reply)))]
+            return [.send(encode(.hello(reply)))]
 
         case let .auth(sig, name):
             guard let mac = macHello, !isReady else { return fail("protocol", "auth до hello", close: LinkWire.Close.protocolError) }
             // Как MU Station (аудит F8): сначала подпись, потом список — по ответу на чужой ключ не видно, связан ли он.
             guard LinkCrypto.verify(pub: mac.pub, sig: sig, message: clientMessage(mac)) else {
                 return fail("bad-signature", "Подпись Mac не сходится", close: LinkWire.Close.auth)
+            }
+            if core.speaks >= LinkV2.version {
+                if core.usedV2(mac.pub) { return fail(.downgrade) }
+                if !core.allowsLegacy { return fail(.updateRequired) }
             }
             guard core.isKnown(mac.pub) else { return fail("unknown-key", "Этот Mac не связан с ПК", close: LinkWire.Close.auth) }
             macName = name
@@ -315,6 +488,7 @@ package struct LinkPCSession {
         case let .pair(proof, sig, name):
             guard let mac = macHello, !isReady else { return fail("protocol", "pair до hello", close: LinkWire.Close.protocolError) }
             if let refusal = core.pairRefusal { return fail(refusal.code, refusal.message, close: LinkWire.Close.pairing) }
+            if core.speaks >= LinkV2.version { return fail(.updateRequired) }
             let pairMessage = LinkCrypto.message(.pairMac, macPub: mac.pub, pcPub: core.key.publicKey, clientNonce: mac.nonce, serverNonce: serverNonce)
             switch core.checkPair(proof: proof, message: pairMessage, now: now) {
             case .closed: return fail("pairing-closed", "На ПК не открыто «Связать с Mac»", close: LinkWire.Close.pairing)
@@ -328,27 +502,27 @@ package struct LinkPCSession {
             }
             macName = name
             let pcMessage = LinkCrypto.message(.pairPC, macPub: mac.pub, pcPub: core.key.publicKey, clientNonce: mac.nonce, serverNonce: serverNonce)
-            return [.send(LinkCodec.encode(.paired(proof: LinkCrypto.proof(code: code, message: pcMessage))))] + becomeReady(mac)
+            return [.send(encode(.paired(proof: LinkCrypto.proof(code: code, message: pcMessage))))] + becomeReady(mac)
 
         case .ping(let t):
-            return isReady ? [.send(LinkCodec.encode(.pong(t: t), id: frame.id))] : []
+            return isReady ? [.send(encode(.pong(t: t), id: frame.id))] : []
 
         case .lock:
             // Удалённые функции — только связанному Mac после `ready` (§6.1).
             guard isReady, let mac = macHello, core.isKnown(mac.pub) else {
-                return [.send(LinkCodec.encode(.error(code: "not-paired", message: "Команда только от связанного Mac", attemptsLeft: nil)))]
+                return [.send(encode(.error(code: "not-paired", message: "Команда только от связанного Mac", attemptsLeft: nil)))]
             }
             let error = core.performLock()
-            return [.send(LinkCodec.encode(.ack(ok: error == nil, error: error), id: frame.id))]
+            return [.send(encode(.ack(ok: error == nil, error: error), id: frame.id))]
 
         case .restart, .shutdown, .sleep:
             // §6.8: только связанному Mac после `ready`. ПК без `"power-ctl"` — как MU Station до §6.8: на `shutdown`
             // `ack` `unsupported`, остальное — незнакомый тип, без ответа.
             guard isReady, let mac = macHello, core.isKnown(mac.pub) else {
-                return [.send(LinkCodec.encode(.error(code: "not-paired", message: "Команда только от связанного Mac", attemptsLeft: nil)))]
+                return [.send(encode(.error(code: "not-paired", message: "Команда только от связанного Mac", attemptsLeft: nil)))]
             }
             guard core.caps.contains(LinkWire.Cap.powerCtl), !core.ignoresPower else {
-                if case .shutdown = frame.message { return [.send(LinkCodec.encode(.ack(ok: false, error: "unsupported"), id: frame.id))] }
+                if case .shutdown = frame.message { return [.send(encode(.ack(ok: false, error: "unsupported"), id: frame.id))] }
                 return []
             }
             let command: LinkClient.PowerCommand
@@ -358,16 +532,16 @@ package struct LinkPCSession {
             default: command = .sleep
             }
             let error = core.performPower(command)
-            return [.send(LinkCodec.encode(.ack(ok: error == nil, error: error), id: frame.id))]
+            return [.send(encode(.ack(ok: error == nil, error: error), id: frame.id))]
 
         case let .clipImage(transfer, size, sha256, width, height):
             guard isReady, let mac = macHello, core.isKnown(mac.pub) else {
-                return [.send(LinkCodec.encode(.error(code: "not-paired", message: "Команда только от связанного Mac", attemptsLeft: nil)))]
+                return [.send(encode(.error(code: "not-paired", message: "Команда только от связанного Mac", attemptsLeft: nil)))]
             }
             guard size <= LinkClipImage.maxBytes, size > 0, width <= LinkClipImage.maxSide, height <= LinkClipImage.maxSide,
                   let id = UUID(uuidString: transfer) else {
                 clip = nil
-                return [.send(LinkCodec.encode(.ack(ok: false, error: "too-large"), id: frame.id))]
+                return [.send(encode(.ack(ok: false, error: "too-large"), id: frame.id))]
             }
             // Новая передача выбрасывает недособранную прежнюю (как на Windows).
             clip = (frame.id, id, size, sha256.lowercased(), Data())
@@ -381,25 +555,25 @@ package struct LinkPCSession {
 
         case .clipText(let text):
             guard isReady, let mac = macHello, core.isKnown(mac.pub) else {
-                return [.send(LinkCodec.encode(.error(code: "not-paired", message: "Команда только от связанного Mac", attemptsLeft: nil)))]
+                return [.send(encode(.error(code: "not-paired", message: "Команда только от связанного Mac", attemptsLeft: nil)))]
             }
             guard core.caps.contains(LinkWire.Cap.clipText) else {
-                return [.send(LinkCodec.encode(.ack(ok: false, error: "unsupported"), id: frame.id))]
+                return [.send(encode(.ack(ok: false, error: "unsupported"), id: frame.id))]
             }
             let error = text.utf8.count > LinkClipImage.maxTextBytes ? "too-large" : core.receiveClipText(text)
-            return [.send(LinkCodec.encode(.ack(ok: error == nil, error: error), id: frame.id))]
+            return [.send(encode(.ack(ok: error == nil, error: error), id: frame.id))]
 
         case .openURL(let url):
             guard isReady, let mac = macHello, core.isKnown(mac.pub) else {
-                return [.send(LinkCodec.encode(.error(code: "not-paired", message: "Команда только от связанного Mac", attemptsLeft: nil)))]
+                return [.send(encode(.error(code: "not-paired", message: "Команда только от связанного Mac", attemptsLeft: nil)))]
             }
             guard core.caps.contains(LinkWire.Cap.openURL) else {
-                return [.send(LinkCodec.encode(.ack(ok: false, error: "unsupported"), id: frame.id))]
+                return [.send(encode(.ack(ok: false, error: "unsupported"), id: frame.id))]
             }
             // ПК проверяет ссылку сам, как Windows (§6.5): только http/https.
             let scheme = URL(string: url)?.scheme?.lowercased()
             let error = (scheme == "http" || scheme == "https") ? core.openURL(url) : "bad-url"
-            return [.send(LinkCodec.encode(.ack(ok: error == nil, error: error), id: frame.id))]
+            return [.send(encode(.ack(ok: error == nil, error: error), id: frame.id))]
 
         case let .ack(ok, error):
             // Ответ Mac на текст или картинку буфера с ПК (§6.4).
@@ -408,18 +582,18 @@ package struct LinkPCSession {
 
         case let .fileOffer(fileID, name, size, sha256, _, batch, batchSize):
             guard isReady, let mac = macHello, core.isKnown(mac.pub) else {
-                return [.send(LinkCodec.encode(.fileCancel(file: fileID, reason: "not-paired")))]
+                return [.send(encode(.fileCancel(file: fileID, reason: "not-paired")))]
             }
-            guard let id = UUID(uuidString: fileID) else { return [.send(LinkCodec.encode(.fileCancel(file: fileID, reason: "bad-name")))] }
+            guard let id = UUID(uuidString: fileID) else { return [.send(encode(.fileCancel(file: fileID, reason: "bad-name")))] }
             if let problem = core.fileProblem(name: name, size: size, batchSize: batchSize) {
-                return [.send(LinkCodec.encode(.fileCancel(file: fileID, reason: problem)))]
+                return [.send(encode(.fileCancel(file: fileID, reason: problem)))]
             }
             guard let accepted = core.acceptFile(name: name, size: size, sha256: sha256.lowercased(), batchSize: batchSize) else { return [] }
             let key = "\(sha256.lowercased())-\(size)"
             file = (id, key, sha256.lowercased(), size, accepted.name, accepted.offset)
             // ПК с `files-drop` говорит, куда ляжет файл: запомненная по `file-target` папка пакета или «С Mac».
             let target = core.caps.contains(LinkWire.Cap.filesDrop) ? core.target(forBatch: batch) : nil
-            var out: [Output] = [.send(LinkCodec.encode(.fileAccept(file: fileID, offset: accepted.offset, name: accepted.name, target: target)))]
+            var out: [Output] = [.send(encode(.fileAccept(file: fileID, offset: accepted.offset, name: accepted.name, target: target)))]
             if accepted.offset == size { out += finishFile() }
             return out
 
@@ -438,9 +612,9 @@ package struct LinkPCSession {
         case let .fileTarget(batch, drag, nil):
             guard isReady, let mac = macHello, core.isKnown(mac.pub), core.caps.contains(LinkWire.Cap.filesDrop) else { return [] }
             // Как ПК (§7.2): без `drag` — «С Mac».
-            guard drag != nil else { return [.send(LinkCodec.encode(.fileTarget(batch: nil, target: .fallback), id: frame.id))] }
+            guard drag != nil else { return [.send(encode(.fileTarget(batch: nil, target: .fallback), id: frame.id))] }
             guard let target = core.target(batch: batch) else { return [] }
-            return [.send(LinkCodec.encode(.fileTarget(batch: nil, target: target), id: frame.id))]
+            return [.send(encode(.fileTarget(batch: nil, target: target), id: frame.id))]
 
         case let .fileAccept(fileID, offset, _, _):
             // Mac принял файл ПК (§7.3): куски с `offset`.
@@ -481,17 +655,17 @@ package struct LinkPCSession {
         guard isReady, var c = clip, let chunk = LinkChunk(frame), chunk.kind == .clipImage, chunk.transfer == c.transfer else { return [] }
         guard chunk.offset == UInt64(c.data.count), c.data.count + chunk.data.count <= c.size else {
             clip = nil
-            return [.send(LinkCodec.encode(.ack(ok: false, error: "bad-image"), id: c.id))]
+            return [.send(encode(.ack(ok: false, error: "bad-image"), id: c.id))]
         }
         c.data.append(chunk.data)
         guard c.data.count == c.size else { clip = c; return [] }
         clip = nil
         if core.ignoresClip { return [] }
         guard LinkClipImage.isPNG(c.data), LinkClipImage.sha256Hex(c.data) == c.sha256 else {
-            return [.send(LinkCodec.encode(.ack(ok: false, error: "bad-image"), id: c.id))]
+            return [.send(encode(.ack(ok: false, error: "bad-image"), id: c.id))]
         }
         let error = core.writeClipboard(c.data)
-        return [.send(LinkCodec.encode(.ack(ok: error == nil, error: error), id: c.id))]
+        return [.send(encode(.ack(ok: error == nil, error: error), id: c.id))]
     }
 
     private mutating func handleFileChunk(_ chunk: LinkChunk) -> [Output] {
@@ -500,12 +674,12 @@ package struct LinkPCSession {
         guard let have = core.appendPart(key: f.key, offset: Int(chunk.offset), data: chunk.data), have <= f.size else {
             core.dropPart(key: f.key)
             file = nil
-            return [.send(LinkCodec.encode(.fileCancel(file: fileID, reason: "io")))]
+            return [.send(encode(.fileCancel(file: fileID, reason: "io")))]
         }
         var out: [Output] = []
         if !core.holdFileAcks, have - f.acked >= LinkFile.ackEvery || have == f.size {
             f.acked = have
-            out.append(.send(LinkCodec.encode(.fileAck(file: fileID, offset: have))))
+            out.append(.send(encode(.fileAck(file: fileID, offset: have))))
         }
         file = f
         if have == f.size { out += finishFile() }
@@ -517,9 +691,9 @@ package struct LinkPCSession {
         file = nil
         let fileID = f.id.uuidString.lowercased()
         guard let saved = core.completeFile(key: f.key, sha256: f.sha256, name: f.name) else {
-            return [.send(LinkCodec.encode(.fileCancel(file: fileID, reason: "bad-hash")))]
+            return [.send(encode(.fileCancel(file: fileID, reason: "bad-hash")))]
         }
-        return [.send(LinkCodec.encode(.fileDone(file: fileID, name: saved)))]
+        return [.send(encode(.fileDone(file: fileID, name: saved)))]
     }
 
     private func clientMessage(_ mac: LinkHello) -> String {
@@ -528,7 +702,7 @@ package struct LinkPCSession {
 
     private mutating func becomeReady(_ mac: LinkHello) -> [Output] {
         isReady = true
-        return [.send(LinkCodec.encode(.ready(name: core.name))), .send(LinkCodec.encode(.status(core.status(uptime: uptime())))),
+        return [.send(encode(.ready(name: core.name))), .send(encode(.status(core.status(uptime: uptime())))),
                 .ready(macPub: mac.pub, macName: macName)]
     }
 }
@@ -601,7 +775,7 @@ package final class LinkTwinServer: @unchecked Sendable {
     @discardableResult
     package func pushClipText(_ text: String) -> String {
         let id = LinkCodec.newID()
-        queue.sync { for (c, s) in sessions.values where s.isReady { c.send(LinkCodec.encode(.clipText(text: text), id: id)) } }
+        queue.sync { for (c, s) in sessions.values where s.isReady { c.send(.clipText(text: text), id: id) } }
         return id
     }
 
@@ -612,8 +786,8 @@ package final class LinkTwinServer: @unchecked Sendable {
         let transfer = UUID()
         queue.sync {
             for (c, s) in sessions.values where s.isReady {
-                c.send(LinkCodec.encode(.clipImage(transfer: transfer.uuidString.lowercased(), size: png.count,
-                                                   sha256: sha256 ?? LinkClipImage.sha256Hex(png), width: 1, height: 1), id: id))
+                c.send(.clipImage(transfer: transfer.uuidString.lowercased(), size: png.count,
+                                                   sha256: sha256 ?? LinkClipImage.sha256Hex(png), width: 1, height: 1), id: id)
                 for chunk in LinkChunk.split(png, kind: .clipImage, transfer: transfer) { c.sendBinary(chunk.encoded) }
             }
         }
@@ -650,7 +824,7 @@ package final class LinkTwinServer: @unchecked Sendable {
     package func pushCancel(file: UUID, reason: String = "cancelled", sha256: String? = nil, size: Int? = nil) {
         queue.sync {
             for (c, s) in sessions.values where s.isReady {
-                c.send(LinkCodec.encode(.fileCancel(file: file.uuidString.lowercased(), reason: reason, sha256: sha256, size: size)))
+                c.send(.fileCancel(file: file.uuidString.lowercased(), reason: reason, sha256: sha256, size: size))
             }
         }
     }
@@ -663,7 +837,7 @@ package final class LinkTwinServer: @unchecked Sendable {
                 sessions[id] = nil
                 guard s.isReady else { c.close(code: LinkWire.Close.normal); continue }
                 // Как на Windows: `unpair`, закрывает Mac; свой close — запасной, чтобы не обогнать `unpair`.
-                c.send(LinkCodec.encode(.unpair))
+                c.send(.unpair)
                 queue.asyncAfter(deadline: .now() + 1) { c.close(code: LinkWire.Close.normal) }
             }
         }
@@ -679,8 +853,20 @@ package final class LinkTwinServer: @unchecked Sendable {
         sessions[id] = (connection, LinkPCSession(core: core))
         connection.onText = { [weak self] text in self?.handle(text, id: id) }
         connection.onBinary = { [weak self] data in self?.handleBinary(data, id: id) }
-        connection.onClose = { [weak self] _, _ in self?.sessions[id] = nil }
+        connection.onClose = { [weak self] _, _ in
+            if self?.sessions.removeValue(forKey: id)?.1.holdsPake == true { self?.core.endPake() }
+        }
+        connection.onBadRecord = { [weak self] in self?.badRecord(id) }
         connection.start()
+    }
+
+    /// Сколько записей не принято (`bad-record`).
+    package private(set) var badRecords = 0
+    private func badRecord(_ id: ObjectIdentifier) {
+        badRecords += 1
+        guard let (c, _) = sessions[id] else { return }
+        c.send(.error(code: LinkV2.Failure.badRecord.code, message: "", attemptsLeft: nil))
+        c.close(code: LinkV2.Failure.badRecord.close)
     }
 
     private func handleBinary(_ data: Data, id: ObjectIdentifier) {
@@ -713,6 +899,8 @@ package final class LinkTwinServer: @unchecked Sendable {
             switch output {
             case .send(let s): connection.send(s)
             case .binary(let d): connection.sendBinary(d)
+            case .seal(let key): connection.seal(with: key)
+            case .open(let key): connection.open(with: key)
             case .close(let code): connection.close(code: code)
             case .ready(let pub, _):
                 readyCount += 1

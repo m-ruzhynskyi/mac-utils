@@ -22,5 +22,7 @@ package enum Log {
     package static let link = Logger(subsystem: "com.mruzhynskyi.macutils", category: "link")
     /// Перехваты клавиш и мыши: отключения по тайм-ауту и паузы. Только имя перехвата, без клавиш.
     package static let tap = Logger(subsystem: "com.mruzhynskyi.macutils", category: "tap")
+    /// Горячие клавиши Mac Utils: номер (`HotKeyID`), какое сочетание стоит, снято ли, нажатия своих сочетаний. Других клавиш нет.
+    package static let hotKey = Logger(subsystem: "com.mruzhynskyi.macutils", category: "hotkey")
     package static let pcStatus = Logger(subsystem: "com.mruzhynskyi.macutils", category: "pc-status")
 }
