@@ -16,7 +16,7 @@ const HOTKEY = "Super+Shift+E", HOTKEY_TITLE = "Win+Shift+E";
 const COLORS = ["red", "yellow", "green", "blue", "white"];
 const TOOLS = ["mouse", "pen", "marker", "arrow", "rect"];
 const ON_TOP = "screen-saver";
-const TOP = 8, BOTTOM = 14;
+const TOP = 8, BOTTOM = 14, SETTLE_MS = 700;
 
 /** Обрыв связи виден и при скрытой плашке. */
 const isShown = ({ live, hidden, attempt }) => !!live && (!hidden || attempt > 0);
@@ -35,15 +35,24 @@ function cleanState(raw) {
            muted: programs(raw.muted), switched: Number.isInteger(raw.switched) && raw.switched >= 0 && raw.switched <= 64 ? raw.switched : null };
 }
 
-/** Окно размером size: верхний край и середина на месте, чтобы плашка не прыгала; за край рабочей области не выходит. */
-function resized(bounds, size, area) {
+/**
+ * Место окна — spot { x, y }: середина и верхний край долями рабочей области монитора, поэтому переживает смену разрешения и
+ * масштаба. Окно растёт от этого места (плашка не прыгает), за край рабочей области не выходит.
+ */
+function placed(spot, size, area) {
   const width = Math.min(Math.max(Math.ceil(size.w) || 0, 40), area.width), height = Math.min(Math.max(Math.ceil(size.h) || 0, 30), area.height);
-  const x = Math.round(bounds.x + bounds.width / 2 - width / 2);
-  return { x: Math.min(Math.max(x, area.x), area.x + area.width - width), y: Math.min(Math.max(bounds.y, area.y), area.y + area.height - height), width, height };
+  const x = Math.round(area.x + spot.x * area.width - width / 2), y = Math.round(area.y + spot.y * area.height);
+  return { x: Math.min(Math.max(x, area.x), area.x + area.width - width), y: Math.min(Math.max(y, area.y), area.y + area.height - height), width, height };
+}
+const spotOf = (bounds, area) => ({ x: (bounds.x + bounds.width / 2 - area.x) / area.width, y: (bounds.y - area.y) / area.height });
+/** Место из файла: чужое и испорченное — как будто его нет. */
+function cleanSpot(raw) {
+  const share = (v) => Number.isFinite(v) && v >= 0 && v <= 1;
+  return raw && share(raw.x) && share(raw.y) && Number.isFinite(raw.display) ? { display: raw.display, x: raw.x, y: raw.y } : null;
 }
 
 /**
- * deps: { t, log, theme(), file (JSON «подсказка показана»), icon (значок «Эфир»), command(c) → странице, display() → монитор эфира
+ * deps: { t, log, theme(), file (JSON: подсказка показана, места плашки и инструментов), icon (значок «Эфир»), command(c) → странице, display() → монитор эфира
  *   или null (показывают окно), windowMonitor() → номер монитора этого окна, monitors() → { list, current },
  *   shield (capture-shield.js), notify("barUnsafe" | "toolsUnsafe"), copyText(text), allowMonitor(n, windowId) — ведущий сам выбрал монитор или
  *   окно (n = PICKED_WINDOW), windows() → Promise<[{ id, name, on }]> — чужие окна, audioApps() → Promise<string[]|null>, openWindow() }
@@ -56,11 +65,29 @@ function createShareBar(electron, deps) {
   let live = false, hidden = false, section = null, page = null, hotkey = false, tray = null, apps = null, windows = null, pendingDraw = false;
   let bar = null, tools = null, canvas = null;
   let pen = { tool: "pen", color: "red", fade: false };
-  let explained = false;
-  try { explained = JSON.parse(fs.readFileSync(deps.file, "utf8")).explained === true; } catch (_) {}
+  let explained = false, home = null, drag = null, settle = null;
+  const spots = { bar: null, tools: null }; // куда ведущий перетащил: { display, x, y }; null — обычное место
+  try {
+    const saved = JSON.parse(fs.readFileSync(deps.file, "utf8"));
+    explained = saved.explained === true;
+    for (const kind of Object.keys(spots)) spots[kind] = cleanSpot(saved[kind]);
+  } catch (_) {}
+  function save() {
+    const data = { ...(explained && { explained }), ...(spots.bar && { bar: spots.bar }), ...(spots.tools && { tools: spots.tools }) };
+    try { fs.writeFileSync(deps.file, JSON.stringify(data)); } catch (e) { log(`bar: настройки: ${e && e.message}`); }
+  }
 
   const alive = (win) => !!win && !win.isDestroyed();
-  const area = () => (deps.display() || screen.getPrimaryDisplay()).workArea || (deps.display() || screen.getPrimaryDisplay()).bounds;
+  const areaOf = (display) => display.workArea || display.bounds;
+  const shared = () => deps.display() || screen.getPrimaryDisplay();
+  const byId = (id) => screen.getAllDisplays().find((d) => d.id === id);
+  // Монитора, где стояла, сейчас нет — то же место на мониторе эфира; вернётся монитор — вернётся и плашка.
+  function boundsOf(kind, size) {
+    const spot = spots[kind], a = areaOf((spot ? byId(spot.display) : kind === "bar" && byId(home)) || shared());
+    return placed(spot || { x: 0.5, y: kind === "bar" ? TOP / a.height : (a.height - size.h - BOTTOM) / a.height }, size, a);
+  }
+  const kindOf = (win) => (win === tools ? "tools" : "bar");
+  function place(win) { if (alive(win) && win.size) win.setBounds(boundsOf(kindOf(win), win.size)); }
 
   // ---------- что показать ----------
   const button = (act, label, kind = "", arg) => ({ act, label: t(`station.bar.${label}`), kind, arg });
@@ -161,7 +188,7 @@ function createShareBar(electron, deps) {
 
   // ---------- трансляция ----------
   function makeBar() {
-    const a = area(), mine = bar = makeWindow("bar", { x: Math.round(a.x + a.width / 2 - 200), y: a.y + TOP, width: 400, height: 48 });
+    const mine = bar = makeWindow("bar", boundsOf("bar", { w: 400, h: 48 }));
     mine.on("closed", () => { if (bar === mine) bar = null; });
     mine.webContents.once("did-finish-load", refresh);
   }
@@ -171,6 +198,7 @@ function createShareBar(electron, deps) {
     // Источник другой, окно плашки то же: защиту перепроверяем сразу, не дожидаясь срока.
     if (live) { section = null; windows = null; if (alive(bar)) deps.shield.verify(bar); return dropDrawing(); }
     live = true; hidden = false; blocked = false; section = null; page = null; apps = null; windows = null; pendingDraw = false;
+    home = shared().id; // «Сменить экран» плашку за собой не тянет
     try { hotkey = globalShortcut.register(HOTKEY, toggle) === true; } catch (_) { hotkey = false; }
     makeBar();
     try {
@@ -183,7 +211,8 @@ function createShareBar(electron, deps) {
 
   function end() {
     if (!live) return;
-    live = false; page = null; windows = null; section = null; hidden = false; pendingDraw = false;
+    live = false; page = null; windows = null; section = null; hidden = false; pendingDraw = false; drag = null;
+    clearTimeout(settle);
     stopDrawing();
     if (hotkey) try { globalShortcut.unregister(HOTKEY); } catch (_) {}
     hotkey = false;
@@ -214,7 +243,7 @@ function createShareBar(electron, deps) {
   }
   function confirmHide() {
     explained = true;
-    try { fs.writeFileSync(deps.file, JSON.stringify({ explained: true })); } catch (_) {}
+    save();
     hide();
   }
   function show() {
@@ -252,8 +281,7 @@ function createShareBar(electron, deps) {
       refresh();
     });
     // Клик по холсту поднимает его над остальными окнами; плашка и инструменты — его дочерние, поэтому всегда выше.
-    const a = display.workArea || display.bounds;
-    tools = makeWindow("tools", { x: Math.round(a.x + a.width / 2 - 300), y: a.y + a.height - 72 - BOTTOM, width: 600, height: 72 });
+    tools = makeWindow("tools", boundsOf("tools", { w: 600, h: 72 }));
     try { tools.setParentWindow(mine); if (alive(bar)) { bar.setParentWindow(mine); deps.shield.verify(bar); } } catch (_) {}
     tools.webContents.once("did-finish-load", refresh);
   }
@@ -271,6 +299,32 @@ function createShareBar(electron, deps) {
     if (alive(canvas)) { stopDrawing(); section = deps.display() ? "drawingGone" : "oneWindow"; }
     refresh();
   }
+  /** Мониторы подключили, отключили или поменяли масштаб: рисунок убрать, плашку — на её место на том, что есть. */
+  function displaysChanged() {
+    drag = null;
+    dropDrawing();
+    place(bar);
+    // Windows переставляет окна пропавшего монитора сама и позже нас.
+    clearTimeout(settle);
+    settle = setTimeout(() => place(bar), SETTLE_MS);
+    settle.unref?.();
+  }
+
+  // ---------- перетаскивание ----------
+  // Ведём окно сами, а не через app-region: так тянется и окно без фокуса, край держится сразу, место известно точно.
+  function dragged(win, phase) {
+    if (phase === "start") { drag = { win, from: screen.getCursorScreenPoint(), bounds: win.getBounds(), moved: false }; return; }
+    if (drag?.win !== win) return;
+    if (phase === "end") { if (drag.moved) save(); drag = null; return; }
+    const at = screen.getCursorScreenPoint(), dx = at.x - drag.from.x, dy = at.y - drag.from.y;
+    if (!drag.moved && !dx && !dy) return;
+    drag.moved = true;
+    const display = screen.getDisplayNearestPoint(at), a = areaOf(display);
+    const next = placed(spotOf({ ...drag.bounds, x: drag.bounds.x + dx, y: drag.bounds.y + dy }, a), win.size, a);
+    spots[kindOf(win)] = { display: display.id, ...spotOf(next, a) };
+    place(win);
+  }
+
   /** Запросы — в окне MU Station под холстом: клики должны проходить сквозь него. */
   function openRequests() { if (alive(canvas)) setPen({ tool: "mouse" }); deps.openWindow(); }
   function setPen(change) {
@@ -337,16 +391,17 @@ function createShareBar(electron, deps) {
   ipcMain.on("bar:size", (e, size) => {
     const win = owner(e);
     if (!win || !Number.isFinite(size?.w) || !Number.isFinite(size?.h)) return;
-    const a = area(), next = resized(win.getBounds(), size, a);
-    if (win === tools) next.y = a.y + a.height - next.height - BOTTOM;
-    win.setBounds(next);
+    win.size = size;
+    place(win);
     if (win === tools) { if (!win.isVisible()) reveal(win); return; }
     win.ready = true;
     if (!win.isVisible()) refresh();
   });
 
-  return { begin, end, update, refresh, toggle, show, hide, stopDrawing, dropDrawing, menu, view, toolsView, act: (name, arg) => ACTIONS[name]?.(arg),
+  ipcMain.on("bar:drag", (e, phase) => { const win = owner(e); if (win?.size) dragged(win, phase); });
+
+  return { begin, end, update, refresh, toggle, show, hide, stopDrawing, dropDrawing, displaysChanged, menu, view, toolsView, act: (name, arg) => ACTIONS[name]?.(arg),
            get state() { return { live, hidden, blocked, section, hotkey, drawing: alive(canvas), pen: { ...pen } }; } };
 }
 
-module.exports = { createShareBar, cleanState, isShown, resized, HOTKEY, HOTKEY_TITLE };
+module.exports = { createShareBar, cleanState, isShown, placed, cleanSpot, HOTKEY, HOTKEY_TITLE };

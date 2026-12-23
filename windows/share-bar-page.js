@@ -20,6 +20,16 @@ function render(view, build) {
 // Размер — по содержимому; его ждёт main, чтобы показать окно.
 function report() { const r = box.getBoundingClientRect(); window.bar.size(r.width, r.height); }
 
+// Плашку тянут за любое место, кроме кнопок и списков. Захват указателя: быстрое движение не теряет окно.
+box.addEventListener("pointerdown", (e) => {
+  if (e.button !== 0 || e.target.closest("button, label, .list")) return;
+  box.setPointerCapture(e.pointerId);
+  box.classList.add("dragging");
+  window.bar.drag("start");
+});
+box.addEventListener("pointermove", () => { if (box.classList.contains("dragging")) window.bar.drag("move"); });
+box.addEventListener("lostpointercapture", () => { if (box.classList.contains("dragging")) { box.classList.remove("dragging"); window.bar.drag("end"); } });
+
 window.bar.onSafe((on) => document.body.classList.toggle("safe", on));
 
 window.bar.onView((v) => render(v, () => {

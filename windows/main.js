@@ -667,7 +667,7 @@ app.whenReady().then(() => {
     screen.on(event, () => {
       // Странице — список мониторов для зрителей заново.
       if (window && !window.isDestroyed()) window.webContents.send("displays-changed");
-      shareBar?.dropDrawing(); // холст стоял по старым границам монитора
+      shareBar?.displaysChanged(); // холст стоял по старым границам монитора, плашка могла остаться за краем
       if (!overlay || overlay.isDestroyed()) return;
       // Масштаб монитора сменился — Windows меняет и размер окна меток (WM_DPICHANGED): ставим его заново.
       placedOn = null; placing = null;

@@ -7,7 +7,7 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const { EventEmitter } = require("node:events");
-const { createShareBar, cleanState, isShown, resized } = require("../share-bar");
+const { createShareBar, cleanState, isShown, placed, cleanSpot } = require("../share-bar");
 const { createShield, parseAffinity } = require("../capture-shield");
 const { shape, alphaAt } = require("../share-draw-page");
 const i18n = require("../i18n");
@@ -33,19 +33,27 @@ function setup(over = {}) {
       for (const w of windows) if (w.parent === this) w.close(); this.emit("closed"); } } // Windows закрывает и дочерние
     get safe() { return this.sent.filter(([c]) => c === "bar:safe").at(-1)?.[1] === true; }
   }
-  const electron = { BrowserWindow, ipcMain: { on: (n, f) => ipc.set(n, f) }, screen: { getPrimaryDisplay: () => DISPLAY }, nativeImage: { createFromPath: (p) => p },
+  const electron = { BrowserWindow, ipcMain: { on: (n, f) => ipc.set(n, f) }, screen: { getPrimaryDisplay: () => world.displays[0], getAllDisplays: () => world.displays, getCursorScreenPoint: () => world.cursor,
+      getDisplayNearestPoint: (p) => world.displays.find(({ bounds: b }) => p.x >= b.x && p.x < b.x + b.width && p.y >= b.y && p.y < b.y + b.height) || world.displays[0] }, nativeImage: { createFromPath: (p) => p },
     Menu: { buildFromTemplate: (m) => m },
     Tray: class { constructor() { trays.push(this); this.events = {}; } setToolTip() {} on(n, f) { this.events[n] = f; } setContextMenu(m) { this.menu = m; } destroy() { this.destroyed = true; } },
     globalShortcut: { register: (k, f) => { if (over.keyTaken) return false; keys.set(k, f); return true; }, unregister: (k) => keys.delete(k) } };
-  const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "mu-bar-")), "share-bar.json");
+  const file = over.file || path.join(fs.mkdtempSync(path.join(os.tmpdir(), "mu-bar-")), "share-bar.json");
   // Что помощник видит на окне: по умолчанию защита встаёт, как просили.
-  const world = { display: DISPLAY, affinity: (win) => (win.protect ? 0x11 : 0), notes: [], copied: [], open: [{ id: "window:7:0", name: "Отчёт — Word" }, { id: "window:8:0", name: "Чат", on: true }] };
+  const world = { display: DISPLAY, displays: over.displays || [DISPLAY], cursor: { x: 0, y: 0 }, affinity: (win) => (win.protect ? 0x11 : 0), notes: [], copied: [], open: [{ id: "window:7:0", name: "Отчёт — Word" }, { id: "window:8:0", name: "Чат", on: true }] };
   const bar = createShareBar(electron, { t: i18n.translator("ru"), file, icon: "tray-live.png", command: (c) => commands.push(c), display: () => world.display, windowMonitor: () => 1,
     monitors: () => ({ list: [{ n: 1 }, { n: 2 }], current: world.display ? 1 : 0 }), allowMonitor: (n, id) => allowed.push(id ? [n, id] : n), windows: async () => world.open, audioApps: async () => ["discord.exe"], shield: createShield((win, done) => done(world.affinity(win)), over.verifyMs), notify: (n) => world.notes.push(n), copyText: (x) => world.copied.push(x), openWindow: () => commands.push("window") });
   const find = (name) => windows.filter((w) => !w.destroyed && w.file === name);
   return { bar, world, windows, ipc, keys, trays, commands, allowed, file,
     win: () => find("share-bar.html")[0], tools: () => find("share-bar.html")[1], canvas: () => find("share-draw.html")[0],
     begin() { bar.begin(); this.win().loaded(); },
+    /** Мышью: взять в точке from, провести через points, отпустить. */
+    drag(win, from, ...points) {
+      const send = (phase) => ipc.get("bar:drag")({ sender: win.webContents }, phase);
+      world.cursor = from; send("start");
+      for (const p of points) { world.cursor = p; send("move"); }
+      send("end");
+    },
     press(act, arg, from = this.win()) { ipc.get("bar:act")({ sender: from.webContents }, act, arg); } };
 }
 const labels = (w) => w.bar.view().buttons.map((b) => b.label);
@@ -167,8 +175,8 @@ test("кнопки — только из своих окон; состояние
 });
 
 test("размер плашки меняется вокруг середины и не выходит за экран", () => {
-  assert.deepEqual(resized({ x: 760, y: 8, width: 400, height: 48 }, { w: 600, h: 200 }, DISPLAY.workArea), { x: 660, y: 8, width: 600, height: 200 });
-  assert.equal(resized({ x: -300, y: 8, width: 400, height: 48 }, { w: 600, h: 48 }, DISPLAY.workArea).x, 0);
+  assert.deepEqual(placed({ x: 0.5, y: 8 / 1040 }, { w: 600, h: 200 }, DISPLAY.workArea), { x: 660, y: 8, width: 600, height: 200 });
+  assert.deepEqual(placed({ x: 0, y: 1 }, { w: 600, h: 48 }, DISPLAY.workArea), { x: 0, y: 992, width: 600, height: 48 });
 });
 
 test("фигуры холста и «Исчезает»", () => {
@@ -324,4 +332,80 @@ test("окно закрылось до переключения: сказано,
   assert.equal(w.bar.view().details.title, "Не получилось переключить");
   w.world.affinity = () => 0; w.bar.begin();
   assert.ok(!w.win().visible);
+});
+
+const SECOND = { id: 2, bounds: { x: 1920, y: 0, width: 2560, height: 1440 }, workArea: { x: 1920, y: 0, width: 2560, height: 1400 } };
+const inside = (b, { workArea: a }) => b.x >= a.x && b.y >= a.y && b.x + b.width <= a.x + a.width && b.y + b.height <= a.y + a.height;
+
+test("перетаскивание: плашка идёт за курсором, за край не выходит, место помнится до следующего эфира и после перезапуска", () => {
+  const w = setup();
+  w.begin();
+  assert.deepEqual(w.win().bounds, { x: 710, y: 8, width: 500, height: 50 });
+  w.drag(w.win(), { x: 730, y: 20 }, { x: 600, y: 200 }, { x: 530, y: 320 });
+  assert.deepEqual(w.win().bounds, { x: 510, y: 308, width: 500, height: 50 });
+  // Раскрылся раздел — растёт от того же места; закрылся — место прежнее.
+  const size = (win, s) => w.ipc.get("bar:size")({ sender: win.webContents }, s);
+  size(w.win(), { w: 560, h: 260 }); assert.deepEqual(w.win().bounds, { x: 480, y: 308, width: 560, height: 260 });
+  size(w.win(), { w: 500, h: 50 }); assert.deepEqual(w.win().bounds, { x: 510, y: 308, width: 500, height: 50 });
+  w.bar.end(); w.begin();
+  assert.deepEqual(w.win().bounds, { x: 510, y: 308, width: 500, height: 50 }, "следующий эфир");
+  const again = setup({ file: w.file }); again.begin();
+  assert.deepEqual(again.win().bounds, { x: 510, y: 308, width: 500, height: 50 }, "после перезапуска");
+  for (const far of [{ x: -900, y: -900 }, { x: 5000, y: 5000 }]) { again.drag(again.win(), { x: 520, y: 320 }, far); assert.ok(inside(again.win().bounds, DISPLAY), JSON.stringify(far)); }
+  // У нижнего края раздел сдвигает плашку вверх, закрытый — возвращает вниз.
+  const low = { ...again.win().bounds };
+  const grow = (s) => again.ipc.get("bar:size")({ sender: again.win().webContents }, s);
+  grow({ w: 500, h: 300 }); assert.ok(inside(again.win().bounds, DISPLAY));
+  grow({ w: 500, h: 50 }); assert.deepEqual(again.win().bounds, low);
+});
+
+test("клик по плашке без движения места не запоминает; подсказка «Скрыть» и место хранятся вместе; кнопки работают", () => {
+  const w = setup();
+  w.begin();
+  w.drag(w.win(), { x: 730, y: 20 }, { x: 730, y: 20 });
+  assert.equal(fs.existsSync(w.file), false);
+  w.drag(w.win(), { x: 730, y: 20 }, { x: 740, y: 40 });
+  w.press("hide"); w.press("confirmHide");
+  const saved = JSON.parse(fs.readFileSync(w.file, "utf8"));
+  assert.ok(saved.explained === true && saved.bar.display === 1);
+  w.press("stop"); assert.deepEqual(w.commands, [{ type: "stop" }]);
+  // Чужое окно и движение без начала ничего не двигают.
+  const before = { ...w.win().bounds }; w.world.cursor = { x: 5, y: 500 };
+  w.ipc.get("bar:drag")({ sender: {} }, "start"); w.ipc.get("bar:drag")({ sender: w.win().webContents }, "move");
+  assert.deepEqual(w.win().bounds, before);
+});
+
+test("мониторы: перетащили на второй; его отключили — на оставшемся; вернули — обратно; сменили масштаб — та же доля", async () => {
+  const w = setup({ displays: [DISPLAY, SECOND] });
+  w.begin();
+  w.drag(w.win(), { x: 730, y: 20 }, { x: 3200, y: 700 });
+  const there = { ...w.win().bounds };
+  assert.ok(inside(there, SECOND));
+  w.world.displays = [DISPLAY]; w.bar.displaysChanged();
+  assert.ok(inside(w.win().bounds, DISPLAY));
+  // Windows сама переставила окно позже — возвращаем.
+  w.win().bounds = { x: 4000, y: 9, width: 500, height: 50 };
+  await new Promise((r) => setTimeout(r, 750));
+  assert.ok(inside(w.win().bounds, DISPLAY));
+  w.world.displays = [DISPLAY, SECOND]; w.bar.displaysChanged();
+  assert.deepEqual(w.win().bounds, there);
+  // Масштаб 200 %: рабочая область в DIP вдвое меньше.
+  const half = { ...SECOND, bounds: { x: 1920, y: 0, width: 1280, height: 720 }, workArea: { x: 1920, y: 0, width: 1280, height: 680 } };
+  w.world.displays = [DISPLAY, half]; w.bar.displaysChanged();
+  const b = w.win().bounds;
+  assert.ok(inside(b, half) && Math.abs((b.x + b.width / 2 - 1920) / 1280 - (there.x + there.width / 2 - 1920) / 2560) < 0.001);
+  w.bar.end();
+});
+
+test("«Сменить экран» неперетащенную плашку не двигает; инструменты рисования тоже тянутся; испорченное место — обычное", () => {
+  const w = setup({ displays: [DISPLAY, SECOND] });
+  w.begin(); w.world.display = SECOND; w.bar.begin();
+  w.ipc.get("bar:size")({ sender: w.win().webContents }, { w: 520, h: 50 });
+  assert.ok(inside(w.win().bounds, DISPLAY));
+  w.world.display = DISPLAY; w.press("draw"); w.tools().loaded();
+  assert.deepEqual(w.tools().bounds, { x: 710, y: 976, width: 500, height: 50 });
+  w.drag(w.tools(), { x: 720, y: 980 }, { x: 420, y: 480 });
+  assert.deepEqual(w.tools().bounds, { x: 410, y: 476, width: 500, height: 50 });
+  for (const bad of [null, 1, {}, { display: 1, x: 2, y: 0 }, { display: "1", x: 0, y: 0 }, { display: 1, x: NaN, y: 0 }]) assert.equal(cleanSpot(bad), null);
+  assert.deepEqual(cleanSpot({ display: 1, x: 0.2, y: 0, z: 9 }), { display: 1, x: 0.2, y: 0 });
 });
