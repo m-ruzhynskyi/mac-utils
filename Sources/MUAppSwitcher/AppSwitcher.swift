@@ -332,16 +332,7 @@ package final class AppSwitcher: NSObject, ObservableObject {
             for windowID in ids {
                 guard self.active else { return }
                 guard let window = content.windows.first(where: { $0.windowID == windowID }) else { continue }
-                let filter = SCContentFilter(desktopIndependentWindow: window)
-                let config = SCStreamConfiguration()
-                let frame = window.frame
-                let scale = min(1, 480 / max(frame.width, frame.height, 1)) * 2
-                config.width = max(1, Int(frame.width * scale))
-                config.height = max(1, Int(frame.height * scale))
-                config.showsCursor = false
-                config.ignoreShadowsSingleWindow = true
-                if let image = try? await SCScreenshotManager.captureImage(contentFilter: filter,
-                                                                          configuration: config) {
+                if let image = await WindowThumbnail.capture(window) {
                     self.previews[windowID] = NSImage(cgImage: image, size: NSSize(width: image.width, height: image.height))
                 }
             }
@@ -366,7 +357,7 @@ package final class AppSwitcher: NSObject, ObservableObject {
         hold.end()
         panel.hide()
         if items.indices.contains(selected) {
-            if let action = items[selected].action { action() } else { WindowActivation.activate(items[selected]) }
+            if let action = items[selected].action { action() } else { WindowActivation.activate(items[selected].target) }
         }
     }
 

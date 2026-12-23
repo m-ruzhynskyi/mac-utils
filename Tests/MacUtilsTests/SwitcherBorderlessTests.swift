@@ -1,5 +1,5 @@
 import ApplicationServices
-import MUAppSwitcher
+import MUCore
 import XCTest
 
 /// Окно без рамки на весь экран (стрим, игра) macOS отдаёт как `AXUnknown` — в ⌥Tab оно должно быть.
