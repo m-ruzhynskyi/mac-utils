@@ -213,7 +213,7 @@ final class ScalerTests: XCTestCase {
     }
 
     /// Апаратний декодер віддає стиснені `&8v0`, `&8f0`, `&8v4`, `&8f4` (у віртуальному Mac можуть бути й звичайні). Збільшуються всі, вихід
-    /// нестиснений, а картинка — байт у байт та сама, що з розпакованої копії того самого кадру.
+    /// нестиснений, а картинка — та сама, що з розпакованої копії того самого кадру: на справжньому Mac байт у байт.
     func testFramesOfTheRealDecoder() throws {
         let engine = try engine(), size = CGSize(width: 856, height: 556)
         for (codec, plain, packed) in [(VideoDecoder.Codec.hevc, "420v", "&8v0"), (.h264, "420v", "&8v0"), (.hevc, "420f", "&8f0"), (.h264, "420f", "&8f0"),
@@ -243,7 +243,12 @@ final class ScalerTests: XCTestCase {
             XCTAssertEqual(VTPixelTransferSessionTransferImage(try XCTUnwrap(transfer), from: image, to: copy), noErr)
             CVBufferPropagateAttachments(image, copy)
             let reference = try XCTUnwrap(try scale(engine, copy, size).flatMap(CMSampleBufferGetImageBuffer))
-            XCTAssertEqual(try bytes(result), try bytes(reference), name)
+            let off = difference(try bytes(result), try bytes(reference))
+            // Для звичайного кадру видно й те, чи не змінила його сама копія.
+            let unpacked = format == Self.code(plain) ? difference(try bytes(image), try bytes(copy)) : nil
+            print("кадр декодера \(name): відхилення \(off), копія \(unpacked.map { "\($0)" } ?? "стиснений")")
+            // GPU віртуального Mac (раннер CI) округлює по-своєму; зіпсований кадр розійшовся б на десятки.
+            XCTAssertLessThanOrEqual(off.most, Self.isVirtual ? 2 : 0, "\(name): \(off)")
             XCTAssertGreaterThan(Set(try bytes(result)[0]).count, 20, "справді картинка")
         }
     }
@@ -252,6 +257,17 @@ final class ScalerTests: XCTestCase {
         var value: Int32 = 0, size = MemoryLayout<Int32>.size
         return sysctlbyname("kern.hv_vmm_present", &value, &size, nil, 0) == 0 && value != 0
     }()
+
+    /// Найбільша різниця байтів і скільки їх різних.
+    private func difference(_ a: [Data], _ b: [Data]) -> (most: Int, count: Int) {
+        guard a.map(\.count) == b.map(\.count) else { return (255, -1) }
+        return zip(a, b).reduce(into: (most: 0, count: 0)) { all, pair in
+            for (x, y) in zip(pair.0, pair.1) where x != y {
+                all.most = max(all.most, abs(Int(x) - Int(y)))
+                all.count += 1
+            }
+        }
+    }
 
     /// Площини без відступів у кінці рядків.
     private func bytes(_ image: CVPixelBuffer) throws -> [Data] {
