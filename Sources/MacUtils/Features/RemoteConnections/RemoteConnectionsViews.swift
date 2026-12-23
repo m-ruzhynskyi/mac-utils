@@ -281,7 +281,7 @@ struct RemoteSectionsList: View {
                                           favorite: center.isFavorite(record), dimmed: dimmed.contains(program),
                                           onFavorite: { center.toggleFavorite(record) },
                                           onConnect: { model.select(row); model.connectSelected() },
-                                          onDetails: { model.select(row); center.detailsRecord = record })
+                                          onDetails: { model.select(row); model.showDetails(record) })
                                     .id(row.id)
                                     .onTapGesture { model.select(row) }
                                     .contextMenu {
@@ -290,7 +290,7 @@ struct RemoteSectionsList: View {
                                         Button(center.isFavorite(record) ? L("Убрать из избранного") : L("В избранное")) {
                                             center.toggleFavorite(record)
                                         }
-                                        Button(L("Подробности")) { center.detailsRecord = record }
+                                        Button(L("Подробности")) { model.showDetails(record) }
                                         if record.hasAccountPassword {
                                             Button(L("Скопировать пароль учётки")) { center.copySecret(.accountPassword, of: record) }
                                         }

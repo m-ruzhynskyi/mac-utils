@@ -2101,6 +2101,23 @@
         }
       }
     },
+    "Windows App не открылся — адрес скопирован" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Windows App didn’t open — address copied"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Windows App не відкрився — адресу скопійовано"
+          }
+        }
+      }
+    },
     "Windows App не установлен — адрес скопирован" : {
       "extractionState" : "manual",
       "localizations" : {

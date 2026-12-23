@@ -29,6 +29,17 @@ public enum ConnectionLists {
         if let i = store.favoriteIDs.firstIndex(of: key) { store.favoriteIDs.remove(at: i) } else { store.favoriteIDs.append(key) }
     }
 
+    /// Ключ записи поменялся (в файле исправили её ID): избранное и недавние остаются за ней, на том же месте.
+    public static func rename(_ old: String, to new: String, in store: RemotePreferencesStore) {
+        guard old != new else { return }
+        let moved = { (ids: [String]) -> [String] in
+            var seen = Set<String>()
+            return ids.map { $0 == old ? new : $0 }.filter { seen.insert($0).inserted }
+        }
+        if store.favoriteIDs.contains(old) { store.favoriteIDs = moved(store.favoriteIDs) }
+        if store.recentIDs.contains(old) { store.recentIDs = moved(store.recentIDs) }
+    }
+
     /// После подключения: ID — первым в «Недавних», не больше пяти.
     public static func noteConnected(_ record: ConnectionRecord, in store: RemotePreferencesStore) {
         var recent = store.recentIDs.filter { $0 != record.favoriteKey }

@@ -165,6 +165,7 @@ struct RemoteHUDContent: Equatable {
         case .fileUnavailable(let code):
             return RemoteHUDContent(tone: .danger, title: L("Файл подключений не прочитан"),
                                     detail: code == .locked ? L("Файл занят другой программой — попробуйте ещё раз.")
+                                        : code == .cloud ? L("Файл ещё скачивается")
                                                             : L("Проверьте, что файл на месте, и повторите."),
                                     actions: [.retry, .close])
         }
@@ -281,7 +282,8 @@ private struct RemoteHUDView: View {
 final class RemoteHUDController {
     static let shared = RemoteHUDController()
 
-    var onAction: ((RemoteHUDAction) -> Void)?
+    /// Кнопки карточки. Работают и у сообщений без подключения (RDP, копирование, «не удалось прочитать файл»).
+    var onAction: ((RemoteHUDAction) -> Void)? = { RemoteConnectionsCenter.shared.handle($0) }
     private var panel: NSPanel?
     private var model: RemoteHUDModel?
     private var generation = 0

@@ -24,6 +24,11 @@ final class RemotePaletteController: NSObject, NSWindowDelegate {
 
     func show() {
         RemoteConnectionsCenter.shared.start()
+        model.beforeConnect = { [weak self] in self?.close() }
+        model.openDetails = { [weak self] record in
+            self?.close()
+            Self.showDetails(record)
+        }
         model.query = ""
         model.filter = .all
         model.selection = 0
@@ -37,6 +42,13 @@ final class RemotePaletteController: NSObject, NSWindowDelegate {
         panel.makeKeyAndOrderFrontOnScreen("Палитра подключений")
         installMonitor()
         NotificationCenter.default.post(name: Self.didShow, object: nil)
+    }
+
+    /// Подробности показывает вкладка «Удалённые» панели — открыть её.
+    private static func showDetails(_ record: ConnectionRecord) {
+        RemoteConnectionsCenter.shared.detailsRecord = record
+        UserDefaults.standard.set(SettingsSection.remote.rawValue, forKey: Pref.toolsTab)
+        ToolsWindowController.shared.show()
     }
 
     func close() {
