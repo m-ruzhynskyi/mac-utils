@@ -93,7 +93,10 @@ final class DockPicker {
     /// Открыт наведением: уходит вслед за курсором.
     private(set) var isHover = false
     private var model: DockPickerModel?
-    private var panel: NSPanel?
+    /// Одно окно на всё время: его номер не меняется, и из трансляции его убирают один раз.
+    private let panel = DockPickerPanel()
+    private var wasOrdered = false
+    var veil = DockVeil()
     private var monitor: Any?
     private var capture: Task<Void, Never>?
     private var place: (anchor: CGPoint, placement: DockPlacement, visible: CGRect) = (.zero, .bottom, .zero)
@@ -107,10 +110,12 @@ final class DockPicker {
         self.model = model
         self.choose = choose
         place = (anchor, placement, visible)
-        let panel = DockPickerPanel()
-        self.panel = panel
         layout()
+        let isNew = !wasOrdered
+        wasOrdered = true
+        if isNew, veil.isLive() { panel.alphaValue = 0 }
         panel.orderFrontRegardlessOnScreen("Dock: выбор окна")
+        if panel.alphaValue == 0, isNew { veil.hideFromViewers { [weak panel] in panel?.alphaValue = 1 } }
         // Клик мимо — в чужих окнах; свои (панель Dock) закрывают выбор сами.
         monitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown]) { [weak self] _ in
             MainActor.assumeIsolated { self?.close() }
@@ -121,11 +126,12 @@ final class DockPicker {
     /// Клик по иконке с уже открытым превью: теперь оно не уходит за курсором.
     func keep() { isHover = false }
 
-    var windowNumber: Int { panel?.windowNumber ?? 0 }
+    var windowNumber: Int { panel.windowNumber }
+    var alpha: CGFloat { panel.alphaValue }
 
     /// Курсор над превью или на пути к нему от панели `dock`.
     func holds(_ cursor: CGPoint, dock: CGRect) -> Bool {
-        guard let panel else { return false }
+        guard target != nil else { return false }
         let slack = DockPickerLayout.gap
         return panel.frame.insetBy(dx: -slack, dy: -slack).contains(cursor) || dock.insetBy(dx: -slack, dy: -slack).contains(cursor)
     }
@@ -149,9 +155,8 @@ final class DockPicker {
         capture = nil
         if let monitor { NSEvent.removeMonitor(monitor) }
         monitor = nil
-        panel?.orderOut(nil)
-        panel?.contentView = nil
-        panel = nil
+        panel.orderOut(nil)
+        panel.contentView = nil
         // Картинки не переживают выбор (A10).
         model?.images = [:]
         model = nil
@@ -161,8 +166,9 @@ final class DockPicker {
     }
 
     private func layout() {
-        guard let model, let panel else { return }
+        guard let model else { return }
         let view = DockPickerView(model: model, layout: DockPickerLayout(count: model.cards.count, width: place.visible.width, isColumn: place.placement.isVertical),
+                                  hidesTips: veil.isLive(),
                                   choose: { [weak self] in self?.choose($0) },
                                   allowImages: { [weak self] in
                                       self?.close()

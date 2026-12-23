@@ -40,8 +40,12 @@ package struct DockDisplay: Equatable, Sendable {
     /// Видимый на нём Space и его номер; nil — закрытые функции недоступны (S2).
     package let space: DockSpaceKey?
     package let spaceNumber: Int?
+    /// Видимый Space — программа на весь экран.
+    package let isFullScreenSpace: Bool
 
-    package init(id: CGDirectDisplayID, frame: CGRect, uuid: String = "", space: DockSpaceKey? = nil, spaceNumber: Int? = nil) {
+    package init(id: CGDirectDisplayID, frame: CGRect, uuid: String = "", space: DockSpaceKey? = nil, spaceNumber: Int? = nil,
+                 isFullScreenSpace: Bool = false) {
+        self.isFullScreenSpace = isFullScreenSpace
         self.id = id; self.frame = frame; self.uuid = uuid; self.space = space; self.spaceNumber = spaceNumber
     }
 }
@@ -144,7 +148,12 @@ package enum DockComposer {
         // Не выбрана, но кроме скрытого окна ничего нет — закреплённая тоже выглядит незапущенной (D10).
         let concealed = secret.union(onHidden.subtracting(placed.map(\.window.pid)))
         let covered = Set(placed.filter { item in
-            !item.window.isAway && !item.window.isElsewhere && displays.contains { $0.id == item.display && $0.frame == item.window.frame }
+            !item.window.isAway && !item.window.isElsewhere && displays.contains {
+                // Под вырезом камеры полноэкранное окно начинается ниже верха экрана. Так же стоит и просто развёрнутое
+                // окно при спрятанном системном Dock — отличает их только вид Space.
+                $0.id == item.display && ($0.frame == item.window.frame
+                    || $0.isFullScreenSpace && AXWindowInfo.covers(item.window.frame, display: $0.frame))
+            }
         }.map(\.display))
         func rank(_ window: DockWindow) -> Int { window.isAway ? 2 : window.isElsewhere ? 1 : 0 }
         let ordered = (0...2).flatMap { level in placed.filter { rank($0.window) == level } }

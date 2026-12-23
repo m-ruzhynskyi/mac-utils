@@ -6,12 +6,14 @@ import SwiftUI
 package struct DockPickerView: View {
     @ObservedObject var model: DockPickerModel
     let layout: DockPickerLayout
+    /// Подсказка — отдельное окно, из трансляции её не убрать.
+    let hidesTips: Bool
     let choose: (CGWindowID) -> Void
     let allowImages: () -> Void
     @State private var hovered: CGWindowID?
 
-    package init(model: DockPickerModel, layout: DockPickerLayout, choose: @escaping (CGWindowID) -> Void, allowImages: @escaping () -> Void) {
-        self.model = model; self.layout = layout; self.choose = choose; self.allowImages = allowImages
+    package init(model: DockPickerModel, layout: DockPickerLayout, hidesTips: Bool = false, choose: @escaping (CGWindowID) -> Void, allowImages: @escaping () -> Void) {
+        self.model = model; self.layout = layout; self.hidesTips = hidesTips; self.choose = choose; self.allowImages = allowImages
     }
 
     package var body: some View {
@@ -61,7 +63,7 @@ package struct DockPickerView: View {
             .onHover { inside in
                 if inside { hovered = card.id } else if hovered == card.id { hovered = nil }
             }
-            .help(title(card, index))
+            .tip(title(card, index), isHidden: hidesTips)
             .accessibilityLabel(card.isAway ? L("%@, свёрнуто", title(card, index)) : title(card, index))
             .accessibilityAddTraits(card.isActive ? .isSelected : [])
     }

@@ -1,5 +1,6 @@
 import AppKit
 import MUCore
+import MUDesign
 
 /// Полна ли корзина; nil в составе панели — корзину не показываем.
 package enum DockTrashState: Equatable, Sendable { case empty, full }
@@ -29,6 +30,10 @@ package struct DockTrash {
             NSWorkspace.shared.recycle(urls) { moved, error in
                 // Без имён файлов.
                 Log.window.info("Dock: в корзину \(moved.count) из \(urls.count), ошибка: \((error as NSError?)?.code ?? 0)")
+                guard error != nil || moved.count < urls.count else { return }
+                Task { @MainActor in
+                    Toast.show(L("Не всё удалось переместить в корзину"), symbol: "exclamationmark.triangle.fill", tint: .orange)
+                }
             }
         })
 

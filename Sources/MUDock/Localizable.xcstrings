@@ -171,6 +171,23 @@
         }
       }
     },
+    "Не всё удалось переместить в корзину" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Some items couldn’t be moved to the Trash"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не все вдалося перемістити у смітник"
+          }
+        }
+      }
+    },
     "Окно %lld" : {
       "extractionState" : "manual",
       "localizations" : {

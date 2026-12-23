@@ -18,6 +18,8 @@ package struct DockTrashActions {
 
 /// Что умеет панель: значок программы, клик по ней, клик по пустому месту, закрепление, корзина, настройки.
 package struct DockPanelActions {
+    /// Идёт трансляция: подсказки и меню — отдельные окна системы, их увидели бы зрители. На это время их нет.
+    let hidesTips: Bool
     let icon: (DockItem) -> NSImage
     let open: (DockItem) -> Void
     let dismiss: () -> Void
@@ -31,11 +33,11 @@ package struct DockPanelActions {
     /// Запрос «Универсального доступа» из меню; nil — уже выдан.
     let allowWindows: (() -> Void)?
 
-    package init(icon: @escaping (DockItem) -> NSImage, open: @escaping (DockItem) -> Void = { _ in }, dismiss: @escaping () -> Void = {},
+    package init(hidesTips: Bool = false, icon: @escaping (DockItem) -> NSImage, open: @escaping (DockItem) -> Void = { _ in }, dismiss: @escaping () -> Void = {},
                  pin: @escaping (DockItem, Bool) -> Void = { _, _ in }, unpin: @escaping (DockItem) -> Void = { _ in },
                  autoHide: DockSwitch? = nil, hoverPreview: DockSwitch? = nil, trash: DockTrashActions = DockTrashActions(),
                  settings: @escaping () -> Void = {}, allowWindows: (() -> Void)? = nil) {
-        self.icon = icon; self.open = open; self.dismiss = dismiss; self.pin = pin; self.unpin = unpin; self.trash = trash; self.settings = settings
+        self.hidesTips = hidesTips; self.icon = icon; self.open = open; self.dismiss = dismiss; self.pin = pin; self.unpin = unpin; self.trash = trash; self.settings = settings
         self.allowWindows = allowWindows; self.autoHide = autoHide; self.hoverPreview = hoverPreview
     }
 }
@@ -69,22 +71,22 @@ package struct DockPanelView: View {
             ForEach(state.items.prefix(shown)) { item in
                 Button { actions.open(item) } label: { tile(item) }
                     .buttonStyle(.plain)
-                    .help(item.name)
+                    .tip(item.name, isHidden: actions.hidesTips)
                     .accessibilityLabel(item.windowCount > 0 ? L("%@, окон: %lld", item.name, item.windowCount) : item.name)
                     .accessibilityAddTraits(item.isActive ? .isSelected : [])
-                    .contextMenu {
+                    .menu(isHidden: actions.hidesTips) {
                         pinMenu(item)
                         Divider()
                         panelMenu
                     }
             }
             if shown < state.items.count { rest }
-            if let trash = state.trash { DockTrashTile(state: trash, size: iconSize, actions: actions.trash) }
+            if let trash = state.trash { DockTrashTile(state: trash, size: iconSize, actions: actions.trash, hidesTips: actions.hidesTips) }
         }
         .padding(DockMetrics.padding)
         .background(shape.fill(Color.dsPanel).onTapGesture(perform: actions.dismiss))
         .overlay(shape.strokeBorder(Color.dsLine, lineWidth: 1))
-        .contextMenu { panelMenu }
+        .menu(isHidden: actions.hidesTips) { panelMenu }
         .fixedSize()
     }
 
@@ -119,6 +121,7 @@ package struct DockPanelView: View {
         }
         .menuStyle(.borderlessButton)
         .menuIndicator(.hidden)
+        .disabled(actions.hidesTips)
         .frame(width: iconSize, height: iconSize)
         .accessibilityLabel(L("Ещё программ: %lld", state.items.count - shown))
     }
@@ -144,6 +147,7 @@ private struct DockTrashTile: View {
     let state: DockTrashState
     let size: CGFloat
     let actions: DockTrashActions
+    let hidesTips: Bool
     @State private var isTargeted = false
 
     var body: some View {
@@ -158,7 +162,7 @@ private struct DockTrashTile: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .help(L("Корзина"))
+        .tip(L("Корзина"), isHidden: hidesTips)
         .accessibilityLabel(state == .full ? L("Корзина, есть файлы") : L("Корзина"))
         .onDrop(of: [.fileURL], isTargeted: $isTargeted) { providers in
             Task { @MainActor in
@@ -174,5 +178,15 @@ private struct DockTrashTile: View {
         await withCheckedContinuation { done in
             _ = provider.loadObject(ofClass: URL.self) { url, _ in done.resume(returning: url) }
         }
+    }
+}
+
+extension View {
+    @ViewBuilder
+    func tip(_ text: String, isHidden: Bool) -> some View { if isHidden { self } else { help(text) } }
+
+    @ViewBuilder
+    func menu(isHidden: Bool, @ViewBuilder _ items: () -> some View) -> some View {
+        if isHidden { self } else { contextMenu(menuItems: items) }
     }
 }

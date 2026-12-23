@@ -1,6 +1,7 @@
 import XCTest
 @testable import MacUtils
 import MUCore
+import MUDock
 import MUFeatureCatalog
 import MUMoonlightKeys
 
@@ -9,13 +10,13 @@ import MUMoonlightKeys
 final class DockGlueTests: XCTestCase {
     /// После обновления и на чистой установке Dock ни у кого не включается сам.
     func testOffByDefault() throws {
-        Pref.register()
-        let registered = UserDefaults.standard.volatileDomain(forName: UserDefaults.registrationDomain)
-        XCTAssertEqual(registered[Pref.dock] as? Bool, false)
+        // Равенство `legacyDefaults` и `Pref.register` проверяет FeatureListTests; здесь `Pref.register` не зовём: он меняет
+        // умолчания всего процесса и мешает тестам настроек редактора.
+        XCTAssertEqual(FeatureList.legacyDefaults[Pref.dock], false)
         for existing in [true, false] {
             let name = "DockGlueTests.\(UUID().uuidString)", defaults = try XCTUnwrap(UserDefaults(suiteName: name))
             defer { defaults.removePersistentDomain(forName: name) }
-            defaults.register(defaults: registered)
+            defaults.register(defaults: FeatureList.legacyDefaults)
             let catalog = FeatureCatalog(features: FeatureList.all, defaults: defaults)
             catalog.registerDefaults()
             catalog.migrateIfNeeded(existingInstall: existing, persistedKeys: [], legacyDefaults: FeatureList.legacyDefaults,
@@ -40,5 +41,29 @@ final class DockGlueTests: XCTestCase {
         XCTAssertEqual(DockGlue.environment.isChosenHidden("com.example.secret"), true)
         XCTAssertEqual(DockGlue.environment.isChosenHidden("com.apple.Safari"), false)
         XCTAssertNil(DockGlue.environment.isChosenHidden(nil))
+    }
+
+    /// Окна Dock и «Зимы» прячутся от зрителей вместе, кто бы ни подключился первым.
+    func testShareHidesWindowsOfAll() {
+        let saved = AppRouter.shared.shareHiddenWindowNumbers
+        defer { AppRouter.shared.shareHiddenWindowNumbers = saved }
+        AppRouter.shared.shareHiddenWindowNumbers = { [] }
+        var dock: Set<Int> = [1]
+        AppRouter.shared.hideFromShare { dock }
+        AppRouter.shared.hideFromShare { [7] }
+        XCTAssertEqual(AppRouter.shared.shareHiddenWindowNumbers(), [1, 7])
+        dock = [2]
+        XCTAssertEqual(AppRouter.shared.shareHiddenWindowNumbers(), [2, 7])
+    }
+
+    /// Сторож не пускает курсор к краю на 3 pt, а наша спрятанная панель выезжает раньше — с 6 pt (K7).
+    func testEdgeGuard() {
+        let screen = CGRect(x: 0, y: 0, width: 1000, height: 700), below = CGRect(x: 0, y: 700, width: 400, height: 400)
+        let clamp = DockGlue.environment.clamp
+        XCTAssertEqual(clamp(CGPoint(x: 600, y: 699), .bottom, [screen], [screen, below]), CGPoint(x: 600, y: 697))
+        XCTAssertNil(clamp(CGPoint(x: 600, y: 690), .bottom, [screen], [screen, below]), "вдали от края курсор свободен")
+        XCTAssertNil(clamp(CGPoint(x: 200, y: 699), .bottom, [screen], [screen, below]), "за краем другой монитор")
+        XCTAssertNil(clamp(CGPoint(x: 600, y: 699), .bottom, [], [screen]), "экран не под охраной")
+        XCTAssertGreaterThan(DockReveal.zone, 3)
     }
 }

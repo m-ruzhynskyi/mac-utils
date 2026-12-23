@@ -34,7 +34,7 @@ package struct AXWindowInfo {
     }
 
     /// Весь экран или всё ниже выреза камеры (координаты CG: начало — вверху слева).
-    private static func covers(_ frame: CGRect, display: CGRect) -> Bool {
+    package static func covers(_ frame: CGRect, display: CGRect) -> Bool {
         abs(frame.minX - display.minX) <= 1 && abs(frame.maxX - display.maxX) <= 1 && abs(frame.maxY - display.maxY) <= 1
             && frame.minY >= display.minY - 1 && frame.minY <= display.minY + notchLimit
     }

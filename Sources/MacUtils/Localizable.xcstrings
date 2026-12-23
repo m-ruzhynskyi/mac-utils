@@ -1642,6 +1642,40 @@
         }
       }
     },
+    "Mac Utils включил его автоскрытие" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mac Utils turned on its auto-hide"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mac Utils увімкнув його автоприховування"
+          }
+        }
+      }
+    },
+    "Mac Utils включит автоскрытие системного Dock — ту же настройку, что ⌥⌘D. Другие настройки Dock не меняются, он не перезапускается. macOS один раз спросит, можно ли управлять System Events." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mac Utils will turn on auto-hide for the system Dock, the same setting as ⌥⌘D. No other Dock settings change, and the Dock doesn’t restart. macOS will ask once for permission to control System Events."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mac Utils увімкне автоприховування системного Dock — те саме налаштування, що ⌥⌘D. Інші налаштування Dock не змінюються, він не перезапускається. macOS один раз запитає, чи можна керувати System Events."
+          }
+        }
+      }
+    },
     "Mac Utils заметил, что его же замены возвращаются к нему по кругу, и снял перехват. Пришлите журнал." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2012,6 +2046,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Share не знайшов ДБЖ: кабель даних USB-B → USB-A напряму, ViewPower або NUT на ПК"
+          }
+        }
+      }
+    },
+    "System Events не ответил. Можно переключить автоскрытие самому: ⌥⌘D" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "System Events didn’t respond. You can switch auto-hide yourself: ⌥⌘D"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "System Events не відповів. Можна перемкнути автоприховування самостійно: ⌥⌘D"
           }
         }
       }
@@ -3028,6 +3079,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Автоматично наступна серія — відлік 5 с"
+          }
+        }
+      }
+    },
+    "Автоскрытие системного Dock у вас уже включено: эта настройка не изменится, разрешение не понадобится." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Auto-hide is already on for your system Dock. This setting won’t change, and no permission is needed."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Автоприховування системного Dock у вас уже ввімкнено: це налаштування не зміниться, дозвіл не знадобиться."
           }
         }
       }
@@ -4301,6 +4369,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Повернути розмір вікна"
+          }
+        }
+      }
+    },
+    "Вернуть системный Dock" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Restore System Dock"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Повернути системний Dock"
           }
         }
       }
@@ -10310,6 +10395,23 @@
         }
       }
     },
+    "Когда вы выключите это или выйдете из Mac Utils, прежнее значение вернётся. Если удалить Mac Utils, не выключив, Dock останется скрытым: нажмите ⌥⌘D." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "When you turn this off or quit Mac Utils, the previous setting comes back. If you delete Mac Utils without turning this off, the Dock stays hidden: press ⌥⌘D."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Коли ви вимкнете це або вийдете з Mac Utils, попереднє значення повернеться. Якщо видалити Mac Utils, не вимкнувши, Dock лишиться прихованим: натисніть ⌥⌘D."
+          }
+        }
+      }
+    },
     "Когда голова сильно повёрнута" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -13319,6 +13421,23 @@
         }
       }
     },
+    "Нет разрешения управлять System Events. Можно включить автоскрытие самому: ⌥⌘D" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No permission to control System Events. You can turn on auto-hide yourself: ⌥⌘D"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Немає дозволу керувати System Events. Можна ввімкнути автоприховування самостійно: ⌥⌘D"
+          }
+        }
+      }
+    },
     "Нет связи с ПК" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -14488,6 +14607,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Залишилося %lld, позначено %lld"
+          }
+        }
+      }
+    },
+    "Останется только эта панель. При выключении всё вернётся, как было" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Only this panel stays. Turning this off puts everything back"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Залишиться лише ця панель. Після вимкнення все повернеться, як було"
           }
         }
       }
@@ -20170,6 +20306,57 @@
         }
       }
     },
+    "Прятать" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hide"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ховати"
+          }
+        }
+      }
+    },
+    "Прятать системный Dock" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hide the system Dock"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ховати системний Dock"
+          }
+        }
+      }
+    },
+    "Прятать системный Dock?" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hide the system Dock?"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ховати системний Dock?"
+          }
+        }
+      }
+    },
     "Пустая таблица с нужными колонками и примером" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -22227,19 +22414,53 @@
         }
       }
     },
-    "Системный Dock остаётся как был. Чтобы он не занимал место рядом с этой панелью, включите его автоскрытие: ⌥⌘D." : {
+    "Системный Dock можно спрятать на странице «Dock»: Mac Utils спросит согласие и вернёт всё, как было, когда вы это выключите" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The system Dock stays as it is. To keep it from taking up space next to this one, turn on its auto-hide: ⌥⌘D."
+            "value" : "You can hide the system Dock on the Dock page: Mac Utils asks first and puts everything back when you turn it off"
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Системний Dock лишається як був. Щоб він не займав місце поруч із цією панеллю, увімкніть його автоприховування: ⌥⌘D."
+            "value" : "Системний Dock можна сховати на сторінці «Dock»: Mac Utils запитає згоду й поверне все, як було, коли ви це вимкнете"
+          }
+        }
+      }
+    },
+    "Системный Dock не изменён" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "System Dock not changed"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Системний Dock не змінено"
+          }
+        }
+      }
+    },
+    "Системный Dock спрятан" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "System Dock is hidden"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Системний Dock приховано"
           }
         }
       }
@@ -27017,6 +27238,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Що це за процес?"
+          }
+        }
+      }
+    },
+    "Чтобы Dock не выезжал поверх панели, курсор будет останавливаться чуть раньше края экрана с Dock. В полноэкранных программах и под стримом курсор свободен." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "To keep the Dock from sliding over this panel, the pointer stops just short of the display edge where the Dock is. It moves freely in full-screen apps and streams."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Щоб Dock не виїжджав поверх панелі, курсор зупинятиметься трохи раніше від краю екрана з Dock. У повноекранних програмах і під стримом курсор вільний."
           }
         }
       }

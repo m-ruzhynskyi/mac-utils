@@ -42,6 +42,11 @@ package final class AppRouter {
     package var refreshRecordingFilter: () -> Void = {}
     /// Окна других функций, которые трансляция экрана не показывает зрителям (например, оверлей «Зимы», пока он скрыт от захвата).
     package var shareHiddenWindowNumbers: () -> Set<Int> = { [] }
+    /// Добавить свои окна к тем, что трансляция уже прячет; порядок подключения функций не важен.
+    package func hideFromShare(_ numbers: @escaping () -> Set<Int>) {
+        let others = shareHiddenWindowNumbers
+        shareHiddenWindowNumbers = { others().union(numbers()) }
+    }
 
     /// Рисование поверх экрана для трансляции: начать на этом экране, закончить (если его начала трансляция), номер окна
     /// панели инструментов (зрителям не показываем) и сообщение, что рисование началось или кончилось.

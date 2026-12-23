@@ -32,6 +32,9 @@ package final class DockController: ObservableObject {
     /// О разрешении спрашиваем один раз за запуск и только по клику.
     private var askedAccess = false
     private let trash: DockTrash
+    private let system: SystemDock
+    private lazy var keeper = DockEdgeKeeper(clamp: { [weak self] in self?.environment.clamp ?? { _, _, _, _ in nil } })
+    private var checkedSystem: TimeInterval = 0
     /// Что нужно от приложения: подключает `DockGlue`.
     package var environment = DockEnvironment()
     package var openSettings: () -> Void = {}
@@ -47,9 +50,10 @@ package final class DockController: ObservableObject {
         }
     }
 
-    package init(store: DockSettingsStore = DockSettingsStore(), trash: DockTrash? = nil) {
+    package init(store: DockSettingsStore = DockSettingsStore(), trash: DockTrash? = nil, system: SystemDock? = nil) {
         self.store = store
         self.trash = trash ?? .system
+        self.system = system ?? SystemDock()
         settings = store.load()
         catalog.changed = { [weak self] in self?.refresh() }
     }
@@ -60,10 +64,68 @@ package final class DockController: ObservableObject {
         if isOn { start() } else { stop() }
     }
 
+    // MARK: Системный Dock (K1–K8)
+
+    package var systemProblem: SystemDock.Problem? { system.problem }
+    /// Автоскрытие системного Dock включили мы — есть что вернуть.
+    package var canRestoreSystemDock: Bool { system.needsRestore }
+    package var isSystemAutohideOn: Bool { system.isAutohideOn }
+
+    /// Человек согласился (или выключил). Здесь и только здесь macOS может спросить про «Автоматизацию».
+    package func setHidesSystemDock(_ isOn: Bool) {
+        settings.hidesSystemDock = isOn
+        guard isOn else { return restoreSystemDock() }
+        hideSystemDock(ask: true)
+    }
+
+    package func restoreSystemDock() {
+        settings.hidesSystemDock = false
+        objectWillChange.send()
+        system.restore()
+        updateKeeper()
+    }
+
+    /// После падения при выключенном Dock: вернуть системный по записи (K4).
+    package func recoverSystemDock() {
+        guard !isRunning, system.before != nil else { return }
+        system.restore()
+    }
+
+    private func hideSystemDock(ask: Bool) {
+        Task {
+            let outcome = await system.hide(ask: ask)
+            // Не вышло по просьбе человека — выключатель честно возвращается; причина видна на странице.
+            if outcome == .declined || (ask && outcome == .problem) { settings.hidesSystemDock = false }
+            objectWillChange.send()
+            updateKeeper()
+        }
+    }
+
+    /// Раз в секунду: не поменял ли автоскрытие человек (K5).
+    private func checkSystemDock() {
+        let now = ProcessInfo.processInfo.systemUptime
+        guard settings.hidesSystemDock, now - checkedSystem >= 1 else { return }
+        checkedSystem = now
+        if !system.check() { settings.hidesSystemDock = false }
+        // Разрешения не было, но человек включил автоскрытие сам (⌥⌘D).
+        if system.problem != nil, system.isAutohideOn { hideSystemDock(ask: false) }
+    }
+
+    private func updateKeeper() {
+        guard isRunning, system.isActive else { return keeper.update(edge: .bottom, displays: [], neighbours: []) }
+        let front = NSWorkspace.shared.frontmostApplication?.bundleIdentifier
+        let edge = system.edge
+        let guarded = DockEdgeKeeper.guarded(states, edge: edge, isStreamFront: environment.isStream(front))
+        keeper.update(edge: edge, displays: guarded.sorted().map(CGDisplayBounds),
+                      neighbours: NSScreen.screens.compactMap(\.displayID).map(CGDisplayBounds))
+    }
+
     /// Номера окон панелей и выбора: из трансляции экрана их убирают.
     package var windowNumbers: Set<Int> {
         Set((panels.values.map(\.windowNumber) + [picker.windowNumber]).filter { $0 > 0 })
     }
+
+    private var veil: DockVeil { DockVeil(isLive: environment.isLive, hideFromViewers: environment.hideFromViewers) }
 
     private func noteWindows() {
         let now = windowNumbers
@@ -86,6 +148,8 @@ package final class DockController: ObservableObject {
         observe(workspace, NSWorkspace.screensDidSleepNotification) { $0.stopTimer() }
         observe(workspace, NSWorkspace.screensDidWakeNotification) { $0.startTimer() }
         startTimer()
+        // Согласие уже дано; без разрешения при запуске не спрашиваем.
+        if settings.hidesSystemDock { hideSystemDock(ask: false) } else if system.before != nil { system.restore() }
     }
 
     package func stop() {
@@ -101,6 +165,9 @@ package final class DockController: ObservableObject {
         states = []
         tucked = [:]
         leftAt = [:]
+        // Выключили Dock или выходим: системный — как был. Выбор «прятать» остаётся до следующего включения.
+        system.restore()
+        updateKeeper()
         noteWindows()
     }
 
@@ -149,7 +216,8 @@ package final class DockController: ObservableObject {
         let displays = NSScreen.screens.compactMap { screen -> DockDisplay? in
             guard let id = screen.displayID else { return nil }
             let uuid = uuid(of: id), space = DockSpaceLayout.of(uuid, in: layouts)
-            return DockDisplay(id: id, frame: CGDisplayBounds(id), uuid: uuid, space: space?.current, spaceNumber: space?.number)
+            return DockDisplay(id: id, frame: CGDisplayBounds(id), uuid: uuid, space: space?.current, spaceNumber: space?.number,
+                               isFullScreenSpace: space.map { $0.number == nil } ?? false)
         }
         var settings = settings
         // Без закрытых функций режим всегда «только текущий» (S2).
@@ -193,12 +261,15 @@ package final class DockController: ObservableObject {
             guard let screen = screens[state.displayID] else { continue }
             let panel = panels[state.displayID] ?? DockPanel()
             panels[state.displayID] = panel
+            panel.veil = veil
             panel.update(state, visible: screen.visibleFrame, actions: actions(state))
             let frames = snapshot.windows.filter { !$0.isAway && !$0.isElsewhere }.map { Self.cocoa($0.frame) }
             tucked[state.displayID] = Tucked(isOn: settings.autoHide || state.isCovered || DockReveal.isUnder(panel: panel.dockFrame, windows: frames),
                                              keepsEdge: state.isCovered && environment.isStream(front), screen: screen.frame)
         }
         tucked = tucked.filter { wanted.contains($0.key) }
+        checkSystemDock()
+        updateKeeper()
         reveal()
         followCursor(tucked.values.contains { $0.isOn && !$0.keepsEdge })
         updatePicker()
@@ -276,7 +347,7 @@ package final class DockController: ObservableObject {
     }
 
     private func actions(_ state: DockPanelState) -> DockPanelActions {
-        DockPanelActions(icon: { [weak self] in self?.icon($0) ?? NSImage() },
+        DockPanelActions(hidesTips: environment.isLive(), icon: { [weak self] in self?.icon($0) ?? NSImage() },
                          open: { [weak self] in self?.click($0, on: state.displayID) },
                          dismiss: { [weak self] in self?.picker.close() },
                          pin: { [weak self] item, everywhere in
@@ -330,7 +401,8 @@ package final class DockController: ObservableObject {
             guard result != .cancelled, !Task.isCancelled else { return }
             if result != .raised { Log.window.info("Dock: окно не поднято: \(result.rawValue, privacy: .public)") }
             // Окна невидимого Space Accessibility не отдаёт: открываем программу, Space переключит macOS.
-            if elsewhere, result == .notFound { open(item) }
+            // Программа так и не вышла вперёд — открываем её обычным путём: клик не должен пропасть.
+            if elsewhere && result == .notFound || result == .notFront { open(item) }
             refresh()
         }
     }
@@ -340,6 +412,7 @@ package final class DockController: ObservableObject {
         let fit = DockMetrics.fit(state, visible: panel.visibleArea)
         let model = DockPickerModel(appName: item.name, icon: icon(item), cards: cards(item), showsImages: Permissions.screenRecording)
         catalog.reread(pid)
+        picker.veil = veil
         picker.open(DockPicker.Target(display: state.displayID, pid: pid), model: model,
                     anchor: DockMetrics.iconCenter(min(index, fit.shown), iconSize: fit.iconSize, state: state, panel: panel.dockFrame),
                     placement: state.placement, visible: panel.visibleArea, isHover: isHover) { [weak self] id in
@@ -406,11 +479,20 @@ package struct DockEnvironment {
     /// искусственных нажатий ему не шлём: MU Stream с захваченной мышью передал бы их на ПК, не глядя на координаты.
     package let isStream: (String?) -> Bool
 
+    /// Куда вернуть курсор от края с системным Dock; nil — оставить (`DockEdgeGuard` из «Скрытого экрана»).
+    package let clamp: @MainActor (_ point: CGPoint, _ edge: DockPlacement, _ displays: [CGRect], _ neighbours: [CGRect]) -> CGPoint?
+    /// Идёт трансляция экрана Mac Utils: новое окно зрителям не показываем ни на миг.
+    package let isLive: () -> Bool
+    /// Убрать наши окна из картинки для зрителей и сообщить, когда это сделано.
+    package let hideFromViewers: @MainActor (_ done: @escaping @MainActor () -> Void) -> Void
     /// «Скрытый экран» сейчас убирает Dock с экрана (звонок).
     package let isAway: () -> Bool
 
     package init(isHiddenDisplay: @escaping (CGDirectDisplayID) -> Bool = { _ in false }, isChosenHidden: @escaping (String?) -> Bool? = { _ in nil },
-                 isStream: @escaping (String?) -> Bool = { _ in false }, isAway: @escaping () -> Bool = { false }) {
+                 isStream: @escaping (String?) -> Bool = { _ in false }, isAway: @escaping () -> Bool = { false },
+                 isLive: @escaping () -> Bool = { false }, hideFromViewers: @escaping @MainActor (@escaping @MainActor () -> Void) -> Void = { $0() },
+                 clamp: @escaping @MainActor (CGPoint, DockPlacement, [CGRect], [CGRect]) -> CGPoint? = { _, _, _, _ in nil }) {
+        self.clamp = clamp; self.isLive = isLive; self.hideFromViewers = hideFromViewers
         self.isHiddenDisplay = isHiddenDisplay; self.isChosenHidden = isChosenHidden; self.isStream = isStream; self.isAway = isAway
     }
 }
@@ -422,6 +504,10 @@ package final class DockPanel: NSPanel {
     private(set) var visibleArea: CGRect = .zero
     private var language = ""
     private var switches: [Bool] = []
+    /// Окно ещё не убрано из трансляции: держим прозрачным.
+    private var isVeiled = false
+    private var wasOrdered = false
+    var veil = DockVeil()
     private var menus = 0
     private var slide = DockSlide()
     private var link: CADisplayLink?
@@ -468,7 +554,7 @@ package final class DockPanel: NSPanel {
 
     /// Содержимое и место. Перерисовывает, только если что-то изменилось; показывает панель `setShown`.
     package func update(_ state: DockPanelState, visible: CGRect, actions: DockPanelActions) {
-        let switches = [actions.allowWindows != nil, actions.autoHide?.isOn ?? false, actions.hoverPreview?.isOn ?? false]
+        let switches = [actions.allowWindows != nil, actions.autoHide?.isOn ?? false, actions.hoverPreview?.isOn ?? false, actions.hidesTips]
         guard state != self.state || visible != visibleArea || switches != self.switches || language != MUL10n.language.rawValue else { return }
         language = MUL10n.language.rawValue
         self.switches = switches
@@ -499,8 +585,13 @@ package final class DockPanel: NSPanel {
         guard shown != slide.isShown else { return }
         slide.set(shown)
         if shown, !isVisible {
+            let isNew = !wasOrdered
+            wasOrdered = true
+            isVeiled = isNew && veil.isLive()
             place()
             orderFrontRegardlessOnScreen("Dock")
+            // Номер у окна появляется только после показа, поэтому сначала показываем прозрачным.
+            if isVeiled { veil.hideFromViewers { [weak self] in self?.isVeiled = false; self?.place() } }
         }
         // Под тестами окна на экране нет — двигать нечего.
         guard isVisible else { return settle() }
@@ -538,7 +629,7 @@ package final class DockPanel: NSPanel {
         let base = CGPoint(x: dockFrame.minX - frame.minX, y: dockFrame.minY - frame.minY)
         let offset = reduce ? .zero : slide.offset(size: dockFrame.size, placement: state.placement)
         host.setFrameOrigin(CGPoint(x: base.x + offset.x, y: base.y + offset.y))
-        alphaValue = reduce ? slide.eased : 1
+        alphaValue = isVeiled ? 0 : reduce ? slide.eased : 1
     }
 
     /// Убрать сразу: экран отключили, программа закрывается.
@@ -549,4 +640,11 @@ package final class DockPanel: NSPanel {
         slide.finish()
         super.orderOut(sender)
     }
+}
+
+/// Новое окно во время трансляции держим прозрачным, пока его не уберут из картинки для зрителей.
+@MainActor
+struct DockVeil {
+    var isLive: () -> Bool = { false }
+    var hideFromViewers: @MainActor (_ done: @escaping @MainActor () -> Void) -> Void = { $0() }
 }

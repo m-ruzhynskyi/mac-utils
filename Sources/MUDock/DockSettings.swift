@@ -51,6 +51,8 @@ package struct DockSettings: Codable, Equatable, Sendable {
     package var hoverPreview = true
     /// Системная корзина в конце панели (T1).
     package var showsTrash = true
+    /// Прятать системный Dock (K1): только после согласия.
+    package var hidesSystemDock = false
     package var iconSize = DockIconSize.medium
     /// По UUID экрана (D5); нет записи — снизу.
     package var placements: [String: DockPlacement] = [:]
@@ -68,6 +70,7 @@ package struct DockSettings: Codable, Equatable, Sendable {
         autoHide = read(.autoHide, base.autoHide)
         hoverPreview = read(.hoverPreview, base.hoverPreview)
         showsTrash = read(.showsTrash, base.showsTrash)
+        hidesSystemDock = read(.hidesSystemDock, base.hidesSystemDock)
         iconSize = read(.iconSize, base.iconSize)
         placements = read(.placements, base.placements)
         pins = read(.pins, base.pins)
