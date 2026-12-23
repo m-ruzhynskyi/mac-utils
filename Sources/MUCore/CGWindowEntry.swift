@@ -34,6 +34,17 @@ package struct CGWindowEntry: Equatable, Sendable {
     /// Записи всех Space. Здесь много служебных и давно закрытых окон — что из этого настоящее, решает вызывающий.
     package static func all() -> [CGWindowEntry] { list([.optionAll, .excludeDesktopElements]) }
 
+    /// Заголовки этих окон одним запросом; без «Записи экрана» — пустые.
+    package static func titles(_ ids: [CGWindowID]) -> [CGWindowID: String] {
+        guard !ids.isEmpty else { return [:] }
+        var values = ids.map { UnsafeRawPointer(bitPattern: UInt($0)) }
+        guard let array = CFArrayCreate(nil, &values, values.count, nil),
+              let list = CGWindowListCreateDescriptionFromArray(array) as? [[String: Any]] else { return [:] }
+        return Dictionary(list.compactMap { info in
+            (info[kCGWindowNumber as String] as? UInt32).map { ($0, info[kCGWindowName as String] as? String ?? "") }
+        }, uniquingKeysWith: { first, _ in first })
+    }
+
     private static func list(_ options: CGWindowListOption) -> [CGWindowEntry] {
         let list = CGWindowListCopyWindowInfo(options, kCGNullWindowID) as? [[String: Any]] ?? []
         return list.compactMap(CGWindowEntry.init(info:))

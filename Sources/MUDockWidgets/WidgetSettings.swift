@@ -1,0 +1,124 @@
+import CoreGraphics
+import Foundation
+
+/// Кусочек чужого окна на панели Dock (W1–W8).
+package struct MiniWindowConfig: Codable, Equatable, Identifiable, Sendable {
+    package enum Size: String, Codable, CaseIterable, Sendable { case small, medium, large }
+    package enum Click: String, Codable, CaseIterable, Sendable { case open, zoom }
+    package enum Signal: String, Codable, CaseIterable, Sendable { case changed, frozen, none }
+
+    package var id = UUID()
+    package var bundleID: String
+    package var appName: String
+    package var title: String
+    /// Окно и программа, где его видели: пока программа не перезапущена, ищем только по ним (W5).
+    package var windowID: CGWindowID
+    package var pid: pid_t
+    /// Нужная часть в долях окна, начало вверху слева: переживает изменение размера (W1).
+    package var crop = MiniWindowConfig.whole
+    package var size = Size.medium
+    /// До 15 кадров в секунду; иначе один (W3).
+    package var isSmooth = false
+    package var click = Click.open
+    package var signal = Signal.none
+
+    package static let whole = CGRect(x: 0, y: 0, width: 1, height: 1)
+
+    package init(bundleID: String, appName: String, title: String, windowID: CGWindowID, pid: pid_t) {
+        self.bundleID = bundleID; self.appName = appName; self.title = title; self.windowID = windowID; self.pid = pid
+    }
+
+    package var name: String { title.isEmpty ? appName : title }
+}
+
+/// Показания «Монитора» (раздел 9 ТЗ). Порядок — порядок в настройках.
+package enum MonitorReading: String, Codable, CaseIterable, Sendable {
+    case cpu, memory, gpu, compressed, top
+    case battery, thermal, temperature, disk, uptime
+    case download, upload, internetPing, pcPing, pcPower
+
+    package enum Group: CaseIterable, Sendable { case load, hardware, network }
+
+    package var group: Group {
+        switch self {
+        case .cpu, .memory, .gpu, .compressed, .top: return .load
+        case .battery, .thermal, .temperature, .disk, .uptime: return .hardware
+        case .download, .upload, .internetPing, .pcPing, .pcPower: return .network
+        }
+    }
+
+    /// Краснеют от порога только они (M2).
+    package var hasAlert: Bool { self == .cpu || self == .memory || self == .gpu }
+    package var needsPC: Bool { self == .pcPing || self == .pcPower }
+}
+
+package struct MonitorConfig: Codable, Equatable, Sendable {
+    package enum Style: String, Codable, CaseIterable, Sendable { case numbers, bars, graph }
+    package static let maxReadings = 6
+    package static let periods = [1, 2, 5]
+    /// 0 — никогда.
+    package static let alerts = [80, 90, 0]
+
+    /// В порядке включения; пусто — монитора на панели нет.
+    package var readings: [MonitorReading] = []
+    package var style = Style.numbers
+    package var alert = 80
+    package var period = 2
+
+    package init() {}
+
+    package init(from decoder: Decoder) throws {
+        let box = try decoder.container(keyedBy: CodingKeys.self)
+        let raw = (try? box.decodeIfPresent([String].self, forKey: .readings)) ?? []
+        for reading in raw.compactMap(MonitorReading.init) where !readings.contains(reading) && readings.count < Self.maxReadings { readings.append(reading) }
+        style = (try? box.decodeIfPresent(Style.self, forKey: .style)) ?? .numbers
+        if let value = try? box.decodeIfPresent(Int.self, forKey: .alert), Self.alerts.contains(value) { alert = value }
+        if let value = try? box.decodeIfPresent(Int.self, forKey: .period), Self.periods.contains(value) { period = value }
+    }
+
+    /// Включить последним или убрать. Седьмое не добавляется.
+    package mutating func toggle(_ reading: MonitorReading) {
+        if let index = readings.firstIndex(of: reading) { readings.remove(at: index) } else if readings.count < Self.maxReadings { readings.append(reading) }
+    }
+
+    package func isHigh(_ reading: MonitorReading, _ fraction: Double?) -> Bool {
+        guard alert > 0, reading.hasAlert, let fraction else { return false }
+        return (fraction * 100).rounded() >= Double(alert)
+    }
+}
+
+/// Всё о виджетах одной записью. По умолчанию пусто: сами собой виджеты не появляются.
+package struct DockWidgetSettings: Codable, Equatable, Sendable {
+    package static let maxWindows = 3
+    package var windows: [MiniWindowConfig] = []
+    package var monitor = MonitorConfig()
+
+    package init() {}
+
+    package init(from decoder: Decoder) throws {
+        let box = try decoder.container(keyedBy: CodingKeys.self)
+        // Одна испорченная плитка не должна унести остальные.
+        windows = Array(((try? box.decodeIfPresent([Safe<MiniWindowConfig>].self, forKey: .windows)) ?? []).compactMap(\.value).prefix(Self.maxWindows))
+        monitor = (try? box.decodeIfPresent(MonitorConfig.self, forKey: .monitor)) ?? MonitorConfig()
+    }
+
+    private struct Safe<T: Decodable>: Decodable {
+        let value: T?
+        init(from decoder: Decoder) throws { value = try? T(from: decoder) }
+    }
+}
+
+package struct DockWidgetStore {
+    package static let key = "dockWidgets"
+    private let defaults: UserDefaults
+    package init(_ defaults: UserDefaults = .standard) { self.defaults = defaults }
+
+    package func load() -> DockWidgetSettings {
+        defaults.data(forKey: Self.key).flatMap { try? JSONDecoder().decode(DockWidgetSettings.self, from: $0) } ?? DockWidgetSettings()
+    }
+
+    package func save(_ settings: DockWidgetSettings) {
+        guard let data = try? JSONEncoder().encode(settings) else { return }
+        defaults.set(data, forKey: Self.key)
+    }
+}

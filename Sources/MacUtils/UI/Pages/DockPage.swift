@@ -3,6 +3,7 @@ import SwiftUI
 import MUCore
 import MUDesign
 import MUDock
+import MUDockWidgets
 
 // MARK: - Dock
 
@@ -37,6 +38,9 @@ struct DockPage: View {
                           systemImage: "eye.slash", isOn: Binding(
                               get: { dock.settings.hidesSystemDock },
                               set: { if $0 { asksConsent = true } else { dock.setHidesSystemDock(false) } }))
+                Row(L("Виджеты"), subtitle: L("Мини-окно с кусочком другой программы и монитор нагрузки"), systemImage: "square.grid.2x2") {
+                    Button(L("Настроить")) { DockWidgetsWindow.shared.show() }.buttonStyle(.graphite(.secondary, size: .compact))
+                }
             }
             .disabled(!enabled)
             if let problem = dock.systemProblem {

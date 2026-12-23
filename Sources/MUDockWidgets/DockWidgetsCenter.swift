@@ -1,0 +1,320 @@
+import AppKit
+import MUCore
+import MUDesign
+import MUDock
+import SwiftUI
+
+/// Виджеты Dock: настройки, плитки мини-окон, «Монитор», карточка у панели и вытащенные окна.
+/// По умолчанию виджетов нет, и тогда здесь ничего не работает: ни таймера, ни захвата, ни сбора показаний.
+@MainActor
+package final class DockWidgetsCenter: ObservableObject, DockWidgets {
+    package static let shared = DockWidgetsCenter()
+
+    @Published package var settings: DockWidgetSettings {
+        didSet {
+            guard settings != oldValue else { return }
+            store.save(settings)
+            rebuild()
+        }
+    }
+    package let monitor = MonitorModel()
+    let system: MiniWindowSystem
+    private let store: DockWidgetStore
+    package private(set) var tiles: [UUID: MiniWindowTile] = [:]
+    /// Вытащенные из панели (W8). После перезапуска плитки снова на панели.
+    @Published package private(set) var out: Set<UUID> = []
+    private var popouts: [UUID: MiniWindowPopout] = [:]
+    private lazy var card = WidgetCard()
+    private var strips: [DockWidgetStrip] = []
+    private var hover = DockHover()
+    private var timer: Timer?
+    private var lastTick: TimeInterval = 0
+    private var revision = 0
+    private var editorWatches = false
+    /// Подключает приложение.
+    package var isDockRunning: @MainActor () -> Bool = { DockController.shared.isRunning }
+    package var veil: @MainActor () -> DockVeil = { DockController.shared.veil }
+    package var changed: @MainActor () -> Void = { DockController.shared.widgetsChanged() }
+    package var noteWindows: @MainActor () -> Void = { DockController.shared.noteWindows() }
+    package var openEditor: @MainActor (UUID?) -> Void = { DockWidgetsWindow.shared.show(selecting: $0) }
+    package var editorNumber: @MainActor () -> Int = { DockWidgetsWindow.shared.windowNumber }
+
+    package init(store: DockWidgetStore = DockWidgetStore(), system: MiniWindowSystem = MiniWindowSystem()) {
+        self.store = store
+        self.system = system
+        settings = store.load()
+        rebuild()
+    }
+
+    // MARK: Состав
+
+    private var docked: [MiniWindowConfig] { settings.windows.filter { !out.contains($0.id) } }
+    package var readings: [MonitorReading] { monitor.shown(settings.monitor) }
+
+    package func layout(iconSize: CGFloat, isVertical: Bool, hasTrash: Bool) -> WidgetLayout {
+        WidgetLayout(tiles: docked, readings: readings, iconSize: iconSize, isVertical: isVertical, hasTrash: hasTrash)
+    }
+
+    private func rebuild() {
+        let ids = Set(settings.windows.map(\.id))
+        for (id, tile) in tiles where !ids.contains(id) {
+            tile.stop()
+            tiles[id] = nil
+            popouts.removeValue(forKey: id)?.close()
+            out.remove(id)
+        }
+        for config in settings.windows {
+            if let tile = tiles[config.id] { tile.apply(config); continue }
+            let tile = MiniWindowTile(config, system: system)
+            tile.onRebind = { [weak self] next in
+                guard let self, let index = settings.windows.firstIndex(where: { $0.id == next.id }), settings.windows[index] != next else { return }
+                settings.windows[index] = next
+            }
+            tiles[config.id] = tile
+        }
+        if case .tile(let id)? = card.target?.element, !ids.contains(id) { closeCard() }
+        refreshPanel()
+    }
+
+    private func refreshPanel() {
+        revision += 1
+        lastTick = 0
+        syncTimer()
+        changed()
+    }
+
+    // MARK: DockWidgets
+
+    package func span(placement: DockPlacement, iconSize: CGFloat, hasTrash: Bool) -> DockWidgetSpan {
+        DockWidgetSpan(length: layout(iconSize: iconSize, isVertical: placement.isVertical, hasTrash: hasTrash).length, revision: revision)
+    }
+
+    package func view(display: CGDirectDisplayID, placement: DockPlacement, baseSize: CGFloat, iconSize: CGFloat, hasTrash: Bool, hidesTips: Bool) -> AnyView {
+        AnyView(WidgetStripView(center: self, layout: layout(iconSize: baseSize, isVertical: placement.isVertical, hasTrash: hasTrash), display: display,
+                                iconSize: iconSize, isVertical: placement.isVertical, hasTrash: hasTrash, hidesTips: hidesTips))
+    }
+
+    package var busyDisplay: CGDirectDisplayID? { card.target?.display }
+
+    package var windowNumbers: Set<Int> {
+        Set((popouts.values.map(\.windowNumber) + [card.windowNumber, editorNumber()]).filter { $0 > 0 })
+    }
+
+    package func update(_ strips: [DockWidgetStrip], cursor: CGPoint) {
+        self.strips = strips
+        if !isDockRunning() { closePopouts() }
+        syncTimer()
+        updateCard(cursor)
+        if system.now() - lastTick >= 1 { tick() }
+    }
+
+    // MARK: Захват и сбор показаний
+
+    private var isUsed: Bool { !settings.windows.isEmpty || !settings.monitor.readings.isEmpty || editorWatches }
+
+    /// Свой таймер нужен, чтобы остановить всё и тогда, когда панель молчит: экран заблокирован, Mac спит.
+    private func syncTimer() {
+        let isNeeded = isUsed && (isDockRunning() || editorWatches)
+        guard isNeeded != (timer != nil) else { return }
+        timer?.invalidate()
+        timer = nil
+        guard isNeeded, !AppEnvironment.isRunningTests else { if !isNeeded { tick() }; return }
+        let timer = Timer(timeInterval: 1, repeats: true) { [weak self] _ in MainActor.assumeIsolated { self?.tick() } }
+        timer.tolerance = 0.15
+        RunLoop.main.add(timer, forMode: .common)
+        self.timer = timer
+    }
+
+    /// Кому и в каком размере нужна картинка плитки; nil — никому, захват остановлен (W9).
+    package func target(_ config: MiniWindowConfig) -> CGSize? {
+        guard isDockRunning(), !system.isAway() else { return nil }
+        var sizes: [CGSize] = []
+        if !out.contains(config.id) {
+            for strip in strips where strip.isShown {
+                let length = MiniWindowMetrics.length(config.size, iconSize: 56, isVertical: strip.placement.isVertical)
+                sizes.append(strip.placement.isVertical ? CGSize(width: 56, height: length) : CGSize(width: length, height: 56))
+            }
+        }
+        if let target = card.target, target.element == .tile(config.id) { sizes.append(target.picture) }
+        if let popout = popouts[config.id] { sizes.append(popout.pictureSize) }
+        guard !sizes.isEmpty else { return nil }
+        return CGSize(width: sizes.map(\.width).max() ?? 0, height: sizes.map(\.height).max() ?? 0)
+    }
+
+    package func tick() {
+        lastTick = system.now()
+        let isAway = system.isAway()
+        if isAway { closeCard() }
+        let wanted = settings.windows.compactMap { config in target(config).map { (config.id, $0) } }
+        let ids = Set(wanted.map(\.0))
+        for (id, tile) in tiles where !ids.contains(id) { tile.stop() }
+        if !wanted.isEmpty {
+            // Без разрешения список окон не нужен.
+            let windows = system.canCapture() ? system.windows() : [], onScreen = system.canCapture() ? system.onScreen() : []
+            let scale = NSScreen.screens.map(\.backingScaleFactor).max() ?? 2
+            for (id, size) in wanted { tiles[id]?.tick(windows: windows, onScreen: onScreen, target: size, scale: scale) }
+        }
+        let isMonitorShown = isDockRunning() && !isAway && strips.contains(where: \.isShown)
+        var needed = isMonitorShown ? Set(readings) : []
+        // Пинг интернета — подключение наружу: пока его не выбрали, в списке его значения нет.
+        if editorWatches, !isAway { needed.formUnion(MonitorReading.allCases.filter { $0 != .internetPing && $0 != .top && monitor.source?.isAvailable($0) == true }) }
+        monitor.watch(needed, period: settings.monitor.period)
+        // ПК настроили или датчик пропал: полоса меняет длину.
+        if readings != shownReadings {
+            shownReadings = readings
+            revision += 1
+            changed()
+        }
+    }
+
+    private var shownReadings: [MonitorReading] = []
+
+    /// Открыт список показаний: рядом с каждым — нынешнее значение.
+    package func watchForEditor(_ isOn: Bool) {
+        editorWatches = isOn
+        syncTimer()
+        tick()
+    }
+
+    // MARK: Карточка у панели
+
+    private func updateCard(_ cursor: CGPoint) {
+        if let target = card.target {
+            let strip = strips.first { $0.display == target.display && $0.isShown }
+            guard let strip else { return closeCard() }
+            if target.isSticky { return }
+            if !card.holds(cursor, panel: strip.panel) { closeCard() }
+        }
+        guard NSEvent.pressedMouseButtons == 0 else { return hover.spend() }
+        var found: (place: WidgetLayout.Place, strip: DockWidgetStrip)?
+        for strip in strips where strip.isShown {
+            if let place = place(at: cursor, in: strip) { found = (place, strip) }
+        }
+        // Над самой карточкой соседние плитки её не сменяют.
+        if card.target != nil, card.frame.contains(cursor) { return }
+        guard hover.update(found.map { "\($0.strip.display)-\($0.place.element)" }, now: system.now()), let found, case .tile = found.place.element else { return }
+        openCard(found.place, found.strip, isSticky: false)
+    }
+
+    private func place(at point: CGPoint, in strip: DockWidgetStrip) -> WidgetLayout.Place? {
+        layout(for: strip).place(at: point, in: strip)
+    }
+
+    /// Раскладка полосы: с корзиной или без — видно по длине.
+    private func layout(for strip: DockWidgetStrip) -> WidgetLayout {
+        let isVertical = strip.placement.isVertical, size = DockController.shared.settings.iconSize.points
+        let plain = layout(iconSize: size, isVertical: isVertical, hasTrash: false)
+        return plain.length == (isVertical ? strip.frame.height : strip.frame.width) ? plain : layout(iconSize: size, isVertical: isVertical, hasTrash: true)
+    }
+
+    private func openCard(_ place: WidgetLayout.Place, _ strip: DockWidgetStrip, isSticky: Bool) {
+        let limit = CGSize(width: strip.visible.width * 0.7, height: strip.visible.height * 0.6)
+        let content: AnyView, picture: CGSize
+        switch place.element {
+        case .tile(let id):
+            guard let tile = tiles[id] else { return }
+            let most = isSticky ? CGSize(width: 640, height: 420) : CGSize(width: 304, height: 200)
+            picture = WidgetCard.picture(aspect: aspect(tile), most: CGSize(width: min(most.width, limit.width), height: min(most.height, limit.height)))
+            content = AnyView(MiniWindowCardView(tile: tile, picture: picture, pull: { [weak self] in self?.pull(id) },
+                                                 choose: { [weak self] in self?.closeCard(); self?.openEditor(id) }))
+        case .monitor:
+            picture = .zero
+            monitor.watchTop(true)
+            content = AnyView(MonitorCardView(model: monitor) { [weak self] in
+                self?.closeCard()
+                self?.monitor.source?.openTaskManager()
+            })
+        }
+        card.open(WidgetCard.Target(display: strip.display, element: place.element, isSticky: isSticky, picture: picture), content: content,
+                  anchor: WidgetLayout.anchor(place, in: strip), strip: strip, veil: veil()) { [weak self] in self?.closeCard() }
+        noteWindows()
+        tick()
+    }
+
+    package func aspect(_ tile: MiniWindowTile) -> CGFloat {
+        let size = tile.window?.frame.size ?? CGSize(width: 16, height: 10), crop = tile.config.crop
+        return max(0.1, min(10, size.width * crop.width / max(1, size.height * crop.height)))
+    }
+
+    package func closeCard() {
+        guard let target = card.target else { return }
+        if target.element == .monitor { monitor.watchTop(false) }
+        card.close()
+        // Крупная картинка больше не нужна.
+        lastTick = 0
+    }
+
+    // MARK: Действия
+
+    package func click(_ element: WidgetLayout.Element, on display: CGDirectDisplayID) {
+        let isSame = card.target?.element == element && card.target?.isSticky == true
+        closeCard()
+        hover.spend()
+        guard let strip = strips.first(where: { $0.display == display }), let place = layout(for: strip).places.first(where: { $0.element == element }) else { return }
+        switch element {
+        case .monitor:
+            if !isSame { openCard(place, strip, isSticky: true) }
+        case .tile(let id):
+            guard let tile = tiles[id] else { return }
+            tile.clearDot()
+            switch tile.status {
+            case .missing, .ambiguous, .denied: openEditor(id)
+            case .waiting, .live, .paused:
+                if tile.config.click == .open { open(tile) } else if !isSame { openCard(place, strip, isSticky: true) }
+            }
+        }
+    }
+
+    func open(_ tile: MiniWindowTile) {
+        guard let window = tile.window else { return }
+        tile.clearDot()
+        system.show(window)
+    }
+
+    /// Вытащить плитку: маленькое окно поверх всех (W8).
+    package func pull(_ id: UUID) {
+        guard let tile = tiles[id], !out.contains(id) else { return }
+        let start = card.target != nil ? CGPoint(x: card.frame.midX, y: card.frame.minY + 40) : NSEvent.mouseLocation
+        closeCard()
+        out.insert(id)
+        let popout = MiniWindowPopout(tile: tile, aspect: aspect(tile), center: start, open: { [weak self] in self?.open(tile) },
+                                      back: { [weak self] in self?.putBack(id) })
+        popouts[id] = popout
+        popout.show(veil())
+        noteWindows()
+        refreshPanel()
+    }
+
+    package func putBack(_ id: UUID) {
+        popouts.removeValue(forKey: id)?.close()
+        guard out.remove(id) != nil else { return }
+        noteWindows()
+        refreshPanel()
+    }
+
+    private func closePopouts() {
+        guard !popouts.isEmpty else { return }
+        popouts.values.forEach { $0.close() }
+        popouts = [:]
+        out = []
+    }
+
+    package func remove(_ id: UUID) { settings.windows.removeAll { $0.id == id } }
+
+    /// Плитка окна: новая или вместо пропавшей.
+    @discardableResult
+    package func add(_ window: DockWidgetWindow, replacing id: UUID? = nil) -> UUID? {
+        if let id, let index = settings.windows.firstIndex(where: { $0.id == id }) {
+            var next = settings.windows[index]
+            // Другая программа — другая картинка: прежняя рамка ни к чему.
+            if next.bundleID != window.bundleID { next.crop = MiniWindowConfig.whole }
+            (next.bundleID, next.appName, next.title, next.windowID, next.pid) = (window.bundleID, window.appName, window.title, window.id, window.pid)
+            settings.windows[index] = next
+            return id
+        }
+        guard settings.windows.count < DockWidgetSettings.maxWindows else { return nil }
+        let config = MiniWindowConfig(bundleID: window.bundleID, appName: window.appName, title: window.title, windowID: window.id, pid: window.pid)
+        settings.windows.append(config)
+        return config.id
+    }
+}

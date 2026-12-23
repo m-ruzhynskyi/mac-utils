@@ -40,6 +40,8 @@ package final class DockController: ObservableObject {
     /// Что нужно от приложения: подключает `DockGlue`.
     package var environment = DockEnvironment()
     package var openSettings: () -> Void = {}
+    /// Виджеты: подключает `DockWidgetsGlue`.
+    package weak var widgets: DockWidgets?
     /// Окна панелей или выбора появились либо исчезли: трансляции пора обновить, что она скрывает.
     package var onWindowsChange: () -> Void = {}
     private var lastWindowNumbers: Set<Int> = []
@@ -124,12 +126,12 @@ package final class DockController: ObservableObject {
 
     /// Номера окон панелей и выбора: из трансляции экрана их убирают.
     package var windowNumbers: Set<Int> {
-        Set((panels.values.map(\.windowNumber) + [picker.windowNumber, label.windowNumber]).filter { $0 > 0 })
+        Set((panels.values.map(\.windowNumber) + [picker.windowNumber, label.windowNumber] + (widgets?.windowNumbers ?? [])).filter { $0 > 0 })
     }
 
-    private var veil: DockVeil { DockVeil(isLive: environment.isLive, hideFromViewers: environment.hideFromViewers) }
+    package var veil: DockVeil { DockVeil(isLive: environment.isLive, hideFromViewers: environment.hideFromViewers) }
 
-    private func noteWindows() {
+    package func noteWindows() {
         let now = windowNumbers
         guard now != lastWindowNumbers else { return }
         lastWindowNumbers = now
@@ -165,6 +167,7 @@ package final class DockController: ObservableObject {
         observers = []
         for panel in panels.values { panel.orderOut(nil) }
         panels = [:]
+        widgets?.update([], cursor: .zero)
         states = []
         tucked = [:]
         leftAt = [:]
@@ -194,6 +197,7 @@ package final class DockController: ObservableObject {
 
     private func stopTimer() {
         followCursor(false)
+        widgets?.update([], cursor: .zero)
         timer?.invalidate()
         timer = nil
     }
@@ -257,7 +261,7 @@ package final class DockController: ObservableObject {
         let snapshot = Self.snapshot(environment: environment, settings: settings, catalog: catalog,
                                      trash: settings.showsTrash ? trash.state() : nil, installed: { [weak self] in self?.name($0) })
         // «Скрытый экран» убирает Dock на время звонка — нашей панели тоже нет.
-        states = environment.isAway() ? [] : snapshot.states
+        states = environment.isAway() ? [] : withWidgets(snapshot.states)
         windows = Dictionary(snapshot.windows.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         activeWindow = snapshot.activeWindow
         let screens = Dictionary(NSScreen.screens.compactMap { s in s.displayID.map { ($0, s) } }, uniquingKeysWith: { first, _ in first })
@@ -300,7 +304,7 @@ package final class DockController: ObservableObject {
         for state in states {
             guard let panel = panels[state.displayID], let tucked = tucked[state.displayID] else { continue }
             let wanted = DockReveal.isShown(tucked: tucked.isOn, wasShown: panel.isShown, keepsEdge: tucked.keepsEdge,
-                                            isBusy: picker.target?.display == state.displayID || panel.isMenuOpen,
+                                            isBusy: picker.target?.display == state.displayID || panel.isMenuOpen || widgets?.busyDisplay == state.displayID,
                                             cursor: cursor, panel: panel.dockFrame, screen: tucked.screen, placement: state.placement)
             if wanted || !panel.isShown || tucked.keepsEdge {
                 leftAt[state.displayID] = nil
@@ -349,6 +353,7 @@ package final class DockController: ObservableObject {
             }
             text = (name, DockMetrics.center(slot, iconSize: fit.iconSize, state: state, panel: panel.dockFrame), state, panel.visibleArea)
         }
+        updateWidgets(cursor)
         guard let text else { return label.hide() }
         label.veil = veil
         label.show(text.name, anchor: text.anchor, placement: text.state.placement, visible: text.visible)
@@ -383,6 +388,12 @@ package final class DockController: ObservableObject {
     }
 
     private func actions(_ state: DockPanelState) -> DockPanelActions {
+        var actions = panelActions(state)
+        actions.widgets = widgetView(state)
+        return actions
+    }
+
+    private func panelActions(_ state: DockPanelState) -> DockPanelActions {
         DockPanelActions(hidesTips: environment.isLive(), icon: { [weak self] in self?.icon($0) ?? NSImage() },
                          open: { [weak self] in self?.click($0, on: state.displayID) },
                          dismiss: { [weak self] in self?.picker.close() },
@@ -517,6 +528,64 @@ package final class DockController: ObservableObject {
         configuration.addsToRecentItems = false
         configuration.promptsUserIfNeeded = false
         NSWorkspace.shared.openApplication(at: url, configuration: configuration)
+    }
+}
+
+// MARK: - Виджеты
+
+extension DockController {
+    /// Состав виджетов изменился: перечитать панели сразу.
+    package func widgetsChanged() { if isRunning { refresh() } }
+
+    private func withWidgets(_ states: [DockPanelState]) -> [DockPanelState] {
+        guard let widgets else { return states }
+        return states.map { state in
+            var state = state
+            state.widgets = widgets.span(placement: state.placement, iconSize: state.iconSize, hasTrash: state.trash != nil)
+            return state
+        }
+    }
+
+    private func widgetView(_ state: DockPanelState) -> ((CGFloat) -> AnyView)? {
+        guard let widgets, !state.widgets.isEmpty else { return nil }
+        let isLive = environment.isLive()
+        return { widgets.view(display: state.displayID, placement: state.placement, baseSize: state.iconSize, iconSize: $0, hasTrash: state.trash != nil, hidesTips: isLive) }
+    }
+
+    private func updateWidgets(_ cursor: CGPoint) {
+        widgets?.update(states.compactMap { state in
+            guard let panel = panels[state.displayID], !state.widgets.isEmpty else { return nil }
+            let size = DockMetrics.fit(state, visible: panel.visibleArea).iconSize
+            return DockWidgetStrip(display: state.displayID, frame: DockMetrics.widgets(state, iconSize: size, panel: panel.dockFrame),
+                                   panel: panel.dockFrame, visible: panel.visibleArea, placement: state.placement, isShown: panel.isShown)
+        }, cursor: cursor)
+    }
+
+    /// Окна, которые можно показать в мини-окне: обычные окна чужих программ во всех Space, без «Скрытого экрана».
+    /// Заголовок пустой, если macOS его не отдаёт. Разрешений не спрашивает.
+    package func widgetWindows() -> [DockWidgetWindow] {
+        let own = ProcessInfo.processInfo.processIdentifier
+        let running = NSWorkspace.shared.runningApplications.filter { !$0.isTerminated && $0.activationPolicy == .regular && $0.processIdentifier != own }
+        let apps = Dictionary(running.map { ($0.processIdentifier, $0) }, uniquingKeysWith: { first, _ in first })
+        let entries = CGWindowEntry.onScreen()
+        let windows = catalog.everywhere(visible: entries, apps: apps.mapValues(\.isHidden))
+        let displays = NSScreen.screens.compactMap(\.displayID).map { DockDisplay(id: $0, frame: CGDisplayBounds($0)) }
+        let open = DockWidgetWindows.open(windows, displays: displays, hidden: Set(displays.map(\.id).filter(environment.isHiddenDisplay)),
+                                          isChosen: { [environment] in environment.isChosenHidden(apps[$0]?.bundleIdentifier) })
+        let titles = CGWindowEntry.titles(open.map(\.id))
+        return open.compactMap { window in
+            guard let app = apps[window.pid], let bundleID = app.bundleIdentifier else { return nil }
+            let title = titles[window.id].flatMap { $0.isEmpty ? nil : $0 } ?? catalog.title(window.id, pid: window.pid)
+            return DockWidgetWindow(id: window.id, pid: window.pid, bundleID: bundleID, appName: app.localizedName ?? bundleID, title: title,
+                                    frame: window.frame, isOnScreen: !window.isAway && !window.isElsewhere)
+        }
+    }
+
+    /// Перейти к окну из виджета. Окно невидимого Space Accessibility не отдаёт — открываем программу, Space переключит macOS.
+    package func show(window: DockWidgetWindow) {
+        let item = DockItem(pid: window.pid, bundleID: window.bundleID, name: window.appName, windows: [window.id], isActive: false)
+        guard Permissions.accessibility, window.isOnScreen else { return open(item) }
+        raise(window.id, item)
     }
 }
 
@@ -700,7 +769,19 @@ package final class DockPanel: NSPanel {
 
 /// Новое окно во время трансляции держим прозрачным, пока его не уберут из картинки для зрителей.
 @MainActor
-struct DockVeil {
-    var isLive: () -> Bool = { false }
-    var hideFromViewers: @MainActor (_ done: @escaping @MainActor () -> Void) -> Void = { $0() }
+package struct DockVeil {
+    package var isLive: () -> Bool = { false }
+    package var hideFromViewers: @MainActor (_ done: @escaping @MainActor () -> Void) -> Void = { $0() }
+
+    package init(isLive: @escaping () -> Bool = { false }, hideFromViewers: @escaping @MainActor (@escaping @MainActor () -> Void) -> Void = { $0() }) {
+        self.isLive = isLive; self.hideFromViewers = hideFromViewers
+    }
+
+    /// Показать новое окно так, чтобы во время трансляции оно не мелькнуло у зрителей. `alpha` — прозрачность после показа.
+    package func reveal(_ window: NSWindow, isNew: Bool, alpha: CGFloat = 1, show: () -> Void) {
+        let isVeiled = isNew && isLive()
+        window.alphaValue = isVeiled ? 0 : alpha
+        show()
+        if isVeiled { hideFromViewers { [weak window] in window?.alphaValue = alpha } }
+    }
 }

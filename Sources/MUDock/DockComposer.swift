@@ -104,6 +104,8 @@ package struct DockPanelState: Equatable, Sendable {
     package let spaceNumber: Int?
     /// Корзина в конце панели; nil — выключена.
     package let trash: DockTrashState?
+    /// Место виджетов; состав о них не знает, ставит `DockController`.
+    package var widgets = DockWidgetSpan.none
 
     package init(displayID: CGDirectDisplayID, items: [DockItem], isCovered: Bool, placement: DockPlacement = .bottom,
                  iconSize: CGFloat = DockIconSize.medium.points, space: DockSpaceKey? = nil, spaceNumber: Int? = nil,
@@ -226,7 +228,7 @@ package enum DockMetrics {
         let extra = state.placement.isVertical ? dots : 0
         // Корзина занимает место, как ещё одна иконка.
         let trash = state.trash == nil ? 0 : 1
-        let room = length - 2 * (padding + gap) + spacing - (state.spaceNumber == nil ? 0 : number + spacing)
+        let room = length - 2 * (padding + gap) + spacing - (state.spaceNumber == nil ? 0 : number + spacing) - state.widgets.room
         let size = min(state.iconSize, (room / CGFloat(count + trash) - spacing - extra).rounded(.down))
         if size >= minIconSize { return (size, count) }
         return (minIconSize, min(count, max(0, Int(room / (minIconSize + spacing + extra)) - 1 - trash)))

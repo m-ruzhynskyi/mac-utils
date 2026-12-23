@@ -30,6 +30,8 @@ package struct DockPanelActions {
     let hoverPreview: DockSwitch?
     let trash: DockTrashActions
     let settings: () -> Void
+    /// Полоса виджетов при этой стороне значка; nil — виджетов нет.
+    var widgets: ((CGFloat) -> AnyView)?
     /// Запрос «Универсального доступа» из меню; nil — уже выдан.
     let allowWindows: (() -> Void)?
 
@@ -81,6 +83,7 @@ package struct DockPanelView: View {
                     }
             }
             if shown < state.items.count { rest.modifier(DockPointedStyle(pointed: pointed, slot: .rest(shown))) }
+            if !state.widgets.isEmpty, let widgets = actions.widgets { widgets(iconSize) }
             if let trash = state.trash { DockTrashTile(state: trash, size: iconSize, actions: actions.trash, pointed: pointed) }
         }
         .padding(DockMetrics.padding)
