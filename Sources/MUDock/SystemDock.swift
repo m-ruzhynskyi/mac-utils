@@ -91,6 +91,9 @@ package final class SystemDock {
     /// Автоскрытие видели включённым: теперь «выключено» — это решение человека, а не запоздавшая запись.
     private var seenHidden = false
     private var attempt = 0
+    /// Когда мы сами выключили автоскрытие: ещё пару секунд macOS может отдавать старое «включено».
+    private var restoredAt: TimeInterval?
+    package static let settling: TimeInterval = 2
     package private(set) var problem: Problem?
     package private(set) var isActive = false
 
@@ -105,13 +108,17 @@ package final class SystemDock {
     package var needsRestore: Bool { before == false }
     package var edge: DockPlacement { access.edge() }
     package var isAutohideOn: Bool { access.autohide() }
+    private var isHiddenAlready: Bool {
+        if let restoredAt, ProcessInfo.processInfo.systemUptime - restoredAt < Self.settling { return false }
+        return access.autohide()
+    }
 
     /// Спрятать. `ask` — человек только что согласился, запрос macOS уместен; при запуске — нет.
     package func hide(ask: Bool) async -> Outcome {
         attempt += 1
         let mine = attempt
         problem = nil
-        if access.autohide() {
+        if isHiddenAlready {
             // Уже прячется сам: менять нечего, разрешение не нужно. Запись после падения не затираем.
             if before == nil { defaults.set(true, forKey: Self.key) }
             seenHidden = true
@@ -124,7 +131,7 @@ package final class SystemDock {
         guard mine == attempt else { return .superseded }
         guard allowed else { problem = .denied; return .problem }
         // Пока ждали ответа, человек мог включить автоскрытие сам.
-        let already = access.autohide()
+        let already = isHiddenAlready
         defaults.set(already, forKey: Self.key)
         seenHidden = already
         guard already || access.setAutohide(true) else {
@@ -149,6 +156,7 @@ package final class SystemDock {
         // не решение человека: записываем прежнее значение явно.
         if !access.autohide(), seenHidden || !isOurs { return forget() }
         guard access.setAutohide(false) else { problem = .failed; return }
+        restoredAt = ProcessInfo.processInfo.systemUptime
         forget()
     }
 

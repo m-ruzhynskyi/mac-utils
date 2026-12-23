@@ -25,6 +25,7 @@ package enum DockDrag {
         let away = max(panel.minX - cursor.x, cursor.x - panel.maxX, panel.minY - cursor.y, cursor.y - panel.maxY)
         if away > iconSize { return item.isPinned ? .remove : .none }
         let pins = state.items.filter(\.isPinned)
+        guard !item.isPinned || !pins.isEmpty else { return .none }
         let first = DockMetrics.iconCenter(0, iconSize: iconSize, state: state, panel: panel)
         let next = DockMetrics.iconCenter(1, iconSize: iconSize, state: state, panel: panel)
         // Сбоку панель идёт сверху вниз.
@@ -52,13 +53,14 @@ package enum DockDrag {
         guard let id = item.bundleID else { return settings }
         var settings = settings
         switch target {
-        case .none: break
         case .remove: settings.unpin(id, scope(item), at: place)
-        case .pin(let index):
+        case .pin(let index) where index >= 0:
             let others = items.filter { $0.isPinned && $0.id != item.id }.compactMap(\.bundleID)
-            if !item.isPinned { settings.pin(id, place.display == nil ? .everywhere : .display, at: place) }
+            // Второй экземпляр закреплённой программы: закрепление уже есть, другие мониторы не трогаем.
+            if !item.isPinned, settings.pinInfo(id, at: place) == nil { settings.pin(id, place.display == nil ? .everywhere : .display, at: place) }
             settings.movePin(id, after: index > 0 && index <= others.count ? others[index - 1] : nil,
                              before: index < others.count ? others[index] : nil, at: place)
+        case .none, .pin: break
         }
         return settings
     }

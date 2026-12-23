@@ -18,6 +18,12 @@ package struct DockPace: Equatable {
     package func interval(now: TimeInterval, input: TimeInterval, isBusy: Bool) -> TimeInterval {
         isBusy || input < Self.calm || now - last < Self.calm ? Self.fast : Self.slow
     }
+
+    /// Пора ли читать окна. Таймер идёт с шагом `fast`, но в покое только спрашивает, не тронули ли мышь или клавиши: ⌘W
+    /// после паузы виден сразу. `read` — когда читали в прошлый раз.
+    package func isDue(now: TimeInterval, read: TimeInterval, input: TimeInterval, isBusy: Bool) -> Bool {
+        now - read >= interval(now: now, input: input, isBusy: isBusy) - Self.fast / 2
+    }
 }
 
 /// Почему опрос стоит. Причин бывает две сразу: экран погас заблокированным и включился всё ещё заблокированным.

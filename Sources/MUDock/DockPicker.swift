@@ -120,7 +120,7 @@ final class DockPicker {
         let clicks: NSEvent.EventTypeMask = [.leftMouseDown, .rightMouseDown, .otherMouseDown]
         monitors = [NSEvent.addGlobalMonitorForEvents(matching: clicks) { [weak self] _ in MainActor.assumeIsolated { self?.close() } },
                     NSEvent.addLocalMonitorForEvents(matching: clicks) { [weak self] event in
-                        nonisolated(unsafe) let window = event.window
+                        let window = event.window
                         MainActor.assumeIsolated { if Self.isOutside(window) { self?.close() } }
                         return event
                     }].compactMap { $0 }

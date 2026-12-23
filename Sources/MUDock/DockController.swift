@@ -25,7 +25,7 @@ package final class DockController: ObservableObject {
     private let label = DockLabel()
     private let ghost = DockGhost()
     /// Значок, который сейчас тянут.
-    private var dragged: (item: DockItem, display: CGDirectDisplayID)?
+    private var dragged: (item: DockItem, display: CGDirectDisplayID, place: DockPlace)?
     private var hover = DockHover()
     private var raising: Task<Void, Never>?
     private var states: [DockPanelState] = []
@@ -36,8 +36,8 @@ package final class DockController: ObservableObject {
     private var revealedAt: TimeInterval = 0
     private let apps: DockAppList
     private var appsWatch: NSKeyValueObservation?
-    private var clickMonitor: Any?
     private var pace = DockPace()
+    private var refreshedAt: TimeInterval = 0
     private var paused: DockPause = []
     /// Сколько секунд назад трогали мышь или клавиатуру.
     private let input: () -> TimeInterval
@@ -103,6 +103,8 @@ package final class DockController: ObservableObject {
 
     /// Человек согласился (или выключил). Здесь и только здесь macOS может спросить про «Автоматизацию».
     package func setHidesSystemDock(_ isOn: Bool) {
+        // Смена настройки перечитает панели: повтор без вопроса не должен опередить эту попытку.
+        checkedSystem = ProcessInfo.processInfo.systemUptime
         settings.hidesSystemDock = isOn
         guard isOn else { return restoreSystemDock() }
         hideSystemDock(ask: true)
@@ -191,10 +193,6 @@ package final class DockController: ObservableObject {
         appsWatch = NSWorkspace.shared.observe(\.runningApplications) { [weak self] _, _ in
             Task { @MainActor in self?.appsChanged() }
         }
-        // Окно двигают и закрывают мышью: после клика опрос снова частый.
-        clickMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .leftMouseUp]) { [weak self] _ in
-            MainActor.assumeIsolated { self?.wake() }
-        }
         paused = []
         apps.invalidate()
         startTimer()
@@ -214,8 +212,6 @@ package final class DockController: ObservableObject {
         for (center, token) in observers { center.removeObserver(token) }
         observers = []
         appsWatch = nil
-        if let clickMonitor { NSEvent.removeMonitor(clickMonitor) }
-        clickMonitor = nil
         for panel in panels.values { panel.orderOut(nil) }
         panels = [:]
         states = []
@@ -240,26 +236,24 @@ package final class DockController: ObservableObject {
     private func startTimer() {
         stopTimer()
         pace.wake(ProcessInfo.processInfo.systemUptime)
-        schedule(DockPace.fast)
+        let timer = Timer(timeInterval: DockPace.fast, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.tick() }
+        }
+        timer.tolerance = 0.04
+        RunLoop.main.add(timer, forMode: .common)
+        self.timer = timer
         refresh()
     }
 
-    private func schedule(_ interval: TimeInterval) {
-        guard timer?.timeInterval != interval else { return }
-        timer?.invalidate()
-        let timer = Timer(timeInterval: interval, repeats: true) { [weak self] _ in
-            MainActor.assumeIsolated { self?.refresh() }
-        }
-        timer.tolerance = interval * 0.16
-        RunLoop.main.add(timer, forMode: .common)
-        self.timer = timer
+    private func tick() {
+        let now = ProcessInfo.processInfo.systemUptime
+        if pace.isDue(now: now, read: refreshedAt, input: input(), isBusy: isBusy) { refresh() }
     }
 
+    private var isBusy: Bool { picker.target != nil || dragged != nil || !holds.isEmpty }
+
     /// Что-то произошло: ближайшие секунды опрашиваем часто.
-    private func wake() {
-        pace.wake(ProcessInfo.processInfo.systemUptime)
-        if timer != nil { schedule(DockPace.fast) }
-    }
+    private func wake() { pace.wake(ProcessInfo.processInfo.systemUptime) }
 
     private func appsChanged() {
         guard isRunning else { return }
@@ -280,7 +274,9 @@ package final class DockController: ObservableObject {
     }
 
     /// Раз в сколько секунд перечитываем окна; nil — опрос стоит.
-    var pollInterval: TimeInterval? { timer?.timeInterval }
+    var pollInterval: TimeInterval? {
+        timer.map { _ in pace.interval(now: ProcessInfo.processInfo.systemUptime, input: input(), isBusy: isBusy) }
+    }
 
     private func stopTimer() {
         followCursor(false)
@@ -347,10 +343,9 @@ package final class DockController: ObservableObject {
         // Экран заблокирован: Accessibility отвечает «окон нет», и все они сошли бы за служебные. Состав не трогаем;
         // после разблокировки обновит смена активной программы.
         guard timer != nil else { return }
-        // О блокировке не сообщили — хотя бы опрашиваем редко.
-        guard !isScreenLocked() else { return schedule(DockPace.slow) }
         let now = ProcessInfo.processInfo.systemUptime, before = states
-        defer { settle(now, before) }
+        refreshedAt = now
+        guard !isScreenLocked() else { return }
         var holds = holds
         let snapshot = Self.snapshot(environment: environment, settings: settings, catalog: catalog, list: apps.list(now: now),
                                      trash: settings.showsTrash ? trash.state() : nil, holds: &holds, installed: { [weak self] in self?.name($0) })
@@ -383,23 +378,21 @@ package final class DockController: ObservableObject {
         }
         tucked = tucked.filter { wanted.contains($0.key) }
         // Кнопку отпустили мимо нас (сменился Space, пропал экран): значок возвращается.
-        if let dragged, NSEvent.pressedMouseButtons & 1 == 0 || !wanted.contains(dragged.display) { endDrag() }
+        // Под курсором уже панель другого Space или программа закрылась — отпускать значок некуда.
+        if let dragged, NSEvent.pressedMouseButtons & 1 == 0 || !states.contains(where: { state in
+            state.displayID == dragged.display && state.place == dragged.place && state.items.contains { $0.id == dragged.item.id }
+        }) { endDrag() }
         checkSystemDock()
         updateKeeper()
+        // Состав изменился сам — тоже повод смотреть чаще.
+        if states != before { pace.wake(now) }
+        followCursor(tucked.values.contains { $0.isOn && !$0.keepsEdge })
         reveal()
         point()
-        followCursor(tucked.values.contains { $0.isOn && !$0.keepsEdge })
         updatePicker()
         updateHover()
         expirePins(snapshot)
         noteWindows()
-    }
-
-    /// Состав изменился сам — тоже повод смотреть чаще.
-    private func settle(_ now: TimeInterval, _ before: [DockPanelState]) {
-        guard timer != nil else { return }
-        if states != before { pace.wake(now) }
-        schedule(pace.interval(now: now, input: input(), isBusy: picker.target != nil || dragged != nil || !holds.isEmpty))
     }
 
     package static var isLocked: Bool { NSWorkspace.shared.frontmostApplication?.bundleIdentifier == "com.apple.loginwindow" }
@@ -463,7 +456,11 @@ package final class DockController: ObservableObject {
         if let cursorTimer, cursorTimer.isValid, cursorTimer.fireDate <= due { return }
         cursorTimer?.invalidate()
         let timer = Timer(timeInterval: delay, repeats: false) { [weak self] _ in
-            MainActor.assumeIsolated { if let self, self.timer != nil { self.reveal() } }
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                self.cursorTimer = nil
+                if self.timer != nil { self.reveal() }
+            }
         }
         RunLoop.main.add(timer, forMode: .common)
         cursorTimer = timer
@@ -562,7 +559,7 @@ package final class DockController: ObservableObject {
             picker.close()
             label.hide()
             panels.values.forEach { $0.pointed.set(nil) }
-            dragged = (state.items[index], display)
+            dragged = (state.items[index], display, state.place)
         case .moved(let point):
             guard let item = dragged?.item else { return false }
             let target = target(item, point)
@@ -813,6 +810,8 @@ package struct DockEnvironment {
 package final class DockPanel: NSPanel {
     private var state: DockPanelState?
     private(set) var visibleArea: CGRect = .zero
+    /// Куда панель поставили мы.
+    private var placed: CGRect = .zero
     private var language = ""
     private var switches: [Bool] = []
     /// Окно ещё не убрано из трансляции: держим прозрачным.
@@ -909,7 +908,9 @@ package final class DockPanel: NSPanel {
     /// Содержимое и место. Перерисовывает, только если что-то изменилось; показывает панель `setShown`.
     package func update(_ state: DockPanelState, visible: CGRect, actions: DockPanelActions) {
         let switches = [actions.allowWindows != nil, actions.autoHide?.isOn ?? false, actions.hoverPreview?.isOn ?? false, actions.hidesTips]
-        guard state != self.state || visible != visibleArea || switches != self.switches || language != MUL10n.language.rawValue else { return }
+        guard state != self.state || visible != visibleArea || switches != self.switches || language != MUL10n.language.rawValue
+            // Монитор отключали: macOS могла передвинуть панель сама.
+            || frame != placed else { return }
         language = MUL10n.language.rawValue
         self.switches = switches
         self.state = state
@@ -930,6 +931,7 @@ package final class DockPanel: NSPanel {
         case .bottom, .none: window.origin.y -= DockMetrics.gap; window.size.height += DockMetrics.gap
         }
         setFrame(window, display: true)
+        placed = frame
         place()
         invalidateShadow()
     }

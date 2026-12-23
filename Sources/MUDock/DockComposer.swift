@@ -199,11 +199,11 @@ package enum DockComposer {
                 return item(app, pinned: true)
             }
             let open = running.filter { here[$0.pid] != nil && !used.contains($0.pid) }.map { item($0, pinned: false) }
-            return DockPanelState(displayID: display.id, items: pins.map { item in
+            return DockPanelState(displayID: display.id, items: (pins + open).map { item in
                 var item = item
                 item.pin = item.bundleID.flatMap { settings.pinInfo($0, at: place) }
                 return item
-            } + open, isCovered: covered.contains(display.id), placement: placement,
+            }, isCovered: covered.contains(display.id), placement: placement,
                                   iconSize: settings.iconSize.points, space: display.space,
                                   spaceNumber: settings.currentSpaceOnly && settings.perDisplay ? display.spaceNumber : nil, trash: trash, displayUUID: place.display)
         }

@@ -16,6 +16,11 @@ final class DockPaceTests: XCTestCase {
         pace.wake(105)
         XCTAssertEqual(interval(112), DockPace.fast)
         XCTAssertEqual(interval(114), DockPace.slow)
+        func isDue(_ now: TimeInterval, input: TimeInterval) -> Bool { pace.isDue(now: now, read: 120, input: input, isBusy: false) }
+        XCTAssertFalse(isDue(120.25, input: 60))
+        XCTAssertFalse(isDue(120.75, input: 60))
+        XCTAssertTrue(isDue(121, input: 60))
+        XCTAssertTrue(isDue(120.25, input: 0.1), "нажали клавишу после паузы — читаем сразу")
     }
 
     func testAppsAreReadOnlyAfterEvents() {
@@ -60,14 +65,13 @@ final class DockPaceTests: XCTestCase {
         XCTAssertNil(controller.pollInterval)
     }
 
-    /// Заблокировали, а уведомления не было: ничего не читаем и опрашиваем редко.
+    /// Заблокировали, а уведомления не было: ничего не читаем.
     func testLockWithoutNotification() throws {
         var reads = 0
         let controller = try controller(input: { 0 }, apps: DockAppList { reads += 1; return [] })
         controller.isScreenLocked = { true }
         controller.start()
         XCTAssertEqual(reads, 0)
-        XCTAssertEqual(controller.pollInterval, DockPace.slow)
         controller.stop()
     }
 
