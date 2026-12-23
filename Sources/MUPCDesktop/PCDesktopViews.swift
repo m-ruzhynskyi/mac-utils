@@ -40,6 +40,7 @@ package struct PCDesktopSettingsSheet: View {
     @AppStorage(PCDesktopPrefs.opener) private var opener = DesktopOpener.moonlight.rawValue
     @AppStorage(PCDesktopPrefs.codec) private var codec = BuiltinOptions.Codec.auto.rawValue
     @AppStorage(PCDesktopPrefs.yuv444) private var yuv444 = false
+    @AppStorage(PCDesktopPrefs.keepScale) private var keepScale = false
     @Environment(\.openURL) private var openURL
     @State private var editing: DesktopPreset?
     @State private var howTo = false
@@ -162,6 +163,9 @@ package struct PCDesktopSettingsSheet: View {
                 }
                 ToggleRow(L("Чёткий цветной текст (4:4:4)"), subtitle: L("Если поддерживает видеокарта ПК; нагрузка на сеть больше"),
                           systemImage: "textformat", isOn: $yuv444)
+                ToggleRow(L("Не менять масштаб Mac"),
+                          subtitle: L("На весь экран программы Mac остаются прежнего размера, а картинка ПК чуть мягче. Действует со следующего подключения"),
+                          systemImage: "rectangle.and.text.magnifyingglass", isOn: $keepScale)
                 Row(L("О компоненте"), subtitle: L("MU Stream — отдельная открытая программа под лицензией GPLv3, использует moonlight-common-c"),
                     systemImage: "doc.text") {
                     if let source = session.builtin?.sourceURL {

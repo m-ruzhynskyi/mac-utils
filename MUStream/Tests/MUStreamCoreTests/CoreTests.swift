@@ -557,4 +557,17 @@ final class MediaTests: XCTestCase {
         settings.bitrateKbps = 5000
         XCTAssertEqual(LaunchPlan.choose(currentGame: 5, wanted: LaunchedMode(appID: 5, settings: settings), launched: wanted), .resume, "бітрейт — не режим дисплея")
     }
+
+    /// «Не змінювати масштаб Mac»: у `connect` — необов’язкове поле, назад — подія `keep-scale`.
+    func testKeepScaleOnTheWire() throws {
+        func settings(_ json: String) -> StreamSettings? {
+            guard case let .connect(_, settings, _)? = ControlCommand(line: Data(#"{"cmd":"connect","host":"pc.local","settings":\#(json)}"#.utf8)) else { return nil }
+            return settings
+        }
+        XCTAssertEqual(settings(#"{"keepScale":true}"#)?.keepScale, true)
+        XCTAssertEqual(settings(#"{"keepScale":false}"#)?.keepScale, false)
+        XCTAssertNil(try XCTUnwrap(settings("{}")).keepScale, "старіша Mac Utils — збережене в MU Stream")
+        XCTAssertFalse(String(decoding: try JSONEncoder().encode(StreamSettings()), as: UTF8.self).contains("keepScale"))
+        XCTAssertEqual(String(decoding: ControlEvent.keepScale(true).line(session: 2), as: UTF8.self), #"{"event":"keep-scale","on":true,"session":2}"#)
+    }
 }

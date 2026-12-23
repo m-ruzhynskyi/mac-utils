@@ -148,6 +148,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         // Файли з Finder — лише під керуванням Mac Utils: передає вона.
         window.acceptsFiles = controlled
         window.onFiles = { [weak self] in self?.report($0) }
+        window.onKeepScale = { [weak self] in self?.report(.keepScale($0)) }
         window.onRetry = { [weak self] in
             guard let self else { return }
             session?.start(host: lastHost, settings: lastSettings)
@@ -399,7 +400,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         window.addItem(withTitle: "Повний екран", action: #selector(NSWindow.toggleFullScreen(_:)), keyEquivalent: "")
         // Без клавіші: під час сеансу клавіші йдуть на ПК.
         window.addItem(withTitle: "Реальний розмір (1:1)", action: #selector(StreamWindow.actualSize(_:)), keyEquivalent: "")
-        window.addItem(withTitle: "Перемикати роздільність екрана Mac", action: #selector(StreamWindow.toggleDisplaySwitching(_:)), keyEquivalent: "")
+        window.addItem(withTitle: KeepScaleText.title(), action: #selector(StreamWindow.toggleDisplaySwitching(_:)), keyEquivalent: "")
         for menu in [app, edit, window] {
             let item = NSMenuItem()
             item.submenu = menu

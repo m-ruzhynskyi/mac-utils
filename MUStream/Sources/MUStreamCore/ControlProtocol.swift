@@ -56,6 +56,8 @@ public enum ControlEvent: Equatable, Sendable {
     case filesDropped(paths: [String], point: StreamPoint?, truncated: Bool)
     /// «Скасувати» передачу на панелі сеансу.
     case filesCancel
+    /// «Не змінювати масштаб Mac» перемкнули в меню MU Stream: Mac Utils запам’ятовує, щоб наступний `connect` не повернув старе.
+    case keepScale(Bool)
 
     public enum DragPhase: String, Sendable { case enter, move, exit }
 
@@ -87,7 +89,7 @@ public enum ControlEvent: Equatable, Sendable {
         var state: String?, pin: String?, reason: String?, message: String?
         var stats: StreamStats?
         var session: Int?
-        var phase: String?, count: Int?, paths: [String]?, truncated: Bool?
+        var phase: String?, count: Int?, paths: [String]?, truncated: Bool?, on: Bool?
         /// Подвійна необов’язковість: `.some(nil)` пише `"point":null` (поза картинкою), `nil` — поля немає.
         var point: StreamPoint??
     }
@@ -111,6 +113,7 @@ public enum ControlEvent: Equatable, Sendable {
             wire = Wire(event: "files-dropped")
             (wire.paths, wire.point, wire.truncated) = (paths, .some(point), truncated)
         case .filesCancel: wire = Wire(event: "files-cancel")
+        case let .keepScale(on): wire = Wire(event: "keep-scale", on: on)
         case let .state(state):
             wire = Wire(event: "state", state: state.name)
             if case let .pairing(pin) = state { wire.pin = pin }

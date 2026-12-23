@@ -19,6 +19,8 @@ public struct StreamSettings: Codable, Equatable, Sendable {
     public var sound = true
     public var macKeys = true
     public var app = ""
+    /// «Не змінювати масштаб Mac» від Mac Utils; nil — лишити те, що збережено в MU Stream.
+    public var keepScale: Bool?
 
     public init() {}
 
@@ -37,6 +39,7 @@ public struct StreamSettings: Codable, Equatable, Sendable {
         sound = try c.decodeIfPresent(Bool.self, forKey: .sound) ?? d.sound
         macKeys = try c.decodeIfPresent(Bool.self, forKey: .macKeys) ?? d.macKeys
         app = try c.decodeIfPresent(String.self, forKey: .app) ?? d.app
+        keepScale = try c.decodeIfPresent(Bool.self, forKey: .keepScale)
     }
 
     /// Колишнє типове значення: хто його мав, сам бітрейт не вибирав.

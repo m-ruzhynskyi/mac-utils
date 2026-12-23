@@ -18,7 +18,8 @@ class StreamWindow: NSWindow, NSWindowDelegate {
     static let captureKey = "captureMouse"
     /// Збережене налаштування; уперше — вимкнено: повний екран сам мишу не захоплює.
     var captureEnabled: Bool { captureStore.object(forKey: Self.captureKey) as? Bool ?? false }
-    /// «Перемикати роздільність екрана Mac» на весь екран (типово так), у тому ж наборі налаштувань.
+    /// Чи перемикати режим екрана Mac на весь екран (типово так), у тому ж наборі налаштувань. У меню — навпаки: «Не змінювати
+    /// масштаб Mac». Тоді режим лишається, а картинку до пікселів екрана чітко збільшує `scaler`.
     static let switchDisplayKey = "switchDisplayMode"
     var switchesDisplay: Bool { captureStore.object(forKey: Self.switchDisplayKey) as? Bool ?? true }
     private var cursorGrabbed = false
@@ -34,6 +35,7 @@ class StreamWindow: NSWindow, NSWindowDelegate {
             guard mode != oldValue else { return }
             if mode == .window { releaseMouse() } else { captureIfFullScreen() }
             updateDisplayMode()
+            updateScaler()
         }
     }
     /// Від `begin` до закриття, навіть якщо вікно сховане чи сеанс уже скінчився.
@@ -47,6 +49,8 @@ class StreamWindow: NSWindow, NSWindowDelegate {
     var onDisconnect: (() -> Void)?
     var onRetry: (() -> Void)?
     var onClose: (() -> Void)?
+    /// Перемкнули «Не змінювати масштаб Mac» у меню.
+    var onKeepScale: ((Bool) -> Void)?
 
     init(sender: any InputSink = InputSender()) {
         self.sender = sender
@@ -126,6 +130,8 @@ class StreamWindow: NSWindow, NSWindowDelegate {
     func begin(name: String, settings: StreamSettings) {
         isOpen = true
         isActive = true
+        if let keep = settings.keepScale { captureStore.set(!keep, forKey: Self.switchDisplayKey) }
+        scaler.reset()
         title = name
         translator.macKeys = settings.macKeys
         // Сполучення мови могли змінити між сеансами.
@@ -139,6 +145,7 @@ class StreamWindow: NSWindow, NSWindowDelegate {
         lastStats = ""
         scaleNote = ""
         view.streamSize = CGSize(width: settings.width, height: settings.height)
+        updateScaler()  // нове підключення в тому ж вікні: налаштування й роздільність могли змінитися, а розмір картинки — ні
         if !isVisible {
             contentAspectRatio = NSSize(width: settings.width, height: settings.height)
             let area = (screen ?? NSScreen.main)?.visibleFrame ?? .zero
@@ -154,13 +161,30 @@ class StreamWindow: NSWindow, NSWindowDelegate {
     }
 
     /// Кадри з потоку декодера.
-    var frameSink: @Sendable (CMSampleBuffer) -> Void {
-        // Єдиний, хто додає кадри, — потік декодера; `flush` з головного потоку клас дозволяє.
+    var frameSink: @Sendable (CMSampleBuffer) -> Void { { [scaler] in scaler.frame($0) } }
+
+    /// Кадри на екран; збільшує їх лише з «Не змінювати масштаб Mac» на весь екран, інакше віддає одразу як є.
+    private(set) lazy var scaler: SharpScaler = {
+        // Кадри додає лише `scaler`, по одному; `flush` з головного потоку клас дозволяє.
         nonisolated(unsafe) let renderer = view.video.sampleBufferRenderer
-        return { sample in
+        return SharpScaler { sample in
             if renderer.status == .failed || renderer.requiresFlushToResumeDecoding { renderer.flush() }
             renderer.enqueue(sample)
         }
+    }()
+    /// До яких пікселів екрана збільшуємо кадри; nil — як є.
+    private(set) var sharpSize: CGSize?
+
+    private func updateScaler() {
+        let size = view.surface.flatMap { Self.sharpSize(surface: $0, stream: view.streamSize, on: !switchesDisplay && mode != .window) }
+        guard size != sharpSize else { return }
+        sharpSize = size
+        scaler.setTarget(size)
+    }
+
+    /// Лише збільшення й лише на весь екран: 1:1 і зменшення лишаються шару.
+    static func sharpSize(surface: CGSize, stream: CGSize, on: Bool) -> CGSize? {
+        on && surface.width > stream.width + 1 && surface.height > stream.height + 1 ? surface : nil
     }
 
     func show(_ state: SessionState, name: String) {
@@ -180,6 +204,7 @@ class StreamWindow: NSWindow, NSWindowDelegate {
         } else {
             hidePanel()
             if case .ended = state {
+                scaler.reset()
                 view.video.sampleBufferRenderer.flush(removingDisplayedImage: true)
                 // Скінчилося, поки вікно сховане: повернеться звичайним, а не поверх усього екрана.
                 if hiddenWithApp, mode == .cover { uncover() }
@@ -354,6 +379,7 @@ class StreamWindow: NSWindow, NSWindowDelegate {
     // MARK: Чіткість: пікселі екрана й потоку
 
     private func surfaceChanged(_ surface: CGSize) {
+        updateScaler()
         let stream = view.streamSize
         let note = Self.scaleNote(surface: surface, stream: stream)
         let points = view.mapper.video.size
@@ -659,6 +685,8 @@ class StreamWindow: NSWindow, NSWindowDelegate {
         captureStore.set(!switchesDisplay, forKey: Self.switchDisplayKey)
         StreamLog.shared.write(switchesDisplay ? "роздільність екрана Mac перемикається на весь екран" : "роздільність екрана Mac не перемикається")
         updateDisplayMode()
+        updateScaler()
+        onKeepScale?(!switchesDisplay)
     }
 
     /// Вихід із програми: повернути все, що забрали на час сеансу.
@@ -1029,7 +1057,7 @@ class StreamWindow: NSWindow, NSWindowDelegate {
     override func validateMenuItem(_ item: NSMenuItem) -> Bool {
         if item.action == #selector(actualSize(_:)) { return mode == .window && isOpen }
         if item.action == #selector(toggleDisplaySwitching(_:)) {
-            item.state = switchesDisplay ? .on : .off
+            item.state = switchesDisplay ? .off : .on
             return true
         }
         if mode == .cover, [#selector(performClose(_:)), #selector(performMiniaturize(_:)), #selector(toggleFullScreen(_:))].contains(item.action) { return true }

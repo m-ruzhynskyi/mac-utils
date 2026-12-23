@@ -154,7 +154,7 @@ public final class VideoDecoder: @unchecked Sendable {
         return sample
     }
 
-    private static func display(_ image: CVImageBuffer, time: CMTime) -> CMSampleBuffer? {
+    static func display(_ image: CVImageBuffer, time: CMTime) -> CMSampleBuffer? {
         var format: CMVideoFormatDescription?
         guard CMVideoFormatDescriptionCreateForImageBuffer(allocator: nil, imageBuffer: image, formatDescriptionOut: &format) == noErr, let format else { return nil }
         var timing = CMSampleTimingInfo(duration: .invalid, presentationTimeStamp: time, decodeTimeStamp: .invalid)
