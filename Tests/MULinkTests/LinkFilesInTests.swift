@@ -447,6 +447,30 @@ final class LinkFilesInTests: XCTestCase {
         XCTAssertEqual(silent.all.first, .some(nil))
     }
 
+    /// Н1 / Р2-8: пакет привязан к папке под курсором сразу после броска (`bindDropTarget`), а файлы уходят позже с тем же
+    /// номером пакета — `file-target` второй раз не идёт, ПК кладёт их в привязанную папку.
+    @MainActor
+    func testPresetBatchBoundBeforeSend() async throws {
+        let twin = try makeTwin(caps: LinkPCCore.defaultCaps + [LinkWire.Cap.filesDrop])
+        let client = await pairedClient(twin)
+        let bound = Box<LinkDropTarget?>()
+        client.bindDropTarget(batch: "b-preset", drag: "drag-1") { bound.add($0) }
+        await wait(3, "привязка") { !bound.all.isEmpty }
+        XCTAssertEqual(bound.all.first, LinkDropTarget(kind: .folder, folder: "Отчёты"))
+        XCTAssertEqual(twin.core.targetRequests, ["b-preset"])
+
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("mu-drop-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        addTeardownBlock { try? FileManager.default.removeItem(at: dir) }
+        let url = dir.appendingPathComponent("март.xlsx")
+        try Data("таблица".utf8).write(to: url)
+        let events = Box<LinkFileSender.Event>()
+        XCTAssertTrue(client.files.send([.init(url: url, name: "март.xlsx", size: 14)], batch: "b-preset") { events.add($0) })
+        await wait(5, "готово") { events.all.contains { if case .finished = $0 { return true }; return false } }
+        XCTAssertEqual(twin.core.targetRequests, ["b-preset"], "второго file-target нет")
+        XCTAssertTrue(events.all.contains(.target(LinkDropTarget(kind: .folder, folder: "Отчёты"))), "file-accept того же пакета")
+    }
+
     @MainActor
     func testOldPCWithoutFilesDropGetsNoTarget() async throws {
         let twin = try makeTwin()

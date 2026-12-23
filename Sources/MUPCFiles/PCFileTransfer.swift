@@ -54,9 +54,12 @@ package struct PCFileStreamLine: Equatable, Sendable {
 package protocol PCFileTransport: AnyObject {
     /// На связи и ПК принимает файлы.
     var canSend: Bool { get }
-    /// false — уже идёт другой пакет. `drag` — брошено в окно MU Stream в этом перетаскивании: в папку под курсором ПК
-    /// (§7.2); nil — в «С Mac».
-    func send(_ items: [PCFileItem], drag: String?, onEvent: @escaping @MainActor (PCFileEvent) -> Void) -> Bool
+    /// false — уже идёт другой пакет. `batch` — номер пакета, уже привязанного к папке под курсором ПК (`bind`, §7.2);
+    /// nil — в «С Mac».
+    func send(_ items: [PCFileItem], batch: String?, onEvent: @escaping @MainActor (PCFileEvent) -> Void) -> Bool
+    /// Привязать пакет к папке под курсором ПК сразу после броска (§7.2) — до сбора файлов и вопроса «больше 2 ГБ»:
+    /// ПК даёт папку только по свежей пробе того же `drag`. `onPlace` — куда ляжет (nil — ПК не ответил).
+    func bind(batch: String, drag: String, onPlace: @escaping @MainActor (PCDropPlace?) -> Void)
     func cancel()
 }
 
@@ -83,7 +86,8 @@ package final class PCFileTransfer: ObservableObject {
     /// Имя текущего файла (для строки над стримом).
     @Published package private(set) var currentName = ""
     private var items: [PCFileItem] = []
-    private var drag: String?
+    /// Пакет, привязанный к папке под курсором (бросок в окно MU Stream); nil — в «С Mac».
+    private var boundBatch: String?
 
     private weak var transport: PCFileTransport?
     private var pending: PCFileBatch.Result?
@@ -114,7 +118,17 @@ package final class PCFileTransfer: ObservableObject {
     package func start(_ urls: [URL], drag: String? = nil) {
         // Брошенное во время передачи не пропадает молча.
         guard !isActive else { return busy(Self.busyText) }
-        self.drag = drag
+        place = nil
+        boundBatch = nil
+        // Сразу, до сбора файлов и вопроса «больше 2 ГБ»: проба этого перетаскивания на ПК ещё свежая (§7.2).
+        if let drag, let transport {
+            let id = UUID().uuidString.lowercased()
+            boundBatch = id
+            transport.bind(batch: id, drag: drag) { [weak self] place in
+                guard let self, self.boundBatch == id, let place else { return }
+                self.place = place
+            }
+        }
         let batch = PCFileBatch.collect(urls)
         guard !batch.items.isEmpty else {
             phase = .failed(batch.unreadable.isEmpty ? L("Нечего отправлять: пустые папки")
@@ -160,12 +174,12 @@ package final class PCFileTransfer: ObservableObject {
         count = batch.items.count
         pendingTotal = batch.total
         filesDone = 0
-        place = nil
         let items = batch.items
         self.items = items
         currentName = items[0].name
         let total = batch.total
-        let accepted = transport.send(items, drag: drag) { [weak self] event in self?.handle(event, items: items, total: total) }
+        let onEvent: @MainActor (PCFileEvent) -> Void = { [weak self] event in self?.handle(event, items: items, total: total) }
+        let accepted = transport.send(items, batch: boundBatch, onEvent: onEvent)
         phase = accepted ? .preparing(name: items[0].name) : .failed(L("На ПК уже идёт другая передача"))
     }
 

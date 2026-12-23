@@ -228,7 +228,7 @@ package struct PCFilesSettingsView: View {
         VStack(alignment: .leading, spacing: DS.Space.m) {
             ListCard {
                 ToggleRow(L("Отправлять файлы на ПК"),
-                          subtitle: L("Полка «На ПК» и вкладка «ПК» — в «%@» на ПК", PCFilePlaces.pcFolder),
+                          subtitle: L("Полка «На ПК» и вкладка «ПК» — в «%@» на ПК; брошенное в окно MU Stream — в папку под курсором", PCFilePlaces.pcFolder),
                           systemImage: "arrow.up.doc", isOn: $enabled)
                 ToggleRow(L("Принимать файлы с ПК"),
                           subtitle: L("«Отправить на Mac» в Проводнике — только от связанного ПК. Пропадёт связь — докачаем с места обрыва"),
@@ -246,7 +246,7 @@ package struct PCFilesSettingsView: View {
                         }
                     }
                 }
-                ToggleRow(L("Беречь стрим"), subtitle: L("В стриме через Moonlight файлы идут медленнее, если картинке становится тесно"),
+                ToggleRow(L("Беречь стрим"), subtitle: L("Пока открыт стрим, файлы идут медленнее, если картинке становится тесно"),
                           systemImage: "play.rectangle", isOn: $guardStream)
             }
             if receive {

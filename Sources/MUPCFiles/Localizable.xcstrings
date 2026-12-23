@@ -305,19 +305,19 @@
         }
       }
     },
-    "В стриме через Moonlight файлы идут медленнее, если картинке становится тесно" : {
+    "В окно этого ПК файлы не уходят: они идут на «%@» — перетащите на полку" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "When streaming through Moonlight, files slow down when the picture needs the bandwidth"
+            "value" : "Files don’t go to this PC’s window: they go to “%@” — drag them to the shelf"
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "У стрімі через Moonlight файли йдуть повільніше, якщо картинці стає тісно"
+            "value" : "У вікно цього ПК файли не йдуть: вони йдуть на «%@» — перетягніть на полицю"
           }
         }
       }
@@ -1019,19 +1019,36 @@
         }
       }
     },
-    "Полка «На ПК» и вкладка «ПК» — в «%@» на ПК" : {
+    "Пока открыт стрим, файлы идут медленнее, если картинке становится тесно" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The “To PC” shelf and the PC tab — into “%@” on the PC"
+            "value" : "While a stream is open, files slow down when the picture needs the bandwidth"
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Полиця «На ПК» і вкладка «ПК» — у «%@» на ПК"
+            "value" : "Поки відкрито стрім, файли йдуть повільніше, якщо картинці стає тісно"
+          }
+        }
+      }
+    },
+    "Полка «На ПК» и вкладка «ПК» — в «%@» на ПК; брошенное в окно MU Stream — в папку под курсором" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The “To PC” shelf and the PC tab — into “%@” on the PC; dropped onto the MU Stream window — into the folder under the cursor"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Полиця «На ПК» і вкладка «ПК» — у «%@» на ПК; кинуте у вікно MU Stream — у теку під курсором"
           }
         }
       }

@@ -26171,6 +26171,23 @@
         }
       }
     },
+    "Файлы в окно ПК: бросьте их из Finder в окно MU Stream над открытым Проводником — лягут в эту папку, над рабочим столом — на рабочий стол, иначе — туда же, куда с полки «На ПК». Куда — подсказка внизу окна скажет ещё до того, как отпустите" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Files into the PC window: drop them from Finder onto the MU Stream window over an open File Explorer folder and they land in that folder; over the desktop they land on the desktop, otherwise in the same place as from the “To PC” shelf. A hint at the bottom of the window tells you where before you let go"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Файли у вікно ПК: киньте їх із Finder у вікно MU Stream над відкритим Провідником — ляжуть у цю теку, над робочим столом — на робочий стіл, інакше — туди ж, куди з полиці «На ПК». Куди — підказка внизу вікна скаже ще до того, як відпустите"
+          }
+        }
+      }
+    },
     "Файлы и система" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -26439,6 +26456,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Функція або що потрібно зробити"
+          }
+        }
+      }
+    },
+    "Ход передачи и «Отменить» — на панели окна MU Stream, а «Беречь стрим» теперь бережёт и его картинку" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Transfer progress and “Cancel” are on the MU Stream window’s bar, and “Protect the stream” now protects its picture too"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Перебіг передачі й «Скасувати» — на панелі вікна MU Stream, а «Берегти стрім» тепер береже і його картинку"
           }
         }
       }

@@ -36,4 +36,51 @@ final class PCFilesCenterTests: XCTestCase {
         XCTAssertEqual(PCFilesCenter.map(.waiting(batch: "b")), .waiting(batch: "b"))
         XCTAssertEqual(PCFilesCenter.map(.failed(batch: "b", reason: "io")), .failed(batch: "b", reason: "io"))
     }
+
+    /// Р2-8, настоящий транспорт приложения против двойника ПК: бросок с `drag` привязывает пакет к папке под курсором
+    /// (`file-target` с `batch`, один раз), и файл уходит с тем же номером — ложится в «Отчёты», а не в «С Mac».
+    /// Двойники `PCFileTransport` этого не ловили: `bind` приложения не был написан, и всё шло в «С Mac».
+    func testRealTransportBindsDropToFolderUnderCursor() async throws {
+        let core = LinkPCCore(key: LinkKey(), name: "Рабочий ПК", version: "1.6.0")
+        core.caps = LinkPCCore.defaultCaps + [LinkWire.Cap.filesDrop]
+        let twin = LinkTwinServer(core: core)
+        try twin.start()
+        let client = LinkClient(signer: LinkKey(), storage: MemoryLinkPairStorage(), appVersion: "1.0.0", macName: "Тестовый Mac",
+                                port: twin.port, retryDelays: [0.1, 0.2], pingInterval: 0.2, silenceTimeout: 1, handshakeTimeout: 2,
+                                commandTimeout: 0.5, pairingNetwork: nil, log: { _ in })
+        defer { client.stop(); twin.stop() }
+        client.start()
+        _ = core.openPairing(code: "777777")
+        _ = await client.pair(host: "127.0.0.1", code: "777777")
+        try await wait { client.canDropToCursor }
+
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("pc-files-glue-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let url = dir.appendingPathComponent("март.xlsx")
+        try Data("таблица".utf8).write(to: url)
+
+        let transport = LinkFilesTransport(client: client)
+        let transfer = PCFileTransfer(transport: transport)
+        transfer.start([url], drag: "drag-1")
+        try await wait { if case .done = transfer.phase { return true }; return false }
+        XCTAssertEqual(core.targetRequests.count, 1, "привязка одна, до отправки")
+        XCTAssertNotNil(core.targetRequests.first ?? nil, "file-target — с batch")
+        XCTAssertEqual(transfer.place, .folder("Отчёты"))
+        XCTAssertEqual(core.receivedFiles["март.xlsx"], Data("таблица".utf8))
+
+        // Полка — без привязки, в «С Mac».
+        transfer.start([url])
+        try await wait { if case .done = transfer.phase { return true }; return false }
+        XCTAssertEqual(core.targetRequests.count, 1)
+        XCTAssertEqual(transfer.place, .standard)
+    }
+
+    private func wait(_ seconds: Double = 10, _ condition: () -> Bool) async throws {
+        let end = Date().addingTimeInterval(seconds)
+        while !condition() {
+            guard Date() < end else { return XCTFail("не дождались") }
+            try await Task.sleep(for: .milliseconds(20))
+        }
+    }
 }

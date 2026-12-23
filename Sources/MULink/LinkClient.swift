@@ -738,6 +738,12 @@ package final class LinkClient: ObservableObject, @unchecked Sendable {
         queue.async { self.requestTarget(batch: nil, drag: drag) { t in DispatchQueue.main.async { completion(t) } } }
     }
 
+    /// Привязать пакет `batch` к папке под курсором ПК (§7.2, `file-target` с `batch`) — сразу после броска, пока проба
+    /// того же `drag` свежая. Ответ — на главной очереди; nil — ПК не ответил (пакет пойдёт в «С Mac»).
+    package func bindDropTarget(batch: String, drag: String, completion: @escaping @Sendable (LinkDropTarget?) -> Void) {
+        queue.async { self.requestTarget(batch: batch, drag: drag) { t in DispatchQueue.main.async { completion(t) } } }
+    }
+
     private func opened(_ gen: Int) {
         guard gen == generation, let c = connection else { return }
         guard let key = chooseKey() else {

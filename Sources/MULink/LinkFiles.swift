@@ -118,14 +118,15 @@ package final class LinkFileSender: @unchecked Sendable {
 
     /// Отправить пакет. false — уже идёт другой (сначала дождаться или отменить). События — на главной очереди.
     /// `drag` — брошено в окно MU Stream в этом перетаскивании: ПК с `files-drop` сразу запоминает папку под курсором для
-    /// пакета (§7.2). nil — полка, вкладка «ПК»: в «С Mac».
+    /// пакета (§7.2). nil — полка, вкладка «ПК»: в «С Mac». `batch` — номер пакета, уже привязанного к папке под курсором
+    /// (`LinkClient.bindDropTarget`, сразу после броска — до сбора файлов и вопроса «больше 2 ГБ»); nil — новый.
     @discardableResult
-    package func send(_ items: [Item], drag: String? = nil, onEvent: @escaping @Sendable (Event) -> Void) -> Bool {
+    package func send(_ items: [Item], batch preset: String? = nil, drag: String? = nil, onEvent: @escaping @Sendable (Event) -> Void) -> Bool {
         let main: (Event) -> Void = { e in DispatchQueue.main.async { onEvent(e) } }
         return queue.sync {
             guard batch == nil else { return false }
             guard !items.isEmpty else { main(.finished(.done(names: [], skipped: []))); return true }
-            let id = UUID().uuidString.lowercased()
+            let id = preset ?? UUID().uuidString.lowercased()
             batch = Batch(id: id, items: items, onEvent: main)
             fileIDs = [:]
             // Сразу, до sha256 первого файла: курсор за это время уйдёт.

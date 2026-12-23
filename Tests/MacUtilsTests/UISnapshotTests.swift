@@ -929,7 +929,8 @@ final class UISnapshotTests: XCTestCase {
         @MainActor final class DemoTransport: PCFileTransport {
             var canSend = true
             var onEvent: (@MainActor (PCFileEvent) -> Void)?
-            func send(_ items: [PCFileItem], drag: String?, onEvent: @escaping @MainActor (PCFileEvent) -> Void) -> Bool { self.onEvent = onEvent; return true }
+            func bind(batch: String, drag: String, onPlace: @escaping @MainActor (PCDropPlace?) -> Void) { onPlace(nil) }
+            func send(_ items: [PCFileItem], batch: String?, onEvent: @escaping @MainActor (PCFileEvent) -> Void) -> Bool { self.onEvent = onEvent; return true }
             func cancel() {}
         }
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent("pc-files-demo-\(UUID().uuidString)")
