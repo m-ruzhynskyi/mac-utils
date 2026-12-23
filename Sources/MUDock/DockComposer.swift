@@ -79,6 +79,8 @@ package enum DockClick: Equatable {
     /// Запустить или открыть программу. Конкретное окно без «Универсального доступа» не поднять: какое выйдет, решает macOS (S5).
     case openApp
     case raise(CGWindowID)
+    /// Единственное окно здесь, и с ним уже работают: свернуть. Следующий клик вернёт его.
+    case minimize(CGWindowID)
     case pick
     /// Окна программы на «Скрытом экране» (D10).
     case nothing
@@ -86,7 +88,7 @@ package enum DockClick: Equatable {
     package static func of(_ item: DockItem, canRaise: Bool) -> DockClick {
         if item.isConcealed { return .nothing }
         guard canRaise, item.pid != nil else { return .openApp }
-        if let first = item.windows.first { return item.windows.count == 1 ? .raise(first) : .pick }
+        if let first = item.windows.first { return item.windows.count > 1 ? .pick : item.isActive ? .minimize(first) : .raise(first) }
         return item.outside.map(DockClick.raise) ?? .openApp
     }
 }

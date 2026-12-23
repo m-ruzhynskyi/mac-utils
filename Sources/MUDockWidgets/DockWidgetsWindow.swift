@@ -261,11 +261,13 @@ private struct MiniWindowEditor: View {
     @ViewBuilder private var crop: some View {
         if let config = model.config {
             if let preview = model.preview {
-                CropView(image: preview, crop: config.crop) { crop in model.update { $0.crop = crop } }
-                Text(L("Потяните рамку за углы, как на снимке экрана.")).font(DS.Font.rowSub).foregroundStyle(.dsMute)
-                if config.crop != MiniWindowConfig.whole {
-                    Button(L("Всё окно")) { model.update { $0.crop = MiniWindowConfig.whole } }.buttonStyle(.graphite(.secondary, size: .compact))
+                HStack {
+                    Text(L("Потяните рамку за углы, как на снимке экрана.")).font(DS.Font.rowSub).foregroundStyle(.dsMute)
+                    Spacer(minLength: DS.Space.s)
+                    Button(L("Всё окно")) { model.update { $0.crop = MiniWindowConfig.whole } }.buttonStyle(.graphite(.secondary, size: .compact)).fixedSize()
+                        .disabled(config.crop == MiniWindowConfig.whole)
                 }
+                CropView(image: preview, crop: config.crop) { crop in model.update { $0.crop = crop } }
             } else {
                 hint(model.windows.contains { $0.id == config.windowID } ? L("Снимаю окно…") : L("Этого окна сейчас нет. Выберите другое в списке."))
             }

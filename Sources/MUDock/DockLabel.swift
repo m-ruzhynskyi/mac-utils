@@ -43,40 +43,53 @@ final class DockPointerView: NSView {
     override func mouseExited(with event: NSEvent) { changed() }
 }
 
-/// Название программы над значком. Своё окно, а не подсказка системы: появляется сразу, и из трансляции его можно убрать.
+/// Окошко без мыши рядом с панелью. Первый показ во время трансляции — прозрачным, пока его не уберут из картинки.
 @MainActor
-final class DockLabel {
-    private let panel = DockPickerPanel()
+final class DockFloat {
+    let panel = DockPickerPanel()
     private var wasOrdered = false
-    private(set) var text: String?
-    private var anchor: CGPoint?
     var veil = DockVeil()
     var windowNumber: Int { panel.windowNumber }
     var alpha: CGFloat { panel.alphaValue }
 
     init() { panel.ignoresMouseEvents = true }
 
-    func show(_ text: String, anchor: CGPoint, placement: DockPlacement, visible: CGRect) {
-        guard text != self.text || anchor != self.anchor else { return }
-        self.text = text
-        self.anchor = anchor
-        let host = NSHostingView(rootView: DockLabelView(text: text))
-        panel.contentView = host
-        let size = host.fittingSize
-        panel.setFrame(CGRect(origin: DockPickerLayout.origin(size: size, anchor: anchor, placement: placement, visible: visible), size: size), display: true)
-        panel.invalidateShadow()
+    func show(_ frame: CGRect) {
+        let isResized = frame.size != panel.frame.size
+        panel.setFrame(frame, display: true)
+        if isResized || !panel.isVisible { panel.invalidateShadow() }
         let isNew = !wasOrdered
         wasOrdered = true
         if isNew, veil.isLive() { panel.alphaValue = 0 }
-        panel.orderFrontRegardlessOnScreen("Dock: подпись")
+        panel.orderFrontRegardlessOnScreen("Dock: подпись или значок под курсором")
         if isNew, panel.alphaValue == 0 { veil.hideFromViewers { [weak panel] in panel?.alphaValue = 1 } }
+    }
+}
+
+/// Название программы над значком. Своё окно, а не подсказка системы: появляется сразу, и из трансляции его можно убрать.
+@MainActor
+final class DockLabel {
+    private let float = DockFloat()
+    private(set) var text: String?
+    private var anchor: CGPoint?
+    var veil: DockVeil { get { float.veil } set { float.veil = newValue } }
+    var windowNumber: Int { float.windowNumber }
+    var alpha: CGFloat { float.alpha }
+
+    func show(_ text: String, anchor: CGPoint, placement: DockPlacement, visible: CGRect) {
+        guard text != self.text || anchor != self.anchor else { return }
+        if text != self.text { float.panel.contentView = NSHostingView(rootView: DockLabelView(text: text)) }
+        self.text = text
+        self.anchor = anchor
+        let size = float.panel.contentView?.fittingSize ?? .zero
+        float.show(CGRect(origin: DockPickerLayout.origin(size: size, anchor: anchor, placement: placement, visible: visible), size: size))
     }
 
     func hide() {
         guard text != nil else { return }
         text = nil
         anchor = nil
-        panel.orderOut(nil)
+        float.panel.orderOut(nil)
     }
 }
 

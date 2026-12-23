@@ -37,6 +37,10 @@ final class DockWindowTests: XCTestCase {
         XCTAssertEqual(DockClick.of(item([7, 8]), canRaise: true), .pick)
         XCTAssertEqual(DockClick.of(item([7, 8]), canRaise: false), .openApp, "без «Универсального доступа» окно не выбрать")
         XCTAssertEqual(DockClick.of(item([]), canRaise: true), .openApp)
+        func active(_ windows: [CGWindowID]) -> DockItem { DockItem(pid: 10, name: "", windows: windows, isActive: true) }
+        XCTAssertEqual(DockClick.of(active([7]), canRaise: true), .minimize(7), "уже впереди — свернуть")
+        XCTAssertEqual(DockClick.of(active([7, 8]), canRaise: true), .pick, "несколько окон — выбор")
+        XCTAssertEqual(DockClick.of(active([7]), canRaise: false), .openApp)
         func pin(pid: pid_t?, outside: CGWindowID? = nil, concealed: Bool = false) -> DockItem {
             DockItem(pid: pid, bundleID: "b", name: "Browser", windows: [], outside: outside, isActive: false, isPinned: true, isConcealed: concealed)
         }

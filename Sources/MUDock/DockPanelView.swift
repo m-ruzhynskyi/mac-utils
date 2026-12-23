@@ -56,8 +56,12 @@ package struct DockPanelView: View {
     let iconSize: CGFloat
     let actions: DockPanelActions
     let pointed: DockPointed
+    @ObservedObject var drag: DockDragModel
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    package init(state: DockPanelState, fit: (iconSize: CGFloat, shown: Int), actions: DockPanelActions, pointed: DockPointed? = nil) {
+    package init(state: DockPanelState, fit: (iconSize: CGFloat, shown: Int), actions: DockPanelActions, pointed: DockPointed? = nil,
+                 drag: DockDragModel? = nil) {
+        self.drag = drag ?? DockDragModel()
         (iconSize, shown) = fit
         self.state = state; self.actions = actions; self.pointed = pointed ?? DockPointed()
     }
@@ -66,6 +70,7 @@ package struct DockPanelView: View {
 
     package var body: some View {
         let shape = RoundedRectangle(cornerRadius: DS.Radius.floating, style: .continuous)
+        let items = DockDrag.preview(state.items, id: drag.id, target: drag.target)
         let stack = isVertical ? AnyLayout(VStackLayout(spacing: DockMetrics.spacing)) : AnyLayout(HStackLayout(spacing: DockMetrics.spacing))
         stack {
             if let number = state.spaceNumber {
@@ -76,9 +81,11 @@ package struct DockPanelView: View {
             if state.items.isEmpty {
                 Text(L("Здесь пусто")).font(DS.Font.rowSub).foregroundStyle(.dsMute).padding(.horizontal, isVertical ? 0 : DS.Space.s)
             }
-            ForEach(Array(state.items.prefix(shown).enumerated()), id: \.element.id) { index, item in
+            ForEach(Array(items.prefix(shown).enumerated()), id: \.element.id) { index, item in
                 Button { actions.open(item) } label: { tile(item, slot: .item(index)) }
                     .buttonStyle(.plain)
+                    // Сам значок сейчас под курсором, здесь — его место.
+                    .opacity(drag.id == item.id ? 0 : 1)
                     .accessibilityLabel(item.windowCount > 0 ? L("%@, окон: %lld", item.name, item.windowCount) : item.name)
                     .accessibilityAddTraits(item.isActive ? .isSelected : [])
                     .menu(isHidden: actions.hidesTips) {
@@ -104,6 +111,7 @@ package struct DockPanelView: View {
         .background(shape.fill(Color.dsPanel).onTapGesture(perform: actions.dismiss))
         .overlay(shape.strokeBorder(Color.dsLine, lineWidth: 1))
         .menu(isHidden: actions.hidesTips) { panelMenu }
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: drag.target)
         .fixedSize()
     }
 
