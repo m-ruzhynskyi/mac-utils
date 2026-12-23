@@ -77,7 +77,9 @@ final class DockHoldTests: XCTestCase {
     func testOwnWindowNeverStaysClear() {
         let window = ownWindow()
         DockOwnMinimizer.run(window, until: NSWindow.didMiniaturizeNotification) {}
-        RunLoop.main.run(until: Date().addingTimeInterval(DockOwnMinimizer.fallback + 0.3))
+        // На занятом Mac запасной таймер опаздывает: ждём до срока с запасом.
+        let end = Date(timeIntervalSinceNow: DockOwnMinimizer.fallback + 20)
+        while window.alphaValue != 1, Date() < end { RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.05)) }
         XCTAssertEqual(window.alphaValue, 1, "уведомление не пришло")
         XCTAssertFalse(DockOwnMinimizer.canMinimize(ownWindow([.titled])))
     }

@@ -149,6 +149,17 @@ final class DockWindowTests: XCTestCase {
     }
 
     @MainActor
+    /// Клик в своём окне (редактор, настройки) закрывает выбор, клик по самому выбору и панели — нет.
+    func testClickInOwnWindowIsOutside() {
+        let window = NSWindow(contentRect: .zero, styleMask: .borderless, backing: .buffered, defer: true)
+        window.isReleasedWhenClosed = false
+        XCTAssertTrue(DockPicker.isOutside(window))
+        XCTAssertTrue(DockPicker.isOutside(nil))
+        XCTAssertFalse(DockPicker.isOutside(DockPickerPanel()))
+        XCTAssertFalse(DockPicker.isOutside(DockPanel()))
+    }
+
+    @MainActor
     func testPickerNeverTakesFocus() {
         let panel = DockPickerPanel()
         XCTAssertFalse(panel.canBecomeKey)

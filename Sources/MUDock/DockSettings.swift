@@ -111,8 +111,14 @@ package struct DockSettings: Codable, Equatable, Sendable {
         showsTrash = read(.showsTrash, base.showsTrash)
         hidesSystemDock = read(.hidesSystemDock, base.hidesSystemDock)
         iconSize = read(.iconSize, base.iconSize)
-        placements = read(.placements, base.placements)
-        pins = read(.pins, base.pins)
+        // Повреждённая или незнакомая запись теряется одна, соседние остаются.
+        placements = read(.placements, [String: Lossy<DockPlacement>]()).compactMapValues(\.value)
+        pins = (try? box.decodeIfPresent([Lossy<DockPin>].self, forKey: .pins)).flatMap { $0 }?.compactMap(\.value) ?? base.pins
+    }
+
+    private struct Lossy<Value: Decodable>: Decodable {
+        let value: Value?
+        init(from decoder: Decoder) throws { value = try? Value(from: decoder) }
     }
 
     package func placement(_ display: String) -> DockPlacement { placements[display] ?? .bottom }

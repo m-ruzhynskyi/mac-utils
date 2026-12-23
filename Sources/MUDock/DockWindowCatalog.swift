@@ -149,6 +149,13 @@ final class DockWindowCatalog {
         return (shown + others).filter { memory[$0.pid]?.isService($0.id) != true } + away
     }
 
+    /// Dock выключили: заголовки чужих окон не держим.
+    func forget() {
+        memory = [:]
+        elsewhere = ([], -1000, [])
+        widgetElsewhere = ([], -1000, [])
+    }
+
     func title(_ id: CGWindowID, pid: pid_t) -> String { memory[pid]?.facts[id]?.title ?? "" }
 
     /// Свежие заголовки к открытию выбора.

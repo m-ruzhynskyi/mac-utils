@@ -97,7 +97,7 @@ final class DockPicker {
     private let panel = DockPickerPanel()
     private var wasOrdered = false
     var veil = DockVeil()
-    private var monitor: Any?
+    private var monitors: [Any] = []
     private var capture: Task<Void, Never>?
     private var place: (anchor: CGPoint, placement: DockPlacement, visible: CGRect) = (.zero, .bottom, .zero)
     private var choose: (CGWindowID) -> Void = { _ in }
@@ -116,12 +116,18 @@ final class DockPicker {
         if isNew, veil.isLive() { panel.alphaValue = 0 }
         panel.orderFrontRegardlessOnScreen("Dock: выбор окна")
         if panel.alphaValue == 0, isNew { veil.hideFromViewers { [weak panel] in panel?.alphaValue = 1 } }
-        // Клик мимо — в чужих окнах; свои (панель Dock) закрывают выбор сами.
-        monitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown]) { [weak self] _ in
-            MainActor.assumeIsolated { self?.close() }
-        }
+        // Клик мимо: в чужом окне и в своём (редактор, настройки). Панель Dock закрывает выбор сама.
+        let clicks: NSEvent.EventTypeMask = [.leftMouseDown, .rightMouseDown, .otherMouseDown]
+        monitors = [NSEvent.addGlobalMonitorForEvents(matching: clicks) { [weak self] _ in MainActor.assumeIsolated { self?.close() } },
+                    NSEvent.addLocalMonitorForEvents(matching: clicks) { [weak self] event in
+                        nonisolated(unsafe) let window = event.window
+                        MainActor.assumeIsolated { if Self.isOutside(window) { self?.close() } }
+                        return event
+                    }].compactMap { $0 }
         captureImages()
     }
+
+    static func isOutside(_ window: NSWindow?) -> Bool { !(window is DockPickerPanel || window is DockPanel) }
 
     /// Клик по иконке с уже открытым превью: теперь оно не уходит за курсором.
     func keep() { isHover = false }
@@ -153,8 +159,8 @@ final class DockPicker {
     func close() {
         capture?.cancel()
         capture = nil
-        if let monitor { NSEvent.removeMonitor(monitor) }
-        monitor = nil
+        monitors.forEach(NSEvent.removeMonitor)
+        monitors = []
         panel.orderOut(nil)
         panel.contentView = nil
         // Картинки не переживают выбор (A10).

@@ -170,6 +170,36 @@ final class SystemDockTests: XCTestCase {
         controller.stop()
     }
 
+    /// Dock выключен — системный не трогаем, что бы ни меняли в настройках.
+    func testStoppedControllerDoesNothing() async {
+        let controller = DockController(store: DockSettingsStore(defaults), trash: DockTrash(state: { .empty }, open: {}, recycle: { _ in }), system: dock())
+        func check(_ note: String) async {
+            controller.setHidesSystemDock(true)
+            controller.settings.placements["M"] = .left
+            controller.settings.autoHide.toggle()
+            await settle()
+            XCTAssertTrue(fake.writes.isEmpty && fake.asks.isEmpty && !fake.autohide, note)
+            XCTAssertFalse(controller.isRunning, note)
+            XCTAssertTrue(controller.windowNumbers.isEmpty, note)
+        }
+        await check("ещё не включали")
+        controller.setHidesSystemDock(false)
+        controller.start()
+        controller.stop()
+        await check("включили и выключили")
+    }
+
+    /// При входе в систему System Events ещё не готов: три попытки с паузой, потом тишина.
+    func testRetry() {
+        var retry = DockSystemRetry(since: 100)
+        XCTAssertFalse(retry.isDue(105))
+        XCTAssertTrue(retry.isDue(110))
+        XCTAssertFalse(retry.isDue(111))
+        XCTAssertTrue(retry.isDue(121))
+        XCTAssertTrue(retry.isDue(140))
+        XCTAssertFalse(retry.isDue(1000))
+    }
+
     /// Отказ в разрешении: выключатель возвращается, причина видна.
     func testControllerDenied() async {
         fake.isAllowed = false

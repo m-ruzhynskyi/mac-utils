@@ -11,8 +11,8 @@ import MUL10n
 package final class DockController: ObservableObject {
     package static let shared = DockController()
 
-    /// О перемещении и закрытии чужих окон macOS без Accessibility не сообщает — список перечитывается (D2: до 0,3 с).
-    package static let interval: TimeInterval = 0.25
+    /// О перемещении и закрытии чужих окон macOS без Accessibility не сообщает — список перечитывается (D2: до 0,3 с, пока
+    /// человек работает; в покое — раз в секунду, `DockPace`).
 
     private var panels: [CGDirectDisplayID: DockPanel] = [:]
     private var timer: Timer?
@@ -32,7 +32,18 @@ package final class DockController: ObservableObject {
     private var states: [DockPanelState] = []
     private var tucked: [CGDirectDisplayID: Tucked] = [:]
     private var leftAt: [CGDirectDisplayID: TimeInterval] = [:]
+    private var cursorMonitors: [Any] = []
     private var cursorTimer: Timer?
+    private var revealedAt: TimeInterval = 0
+    private let apps: DockAppList
+    private var appsWatch: NSKeyValueObservation?
+    private var clickMonitor: Any?
+    private var pace = DockPace()
+    private var paused: DockPause = []
+    /// Сколько секунд назад трогали мышь или клавиатуру.
+    private let input: () -> TimeInterval
+    /// Подменяется в тестах: они идут и при заблокированном экране.
+    var isScreenLocked: () -> Bool = { DockController.isLocked }
     private var windows: [CGWindowID: DockWindow] = [:]
     private var displays: [DockDisplay] = []
     /// Окна, которые мы сейчас прячем или возвращаем, по программам.
@@ -45,6 +56,7 @@ package final class DockController: ObservableObject {
     private let system: SystemDock
     private lazy var keeper = DockEdgeKeeper(clamp: { [weak self] in self?.environment.clamp ?? { _, _, _, _ in nil } })
     private var checkedSystem: TimeInterval = 0
+    private var retry = DockSystemRetry()
     /// Что нужно от приложения: подключает `DockGlue`.
     package var environment = DockEnvironment()
     package var openSettings: () -> Void = {}
@@ -68,7 +80,10 @@ package final class DockController: ObservableObject {
         }
     }
 
-    package init(store: DockSettingsStore = DockSettingsStore(), trash: DockTrash? = nil, system: SystemDock? = nil) {
+    package init(store: DockSettingsStore = DockSettingsStore(), trash: DockTrash? = nil, system: SystemDock? = nil, apps: DockAppList? = nil,
+                 input: @escaping () -> TimeInterval = { CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: CGEventType(rawValue: ~0)!) }) {
+        self.apps = apps ?? DockAppList()
+        self.input = input
         self.store = store
         self.trash = trash ?? .system
         self.system = system ?? SystemDock()
@@ -110,6 +125,8 @@ package final class DockController: ObservableObject {
     }
 
     private func hideSystemDock(ask: Bool) {
+        // Без нашей панели прятать системный нельзя: человек остался бы без Dock.
+        guard isRunning else { return }
         Task {
             let outcome = await system.hide(ask: ask)
             // Не вышло по просьбе человека — выключатель честно возвращается; причина видна на странице.
@@ -126,7 +143,8 @@ package final class DockController: ObservableObject {
         checkedSystem = now
         if !system.check() { settings.hidesSystemDock = false }
         // Разрешения не было, но человек включил автоскрытие сам (⌥⌘D).
-        if system.problem != nil, system.isAutohideOn { hideSystemDock(ask: false) }
+        // Сразу после входа в систему System Events бывает не готов: пробуем ещё, без вопросов человеку.
+        if system.problem != nil, system.isAutohideOn || retry.isDue(now) { hideSystemDock(ask: false) }
     }
 
     private func updateKeeper() {
@@ -156,16 +174,34 @@ package final class DockController: ObservableObject {
         guard !isRunning else { return }
         isRunning = true
         let workspace = NSWorkspace.shared.notificationCenter
-        observe(workspace, NSWorkspace.activeSpaceDidChangeNotification) { $0.picker.close(); $0.holds = [:]; $0.refresh() }
+        observe(workspace, NSWorkspace.activeSpaceDidChangeNotification) { $0.picker.close(); $0.holds = [:]; $0.wake(); $0.refresh() }
         for name in [NSWorkspace.didActivateApplicationNotification,
-                     NSWorkspace.didLaunchApplicationNotification, NSWorkspace.didTerminateApplicationNotification,
+                     NSWorkspace.didLaunchApplicationNotification,
                      NSWorkspace.didHideApplicationNotification, NSWorkspace.didUnhideApplicationNotification] {
-            observe(workspace, name) { $0.refresh() }
+            observe(workspace, name) { $0.appsChanged() }
         }
-        observe(.default, NSApplication.didChangeScreenParametersNotification) { $0.picker.close(); $0.refresh() }
-        observe(workspace, NSWorkspace.screensDidSleepNotification) { $0.stopTimer() }
-        observe(workspace, NSWorkspace.screensDidWakeNotification) { $0.startTimer() }
+        // Номер закрытой программы достанется другой: её значок не должен остаться.
+        observe(workspace, NSWorkspace.didTerminateApplicationNotification) { dock in
+            dock.icons = dock.icons.filter { !$0.key.hasPrefix("pid-") }
+            dock.appsChanged()
+        }
+        observe(.default, NSApplication.didChangeScreenParametersNotification) { $0.picker.close(); $0.wake(); $0.refresh() }
+        observe(workspace, NSWorkspace.screensDidSleepNotification) { $0.pause(.asleep, true) }
+        observe(workspace, NSWorkspace.screensDidWakeNotification) { $0.pause(.asleep, false) }
+        observe(DistributedNotificationCenter.default(), Notification.Name("com.apple.screenIsLocked")) { $0.pause(.locked, true) }
+        observe(DistributedNotificationCenter.default(), Notification.Name("com.apple.screenIsUnlocked")) { $0.pause(.locked, false) }
+        // Уведомления о запуске и выходе приходят не про всех: у программ без значка их нет.
+        appsWatch = NSWorkspace.shared.observe(\.runningApplications) { [weak self] _, _ in
+            Task { @MainActor in self?.appsChanged() }
+        }
+        // Окно двигают и закрывают мышью: после клика опрос снова частый.
+        clickMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .leftMouseUp]) { [weak self] _ in
+            MainActor.assumeIsolated { self?.wake() }
+        }
+        paused = []
+        apps.invalidate()
         startTimer()
+        retry = DockSystemRetry(since: ProcessInfo.processInfo.systemUptime)
         // Согласие уже дано; без разрешения при запуске не спрашиваем.
         if settings.hidesSystemDock { hideSystemDock(ask: false) } else if system.before != nil { system.restore() }
     }
@@ -180,6 +216,9 @@ package final class DockController: ObservableObject {
         label.hide()
         for (center, token) in observers { center.removeObserver(token) }
         observers = []
+        appsWatch = nil
+        if let clickMonitor { NSEvent.removeMonitor(clickMonitor) }
+        clickMonitor = nil
         for panel in panels.values { panel.orderOut(nil) }
         panels = [:]
         widgets?.update([], cursor: .zero)
@@ -187,6 +226,8 @@ package final class DockController: ObservableObject {
         holds = [:]
         tucked = [:]
         leftAt = [:]
+        catalog.forget()
+        icons = [:]
         // Выключили Dock или выходим: системный — как был. Выбор «прятать» остаётся до следующего включения.
         system.restore()
         updateKeeper()
@@ -202,20 +243,55 @@ package final class DockController: ObservableObject {
 
     private func startTimer() {
         stopTimer()
-        let timer = Timer(timeInterval: Self.interval, repeats: true) { [weak self] _ in
-            MainActor.assumeIsolated { self?.refresh() }
-        }
-        timer.tolerance = 0.04
-        RunLoop.main.add(timer, forMode: .common)
-        self.timer = timer
+        pace.wake(ProcessInfo.processInfo.systemUptime)
+        schedule(DockPace.fast)
         refresh()
     }
 
+    private func schedule(_ interval: TimeInterval) {
+        guard timer?.timeInterval != interval else { return }
+        timer?.invalidate()
+        let timer = Timer(timeInterval: interval, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.refresh() }
+        }
+        timer.tolerance = interval * 0.16
+        RunLoop.main.add(timer, forMode: .common)
+        self.timer = timer
+    }
+
+    /// Что-то произошло: ближайшие секунды опрашиваем часто.
+    private func wake() {
+        pace.wake(ProcessInfo.processInfo.systemUptime)
+        if timer != nil { schedule(DockPace.fast) }
+    }
+
+    private func appsChanged() {
+        guard isRunning else { return }
+        apps.invalidate()
+        // Разблокировка без своего уведомления: впереди снова обычная программа.
+        if paused.contains(.locked), !isScreenLocked() { pause(.locked, false) }
+        wake()
+        refresh()
+    }
+
+    /// Экран погас или заблокирован — панелей не видно, опрашивать нечего.
+    func pause(_ reason: DockPause, _ isOn: Bool) {
+        guard isRunning, isOn != paused.contains(reason) else { return }
+        if isOn { paused.insert(reason) } else { paused.remove(reason) }
+        if !paused.isEmpty { return stopTimer() }
+        apps.invalidate()
+        startTimer()
+    }
+
+    /// Раз в сколько секунд перечитываем окна; nil — опрос стоит.
+    var pollInterval: TimeInterval? { timer?.timeInterval }
+
     private func stopTimer() {
         followCursor(false)
-        widgets?.update([], cursor: .zero)
         timer?.invalidate()
         timer = nil
+        // После таймера: в ответ виджеты могут попросить перерисовку, а перечитывать уже нечего.
+        widgets?.update([], cursor: .zero)
     }
 
     private struct Snapshot {
@@ -227,19 +303,17 @@ package final class DockController: ObservableObject {
     }
 
     /// Запрос к WindowServer — доли миллисекунды, поэтому на главном потоке; Accessibility каталог читает в фоне.
-    private static func snapshot(environment: DockEnvironment, settings: DockSettings, catalog: DockWindowCatalog, trash: DockTrashState?,
+    private static func snapshot(environment: DockEnvironment, settings: DockSettings, catalog: DockWindowCatalog, list: [DockAppList.Entry], trash: DockTrashState?,
                                  holds: inout [pid_t: DockHold], installed: (String) -> String?) -> Snapshot {
         let own = ProcessInfo.processInfo.processIdentifier
         let ownWindows = environment.ownWindows()
         let entries = DockEligible.entries(CGWindowEntry.onScreen(), own: own, windows: ownWindows)
         let withWindow = Set(entries.map(\.pid)).union(ownWindows.isEmpty ? [] : [own]).union(holds.keys)
-        let running = NSWorkspace.shared.runningApplications.filter {
-            !$0.isTerminated && DockEligible.isCandidate($0.activationPolicy, isOwn: $0.processIdentifier == own,
-                                                         hasWindow: withWindow.contains($0.processIdentifier)
-                                                            || catalog.hasAway($0.processIdentifier, isHidden: $0.isHidden))
+        let running = list.filter {
+            DockEligible.isCandidate($0.policy, isOwn: $0.app.pid == own,
+                                     hasWindow: withWindow.contains($0.app.pid) || catalog.hasAway($0.app.pid, isHidden: $0.isHidden))
         }
-        let apps = running.map { DockApp(pid: $0.processIdentifier, name: $0.localizedName ?? $0.bundleIdentifier ?? "?",
-                                         bundleID: $0.bundleIdentifier, launched: $0.launchDate) }
+        let apps = running.map(\.app)
         let layouts = catalog.spaces.layout()
         let displays = NSScreen.screens.compactMap { screen -> DockDisplay? in
             guard let id = screen.displayID else { return nil }
@@ -252,11 +326,11 @@ package final class DockController: ObservableObject {
         if layouts.isEmpty { settings.currentSpaceOnly = true }
         let hidden = Set(displays.map(\.id).filter(environment.isHiddenDisplay))
         var chosen: [pid_t: Bool] = [:]
-        if !hidden.isEmpty { for app in running { chosen[app.processIdentifier] = environment.isChosenHidden(app.bundleIdentifier) } }
-        let others = running.filter { $0.processIdentifier != own }
-        var windows = catalog.windows(visible: entries, apps: Dictionary(others.map { ($0.processIdentifier, $0.isHidden) },
+        if !hidden.isEmpty { for app in apps { chosen[app.pid] = environment.isChosenHidden(app.bundleID) } }
+        let others = running.filter { $0.app.pid != own }
+        var windows = catalog.windows(visible: entries, apps: Dictionary(others.map { ($0.app.pid, $0.isHidden) },
                                                                          uniquingKeysWith: { first, _ in first }),
-                                      background: Set(others.filter { $0.activationPolicy != .regular }.map(\.processIdentifier)),
+                                      background: Set(others.filter { $0.policy != .regular }.map(\.app.pid)),
                                       allSpaces: !settings.currentSpaceOnly)
         windows += ownWindows.filter(\.isMinimized).map { DockWindow(id: $0.id, pid: own, frame: $0.frame, isAway: true) }
         let now = ProcessInfo.processInfo.systemUptime
@@ -278,9 +352,13 @@ package final class DockController: ObservableObject {
     private func refresh() {
         // Экран заблокирован: Accessibility отвечает «окон нет», и все они сошли бы за служебные. Состав не трогаем;
         // после разблокировки обновит смена активной программы.
-        guard timer != nil, !Self.isLocked else { return }
+        guard timer != nil else { return }
+        // О блокировке не сообщили — хотя бы опрашиваем редко.
+        guard !isScreenLocked() else { return schedule(DockPace.slow) }
+        let now = ProcessInfo.processInfo.systemUptime, before = states
+        defer { settle(now, before) }
         var holds = holds
-        let snapshot = Self.snapshot(environment: environment, settings: settings, catalog: catalog,
+        let snapshot = Self.snapshot(environment: environment, settings: settings, catalog: catalog, list: apps.list(now: now),
                                      trash: settings.showsTrash ? trash.state() : nil, holds: &holds, installed: { [weak self] in self?.name($0) })
         self.holds = holds
         // «Скрытый экран» убирает Dock на время звонка — нашей панели тоже нет.
@@ -302,7 +380,7 @@ package final class DockController: ObservableObject {
             panel.veil = veil
             // Меню — отдельное окно системы: началась трансляция — закрываем, чтобы его не увидели.
             if environment.isLive() { panel.closeMenu() }
-            panel.onPointer = { [weak self] in self?.point() }
+            panel.onPointer = { [weak self] in self?.wake(); self?.point() }
             panel.onDrag = { [weak self] in self?.drag($0, on: state.displayID) ?? false }
             panel.update(state, visible: screen.visibleFrame, actions: actions(state))
             let frames = snapshot.windows.filter { !$0.isAway && !$0.isElsewhere }.map { Self.cocoa($0.frame) }
@@ -323,6 +401,13 @@ package final class DockController: ObservableObject {
         noteWindows()
     }
 
+    /// Состав изменился сам — тоже повод смотреть чаще.
+    private func settle(_ now: TimeInterval, _ before: [DockPanelState]) {
+        guard timer != nil else { return }
+        if states != before { pace.wake(now) }
+        schedule(pace.interval(now: now, input: input(), isBusy: picker.target != nil || dragged != nil || !holds.isEmpty))
+    }
+
     package static var isLocked: Bool { NSWorkspace.shared.frontmostApplication?.bundleIdentifier == "com.apple.loginwindow" }
 
     private struct Tucked { let isOn: Bool, keepsEdge: Bool, screen: CGRect }
@@ -330,6 +415,9 @@ package final class DockController: ObservableObject {
     /// Показать или спрятать панели по положению курсора. Список окон не читает — дёшево.
     private func reveal() {
         let cursor = NSEvent.mouseLocation, now = ProcessInfo.processInfo.systemUptime
+        revealedAt = now
+        let before = panels.mapValues(\.isShown)
+        var leaving: TimeInterval?
         for state in states {
             guard let panel = panels[state.displayID], let tucked = tucked[state.displayID] else { continue }
             let wanted = DockReveal.isShown(tucked: tucked.isOn, wasShown: panel.isShown, keepsEdge: tucked.keepsEdge,
@@ -341,21 +429,49 @@ package final class DockController: ObservableObject {
                 panel.setShown(wanted)
                 if wanted { noteWindows() }
             } else if let left = leftAt[state.displayID] {
-                if now - left >= DockSlide.hideDelay { panel.setShown(false) }
+                if now - left >= DockSlide.hideDelay { panel.setShown(false) } else { leaving = min(leaving ?? left, left) }
             } else {
                 leftAt[state.displayID] = now
+                leaving = leaving ?? now
             }
         }
+        // Виджетам и подписи — сразу, а не со следующим опросом.
+        if panels.mapValues(\.isShown) != before { point() }
+        // Курсор ушёл и замер: событий больше не будет, а спрятать панель пора.
+        if let leaving { revealSoon(max(0.01, leaving + DockSlide.hideDelay - now)) }
     }
 
-    /// Пока панель может прятаться, за курсором следим чаще, чем за окнами: иначе она выезжает с заметной задержкой.
+    /// Пока панель может прятаться, следим за движениями мыши: по опросу окон она выезжала бы с заметной задержкой.
     private func followCursor(_ isOn: Bool) {
-        guard isOn != (cursorTimer != nil) else { return }
+        guard isOn != !cursorMonitors.isEmpty else { return }
+        cursorMonitors.forEach(NSEvent.removeMonitor)
+        cursorMonitors = []
         cursorTimer?.invalidate()
         cursorTimer = nil
         guard isOn else { return }
-        let timer = Timer(timeInterval: 0.05, repeats: true) { [weak self] _ in MainActor.assumeIsolated { self?.reveal() } }
-        timer.tolerance = 0.01
+        let moves: NSEvent.EventTypeMask = [.mouseMoved, .leftMouseDragged, .rightMouseDragged, .otherMouseDragged]
+        cursorMonitors = [NSEvent.addGlobalMonitorForEvents(matching: moves) { [weak self] _ in MainActor.assumeIsolated { self?.cursorMoved() } },
+                          NSEvent.addLocalMonitorForEvents(matching: moves) { [weak self] event in
+                              MainActor.assumeIsolated { self?.cursorMoved() }
+                              return event
+                          }].compactMap { $0 }
+    }
+
+    /// Мышь шлёт до сотни событий в секунду: проверяем не чаще раза в `cursorPause`, последнее движение не теряем.
+    private func cursorMoved() {
+        let left = revealedAt + Self.cursorPause - ProcessInfo.processInfo.systemUptime
+        if left <= 0 { reveal() } else { revealSoon(left) }
+    }
+
+    private static let cursorPause: TimeInterval = 0.05
+
+    private func revealSoon(_ delay: TimeInterval) {
+        let due = Date(timeIntervalSinceNow: delay)
+        if let cursorTimer, cursorTimer.isValid, cursorTimer.fireDate <= due { return }
+        cursorTimer?.invalidate()
+        let timer = Timer(timeInterval: delay, repeats: false) { [weak self] _ in
+            MainActor.assumeIsolated { if let self, self.timer != nil { self.reveal() } }
+        }
         RunLoop.main.add(timer, forMode: .common)
         cursorTimer = timer
     }
@@ -565,9 +681,12 @@ package final class DockController: ObservableObject {
                 // Спряталась — всё. Есть программы, которые прятаться отказываются: им обычное сворачивание.
                 guard !Task.isCancelled, let app = NSRunningApplication(processIdentifier: pid), !app.isHidden else { return catalog.reread(pid) }
             }
+            // Пока ждали очереди, кликнули ещё раз или выключили Dock.
+            guard !Task.isCancelled else { return }
             hold(.minimizing, [id], of: pid)
             if await !DockRaiser.minimize(id, pid: pid) {
-                holds[pid] = nil
+                // Следующий клик уже поставил свою поправку — её не трогаем.
+                if !Task.isCancelled { holds[pid] = nil }
                 Log.window.info("Dock: окно не свёрнуто")
             }
             catalog.reread(pid)
@@ -639,7 +758,8 @@ package final class DockController: ObservableObject {
         if let icon = icons[item.id] { return icon }
         let icon = item.pid.flatMap { NSRunningApplication(processIdentifier: $0)?.icon }
             ?? item.bundleID.flatMap { NSWorkspace.shared.urlForApplication(withBundleIdentifier: $0) }.map { NSWorkspace.shared.icon(forFile: $0.path) }
-            ?? NSImage(systemSymbolName: "questionmark.app", accessibilityDescription: nil) ?? NSImage()
+        // Программы нет: запасной значок не запоминаем — её могут поставить снова.
+        guard let icon else { return NSImage(systemSymbolName: "questionmark.app", accessibilityDescription: nil) ?? NSImage() }
         if icons.count > 200 { icons = [:] }
         icons[item.id] = icon
         return icon
@@ -664,8 +784,11 @@ package final class DockController: ObservableObject {
         let configuration = NSWorkspace.OpenConfiguration()
         configuration.activates = true
         configuration.addsToRecentItems = false
-        configuration.promptsUserIfNeeded = false
-        NSWorkspace.shared.openApplication(at: url, configuration: configuration)
+        // Первый запуск скачанной программы macOS подтверждает у человека: без вопроса клик молча пропал бы.
+        configuration.promptsUserIfNeeded = running == nil
+        NSWorkspace.shared.openApplication(at: url, configuration: configuration) { _, error in
+            if let error { Log.window.info("Dock: программа не открылась, код \((error as NSError).code)") }
+        }
     }
 }
 
@@ -704,20 +827,22 @@ extension DockController {
     /// `known` — окна плиток: без «Универсального доступа» свёрнутые и скрытые находим по номеру.
     package func widgetWindows(known: [CGWindowID] = []) -> [DockWidgetWindow] {
         let own = ProcessInfo.processInfo.processIdentifier
-        let running = NSWorkspace.shared.runningApplications.filter { !$0.isTerminated && $0.activationPolicy == .regular && $0.processIdentifier != own }
-        let apps = Dictionary(running.map { ($0.processIdentifier, $0) }, uniquingKeysWith: { first, _ in first })
+        // Выключенный Dock за программами не следит: список мог устареть.
+        if !isRunning { self.apps.invalidate() }
+        let running = self.apps.list(now: ProcessInfo.processInfo.systemUptime).filter { $0.policy == .regular && $0.app.pid != own }
+        let apps = Dictionary(running.map { ($0.app.pid, $0) }, uniquingKeysWith: { first, _ in first })
         let entries = CGWindowEntry.onScreen()
         let listed = catalog.everywhere(visible: entries, apps: apps.mapValues(\.isHidden))
         let windows = Permissions.accessibility ? listed
             : DockWidgetWindows.adding(CGWindowEntry.described(known), to: listed, apps: Set(apps.keys))
         let displays = Self.widgetDisplays()
         let open = DockWidgetWindows.open(windows, displays: displays, hidden: Set(displays.map(\.id).filter(environment.isHiddenDisplay)),
-                                          isChosen: { [environment] in environment.isChosenHidden(apps[$0]?.bundleIdentifier) })
+                                          isChosen: { [environment] in environment.isChosenHidden(apps[$0]?.app.bundleID) })
         let titles = CGWindowEntry.titles(open.map(\.id))
         return open.compactMap { window in
-            guard let app = apps[window.pid], let bundleID = app.bundleIdentifier else { return nil }
+            guard let app = apps[window.pid]?.app, let bundleID = app.bundleID else { return nil }
             let title = titles[window.id].flatMap { $0.isEmpty ? nil : $0 } ?? catalog.title(window.id, pid: window.pid)
-            return DockWidgetWindow(id: window.id, pid: window.pid, bundleID: bundleID, appName: app.localizedName ?? bundleID, title: title,
+            return DockWidgetWindow(id: window.id, pid: window.pid, bundleID: bundleID, appName: app.name, title: title,
                                     frame: window.frame, isOnScreen: !window.isAway && !window.isElsewhere)
         }
     }
