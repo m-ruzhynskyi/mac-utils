@@ -27,6 +27,7 @@ package struct MiniWindowSystem {
     package var isAway: @MainActor () -> Bool = { DockController.isLocked || CGDisplayIsAsleep(CGMainDisplayID()) != 0 }
     package var now: @MainActor () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }
     package var displays: @MainActor () -> [DockDisplay] = { DockController.widgetDisplays() }
+    package var panels: @MainActor () -> [CGDirectDisplayID] = { DockController.shared.panelDisplays() }
     package var displayKey: @MainActor (CGDirectDisplayID) -> String = { DockController.uuid(of: $0) }
     package var show: @MainActor (DockWidgetWindow) -> Void = { DockController.shared.show(window: $0) }
     package var capture: @MainActor (CGWindowID, MiniWindowPlan, @escaping Frame, @escaping @MainActor () -> Void) async throws -> MiniWindowCapture = {

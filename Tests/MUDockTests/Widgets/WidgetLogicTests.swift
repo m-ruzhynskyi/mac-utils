@@ -194,6 +194,13 @@ final class WidgetLogicTests: XCTestCase {
         var state = MusicState(kind: .playing, duration: 100, elapsed: 20, receivedAt: start)
         XCTAssertEqual(state.position(at: later), 50)
         XCTAssertEqual(state.share(at: start.addingTimeInterval(900)), 1)
+        // Очередное сообщение о том же треке — не новость, перемотка и пауза — новость.
+        var next = MusicState(kind: .playing, duration: 100, elapsed: 50.4, receivedAt: later)
+        XCTAssertTrue(next.continues(state, at: later))
+        next.elapsed = 80
+        XCTAssertFalse(next.continues(state, at: later))
+        (next.elapsed, next.kind) = (50, .paused)
+        XCTAssertFalse(next.continues(state, at: later))
         state.kind = .paused
         XCTAssertEqual(state.position(at: later), 20)
         state.duration = 0

@@ -53,6 +53,8 @@ final class WidgetCenterTests: XCTestCase {
     private var edited: [UUID?] = []
     private var listed = 0
     private var redrawn = 0
+    /// nil — панель на каждом экране.
+    private var panels: [CGDirectDisplayID]?
     private var displays = [DockDisplay(id: 1, frame: CGRect(x: 0, y: 0, width: 1400, height: 900)), DockDisplay(id: 2, frame: CGRect(x: 1400, y: 0, width: 1400, height: 900))]
     private var suite = ""
     private var defaults: UserDefaults!
@@ -80,6 +82,7 @@ final class WidgetCenterTests: XCTestCase {
         system.now = { self.now }
         system.show = { self.shown.append($0.id) }
         system.displays = { self.displays }
+        system.panels = { self.panels ?? self.displays.map(\.id) }
         system.displayKey = { "D\($0)" }
         system.capture = { _, plan, frame, stopped in
             let capture = Capture(plan, frame, stopped)
@@ -312,6 +315,74 @@ final class WidgetCenterTests: XCTestCase {
         XCTAssertFalse(center.span(display: 1, placement: .bottom, iconSize: 48, hasTrash: true).isEmpty)
         XCTAssertEqual(center.toggle(.window(5, 10)), .removed)
         XCTAssertTrue(center.settings.windows.isEmpty)
+    }
+
+    /// На экране плитки панели нет («нет» или одна панель на всех): плитка на первой панели, а не пропала.
+    func testTileOfScreenWithoutPanelIsNotLost() {
+        let center = center()
+        windows = [window(5, x: 1500)]
+        panels = [1]
+        XCTAssertEqual(center.toggle(.window(5, 10)), .added)
+        XCTAssertFalse(center.span(display: 1, placement: .bottom, iconSize: 48, hasTrash: true).isEmpty)
+        panels = [1, 2]
+        XCTAssertTrue(center.span(display: 1, placement: .bottom, iconSize: 48, hasTrash: true).isEmpty)
+        XCTAssertFalse(center.span(display: 2, placement: .bottom, iconSize: 48, hasTrash: true).isEmpty)
+        XCTAssertEqual(center.toggle(.window(5, 10)), .removed)
+        panels = []
+        XCTAssertEqual(center.toggle(.window(5, 10)), .noPanel)
+        XCTAssertTrue(center.settings.windows.isEmpty)
+    }
+
+    /// Dock выключили при полном наборе виджетов и открытой настройке: не работает ничего.
+    func testNothingWorksWhenDockIsOff() async throws {
+        let center = center(), source = Source(), music = Music()
+        (center.monitor.source, center.music.source) = (source, music)
+        let id = try XCTUnwrap(center.add(windows[0]))
+        center.settings.monitor.readings = [.cpu, .internetPing]
+        center.settings.music = true
+        center.watchForEditor(true)
+        center.update([strip(center)], cursor: .zero)
+        await settle()
+        center.pull(id)
+        await settle()
+        center.click(.monitor, on: 1)
+        XCTAssertFalse(source.watched.0.isEmpty)
+        isRunning = false
+        center.update([], cursor: .zero)
+        center.tick()
+        await settle()
+        XCTAssertFalse(captures.isEmpty)
+        XCTAssertTrue(captures.allSatisfy(\.isStopped))
+        XCTAssertTrue(source.watched.0.isEmpty)
+        XCTAssertFalse(source.topWatched)
+        XCTAssertEqual(music.modes.last, .off)
+        XCTAssertNil(center.busyDisplay)
+        XCTAssertTrue(center.out.isEmpty)
+    }
+
+    /// Свой таймер — только пока на виджеты можно смотреть: панель спрятана или экран заблокирован — стоит.
+    func testTimerRestsWhenNothingIsVisible() async throws {
+        let center = center()
+        XCTAssertFalse(center.needsTimer)
+        let id = try XCTUnwrap(center.add(windows[0]))
+        XCTAssertFalse(center.needsTimer)
+        center.update([strip(center)], cursor: .zero)
+        XCTAssertTrue(center.needsTimer)
+        center.update([strip(center, isShown: false)], cursor: .zero)
+        XCTAssertFalse(center.needsTimer)
+        // Вытащенное окно видно и без панели.
+        center.pull(id)
+        XCTAssertTrue(center.needsTimer)
+        isAway = true
+        XCTAssertFalse(center.needsTimer)
+        center.tick()
+        await settle()
+        XCTAssertTrue(captures.allSatisfy(\.isStopped))
+        isAway = false
+        center.update([strip(center)], cursor: .zero)
+        XCTAssertTrue(center.needsTimer)
+        isRunning = false
+        XCTAssertFalse(center.needsTimer)
     }
 
     /// Плитку, которую видно только на другой панели, эта не захватывает.

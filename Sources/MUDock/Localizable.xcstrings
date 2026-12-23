@@ -1752,6 +1752,23 @@
         }
       }
     },
+    "Панели Dock нет ни на одном экране" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "There’s no Dock panel on any display"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Панелі Dock немає на жодному екрані"
+          }
+        }
+      }
+    },
     "Пауза" : {
       "extractionState" : "manual",
       "localizations" : {

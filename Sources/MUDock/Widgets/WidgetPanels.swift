@@ -83,6 +83,7 @@ final class WidgetNotice {
             case .unavailable: (text, symbol) = (L("Это окно показать в Dock нельзя"), "macwindow")
             case .noPermission: (text, symbol, button) = (L("Чтобы показать окно в Dock, нужно разрешение «Запись экрана»"), "lock.fill", L("Разрешить"))
             case .full: (text, symbol, button) = (L("В Dock уже три мини-окна. Уберите одно и повторите"), "macwindow", L("Настроить"))
+            case .noPanel: (text, symbol) = (L("Панели Dock нет ни на одном экране"), "dock.rectangle")
             case .off: (text, symbol) = (L("Dock выключен"), "dock.rectangle")
             }
         }

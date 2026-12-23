@@ -80,7 +80,8 @@ final class DockWidgetsGlue: MonitorSource {
     }
 
     func value(_ reading: MonitorReading) -> MonitorValue? {
-        func share(_ value: Double) -> MonitorValue { MonitorValue(percent(value), fraction: value) }
+        // Доля — в целых процентах, как и показывается: иначе плитка перерисовывалась бы из-за невидимых сотых.
+        func share(_ value: Double) -> MonitorValue { MonitorValue(percent(value), fraction: (value * 100).rounded() / 100) }
         switch reading {
         case .cpu: return stats.isReady(.cpu) ? share(stats.cpu) : nil
         case .memory: return stats.memory.map { share($0.fraction) }

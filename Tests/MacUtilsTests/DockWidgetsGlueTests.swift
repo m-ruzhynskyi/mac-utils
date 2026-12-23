@@ -132,6 +132,15 @@ final class DockWidgetsGlueTests: XCTestCase {
         model.watch("dock", [], period: 5)
     }
 
+    /// Доля — в целых процентах: невидимые сотые не заставляют плитку перерисовываться.
+    func testShareIsRoundedToShownPercent() throws {
+        let stats = SystemMonitorModel(), glue = DockWidgetsGlue(stats: stats, tasks: TaskManagerModel(), probe: Probe())
+        stats.watch("dock", [.memory], period: 5)
+        defer { stats.watch("dock", [], period: 5) }
+        let share = try XCTUnwrap(glue.value(.memory)?.fraction) * 100
+        XCTAssertEqual(share, share.rounded(), accuracy: 0.000_001)
+    }
+
     func testTopAppsSkipUnknownAndIdle() {
         func row(_ name: String, _ cpu: Double, known: Bool = true) -> ProcessRow { ProcessRow(pid: pid_t(cpu) + 1, name: name, isApp: true, user: "u", cpu: cpu, memory: 0, statsKnown: known) }
         XCTAssertEqual(DockWidgetsGlue.top([row("A", 5), row("B", 80), row("C", 0), row("D", 90, known: false), row("E", 10), row("F", 1)]).map(\.name), ["B", "E", "A"])

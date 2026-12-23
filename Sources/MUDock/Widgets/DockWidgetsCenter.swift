@@ -28,6 +28,9 @@ package final class DockWidgetsCenter: ObservableObject, DockWidgets {
     private lazy var notice = WidgetNotice()
     private var strips: [DockWidgetStrip] = []
     private var hover = DockHover()
+    /// Плитка под курсором: панель в покое опрашивает редко, поэтому о задержке курсора узнаём сами.
+    private var hovered: String?
+    private var cardTimer: Timer?
     private var timer: Timer?
     private var lastTick: TimeInterval = 0
     private var revision = 0
@@ -56,14 +59,14 @@ package final class DockWidgetsCenter: ObservableObject, DockWidgets {
 
     // MARK: Состав
 
-    /// Плитки на панели этого экрана. Экран плитки отключили — она на главном, чтобы не пропасть.
+    /// Плитки на панели этого экрана. Экран плитки отключили или панели на нём нет — она на первой панели, чтобы не пропасть.
     private func docked(on display: CGDirectDisplayID) -> [MiniWindowConfig] {
         let inside = settings.windows.filter { !out.contains($0.id) }
         guard inside.contains(where: { $0.display != nil }) else { return inside }
-        let displays = system.displays().map(\.id), keys = Set(displays.map(system.displayKey)), own = system.displayKey(display)
+        let panels = system.panels(), keys = Set(panels.map(system.displayKey)), own = system.displayKey(display)
         return inside.filter { tile in
             guard let wanted = tile.display else { return true }
-            return wanted == own || !keys.contains(wanted) && display == displays.first
+            return wanted == own || !keys.contains(wanted) && display == panels.first
         }
     }
     package var readings: [MonitorReading] { monitor.shown(settings.monitor) }
@@ -141,7 +144,7 @@ package final class DockWidgetsCenter: ObservableObject, DockWidgets {
         if let target = card.target, let was = self.strips.first(where: { $0.display == target.display }),
            let next = strips.first(where: { $0.display == target.display }), was.placement != next.placement { closeCard() }
         self.strips = strips
-        if !isDockRunning() { closePopouts() }
+        if !isDockRunning() { closePopouts(); notice.hide() }
         syncTimer()
         syncMusic()
         updateCard(cursor)
@@ -168,9 +171,13 @@ package final class DockWidgetsCenter: ObservableObject, DockWidgets {
     private var musicShape = [false, false]
     private static func shape(_ state: MusicState) -> [Bool] { [state.hasTrack, state.hasTime] }
 
-    /// Свой таймер нужен, чтобы остановить всё и тогда, когда панель молчит: экран заблокирован, Mac спит.
+    /// Свой таймер идёт, только пока есть на что смотреть. Экран заблокирован — стоит; снова запустит его панель своим `update`.
+    var needsTimer: Bool {
+        isUsed && isDockRunning() && !system.isAway() && (strips.contains(where: \.isShown) || !popouts.isEmpty || editorWatches)
+    }
+
     private func syncTimer() {
-        let isNeeded = isUsed && (isDockRunning() || editorWatches)
+        let isNeeded = needsTimer
         guard isNeeded != (timer != nil) else { return }
         timer?.invalidate()
         timer = nil
@@ -210,12 +217,13 @@ package final class DockWidgetsCenter: ObservableObject, DockWidgets {
             let scale = NSScreen.screens.map(\.backingScaleFactor).max() ?? 2
             for (id, size) in wanted { tiles[id]?.tick(windows: windows, onScreen: onScreen, target: size, scale: scale) }
         }
+        if timer != nil, !needsTimer { timer?.invalidate(); timer = nil }
         rememberWindows()
         syncMusic()
         let isMonitorShown = isDockRunning() && !isAway && strips.contains(where: \.isShown)
         var needed = isMonitorShown ? Set(readings) : []
         // Пинг интернета — подключение наружу: пока его не выбрали, в списке его значения нет.
-        if editorWatches, !isAway { needed.formUnion(MonitorReading.allCases.filter { $0 != .internetPing && $0 != .top && monitor.source?.isAvailable($0) == true }) }
+        if editorWatches, isDockRunning(), !isAway { needed.formUnion(MonitorReading.allCases.filter { $0 != .internetPing && $0 != .top && monitor.source?.isAvailable($0) == true }) }
         monitor.watch(needed, period: settings.monitor.period)
         // ПК настроили или датчик пропал: полоса меняет длину.
         if readings != shownReadings {
@@ -241,7 +249,8 @@ package final class DockWidgetsCenter: ObservableObject, DockWidgets {
             let strip = strips.first { $0.display == target.display && $0.isShown }
             guard let strip else { return closeCard() }
             if target.isSticky { return }
-            if !card.holds(cursor, panel: strip.panel) { closeCard() }
+            // Тянут линию перемотки: курсор может выйти за карточку.
+            if NSEvent.pressedMouseButtons == 0, !card.holds(cursor, panel: strip.panel) { closeCard() }
         }
         guard NSEvent.pressedMouseButtons == 0 else { return hover.spend() }
         var found: (place: WidgetLayout.Place, strip: DockWidgetStrip)?
@@ -250,8 +259,31 @@ package final class DockWidgetsCenter: ObservableObject, DockWidgets {
         }
         // Над самой карточкой соседние плитки её не сменяют.
         if card.target != nil, card.frame.contains(cursor) { return }
-        guard hover.update(found.map { "\($0.strip.display)-\($0.place.element)" }, now: system.now()), let found, found.place.element != .monitor else { return }
+        let key = found.map { "\($0.strip.display)-\($0.place.element)" }
+        if key != hovered {
+            hovered = key
+            if key != nil { checkHoverLater() }
+        }
+        guard hover.update(key, now: system.now()), let found, found.place.element != .monitor else { return }
         openCard(found.place, found.strip, isSticky: false)
+    }
+
+    private func checkHoverLater() {
+        guard !AppEnvironment.isRunningTests else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + DockHover.delay + 0.03) { [weak self] in
+            MainActor.assumeIsolated { if let self, self.hovered != nil { self.updateCard(NSEvent.mouseLocation) } }
+        }
+    }
+
+    /// Карточка открыта наведением: курсор мог уйти куда угодно, а не только на панель.
+    private func watchCard(_ isOn: Bool) {
+        cardTimer?.invalidate()
+        cardTimer = nil
+        guard isOn, !AppEnvironment.isRunningTests else { return }
+        let timer = Timer(timeInterval: 0.2, repeats: true) { [weak self] _ in MainActor.assumeIsolated { self?.updateCard(NSEvent.mouseLocation) } }
+        timer.tolerance = 0.05
+        RunLoop.main.add(timer, forMode: .common)
+        cardTimer = timer
     }
 
     private func place(at point: CGPoint, in strip: DockWidgetStrip) -> WidgetLayout.Place? {
@@ -289,6 +321,7 @@ package final class DockWidgetsCenter: ObservableObject, DockWidgets {
         }
         card.open(WidgetCard.Target(display: strip.display, element: place.element, isSticky: isSticky, picture: picture), content: content,
                   anchor: WidgetLayout.anchor(place, in: strip), strip: strip, veil: veil()) { [weak self] in self?.closeCard() }
+        watchCard(!isSticky)
         noteWindows()
         tick()
     }
@@ -300,6 +333,7 @@ package final class DockWidgetsCenter: ObservableObject, DockWidgets {
 
     package func closeCard() {
         guard let target = card.target else { return }
+        watchCard(false)
         if target.element == .monitor { monitor.watchTop(false) }
         card.close()
         // Крупная картинка больше не нужна.
@@ -310,7 +344,11 @@ package final class DockWidgetsCenter: ObservableObject, DockWidgets {
 
     package func click(_ element: WidgetLayout.Element, on display: CGDirectDisplayID) {
         // Карточка «Музыки» открыта наведением и остаётся: клик — пауза или продолжить.
-        if element == .music { music.source?.press(); return }
+        if element == .music {
+            if card.target?.isSticky == true { closeCard() }
+            music.source?.press()
+            return
+        }
         let isSame = card.target?.element == element && card.target?.isSticky == true
         closeCard()
         hover.spend()
@@ -366,7 +404,7 @@ package final class DockWidgetsCenter: ObservableObject, DockWidgets {
 
     // MARK: Сочетание
 
-    package enum Toggled: Equatable { case added, removed, noWindow, ownWindow, unavailable, noPermission, full, off }
+    package enum Toggled: Equatable { case added, removed, noWindow, ownWindow, unavailable, noPermission, full, noPanel, off }
     /// Окно, с которым сейчас работают.
     package enum Focused: Equatable { case none, own, window(CGWindowID, pid_t) }
 
@@ -379,6 +417,7 @@ package final class DockWidgetsCenter: ObservableObject, DockWidgets {
             settings.windows.removeAll { same.contains($0.id) }
             return .removed
         }
+        guard !system.panels().isEmpty else { return .noPanel }
         guard system.canCapture() else { return .noPermission }
         guard settings.windows.count < DockWidgetSettings.maxWindows else { return .full }
         // Служебных окон и окон «Скрытого экрана» в списке нет.

@@ -727,6 +727,12 @@ extension DockController {
         NSScreen.screens.compactMap(\.displayID).map { DockDisplay(id: $0, frame: CGDisplayBounds($0)) }
     }
 
+    /// Экраны, на которых сейчас стоит панель: без скрытого, без «нет» и без остальных при одной панели.
+    package func panelDisplays() -> [CGDirectDisplayID] {
+        let physical = Self.widgetDisplays().map(\.id).filter { !environment.isHiddenDisplay($0) }
+        return (settings.perDisplay ? physical : Array(physical.prefix(1))).filter { settings.placement(Self.uuid(of: $0)) != .none }
+    }
+
     /// Перейти к окну из виджета. Свёрнутое разворачиваем; окно невидимого Space Accessibility не отдаёт — открываем программу,
     /// Space переключит macOS.
     package func show(window: DockWidgetWindow) {

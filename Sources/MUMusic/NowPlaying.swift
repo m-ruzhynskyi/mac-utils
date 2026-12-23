@@ -124,6 +124,9 @@ package final class NowPlaying: NSObject, ObservableObject {
     private var input: FileHandle?
     package private(set) var users = 0
     private var stopWork: DispatchWorkItem?
+    /// Перезапуски подряд без единого ответа: помощник, который не загружается вовсе, не дёргаем бесконечно.
+    private var restarts = 0
+    private static let maxRestarts = 3
     private var lines = LineBuffer()
     private var outputHandle: FileHandle?
     /// Хеш данных обложки текущего трека: по нему решаем, пересоздавать ли NSImage.
@@ -229,9 +232,16 @@ package final class NowPlaying: NSObject, ObservableObject {
         artwork = nil
         artworkHash = nil
         failed = true
+        // Пока плеер на экране, пробуем снова: на панели Dock он виден всегда, и сам бы не ожил.
+        guard restarts < Self.maxRestarts, users > 0 else { return }
+        restarts += 1
+        DispatchQueue.main.asyncAfter(deadline: .now() + Double(restarts) * 5) { [weak self] in
+            MainActor.assumeIsolated { if let self, self.users > 0 { self.start() } }
+        }
     }
 
     private func receive(_ data: Data) {
+        restarts = 0
         for line in lines.feed(data) {
             guard let json = try? JSONSerialization.jsonObject(with: line) as? [String: Any] else { continue }
             let title = json["title"] as? String ?? ""
@@ -275,6 +285,8 @@ package final class NowPlaying: NSObject, ObservableObject {
     }
 
     package func toggle() {
+        // Время до паузы уже прошло: иначе линия прыгнула бы назад до ответа плеера.
+        if let now = track?.position() { track?.elapsed = now; track?.receivedAt = Date() }
         track?.playing.toggle()
         send("toggle")
     }

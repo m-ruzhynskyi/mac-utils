@@ -24,6 +24,13 @@ package struct MusicState: Equatable, Sendable {
         max(0, min(duration, elapsed + (kind == .playing ? date.timeIntervalSince(receivedAt) : 0)))
     }
 
+    /// Тот же трек идёт как шёл: плеер сообщает о нём раз в секунду, перерисовывать нечего.
+    package func continues(_ old: MusicState, at date: Date) -> Bool {
+        var same = self
+        (same.elapsed, same.receivedAt) = (old.elapsed, old.receivedAt)
+        return same == old && abs(position(at: date) - old.position(at: date)) < 1.5
+    }
+
     package func share(at date: Date) -> Double { hasTime ? position(at: date) / duration : 0 }
 
     package static func time(_ seconds: Double) -> String {
@@ -69,7 +76,8 @@ package final class MusicModel: ObservableObject {
 
     private func read() {
         guard let source else { return }
-        if source.state != state { state = source.state }
+        let next = source.state
+        if next != state, !next.continues(state, at: Date()) { state = next }
         if source.artwork !== artwork { artwork = source.artwork }
         changed()
     }
