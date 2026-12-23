@@ -1,19 +1,24 @@
 "use strict";
-// MU Link, версия 1 — сторона ПК. Описание: docs/mu-link-protocol.md (одинаковый файл в ветках Mac и Windows),
+// MU Link: общие для версий 1 и 2 константы, ключи, кадры (версия 2 — session2.js, cpace.js, aead.js) — сторона ПК. Описание: docs/mu-link-protocol.md (одинаковый файл в ветках Mac и Windows),
 // общие векторы: Tests/Fixtures/mu-link/vectors.json. Строки подписи и кодирование совпадают с Sources/MULink байт в байт.
 const crypto = require("crypto");
 
-const VERSION = 1;
+// 2 — защищённый сеанс; 1 — наследие для Mac, которые ещё не обновились.
+const VERSION = 1, VERSION_2 = 2;
+// Новый ПК отвечает по v1: конец подписанного nonce — «я умею v2» (как в TLS 1.3, RFC 8446 §4.1.3). Новый Mac рвёт связь.
+const DOWNGRADE_MARK = Buffer.from("MUL2DNGR");
 const PORT = 47130;
 const PATH = "/mu-link";
 const MAX_FRAME = 1 << 20;
-const CLOSE = { normal: 1000, protocol: 4400, auth: 4401, pairing: 4403, timeout: 4408, replaced: 4409 };
+const CLOSE = { normal: 1000, protocol: 4400, auth: 4401, pairing: 4403, timeout: 4408, replaced: 4409, upgrade: 4426 };
 // Что умеет ПК версии 1 (§6): блокировка и картинка в буфер (§6.2).
 // §6.8: перезагрузка, выключение и сон по команде человека с Mac — "power-ctl" (не "shutdown": так ранние беты объявляли
 // удалённое автовыключение, Mac эту строку не читает). Объявляется и когда «Питание с Mac» выключено: Mac получит `ack`
 // `disabled` и скажет, где включить.
 // pc-files (§7.2, §7.3): "files-drop" — папка под курсором (`file-target`), "files-out" — ПК шлёт файлы Mac.
 const CAPS = ["lock", "clip-image", "files", "clip-text", "open-url", "session", "load", "wol", "power-ctl", "files-drop", "files-out"];
+// Только в сеансе v2 (В2.8): Mac может сменить ключ пары без пересвязывания.
+const CAPS_V2 = [...CAPS, "key-update"];
 // Что умеет Mac (его hello, §7.3): "files-in" — принимает файлы с ПК. Без него ПК файлы не шлёт.
 const MAC_CAPS = { filesIn: "files-in" };
 // Этап «Сервер» (§6.6): добавочные поля status — session (сеанс Windows), load (нагрузка), update (скачанное обновление).
@@ -44,6 +49,8 @@ function encodeChunk(kind, transfer, offset, data) {
 const SILENCE_MS = 15000;
 // Вход (от TCP до ready) — не дольше 3 с (аудит F4): Mac шлёт pair/auth сразу после hello ПК, код введён до подключения.
 const HANDSHAKE_MS = 3000;
+// Сопряжение v2 (CPace) — до 5 с от TCP.
+const PAIRING_MS = 5000;
 
 // MARK: base64url (строго, как ShareIdentity и relay/src/auth.js)
 
@@ -79,6 +86,16 @@ function verify(pub, sig, message) {
   }
 }
 
+/** Подпись Ed25519 над байтами (v2): pub — base64url, sig — Buffer. Любая ошибка — false. */
+function verifyBytes(pub, sig, message) {
+  try {
+    if (fromB64u(pub)?.length !== 32 || sig?.length !== 64) return false;
+    return crypto.verify(null, message, crypto.createPublicKey({ key: { kty: "OKP", crv: "Ed25519", x: pub }, format: "jwk" }), sig);
+  } catch (_) { return false; }
+}
+/** Поле base64url ровно из n байт; null — не подходит. */
+function bytes(text, n) { const b = fromB64u(text); return b && b.length === n ? b : null; }
+
 /** `mu-link/1\n<kind>\n<macPub>\n<pcPub>\n<clientNonce>\n<serverNonce>`; kind: server | client | pair-mac | pair-pc. */
 function message(kind, macPub, pcPub, clientNonce, serverNonce) {
   return `mu-link/1\n${kind}\n${macPub}\n${pcPub}\n${clientNonce}\n${serverNonce}`;
@@ -93,6 +110,8 @@ function proofMatches(given, code, msg) {
 }
 
 function newNonce() { return b64u(crypto.randomBytes(32)); }
+/** Nonce ответа v1 от ПК, который умеет v2. */
+function newMarkedNonce() { return b64u(Buffer.concat([crypto.randomBytes(24), DOWNGRADE_MARK])); }
 function newCode() { return String(crypto.randomInt(0, 1000000)).padStart(6, "0"); }
 function newId() { return crypto.randomBytes(8).toString("hex"); }
 
@@ -122,8 +141,8 @@ function decode(text) {
   return o;
 }
 
-function encode(type, fields = {}, id = newId()) {
-  return JSON.stringify({ v: VERSION, type, id, ...fields });
+function encode(type, fields = {}, id = newId(), v = VERSION) {
+  return JSON.stringify({ v, type, id, ...fields });
 }
 
 // MARK: адреса Tailscale
@@ -156,7 +175,7 @@ function tailscaleAddresses(interfaces) {
 }
 
 module.exports = {
-  VERSION, PORT, PATH, MAX_FRAME, CLOSE, CAPS, MAC_CAPS, CLIP, CHUNK, decodeChunk, encodeChunk, SILENCE_MS, HANDSHAKE_MS,
+  VERSION, VERSION_2, DOWNGRADE_MARK, CAPS_V2, PAIRING_MS, verifyBytes, bytes, newMarkedNonce, PORT, PATH, MAX_FRAME, CLOSE, CAPS, MAC_CAPS, CLIP, CHUNK, decodeChunk, encodeChunk, SILENCE_MS, HANDSHAKE_MS,
   b64u, fromB64u, privateKeyFromSeed, publicKeyOf, sign, verify, message, proof, proofMatches,
   newNonce, newCode, newId, fingerprint, decode, encode, isTailscale, tailscaleAddresses, SERVER_STATUS_FIELDS,
 };

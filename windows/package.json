@@ -12,6 +12,8 @@
     "dist": "electron-builder --win nsis --publish never"
   },
   "dependencies": {
+    "@noble/ciphers": "1.3.0",
+    "@noble/curves": "1.9.8",
     "electron-updater": "^6.8.10"
   },
   "devDependencies": {
@@ -55,6 +57,7 @@
       "i18n/**",
       "offline.html",
       "package.json",
+      "THIRD_PARTY.md",
       "assets/icon.png",
       "assets/icon.ico",
       "assets/tray-*.png"

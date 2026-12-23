@@ -90,10 +90,10 @@ function init(electron, deps) {
   // ---------- снимок ----------
   function linkState() {
     const l = mod("link");
-    if (!l) return { macs: [], paired: false };
+    if (!l) return { macs: [], paired: false, warnings: [] };
     let v = {};
     try { v = l.view?.() || {}; } catch (e) { log(`ui: связь: ${e && e.message}`); }
-    return { macs: (v.macs || []).map((m) => ({ name: m.name, online: !!m.online, rtt: m.rtt ?? null })), paired: !!l.store?.hasPairs, problem: v.problem || null,
+    return { macs: (v.macs || []).map((m) => ({ name: m.name, online: !!m.online, rtt: m.rtt ?? null })), paired: !!l.store?.hasPairs, problem: v.problem || null, warnings: v.warnings || [],
       // Аудит F6: список связанных Mac не записан — "unpair" (не завершена отвязка) или "list" (другая правка).
       unsaved: v.unsaved ? (v.unsaved.revoked.length ? "unpair" : "list") : null };
   }
@@ -353,6 +353,7 @@ function init(electron, deps) {
       const lines = st.macs.map((m) => ({ enabled: false, label: !m.online ? t("station.tray.macOffline", { name: m.name })
         : [m.name, m.rtt != null ? t("station.tray.ms", { n: m.rtt }) : null, rdp ? t("station.tray.clipRdp") : null].filter(Boolean).join(" · ") }));
       const ups = st.paired && featureOn("ups") ? [{ label: l.power.line(), enabled: false }] : [];
+      lines.push(...st.warnings.map((label) => ({ label, enabled: false })));
       return [...lines, { label: t("station.tray.pair"), click: () => l.openWindow() }, ...ups];
     } },
     { title: () => t("station.nav.remote"), items: () => (remoteOn() ? mod("remote").groupTrayItems() : []) },

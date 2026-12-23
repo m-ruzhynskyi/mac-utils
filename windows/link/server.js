@@ -4,10 +4,13 @@
 // Удалённые функции — только связанному Mac после `ready` (§6.1). Логика без Electron: тесты — node --test с двойником Mac.
 const http = require("http");
 const os = require("os");
+const { isUtf8 } = require("buffer");
 const { EventEmitter } = require("events");
 const P = require("./protocol");
 const { acceptUpgrade } = require("./ws");
 const { Pairing } = require("./pairing");
+const S2 = require("./session2");
+const cpace = require("./cpace");
 const { cleanName } = require("./store");
 const { FileReceiver } = require("./files");
 const { FileSender } = require("./files-out");
@@ -32,6 +35,16 @@ const CONN = { perAddress: 3, socketsPerAddress: 4, socketsPerKnown: 8, sockets:
 const MAX_PIXELS = 64 * 1000 * 1000;
 // Аудит F6: файл пар не записался — повтор раз в 5 с, пока не выйдет.
 const STORE_RETRY_MS = 5000;
+/** Тексты отказов сопряжения (В2.7): Mac показывает свои строки по коду, эти — для старых версий и журнала. */
+const PAIRING_TEXT = {
+  "pairing-closed": "На ПК не открыто «Связать с Mac» или код истёк",
+  "code-burned": "Код сгорел — откройте «Связать с Mac» заново",
+  "rate-limited": "Слишком много попыток с этого адреса — откройте «Связать с Mac» заново",
+  busy: "Уже идёт другое сопряжение",
+};
+const OLD_MAC_TEXT = "ПК не принимает старую Mac Utils — обновите Mac Utils";
+/** caps Mac (§7.3: "files-in") — до 32 строк. */
+function macCaps(f) { return Array.isArray(f.caps) ? f.caps.filter((c) => typeof c === "string" && c.length <= 32).slice(0, 32) : []; }
 // До входа обрабатываются только эти кадры (аудит F3, F5).
 const PRE_AUTH_TYPES = new Set(["hello", "auth", "pair"]);
 // Команды до входа: один отказ `not-paired` (§6.1) на соединение, без чужих полей; остальное — молча мимо.
@@ -78,6 +91,10 @@ class LinkServer extends EventEmitter {
     this.identity = o.identity;
     this.store = o.store;
     this.version = o.version || "";
+    // Файлы ключа и пар (аудит F12): null | "plain" | "locked" | "broken" — предупреждение в окне и трее.
+    this.storage = typeof o.storage === "function" ? o.storage : () => o.storage || null;
+    // Старые Mac, которым отказано: ключ → "downgrade" (пара уже была на v2) | "refused" (старые не пускаются).
+    this.oldMacs = new Map();
     // Имя приложения в hello и status (§4): Mac показывает его в своих строках. Ни одна сторона его не проверяет —
     // переименование «Mac Utils Share» → «MU Station» протокол не меняет.
     this.app = o.app || "MU Station";
@@ -119,7 +136,7 @@ class LinkServer extends EventEmitter {
     this.now = o.now || (() => Date.now());
     this.log = o.log || (() => {});
     this.limits = { pending: MAX_PENDING, ...CONN, ...(o.limits || {}) };
-    this.timing = { handshake: P.HANDSHAKE_MS, silence: P.SILENCE_MS, ping: PING_EVERY_MS, status: STATUS_EVERY_MS, storeRetry: STORE_RETRY_MS,
+    this.timing = { handshake: P.HANDSHAKE_MS, pairing: P.PAIRING_MS, silence: P.SILENCE_MS, ping: PING_EVERY_MS, status: STATUS_EVERY_MS, storeRetry: STORE_RETRY_MS,
       ...(o.timing || {}) };
     // Все принятые сокеты (и до HTTP, аудит F4): сокет → { key, at } в порядке прихода.
     this.sockets = new Map();
@@ -247,18 +264,28 @@ class LinkServer extends EventEmitter {
     const ws = acceptUpgrade(req, socket, head, { path: P.PATH, maxMessage: PRE_AUTH.maxFrame,
       setup: (c) => { c.allowFragments = false; c.maxQueued = PRE_AUTH.maxQueued; } });
     if (!ws) return;
-    const s = { ws, serverNonce: P.newNonce(), hello: null, ready: false, lastSeen: this.now(), rtt: null, pings: new Map(),
+    const s = { ws, serverNonce: null, hello: null, v2: null, ready: false, lastSeen: this.now(), rtt: null, pings: new Map(),
       clipSync: null, acks: new Map(), address: String(socket.remoteAddress || "") };
     this.sessions.add(s);
-    s.handshakeTimer = setTimeout(() => { if (!s.ready) this.fail(s, "timeout", "Рукопожатие не закончилось", P.CLOSE.timeout); },
-      // Срок входа — от TCP-подключения, а не заново после заголовков HTTP.
-      Math.max(0, this.timing.handshake - (this.now() - (this.sockets.get(socket)?.at ?? this.now()))));
-    s.handshakeTimer.unref?.();
+    s.since = this.sockets.get(socket)?.at ?? this.now();
+    this.armHandshake(s, this.timing.handshake);
     // Ошибка в обработчике кадра (запись в буфер, файл) — в журнал; связь и процесс Share живут дальше.
     const guarded = (what, p) => Promise.resolve(p).catch((e) => this.log(`link: ошибка обработки ${what}: ${String((e && e.message) || e).slice(0, 200)}`));
-    ws.on("text", (text) => guarded("кадра", this.onText(s, text)));
-    ws.on("binary", (buf) => { s.lastSeen = this.now(); guarded("куска", this.onBinary(s, buf)); });
+    ws.on("text", (text, raw) => guarded("кадра", this.onText(s, text, raw)));
+    ws.on("binary", (buf) => {
+      if (s.v2) return guarded("записи", this.onRecord(s, buf));
+      s.lastSeen = this.now();
+      guarded("куска", this.onBinary(s, buf));
+    });
     ws.on("close", (code) => this.drop(s, code));
+  }
+
+  /** Срок входа — от TCP-подключения, а не заново после заголовков HTTP. */
+  armHandshake(s, ms) {
+    clearTimeout(s.handshakeTimer);
+    s.handshakeTimer = setTimeout(() => { if (!s.ready) this.fail(s, "timeout", "Рукопожатие не закончилось", P.CLOSE.timeout); },
+      Math.max(0, ms - (this.now() - s.since)));
+    s.handshakeTimer.unref?.();
   }
 
   /** Вытеснить соединение без входа (аудит F4): закрыть сразу, место — новому. */
@@ -267,6 +294,7 @@ class LinkServer extends EventEmitter {
     this.sessions.delete(s);
     s.closed = true;
     clearTimeout(s.handshakeTimer);
+    this.pairingFailed(s);
     s.ws.destroy();
   }
 
@@ -276,6 +304,7 @@ class LinkServer extends EventEmitter {
     // Файл (§7.2): очередь закрытой сессии больше не пишет — докачку ведёт новая сессия того же Mac.
     s.closed = true;
     s.file = null;
+    this.pairingFailed(s);
     const was = this.sessions.delete(s);
     // Общий буфер (§6.4, ревью #236): Mac ушёл, не прислав «выкл», — ПК выключается сам и забывает неотправленное.
     // И при отвязке (ready уже false), если пересчёт ещё не сделан.
@@ -288,9 +317,27 @@ class LinkServer extends EventEmitter {
     }
   }
 
-  send(s, type, fields, id) { s.ws.send(P.encode(type, fields, id)); }
+  send(s, type, fields, id) {
+    if (!s.v2) return s.ws.send(P.encode(type, fields, id));
+    this.sendRecord(s, S2.RECORD.text, Buffer.from(P.encode(type, fields, id, P.VERSION_2)));
+  }
+
+  /** Двоичный кадр §7.1: в v2 — внутри записи. */
+  sendChunk(s, buf, sent) {
+    if (!s.v2) return s.ws.sendBinary(buf, sent);
+    this.sendRecord(s, S2.RECORD.chunk, buf, sent);
+  }
+
+  sendRecord(s, kind, plain, sent) {
+    // Счётчик исчерпан (недостижимо на деле) — переподключиться с новыми ключами.
+    if (s.v2.channel.exhausted) { if (sent) setImmediate(() => sent(new Error("closed"))); s.closeWhy = "счётчик записей"; return s.ws.close(P.CLOSE.normal); }
+    s.ws.sendBinary(s.v2.channel.seal(kind, plain), sent);
+  }
 
   fail(s, code, message, close, extra = {}) {
+    if (s.failed || s.closed) return;
+    // Любой отказ посреди сопряжения — попытка сгорела, место для следующего свободно.
+    this.pairingFailed(s);
     this.send(s, "error", { code, message, ...extra });
     s.closeWhy = `ошибка ${code}`;
     s.failed = true;
@@ -299,9 +346,177 @@ class LinkServer extends EventEmitter {
 
   clientMessage(s) { return P.message("client", s.hello.pub, this.identity.publicKey, s.hello.nonce, s.serverNonce); }
 
-  async onText(s, text) {
+  // MARK: версия 2 (docs/mu-link-protocol.md, «Версия 2»)
+
+  /** hello v2: ответить своим hello, вывести ключи и доказать ключ ПК (pc-auth). Дальше всё — только записями. */
+  hello2(s, f, raw) {
+    const bad = (why) => { s.ws.send(P.encode("error", { code: "bad-handshake", message: why }, undefined, P.VERSION_2)); s.failed = true; s.closeWhy = "ошибка bad-handshake"; s.ws.close(P.CLOSE.auth); };
+    const kx = P.bytes(f.kx, 32);
+    if (f.role !== "mac" || !P.bytes(f.pub, 32) || !P.bytes(f.nonce, 32) || !kx) return bad("Нет ключа, nonce или kx");
+    const own = S2.newKx();
+    // Отражение: вернули наши же ключи.
+    if (f.pub === this.identity.publicKey || kx.equals(own.publicKey)) return bad("Свои же ключи");
+    const secret = S2.dh(own.privateKey, kx);
+    if (!secret) return bad("Негодный kx");
+    s.hello = { pub: f.pub, nonce: f.nonce, name: "Mac", caps: macCaps(f) };
+    const hs = new S2.Handshake();
+    const text = P.encode("hello", { role: "pc", app: this.app, version: this.version, caps: P.CAPS_V2,
+      pub: this.identity.publicKey, nonce: P.newNonce(), kx: P.b64u(own.publicKey) }, undefined, P.VERSION_2);
+    hs.add(raw);
+    hs.add(Buffer.from(text));
+    hs.begin(secret);
+    s.ws.send(text);
+    s.v2 = { hs, channel: hs.channel("hs", "pc"), stage: "auth", pake: null, th: null };
+    const sig = this.identity.sign2(S2.LABEL.pc, hs.th);
+    this.sendHandshake(s, "pc-auth", { sig: P.b64u(sig), fin: P.b64u(hs.finMac("pc", hs.th, sig)) });
+  }
+
+  /** Сообщение рукопожатия ПК: в журнал — те же байты, что уходят под печатью. */
+  sendHandshake(s, type, fields) {
+    const text = Buffer.from(P.encode(type, fields, undefined, P.VERSION_2));
+    s.v2.hs.add(text);
+    this.sendRecord(s, S2.RECORD.text, text);
+  }
+
+  /** Принятая запись. Расшифровка — сразу, в порядке прихода; не сошлась — данные не используются, связь рвётся. */
+  onRecord(s, buf) {
+    if (s.failed || s.closed) return;
+    const rec = s.v2.channel.open(buf);
+    if (!rec || (rec.kind === S2.RECORD.chunk && !s.ready) || (rec.kind === S2.RECORD.text && !isUtf8(rec.data))) return this.badRecord(s);
+    s.lastSeen = this.now();
+    if (rec.kind === S2.RECORD.chunk) return this.onBinary(s, rec.data);
+    let f;
+    try { f = P.decode(rec.data.toString("utf8")); } catch (e) { return this.fail(s, "protocol", `Кадр не разобран: ${e.message}`, P.CLOSE.protocol); }
+    return s.ready ? this.onFrame(s, f) : this.onHandshake(s, f, rec.data);
+  }
+
+  badRecord(s) {
+    this.log(`link: запись не принята (адрес ${addrKey(s.address)}) — закрываю соединение`);
+    this.fail(s, "bad-record", "Запись не принята", P.CLOSE.protocol);
+  }
+
+  onHandshake(s, f, raw) {
+    const v = s.v2;
+    if (f.type === "pake-a" && v.stage === "auth") return this.onPakeA(s, f, raw);
+    if (f.type === "mac-auth") return this.onMacAuth(s, f, raw);
+    if (f.type === "error") {
+      // Mac отказал: pc-auth или tag_pc не сошлись. Текст Mac в журнал не идёт — он ещё не проверен.
+      s.failed = true;
+      s.closeWhy = "Mac прервал рукопожатие";
+      const close = v.pake ? P.CLOSE.pairing : P.CLOSE.auth;
+      this.pairingFailed(s);
+      return s.ws.close(close);
+    }
+    return this.fail(s, "bad-handshake", "Сообщение не по порядку", P.CLOSE.auth);
+  }
+
+  /** Сопряжение: Ya → Yb и tag_pc. Попытка тратится здесь, до ответа. */
+  onPakeA(s, f, raw) {
+    const v = s.v2, address = addrKey(s.address);
+    const refusal = this.pairing.refusal(address);
+    if (refusal) return this.fail(s, refusal, PAIRING_TEXT[refusal], P.CLOSE.pairing, refusal === "code-burned" ? { attemptsLeft: 0 } : {});
+    const sid = v.hs.th, Ya = P.bytes(f.Y, 32);
+    const g = S2.pakeGenerator(this.pairing.code, P.fromB64u(s.hello.pub), P.fromB64u(this.identity.publicKey), sid);
+    const yb = cpace.sampleScalar();
+    const K = Ya && cpace.scalarMultVfy(yb, Ya);
+    if (!K) return this.fail(s, "bad-handshake", "Негодная точка", P.CLOSE.auth);
+    const Yb = cpace.scalarMult(yb, g);
+    yb.fill(0);
+    const thA = v.hs.add(raw);
+    const keys = S2.pakeKeys(sid, K, Ya, Yb, thA);
+    K.fill(0);
+    const ticket = this.pairing.begin(address);
+    v.pake = { keys, ticket };
+    v.stage = "tag";
+    this.armHandshake(s, this.timing.pairing);
+    this.sendHandshake(s, "pake-b", { Y: P.b64u(Yb), tag: P.b64u(S2.tagPc(keys, thA, Yb)), attemptsLeft: ticket.left });
+  }
+
+  /** Последнее слово Mac. Ответ — любой, и ошибка — идёт уже ключами ap. */
+  onMacAuth(s, f, raw) {
+    const v = s.v2, th = v.hs.th;
+    const sig = P.bytes(f.sig, 64), fin = P.bytes(f.fin, 32);
+    const finOk = !!sig && S2.same(fin, v.hs.finMac("mac", th, sig));
+    v.th = v.hs.add(raw);
+    v.channel = v.hs.channel("ap", "pc");
+    v.hs.wipe();
+    // Аудит F8: сначала подпись, потом список ключей.
+    if (!finOk || !P.verifyBytes(s.hello.pub, sig, S2.signed(S2.LABEL.mac, th))) return this.fail(s, "bad-signature", "Подпись Mac не сходится", P.CLOSE.auth);
+    if (v.pake) {
+      const { keys, ticket } = v.pake;
+      if (!S2.same(P.bytes(f.tag, 32), S2.tagMac(keys, th))) {
+        return ticket.left > 0 ? this.fail(s, "bad-code", "Неверный код", P.CLOSE.pairing, { attemptsLeft: ticket.left })
+          : this.fail(s, "code-burned", PAIRING_TEXT["code-burned"], P.CLOSE.pairing, { attemptsLeft: 0 });
+      }
+      // Пока шло сопряжение, окно закрыли или открыли новый код.
+      if (!this.pairing.complete(ticket)) return this.fail(s, "pairing-closed", PAIRING_TEXT["pairing-closed"], P.CLOSE.pairing);
+      v.pake = null;
+      s.hello.name = cleanName(f.name) || "Mac";
+      this.store.add(s.hello.pub, s.hello.name);
+      this.log(`link: связан с Mac «${s.hello.name}», ключ ${P.fingerprint(s.hello.pub)}`);
+      this.emit("paired", { pub: s.hello.pub, name: s.hello.name });
+    } else {
+      if (!this.store.isKnown(s.hello.pub)) return this.fail(s, "unknown-key", "Этот Mac не связан с ПК", P.CLOSE.auth);
+      s.hello.name = cleanName(f.name) || this.store.nameOf(s.hello.pub) || "Mac";
+      this.store.markV2(s.hello.pub);
+    }
+    this.oldMacs.delete(s.hello.pub);
+    return this.becomeReady(s);
+  }
+
+  /** Сопряжение сеанса не удалось (неверный код, тишина, обрыв) — попытка сгорела; сгорел и код — порт пересчитать. */
+  pairingFailed(s) {
+    const ticket = s.v2?.pake?.ticket;
+    if (!ticket) return;
+    s.v2.pake = null;
+    if (this.pairing.active !== ticket) return;
+    const burned = this.pairing.fail(ticket);
+    this.log(`link: неверный код с ${ticket.address}, осталось попыток: ${ticket.left}`);
+    if (burned) { this.log("link: код сгорел после 5 неверных попыток"); this.reconcile(); } else this.emitState();
+  }
+
+  /** В2.8: Mac меняет ключ пары (отдельный ключ MU Link вместо ключа трансляции). Сначала файл, потом `ack`. */
+  keyUpdate(s, f) {
+    const newPub = P.bytes(f.pub, 32), sig = P.bytes(f.sig, 64), old = s.hello.pub;
+    const answer = (error) => {
+      this.log(`link: смена ключа Mac «${s.hello.name}»: ${error || `новый ключ ${P.fingerprint(f.pub)}`}`);
+      return this.send(s, "ack", error ? { ok: false, error } : { ok: true }, f.id);
+    };
+    if (!newPub || !P.verifyBytes(f.pub, sig, S2.keyUpdateMessage(s.v2.th, P.fromB64u(old), newPub))) return answer("bad-signature");
+    if (f.pub !== old) {
+      if (this.store.isKnown(f.pub) || f.pub === this.identity.publicKey) return answer("key-in-use");
+      if (!this.store.replaceKey(old, f.pub)) return answer("save-failed");
+      s.hello.pub = f.pub;
+      this.oldMacs.delete(old);
+      this.checkStore();
+      this.emitState();
+    }
+    return answer(null);
+  }
+
+  /** Связанный старый Mac не пускается: запомнить причину для окна и отказать (4426). */
+  refuseOld(s, kind, code, message) {
+    if (this.oldMacs.get(s.hello.pub) !== kind) this.log(`link: Mac «${this.store.nameOf(s.hello.pub)}» пришёл по старому протоколу — отказ (${code})`);
+    this.oldMacs.set(s.hello.pub, kind);
+    this.fail(s, code, message, P.CLOSE.upgrade);
+    this.emitState();
+  }
+
+  /** «Пускать старые Mac (без защиты сеанса)». Выключили — открытые сеансы v1 закрываются. */
+  setAllowOld(on) {
+    this.store.setAllowOld(on);
+    this.checkStore();
+    if (on) for (const [pub, kind] of this.oldMacs) if (kind === "refused") this.oldMacs.delete(pub);
+    if (!on) for (const s of [...this.sessions]) if (s.ready && !s.v2) { s.closeWhy = "старые Mac не пускаются"; this.fail(s, "update-required", OLD_MAC_TEXT, P.CLOSE.upgrade); }
+    this.log(`link: старые Mac ${on ? "пускаются" : "не пускаются"}`);
+    this.emitState();
+  }
+
+  async onText(s, text, raw) {
     // Отказали — остальные кадры этого соединения не разбираются (сокет ещё до 1 с ждёт ответа на close).
     if (s.failed || s.closed) return;
+    // v2: после пары hello открытых кадров нет.
+    if (s.v2) return this.badRecord(s);
     s.lastSeen = this.now();
     let f;
     try { f = P.decode(text); } catch (e) { return this.fail(s, "protocol", `Кадр не разобран: ${e.message}`, P.CLOSE.protocol); }
@@ -311,15 +526,22 @@ class LinkServer extends EventEmitter {
       if (f.type === "file-offer") return this.send(s, "file-cancel", { reason: "not-paired" });
       return this.send(s, "error", { code: "not-paired", message: "Команда только от связанного Mac" });
     }
+    if (f.type === "hello" && !s.hello && f.v >= P.VERSION_2) return this.hello2(s, f, raw);
+    return this.onFrame(s, f);
+  }
+
+  /** Разобранный кадр: рукопожатие v1 (наследие) и все команды обеих версий. */
+  async onFrame(s, f) {
     switch (f.type) {
       case "hello": {
         if (s.hello) return;
         if (f.v < 1) return this.fail(s, "bad-version", "Версия протокола не поддерживается", P.CLOSE.protocol);
         const pub = P.fromB64u(f.pub);
         if (!pub || pub.length !== 32 || !P.fromB64u(f.nonce)) return this.fail(s, "protocol", "Нет ключа или nonce", P.CLOSE.protocol);
-        // Имя Mac придёт в auth/pair, после проверки подписи ПК. caps Mac (§7.3: "files-in") — до 32 строк.
-        const caps = Array.isArray(f.caps) ? f.caps.filter((c) => typeof c === "string" && c.length <= 32).slice(0, 32) : [];
-        s.hello = { pub: f.pub, nonce: f.nonce, name: "Mac", caps };
+        // Имя Mac придёт в auth, после проверки подписи ПК.
+        s.hello = { pub: f.pub, nonce: f.nonce, name: "Mac", caps: macCaps(f) };
+        // Ответ по v1 — с меткой «умею v2» под подписью: новый Mac по ней видит, что его hello переписали.
+        s.serverNonce = P.newMarkedNonce();
         const sig = this.identity.sign(P.message("server", f.pub, this.identity.publicKey, f.nonce, s.serverNonce));
         // Без имени ПК и без «знаю ли этот ключ»: до проверки Mac этого никому не отдаём (§4).
         return this.send(s, "hello", { role: "pc", app: this.app, version: this.version, caps: P.CAPS,
@@ -330,31 +552,18 @@ class LinkServer extends EventEmitter {
         // Аудит F8: сначала подпись, потом список ключей — по ответу на чужой ключ не видно, связан ли он (§4).
         if (!P.verify(s.hello.pub, f.sig, this.clientMessage(s))) return this.fail(s, "bad-signature", "Подпись Mac не сходится", P.CLOSE.auth);
         if (!this.store.isKnown(s.hello.pub)) return this.fail(s, "unknown-key", "Этот Mac не связан с ПК", P.CLOSE.auth);
+        if (this.store.protoOf(s.hello.pub) === 2) return this.refuseOld(s, "downgrade", "downgrade", "Эта пара уже работала по новой версии — обновите Mac Utils");
+        if (!this.store.allowOld) return this.refuseOld(s, "refused", "update-required", OLD_MAC_TEXT);
+        this.oldMacs.delete(s.hello.pub);
         s.hello.name = cleanName(f.name) || this.store.nameOf(s.hello.pub) || "Mac";
         return this.becomeReady(s);
       }
       case "pair": {
         if (!s.hello || s.ready) return this.fail(s, "protocol", "pair до hello", P.CLOSE.protocol);
-        const msg = P.message("pair-mac", s.hello.pub, this.identity.publicKey, s.hello.nonce, s.serverNonce);
-        const r = this.pairing.check(f.proof, msg);
-        if (r === "closed") return this.fail(s, "pairing-closed", "На ПК не открыто «Связать с Mac» или код истёк", P.CLOSE.pairing);
-        if (r === "burned") {
-          this.log("link: код сгорел после 5 неверных попыток");
-          this.fail(s, "code-burned", "Код сгорел — откройте «Связать с Mac» заново", P.CLOSE.pairing, { attemptsLeft: 0 });
-          this.reconcile();
-          return;
-        }
-        if (r !== "ok") return this.fail(s, "bad-code", "Неверный код", P.CLOSE.pairing, { attemptsLeft: r.badCode });
-        if (!P.verify(s.hello.pub, f.sig, this.clientMessage(s))) return this.fail(s, "bad-signature", "Подпись Mac не сходится", P.CLOSE.auth);
-        s.hello.name = cleanName(f.name) || "Mac";
-        const code = this.pairing.complete();
-        this.store.add(s.hello.pub, s.hello.name);
-        this.checkStore();
-        this.log(`link: связан с Mac «${s.hello.name}», ключ ${P.fingerprint(s.hello.pub)}`);
-        this.send(s, "paired", { proof: P.proof(code, P.message("pair-pc", s.hello.pub, this.identity.publicKey, s.hello.nonce, s.serverNonce)) });
-        this.emit("paired", { pub: s.hello.pub, name: s.hello.name });
-        return this.becomeReady(s);
+        // Новые пары — только по v2: код по v1 можно было бы подобрать по записи обмена (аудит F1).
+        return this.fail(s, "update-required", "Обновите Mac Utils, чтобы связать", P.CLOSE.upgrade);
       }
+      case "key-update": return s.v2 && this.remoteAllowed(s) ? this.keyUpdate(s, f) : undefined;
       case "ping": return s.ready ? this.send(s, "pong", { t: f.t }, f.id) : undefined;
       case "pong": {
         const sent = s.pings.get(f.id);
@@ -590,7 +799,7 @@ class LinkServer extends EventEmitter {
   senderPort(s) {
     return { caps: s.hello?.caps || [], name: s.hello?.name || "Mac",
       send: (type, fields, id) => { if (!s.closed && s.ready) this.send(s, type, fields, id); },
-      sendBinary: (buf, sent) => { if (s.closed || !s.ready) return setImmediate(() => sent(new Error("closed"))); s.ws.sendBinary(buf, sent); } };
+      sendBinary: (buf, sent) => { if (s.closed || !s.ready) return setImmediate(() => sent(new Error("closed"))); this.sendChunk(s, buf, sent); } };
   }
 
   /** Mac готов: отправка идёт через последнее готовое подключение (новое того же Mac заменяет старое). */
@@ -627,7 +836,7 @@ class LinkServer extends EventEmitter {
     s.ready = true;
     clearTimeout(s.handshakeTimer);
     // Вход пройден: обычные пределы вместо PRE_AUTH.
-    s.ws.maxMessage = P.MAX_FRAME; s.ws.allowFragments = true; s.ws.maxQueued = READY_QUEUE;
+    s.ws.maxMessage = P.MAX_FRAME + (s.v2 ? S2.RECORD.overhead : 0); s.ws.allowFragments = true; s.ws.maxQueued = READY_QUEUE;
     this.store.noteAddress(s.hello.pub, addrKey(s.address));
     this.checkStore();
     // Новое подключение того же Mac заменяет старое.
@@ -647,7 +856,7 @@ class LinkServer extends EventEmitter {
     s.statusTimer = setInterval(() => this.send(s, "status", this.status()), this.timing.status);
     s.statusTimer.unref?.();
     this.attachSender(s);
-    this.log(`link: на связи с Mac «${s.hello.name}»`);
+    this.log(`link: на связи с Mac «${s.hello.name}»${s.v2 ? "" : " — старая Mac Utils, без защиты сеанса"}`);
     this.emitState();
   }
 
@@ -721,7 +930,7 @@ class LinkServer extends EventEmitter {
       this.send(s, "clip-image", { transfer, size: png.length, sha256: sha, width, height }, id);
       for (let off = 0; off < png.length; off += P.CHUNK.maxData) {
         if (!s.ready) break;
-        s.ws.sendBinary(P.encodeChunk(P.CHUNK.kindClip, transfer, off, png.subarray(off, off + P.CHUNK.maxData)));
+        this.sendChunk(s, P.encodeChunk(P.CHUNK.kindClip, transfer, off, png.subarray(off, off + P.CHUNK.maxData)));
       }
       return wait;
     }));
@@ -736,6 +945,8 @@ class LinkServer extends EventEmitter {
   // MARK: управление из окна и трея
 
   openPairing() {
+    // Ключ ПК не расшифрован: постоянный ключ нужен до связывания, иначе новая пара пропала бы после перезапуска.
+    try { this.identity.prepareForPairing?.(); } catch (e) { this.log(`link: ключ ПК не записан: ${e && e.message}`); }
     const code = this.pairing.open();
     clearTimeout(this.pairTimer);
     this.pairTimer = setTimeout(() => this.reconcile(), this.pairing.expires - this.now() + 50);
@@ -765,6 +976,7 @@ class LinkServer extends EventEmitter {
       s.ws.close(P.CLOSE.normal);
     }
     const saved = this.store.remove(pub);
+    this.oldMacs.delete(pub);
     // Пакет этому Mac (или ждущий связи, а связанных Mac больше нет) — не отправить.
     if (wasSender || !this.store.hasPairs) {
       if (wasSender) this.senderSession = null;
@@ -809,7 +1021,7 @@ class LinkServer extends EventEmitter {
 
   get state() {
     const online = new Map();
-    for (const s of this.sessions) if (s.ready) online.set(s.hello.pub, s.rtt);
+    for (const s of this.sessions) if (s.ready) online.set(s.hello.pub, { rtt: s.rtt, secure: !!s.v2 });
     return {
       name: this.store.name,
       // Ключ ПК создаётся лениво: без связи и без окна связывания его не трогаем.
@@ -820,8 +1032,11 @@ class LinkServer extends EventEmitter {
       // Аудит F6: файл пар не записан — { error, revoked: имена Mac, чья отвязка ещё не завершена }; null — всё записано.
       unsaved: this.store.dirty ? { error: this.store.error, revoked: this.store.pendingRevocations.map((m) => m.name) } : null,
       pairing: { open: this.pairing.isOpen, code: this.pairing.isOpen ? this.pairing.code : null, secondsLeft: this.pairing.secondsLeft,
-        ended: this.pairing.ended },
-      macs: this.store.macs.map((m) => ({ ...m, fingerprint: P.fingerprint(m.pub), online: online.has(m.pub), rtt: online.get(m.pub) ?? null })),
+        ended: this.pairing.ended, failed: this.pairing.failed },
+      macs: this.store.macs.map((m) => ({ ...m, fingerprint: P.fingerprint(m.pub), online: online.has(m.pub), rtt: online.get(m.pub)?.rtt ?? null,
+        secure: !!online.get(m.pub)?.secure, old: online.has(m.pub) && !online.get(m.pub).secure ? "legacy" : this.oldMacs.get(m.pub) || null })),
+      allowOld: this.store.allowOld,
+      storage: this.storage(),
     };
   }
 

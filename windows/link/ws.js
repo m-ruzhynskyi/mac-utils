@@ -4,6 +4,7 @@
 // и двойник Mac) — маскирует свои. Двоичные кадры отдаются событием `binary` (для будущих файлов, §7).
 const crypto = require("crypto");
 const net = require("net");
+const { isUtf8 } = require("buffer");
 const { EventEmitter } = require("events");
 
 const GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11";
@@ -137,7 +138,7 @@ class WsConnection extends EventEmitter {
     }
     if (fin && op !== OP.cont && !this.fragments) {
       // Обычный случай: сообщение одним кадром.
-      if (op === OP.text) this.emit("text", payload.toString("utf8"));
+      if (op === OP.text) this._text(payload);
       else if (op === OP.binary) this.emit("binary", payload);
       else this._fail(1002);
       return;
@@ -161,9 +162,15 @@ class WsConnection extends EventEmitter {
     const kind = this.fragmentOp;
     this.fragments = null;
     this.fragmentBytes = 0;
-    if (kind === OP.text) this.emit("text", data.toString("utf8"));
+    if (kind === OP.text) this._text(data);
     else if (kind === OP.binary) this.emit("binary", data);
     else this._fail(1002);
+  }
+
+  /** Текст и его точные байты (журнал рукопожатия v2). Неверный UTF-8 — закрыть (RFC 6455 §8.1). */
+  _text(data) {
+    if (!isUtf8(data)) return this._fail(1007);
+    this.emit("text", data.toString("utf8"), data);
   }
 
   _fail(code) {

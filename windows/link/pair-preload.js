@@ -1,5 +1,5 @@
 "use strict";
-// Мост окна «Связать с Mac»: только состояние и четыре действия. Ключей и путей окно не видит.
+// Мост окна «Связать с Mac»: только состояние и пять действий. Ключей и путей окно не видит.
 const { contextBridge, ipcRenderer } = require("electron");
 // Переводы окна (windows/i18n): словарь области — у main, синхронно при загрузке.
 const L = ipcRenderer.sendSync("i18n:dict", "link") || { lang: "ru", strings: {} };
@@ -11,5 +11,6 @@ contextBridge.exposeInMainWorld("link", {
   newCode: () => ipcRenderer.invoke("link:newCode"),
   unpair: (pub) => ipcRenderer.invoke("link:unpair", String(pub)),
   rename: (name) => ipcRenderer.invoke("link:rename", String(name)),
+  allowOld: (on) => ipcRenderer.invoke("link:allowOld", on === true),
   onState: (fn) => { ipcRenderer.removeAllListeners("link:state"); ipcRenderer.on("link:state", (_e, s) => fn(s)); },
 });

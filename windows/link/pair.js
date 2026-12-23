@@ -13,6 +13,8 @@ const RU = {
   "link.pair.onlineRtt": "на связи · {rtt} мс",
   "link.pair.offline": "нет связи",
   "link.pair.unpair": "Отвязать",
+  "link.pair.secure": "связь защищена",
+  "link.pair.wrongCode": "Неверный код с {address}, осталось попыток: {left}",
 };
 function t(key, p = {}) {
   const v = window.i18n && typeof window.i18n.t === "function" ? window.i18n.t(key, p) : key;
@@ -48,6 +50,10 @@ function render(s) {
   $("codeNote").textContent = p.open ? t("link.pair.codeLeft", { left: fmtLeft(p.secondsLeft) })
     : p.ended === "burned" ? t("link.pair.codeBurned")
     : p.ended === "done" ? t("link.pair.codeDone") : t("link.pair.codeExpired");
+  const failed = $("codeFailed");
+  failed.hidden = !p.failed;
+  failed.textContent = p.failed ? t("link.pair.wrongCode", p.failed) : "";
+  $("allowOld").checked = s.allowOld !== false;
   $("address").textContent = s.listening.length ? t("link.pair.address", { addrs: s.listening.join(", "), port: s.port }) : "";
   const problem = $("problem");
   problem.hidden = !s.problem;
@@ -59,7 +65,7 @@ function render(s) {
   for (const m of s.macs) {
     const li = document.createElement("li");
     const text = document.createElement("span");
-    text.textContent = `${m.name} · ${!m.online ? t("link.pair.offline") : m.rtt != null ? t("link.pair.onlineRtt", { rtt: m.rtt }) : t("link.pair.online")}`;
+    text.textContent = `${m.name} · ${!m.online ? t("link.pair.offline") : m.rtt != null ? t("link.pair.onlineRtt", { rtt: m.rtt }) : t("link.pair.online")}${m.secure ? ` · ${t("link.pair.secure")}` : ""}`;
     if (m.online) text.className = "ok";
     const btn = document.createElement("button");
     btn.className = "btn c"; btn.type = "button"; btn.textContent = t("link.pair.unpair");
@@ -72,6 +78,7 @@ function render(s) {
 
 $("newCode").addEventListener("click", () => window.link.newCode().then(render));
 $("saveName").addEventListener("click", () => window.link.rename($("name").value).then(render));
+$("allowOld").addEventListener("change", () => window.link.allowOld($("allowOld").checked).then(render));
 window.link.onState(render);
 window.link.state().then(render);
 // Отсчёт кода — локально, раз в секунду; состояние с сервера приходит событиями.

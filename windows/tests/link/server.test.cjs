@@ -34,29 +34,29 @@ test("5 неверных кодов — код сгорает; верный по
   const { server, store } = setup(t);
   const code = server.openPairing();
   const wrong = code === "000000" ? "111111" : "000000";
+  // Попытки — с пяти адресов: с одного больше двух нельзя (F10).
   const answers = [];
   for (let i = 0; i < 5; i++) {
+    server.pairing.byAddress.clear();
     const m = await mac(server, { code: wrong });
-    const e = await m.waitFor((f) => f.type === "error", 3000, "error");
-    answers.push(e.code === "bad-code" ? e.attemptsLeft : e.code);
+    assert.ok(m.wrongCode, "Mac видит неверный код первым");
+    answers.push(m.attemptsLeft);
     await until(() => m.closed !== null);
     assert.equal(m.closed, P.CLOSE.pairing);
   }
-  assert.deepEqual(answers, [4, 3, 2, 1, "code-burned"]);
+  assert.deepEqual(answers, [4, 3, 2, 1, 0]);
   assert.equal(server.state.pairing.ended, "burned");
   const late = await mac(server, { code }).catch(() => null);
   assert.equal(late, null, "после сгорания порт закрыт (связанных Mac нет)");
 
   const fresh = server.openPairing();
   const m = await mac(server, { code: fresh, name: "Mac для теста" });
-  const paired = await m.waitFor((f) => f.type === "paired");
-  assert.ok(P.proofMatches(paired.proof, fresh, P.message("pair-pc", m.key.publicKey, m.pc.pub, m.nonce, m.pc.nonce)), "ПК доказал код");
   await m.waitFor((f) => f.type === "ready");
   const st = await m.waitFor((f) => f.type === "status");
   assert.equal(st.name, "TEST-PC");
   assert.equal(st.uptime, 42);
   assert.deepEqual(st.power, { source: "unknown", percent: null, minutesLeft: null });
-  assert.deepEqual(m.pc.caps, ["lock", "clip-image", "files", "clip-text", "open-url", "session", "load", "wol", "power-ctl", "files-drop", "files-out"]);
+  assert.deepEqual(m.pc.caps, ["lock", "clip-image", "files", "clip-text", "open-url", "session", "load", "wol", "power-ctl", "files-drop", "files-out", "key-update"]);
   assert.ok(store.isKnown(m.key.publicKey));
   assert.equal(store.nameOf(m.key.publicKey), "Mac для теста");
   assert.equal(server.pairing.isOpen, false, "код использован");
@@ -78,7 +78,7 @@ test("связанный Mac входит по подписи; чужой и с 
   assert.equal(stranger.closed, P.CLOSE.auth);
   assert.equal(stranger.frames.find((f) => f.type === "status"), undefined, "чужому — ни имени, ни статуса");
 
-  const forged = await mac(server, { key, raw: true });
+  const forged = await mac(server, { key, raw: true, old: true });
   forged.send("hello", { role: "mac", app: "Mac Utils", version: "1", pub: key.publicKey, nonce: P.newNonce() });
   await forged.waitFor((f) => f.type === "hello");
   forged.send("auth", { sig: key.sign("mu-link/1\nclient\nдругая строка") });
@@ -89,7 +89,7 @@ test("lock: только связанному Mac после ready; ack с те�
   const { server } = setup(t);
   // До ready (сопряжение открыто, но Mac не связан) — not-paired, Windows не блокируется.
   server.openPairing();
-  const early = await mac(server, { raw: true });
+  const early = await mac(server, { raw: true, old: true });
   early.send("hello", { role: "mac", app: "Mac Utils", version: "1", pub: fromSeed(crypto.randomBytes(32)).publicKey, nonce: P.newNonce() });
   await early.waitFor((f) => f.type === "hello");
   early.send("lock", {}, "c0");
@@ -197,9 +197,9 @@ test("соединений без рукопожатия не больше пр�
   const { server } = setup(t, { limits: { pending: 3 } });
   server.openPairing();
   const raw = [];
-  for (let i = 0; i < 3; i++) raw.push(await mac(server, { raw: true }));
+  for (let i = 0; i < 3; i++) raw.push(await mac(server, { raw: true, old: true }));
   await until(() => server.sessions.size === 3);
-  const fourth = await mac(server, { raw: true });
+  const fourth = await mac(server, { raw: true, old: true });
   await until(() => raw[0].closed !== null, 2000, "самое старое закрыто");
   assert.equal(server.sessions.size, 3);
   for (const r of [...raw, fourth]) r.conn.destroy();
@@ -262,7 +262,7 @@ test("картинка — только связанному Mac после read
   const written = [];
   const { server } = setup(t, { writeImage: async (png) => { written.push(png); return null; } });
   server.openPairing();
-  const early = await mac(server, { raw: true });
+  const early = await mac(server, { raw: true, old: true });
   early.send("hello", { role: "mac", app: "Mac Utils", version: "1", pub: fromSeed(crypto.randomBytes(32)).publicKey, nonce: P.newNonce() });
   await early.waitFor((f) => f.type === "hello");
   sendClip(early, fakePNG(100), { id: "e1" });
@@ -275,7 +275,7 @@ test("ДБЖ (§6.3): status несёт power только для чтения; 
   const power = { source: "battery", percent: 64, minutesLeft: 9, via: "nut", onBatterySec: 30 };
   const { server } = setup(t, { power: () => power });
   server.openPairing();
-  const early = await mac(server, { raw: true });
+  const early = await mac(server, { raw: true, old: true });
   early.send("hello", { role: "mac", app: "Mac Utils", version: "1", pub: fromSeed(crypto.randomBytes(32)).publicKey, nonce: P.newNonce() });
   await early.waitFor((f) => f.type === "hello");
   early.send("shutdown", {}, "c0");
@@ -411,7 +411,7 @@ test("open-url (§6.5): только связанному Mac после ready; 
   const asked = [];
   const { server } = setup(t, { openUrl: async (url) => { asked.push(url); return url.startsWith("https:") ? null : "bad-url"; } });
   server.openPairing();
-  const early = await mac(server, { raw: true });
+  const early = await mac(server, { raw: true, old: true });
   early.send("hello", { role: "mac", app: "Mac Utils", version: "1", pub: fromSeed(crypto.randomBytes(32)).publicKey, nonce: P.newNonce() });
   await early.waitFor((f) => f.type === "hello");
   early.send("open-url", { url: "https://e.com" }, "u0");
