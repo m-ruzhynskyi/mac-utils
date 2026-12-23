@@ -1,4 +1,5 @@
 import Foundation
+import MULinkCrypto
 import Network
 
 // MARK: - Пара
@@ -12,9 +13,17 @@ package struct LinkPair: Codable, Equatable, Sendable {
     /// Своё имя ПК на этом Mac («Переименовать»); nil — как сообщил ПК.
     package var customName: String?
     package var pairedAt: Date
-    package init(host: String, pcKey: String, pcName: String, customName: String? = nil, pairedAt: Date = Date()) {
+    /// 2 — пара уже говорила по v2: на v1 с этим ПК Mac больше не соглашается. Сбрасывает только новое сопряжение.
+    package var proto: Int?
+    /// Каким ключом Mac подписывается этому ПК; nil — ключом трансляции (пары до v2).
+    package var macKey: LinkMacKey?
+    package init(host: String, pcKey: String, pcName: String, customName: String? = nil, pairedAt: Date = Date(),
+                 proto: Int? = nil, macKey: LinkMacKey? = nil) {
         self.host = host; self.pcKey = pcKey; self.pcName = pcName; self.customName = customName; self.pairedAt = pairedAt
+        self.proto = proto; self.macKey = macKey
     }
+
+    package var requiresV2: Bool { (proto ?? 1) >= 2 }
 
     /// Как показывать ПК: своё имя, иначе имя от ПК, иначе «ПК».
     package var displayName: String {
@@ -23,6 +32,9 @@ package struct LinkPair: Codable, Equatable, Sendable {
         return pcName.isEmpty ? L("ПК") : pcName
     }
 }
+
+/// Ключ Mac у этого ПК: `pending` — смена отправлена, ответа ещё не было (ПК мог успеть её записать).
+package enum LinkMacKey: String, Codable, Sendable { case pending, link }
 
 package protocol LinkPairStorage: Sendable {
     func load() -> LinkPair?
@@ -87,13 +99,19 @@ package final class LinkConnection: @unchecked Sendable {
     package var onBinary: ((Data) -> Void)?
     /// Конец соединения: код закрытия от другой стороны (если пришёл) и описание ошибки сети.
     package var onClose: ((_ code: UInt16?, _ error: String?) -> Void)?
+    /// Кадр нарушил протокол v2 (подмена, повтор, открытый кадр в защищённом сеансе, неверный UTF-8): соединению конец.
+    package var onBadRecord: (() -> Void)?
+    /// v2: ключи записей. Задаются вместе, после пары `hello`, и меняются на границе рукопожатия (hs → ap).
+    private var sealer: LinkV2Sealer?
+    private var opener: LinkV2Opener?
+    private var broken = false
     private var finished = false
     private var closeCode: UInt16?
 
     package static func websocketParameters() -> NWParameters {
         let ws = NWProtocolWebSocket.Options()
         ws.autoReplyPing = true
-        ws.maximumMessageSize = LinkWire.maxFrameBytes
+        ws.maximumMessageSize = LinkWire.maxMessageBytes
         let tcp = NWProtocolTCP.Options()
         tcp.connectionTimeout = 5
         tcp.noDelay = true
@@ -128,8 +146,31 @@ package final class LinkConnection: @unchecked Sendable {
         connection.start(queue: queue)
     }
 
+    /// С этого места исходящие кадры запечатываются этим ключом; счётчик — с нуля.
+    package func seal(with key: LinkV2TrafficKey) { sealer = LinkV2Sealer(key) }
+    /// С этого места принимаются только записи, запечатанные этим ключом; счётчик — с нуля.
+    package func open(with key: LinkV2TrafficKey) { opener = LinkV2Opener(key) }
+    /// Сеанс v2: оба направления защищены.
+    package var isSecured: Bool { sealer != nil && opener != nil }
+
+    /// Сообщение с версией этого сеанса в `v`.
+    package func send(_ message: LinkMessage, id: String = LinkCodec.newID()) {
+        send(LinkCodec.encode(message, id: id, v: isSecured ? LinkV2.version : LinkWire.version))
+    }
+
+    /// Запечатать; nil — запись не помещается или ключ исчерпан (2³² записей): закрыть и подключиться заново.
+    private func sealed(_ kind: LinkV2Record.Kind, _ plain: Data) -> Data? {
+        if let record = sealer?.seal(kind, plain) { return record }
+        close(code: LinkWire.Close.normal)
+        return nil
+    }
+
     package func send(_ text: String) {
         guard !finished else { return }
+        if sealer != nil {
+            if let record = sealed(.text, Data(text.utf8)) { sendRaw(record, sent: nil) }
+            return
+        }
         let metadata = NWProtocolWebSocket.Metadata(opcode: .text)
         let context = NWConnection.ContentContext(identifier: "text", metadata: [metadata])
         connection.send(content: Data(text.utf8), contentContext: context, isComplete: true, completion: .contentProcessed { _ in })
@@ -138,6 +179,11 @@ package final class LinkConnection: @unchecked Sendable {
     /// Двоичный кадр; `sent` — когда Network.framework отдал его в сокет (для отсчёта ожидания ответа).
     package func sendBinary(_ data: Data, sent: (@Sendable () -> Void)? = nil) {
         guard !finished else { return }
+        guard sealer != nil else { return sendRaw(data, sent: sent) }
+        if let record = sealed(.chunk, data) { sendRaw(record, sent: sent) }
+    }
+
+    private func sendRaw(_ data: Data, sent: (@Sendable () -> Void)?) {
         let metadata = NWProtocolWebSocket.Metadata(opcode: .binary)
         let context = NWConnection.ContentContext(identifier: "binary", metadata: [metadata])
         connection.send(content: data, contentContext: context, isComplete: true, completion: .contentProcessed { _ in sent?() })
@@ -168,24 +214,55 @@ package final class LinkConnection: @unchecked Sendable {
             let metadata = context?.protocolMetadata(definition: NWProtocolWebSocket.definition) as? NWProtocolWebSocket.Metadata
             switch metadata?.opcode {
             case .text?:
-                if let data { self.onText?(String(decoding: data, as: UTF8.self)) }
+                if let data { self.receivedText(data) }
             case .close?:
                 self.closeCode = metadata.map { Self.code($0.closeCode) }
                 self.connection.cancel()
                 return
             case .binary?:
-                if let data { self.onBinary?(data) }
+                if let data { self.receivedBinary(data) }
             default: break // ping/pong отвечает Network.framework
             }
             if !self.finished { self.receive() }
         }
     }
 
+    /// Открытый текст: в защищённом сеансе его не бывает. Журнал рукопожатия хеширует принятые байты, поэтому неверный
+    /// UTF-8 (строка отличалась бы от провода) — тоже конец.
+    private func receivedText(_ data: Data) {
+        guard !broken else { return }
+        guard opener == nil else { return failRecord() }
+        deliver(data)
+    }
+
+    private func receivedBinary(_ data: Data) {
+        guard !broken else { return }
+        guard opener != nil else { onBinary?(data); return }
+        guard let record = try? opener?.open(data) else { return failRecord() }
+        switch record.kind {
+        case .text: deliver(record.plain)
+        case .chunk: onBinary?(record.plain)
+        }
+    }
+
+    /// Первая же ошибка записи окончательна: соединение закрывается не мгновенно, и пришедшее до закрытия уже не читается.
+    private func failRecord() {
+        broken = true
+        onBadRecord?()
+    }
+
+    private func deliver(_ data: Data) {
+        let text = String(decoding: data, as: UTF8.self)
+        guard text.utf8.elementsEqual(data) else { return failRecord() }
+        onText?(text)
+    }
+
     private func finish(error: String?) {
         guard !finished else { return }
         finished = true
+        sealer = nil; opener = nil
         let handler = onClose
-        onClose = nil; onText = nil; onReady = nil; onBinary = nil
+        onClose = nil; onText = nil; onReady = nil; onBinary = nil; onBadRecord = nil
         connection.cancel()
         handler?(closeCode, error)
     }

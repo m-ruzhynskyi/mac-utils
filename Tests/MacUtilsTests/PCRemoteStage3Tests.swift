@@ -91,6 +91,7 @@ final class PCRemoteStage3Tests: XCTestCase {
     private struct FakeSigner: LinkSigner {
         var publicKey: String { "demo" }
         func sign(link message: String) -> String { "" }
+        func sign(linkV2 message: Data) -> Data? { nil }
     }
 
     private static let t0 = Date(timeIntervalSince1970: 1_800_000_000)

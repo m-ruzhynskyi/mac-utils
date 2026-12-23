@@ -286,7 +286,7 @@ package final class LinkFileReceiver: @unchecked Sendable {
         batch?.total = done + max(batchSize ?? size, size)
         current = Current(fileID: fileID, batch: batchKey, sha: sha, size: size, name: name, part: part, target: target, handle: handle,
                           got: offset, acked: offset, generation: client.linkGeneration)
-        if offset > 0 { log("файлы с ПК: докачка «\(name)» с \(offset) байт") } else { log("файлы с ПК: «\(name)», \(size) байт") }
+        if offset > 0 { log("файлы с ПК: докачка \(Self.logName(name)) с \(offset) байт") } else { log("файлы с ПК: \(Self.logName(name)), \(size) байт") }
         client.sendFileMessage(.fileAccept(file: fileID, offset: offset, name: relativeName(target, in: folder)))
         report(force: true)
         if offset == size { finishFile() }
@@ -381,11 +381,22 @@ package final class LinkFileReceiver: @unchecked Sendable {
         guard sha == cur.sha else {
             try? FileManager.default.removeItem(at: cur.part)
             dropPartial(sha: cur.sha, size: cur.size)
-            log("файлы с ПК: sha256 «\(cur.name)» не сошёлся")
+            log("файлы с ПК: sha256 \(Self.logName(cur.name)) не сошёлся")
             // ПК шлёт файл с начала один раз (§7.3); пакет на Mac не закрываем.
             return client.sendFileMessage(.fileCancel(file: fileID, reason: "bad-hash"))
         }
         let fm = FileManager.default
+        // Карантин — ещё на `.mu-part` (переезжает с файлом). Не записался — в журнал; программу без карантина не берём:
+        // Gatekeeper её перед запуском не проверил бы (аудит F17).
+        if !Self.markQuarantine(cur.part) {
+            log("файлы с ПК: карантин не записан, \(Self.logName(cur.name))")
+            if Self.isExecutable(cur.name) {
+                try? fm.removeItem(at: cur.part)
+                dropPartial(sha: cur.sha, size: cur.size)
+                client.sendFileMessage(.fileCancel(file: fileID, reason: "io"))
+                return fail(cur.batch, "quarantine")
+            }
+        }
         let final = LinkIncomingName.free(cur.target) { fm.fileExists(atPath: $0.path) }
         do { try fm.moveItem(at: cur.part, to: final) } catch {
             dropPartial(sha: cur.sha, size: cur.size)
@@ -397,7 +408,7 @@ package final class LinkFileReceiver: @unchecked Sendable {
         dropPartial(sha: cur.sha, size: cur.size, removeFile: false)
         let folder = config?.folder()
         client.sendFileMessage(.fileDone(file: fileID, name: folder.map { relativeName(final, in: $0) } ?? final.lastPathComponent))
-        log("файлы с ПК: «\(final.lastPathComponent)» на месте")
+        log("файлы с ПК: \(Self.logName(final.lastPathComponent)) на месте")
         guard var b = batch, b.id == cur.batch else { return }
         b.doneBytes += cur.size
         b.urls.append(final)
@@ -498,11 +509,30 @@ package final class LinkFileReceiver: @unchecked Sendable {
     }
 
     /// Карантин «другая загрузка» от Mac Utils: Gatekeeper проверит программу с ПК перед первым запуском.
-    package static func quarantine(_ url: URL) {
+    package static func quarantine(_ url: URL) { _ = markQuarantine(url) }
+
+    /// Записать карантин; false — не вышло (том без xattr, права). Подменяется в тестах.
+    package static var markQuarantine: @Sendable (URL) -> Bool = { url in
         var values = URLResourceValues()
         values.quarantineProperties = [kLSQuarantineAgentNameKey as String: "Mac Utils",
                                        kLSQuarantineTypeKey as String: kLSQuarantineTypeOtherDownload as String]
         var u = url
-        try? u.setResourceValues(values)
+        do { try u.setResourceValues(values); return true } catch { return false }
+    }
+
+    /// Что Mac может запустить двойным щелчком или из Терминала (любая часть пути: файл внутри «X.app/…» — тоже).
+    package static func isExecutable(_ relativeName: String) -> Bool {
+        let kinds: Set<String> = ["app", "command", "sh", "bash", "zsh", "csh", "tool", "terminal", "pkg", "mpkg", "dmg",
+                                  "workflow", "action", "scpt", "scptd", "applescript", "jar", "prefpane", "kext", "plugin",
+                                  "bundle", "dylib", "osax", "saver", "webloc", "inetloc", "fileloc", "py", "pl", "rb"]
+        return relativeName.split(separator: "/").contains { kinds.contains(URL(fileURLWithPath: String($0)).pathExtension.lowercased()) }
+    }
+
+    /// Имя файла для журнала: только расширение («*.pdf») — имена с ПК в журнал Mac не попадают (аудит F16).
+    package static func logName(_ name: String) -> String {
+        let ext = URL(fileURLWithPath: String(name.split(separator: "/").last ?? "")).pathExtension.lowercased()
+        guard !ext.isEmpty, ext.count <= 10, ext.unicodeScalars.allSatisfy({ CharacterSet.alphanumerics.contains($0) && $0.isASCII })
+        else { return "«*»" }
+        return "«*.\(ext)»"
     }
 }

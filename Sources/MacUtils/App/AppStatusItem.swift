@@ -5,6 +5,7 @@ import MUDesign
 import MUWellbeing
 import MUScreenshot
 import MUHiddenScreen
+import MUWindowSnap
 import MUL10n
 
 /// Значок Mac Utils в строке меню: клик — панель «Инструменты» со вкладками
@@ -105,6 +106,7 @@ final class AppStatusItem: NSObject {
     private func show(from button: NSStatusBarButton) {
         let popover = self.popover ?? makePopover()
         if !popover.isShown, ScreenOutput.mayShow("Панель в строке меню") {
+            WindowPin.shared.panelWillOpen()
             ScreenOutput.activateApp()
             popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
             popover.contentViewController?.view.window?.makeKey()

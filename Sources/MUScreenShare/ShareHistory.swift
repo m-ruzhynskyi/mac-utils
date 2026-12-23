@@ -28,12 +28,15 @@ package final class ShareHistory: ObservableObject {
         /// Ключ ведущего, у которого мы уже видели подписанное принятие (`hostSig`): с ним подпись обязательна (защита от отката).
         package var hostSignedKey: String?
         package var keyConfirmedAt: Date?
+        /// «Больше не сообщать», что этот человек начал трансляцию. Опциональное — по той же причине.
+        package var startMuted: Bool?
 
+        package var isMuted: Bool { startMuted == true }
         package var title: String { label?.isEmpty == false ? label! : (name.isEmpty ? ShareCode.display(id) : name) }
     }
 
     @Published package private(set) var entries: [Entry] = []
-    @Published package private(set) var live: Set<String> = []
+    @Published package private(set) var live: Set<String> = [] { didSet { if self === Self.shared { ShareStartNotice.shared.liveChanged(live) } } }
 
     private var timer: Timer?
     private var users = 0
@@ -170,6 +173,12 @@ package final class ShareHistory: ObservableObject {
         update(id) { $0.label = label.trimmingCharacters(in: .whitespaces) }
     }
 
+    /// Сообщать ли, что этот человек начал трансляцию.
+    package func setMuted(_ id: String, _ muted: Bool) {
+        guard entries.contains(where: { $0.id == id }) else { return }
+        update(id) { $0.startMuted = muted ? true : nil }
+    }
+
     package func remove(_ id: String) {
         entries.removeAll { $0.id == id }
         save()
@@ -286,6 +295,11 @@ package final class ShareHistory: ObservableObject {
         return Set(ids.filter { json[$0] == true })
     }
 
+    /// Опрос для уведомлений о начале. Список на экране и так опрашивает чаще: второй запрос упёрся бы в лимит relay (6 в минуту на ключ).
+    package func refreshInBackground() {
+        if timer == nil { refreshLive() }
+    }
+
     package func refreshLive() {
         let ids = Self.statusIDs(visitedEntries)
         let server = ScreenShare.server
@@ -348,6 +362,11 @@ package struct ShareHistoryList: View {
                         Text(L("в эфире")).font(.caption2.weight(.semibold)).foregroundStyle(.green)
                     }
                     Button(L("Смотреть")) { viewer.watch(code: entry.id) }
+                    if entry.isMuted {
+                        Button { history.setMuted(entry.id, false) } label: { Image(systemName: "bell.slash") }
+                            .buttonStyle(.borderless).help(L("Снова сообщать о начале трансляции"))
+                            .accessibilityLabel(L("Снова сообщать о начале трансляции"))
+                    }
                     Button { newLabel = entry.label ?? entry.name; renaming = entry } label: { Image(systemName: "pencil") }
                         .buttonStyle(.borderless).help(L("Переименовать"))
                     Button { history.remove(entry.id) } label: { Image(systemName: "trash") }

@@ -290,10 +290,9 @@ final class ShareMarksInVideoTests: XCTestCase {
 }
 
 final class ShareHostReconnectTests: XCTestCase {
-    func testQuickThenSlowAboutTenMinutes() {
-        XCTAssertEqual(ShareHostReconnect.quick.reduce(0, +), 44)
-        let total = ShareHostReconnect.delays.reduce(0, +)
-        XCTAssertGreaterThan(total, 600)
-        XCTAssertLessThan(total, 700)
+    /// Пробуем, пока relay держит зрителей (45 с), и не дольше: потом показывать некому.
+    func testStopsWhenViewersAreGone() {
+        XCTAssertEqual(ShareHostReconnect.delays.count, 7)
+        XCTAssertEqual(ShareHostReconnect.delays.reduce(0, +), 44)
     }
 }

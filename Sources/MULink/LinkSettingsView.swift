@@ -15,6 +15,8 @@ package struct LinkSettingsView: View {
     @State private var showForm = false
     @State private var renaming = false
     @State private var newName = ""
+    /// Проверка адреса (только Tailscale, аудит F1) и имя узла — до ввода кода; nil — ещё проверяется.
+    @State private var check: LinkTailscale.Check?
 
     /// `defaultHost` — адрес ПК из Moonlight (если есть), подставляется в «Адрес ПК».
     package init(client: LinkClient, defaultHost: String?) {
@@ -26,6 +28,7 @@ package struct LinkSettingsView: View {
         GroupLabel(L("Связь с ПК"))
         ListCard {
             FeatureStatusRow(tone: tone, label: client.state.text, detail: detail)
+            if let protection { FeatureStatusRow(tone: protection.tone, label: protection.text, detail: nil) }
             if let pair = client.pair {
                 Row(pair.displayName,
                     subtitle: LinkCrypto.fingerprint(pair.pcKey).map { L("%@ · ключ %@", pair.host, $0) } ?? pair.host, systemImage: "pc") {
@@ -36,6 +39,7 @@ package struct LinkSettingsView: View {
                         Button(L("Переименовать")) { newName = pair.displayName; renaming = true }
                             .buttonStyle(.graphite(.secondary, size: .compact))
                         Button(L("Отвязать")) { client.forget(); showForm = true }.buttonStyle(.graphite(.secondary, size: .compact))
+                            .disabled(client.state == .pairing)
                     }
                 }
             }
@@ -51,6 +55,18 @@ package struct LinkSettingsView: View {
                     .textFieldStyle(.graphiteMono)
                     .frame(maxWidth: 320, alignment: .leading)
                     .accessibilityLabel(L("Адрес ПК"))
+                    .task(id: host) {
+                        check = nil
+                        let (client, typed) = (client, host)
+                        guard !typed.trimmingCharacters(in: .whitespaces).isEmpty else { return }
+                        try? await Task.sleep(for: .milliseconds(400))
+                        await Self.watch({ client.pairingCheck(host: typed) }) { if check != $0 { check = $0 } }
+                    }
+                if let line = Self.checkLine(check) {
+                    Text(line.text).font(DS.Font.caption)
+                        .foregroundStyle(line.ok ? Color.dsMute : Color.dsRecInk)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
                 Text(L("Код с ПК")).font(DS.Font.rowTitle).foregroundStyle(.dsText)
                 HStack(spacing: 10) {
                     TextField("", text: $code, prompt: Text("000000"))
@@ -61,7 +77,7 @@ package struct LinkSettingsView: View {
                         .onSubmit(pair)
                     Button(busy ? L("Связываю…") : L("Связать"), action: pair)
                         .buttonStyle(.graphite(.primary, size: .compact))
-                        .disabled(busy || code.count != 6 || host.trimmingCharacters(in: .whitespaces).isEmpty)
+                        .disabled(busy || code.count != 6 || host.trimmingCharacters(in: .whitespaces).isEmpty || check?.isOK != true)
                 }
                 if let result {
                     Text(result.text).font(DS.Font.caption)
@@ -83,15 +99,51 @@ package struct LinkSettingsView: View {
     }
 
     private func pair() {
-        guard !busy, code.count == 6 else { return }
+        // Enter в поле кода — по тем же правилам, что и кнопка.
+        guard !busy, code.count == 6, case let .ok(address, _) = check else { return }
         busy = true
         result = nil
+        showForm = true // прежняя пара остаётся до успеха: форма и ответ не должны пропасть
         let (host, code) = (host, code)
         Task { @MainActor in
-            let outcome = await client.pair(host: host, code: code)
+            let outcome = await client.pair(host: host, code: code, address: address)
             busy = false
             result = outcome
             if outcome.isSuccess { self.code = ""; showForm = false }
+        }
+    }
+
+    /// Проверять адрес, пока не станет можно: человек включил Tailscale — «Связать» оживает сама, адрес менять не нужно.
+    /// Кончается на `ok` или с отменой задачи (адрес изменили, окно закрыли).
+    package static func watch(every pause: Duration = .seconds(2), _ probe: @escaping @Sendable () -> LinkTailscale.Check,
+                              update: @MainActor (LinkTailscale.Check) -> Void) async {
+        while !Task.isCancelled {
+            let result = await Task.detached(operation: probe).value
+            guard !Task.isCancelled else { return }
+            await update(result)
+            if result.isOK { return }
+            try? await Task.sleep(for: pause)
+        }
+    }
+
+    /// Строка под адресом: имя узла Tailscale, с которым Mac свяжется, или почему нельзя.
+    package static func checkLine(_ check: LinkTailscale.Check?) -> (text: String, ok: Bool)? {
+        guard let check else { return nil }
+        if case let .ok(address, node) = check { 
+            // Адрес — всегда: к нему Mac и подключится. Имя — только из обратного запроса, не то, что введено.
+            return (L("Узел Tailscale: %@", node.map { "\($0) · \(address)" } ?? address), true)
+        }
+        return check.refusal.map { ($0, false) }
+    }
+
+    /// Защита сеанса, пока ПК на связи: v2 — защищён, старый ПК — предупреждение.
+    private var protection: (tone: DS.Tone, text: String)? { Self.protection(client.isProtected) }
+
+    package static func protection(_ isProtected: Bool?) -> (tone: DS.Tone, text: String)? {
+        switch isProtected {
+        case nil: return nil
+        case true?: return (.success, L("Связь защищена"))
+        case false?: return (.warning, L("%@ на ПК устарела — связь без защиты сеанса. Обновите %@", PCAppName.current, PCAppName.current))
         }
     }
 
@@ -100,7 +152,7 @@ package struct LinkSettingsView: View {
         case .online: return .success
         case .connecting, .pairing: return .info
         case .notPaired: return .neutral
-        case .offline(.forgotten, _), .offline(.otherPC, _): return .warning
+        case .offline(.forgotten, _), .offline(.otherPC, _), .offline(.downgraded, _): return .warning
         case .offline: return .danger
         }
     }

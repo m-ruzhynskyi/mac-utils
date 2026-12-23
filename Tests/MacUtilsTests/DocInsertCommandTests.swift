@@ -49,6 +49,14 @@ final class DocInsertCommandTests: XCTestCase {
         return (tab, try XCTUnwrap(tab.documentController), window)
     }
 
+    /// Курсор внутрь слова. Слова нет на странице — провал этого теста: `NSNotFound + offset` переполняется и роняет весь
+    /// процесс xctest (SIGTRAP) вместе с сотнями тестов, которые шли бы после.
+    private func putCaret(in word: String, offset: Int, of document: DocumentController, file: StaticString = #filePath, line: UInt = #line) throws {
+        let found = (document.storage.string as NSString).range(of: word)
+        let start = try XCTUnwrap(found.location == NSNotFound ? nil : found.location, "на странице нет «\(word)»", file: file, line: line)
+        document.textViews.first?.setSelectedRange(NSRange(location: start + offset, length: 0))
+    }
+
     /// Всё, кроме вставленного куска, не изменилось: до и после совпадают префикс и суффикс.
     private func assertOnlyInserted(_ before: String, _ after: String, file: StaticString = #filePath, line: UInt = #line) {
         let a = Array(before.utf16), b = Array(after.utf16)
@@ -100,11 +108,10 @@ final class DocInsertCommandTests: XCTestCase {
     func testCommandsAreOnePointEditAndUndoIsByteForByte() throws {
         let (tab, document, window) = try open()
         defer { window.contentView = nil; window.close() }
-        let view = try XCTUnwrap(document.textViews.first)
-        let text = { document.storage.string as NSString }
         let original = tab.text as String
+        let shown = document.storage.string
         for command in [InsertCommand.symbol("©"), .symbol("№"), .symbol("\u{00A0}"), .pageBreak, .pageNumber, .field(.numPages), .field(.date("dd.MM.yyyy"))] {
-            view.setSelectedRange(NSRange(location: text().range(of: "After").location + 2, length: 0))
+            try putCaret(in: "After", offset: 2, of: document)
             let before = tab.text as String
             XCTAssertTrue(command.availability(in: document.insertContext).isEnabled, "\(command)")
             XCTAssertTrue(document.perform(command), "\(command)")
@@ -113,8 +120,11 @@ final class DocInsertCommandTests: XCTestCase {
             XCTAssertNotEqual(before, after, "\(command)")
             assertOnlyInserted(before, after)
             tab.undo.undo()
-            RunLoop.main.run(until: Date().addingTimeInterval(0.1))
             XCTAssertEqual(tab.text as String, before, "\(command): отмена — байт в байт")
+            // Страница перерисовывается по циклу событий; на нагруженном CI 0,1 с мало.
+            let deadline = Date().addingTimeInterval(10)
+            repeat { RunLoop.main.run(until: Date().addingTimeInterval(0.02)) } while document.storage.string != shown && Date() < deadline
+            XCTAssertEqual(document.storage.string, shown, "\(command): страница после отмены не вернулась за 10 с")
         }
         XCTAssertEqual(tab.text as String, original)
     }
@@ -122,9 +132,8 @@ final class DocInsertCommandTests: XCTestCase {
     func testInsertedFormsAreReadBack() throws {
         let (tab, document, window) = try open()
         defer { window.contentView = nil; window.close() }
-        let view = try XCTUnwrap(document.textViews.first)
         let text = { document.storage.string as NSString }
-        view.setSelectedRange(NSRange(location: text().range(of: "After").location + 2, length: 0))
+        try putCaret(in: "After", offset: 2, of: document)
         XCTAssertTrue(document.perform(.symbol("№")))
         XCTAssertTrue(text().contains("№"), "символ виден на странице")
         XCTAssertTrue((tab.text as String).contains("\\'b9"), "в файле — \\'hh кодовой страницы")

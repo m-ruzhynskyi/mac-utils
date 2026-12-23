@@ -69,6 +69,23 @@
         }
       }
     },
+    "%@ на ПК устарела — связь без защиты сеанса. Обновите %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ on the PC is out of date, so the session isn’t protected. Update %@"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ на ПК застаріла — зв’язок без захисту сеансу. Оновіть %@"
+          }
+        }
+      }
+    },
     "%@ на ПК этого не умеет — обновите его" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -222,6 +239,23 @@
         }
       }
     },
+    "Включите Tailscale на этом Mac: связать с ПК можно только через Tailscale" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Turn on Tailscale on this Mac: you can link to a PC only over Tailscale"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Увімкніть Tailscale на цьому Mac: зв’язати з ПК можна лише через Tailscale"
+          }
+        }
+      }
+    },
     "Готово" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -269,6 +303,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ім’я ПК на цьому Mac"
+          }
+        }
+      }
+    },
+    "Имя не найдено. Проверьте, что Tailscale включён, или введите адрес 100.x.y.z" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Name not found. Check that Tailscale is on, or enter a 100.x.y.z address"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ім’я не знайдено. Перевірте, що Tailscale увімкнено, або введіть адресу 100.x.y.z"
           }
         }
       }
@@ -494,6 +545,23 @@
         }
       }
     },
+    "Обновите Mac Utils, чтобы связать" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Update Mac Utils to pair"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Оновіть Mac Utils, щоб зв’язати"
+          }
+        }
+      }
+    },
     "Отвязать" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -613,23 +681,6 @@
         }
       }
     },
-    "ПК не подтвердил код" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "the PC didn’t confirm the code"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "ПК не підтвердив код"
-          }
-        }
-      }
-    },
     "ПК не подтвердил снимок — он только в буфере Mac" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -643,6 +694,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "ПК не підтвердив знімок — він лише в буфері Mac"
+          }
+        }
+      }
+    },
+    "ПК не пускает эту версию — обновите Mac Utils" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The PC doesn’t accept this version — update Mac Utils"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ПК не приймає цю версію — оновіть Mac Utils"
+          }
+        }
+      }
+    },
+    "ПК сейчас связывается с другим Mac. Попробуйте ещё раз" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The PC is pairing with another Mac right now. Try again"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ПК зараз зв’язується з іншим Mac. Спробуйте ще раз"
           }
         }
       }
@@ -851,6 +936,23 @@
         }
       }
     },
+    "Связь защищена" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Connection is protected"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Зв’язок захищено"
+          }
+        }
+      }
+    },
     "Связь идёт напрямую Mac ↔ ПК через Tailscale, без серверов. Mac только подключается к ПК; Sunshine, AnyDesk и Tailscale Mac Utils не меняет. Общий буфер, файлы, ссылки и блокировка на ПК работают только с этим связанным Mac." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -868,6 +970,40 @@
         }
       }
     },
+    "Связь отклонена: %@ на ПК старой версии или кто-то вмешивается. Обновите %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Connection refused: %@ on the PC is an older version, or someone is interfering. Update %@"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Зв’язок відхилено: %@ на ПК старої версії або хтось втручається. Оновіть %@"
+          }
+        }
+      }
+    },
+    "Связь прервана: похоже, кто-то вмешивается в соединение" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Connection stopped: someone may be interfering with it"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Зв’язок перервано: схоже, хтось втручається у з’єднання"
+          }
+        }
+      }
+    },
     "Связь с ПК" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -881,6 +1017,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Зв’язок із ПК"
+          }
+        }
+      }
+    },
+    "Слишком много неверных попыток с этого Mac. На ПК снова откройте «Связать с Mac» — появится новый код" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Too many wrong attempts from this Mac. On the PC, open “Pair with Mac” again to get a new code"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Забагато невдалих спроб із цього Mac. На ПК знову відкрийте «Зв’язати з Mac» — з’явиться новий код"
           }
         }
       }
@@ -936,6 +1089,57 @@
         }
       }
     },
+    "Узел Tailscale: %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tailscale device: %@"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Вузол Tailscale: %@"
+          }
+        }
+      }
+    },
+    "Чтобы связать, обновите %@ на ПК" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "To pair, update %@ on the PC"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Щоб зв’язати, оновіть %@ на ПК"
+          }
+        }
+      }
+    },
+    "Это не адрес Tailscale. Нужен адрес 100.x.y.z или имя ПК в Tailscale" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This isn’t a Tailscale address. Enter 100.x.y.z or the PC’s name in Tailscale"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Це не адреса Tailscale. Потрібна адреса 100.x.y.z або ім’я ПК у Tailscale"
+          }
+        }
+      }
+    },
     "без причины" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -987,6 +1191,40 @@
         }
       }
     },
+    "кадр повреждён или подменён" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "a frame was damaged or altered"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "кадр пошкоджено або підмінено"
+          }
+        }
+      }
+    },
+    "ключ MU Link этого Mac не прочитать" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "this Mac’s MU Link key can’t be read"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ключ MU Link цього Mac не прочитати"
+          }
+        }
+      }
+    },
     "код — 6 цифр" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1017,6 +1255,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "невірна адреса"
+          }
+        }
+      }
+    },
+    "ошибка рукопожатия" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "handshake error"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "помилка рукостискання"
           }
         }
       }
