@@ -74,6 +74,8 @@ package struct DockAppMemory: Equatable {
 final class DockWindowCatalog {
     private var memory: [pid_t: DockAppMemory] = [:]
     private var reading: Set<pid_t> = []
+    /// Сколько раз забывали: ответ, начатый до этого, уже не нужен.
+    private var generation = 0
     let spaces = DockSpaces()
     private typealias Elsewhere = (seen: Set<CGWindowID>, at: TimeInterval, windows: [DockWindow])
     private var elsewhere: Elsewhere = ([], -1000, [])
@@ -151,6 +153,7 @@ final class DockWindowCatalog {
 
     /// Dock выключили: заголовки чужих окон не держим.
     func forget() {
+        generation += 1
         memory = [:]
         elsewhere = ([], -1000, [])
         widgetElsewhere = ([], -1000, [])
@@ -166,10 +169,11 @@ final class DockWindowCatalog {
     }
 
     private func read(_ pid: pid_t, _ entries: [CGWindowEntry]) async {
+        let started = generation
         let facts = await DockAX.run { DockAX.facts(pid: pid, visible: entries) }
         reading.remove(pid)
         // Экран заблокировали, пока читали: ответу верить нельзя.
-        guard !DockController.isLocked else { return }
+        guard started == generation, !DockController.isLocked else { return }
         let old = memory[pid]
         memory[pid, default: DockAppMemory()].update(facts, visible: Set(entries.map(\.id)), now: ProcessInfo.processInfo.systemUptime)
         if memory[pid] != old { changed() }

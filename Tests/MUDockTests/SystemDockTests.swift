@@ -136,6 +136,36 @@ final class SystemDockTests: XCTestCase {
         XCTAssertNil(dock.before)
     }
 
+    /// Выключили и сразу включили, а macOS ещё отдаёт старое «включено»: за выбор человека это не считаем.
+    func testQuickRestartWithStaleValue() async {
+        let dock = dock()
+        _ = await dock.hide(ask: true)
+        fake.lags = true
+        dock.restore()
+        XCTAssertTrue(fake.autohide, "запись ещё не видна")
+        fake.lags = false
+        let outcome = await dock.hide(ask: false)
+        XCTAssertEqual(outcome, .hidden)
+        XCTAssertEqual(dock.before, false, "есть что вернуть")
+        XCTAssertEqual(fake.writes, [true, false, true])
+        dock.restore()
+        XCTAssertFalse(fake.autohide)
+    }
+
+    /// Осталась запись после неудачного возврата, автоскрытие выключил человек. Новое согласие важнее старой записи.
+    func testConsentBeatsOldRecord() async {
+        defaults.set(false, forKey: SystemDock.key)
+        let controller = DockController(store: DockSettingsStore(defaults), trash: DockTrash(state: { .empty }, open: {}, recycle: { _ in }), system: dock())
+        controller.isScreenLocked = { false }
+        controller.start()
+        await settle()
+        controller.setHidesSystemDock(true)
+        await settle()
+        XCTAssertTrue(fake.autohide)
+        XCTAssertTrue(controller.settings.hidesSystemDock)
+        controller.stop()
+    }
+
     /// Передумал, пока macOS спрашивала разрешение.
     func testCancelledWhileAsking() async {
         let dock = dock()

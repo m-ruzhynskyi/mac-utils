@@ -48,6 +48,30 @@ final class DockDragTests: XCTestCase {
         XCTAssertEqual(target(pin(DockSettings.finder), 64 + 60), .none)
     }
 
+    /// Пока тянули, сменился Space, где закреплённых нет: падения и лишних закреплений быть не должно.
+    func testNoPinsLeft() {
+        let item = DockItem(pid: 1, bundleID: "a", name: "", windows: [], isActive: false, isPinned: true)
+        let state = DockPanelState(displayID: 1, items: [], isCovered: false)
+        let panel = CGRect(x: 0, y: 6, width: 300, height: 64)
+        XCTAssertEqual(DockDrag.target(item, at: CGPoint(x: 100, y: 30), iconSize: 44, state: state, panel: panel), .none)
+        let settings = DockSettings()
+        XCTAssertEqual(DockDrag.apply(.pin(-1), item, items: [], place: DockPlace(), to: settings), settings)
+    }
+
+    /// Второй экземпляр закреплённой на всех программы: перетаскивание не снимает её с других мониторов.
+    func testSecondInstanceKeepsPins() {
+        var settings = DockSettings()
+        settings.pins = [DockPin(bundleID: "a"), DockPin(bundleID: "b")]
+        let apps = [DockApp(pid: 1, name: "A", bundleID: "a"), DockApp(pid: 2, name: "A", bundleID: "a")]
+        let state = DockComposer.panels(windows: [DockWindow(id: 1, pid: 1, frame: CGRect(x: 0, y: 0, width: 200, height: 200)), DockWindow(id: 2, pid: 2, frame: CGRect(x: 0, y: 0, width: 200, height: 200))],
+                                        apps: apps, displays: [DockDisplay(id: 1, frame: CGRect(x: 0, y: 0, width: 1000, height: 800), uuid: "M")], settings: settings)[0]
+        let second = state.items[2]
+        XCTAssertFalse(second.isPinned)
+        XCTAssertEqual(second.pin, DockPinInfo(scope: .everywhere), "меню показывает правду")
+        let changed = DockDrag.apply(.pin(0), second, items: state.items, place: state.place, to: settings)
+        XCTAssertEqual(Set(changed.pinned(at: DockPlace(display: "S"))), ["a", "b"])
+    }
+
     func testPreview() {
         func ids(_ id: String, _ target: DockDropTarget) -> [String?] { DockDrag.preview(items, id: id, target: target).map(\.bundleID) }
         let f = DockSettings.finder
