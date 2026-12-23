@@ -106,12 +106,14 @@ test('текст лимита: местное время сброса 00:00 UTC,
   assert.match(poll.dailyLimitText(new Date('2026-12-31T23:59:59Z'), iso), /2027-01-01T00:00/);
 });
 
-function poller({ mu, visible = true, answer }) {
-  const p = { now: 0, asked: 0 };
-  const context = vm.createContext({ performance: { now: () => p.now }, window: { mu }, inBackground: false, live: null, document: { hidden: !visible },
-    $: () => ({ getClientRects: () => [1] }), getComputedStyle: () => ({ visibility: 'visible' }), Set,
-    history: () => [{ id: SASHA, last: 1 }], renderHistory() {}, tellLive() {}, fetchLive: async (ids) => { p.asked++; return answer(ids); } });
-  vm.runInContext(`${cut('// <live-poll>', '// </live-poll>')}\n${cut('let liveAskedAt', '$("historyButton")')}\nthis.tick = liveTick;`, context);
+function poller({ mu, visible = true, answer, keyReady = Promise.resolve() }) {
+  const p = { now: 0, asked: 0, at: [], open: null };
+  const button = { style: {}, getClientRects: () => [1] };
+  const context = vm.createContext({ performance: { now: () => p.now }, window: { mu }, inBackground: false, live: null, document: { hidden: !visible, addEventListener() {} },
+    pageKeyReady: keyReady, setInterval() {}, $: () => button, getComputedStyle: () => ({ visibility: 'visible' }), Set,
+    history: () => [{ id: SASHA, last: 1 }], renderHistory() {}, tellLive() {}, fetchLive: async (ids) => { p.asked++; p.at.push(p.now); return answer(ids); } });
+  vm.runInContext(`${cut('// <live-poll>', '// </live-poll>')}\n${cut('let liveAskedAt', '// ---- Метки и рисунки')}\nthis.tick = liveTick;`, context);
+  p.open = () => button.onclick();
   p.run = async (seconds) => { for (let i = 0; i < seconds; i += 5) { context.tick(); await new Promise(setImmediate); p.now += 5000; } };
   return p;
 }
@@ -122,6 +124,23 @@ test('опрос страницы за 10 минут: видимый списо�
   const hidden = poller({ visible: false, answer: ok }); await hidden.run(600); assert.equal(hidden.asked, 0);
   const notices = poller({ visible: false, mu: { peopleLive() {}, peopleGapMs: 270_000 }, answer: ok }); await notices.run(600); assert.equal(notices.asked, 5);
   const limited = poller({ answer: () => { throw new Error('daily-limit'); } }); await limited.run(600); assert.equal(limited.asked, 1);
+});
+
+test('первый опрос — только с загруженным ключом: до него ни таймер, ни кнопка не спрашивают, после — сразу', async () => {
+  let ready;
+  const p = poller({ keyReady: new Promise((resolve) => { ready = resolve; }), answer: (ids) => ({ [ids[0]]: true }) });
+  await p.run(10); p.open(); await new Promise(setImmediate);
+  assert.equal(p.asked, 0, 'без ключа сервер ответил бы 426');
+  ready(); await new Promise(setImmediate);
+  assert.deepEqual(p.at, [10_000], 'не ждём следующих 30 с');
+  await p.run(60);
+  assert.deepEqual(p.at, [10_000, 40_000], 'дальше — обычный шаг');
+});
+
+test('ключ не загрузился: опрос не замирает навсегда', async () => {
+  const p = poller({ keyReady: Promise.reject(new Error('хранилище')), answer: () => ({}) });
+  await new Promise(setImmediate);
+  assert.equal(p.asked, 1);
 });
 
 test('fetchLive: 5xx и 429 — без второго запроса GET, причина видна вызывающему', async () => {

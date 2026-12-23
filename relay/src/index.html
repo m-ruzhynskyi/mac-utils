@@ -682,12 +682,13 @@ async function fetchLive(ids, fresh = false) {
   }
   return (await fetch(`/status?ids=${ids.join(",")}`)).json();
 }
-let liveAskedAt = -Infinity, livePausedUntil = 0;
+// До загрузки ключа не спрашиваем: без подписи сервер откажет (426), а следующая попытка была бы только через 30–120 с.
+let liveAskedAt = -Infinity, livePausedUntil = 0, liveReady = false;
 const listVisible = () => !document.hidden && !inBackground && $("historyPanel").getClientRects().length > 0 && getComputedStyle($("historyPanel")).visibility !== "hidden";
 // Спрашивать ли сейчас: вызывается раз в 5 с и сразу, когда список открыли; сами запросы — не чаще положенного.
 function liveTick(now = performance.now()) {
   const every = livePollEvery({ visible: listVisible(), notices: typeof window.mu?.peopleLive === "function", gapMs: window.mu?.peopleGapMs });
-  if (every === Infinity || now < livePausedUntil || now - liveAskedAt < every) return;
+  if (!liveReady || every === Infinity || now < livePausedUntil || now - liveAskedAt < every) return;
   liveAskedAt = now;
   refreshLive();
 }
@@ -701,7 +702,8 @@ async function refreshLive() {
 $("historyButton").onclick = () => { const p = $("historyPanel"); p.style.display = p.style.display === "block" ? "none" : "block"; liveTick(); };
 document.addEventListener("visibilitychange", () => liveTick());
 setInterval(liveTick, 5000);
-renderHistory(); liveTick();
+renderHistory();
+pageKeyReady.catch(() => {}).then(() => { liveReady = true; liveTick(); });
 
 // ---- Метки и рисунки (как пинг в League of Legends) ----
 // Координаты — доли кадра 0…1. Свои — рисуем сразу и шлём; чужие приходят текстом.
