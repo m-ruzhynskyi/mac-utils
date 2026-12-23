@@ -213,7 +213,7 @@ final class ScalerTests: XCTestCase {
     }
 
     /// Апаратний декодер віддає стиснені `&8v0`, `&8f0`, `&8v4`, `&8f4` (у віртуальному Mac можуть бути й звичайні). Збільшуються всі, вихід
-    /// нестиснений, а картинка — та сама, що з розпакованої копії того самого кадру: на справжньому Mac байт у байт.
+    /// нестиснений, а картинка — та сама, що з розпакованої копії того самого кадру, байт у байт.
     func testFramesOfTheRealDecoder() throws {
         let engine = try engine(), size = CGSize(width: 856, height: 556)
         for (codec, plain, packed) in [(VideoDecoder.Codec.hevc, "420v", "&8v0"), (.h264, "420v", "&8v0"), (.hevc, "420f", "&8f0"), (.h264, "420f", "&8f0"),
@@ -238,17 +238,18 @@ final class ScalerTests: XCTestCase {
             XCTAssertEqual(CVPixelBufferGetPixelFormatType(result), Self.code(plain), name)
 
             let copy = try buffer(CGSize(width: 640, height: 416), Self.code(plain)) { _, _, _ in (0, 0) }
-            var transfer: VTPixelTransferSession?
-            VTPixelTransferSessionCreate(allocator: nil, pixelTransferSessionOut: &transfer)
-            XCTAssertEqual(VTPixelTransferSessionTransferImage(try XCTUnwrap(transfer), from: image, to: copy), noErr)
+            if format == Self.code(plain) {
+                // Віртуальний Mac: кадр уже звичайний. VTPixelTransfer там перераховує колір 4:2:0, тож копіюємо самі байти.
+                try copyBytes(image, copy)
+            } else {
+                var transfer: VTPixelTransferSession?
+                VTPixelTransferSessionCreate(allocator: nil, pixelTransferSessionOut: &transfer)
+                XCTAssertEqual(VTPixelTransferSessionTransferImage(try XCTUnwrap(transfer), from: image, to: copy), noErr)
+            }
             CVBufferPropagateAttachments(image, copy)
             let reference = try XCTUnwrap(try scale(engine, copy, size).flatMap(CMSampleBufferGetImageBuffer))
             let off = difference(try bytes(result), try bytes(reference))
-            // Для звичайного кадру видно й те, чи не змінила його сама копія.
-            let unpacked = format == Self.code(plain) ? difference(try bytes(image), try bytes(copy)) : nil
-            print("кадр декодера \(name): відхилення \(off), копія \(unpacked.map { "\($0)" } ?? "стиснений")")
-            // GPU віртуального Mac (раннер CI) округлює по-своєму; зіпсований кадр розійшовся б на десятки.
-            XCTAssertLessThanOrEqual(off.most, Self.isVirtual ? 2 : 0, "\(name): \(off)")
+            XCTAssertEqual(off.most, 0, "\(name): \(off)")
             XCTAssertGreaterThan(Set(try bytes(result)[0]).count, 20, "справді картинка")
         }
     }
@@ -265,6 +266,19 @@ final class ScalerTests: XCTestCase {
             for (x, y) in zip(pair.0, pair.1) where x != y {
                 all.most = max(all.most, abs(Int(x) - Int(y)))
                 all.count += 1
+            }
+        }
+    }
+
+    private func copyBytes(_ from: CVPixelBuffer, _ to: CVPixelBuffer) throws {
+        let planes = try bytes(from)
+        CVPixelBufferLockBaseAddress(to, [])
+        defer { CVPixelBufferUnlockBaseAddress(to, []) }
+        for (plane, data) in planes.enumerated() {
+            let base = try XCTUnwrap(CVPixelBufferGetBaseAddressOfPlane(to, plane)), row = CVPixelBufferGetBytesPerRowOfPlane(to, plane)
+            let width = CVPixelBufferGetWidthOfPlane(to, plane) * (plane + 1)
+            for y in 0..<CVPixelBufferGetHeightOfPlane(to, plane) {
+                data.copyBytes(to: (base + y * row).assumingMemoryBound(to: UInt8.self), from: y * width..<(y + 1) * width)
             }
         }
     }
