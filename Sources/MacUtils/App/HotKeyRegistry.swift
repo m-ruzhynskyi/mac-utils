@@ -12,7 +12,7 @@ import MUTextEditor
 enum HotKeyAction: String, CaseIterable, Identifiable {
     case settings, tools, featureSearch, screenshot, screenshotOCR, dropShelf, annotate, windowPin, fixText, meeting, focus, qr,
          appVolume, layoutFix, textEditor, videoPlayer, remoteConnections, hiddenScreen, hiddenScreenWindow, copilot, copilotAnswer, copilotScreen, copilotPanel,
-         pcDesktop, openOnPC, connectPC, shareBar
+         pcDesktop, openOnPC, connectPC, shareBar, dockMiniWindow
 
     var id: String { rawValue }
 
@@ -45,6 +45,7 @@ enum HotKeyAction: String, CaseIterable, Identifiable {
         case .openOnPC: return HotKeyID.openOnPC
         case .connectPC: return HotKeyID.connectPC
         case .shareBar: return HotKeyID.shareBar
+        case .dockMiniWindow: return HotKeyID.dockMiniWindow
         }
     }
 
@@ -77,6 +78,7 @@ enum HotKeyAction: String, CaseIterable, Identifiable {
         case .openOnPC: return L("Открыть выделенную ссылку на ПК")
         case .connectPC: return PCRemoteText.hotKeyTitle
         case .shareBar: return L("Плашка трансляции: скрыть и показать")
+        case .dockMiniWindow: return L("Окно в Dock: добавить или убрать")
         }
     }
 
@@ -103,6 +105,7 @@ enum HotKeyAction: String, CaseIterable, Identifiable {
         case .openOnPC: return .pc
         case .connectPC: return .pc
         case .shareBar: return .share
+        case .dockMiniWindow: return .dock
         }
     }
 
@@ -143,6 +146,8 @@ enum HotKeyAction: String, CaseIterable, Identifiable {
         case .connectPC: return LayoutHotKey(keyCode: kVK_ANSI_R, modifiers: cmdKey | optionKey | controlKey)
         // Регистрируется, только пока идёт трансляция.
         case .shareBar: return LayoutHotKey(keyCode: kVK_ANSI_B, modifiers: controlKey | optionKey)
+        // ⌃⌥⌘D свободна: ⌃⌥D — «Полка», ⌥⌘D — системный Dock. Регистрируется, только пока Dock включён (`DockGlue`).
+        case .dockMiniWindow: return LayoutHotKey(keyCode: kVK_ANSI_D, modifiers: cmdKey | optionKey | controlKey)
         }
     }
 

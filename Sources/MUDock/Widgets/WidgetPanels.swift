@@ -64,6 +64,65 @@ final class WidgetCard {
     }
 }
 
+/// Короткое сообщение над панелью после сочетания. Не общее уведомление: то зрители трансляции видят, а виджеты — нет.
+@MainActor
+final class WidgetNotice {
+    struct Message: Equatable {
+        let text: String
+        let symbol: String
+        let isProblem: Bool
+        var button: String?
+
+        init(_ result: DockWidgetsCenter.Toggled) {
+            isProblem = result != .added && result != .removed
+            switch result {
+            case .added: (text, symbol) = (L("Окно добавлено в Dock"), "macwindow.badge.plus")
+            case .removed: (text, symbol) = (L("Окно убрано из Dock"), "macwindow")
+            case .noWindow: (text, symbol) = (L("Нет активного окна"), "macwindow")
+            case .ownWindow: (text, symbol) = (L("Окно Mac Utils так показать нельзя. Перейдите в другую программу"), "macwindow")
+            case .unavailable: (text, symbol) = (L("Это окно показать в Dock нельзя"), "macwindow")
+            case .noPermission: (text, symbol, button) = (L("Чтобы показать окно в Dock, нужно разрешение «Запись экрана»"), "lock.fill", L("Разрешить"))
+            case .full: (text, symbol, button) = (L("В Dock уже три мини-окна. Уберите одно и повторите"), "macwindow", L("Настроить"))
+            case .off: (text, symbol) = (L("Dock выключен"), "dock.rectangle")
+            }
+        }
+    }
+
+    private let panel = DockPickerPanel()
+    private var wasOrdered = false
+    private var hiding: Task<Void, Never>?
+
+    var windowNumber: Int { panel.windowNumber }
+
+    func show(_ message: Message, on display: CGDirectDisplayID?, veil: DockVeil, press: @escaping @MainActor () -> Void) {
+        hiding?.cancel()
+        let host = FirstMouseHostingView(rootView: ToastCard(text: message.text, symbol: message.symbol, tint: message.isProblem ? .orange : .green,
+                                                             actionTitle: message.button, action: message.button == nil ? nil : { [weak self] in
+                                                                 self?.hide()
+                                                                 press()
+                                                             }))
+        panel.contentView = host
+        let size = host.fittingSize, area = (NSScreen.screens.first { $0.displayID == display } ?? .main)?.visibleFrame ?? .zero
+        // Выше самой высокой панели.
+        panel.setFrame(CGRect(x: (area.midX - size.width / 2).rounded(), y: area.minY + 110, width: size.width, height: size.height), display: true)
+        let isNew = !wasOrdered
+        wasOrdered = true
+        veil.reveal(panel, isNew: isNew) { panel.orderFrontRegardlessOnScreen("Dock: сообщение виджета") }
+        NSAccessibility.post(element: NSApp as Any, notification: .announcementRequested,
+                             userInfo: [.announcement: message.text, .priority: NSAccessibilityPriorityLevel.high.rawValue])
+        hiding = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(message.isProblem ? 6 : 2.5))
+            if !Task.isCancelled { self?.hide() }
+        }
+    }
+
+    func hide() {
+        hiding?.cancel()
+        panel.orderOut(nil)
+        panel.contentView = nil
+    }
+}
+
 /// Вытащенная плитка (W8): маленькое окно поверх всех, двигается за любое место, размер — за край.
 @MainActor
 final class MiniWindowPopout {

@@ -30,6 +30,7 @@ extension AppAction {
         case .remoteConnections: return "remote"
         case .pcDesktop, .openOnPC, .connectPC: return "pc"
         case .hiddenScreenToggle, .hiddenScreenWindow: return "hiddenScreen"
+        case .dockMiniWindow: return "dock"
         case .copilotToggle, .copilotAnswer, .copilotScreen, .copilotPanel: return "copilot"
         }
     }

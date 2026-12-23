@@ -651,6 +651,8 @@ final class UISnapshotTests: XCTestCase {
         }
         bothThemes("dock-widgets-top", size: NSSize(width: 280, height: 200)) { MonitorCardView(model: center.monitor) {} }
         bothThemes("dock-widgets-popout", size: NSSize(width: 360, height: 260)) { MiniWindowPopoutView(tile: tile, open: {}, back: {}) }
+        let notice = WidgetNotice.Message(.noPermission)
+        bothThemes("dock-widgets-notice", size: NSSize(width: 620, height: 90)) { ToastCard(text: notice.text, symbol: notice.symbol, tint: .orange, actionTitle: notice.button, action: {}) }
         let editor = WidgetsEditorModel(center: center)
         bothThemes("dock-widgets-editor-empty", size: NSSize(width: 980, height: 640)) { WidgetsEditorView(model: editor, center: center) }
         editor.demo(windows: windows, pictures: [1: image, 2: image], preview: image, selected: first)

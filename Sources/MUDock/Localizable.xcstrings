@@ -86,6 +86,23 @@
         }
       }
     },
+    "Dock выключен" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dock is off"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dock вимкнено"
+          }
+        }
+      }
+    },
     "«Экономно» — один кадр в секунду, «Плавно» — до пятнадцати." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -133,6 +150,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Великий"
+          }
+        }
+      }
+    },
+    "В Dock уже три мини-окна. Уберите одно и повторите" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The Dock already has three mini windows. Remove one and try again"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "У Dock уже три мінівікна. Приберіть одне й повторіть"
           }
         }
       }
@@ -1055,6 +1089,23 @@
         }
       }
     },
+    "Настроить" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Configure"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Налаштувати"
+          }
+        }
+      }
+    },
     "Настроить…" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1136,6 +1187,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ні"
+          }
+        }
+      }
+    },
+    "Нет активного окна" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No active window"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Немає активного вікна"
           }
         }
       }
@@ -1225,6 +1293,40 @@
         }
       }
     },
+    "Окно Mac Utils так показать нельзя. Перейдите в другую программу" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mac Utils windows can’t be shown this way. Switch to another app"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Вікно Mac Utils так показати не можна. Перейдіть в іншу програму"
+          }
+        }
+      }
+    },
+    "Окно добавлено в Dock" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Window added to the Dock"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Вікно додано в Dock"
+          }
+        }
+      }
+    },
     "Окно закрыто" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1255,6 +1357,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Вікна зараз не видно, показано останній кадр"
+          }
+        }
+      }
+    },
+    "Окно убрано из Dock" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Window removed from the Dock"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Вікно прибрано з Dock"
           }
         }
       }
@@ -1735,6 +1854,23 @@
         }
       }
     },
+    "Разрешить" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Allow"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Дозволити"
+          }
+        }
+      }
+    },
     "Разрешить выбор окон…" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2126,6 +2262,23 @@
         }
       }
     },
+    "Чтобы показать окно в Dock, нужно разрешение «Запись экрана»" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "To show a window in the Dock, allow Screen Recording"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Щоб показати вікно в Dock, потрібен дозвіл «Запис екрана»"
+          }
+        }
+      }
+    },
     "Экономно" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2139,6 +2292,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Економно"
+          }
+        }
+      }
+    },
+    "Это окно показать в Dock нельзя" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This window can’t be shown in the Dock"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Це вікно показати в Dock не можна"
           }
         }
       }

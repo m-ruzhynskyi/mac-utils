@@ -3202,6 +3202,23 @@
         }
       }
     },
+    "Активное окно — в Dock или обратно" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Active window to the Dock or back"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Активне вікно — у Dock або назад"
+          }
+        }
+      }
+    },
     "Алиас «%@» у TeamViewer — нужен числовой ID" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -14454,6 +14471,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Вікно ШІ поверх усіх вікон"
+          }
+        }
+      }
+    },
+    "Окно в Dock: добавить или убрать" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Window in the Dock: add or remove"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Вікно в Dock: додати або прибрати"
           }
         }
       }

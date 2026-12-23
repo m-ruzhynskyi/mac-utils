@@ -35,4 +35,6 @@ package enum HotKeyID {
     package static let connectPC: UInt32 = 47
     /// ⌃⌥B — скрыть и вернуть плашку трансляции (только пока идёт эфир).
     package static let shareBar: UInt32 = 48
+    /// ⌃⌥⌘D — активное окно на панель Dock или обратно. 49 занят веткой «Ввести пароль админа».
+    package static let dockMiniWindow: UInt32 = 50
 }

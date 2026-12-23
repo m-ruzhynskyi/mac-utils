@@ -24,6 +24,7 @@ package final class DockWidgetsCenter: ObservableObject, DockWidgets {
     @Published package private(set) var out: Set<UUID> = []
     private var popouts: [UUID: MiniWindowPopout] = [:]
     private lazy var card = WidgetCard()
+    private lazy var notice = WidgetNotice()
     private var strips: [DockWidgetStrip] = []
     private var hover = DockHover()
     private var timer: Timer?
@@ -52,11 +53,20 @@ package final class DockWidgetsCenter: ObservableObject, DockWidgets {
 
     // MARK: Состав
 
-    private var docked: [MiniWindowConfig] { settings.windows.filter { !out.contains($0.id) } }
+    /// Плитки на панели этого экрана. Экран плитки отключили — она на главном, чтобы не пропасть.
+    private func docked(on display: CGDirectDisplayID) -> [MiniWindowConfig] {
+        let inside = settings.windows.filter { !out.contains($0.id) }
+        guard inside.contains(where: { $0.display != nil }) else { return inside }
+        let displays = system.displays().map(\.id), keys = Set(displays.map(system.displayKey)), own = system.displayKey(display)
+        return inside.filter { tile in
+            guard let wanted = tile.display else { return true }
+            return wanted == own || !keys.contains(wanted) && display == displays.first
+        }
+    }
     package var readings: [MonitorReading] { monitor.shown(settings.monitor) }
 
-    package func layout(iconSize: CGFloat, isVertical: Bool, hasTrash: Bool) -> WidgetLayout {
-        WidgetLayout(tiles: docked, readings: readings, iconSize: iconSize, isVertical: isVertical, hasTrash: hasTrash)
+    package func layout(on display: CGDirectDisplayID, iconSize: CGFloat, isVertical: Bool, hasTrash: Bool) -> WidgetLayout {
+        WidgetLayout(tiles: docked(on: display), readings: readings, iconSize: iconSize, isVertical: isVertical, hasTrash: hasTrash)
     }
 
     private func rebuild() {
@@ -102,19 +112,19 @@ package final class DockWidgetsCenter: ObservableObject, DockWidgets {
 
     // MARK: DockWidgets
 
-    package func span(placement: DockPlacement, iconSize: CGFloat, hasTrash: Bool) -> DockWidgetSpan {
-        DockWidgetSpan(length: layout(iconSize: iconSize, isVertical: placement.isVertical, hasTrash: hasTrash).length, revision: revision)
+    package func span(display: CGDirectDisplayID, placement: DockPlacement, iconSize: CGFloat, hasTrash: Bool) -> DockWidgetSpan {
+        DockWidgetSpan(length: layout(on: display, iconSize: iconSize, isVertical: placement.isVertical, hasTrash: hasTrash).length, revision: revision)
     }
 
     package func view(display: CGDirectDisplayID, placement: DockPlacement, baseSize: CGFloat, iconSize: CGFloat, hasTrash: Bool, hidesTips: Bool) -> AnyView {
-        AnyView(WidgetStripView(center: self, layout: layout(iconSize: baseSize, isVertical: placement.isVertical, hasTrash: hasTrash), display: display,
+        AnyView(WidgetStripView(center: self, layout: layout(on: display, iconSize: baseSize, isVertical: placement.isVertical, hasTrash: hasTrash), display: display,
                                 iconSize: iconSize, isVertical: placement.isVertical, hasTrash: hasTrash, hidesTips: hidesTips))
     }
 
     package var busyDisplay: CGDirectDisplayID? { card.target?.display }
 
     package var windowNumbers: Set<Int> {
-        Set((popouts.values.map(\.windowNumber) + [card.windowNumber, editorNumber()]).filter { $0 > 0 })
+        Set((popouts.values.map(\.windowNumber) + [card.windowNumber, notice.windowNumber, editorNumber()]).filter { $0 > 0 })
     }
 
     package func update(_ strips: [DockWidgetStrip], cursor: CGPoint) {
@@ -149,7 +159,7 @@ package final class DockWidgetsCenter: ObservableObject, DockWidgets {
         guard isDockRunning(), !system.isAway() else { return nil }
         var sizes: [CGSize] = []
         if !out.contains(config.id) {
-            for strip in strips where strip.isShown {
+            for strip in strips where strip.isShown && docked(on: strip.display).contains(where: { $0.id == config.id }) {
                 let length = MiniWindowMetrics.length(config.size, iconSize: 56, isVertical: strip.placement.isVertical)
                 sizes.append(strip.placement.isVertical ? CGSize(width: 56, height: length) : CGSize(width: length, height: 56))
             }
@@ -223,8 +233,8 @@ package final class DockWidgetsCenter: ObservableObject, DockWidgets {
     /// Раскладка полосы: с корзиной или без — видно по длине.
     private func layout(for strip: DockWidgetStrip) -> WidgetLayout {
         let isVertical = strip.placement.isVertical, size = DockController.shared.settings.iconSize.points
-        let plain = layout(iconSize: size, isVertical: isVertical, hasTrash: false)
-        return plain.length == (isVertical ? strip.frame.height : strip.frame.width) ? plain : layout(iconSize: size, isVertical: isVertical, hasTrash: true)
+        let plain = layout(on: strip.display, iconSize: size, isVertical: isVertical, hasTrash: false)
+        return plain.length == (isVertical ? strip.frame.height : strip.frame.width) ? plain : layout(on: strip.display, iconSize: size, isVertical: isVertical, hasTrash: true)
     }
 
     private func openCard(_ place: WidgetLayout.Place, _ strip: DockWidgetStrip, isSticky: Bool) {
@@ -319,11 +329,48 @@ package final class DockWidgetsCenter: ObservableObject, DockWidgets {
         out = []
     }
 
+    // MARK: Сочетание
+
+    package enum Toggled: Equatable { case added, removed, noWindow, ownWindow, unavailable, noPermission, full, off }
+    /// Окно, с которым сейчас работают.
+    package enum Focused: Equatable { case none, own, window(CGWindowID, pid_t) }
+
+    /// Поставить окно на панель его экрана или убрать, если оно там уже есть. Разрешения не просит: это делает кнопка в сообщении.
+    package func toggle(_ focused: Focused) -> Toggled {
+        guard isDockRunning() else { return .off }
+        guard case .window(let id, let pid) = focused else { return focused == .own ? .ownWindow : .noWindow }
+        let same = tiles.filter { $0.value.config.windowID == id && $0.value.config.pid == pid }.map(\.key)
+        if !same.isEmpty {
+            settings.windows.removeAll { same.contains($0.id) }
+            return .removed
+        }
+        guard system.canCapture() else { return .noPermission }
+        guard settings.windows.count < DockWidgetSettings.maxWindows else { return .full }
+        // Служебных окон и окон «Скрытого экрана» в списке нет.
+        guard let window = system.windows([id]).first(where: { $0.id == id && $0.pid == pid }) else { return .unavailable }
+        add(window, display: DockComposer.display(of: window.frame, in: system.displays()).map(system.displayKey))
+        return .added
+    }
+
+    /// То же по сочетанию клавиш: с сообщением, которое зрителям трансляции не видно.
+    package func toggleFromKeyboard(_ focused: Focused) {
+        let result = toggle(focused)
+        // Экран окна спрашиваем до сообщения: плитки могло и не быть.
+        var frame: CGRect?
+        if case .window(let id, _) = focused { frame = system.onScreen().first { $0.id == id }?.frame }
+        let displays = system.displays(), display = frame.flatMap { DockComposer.display(of: $0, in: displays) } ?? displays.first?.id
+        notice.show(WidgetNotice.Message(result), on: display, veil: veil()) { [weak self] in
+            guard let self else { return }
+            result == .noPermission ? system.requestCapture() : openEditor(nil)
+        }
+        noteWindows()
+    }
+
     package func remove(_ id: UUID) { settings.windows.removeAll { $0.id == id } }
 
     /// Плитка окна: новая или вместо пропавшей.
     @discardableResult
-    package func add(_ window: DockWidgetWindow, replacing id: UUID? = nil) -> UUID? {
+    package func add(_ window: DockWidgetWindow, replacing id: UUID? = nil, display: String? = nil) -> UUID? {
         if let id, let index = settings.windows.firstIndex(where: { $0.id == id }) {
             var next = settings.windows[index]
             // Другая программа — другая картинка: прежняя рамка ни к чему.
@@ -333,7 +380,8 @@ package final class DockWidgetsCenter: ObservableObject, DockWidgets {
             return id
         }
         guard settings.windows.count < DockWidgetSettings.maxWindows else { return nil }
-        let config = MiniWindowConfig(bundleID: window.bundleID, appName: window.appName, title: window.title, windowID: window.id, pid: window.pid)
+        var config = MiniWindowConfig(bundleID: window.bundleID, appName: window.appName, title: window.title, windowID: window.id, pid: window.pid)
+        config.display = display
         settings.windows.append(config)
         return config.id
     }

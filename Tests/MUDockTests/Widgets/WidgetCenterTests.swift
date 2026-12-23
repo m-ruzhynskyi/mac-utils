@@ -40,6 +40,7 @@ final class WidgetCenterTests: XCTestCase {
     private var edited: [UUID?] = []
     private var listed = 0
     private var redrawn = 0
+    private var displays = [DockDisplay(id: 1, frame: CGRect(x: 0, y: 0, width: 1400, height: 900)), DockDisplay(id: 2, frame: CGRect(x: 1400, y: 0, width: 1400, height: 900))]
     private var suite = ""
     private var defaults: UserDefaults!
 
@@ -51,8 +52,8 @@ final class WidgetCenterTests: XCTestCase {
 
     override func tearDown() async throws { defaults.removePersistentDomain(forName: suite) }
 
-    private func window(_ id: CGWindowID, pid: pid_t = 10, title: String = "Build", isOnScreen: Bool = true) -> DockWidgetWindow {
-        DockWidgetWindow(id: id, pid: pid, bundleID: "com.example.build", appName: "Build", title: title, frame: CGRect(x: 0, y: 0, width: 800, height: 400), isOnScreen: isOnScreen)
+    private func window(_ id: CGWindowID, pid: pid_t = 10, title: String = "Build", x: CGFloat = 0, isOnScreen: Bool = true) -> DockWidgetWindow {
+        DockWidgetWindow(id: id, pid: pid, bundleID: "com.example.build", appName: "Build", title: title, frame: CGRect(x: x, y: 0, width: 800, height: 400), isOnScreen: isOnScreen)
     }
 
     private func center() -> DockWidgetsCenter {
@@ -65,6 +66,8 @@ final class WidgetCenterTests: XCTestCase {
         system.isAway = { self.isAway }
         system.now = { self.now }
         system.show = { self.shown.append($0.id) }
+        system.displays = { self.displays }
+        system.displayKey = { "D\($0)" }
         system.capture = { _, plan, frame, stopped in
             let capture = Capture(plan, frame, stopped)
             self.captures.append(capture)
@@ -82,7 +85,7 @@ final class WidgetCenterTests: XCTestCase {
 
     private func strip(_ center: DockWidgetsCenter, isShown: Bool = true) -> DockWidgetStrip {
         let size = DockController.shared.settings.iconSize.points
-        let length = center.layout(iconSize: size, isVertical: false, hasTrash: true).length
+        let length = center.layout(on: 1, iconSize: size, isVertical: false, hasTrash: true).length
         let frame = CGRect(x: 100, y: 0, width: length, height: 70)
         return DockWidgetStrip(display: 1, frame: frame, panel: frame, visible: CGRect(x: 0, y: 0, width: 1400, height: 900), placement: .bottom, isShown: isShown)
     }
@@ -100,7 +103,7 @@ final class WidgetCenterTests: XCTestCase {
         center.update([], cursor: .zero)
         center.tick()
         await settle()
-        XCTAssertTrue(center.span(placement: .bottom, iconSize: 48, hasTrash: true).isEmpty)
+        XCTAssertTrue(center.span(display: 1, placement: .bottom, iconSize: 48, hasTrash: true).isEmpty)
         XCTAssertEqual([listed, asked, captures.count], [0, 0, 0])
         XCTAssertTrue(center.windowNumbers.isEmpty)
     }
@@ -265,11 +268,11 @@ final class WidgetCenterTests: XCTestCase {
         center.update([strip(center)], cursor: .zero)
         center.pull(id)
         XCTAssertEqual(center.out, [id])
-        XCTAssertTrue(center.span(placement: .bottom, iconSize: 48, hasTrash: true).isEmpty)
+        XCTAssertTrue(center.span(display: 1, placement: .bottom, iconSize: 48, hasTrash: true).isEmpty)
         XCTAssertNotNil(center.target(center.settings.windows[0]))
         center.putBack(id)
         XCTAssertTrue(center.out.isEmpty)
-        XCTAssertFalse(center.span(placement: .bottom, iconSize: 48, hasTrash: true).isEmpty)
+        XCTAssertFalse(center.span(display: 1, placement: .bottom, iconSize: 48, hasTrash: true).isEmpty)
         center.pull(id)
         isRunning = false
         center.update([], cursor: .zero)
@@ -280,6 +283,60 @@ final class WidgetCenterTests: XCTestCase {
         let center = center()
         for id in 1...4 { center.add(window(CGWindowID(id))) }
         XCTAssertEqual(center.settings.windows.count, 3)
+    }
+
+    // MARK: Сочетание
+
+    func testHotKeyAddsToPanelOfWindowsScreenAndRemoves() {
+        let center = center()
+        windows = [window(5, x: 1500)]
+        XCTAssertEqual(center.toggle(.window(5, 10)), .added)
+        XCTAssertEqual(center.settings.windows.map(\.display), ["D2"])
+        XCTAssertTrue(center.span(display: 1, placement: .bottom, iconSize: 48, hasTrash: true).isEmpty)
+        XCTAssertFalse(center.span(display: 2, placement: .bottom, iconSize: 48, hasTrash: true).isEmpty)
+        // Экран отключили — плитка на главном, а не пропала.
+        displays.removeLast()
+        XCTAssertFalse(center.span(display: 1, placement: .bottom, iconSize: 48, hasTrash: true).isEmpty)
+        XCTAssertEqual(center.toggle(.window(5, 10)), .removed)
+        XCTAssertTrue(center.settings.windows.isEmpty)
+    }
+
+    /// Плитку, которую видно только на другой панели, эта не захватывает.
+    func testTileOfOtherScreenIsNotCapturedHere() async {
+        let center = center()
+        windows = [window(5, x: 1500)]
+        XCTAssertEqual(center.toggle(.window(5, 10)), .added)
+        center.update([strip(center)], cursor: .zero)
+        await settle()
+        XCTAssertTrue(captures.isEmpty)
+    }
+
+    func testHotKeyExplainsWhyNot() {
+        let center = center()
+        XCTAssertEqual(center.toggle(.none), .noWindow)
+        XCTAssertEqual(center.toggle(.own), .ownWindow)
+        XCTAssertEqual(center.toggle(.window(77, 10)), .unavailable)
+        canCapture = false
+        XCTAssertEqual(center.toggle(.window(1, 10)), .noPermission)
+        XCTAssertEqual(asked, 0)
+        XCTAssertTrue(center.settings.windows.isEmpty)
+        canCapture = true
+        windows = (1...4).map { window(CGWindowID($0)) }
+        for id in 1...3 { XCTAssertEqual(center.toggle(.window(CGWindowID(id), 10)), .added) }
+        XCTAssertEqual(center.toggle(.window(4, 10)), .full)
+        // Убрать можно и без разрешения, и когда места нет.
+        canCapture = false
+        XCTAssertEqual(center.toggle(.window(2, 10)), .removed)
+        isRunning = false
+        XCTAssertEqual(center.toggle(.window(1, 10)), .off)
+    }
+
+    /// Сообщения: у проблем, которые решает человек, есть кнопка.
+    func testNoticeButtons() {
+        XCTAssertNotNil(WidgetNotice.Message(.noPermission).button)
+        XCTAssertNotNil(WidgetNotice.Message(.full).button)
+        XCTAssertNil(WidgetNotice.Message(.added).button)
+        XCTAssertFalse(WidgetNotice.Message(.removed).isProblem)
     }
 
     // MARK: Монитор

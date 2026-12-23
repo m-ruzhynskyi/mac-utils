@@ -40,6 +40,7 @@ struct DockPage: View {
                 Row(L("Виджеты"), subtitle: L("Мини-окно с кусочком другой программы и монитор нагрузки"), systemImage: "square.grid.2x2") {
                     Button(L("Настроить")) { DockWidgetsWindow.shared.show() }.buttonStyle(.graphite(.secondary, size: .compact))
                 }
+                HotKeyRecorderRow(action: .dockMiniWindow, title: L("Активное окно — в Dock или обратно"))
             }
             .disabled(!enabled)
             if let problem = dock.systemProblem {

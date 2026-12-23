@@ -33,7 +33,7 @@ package struct DockWidgetStrip: Equatable, Sendable {
 /// Виджеты между программами и корзиной. Панель о них знает только это: сами виджеты — в папке `Widgets`.
 @MainActor
 package protocol DockWidgets: AnyObject {
-    func span(placement: DockPlacement, iconSize: CGFloat, hasTrash: Bool) -> DockWidgetSpan
+    func span(display: CGDirectDisplayID, placement: DockPlacement, iconSize: CGFloat, hasTrash: Bool) -> DockWidgetSpan
     /// `iconSize` — сторона значка на этой панели сейчас: в тесноте она меньше выбранной.
     func view(display: CGDirectDisplayID, placement: DockPlacement, baseSize: CGFloat, iconSize: CGFloat, hasTrash: Bool, hidesTips: Bool) -> AnyView
     /// После каждого опроса и движения курсора. Панели нет на экране — `isShown` false.

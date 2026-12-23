@@ -1,7 +1,9 @@
+import Carbon.HIToolbox
 import MUDock
 import MUPCStatus
 import XCTest
 @testable import MacUtils
+@testable import MUCore
 
 @MainActor
 final class DockWidgetsGlueTests: XCTestCase {
@@ -26,6 +28,22 @@ final class DockWidgetsGlueTests: XCTestCase {
         XCTAssertEqual(model.period, 5)
         model.watch("dock", [], period: 5)
         XCTAssertFalse(model.isSampling)
+    }
+
+    /// Сочетание занято, только пока Dock включён, и ни с чем не совпадает — ни с Mac Utils, ни с macOS.
+    func testMiniWindowHotKeyLivesWithDock() {
+        let center = HotKeyCenter()
+        center.carbonRegister = { _, _ in (OSStatus(eventHotKeyExistsErr), nil) }
+        DockGlue.shared.syncHotKey(isOn: false, center: center)
+        XCTAssertFalse(center.isRequested(id: HotKeyID.dockMiniWindow))
+        DockGlue.shared.syncHotKey(isOn: true, center: center)
+        XCTAssertTrue(center.isRequested(id: HotKeyID.dockMiniWindow))
+        DockGlue.shared.syncHotKey(isOn: false, center: center)
+        XCTAssertFalse(center.isRequested(id: HotKeyID.dockMiniWindow))
+        let combo = HotKeyAction.dockMiniWindow.defaultCombo
+        XCTAssertNil(HotKeyConflicts.system(combo))
+        XCTAssertEqual(HotKeyAction.allCases.filter { $0.defaultCombo == combo }, [.dockMiniWindow])
+        XCTAssertEqual(AppAction.dockMiniWindow.gate { $0 != "dock" }, .offerEnable("dock"))
     }
 
     func testInternetIsPingedOnlyWhenChosen() async {

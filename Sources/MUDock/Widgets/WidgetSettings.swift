@@ -21,6 +21,8 @@ package struct MiniWindowConfig: Codable, Equatable, Identifiable, Sendable {
     package var isSmooth = false
     package var click = Click.open
     package var signal = Signal.none
+    /// Экран (UUID), на панели которого стоит плитка; nil — на всех.
+    package var display: String?
 
     package static let whole = CGRect(x: 0, y: 0, width: 1, height: 1)
 

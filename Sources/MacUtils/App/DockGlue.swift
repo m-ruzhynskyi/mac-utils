@@ -6,6 +6,7 @@ import MUDock
 import MUHiddenScreen
 import MUMoonlightKeys
 import MUScreenShare
+import MUWindowSnap
 
 /// Связка своего Dock с приложением: главный выключатель, «Скрытый экран», стримы и трансляция.
 @MainActor
@@ -50,6 +51,22 @@ final class DockGlue {
         if !isOn, !recovered { DockController.shared.recoverSystemDock() }
         recovered = true
         DockController.shared.sync(isOn: isOn)
+        syncHotKey(isOn: isOn)
+    }
+
+    /// Сочетание занято, только пока Dock включён.
+    func syncHotKey(isOn: Bool, center: HotKeyCenter = .shared) {
+        guard isOn else { return center.unregister(id: HotKeyID.dockMiniWindow) }
+        let combo = HotKeyAction.dockMiniWindow.defaultCombo
+        center.register(id: HotKeyID.dockMiniWindow, keyCode: combo.keyCode, modifiers: combo.modifiers) { AppAction(hotKey: .dockMiniWindow).run() }
+    }
+
+    /// Окно, с которым работает человек. Без «Универсального доступа» — первое окно передней программы.
+    static func focusedWindow() -> DockWidgetsCenter.Focused {
+        guard let pid = NSWorkspace.shared.frontmostApplication?.processIdentifier else { return .none }
+        guard pid != ProcessInfo.processInfo.processIdentifier else { return .own }
+        let id = WindowTiler.focusedWindow(of: pid).flatMap(AXWindowID.of) ?? CGWindowEntry.onScreen().first { $0.pid == pid }?.id
+        return id.map { .window($0, pid) } ?? .none
     }
 
     func shutdown() { DockController.shared.stop() }

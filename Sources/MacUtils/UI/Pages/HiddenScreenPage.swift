@@ -39,8 +39,8 @@ struct HiddenScreenPage: View {
             }
             GroupLabel(L("Клавиши"))
             ListCard {
-                HiddenScreenKeyRow(action: .hiddenScreen, title: L("Включить и выключить"))
-                HiddenScreenKeyRow(action: .hiddenScreenWindow, title: L("Показать или спрятать окно ИИ"))
+                HotKeyRecorderRow(action: .hiddenScreen, title: L("Включить и выключить"))
+                HotKeyRecorderRow(action: .hiddenScreenWindow, title: L("Показать или спрятать окно ИИ"))
                 ToggleRow(L("Окно ИИ поверх всех окон"),
                           subtitle: alwaysOnTop ? L("Не закрывается другими программами, пока вы в звонке")
                               : L("Обычное окно: другие окна его перекрывают, щелчок по нему поднимает"),
@@ -72,7 +72,8 @@ struct HiddenScreenPage: View {
     }
 }
 
-private struct HiddenScreenKeyRow: View {
+/// Строка записи одного сочетания на странице функции.
+struct HotKeyRecorderRow: View {
     let action: HotKeyAction
     let title: String
     @ObservedObject private var center = HotKeyCenter.shared

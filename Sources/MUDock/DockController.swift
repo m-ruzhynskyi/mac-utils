@@ -255,7 +255,7 @@ package final class DockController: ObservableObject {
         return Snapshot(states: states, windows: windows, activeWindow: active, layouts: layouts, displays: displays)
     }
 
-    private static func uuid(of display: CGDirectDisplayID) -> String {
+    package static func uuid(of display: CGDirectDisplayID) -> String {
         guard let uuid = CGDisplayCreateUUIDFromDisplayID(display)?.takeRetainedValue() else { return "display-\(display)" }
         return CFUUIDCreateString(nil, uuid) as String
     }
@@ -627,7 +627,7 @@ extension DockController {
         guard let widgets else { return states }
         return states.map { state in
             var state = state
-            state.widgets = widgets.span(placement: state.placement, iconSize: state.iconSize, hasTrash: state.trash != nil)
+            state.widgets = widgets.span(display: state.displayID, placement: state.placement, iconSize: state.iconSize, hasTrash: state.trash != nil)
             return state
         }
     }
@@ -658,7 +658,7 @@ extension DockController {
         let listed = catalog.everywhere(visible: entries, apps: apps.mapValues(\.isHidden))
         let windows = Permissions.accessibility ? listed
             : DockWidgetWindows.adding(CGWindowEntry.described(known), to: listed, apps: Set(apps.keys))
-        let displays = NSScreen.screens.compactMap(\.displayID).map { DockDisplay(id: $0, frame: CGDisplayBounds($0)) }
+        let displays = Self.widgetDisplays()
         let open = DockWidgetWindows.open(windows, displays: displays, hidden: Set(displays.map(\.id).filter(environment.isHiddenDisplay)),
                                           isChosen: { [environment] in environment.isChosenHidden(apps[$0]?.bundleIdentifier) })
         let titles = CGWindowEntry.titles(open.map(\.id))
@@ -668,6 +668,11 @@ extension DockController {
             return DockWidgetWindow(id: window.id, pid: window.pid, bundleID: bundleID, appName: app.localizedName ?? bundleID, title: title,
                                     frame: window.frame, isOnScreen: !window.isAway && !window.isElsewhere)
         }
+    }
+
+    /// Экраны, первый — главный (координаты CG).
+    package static func widgetDisplays() -> [DockDisplay] {
+        NSScreen.screens.compactMap(\.displayID).map { DockDisplay(id: $0, frame: CGDisplayBounds($0)) }
     }
 
     /// Перейти к окну из виджета. Свёрнутое разворачиваем; окно невидимого Space Accessibility не отдаёт — открываем программу,
