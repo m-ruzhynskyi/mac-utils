@@ -13,7 +13,7 @@ package final class DockWidgetsCenter: ObservableObject, DockWidgets {
         didSet {
             guard settings != oldValue else { return }
             store.save(settings)
-            rebuild()
+            if !isQuiet { rebuild() }
         }
     }
     package let monitor = MonitorModel()
@@ -29,6 +29,11 @@ package final class DockWidgetsCenter: ObservableObject, DockWidgets {
     private var timer: Timer?
     private var lastTick: TimeInterval = 0
     private var revision = 0
+    /// Меняется только то, чего на панели не видно: перестраивать её незачем.
+    private var isQuiet = false
+    /// У терминалов и браузеров заголовок меняется каждую секунду: в настройки — не чаще.
+    package static let titlePeriod: TimeInterval = 10
+    private var titlesSavedAt: TimeInterval = -1000
     private var editorWatches = false
     /// Подключает приложение.
     package var isDockRunning: @MainActor () -> Bool = { DockController.shared.isRunning }
@@ -64,15 +69,28 @@ package final class DockWidgetsCenter: ObservableObject, DockWidgets {
         }
         for config in settings.windows {
             if let tile = tiles[config.id] { tile.apply(config); continue }
-            let tile = MiniWindowTile(config, system: system)
-            tile.onRebind = { [weak self] next in
-                guard let self, let index = settings.windows.firstIndex(where: { $0.id == next.id }), settings.windows[index] != next else { return }
-                settings.windows[index] = next
-            }
-            tiles[config.id] = tile
+            tiles[config.id] = MiniWindowTile(config, system: system)
         }
         if case .tile(let id)? = card.target?.element, !ids.contains(id) { closeCard() }
         refreshPanel()
+    }
+
+    /// Плитка нашла окно заново — запоминаем сразу; сменился только заголовок — не чаще `titlePeriod`. Панель не трогаем.
+    private func rememberWindows() {
+        let now = system.now(), savesTitles = now - titlesSavedAt >= Self.titlePeriod || !isDockRunning()
+        var next = settings.windows, isTitleSaved = false
+        for index in next.indices {
+            guard let fresh = tiles[next[index].id]?.config, fresh != next[index] else { continue }
+            let isSame = fresh.windowID == next[index].windowID && fresh.pid == next[index].pid
+            guard !isSame || savesTitles else { continue }
+            (next[index].windowID, next[index].pid, next[index].title, next[index].appName) = (fresh.windowID, fresh.pid, fresh.title, fresh.appName)
+            isTitleSaved = true
+        }
+        guard isTitleSaved else { return }
+        titlesSavedAt = now
+        isQuiet = true
+        settings.windows = next
+        isQuiet = false
     }
 
     private func refreshPanel() {
@@ -100,11 +118,13 @@ package final class DockWidgetsCenter: ObservableObject, DockWidgets {
     }
 
     package func update(_ strips: [DockWidgetStrip], cursor: CGPoint) {
+        // Панель выехала или спряталась — сразу, не дожидаясь следующей секунды.
+        let isMoved = Set(strips.filter(\.isShown).map(\.display)) != Set(self.strips.filter(\.isShown).map(\.display))
         self.strips = strips
         if !isDockRunning() { closePopouts() }
         syncTimer()
         updateCard(cursor)
-        if system.now() - lastTick >= 1 { tick() }
+        if isMoved || system.now() - lastTick >= 1 { tick() }
     }
 
     // MARK: Захват и сбор показаний
@@ -149,10 +169,11 @@ package final class DockWidgetsCenter: ObservableObject, DockWidgets {
         for (id, tile) in tiles where !ids.contains(id) { tile.stop() }
         if !wanted.isEmpty {
             // Без разрешения список окон не нужен.
-            let windows = system.canCapture() ? system.windows() : [], onScreen = system.canCapture() ? system.onScreen() : []
+            let windows = system.canCapture() ? system.windows(settings.windows.map { tiles[$0.id]?.config.windowID ?? $0.windowID }) : [], onScreen = system.canCapture() ? system.onScreen() : []
             let scale = NSScreen.screens.map(\.backingScaleFactor).max() ?? 2
             for (id, size) in wanted { tiles[id]?.tick(windows: windows, onScreen: onScreen, target: size, scale: scale) }
         }
+        rememberWindows()
         let isMonitorShown = isDockRunning() && !isAway && strips.contains(where: \.isShown)
         var needed = isMonitorShown ? Set(readings) : []
         // Пинг интернета — подключение наружу: пока его не выбрали, в списке его значения нет.

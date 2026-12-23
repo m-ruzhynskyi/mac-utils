@@ -1,4 +1,5 @@
 import CoreGraphics
+import MUCore
 import XCTest
 @testable import MUDock
 
@@ -21,6 +22,18 @@ final class DockWidgetsTests: XCTestCase {
         XCTAssertEqual(bare.maxX, panel.maxX - DockMetrics.padding)
         XCTAssertEqual(before.maxX, bare.maxX - 48 - DockMetrics.spacing)
         XCTAssertEqual(before.width, 200)
+    }
+
+    /// Без «Универсального доступа» свёрнутое окно плитки — не закрытое (W6).
+    func testKnownWindowIsAwayNotClosed() throws {
+        func entry(_ id: Int, _ pid: Int) throws -> CGWindowEntry {
+            try XCTUnwrap(CGWindowEntry(info: ["kCGWindowLayer": 0, "kCGWindowOwnerPID": Int32(pid), "kCGWindowNumber": UInt32(id),
+                                               "kCGWindowBounds": CGRect(x: 0, y: 0, width: 500, height: 400).dictionaryRepresentation]))
+        }
+        let shown = DockWindow(id: 1, pid: 10, frame: .zero)
+        let all = DockWidgetWindows.adding([try entry(1, 10), try entry(2, 10), try entry(3, 99)], to: [shown], apps: [10])
+        XCTAssertEqual(all.map(\.id), [1, 2])
+        XCTAssertEqual(all.map(\.isAway), [false, true])
     }
 
     /// Окна «Скрытого экрана» и его программ в виджеты не попадают (D9).

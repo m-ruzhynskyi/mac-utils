@@ -66,7 +66,7 @@ final class SystemMonitorModel: ObservableObject {
     var metrics: Set<Metric> { watchers.values.reduce(into: []) { $0.formUnion($1.metrics) } }
     var period: TimeInterval? { watchers.values.map(\.period).min() }
     var isSampling: Bool { timer != nil }
-    /// Есть ли уже настоящее значение: нагрузка и скорость — разница двух снимков.
+    /// Было ли настоящее значение: нагрузка и скорость — разница двух снимков. После паузы, до первой выборки, остаётся последнее.
     func isReady(_ metric: Metric) -> Bool { ready.contains(metric) }
 
     /// Вкладки включают выборку, пока они на экране (`onScreen`: и закрытие окна тоже выключает).
@@ -89,7 +89,6 @@ final class SystemMonitorModel: ObservableObject {
         if fresh.contains(.cpu) { lastTicks = SystemStats.cpuTicks() }
         if fresh.contains(.network) { lastNetwork = SystemStats.networkBytes() }
         for metric in fresh { lastSample[metric] = Self.now }
-        ready.formIntersection(metrics.subtracting(fresh))
         if !fresh.isEmpty { sample(fresh) }
         guard self.period != oldPeriod || (timer == nil) != watchers.isEmpty else { return }
         timer?.invalidate()

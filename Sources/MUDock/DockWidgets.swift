@@ -62,6 +62,13 @@ package struct DockWidgetWindow: Equatable, Sendable, Identifiable {
 }
 
 package enum DockWidgetWindows {
+    /// Без «Универсального доступа» свёрнутые окна и окна скрытых программ в список не попадают. Окно плитки, которое ещё
+    /// существует, — не закрыто, а только не видно (W6).
+    package static func adding(_ known: [CGWindowEntry], to windows: [DockWindow], apps: Set<pid_t>) -> [DockWindow] {
+        let ids = Set(windows.map(\.id))
+        return windows + known.filter { !ids.contains($0.id) && apps.contains($0.pid) }.map { DockWindow(id: $0.id, pid: $0.pid, frame: $0.frame, isAway: true) }
+    }
+
     /// Окна «Скрытого экрана» виджетам не отдаём (D9): ни те, что на его дисплее, ни остальные окна выбранной в нём программы;
     /// выбрана ли она, неизвестно — тоже.
     package static func open(_ windows: [DockWindow], displays: [DockDisplay], hidden: Set<CGDirectDisplayID>, isChosen: (pid_t) -> Bool?) -> [DockWindow] {

@@ -45,12 +45,11 @@ package final class MonitorModel: ObservableObject {
 
     package func watch(_ readings: Set<MonitorReading>, period: Int) {
         guard readings != watched.readings || !readings.isEmpty && period != watched.period else { return }
-        // Между остановками график рваный: начинаем заново.
-        if watched.readings.isEmpty { history = [:] }
+        // Панель спряталась или выехала снова: прежние числа и график остаются, точку в график добавит новая выборка.
+        let isResumed = watched.readings.isEmpty
         watched = (readings, period)
-        source?.watch(readings, period: period) { [weak self] in self?.read() }
-        if readings.isEmpty { return }
-        read()
+        source?.watch(readings, period: period) { [weak self] in self?.read(adds: true) }
+        if !readings.isEmpty { read(adds: !isResumed) }
     }
 
     package func watchTop(_ isOn: Bool) {
@@ -58,13 +57,13 @@ package final class MonitorModel: ObservableObject {
         if !isOn { top = [] } else { top = source?.top ?? [] }
     }
 
-    private func read() {
+    private func read(adds: Bool) {
         guard let source else { return }
         var next: [MonitorReading: MonitorValue] = [:]
         for reading in watched.readings {
             guard let value = source.value(reading) else { continue }
             next[reading] = value
-            guard let level = value.level ?? value.fraction else { continue }
+            guard adds, let level = value.level ?? value.fraction else { continue }
             var line = history[reading] ?? []
             line.append(level)
             history[reading] = Array(line.suffix(Self.historyLength))

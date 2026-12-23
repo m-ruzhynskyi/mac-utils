@@ -38,8 +38,42 @@ final class DockWidgetsGlueTests: XCTestCase {
         await fulfillment(of: [done], timeout: 5)
         XCTAssertEqual(probe.hosts, [DockWidgetsGlue.internetHost])
         XCTAssertNotNil(glue.value(.internetPing))
+        // Панель спряталась и выехала: значение на месте, раньше срока не подключаемся.
         glue.watch([], period: 2) {}
-        XCTAssertNil(glue.value(.internetPing))
+        XCTAssertNotNil(glue.value(.internetPing))
+        glue.watch([.internetPing], period: 2) {}
+        for _ in 0..<20 { await Task.yield() }
+        XCTAssertEqual(probe.hosts.count, 1)
+        glue.watch([], period: 2) {}
+        let now = Date()
+        XCTAssertEqual(DockWidgetsGlue.internetPause(last: nil, now: now), 0)
+        XCTAssertEqual(DockWidgetsGlue.internetPause(last: now.addingTimeInterval(-4), now: now), 6, accuracy: 0.01)
+        XCTAssertEqual(DockWidgetsGlue.internetPause(last: now.addingTimeInterval(-40), now: now), 0)
+    }
+
+    /// Функция «ПК» выключена: монитор ПК не запущен, вечного «…» на панели нет.
+    func testPCReadingsNeedRunningMonitor() throws {
+        let name = "DockWidgetsGlueTests.\(UUID().uuidString)", defaults = try XCTUnwrap(UserDefaults(suiteName: name))
+        defer { defaults.removePersistentDomain(forName: name) }
+        defaults.set("192.0.2.1", forKey: PCStatusPrefs.address)
+        let pc = PCStatusMonitor(probe: Probe(), network: nil, moonlight: { _ in nil }, defaults: defaults)
+        XCTAssertNotNil(pc.target)
+        let glue = DockWidgetsGlue(stats: SystemMonitorModel(), tasks: TaskManagerModel(), pc: pc, probe: Probe())
+        XCTAssertFalse(glue.isAvailable(.pcPing))
+        XCTAssertFalse(glue.isAvailable(.pcPower))
+    }
+
+    /// После паузы процессор не становится «—».
+    func testCollectorKeepsLastValueAfterPause() async throws {
+        let model = SystemMonitorModel()
+        model.watch("dock", [.cpu], period: 5)
+        try await Task.sleep(for: .milliseconds(300))
+        model.tick()
+        XCTAssertTrue(model.isReady(.cpu))
+        model.watch("dock", [], period: 5)
+        model.watch("dock", [.cpu], period: 5)
+        XCTAssertTrue(model.isReady(.cpu))
+        model.watch("dock", [], period: 5)
     }
 
     func testTopAppsSkipUnknownAndIdle() {

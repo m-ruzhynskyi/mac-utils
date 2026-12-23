@@ -17,12 +17,13 @@ final class WidgetCenterTests: XCTestCase {
 
     private final class Source: MonitorSource {
         var watched: (Set<MonitorReading>, Int) = ([], 0)
+        var changed: @MainActor () -> Void = {}
         var topWatched = false
         var opened = 0
         var hidden: Set<MonitorReading> = [.pcPing, .pcPower, .temperature]
         var top: [MonitorTopApp] = []
         func isAvailable(_ reading: MonitorReading) -> Bool { !hidden.contains(reading) }
-        func watch(_ readings: Set<MonitorReading>, period: Int, onChange: @escaping @MainActor () -> Void) { watched = (readings, period) }
+        func watch(_ readings: Set<MonitorReading>, period: Int, onChange: @escaping @MainActor () -> Void) { watched = (readings, period); changed = onChange }
         func value(_ reading: MonitorReading) -> MonitorValue? { MonitorValue("50 %", fraction: 0.5) }
         func watchTop(_ isOn: Bool) { topWatched = isOn }
         func openTaskManager() { opened += 1 }
@@ -38,6 +39,7 @@ final class WidgetCenterTests: XCTestCase {
     private var shown: [CGWindowID] = []
     private var edited: [UUID?] = []
     private var listed = 0
+    private var redrawn = 0
     private var suite = ""
     private var defaults: UserDefaults!
 
@@ -49,13 +51,13 @@ final class WidgetCenterTests: XCTestCase {
 
     override func tearDown() async throws { defaults.removePersistentDomain(forName: suite) }
 
-    private func window(_ id: CGWindowID, pid: pid_t = 10, isOnScreen: Bool = true) -> DockWidgetWindow {
-        DockWidgetWindow(id: id, pid: pid, bundleID: "com.example.build", appName: "Build", title: "Build", frame: CGRect(x: 0, y: 0, width: 800, height: 400), isOnScreen: isOnScreen)
+    private func window(_ id: CGWindowID, pid: pid_t = 10, title: String = "Build", isOnScreen: Bool = true) -> DockWidgetWindow {
+        DockWidgetWindow(id: id, pid: pid, bundleID: "com.example.build", appName: "Build", title: title, frame: CGRect(x: 0, y: 0, width: 800, height: 400), isOnScreen: isOnScreen)
     }
 
     private func center() -> DockWidgetsCenter {
         var system = MiniWindowSystem()
-        system.windows = { self.listed += 1; return self.windows }
+        system.windows = { _ in self.listed += 1; return self.windows }
         system.onScreen = { self.windows.filter(\.isOnScreen).map { ($0.id, $0.frame) } }
         system.canCapture = { self.canCapture }
         system.requestCapture = { self.asked += 1 }
@@ -71,7 +73,7 @@ final class WidgetCenterTests: XCTestCase {
         let center = DockWidgetsCenter(store: DockWidgetStore(defaults), system: system)
         center.isDockRunning = { self.isRunning }
         center.veil = { DockVeil() }
-        center.changed = {}
+        center.changed = { self.redrawn += 1 }
         center.noteWindows = {}
         center.openEditor = { self.edited.append($0) }
         center.editorNumber = { 0 }
@@ -185,6 +187,46 @@ final class WidgetCenterTests: XCTestCase {
         XCTAssertEqual(captures.count, 1)
     }
 
+    /// Заголовок со счётчиком меняется каждую секунду: панель из-за него не перестраиваем, в настройки пишем редко.
+    func testTitleChangeDoesNotRebuildPanel() async throws {
+        let center = center()
+        let id = try XCTUnwrap(center.add(window(1)))
+        center.update([strip(center)], cursor: .zero)
+        now += DockWidgetsCenter.titlePeriod
+        windows = [window(1, title: "Build 1")]
+        center.tick()
+        XCTAssertEqual(center.settings.windows[0].title, "Build 1")
+        let before = redrawn
+        for second in 2...6 { now += 1; windows = [window(1, title: "Build \(second)")]; center.tick() }
+        XCTAssertEqual(redrawn, before)
+        XCTAssertEqual(center.tiles[id]?.config.title, "Build 6")
+        XCTAssertEqual(DockWidgetStore(defaults).load().windows[0].title, "Build 1")
+        // Правка настроек свежий заголовок не возвращает назад.
+        center.settings.windows[0].size = .large
+        XCTAssertEqual(center.tiles[id]?.config.title, "Build 6")
+        now += DockWidgetsCenter.titlePeriod
+        center.tick()
+        XCTAssertEqual(DockWidgetStore(defaults).load().windows[0].title, "Build 6")
+        await settle()
+        XCTAssertEqual(captures.count, 1)
+    }
+
+    /// Картинка сменилась, пока панель была спрятана, — точка есть.
+    func testChangeBehindHiddenPanelGivesDot() async throws {
+        let center = center()
+        let id = try XCTUnwrap(center.add(window(1)))
+        center.settings.windows[0].signal = .changed
+        center.update([strip(center)], cursor: .zero)
+        await settle()
+        captures[0].frame(try surface(), [10])
+        center.update([strip(center, isShown: false)], cursor: .zero)
+        center.update([strip(center)], cursor: .zero)
+        await settle()
+        XCTAssertEqual(captures.count, 2)
+        captures[1].frame(try surface(), [90])
+        XCTAssertTrue(try XCTUnwrap(center.tiles[id]).hasDot)
+    }
+
     func testDotAppearsAndClickClearsItAndOpensWindow() async throws {
         let center = center()
         let id = try XCTUnwrap(center.add(window(1)))
@@ -254,6 +296,23 @@ final class WidgetCenterTests: XCTestCase {
         center.update([strip(center, isShown: false)], cursor: .zero)
         center.tick()
         XCTAssertTrue(source.watched.0.isEmpty)
+    }
+
+    /// Автоскрытие: числа и график переживают паузу, сбор начинается сразу с появлением панели.
+    func testMonitorKeepsValuesWhilePanelIsHidden() {
+        let center = center(), source = Source()
+        center.monitor.source = source
+        center.settings.monitor.readings = [.cpu]
+        center.update([strip(center)], cursor: .zero)
+        source.changed()
+        source.changed()
+        XCTAssertEqual(center.monitor.history[.cpu]?.count, 2)
+        center.update([strip(center, isShown: false)], cursor: .zero)
+        XCTAssertTrue(source.watched.0.isEmpty)
+        XCTAssertNotNil(center.monitor.values[.cpu])
+        center.update([strip(center)], cursor: .zero)
+        XCTAssertEqual(source.watched.0, [.cpu])
+        XCTAssertEqual(center.monitor.history[.cpu]?.count, 2)
     }
 
     func testMonitorClickOpensAndClosesTopApps() {

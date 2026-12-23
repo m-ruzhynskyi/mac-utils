@@ -617,7 +617,7 @@ final class UISnapshotTests: XCTestCase {
         defer { defaults.removePersistentDomain(forName: name) }
         var system = MiniWindowSystem()
         system.canCapture = { true }
-        system.windows = { [] }
+        system.windows = { _ in [] }
         let center = DockWidgetsCenter(store: DockWidgetStore(defaults), system: system), source = DemoMonitorSource()
         center.isDockRunning = { false }
         center.changed = {}

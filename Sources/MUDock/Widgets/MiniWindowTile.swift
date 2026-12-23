@@ -13,7 +13,8 @@ package protocol MiniWindowCapture: AnyObject {
 /// Обращения к системе (в тестах — подмена: экран не снимаем, разрешений не просим).
 package struct MiniWindowSystem {
     package typealias Frame = @MainActor (IOSurface, [UInt8]) -> Void
-    package var windows: @MainActor () -> [DockWidgetWindow] = { DockController.shared.widgetWindows() }
+    /// Окна для выбора и поиска; `known` — уже выбранные: без «Универсального доступа» о свёрнутых иначе не узнать.
+    package var windows: @MainActor (_ known: [CGWindowID]) -> [DockWidgetWindow] = { DockController.shared.widgetWindows(known: $0) }
     package var onScreen: @MainActor () -> [(id: CGWindowID, frame: CGRect)] = { CGWindowEntry.onScreen().map { ($0.id, $0.frame) } }
     package var canCapture: @MainActor () -> Bool = { !AppEnvironment.isRunningTests && Permissions.screenRecording }
     package var requestCapture: @MainActor () -> Void = {
@@ -98,8 +99,6 @@ package final class MiniWindowTile: ObservableObject {
     @Published package private(set) var status = Status.waiting
     @Published package private(set) var hasDot = false
     package private(set) var window: DockWidgetWindow?
-    /// Нашли окно заново или сменился заголовок: пора сохранить.
-    package var onRebind: (MiniWindowConfig) -> Void = { _ in }
 
     private struct Wanted: Equatable { let window: CGWindowID; let plan: MiniWindowPlan }
     private let system: MiniWindowSystem
@@ -108,7 +107,9 @@ package final class MiniWindowTile: ObservableObject {
     private var generation = 0
     private var retryAt: TimeInterval = 0
     private var lastFrame: TimeInterval?
+    /// Отпечаток переживает паузу захвата: что изменилось, пока панель была спрятана, тоже видно (W7).
     private var print: [UInt8] = []
+    private var printOf: (window: CGWindowID, source: CGRect)?
     private var misses = 0
     private var signal: MiniWindowSignal
 
@@ -121,11 +122,13 @@ package final class MiniWindowTile: ObservableObject {
     package var isCapturing: Bool { current != nil }
 
     package func apply(_ config: MiniWindowConfig) {
+        var config = config
+        // Заголовок плитка знает свежее настроек: туда он попадает не сразу.
+        if config.windowID == self.config.windowID, config.pid == self.config.pid { (config.title, config.appName) = (self.config.title, self.config.appName) }
         guard config != self.config else { return }
         let isOther = config.windowID != self.config.windowID || config.pid != self.config.pid
         if config.signal != self.config.signal { signal = MiniWindowSignal(config.signal); hasDot = false }
         if isOther { stop(); picture.set(nil); status = .waiting; misses = 0; lastFrame = nil; signal = MiniWindowSignal(config.signal); hasDot = false }
-        if config.crop != self.config.crop { print = [] }
         self.config = config
         objectWillChange.send()
     }
@@ -181,14 +184,16 @@ package final class MiniWindowTile: ObservableObject {
         if !found.title.isEmpty { next.title = found.title }
         guard next != config else { return }
         config = next
-        onRebind(next)
         objectWillChange.send()
     }
 
     private func run(_ wanted: Wanted, now: TimeInterval) {
         guard wanted != current else { return }
+        if printOf?.window != wanted.window || printOf?.source != wanted.plan.source {
+            print = []
+            printOf = (wanted.window, wanted.plan.source)
+        }
         if let old = current, old.window == wanted.window {
-            if old.plan.source != wanted.plan.source { print = [] }
             current = wanted
             if let capture { Task { await capture.update(wanted.plan) } }
             return
@@ -196,7 +201,6 @@ package final class MiniWindowTile: ObservableObject {
         guard now >= retryAt else { return }
         stop()
         current = wanted
-        print = []
         let mine = generation
         let onFrame: MiniWindowSystem.Frame = { [weak self] in self?.frame($0, $1, mine) }
         let onStop: @MainActor () -> Void = { [weak self] in self?.stopped(mine) }

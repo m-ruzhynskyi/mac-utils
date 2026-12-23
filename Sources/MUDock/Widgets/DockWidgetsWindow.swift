@@ -12,7 +12,8 @@ package final class DockWidgetsWindow: NSObject, NSWindowDelegate {
     private var window: NSWindow?
     private lazy var model = WidgetsEditorModel(center: .shared)
 
-    package var windowNumber: Int { window?.isVisible == true ? window?.windowNumber ?? 0 : 0 }
+    /// Номер есть и у свёрнутого, и у закрытого окна: из трансляции оно убрано заранее, до того как снова появится.
+    package var windowNumber: Int { window?.windowNumber ?? 0 }
 
     /// `selecting` — плитка, которую настраиваем; nil — та вкладка, что была.
     package func show(selecting id: UUID? = nil, tab: WidgetsEditorModel.Tab? = nil) {
@@ -31,7 +32,6 @@ package final class DockWidgetsWindow: NSObject, NSWindowDelegate {
 
     package func windowWillClose(_ notification: Notification) {
         model.close()
-        DispatchQueue.main.async { DockWidgetsCenter.shared.noteWindows() }
     }
 
     private func make() -> NSWindow {
@@ -116,7 +116,7 @@ package final class WidgetsEditorModel: ObservableObject {
             if asks { center.system.requestCapture() }
             return
         }
-        windows = center.system.windows()
+        windows = center.system.windows(center.settings.windows.map(\.windowID))
         loading = Task {
             await loadPreview()
             await loadPictures()
@@ -124,7 +124,8 @@ package final class WidgetsEditorModel: ObservableObject {
     }
 
     private func loadPreview() async {
-        guard let config, let content = await Self.content(), let window = content[config.windowID], !Task.isCancelled else { return }
+        // Список уже без «Скрытого экрана» (D9): окна не из него не снимаем.
+        guard let config, windows.contains(where: { $0.id == config.windowID }), let content = await Self.content(), let window = content[config.windowID], !Task.isCancelled else { return }
         let image = await WindowThumbnail.capture(window, maxSide: 700)
         guard !Task.isCancelled, let image else { return }
         preview = image

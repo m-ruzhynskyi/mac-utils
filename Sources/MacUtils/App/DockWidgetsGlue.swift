@@ -23,6 +23,7 @@ final class DockWidgetsGlue: MonitorSource {
     private(set) var top: [MonitorTopApp] = []
     private var internet: Task<Void, Never>?
     private var internetPing: Int?
+    private var internetAt: Date?
     private var onChange: @MainActor () -> Void = {}
 
     init(stats: SystemMonitorModel? = nil, tasks: TaskManagerModel? = nil, pc: PCStatusMonitor? = nil, probe: PCPortProbing = TCPPortProbe()) {
@@ -42,7 +43,8 @@ final class DockWidgetsGlue: MonitorSource {
         case .battery: return Self.hasBattery
         case .temperature: return ChipTemperature.isAvailable
         case .gpu: return Self.hasGPU
-        case .pcPing, .pcPower: return pc.target != nil
+        // Функция «ПК» выключена — проверок нет, и показывать нечего.
+        case .pcPing, .pcPower: return pc.target != nil && pc.isStarted
         default: return true
         }
     }
@@ -112,6 +114,7 @@ final class DockWidgetsGlue: MonitorSource {
         let isNeeded = isTopOpen || readings.contains(.top)
         guard isNeeded != (topWatch != nil) else { return }
         if isNeeded {
+            top = []
             tasks.viewerChanged(true)
             // Первая выборка — нагрузка за всё время с прошлого просмотра, она никому не нужна.
             topWatch = tasks.$rows.dropFirst().sink { [weak self] rows in
@@ -121,8 +124,8 @@ final class DockWidgetsGlue: MonitorSource {
                 }
             }
         } else {
+            // Список остаётся: панель спряталась ненадолго.
             topWatch = nil
-            top = []
             tasks.viewerChanged(false)
         }
     }
@@ -133,19 +136,27 @@ final class DockWidgetsGlue: MonitorSource {
 
     // MARK: Пинг интернета
 
+    static func internetPause(last: Date?, now: Date) -> TimeInterval {
+        guard let last else { return 0 }
+        return min(max(internetPeriod - now.timeIntervalSince(last), 0), internetPeriod)
+    }
+
     private func syncInternet() {
         let isNeeded = readings.contains(.internetPing)
         guard isNeeded != (internet != nil) else { return }
         internet?.cancel()
         internet = nil
-        guard isNeeded else { internetPing = nil; return }
+        guard isNeeded else { return }
         internet = Task { [weak self, probe] in
-            while !Task.isCancelled {
-                let ping = await probe.probe(host: Self.internetHost, port: 443, timeout: 3)
+            while true {
+                // Автоскрытие запускает это при каждом появлении панели: чаще раза в 10 с всё равно не подключаемся.
+                let wait = Self.internetPause(last: self?.internetAt, now: Date())
+                if wait > 0 { try? await Task.sleep(for: .seconds(wait)) }
                 guard !Task.isCancelled, let self else { return }
-                internetPing = ping
+                internetAt = Date()
+                internetPing = await probe.probe(host: Self.internetHost, port: 443, timeout: 3)
+                guard !Task.isCancelled else { return }
                 onChange()
-                try? await Task.sleep(nanoseconds: UInt64(Self.internetPeriod * 1_000_000_000))
             }
         }
     }

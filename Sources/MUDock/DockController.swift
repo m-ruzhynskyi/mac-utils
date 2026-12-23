@@ -535,9 +535,9 @@ package final class DockController: ObservableObject {
 
     private func mayPost(_ pid: pid_t) -> Bool { !environment.isStream(NSRunningApplication(processIdentifier: pid)?.bundleIdentifier) }
 
-    private func raise(_ id: CGWindowID, _ item: DockItem) {
+    private func raise(_ id: CGWindowID, _ item: DockItem, isElsewhere: Bool = false) {
         guard let pid = item.pid else { return }
-        let elsewhere = windows[id]?.isElsewhere ?? false
+        let elsewhere = isElsewhere || windows[id]?.isElsewhere == true
         // Действует последний клик: прежний подъём не должен вернуть фокус своему окну.
         raising?.cancel()
         if pid == ProcessInfo.processInfo.processIdentifier { return raiseOwn(id) }
@@ -649,12 +649,15 @@ extension DockController {
 
     /// Окна, которые можно показать в мини-окне: обычные окна чужих программ во всех Space, без «Скрытого экрана».
     /// Заголовок пустой, если macOS его не отдаёт. Разрешений не спрашивает.
-    package func widgetWindows() -> [DockWidgetWindow] {
+    /// `known` — окна плиток: без «Универсального доступа» свёрнутые и скрытые находим по номеру.
+    package func widgetWindows(known: [CGWindowID] = []) -> [DockWidgetWindow] {
         let own = ProcessInfo.processInfo.processIdentifier
         let running = NSWorkspace.shared.runningApplications.filter { !$0.isTerminated && $0.activationPolicy == .regular && $0.processIdentifier != own }
         let apps = Dictionary(running.map { ($0.processIdentifier, $0) }, uniquingKeysWith: { first, _ in first })
         let entries = CGWindowEntry.onScreen()
-        let windows = catalog.everywhere(visible: entries, apps: apps.mapValues(\.isHidden))
+        let listed = catalog.everywhere(visible: entries, apps: apps.mapValues(\.isHidden))
+        let windows = Permissions.accessibility ? listed
+            : DockWidgetWindows.adding(CGWindowEntry.described(known), to: listed, apps: Set(apps.keys))
         let displays = NSScreen.screens.compactMap(\.displayID).map { DockDisplay(id: $0, frame: CGDisplayBounds($0)) }
         let open = DockWidgetWindows.open(windows, displays: displays, hidden: Set(displays.map(\.id).filter(environment.isHiddenDisplay)),
                                           isChosen: { [environment] in environment.isChosenHidden(apps[$0]?.bundleIdentifier) })
@@ -667,11 +670,12 @@ extension DockController {
         }
     }
 
-    /// Перейти к окну из виджета. Окно невидимого Space Accessibility не отдаёт — открываем программу, Space переключит macOS.
+    /// Перейти к окну из виджета. Свёрнутое разворачиваем; окно невидимого Space Accessibility не отдаёт — открываем программу,
+    /// Space переключит macOS.
     package func show(window: DockWidgetWindow) {
         let item = DockItem(pid: window.pid, bundleID: window.bundleID, name: window.appName, windows: [window.id], isActive: false)
-        guard Permissions.accessibility, window.isOnScreen else { return open(item) }
-        raise(window.id, item)
+        guard Permissions.accessibility else { return open(item) }
+        raise(window.id, item, isElsewhere: !window.isOnScreen)
     }
 }
 

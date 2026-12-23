@@ -34,15 +34,17 @@ package struct CGWindowEntry: Equatable, Sendable {
     /// Записи всех Space. Здесь много служебных и давно закрытых окон — что из этого настоящее, решает вызывающий.
     package static func all() -> [CGWindowEntry] { list([.optionAll, .excludeDesktopElements]) }
 
-    /// Заголовки этих окон одним запросом; без «Записи экрана» — пустые.
-    package static func titles(_ ids: [CGWindowID]) -> [CGWindowID: String] {
-        guard !ids.isEmpty else { return [:] }
+    /// Записи этих окон одним запросом: и свёрнутых, и скрытых. Закрытых в ответе нет.
+    package static func described(_ ids: [CGWindowID]) -> [CGWindowEntry] {
+        guard !ids.isEmpty else { return [] }
         var values = ids.map { UnsafeRawPointer(bitPattern: UInt($0)) }
-        guard let array = CFArrayCreate(nil, &values, values.count, nil),
-              let list = CGWindowListCreateDescriptionFromArray(array) as? [[String: Any]] else { return [:] }
-        return Dictionary(list.compactMap { info in
-            (info[kCGWindowNumber as String] as? UInt32).map { ($0, info[kCGWindowName as String] as? String ?? "") }
-        }, uniquingKeysWith: { first, _ in first })
+        guard let array = CFArrayCreate(nil, &values, values.count, nil) else { return [] }
+        return (CGWindowListCreateDescriptionFromArray(array) as? [[String: Any]] ?? []).compactMap(CGWindowEntry.init(info:))
+    }
+
+    /// Заголовки этих окон; без «Записи экрана» — пустые.
+    package static func titles(_ ids: [CGWindowID]) -> [CGWindowID: String] {
+        Dictionary(described(ids).map { ($0.id, $0.title) }, uniquingKeysWith: { first, _ in first })
     }
 
     private static func list(_ options: CGWindowListOption) -> [CGWindowEntry] {

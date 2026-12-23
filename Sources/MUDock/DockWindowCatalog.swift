@@ -75,13 +75,16 @@ final class DockWindowCatalog {
     private var memory: [pid_t: DockAppMemory] = [:]
     private var reading: Set<pid_t> = []
     let spaces = DockSpaces()
-    private var elsewhere: (seen: Set<CGWindowID>, at: TimeInterval, windows: [DockWindow]) = ([], -1000, [])
+    private typealias Elsewhere = (seen: Set<CGWindowID>, at: TimeInterval, windows: [DockWindow])
+    private var elsewhere: Elsewhere = ([], -1000, [])
+    /// Своя у виджетов: программы и окна у них другие, общая память сбивала бы панель.
+    private var widgetElsewhere: Elsewhere = ([], -1000, [])
     var changed: () -> Void = {}
 
     /// Обычные окна из `visible`, свёрнутые и, если `allSpaces`, окна невидимых сейчас Space.
     /// `background` — программы без значка в системном Dock: их окна — только подтверждённые.
     func windows(visible: [CGWindowEntry], apps: [pid_t: Bool], background: Set<pid_t> = [], allSpaces: Bool) -> [DockWindow] {
-        let others = allSpaces ? elsewhere(visible: Set(visible.map(\.id)), apps: apps) : []
+        let others = allSpaces ? elsewhere(visible: Set(visible.map(\.id)), apps: apps, cache: \.elsewhere) : []
         guard Permissions.accessibility else {
             memory = [:]
             return visible.filter { !background.contains($0.pid) }.map(DockWindow.init) + others
@@ -112,15 +115,15 @@ final class DockWindowCatalog {
 
     /// Полный список WindowServer полон служебных записей: окном считается то, чей Space известен и сейчас не виден.
     /// Перебирать его дорого, поэтому — при смене видимых окон и раз в 2 с.
-    private func elsewhere(visible: Set<CGWindowID>, apps: [pid_t: Bool]) -> [DockWindow] {
+    private func elsewhere(visible: Set<CGWindowID>, apps: [pid_t: Bool], cache: ReferenceWritableKeyPath<DockWindowCatalog, Elsewhere>) -> [DockWindow] {
         let now = ProcessInfo.processInfo.systemUptime
-        if elsewhere.seen != visible || now - elsewhere.at > 2 {
+        if self[keyPath: cache].seen != visible || now - self[keyPath: cache].at > 2 {
             let current = Set(spaces.layout().map(\.currentID))
             let list = current.isEmpty ? [] : CGWindowEntry.all().filter { !visible.contains($0.id) && apps[$0.pid] == false }
-            elsewhere = (visible, now, list.filter { spaces.spaces(of: $0.id).map { $0.isDisjoint(with: current) } ?? false }
+            self[keyPath: cache] = (visible, now, list.filter { spaces.spaces(of: $0.id).map { $0.isDisjoint(with: current) } ?? false }
                 .map { DockWindow(id: $0.id, pid: $0.pid, frame: $0.frame, isElsewhere: true) })
         }
-        return elsewhere.windows.filter { apps[$0.pid] == false }
+        return self[keyPath: cache].windows.filter { apps[$0.pid] == false }
     }
 
     /// Окна всех Space и свёрнутые для виджетов. Память не меняет и программы не опрашивает.
@@ -131,7 +134,7 @@ final class DockWindowCatalog {
         }
         let awayIDs = Set(away.map(\.id))
         let shown = visible.filter { apps[$0.pid] != nil }.map(DockWindow.init)
-        let others = elsewhere(visible: ids, apps: apps).filter { !awayIDs.contains($0.id) }
+        let others = elsewhere(visible: ids, apps: apps, cache: \.widgetElsewhere).filter { !awayIDs.contains($0.id) }
         return (shown + others).filter { memory[$0.pid]?.isService($0.id) != true } + away
     }
 
