@@ -9,8 +9,8 @@ final class WidgetCenterTests: XCTestCase {
         var plans: [MiniWindowPlan]
         var isStopped = false
         let frame: MiniWindowSystem.Frame
-        let stopped: @MainActor () -> Void
-        init(_ plan: MiniWindowPlan, _ frame: @escaping MiniWindowSystem.Frame, _ stopped: @escaping @MainActor () -> Void) { plans = [plan]; self.frame = frame; self.stopped = stopped }
+        let stopped: @MainActor (Bool) -> Void
+        init(_ plan: MiniWindowPlan, _ frame: @escaping MiniWindowSystem.Frame, _ stopped: @escaping @MainActor (Bool) -> Void) { plans = [plan]; self.frame = frame; self.stopped = stopped }
         func update(_ plan: MiniWindowPlan) async { plans.append(plan) }
         func stop() async { isStopped = true }
     }
@@ -55,6 +55,8 @@ final class WidgetCenterTests: XCTestCase {
     private var redrawn = 0
     /// nil — панель на каждом экране.
     private var panels: [CGDirectDisplayID]?
+    private var concealed: Set<CGWindowID> = []
+    private var isPanelAway = false
     private var displays = [DockDisplay(id: 1, frame: CGRect(x: 0, y: 0, width: 1400, height: 900)), DockDisplay(id: 2, frame: CGRect(x: 1400, y: 0, width: 1400, height: 900))]
     private var suite = ""
     private var defaults: UserDefaults!
@@ -82,6 +84,8 @@ final class WidgetCenterTests: XCTestCase {
         system.now = { self.now }
         system.show = { self.shown.append($0.id) }
         system.displays = { self.displays }
+        system.concealed = { self.concealed }
+        system.isPanelAway = { self.isPanelAway }
         system.panels = { self.panels ?? self.displays.map(\.id) }
         system.displayKey = { "D\($0)" }
         system.capture = { _, plan, frame, stopped in
@@ -267,7 +271,7 @@ final class WidgetCenterTests: XCTestCase {
         center.add(window(1))
         center.update([strip(center)], cursor: .zero)
         await settle()
-        captures[0].stopped()
+        captures[0].stopped(false)
         now += 1
         center.tick()
         await settle()
@@ -276,6 +280,132 @@ final class WidgetCenterTests: XCTestCase {
         center.tick()
         await settle()
         XCTAssertEqual(captures.count, 2)
+    }
+
+    /// Окно закрыли: кадра и заголовка больше нет нигде, в вытащенном окне тоже.
+    func testClosedWindowLeavesNoPicture() async throws {
+        let center = center()
+        let id = try XCTUnwrap(center.add(window(1)))
+        center.update([strip(center)], cursor: .zero)
+        await settle()
+        captures[0].frame(try surface(), [0])
+        let tile = try XCTUnwrap(center.tiles[id])
+        XCTAssertEqual(tile.name, "Build")
+        windows = [window(9, title: "Other")]
+        center.tick()
+        XCTAssertNotNil(tile.picture.surface, "список окон на миг бывает неполным")
+        for _ in 0..<MiniWindowTile.missesForClosed { now += 1; center.tick() }
+        XCTAssertEqual(tile.status, .missing)
+        XCTAssertNil(tile.picture.surface)
+        XCTAssertEqual(tile.name, tile.config.appName)
+        windows = [window(1, title: "Secret")]
+        center.tick()
+        await settle()
+        captures[1].frame(try surface(), [0])
+        XCTAssertEqual(tile.name, "Secret")
+        canCapture = false
+        center.tick()
+        XCTAssertEqual(tile.status, .denied)
+        XCTAssertNil(tile.picture.surface)
+        XCTAssertEqual(tile.name, tile.config.appName)
+    }
+
+    /// Окно ушло на «Скрытый экран» (D9): захват и кадр исчезают с первого же опроса.
+    func testConcealedWindowStopsAtOnce() async throws {
+        let center = center()
+        let id = try XCTUnwrap(center.add(window(1, title: "Secret")))
+        center.update([strip(center)], cursor: .zero)
+        await settle()
+        captures[0].frame(try surface(), [0])
+        (windows, concealed) = ([], [1])
+        center.tick()
+        await settle()
+        let tile = try XCTUnwrap(center.tiles[id])
+        XCTAssertEqual(tile.status, .concealed)
+        XCTAssertNil(tile.picture.surface)
+        XCTAssertEqual(tile.name, "Build")
+        XCTAssertTrue(captures[0].isStopped)
+        (windows, concealed) = ([window(1, title: "Secret")], [])
+        center.tick()
+        await settle()
+        XCTAssertEqual(captures.count, 2, "вернулось — показываем снова")
+    }
+
+    /// Показ остановил человек кнопкой macOS: сам он не возобновляется, только по клику.
+    func testStoppedByUserWaitsForClick() async throws {
+        let center = center()
+        let id = try XCTUnwrap(center.add(window(1)))
+        center.update([strip(center)], cursor: .zero)
+        await settle()
+        captures[0].stopped(true)
+        XCTAssertEqual(center.tiles[id]?.status, .stopped)
+        for _ in 0..<3 { now += MiniWindowTile.retryAfter + 1; center.tick() }
+        center.update([strip(center, isShown: false)], cursor: .zero)
+        center.update([strip(center)], cursor: .zero)
+        await settle()
+        XCTAssertEqual(captures.count, 1)
+        XCTAssertEqual(center.tiles[id]?.status, .stopped)
+        center.click(.tile(id), on: 1)
+        await settle()
+        XCTAssertEqual(captures.count, 2)
+        XCTAssertEqual(center.tiles[id]?.status, .waiting)
+        XCTAssertTrue(shown.isEmpty, "клик только продолжает показ")
+    }
+
+    /// Звонок на «Скрытом экране» убирает панель, а с ней и вытащенные окна; потом они возвращаются.
+    func testPopoutsHideWithPanel() async throws {
+        let center = center()
+        let id = try XCTUnwrap(center.add(window(1)))
+        center.update([strip(center)], cursor: .zero)
+        center.pull(id)
+        await settle()
+        XCTAssertEqual(center.shownPopouts, 1)
+        isPanelAway = true
+        center.update([], cursor: .zero)
+        await settle()
+        XCTAssertEqual(center.shownPopouts, 0)
+        XCTAssertTrue(captures.allSatisfy(\.isStopped))
+        XCTAssertFalse(center.needsTimer)
+        isPanelAway = false
+        center.update([strip(center)], cursor: .zero)
+        XCTAssertEqual(center.shownPopouts, 1)
+        XCTAssertEqual(center.out, [id])
+    }
+
+    /// Карточку, открытую кликом, закрывает клик по остальному Dock и своим окнам, но не по ней самой и не по виджету.
+    func testStickyCardClosesOnOwnWindows() {
+        let card = WidgetCard()
+        XCTAssertTrue(card.isOutside(NSWindow(), isOnWidget: true))
+        XCTAssertTrue(card.isOutside(nil, isOnWidget: false))
+        XCTAssertTrue(card.isOutside(DockPanel(), isOnWidget: false))
+        XCTAssertFalse(card.isOutside(DockPanel(), isOnWidget: true))
+    }
+
+    /// «Монитор» убрали с панели при открытой карточке: карточка и перебор процессов не остаются.
+    func testRemovedMonitorClosesCard() {
+        let center = center(), source = Source()
+        center.monitor.source = source
+        center.settings.monitor.readings = [.cpu]
+        center.update([strip(center)], cursor: .zero)
+        center.click(.monitor, on: 1)
+        XCTAssertTrue(source.topWatched)
+        center.settings.monitor.readings = []
+        XCTAssertFalse(source.topWatched)
+        XCTAssertNil(center.busyDisplay)
+    }
+
+    /// Программу перезапустили, пока панель была спрятана: сочетание узнаёт плитку, а не добавляет вторую.
+    func testHotKeyKnowsRestartedApp() {
+        let center = center()
+        XCTAssertEqual(center.toggle(.window(1, 10)), .added)
+        windows = [window(8, pid: 20)]
+        XCTAssertEqual(center.toggle(.window(8, 20)), .removed)
+        XCTAssertTrue(center.settings.windows.isEmpty)
+        // Другое окно той же работающей программы — своя плитка.
+        windows = [window(8, pid: 20), window(9, pid: 20)]
+        XCTAssertEqual(center.toggle(.window(8, 20)), .added)
+        XCTAssertEqual(center.toggle(.window(9, 20)), .added)
+        XCTAssertEqual(center.settings.windows.count, 2)
     }
 
     func testPulledTileLeavesPanelAndReturns() throws {

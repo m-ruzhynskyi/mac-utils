@@ -15,6 +15,10 @@ package struct MiniWindowSystem {
     package typealias Frame = @MainActor (IOSurface, [UInt8]) -> Void
     /// Окна для выбора и поиска; `known` — уже выбранные: без «Универсального доступа» о свёрнутых иначе не узнать.
     package var windows: @MainActor (_ known: [CGWindowID]) -> [DockWidgetWindow] = { DockController.shared.widgetWindows(known: $0) }
+    /// Окна «Скрытого экрана» из последнего списка: они не закрыты, а спрятаны, и показывать их нельзя (D9).
+    package var concealed: @MainActor () -> Set<CGWindowID> = { DockController.shared.concealedWindows }
+    /// «Скрытый экран» убрал Dock на время звонка: вытащенных окон тоже не видно.
+    package var isPanelAway: @MainActor () -> Bool = { DockController.shared.environment.isAway() }
     package var onScreen: @MainActor () -> [(id: CGWindowID, frame: CGRect)] = { CGWindowEntry.onScreen().map { ($0.id, $0.frame) } }
     package var canCapture: @MainActor () -> Bool = { !AppEnvironment.isRunningTests && Permissions.screenRecording }
     package var requestCapture: @MainActor () -> Void = {
@@ -30,7 +34,7 @@ package struct MiniWindowSystem {
     package var panels: @MainActor () -> [CGDirectDisplayID] = { DockController.shared.panelDisplays() }
     package var displayKey: @MainActor (CGDirectDisplayID) -> String = { DockController.uuid(of: $0) }
     package var show: @MainActor (DockWidgetWindow) -> Void = { DockController.shared.show(window: $0) }
-    package var capture: @MainActor (CGWindowID, MiniWindowPlan, @escaping Frame, @escaping @MainActor () -> Void) async throws -> MiniWindowCapture = {
+    package var capture: @MainActor (CGWindowID, MiniWindowPlan, @escaping Frame, @escaping @MainActor (Bool) -> Void) async throws -> MiniWindowCapture = {
         try await LiveCapture($0, $1, onFrame: $2, onStop: $3)
     }
 
@@ -41,7 +45,7 @@ package struct MiniWindowSystem {
 private final class LiveCapture: MiniWindowCapture {
     private let stream: WindowStream
 
-    init(_ id: CGWindowID, _ plan: MiniWindowPlan, onFrame: @escaping MiniWindowSystem.Frame, onStop: @escaping @MainActor () -> Void) async throws {
+    init(_ id: CGWindowID, _ plan: MiniWindowPlan, onFrame: @escaping MiniWindowSystem.Frame, onStop: @escaping @MainActor (Bool) -> Void) async throws {
         guard let window = try await WindowStream.window(id) else { throw CocoaError(.featureUnsupported) }
         stream = try WindowStream(window: window, configuration: Self.configuration(plan), inspect: { MiniWindowPrint.of($0) }, onFrame: onFrame, onStop: onStop)
         try await stream.start()
@@ -91,7 +95,15 @@ package final class MiniWindowPicture {
 /// Одна плитка: находит своё окно, держит захват, пока её видно, и решает, что показать.
 @MainActor
 package final class MiniWindowTile: ObservableObject {
-    package enum Status: Equatable { case waiting, live, paused, missing, ambiguous, denied }
+    package enum Status: Equatable {
+        case waiting, live, paused, missing, ambiguous, denied
+        /// Окно ушло на «Скрытый экран»: ни картинки, ни заголовка.
+        case concealed
+        /// Человек остановил захват кнопкой macOS: снова — только по клику.
+        case stopped
+        /// Показывать нечего: ни кадра, ни заголовка окна.
+        package var isGone: Bool { [.missing, .ambiguous, .denied, .concealed].contains(self) }
+    }
     /// Окна нет, но кадр был недавно: сразу не судим — список окон на миг бывает неполным.
     package static let missesForClosed = 3
     package static let pauseAfter: TimeInterval = 3
@@ -114,6 +126,8 @@ package final class MiniWindowTile: ObservableObject {
     private var print: [UInt8] = []
     private var printOf: (window: CGWindowID, source: CGRect)?
     private var misses = 0
+    /// Захват этого окна остановил человек.
+    private var stoppedWindow: CGWindowID?
     private var signal: MiniWindowSignal
 
     package init(_ config: MiniWindowConfig, system: MiniWindowSystem) {
@@ -123,6 +137,15 @@ package final class MiniWindowTile: ObservableObject {
     }
 
     package var isCapturing: Bool { current != nil }
+    /// Имя для подписи: заголовок закрытого или спрятанного окна не показываем.
+    package var name: String { status.isGone ? config.appName : config.name }
+
+    /// Клик по остановленной плитке.
+    package func resume() {
+        stoppedWindow = nil
+        retryAt = 0
+        if status == .stopped { set(.waiting) }
+    }
 
     package func apply(_ config: MiniWindowConfig) {
         var config = config
@@ -131,7 +154,7 @@ package final class MiniWindowTile: ObservableObject {
         guard config != self.config else { return }
         let isOther = config.windowID != self.config.windowID || config.pid != self.config.pid
         if config.signal != self.config.signal { signal = MiniWindowSignal(config.signal); hasDot = false }
-        if isOther { stop(); picture.set(nil); status = .waiting; misses = 0; lastFrame = nil; signal = MiniWindowSignal(config.signal); hasDot = false }
+        if isOther { stop(); picture.set(nil); status = .waiting; misses = 0; lastFrame = nil; signal = MiniWindowSignal(config.signal); hasDot = false; stoppedWindow = nil }
         self.config = config
         objectWillChange.send()
     }
@@ -149,8 +172,8 @@ package final class MiniWindowTile: ObservableObject {
     }
 
     /// Раз в секунду, пока плитку видно, и сразу при смене её размера. `target` — в точках.
-    package func tick(windows: [DockWidgetWindow], onScreen: [(id: CGWindowID, frame: CGRect)], target: CGSize, scale: CGFloat) {
-        guard system.canCapture() else { stop(); set(.denied); return }
+    package func tick(windows: [DockWidgetWindow], onScreen: [(id: CGWindowID, frame: CGRect)], concealed: Set<CGWindowID> = [], target: CGSize, scale: CGFloat) {
+        guard system.canCapture() else { return lose(.denied) }
         let now = system.now()
         switch MiniWindowMatch.find(config, in: windows) {
         case .found(let found):
@@ -163,18 +186,26 @@ package final class MiniWindowTile: ObservableObject {
             signal.tick(now: now, isVisible: isVisible && capture != nil, isWatched: isWatched)
             if signal.isOn != hasDot { hasDot = signal.isOn }
             let isSilent = lastFrame.map { now - $0 >= Self.pauseAfter } ?? true
-            set(!found.isOnScreen && isSilent ? .paused : lastFrame == nil ? .waiting : .live)
+            set(stoppedWindow == found.id ? .stopped : (!found.isOnScreen || current == nil && lastFrame != nil) && isSilent ? .paused : lastFrame == nil ? .waiting : .live)
         case .ambiguous:
-            stop()
-            set(.ambiguous)
+            lose(.ambiguous)
+        // Спрятали — сразу, без ожидания: это не миг неполного списка.
+        case .missing where concealed.contains(config.windowID):
+            lose(.concealed)
         case .missing:
             misses += 1
             guard misses >= Self.missesForClosed else { return }
-            stop()
-            window = nil
-            clearDot()
-            set(.missing)
+            lose(.missing)
         }
+    }
+
+    /// Показывать больше нечего: захват, кадр и отпечаток не держим.
+    private func lose(_ status: Status) {
+        if capture != nil || current != nil { stop() }
+        if picture.surface != nil { picture.set(nil) }
+        (window, lastFrame, print, printOf, stoppedWindow) = (nil, nil, [], nil, nil)
+        if hasDot { clearDot() }
+        set(status)
     }
 
     private var isWatched: Bool { system.frontPID() == config.pid && window?.isOnScreen == true }
@@ -201,12 +232,12 @@ package final class MiniWindowTile: ObservableObject {
             if let capture { Task { await capture.update(wanted.plan) } }
             return
         }
-        guard now >= retryAt else { return }
+        guard now >= retryAt, stoppedWindow != wanted.window else { return }
         stop()
         current = wanted
         let mine = generation
         let onFrame: MiniWindowSystem.Frame = { [weak self] in self?.frame($0, $1, mine) }
-        let onStop: @MainActor () -> Void = { [weak self] in self?.stopped(mine) }
+        let onStop: @MainActor (Bool) -> Void = { [weak self] in self?.stopped(mine, isByUser: $0) }
         Task {
             do {
                 let started = try await system.capture(wanted.window, wanted.plan, onFrame, onStop)
@@ -216,13 +247,14 @@ package final class MiniWindowTile: ObservableObject {
                 if let plan = current?.plan, plan != wanted.plan { await started.update(plan) }
             } catch {
                 Log.window.info("Dock: мини-окно не захвачено: \(error.localizedDescription, privacy: .public)")
-                stopped(mine)
+                stopped(mine, isByUser: false)
             }
         }
     }
 
-    private func stopped(_ mine: Int) {
+    private func stopped(_ mine: Int, isByUser: Bool) {
         guard mine == generation else { return }
+        if isByUser { stoppedWindow = current?.window; set(.stopped) }
         generation += 1
         capture = nil
         current = nil

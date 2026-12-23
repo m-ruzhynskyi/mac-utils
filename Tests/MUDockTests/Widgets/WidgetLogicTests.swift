@@ -38,6 +38,20 @@ final class WidgetLogicTests: XCTestCase {
         XCTAssertEqual(loaded.monitor.period, 5)
     }
 
+    /// Запись другой версии: полей не хватает, значения незнакомы — плитка остаётся.
+    func testTileFromOtherVersionSurvives() throws {
+        func load(_ json: String) throws -> MiniWindowConfig { try JSONDecoder().decode(MiniWindowConfig.self, from: Data(json.utf8)) }
+        let bare = try load(#"{"bundleID":"a.b"}"#)
+        XCTAssertEqual(bare.appName, "a.b")
+        XCTAssertEqual(bare.crop, MiniWindowConfig.whole)
+        XCTAssertEqual([bare.size == .medium, bare.click == .open, bare.signal == .none, bare.isSmooth, bare.display == nil], [true, true, true, false, true])
+        let future = try load(#"{"bundleID":"a.b","title":"T","windowID":7,"pid":3,"size":"huge","click":"dance","signal":5,"crop":[[2,2],[1,1]],"new":true}"#)
+        XCTAssertEqual([future.title, future.size.rawValue, future.click.rawValue, future.signal.rawValue], ["T", "medium", "open", "none"])
+        XCTAssertEqual(future.windowID, 7)
+        XCTAssertEqual(future.crop, MiniWindowConfig.whole)
+        XCTAssertThrowsError(try load(#"{"title":"T"}"#))
+    }
+
     func testMonitorKeepsOrderAndStopsAtSix() {
         var monitor = MonitorConfig()
         for reading in [MonitorReading.disk, .cpu, .memory, .gpu, .uptime, .battery, .upload] { monitor.toggle(reading) }

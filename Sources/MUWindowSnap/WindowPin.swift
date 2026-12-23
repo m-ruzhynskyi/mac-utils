@@ -180,7 +180,7 @@ package final class PinnedWindow: NSObject, ObservableObject, Identifiable {
             CATransaction.setDisableActions(true)
             self?.layer.contents = surface
             CATransaction.commit()
-        }, onStop: { [weak self] in if let self { WindowPin.shared.unpin(self) } })
+        }, onStop: { [weak self] _ in if let self { WindowPin.shared.unpin(self) } })
         try await stream.start()
         guard !isStopped else {
             await stream.stop()

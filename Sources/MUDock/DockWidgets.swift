@@ -7,12 +7,18 @@ package struct DockWidgetSpan: Equatable, Sendable {
     /// Вдоль панели, вместе с просветами между виджетами; 0 — виджетов нет, панель такая же, как без них.
     package let length: CGFloat
     package let revision: Int
+    /// Сторона значка, при которой виджеты и программы помещаются вместе; крупнее значки не становятся.
+    package let iconSize: CGFloat
+    /// Больше этого полоса не занимает: что не вошло, не показано.
+    package let limit: CGFloat
     package static let none = DockWidgetSpan(length: 0, revision: 0)
     package var isEmpty: Bool { length <= 0 }
     /// Место вместе с просветом до соседа.
     var room: CGFloat { isEmpty ? 0 : length + DockMetrics.spacing }
 
-    package init(length: CGFloat, revision: Int) { self.length = length; self.revision = revision }
+    package init(length: CGFloat, revision: Int, iconSize: CGFloat = .infinity, limit: CGFloat = .infinity) {
+        self.length = length; self.revision = revision; self.iconSize = iconSize; self.limit = limit
+    }
 }
 
 /// Полоса виджетов одной панели: где она на экране и видна ли.
@@ -24,8 +30,12 @@ package struct DockWidgetStrip: Equatable, Sendable {
     package let visible: CGRect
     package let placement: DockPlacement
     package let isShown: Bool
+    /// Как в `DockWidgetSpan`; nil — выбранный размер.
+    package let iconSize: CGFloat?
+    package let limit: CGFloat
 
-    package init(display: CGDirectDisplayID, frame: CGRect, panel: CGRect, visible: CGRect, placement: DockPlacement, isShown: Bool) {
+    package init(display: CGDirectDisplayID, frame: CGRect, panel: CGRect, visible: CGRect, placement: DockPlacement, isShown: Bool, iconSize: CGFloat? = nil, limit: CGFloat = .infinity) {
+        self.iconSize = iconSize; self.limit = limit
         self.display = display; self.frame = frame; self.panel = panel; self.visible = visible; self.placement = placement; self.isShown = isShown
     }
 }
@@ -33,9 +43,9 @@ package struct DockWidgetStrip: Equatable, Sendable {
 /// Виджеты между программами и корзиной. Панель о них знает только это: сами виджеты — в папке `Widgets`.
 @MainActor
 package protocol DockWidgets: AnyObject {
-    func span(display: CGDirectDisplayID, placement: DockPlacement, iconSize: CGFloat, hasTrash: Bool) -> DockWidgetSpan
-    /// `iconSize` — сторона значка на этой панели сейчас: в тесноте она меньше выбранной.
-    func view(display: CGDirectDisplayID, placement: DockPlacement, baseSize: CGFloat, iconSize: CGFloat, hasTrash: Bool, hidesTips: Bool) -> AnyView
+    func span(display: CGDirectDisplayID, placement: DockPlacement, iconSize: CGFloat, hasTrash: Bool, limit: CGFloat) -> DockWidgetSpan
+    /// `baseSize` и `limit` — из `DockWidgetSpan`, `iconSize` — сторона значка на этой панели сейчас.
+    func view(display: CGDirectDisplayID, placement: DockPlacement, baseSize: CGFloat, iconSize: CGFloat, hasTrash: Bool, limit: CGFloat, hidesTips: Bool) -> AnyView
     /// После каждого опроса и движения курсора. Панели нет на экране — `isShown` false.
     func update(_ strips: [DockWidgetStrip], cursor: CGPoint)
     /// Открыта карточка виджета этой панели: автоскрытие ждёт.
@@ -81,6 +91,36 @@ package enum DockWidgetWindows {
 }
 
 extension DockMetrics {
+    /// Длина панели вместе с просветами до краёв экрана; `count` — мест под программы, вместе с «+N».
+    package static func length(count: Int, iconSize: CGFloat, state: DockPanelState, widgets: CGFloat) -> CGFloat {
+        let slots = CGFloat(count + (state.trash == nil ? 0 : 1)), extra = state.placement.isVertical ? dots : 0
+        return 2 * (padding + gap) + (state.spaceNumber == nil ? 0 : number + spacing) + slots * (iconSize + extra) + max(0, slots - 1) * spacing
+            + (widgets > 0 ? widgets + spacing : 0)
+    }
+
+    /// Программ, которым место есть всегда: дальше уступают виджеты.
+    package static let minItems = 3
+
+    /// Полоса виджетов для этой панели. Тесно — виджеты уменьшаются вместе со значками, а не вытесняют программы; тесно и при
+    /// самых мелких — последние виджеты не показываем: за экран панель не выходит.
+    package static func widgets(_ state: DockPanelState, visible: CGRect, span: (_ iconSize: CGFloat, _ limit: CGFloat) -> DockWidgetSpan) -> DockWidgetSpan {
+        let room = state.placement.isVertical ? visible.height : visible.width, count = state.items.count
+        func fits(_ span: DockWidgetSpan, _ size: CGFloat) -> Bool { length(count: count, iconSize: size, state: state, widgets: span.length) <= room }
+        let full = span(state.iconSize, .infinity)
+        if full.isEmpty || fits(full, state.iconSize) { return full }
+        let small = span(minIconSize, .infinity)
+        guard fits(small, minIconSize) else {
+            let kept = min(count, minItems + 1)
+            return span(minIconSize, max(0, room - length(count: kept, iconSize: minIconSize, state: state, widgets: 0) - spacing))
+        }
+        var best = small, low = minIconSize, high = state.iconSize
+        while high - low > 1 {
+            let middle = ((low + high) / 2).rounded(.down), next = span(middle, .infinity)
+            if fits(next, middle) { (best, low) = (next, middle) } else { high = middle }
+        }
+        return best
+    }
+
     /// Полоса виджетов: перед корзиной или в самом конце панели (координаты Cocoa).
     package static func widgets(_ state: DockPanelState, iconSize: CGFloat, panel: CGRect) -> CGRect {
         let length = state.widgets.length, isVertical = state.placement.isVertical

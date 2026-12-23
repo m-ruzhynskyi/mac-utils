@@ -14,10 +14,13 @@ package struct WidgetLayout: Equatable {
     package let places: [Place]
     package let length: CGFloat
 
-    package init(tiles: [MiniWindowConfig], readings: [MonitorReading], hasMusic: Bool = false, iconSize: CGFloat, isVertical: Bool, hasTrash: Bool) {
+    package init(tiles: [MiniWindowConfig], readings: [MonitorReading], hasMusic: Bool = false, iconSize: CGFloat, isVertical: Bool, hasTrash: Bool, limit: CGFloat = .infinity) {
         var lengths = tiles.map { (Element.tile($0.id), MiniWindowMetrics.length($0.size, iconSize: iconSize, isVertical: isVertical)) }
         if !readings.isEmpty { lengths.append((.monitor, Self.monitor(readings, iconSize: iconSize, isVertical: isVertical))) }
         if hasMusic { lengths.append((.music, iconSize)) }
+        let tail = hasTrash ? Self.spacing + Self.divider : 0
+        func total() -> CGFloat { Self.divider + lengths.map { $0.1 + Self.spacing }.reduce(0, +) + tail }
+        while !lengths.isEmpty, total() > limit { lengths.removeLast() }
         guard !lengths.isEmpty else { (places, length) = ([], 0); return }
         var at = Self.divider + Self.spacing, places: [Place] = []
         for (element, length) in lengths {
@@ -25,7 +28,7 @@ package struct WidgetLayout: Equatable {
             at += length + Self.spacing
         }
         self.places = places
-        length = at - Self.spacing + (hasTrash ? Self.spacing + Self.divider : 0)
+        length = at - Self.spacing + tail
     }
 
     /// Место в ряду монитора.

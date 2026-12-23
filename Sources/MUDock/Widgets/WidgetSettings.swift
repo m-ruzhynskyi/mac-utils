@@ -30,6 +30,26 @@ package struct MiniWindowConfig: Codable, Equatable, Identifiable, Sendable {
         self.bundleID = bundleID; self.appName = appName; self.title = title; self.windowID = windowID; self.pid = pid
     }
 
+    /// Обязательна только программа: новое или незнакомое поле другой версии не должно стереть плитку.
+    package init(from decoder: Decoder) throws {
+        let box = try decoder.container(keyedBy: CodingKeys.self)
+        func value<T: Decodable>(_ key: CodingKeys, _ fallback: T) -> T { ((try? box.decodeIfPresent(T.self, forKey: key)) ?? nil) ?? fallback }
+        bundleID = try box.decode(String.self, forKey: .bundleID)
+        id = value(.id, UUID())
+        appName = value(.appName, bundleID)
+        title = value(.title, "")
+        windowID = value(.windowID, 0)
+        pid = value(.pid, 0)
+        // Рамка вне окна — испорченная. Хорошую не пересчитываем: доли сдвигались бы при каждой загрузке.
+        let part = value(.crop, Self.whole), smallest = MiniWindowCrop.minSide / 2
+        crop = Self.whole.insetBy(dx: -0.001, dy: -0.001).contains(part) && part.width >= smallest && part.height >= smallest ? part : Self.whole
+        size = value(.size, .medium)
+        isSmooth = value(.isSmooth, false)
+        click = value(.click, .open)
+        signal = value(.signal, .none)
+        display = value(.display, nil)
+    }
+
     package var name: String { title.isEmpty ? appName : title }
 }
 

@@ -36,6 +36,37 @@ final class DockWidgetsTests: XCTestCase {
         }
     }
 
+    /// Любой набор виджетов на любом краю: панель не выходит за экран, а программы не пропадают все под «+N».
+    func testPanelNeverLeavesScreen() {
+        let tiles = (0..<3).map { _ in
+            var tile = MiniWindowConfig(bundleID: "a", appName: "A", title: "", windowID: 1, pid: 1)
+            tile.size = .large
+            return tile
+        }
+        let rings: [MonitorReading] = [.cpu, .memory, .gpu, .battery, .temperature, .pcPing], texts: [MonitorReading] = [.compressed, .top, .thermal, .disk, .uptime, .pcPower]
+        for placement in [DockPlacement.bottom, .left, .right] {
+            let isVertical = placement.isVertical
+            let sides: [CGFloat] = [480, 600, 743, 800, 1400]
+            for side in sides { for count in [0, 1, 5, 40] { for readings in [[], rings, texts] { for windows in 0...3 {
+                for trash in [DockTrashState.empty, nil] {
+                    var state = state(0, items: count, placement: placement, trash: trash)
+                    let area = isVertical ? CGRect(x: 0, y: 0, width: 1200, height: side) : CGRect(x: 0, y: 0, width: side, height: 800)
+                    func layout(_ size: CGFloat, _ limit: CGFloat) -> WidgetLayout {
+                        WidgetLayout(tiles: Array(tiles.prefix(windows)), readings: readings, hasMusic: true, iconSize: size, isVertical: isVertical, hasTrash: trash != nil, limit: limit)
+                    }
+                    state.widgets = DockMetrics.widgets(state, visible: area) { DockWidgetSpan(length: layout($0, $1).length, revision: 1, iconSize: $0, limit: $1) }
+                    let fit = DockMetrics.fit(state, visible: area), slots = fit.shown + (fit.shown < count ? 1 : 0)
+                    let note = "\(placement) \(side) \(count) \(readings.count) \(windows)"
+                    XCTAssertLessThanOrEqual(DockMetrics.length(count: slots, iconSize: fit.iconSize, state: state, widgets: state.widgets.length), side, note)
+                    XCTAssertGreaterThanOrEqual(fit.shown, min(count, DockMetrics.minItems), note)
+                    // Полоса посчитана для того же размера, что и значки.
+                    XCTAssertEqual(state.widgets.length, layout(fit.iconSize, state.widgets.limit).length, note)
+                    if side >= 743 { XCTAssertFalse(state.widgets.isEmpty, note) }
+                }
+            } } } }
+        }
+    }
+
     /// Без «Универсального доступа» свёрнутое окно плитки — не закрытое (W6).
     func testKnownWindowIsAwayNotClosed() throws {
         func entry(_ id: Int, _ pid: Int) throws -> CGWindowEntry {

@@ -89,8 +89,8 @@ struct MiniWindowTileView: View {
         Button(action: click) {
             ZStack {
                 Color.dsBg
-                MiniWindowPictureView(picture: tile.picture).opacity(isGone ? 0 : tile.status == .paused ? 0.6 : 1)
-                if let symbol { Image(systemName: symbol).font(.system(size: 14, weight: .semibold)).foregroundStyle(tile.status == .paused ? Color.dsText : .dsMute) }
+                MiniWindowPictureView(picture: tile.picture).opacity(isGone ? 0 : [.paused, .stopped].contains(tile.status) ? 0.6 : 1)
+                if let symbol { Image(systemName: symbol).font(.system(size: 14, weight: .semibold)).foregroundStyle([.paused, .stopped].contains(tile.status) ? Color.dsText : .dsMute) }
             }
             .frame(width: size.width, height: size.height)
             .clipShape(shape)
@@ -101,7 +101,7 @@ struct MiniWindowTileView: View {
             .contentShape(shape)
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(L("Мини-окно: %@", tile.config.name))
+        .accessibilityLabel(L("Мини-окно: %@", tile.name))
         .accessibilityValue([MiniWindowText.status(tile.status), tile.hasDot ? L("есть сигнал") : nil].compactMap { $0 }.joined(separator: ", "))
         .widgetMenu(isHidden: hidesTips) {
             if !isGone { Button(L("Вытащить"), action: pull) }
@@ -111,14 +111,14 @@ struct MiniWindowTileView: View {
         }
     }
 
-    private var isGone: Bool { [.missing, .ambiguous, .denied].contains(tile.status) }
+    private var isGone: Bool { tile.status.isGone }
 
     private var symbol: String? {
         switch tile.status {
         case .live: return nil
         case .waiting: return tile.picture.surface == nil ? "macwindow" : nil
-        case .paused: return "pause.fill"
-        case .missing: return "macwindow.badge.plus"
+        case .paused, .stopped: return "pause.fill"
+        case .missing, .concealed: return "macwindow.badge.plus"
         case .ambiguous: return "questionmark"
         case .denied: return "lock.fill"
         }
@@ -130,6 +130,8 @@ enum MiniWindowText {
         switch status {
         case .live, .waiting: return nil
         case .paused: return L("Окно сейчас не видно, показан последний кадр")
+        case .stopped: return L("Показ остановлен. Нажмите, чтобы продолжить")
+        case .concealed: return L("Окно недоступно")
         case .missing: return L("Окно закрыто")
         case .ambiguous: return L("Подходят несколько окон")
         case .denied: return L("Нет разрешения «Запись экрана»")
@@ -146,7 +148,7 @@ struct MiniWindowCardView: View {
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: DS.Radius.control, style: .continuous)
-        let isGone = [.missing, .ambiguous, .denied].contains(tile.status)
+        let isGone = tile.status.isGone
         VStack(alignment: .leading, spacing: DS.Space.s) {
             if !isGone {
                 MiniWindowPictureView(picture: tile.picture).frame(width: picture.width, height: picture.height)
@@ -155,7 +157,7 @@ struct MiniWindowCardView: View {
             }
             HStack(spacing: DS.Space.m) {
                 VStack(alignment: .leading, spacing: DS.Space.xxs) {
-                    Text(tile.config.name).font(DS.Font.bodyStrong).foregroundStyle(.dsText).lineLimit(1).truncationMode(.middle)
+                    Text(tile.name).font(DS.Font.bodyStrong).foregroundStyle(.dsText).lineLimit(1).truncationMode(.middle)
                     Text(MiniWindowText.status(tile.status) ?? tile.config.appName).font(DS.Font.rowSub).foregroundStyle(.dsMute).lineLimit(2)
                 }
                 Spacer(minLength: 0)

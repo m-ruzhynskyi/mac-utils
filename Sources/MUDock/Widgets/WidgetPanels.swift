@@ -19,7 +19,7 @@ final class WidgetCard {
     private(set) var target: Target?
     private let panel = DockPickerPanel()
     private var wasOrdered = false
-    private var monitor: Any?
+    private var monitors: [Any] = []
 
     var windowNumber: Int { panel.windowNumber }
     var frame: CGRect { target == nil ? .zero : panel.frame }
@@ -29,7 +29,7 @@ final class WidgetCard {
         return CGSize(width: max(1, width.rounded()), height: max(1, (width / aspect).rounded()))
     }
 
-    func open(_ target: Target, content: AnyView, anchor: CGPoint, strip: DockWidgetStrip, veil: DockVeil, dismiss: @escaping @MainActor () -> Void) {
+    func open(_ target: Target, content: AnyView, anchor: CGPoint, strip: DockWidgetStrip, veil: DockVeil, isOnWidget: @escaping @MainActor () -> Bool, dismiss: @escaping @MainActor () -> Void) {
         close()
         self.target = target
         let host = FirstMouseHostingView(rootView: content)
@@ -41,10 +41,18 @@ final class WidgetCard {
         wasOrdered = true
         veil.reveal(panel, isNew: isNew) { panel.orderFrontRegardlessOnScreen("Dock: карточка виджета") }
         guard target.isSticky, !AppEnvironment.isRunningTests else { return }
-        monitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown]) { _ in
-            MainActor.assumeIsolated { dismiss() }
-        }
+        // Клик мимо: в чужом окне и в своём — по остальному Dock, в настройках.
+        let clicks: NSEvent.EventTypeMask = [.leftMouseDown, .rightMouseDown, .otherMouseDown]
+        monitors = [NSEvent.addGlobalMonitorForEvents(matching: clicks) { _ in MainActor.assumeIsolated { dismiss() } },
+                    NSEvent.addLocalMonitorForEvents(matching: clicks) { [weak self] event in
+                        let window = event.window
+                        MainActor.assumeIsolated { if self?.isOutside(window, isOnWidget: isOnWidget()) == true { dismiss() } }
+                        return event
+                    }].compactMap { $0 }
     }
+
+    /// Клик по самому виджету карточку закрывает сам: иначе второй клик открыл бы её снова.
+    func isOutside(_ window: NSWindow?, isOnWidget: Bool) -> Bool { window !== panel && !(window is DockPanel && isOnWidget) }
 
     /// Курсор над карточкой или на пути к ней от панели.
     func holds(_ cursor: CGPoint, panel dock: CGRect) -> Bool {
@@ -56,8 +64,8 @@ final class WidgetCard {
     }
 
     func close() {
-        if let monitor { NSEvent.removeMonitor(monitor) }
-        monitor = nil
+        monitors.forEach(NSEvent.removeMonitor)
+        monitors = []
         target = nil
         panel.orderOut(nil)
         panel.contentView = nil
@@ -154,7 +162,16 @@ final class MiniWindowPopout {
 
     var windowNumber: Int { panel.windowNumber }
     var pictureSize: CGSize { CGSize(width: panel.frame.width, height: max(1, panel.frame.height - Self.bar)) }
-    func show(_ veil: DockVeil) { veil.reveal(panel, isNew: true) { panel.orderFrontRegardlessOnScreen("Dock: вытащенное мини-окно") } }
+    private(set) var isShown = false
+    func hide() {
+        isShown = false
+        panel.orderOut(nil)
+    }
+    /// Пока окна не было, трансляция могла начаться: каждый раз — как новое.
+    func show(_ veil: DockVeil) {
+        isShown = true
+        veil.reveal(panel, isNew: true) { panel.orderFrontRegardlessOnScreen("Dock: вытащенное мини-окно") }
+    }
     func close() { panel.orderOut(nil); panel.contentView = nil }
 
     private final class PopoutPanel: NSPanel {
@@ -173,7 +190,7 @@ struct MiniWindowPopoutView: View {
         VStack(spacing: 0) {
             ZStack {
                 Color.dsBg
-                MiniWindowPictureView(picture: tile.picture)
+                if !tile.status.isGone { MiniWindowPictureView(picture: tile.picture) }
                 if let status = MiniWindowText.status(tile.status) {
                     Text(status).font(DS.Font.rowSub).foregroundStyle(.dsText).multilineTextAlignment(.center)
                         .padding(.horizontal, DS.Space.s).padding(.vertical, DS.Space.xs).background(Color.dsPanel, in: Capsule()).padding(DS.Space.s)
@@ -183,12 +200,12 @@ struct MiniWindowPopoutView: View {
                 Button(action: open) {
                     HStack(spacing: DS.Space.xs) {
                         if tile.hasDot { Circle().fill(Color.dsRec).frame(width: 8, height: 8) }
-                        Text(tile.config.name).font(DS.Font.rowSub).foregroundStyle(.dsText).lineLimit(1).truncationMode(.middle)
+                        Text(tile.name).font(DS.Font.rowSub).foregroundStyle(.dsText).lineLimit(1).truncationMode(.middle)
                     }
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel(L("Перейти к окну: %@", tile.config.name))
+                .accessibilityLabel(L("Перейти к окну: %@", tile.name))
                 Spacer(minLength: 0)
                 Button(L("Вернуть в Dock"), action: back).buttonStyle(.graphite(.secondary, size: .compact)).fixedSize()
             }

@@ -12,7 +12,7 @@ package final class WindowStream: NSObject, SCStreamOutput, SCStreamDelegate, @u
     private let queue = DispatchQueue(label: "macutils.window-stream")
     private let inspect: (@Sendable (IOSurface) -> [UInt8])?
     private let onFrame: Frame
-    private let onStop: @MainActor () -> Void
+    private let onStop: @MainActor (Bool) -> Void
     /// Создаётся один раз в `init`, дальше только читается.
     private var stream: SCStream!
 
@@ -21,9 +21,9 @@ package final class WindowStream: NSObject, SCStreamOutput, SCStreamDelegate, @u
         try await SCShareableContent.excludingDesktopWindows(true, onScreenWindowsOnly: false).windows.first { $0.windowID == id }
     }
 
-    /// `onStop` — macOS остановила захват сама (окно закрыли, разрешение забрали).
+    /// `onStop` — захват остановили не мы: окно закрыли, разрешение забрали. true — человек сам, кнопкой macOS в строке меню.
     package init(window: SCWindow, configuration: SCStreamConfiguration, inspect: (@Sendable (IOSurface) -> [UInt8])? = nil,
-                 onFrame: @escaping Frame, onStop: @escaping @MainActor () -> Void) throws {
+                 onFrame: @escaping Frame, onStop: @escaping @MainActor (Bool) -> Void) throws {
         self.inspect = inspect
         self.onFrame = onFrame
         self.onStop = onStop
@@ -47,7 +47,8 @@ package final class WindowStream: NSObject, SCStreamOutput, SCStreamDelegate, @u
     }
 
     package func stream(_ stream: SCStream, didStopWithError error: Error) {
-        DispatchQueue.main.async { [onStop] in MainActor.assumeIsolated { onStop() } }
+        let isByUser = (error as? SCStreamError)?.code == .userStopped
+        DispatchQueue.main.async { [onStop] in MainActor.assumeIsolated { onStop(isByUser) } }
     }
 }
 

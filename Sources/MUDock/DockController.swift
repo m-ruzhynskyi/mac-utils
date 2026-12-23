@@ -62,6 +62,8 @@ package final class DockController: ObservableObject {
     package var openSettings: () -> Void = {}
     /// Виджеты: подключает `DockWidgetsGlue`.
     package weak var widgets: DockWidgets?
+    /// Окна «Скрытого экрана» из последнего `widgetWindows`.
+    private(set) var concealedWindows: Set<CGWindowID> = []
     /// Окна панелей или выбора появились либо исчезли: трансляции пора обновить, что она скрывает.
     package var onWindowsChange: () -> Void = {}
     private var lastWindowNumbers: Set<Int> = []
@@ -797,9 +799,13 @@ extension DockController {
 
     private func withWidgets(_ states: [DockPanelState]) -> [DockPanelState] {
         guard let widgets else { return states }
+        let areas = Dictionary(NSScreen.screens.compactMap { s in s.displayID.map { ($0, s.visibleFrame) } }, uniquingKeysWith: { first, _ in first })
         return states.map { state in
             var state = state
-            state.widgets = widgets.span(display: state.displayID, placement: state.placement, iconSize: state.iconSize, hasTrash: state.trash != nil)
+            guard let area = areas[state.displayID] else { return state }
+            state.widgets = DockMetrics.widgets(state, visible: area) {
+                widgets.span(display: state.displayID, placement: state.placement, iconSize: $0, hasTrash: state.trash != nil, limit: $1)
+            }
             return state
         }
     }
@@ -807,7 +813,8 @@ extension DockController {
     private func widgetView(_ state: DockPanelState) -> ((CGFloat) -> AnyView)? {
         guard let widgets, !state.widgets.isEmpty else { return nil }
         let isLive = environment.isLive()
-        return { widgets.view(display: state.displayID, placement: state.placement, baseSize: state.iconSize, iconSize: $0, hasTrash: state.trash != nil, hidesTips: isLive) }
+        return { widgets.view(display: state.displayID, placement: state.placement, baseSize: state.widgets.iconSize, iconSize: $0, hasTrash: state.trash != nil,
+                              limit: state.widgets.limit, hidesTips: isLive) }
     }
 
     private func updateWidgets(_ cursor: CGPoint) {
@@ -815,7 +822,8 @@ extension DockController {
             guard let panel = panels[state.displayID], !state.widgets.isEmpty else { return nil }
             let size = DockMetrics.fit(state, visible: panel.visibleArea).iconSize
             return DockWidgetStrip(display: state.displayID, frame: DockMetrics.widgets(state, iconSize: size, panel: panel.dockFrame),
-                                   panel: panel.dockFrame, visible: panel.visibleArea, placement: state.placement, isShown: panel.isShown)
+                                   panel: panel.dockFrame, visible: panel.visibleArea, placement: state.placement, isShown: panel.isShown,
+                                   iconSize: state.widgets.iconSize, limit: state.widgets.limit)
         }, cursor: cursor)
     }
 
@@ -835,6 +843,7 @@ extension DockController {
         let displays = Self.widgetDisplays()
         let open = DockWidgetWindows.open(windows, displays: displays, hidden: Set(displays.map(\.id).filter(environment.isHiddenDisplay)),
                                           isChosen: { [environment] in environment.isChosenHidden(apps[$0]?.app.bundleID) })
+        concealedWindows = Set(windows.map(\.id)).subtracting(open.map(\.id))
         let titles = CGWindowEntry.titles(open.map(\.id))
         return open.compactMap { window in
             guard let app = apps[window.pid]?.app, let bundleID = app.bundleID else { return nil }

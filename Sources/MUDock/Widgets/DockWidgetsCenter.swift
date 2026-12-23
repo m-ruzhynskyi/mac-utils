@@ -71,8 +71,8 @@ package final class DockWidgetsCenter: ObservableObject, DockWidgets {
     }
     package var readings: [MonitorReading] { monitor.shown(settings.monitor) }
 
-    package func layout(on display: CGDirectDisplayID, iconSize: CGFloat, isVertical: Bool, hasTrash: Bool) -> WidgetLayout {
-        WidgetLayout(tiles: docked(on: display), readings: readings, hasMusic: settings.music, iconSize: iconSize, isVertical: isVertical, hasTrash: hasTrash)
+    package func layout(on display: CGDirectDisplayID, iconSize: CGFloat, isVertical: Bool, hasTrash: Bool, limit: CGFloat = .infinity) -> WidgetLayout {
+        WidgetLayout(tiles: docked(on: display), readings: readings, hasMusic: settings.music, iconSize: iconSize, isVertical: isVertical, hasTrash: hasTrash, limit: limit)
     }
 
     private func rebuild() {
@@ -89,6 +89,7 @@ package final class DockWidgetsCenter: ObservableObject, DockWidgets {
         }
         if case .tile(let id)? = card.target?.element, !ids.contains(id) { closeCard() }
         if card.target?.element == .music, !settings.music { closeCard() }
+        if card.target?.element == .monitor, readings.isEmpty { closeCard() }
         syncMusic()
         refreshPanel()
     }
@@ -120,12 +121,13 @@ package final class DockWidgetsCenter: ObservableObject, DockWidgets {
 
     // MARK: DockWidgets
 
-    package func span(display: CGDirectDisplayID, placement: DockPlacement, iconSize: CGFloat, hasTrash: Bool) -> DockWidgetSpan {
-        DockWidgetSpan(length: layout(on: display, iconSize: iconSize, isVertical: placement.isVertical, hasTrash: hasTrash).length, revision: revision)
+    package func span(display: CGDirectDisplayID, placement: DockPlacement, iconSize: CGFloat, hasTrash: Bool, limit: CGFloat = .infinity) -> DockWidgetSpan {
+        DockWidgetSpan(length: layout(on: display, iconSize: iconSize, isVertical: placement.isVertical, hasTrash: hasTrash, limit: limit).length, revision: revision,
+                       iconSize: iconSize, limit: limit)
     }
 
-    package func view(display: CGDirectDisplayID, placement: DockPlacement, baseSize: CGFloat, iconSize: CGFloat, hasTrash: Bool, hidesTips: Bool) -> AnyView {
-        AnyView(WidgetStripView(center: self, layout: layout(on: display, iconSize: baseSize, isVertical: placement.isVertical, hasTrash: hasTrash), display: display,
+    package func view(display: CGDirectDisplayID, placement: DockPlacement, baseSize: CGFloat, iconSize: CGFloat, hasTrash: Bool, limit: CGFloat = .infinity, hidesTips: Bool) -> AnyView {
+        AnyView(WidgetStripView(center: self, layout: layout(on: display, iconSize: baseSize, isVertical: placement.isVertical, hasTrash: hasTrash, limit: limit), display: display,
                                 iconSize: iconSize, isVertical: placement.isVertical, hasTrash: hasTrash, hidesTips: hidesTips))
     }
 
@@ -145,6 +147,7 @@ package final class DockWidgetsCenter: ObservableObject, DockWidgets {
            let next = strips.first(where: { $0.display == target.display }), was.placement != next.placement { closeCard() }
         self.strips = strips
         if !isDockRunning() { closePopouts(); notice.hide() }
+        syncPopouts()
         syncTimer()
         syncMusic()
         updateCard(cursor)
@@ -173,7 +176,7 @@ package final class DockWidgetsCenter: ObservableObject, DockWidgets {
 
     /// Свой таймер идёт, только пока есть на что смотреть. Экран заблокирован — стоит; снова запустит его панель своим `update`.
     var needsTimer: Bool {
-        isUsed && isDockRunning() && !system.isAway() && (strips.contains(where: \.isShown) || !popouts.isEmpty || editorWatches)
+        isUsed && isDockRunning() && !system.isAway() && (strips.contains(where: \.isShown) || !popouts.isEmpty && !system.isPanelAway() || editorWatches)
     }
 
     private func syncTimer() {
@@ -193,13 +196,13 @@ package final class DockWidgetsCenter: ObservableObject, DockWidgets {
         guard isDockRunning(), !system.isAway() else { return nil }
         var sizes: [CGSize] = []
         if !out.contains(config.id) {
-            for strip in strips where strip.isShown && docked(on: strip.display).contains(where: { $0.id == config.id }) {
+            for strip in strips where strip.isShown && layout(for: strip).places.contains(where: { $0.element == .tile(config.id) }) {
                 let length = MiniWindowMetrics.length(config.size, iconSize: 56, isVertical: strip.placement.isVertical)
                 sizes.append(strip.placement.isVertical ? CGSize(width: 56, height: length) : CGSize(width: length, height: 56))
             }
         }
         if let target = card.target, target.element == .tile(config.id) { sizes.append(target.picture) }
-        if let popout = popouts[config.id] { sizes.append(popout.pictureSize) }
+        if !system.isPanelAway(), let popout = popouts[config.id] { sizes.append(popout.pictureSize) }
         guard !sizes.isEmpty else { return nil }
         return CGSize(width: sizes.map(\.width).max() ?? 0, height: sizes.map(\.height).max() ?? 0)
     }
@@ -215,7 +218,8 @@ package final class DockWidgetsCenter: ObservableObject, DockWidgets {
             // Без разрешения список окон не нужен.
             let windows = system.canCapture() ? system.windows(settings.windows.map { tiles[$0.id]?.config.windowID ?? $0.windowID }) : [], onScreen = system.canCapture() ? system.onScreen() : []
             let scale = NSScreen.screens.map(\.backingScaleFactor).max() ?? 2
-            for (id, size) in wanted { tiles[id]?.tick(windows: windows, onScreen: onScreen, target: size, scale: scale) }
+            let concealed = system.canCapture() ? system.concealed() : []
+            for (id, size) in wanted { tiles[id]?.tick(windows: windows, onScreen: onScreen, concealed: concealed, target: size, scale: scale) }
         }
         if timer != nil, !needsTimer { timer?.invalidate(); timer = nil }
         rememberWindows()
@@ -228,6 +232,7 @@ package final class DockWidgetsCenter: ObservableObject, DockWidgets {
         // ПК настроили или датчик пропал: полоса меняет длину.
         if readings != shownReadings {
             shownReadings = readings
+            if card.target?.element == .monitor, readings.isEmpty { closeCard() }
             revision += 1
             changed()
         }
@@ -286,15 +291,17 @@ package final class DockWidgetsCenter: ObservableObject, DockWidgets {
         cardTimer = timer
     }
 
+    private func isOnWidget(_ point: CGPoint) -> Bool { strips.contains { $0.isShown && place(at: point, in: $0) != nil } }
+
     private func place(at point: CGPoint, in strip: DockWidgetStrip) -> WidgetLayout.Place? {
         layout(for: strip).place(at: point, in: strip)
     }
 
     /// Раскладка полосы: с корзиной или без — видно по длине.
     private func layout(for strip: DockWidgetStrip) -> WidgetLayout {
-        let isVertical = strip.placement.isVertical, size = DockController.shared.settings.iconSize.points
-        let plain = layout(on: strip.display, iconSize: size, isVertical: isVertical, hasTrash: false)
-        return plain.length == (isVertical ? strip.frame.height : strip.frame.width) ? plain : layout(on: strip.display, iconSize: size, isVertical: isVertical, hasTrash: true)
+        let isVertical = strip.placement.isVertical, size = strip.iconSize ?? DockController.shared.settings.iconSize.points
+        let plain = layout(on: strip.display, iconSize: size, isVertical: isVertical, hasTrash: false, limit: strip.limit)
+        return plain.length == (isVertical ? strip.frame.height : strip.frame.width) ? plain : layout(on: strip.display, iconSize: size, isVertical: isVertical, hasTrash: true, limit: strip.limit)
     }
 
     private func openCard(_ place: WidgetLayout.Place, _ strip: DockWidgetStrip, isSticky: Bool) {
@@ -320,7 +327,8 @@ package final class DockWidgetsCenter: ObservableObject, DockWidgets {
             content = AnyView(MusicCardView(model: music))
         }
         card.open(WidgetCard.Target(display: strip.display, element: place.element, isSticky: isSticky, picture: picture), content: content,
-                  anchor: WidgetLayout.anchor(place, in: strip), strip: strip, veil: veil()) { [weak self] in self?.closeCard() }
+                  anchor: WidgetLayout.anchor(place, in: strip), strip: strip, veil: veil(),
+                  isOnWidget: { [weak self] in self?.isOnWidget(NSEvent.mouseLocation) == true }) { [weak self] in self?.closeCard() }
         watchCard(!isSticky)
         noteWindows()
         tick()
@@ -361,7 +369,10 @@ package final class DockWidgetsCenter: ObservableObject, DockWidgets {
             guard let tile = tiles[id] else { return }
             tile.clearDot()
             switch tile.status {
-            case .missing, .ambiguous, .denied: openEditor(id)
+            case .missing, .ambiguous, .denied, .concealed: openEditor(id)
+            case .stopped:
+                tile.resume()
+                tick()
             case .waiting, .live, .paused:
                 if tile.config.click == .open { open(tile) } else if !isSame { openCard(place, strip, isSticky: true) }
             }
@@ -369,6 +380,8 @@ package final class DockWidgetsCenter: ObservableObject, DockWidgets {
     }
 
     func open(_ tile: MiniWindowTile) {
+        // Имя на вытащенном окне — та же просьба продолжить, что и клик по плитке.
+        if tile.status == .stopped { tile.resume(); return tick() }
         guard let window = tile.window else { return }
         tile.clearDot()
         system.show(window)
@@ -395,6 +408,18 @@ package final class DockWidgetsCenter: ObservableObject, DockWidgets {
         refreshPanel()
     }
 
+    /// Звонок на «Скрытом экране»: панели нет — вытащенных окон тоже. Кончился — они там же.
+    private func syncPopouts() {
+        let isHidden = system.isPanelAway()
+        let wrong = popouts.values.filter { $0.isShown == isHidden }
+        guard !wrong.isEmpty else { return }
+        for popout in wrong { isHidden ? popout.hide() : popout.show(veil()) }
+        noteWindows()
+    }
+
+    /// Для тестов: сколько вытащенных окон на экране.
+    var shownPopouts: Int { popouts.values.filter(\.isShown).count }
+
     private func closePopouts() {
         guard !popouts.isEmpty else { return }
         popouts.values.forEach { $0.close() }
@@ -419,9 +444,19 @@ package final class DockWidgetsCenter: ObservableObject, DockWidgets {
         }
         guard !system.panels().isEmpty else { return .noPanel }
         guard system.canCapture() else { return .noPermission }
-        guard settings.windows.count < DockWidgetSettings.maxWindows else { return .full }
         // Служебных окон и окон «Скрытого экрана» в списке нет.
-        guard let window = system.windows([id]).first(where: { $0.id == id && $0.pid == pid }) else { return .unavailable }
+        let windows = system.windows([id] + settings.windows.map(\.windowID))
+        // Программу перезапустили, пока панель была спрятана: плитка ещё помнит прежний номер окна.
+        let found = settings.windows.filter { config in
+            guard case .found(let window) = MiniWindowMatch.find(tiles[config.id]?.config ?? config, in: windows) else { return false }
+            return window.id == id && window.pid == pid
+        }.map(\.id)
+        if !found.isEmpty {
+            settings.windows.removeAll { found.contains($0.id) }
+            return .removed
+        }
+        guard settings.windows.count < DockWidgetSettings.maxWindows else { return .full }
+        guard let window = windows.first(where: { $0.id == id && $0.pid == pid }) else { return .unavailable }
         add(window, display: DockComposer.display(of: window.frame, in: system.displays()).map(system.displayKey))
         return .added
     }

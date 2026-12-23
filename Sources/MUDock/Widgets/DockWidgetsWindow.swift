@@ -85,7 +85,11 @@ package final class WidgetsEditorModel: ObservableObject {
         selected = id
         preview = pictures[window.id]
         loading?.cancel()
-        loading = Task { await loadPreview() }
+        // Выбор окна прервал загрузку списка: остальные миниатюры догружаем.
+        loading = Task {
+            await loadPreview()
+            await loadPictures(onlyMissing: true)
+        }
     }
 
     package func remove() {
@@ -131,9 +135,9 @@ package final class WidgetsEditorModel: ObservableObject {
         preview = image
     }
 
-    private func loadPictures() async {
+    private func loadPictures(onlyMissing: Bool = false) async {
         guard let content = await Self.content() else { return }
-        for id in windows.map(\.id) {
+        for id in windows.map(\.id) where !onlyMissing || pictures[id] == nil {
             guard !Task.isCancelled, let window = content[id] else { continue }
             let image = await WindowThumbnail.capture(window, maxSide: 90)
             guard !Task.isCancelled else { return }

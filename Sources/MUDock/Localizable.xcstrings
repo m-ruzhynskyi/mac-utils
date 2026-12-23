@@ -1497,6 +1497,23 @@
         }
       }
     },
+    "Окно недоступно" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Window unavailable"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Вікно недоступне"
+          }
+        }
+      }
+    },
     "Окно сейчас не видно, показан последний кадр" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1918,6 +1935,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Позиція"
+          }
+        }
+      }
+    },
+    "Показ остановлен. Нажмите, чтобы продолжить" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stopped. Click to resume"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Показ зупинено. Натисніть, щоб продовжити"
           }
         }
       }

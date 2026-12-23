@@ -127,6 +127,16 @@ package final class NowPlaying: NSObject, ObservableObject {
     /// Перезапуски подряд без единого ответа: помощник, который не загружается вовсе, не дёргаем бесконечно.
     private var restarts = 0
     private static let maxRestarts = 3
+    /// Проработал столько — следующее падение считаем новым. По первому ответу нельзя: тот, что падает сразу после него,
+    /// перезапускался бы вечно.
+    static let steady: TimeInterval = 60
+    private var startedAt: TimeInterval = 0
+
+    /// Который это перезапуск подряд; nil — хватит.
+    static func nextRestart(after restarts: Int, ranFor: TimeInterval) -> Int? {
+        let next = (ranFor >= steady ? 0 : restarts) + 1
+        return next <= maxRestarts ? next : nil
+    }
     private var lines = LineBuffer()
     private var outputHandle: FileHandle?
     /// Хеш данных обложки текущего трека: по нему решаем, пересоздавать ли NSImage.
@@ -205,6 +215,7 @@ package final class NowPlaying: NSObject, ObservableObject {
         do {
             try process.run()
             self.process = process
+            startedAt = ProcessInfo.processInfo.systemUptime
             self.input = input.fileHandleForWriting
             outputHandle = output.fileHandleForReading
             lines.reset()
@@ -233,15 +244,14 @@ package final class NowPlaying: NSObject, ObservableObject {
         artworkHash = nil
         failed = true
         // Пока плеер на экране, пробуем снова: на панели Dock он виден всегда, и сам бы не ожил.
-        guard restarts < Self.maxRestarts, users > 0 else { return }
-        restarts += 1
+        guard users > 0, let next = Self.nextRestart(after: restarts, ranFor: ProcessInfo.processInfo.systemUptime - startedAt) else { return }
+        restarts = next
         DispatchQueue.main.asyncAfter(deadline: .now() + Double(restarts) * 5) { [weak self] in
             MainActor.assumeIsolated { if let self, self.users > 0 { self.start() } }
         }
     }
 
     private func receive(_ data: Data) {
-        restarts = 0
         for line in lines.feed(data) {
             guard let json = try? JSONSerialization.jsonObject(with: line) as? [String: Any] else { continue }
             let title = json["title"] as? String ?? ""
