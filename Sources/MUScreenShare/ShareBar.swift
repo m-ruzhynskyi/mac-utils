@@ -19,6 +19,10 @@ package final class ShareBar: NSObject, ObservableObject {
     @Published package private(set) var hidden = false
     private var panel: NSPanel?
     private var statusItem: NSStatusItem?
+    private var place: ShareBarPlace?
+    /// Монитор, где плашка появилась: «Сменить экран» её за собой не тянет.
+    private var home = ""
+    private var drag: ShareBarDrag?
     private var changes: Set<AnyCancellable> = []
 
     package var windowNumber: Int? { panel?.windowNumber }
@@ -36,6 +40,7 @@ package final class ShareBar: NSObject, ObservableObject {
         HotKeyCenter.shared.register(id: HotKeyID.shareBar, keyCode: kVK_ANSI_B, modifiers: controlKey | optionKey) {
             AppRouter.shared.runHotKey(HotKeyID.shareBar)
         }
+        place = ShareBarPlace.decode(UserDefaults.standard.data(forKey: Pref.shareBarPlace))
         makePanel()
         makeStatusItem()
         let share = ScreenShare.shared
@@ -45,11 +50,16 @@ package final class ShareBar: NSObject, ObservableObject {
                        share.$reconnectAttempt.map { _ in () }.eraseToAnyPublisher()] {
             change.sink { DispatchQueue.main.async { MainActor.assumeIsolated { ShareBar.shared.refresh() } } }.store(in: &changes)
         }
+        // Монитор отключили или поменяли масштаб. Второй раз — когда система закончит переставлять окна сама.
+        let screens = NotificationCenter.default.publisher(for: NSApplication.didChangeScreenParametersNotification).map { _ in () }
+        screens.merge(with: screens.delay(for: .milliseconds(700), scheduler: DispatchQueue.main))
+            .sink { DispatchQueue.main.async { MainActor.assumeIsolated { ShareBar.shared.screensChanged() } } }.store(in: &changes)
         refresh()
     }
 
     package func end() {
         changes = []
+        drag = nil
         HotKeyCenter.shared.unregister(id: HotKeyID.shareBar)
         panel?.orderOut(nil)
         panel = nil
@@ -123,17 +133,16 @@ package final class ShareBar: NSObject, ObservableObject {
     // MARK: Окно
 
     private func makePanel() {
-        guard let screen = ScreenShare.shared.broadcastScreen ?? NSScreen.withMouse ?? NSScreen.main else { return }
+        guard let screen = currentScreen else { return }
+        home = ShareBarPlace.key(screen)
         let host = FirstMouseHostingView(rootView: ShareBarContent())
-        let size = host.fittingSize
-        let panel = HUDPanel(contentRect: NSRect(x: screen.visibleFrame.midX - size.width / 2, y: screen.visibleFrame.maxY - size.height - 8,
-                                                 width: size.width, height: size.height),
-                             styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+        guard let frame = frame(for: host.fittingSize) else { return }
+        let panel = HUDPanel(contentRect: frame, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         panel.isOpaque = false
         panel.backgroundColor = .clear
         panel.hasShadow = true
         panel.level = .statusBar
-        panel.isMovableByWindowBackground = true
+        panel.isMovableByWindowBackground = false // тянет ShareBarDragArea: держит край и помнит место
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
         panel.contentView = host
         self.panel = panel
@@ -155,15 +164,49 @@ package final class ShareBar: NSObject, ObservableObject {
         relayout()
     }
 
+    private var currentScreen: NSScreen? { ScreenShare.shared.broadcastScreen ?? NSScreen.withMouse ?? NSScreen.main }
+
+    /// Монитора, где стояла, сейчас нет — то же место на мониторе эфира; вернётся монитор — вернётся и плашка.
+    private func frame(for size: NSSize) -> NSRect? {
+        let key = place?.screen ?? home
+        guard let screen = NSScreen.screens.first(where: { ShareBarPlace.key($0) == key }) ?? currentScreen else { return nil }
+        let area = screen.visibleFrame
+        return (place ?? .standard(screen: key, area: area)).frame(size: size, area: area)
+    }
+
+    private func screensChanged() {
+        drag = nil
+        relayout()
+    }
+
+    // MARK: Перетаскивание
+
+    func dragBegan(at mouse: NSPoint) {
+        guard let panel else { return }
+        drag = ShareBarDrag(mouse: mouse, frame: panel.frame)
+    }
+
+    func dragMoved(to mouse: NSPoint) {
+        guard let drag, let panel, let screen = NSScreen.withMouse ?? panel.screen else { return }
+        let moved = drag.place(mouse: mouse, screen: ShareBarPlace.key(screen), area: screen.visibleFrame)
+        place = moved
+        panel.setFrame(moved.frame(size: panel.frame.size, area: screen.visibleFrame), display: true)
+    }
+
+    func dragEnded() {
+        guard drag != nil else { return }
+        drag = nil
+        if let place, let data = try? JSONEncoder().encode(place) { UserDefaults.standard.set(data, forKey: Pref.shareBarPlace) }
+    }
+
     /// Размер — по содержимому; верхний край и середина на месте, чтобы плашка не прыгала.
     private func relayout() {
         DispatchQueue.main.async { MainActor.assumeIsolated {
             guard let panel = ShareBar.shared.panel, let host = panel.contentView else { return }
             host.invalidateIntrinsicContentSize()
             host.layoutSubtreeIfNeeded()
-            let size = host.fittingSize, old = panel.frame
-            guard size != old.size else { return }
-            panel.setFrame(NSRect(x: old.midX - size.width / 2, y: old.maxY - size.height, width: size.width, height: size.height), display: true)
+            guard let frame = ShareBar.shared.frame(for: host.fittingSize), frame != panel.frame else { return }
+            panel.setFrame(frame, display: true)
         } }
     }
 
@@ -267,11 +310,11 @@ package struct ShareBarView: View {
     package var body: some View {
         VStack(alignment: .leading, spacing: DS.Space.m) {
             HStack(spacing: DS.Space.s) {
-                PulsingDot(color: attempt == nil ? .dsRec : DS.Tone.warning.text)
+                PulsingDot(color: attempt == nil ? .dsRec : DS.Tone.warning.text).allowsHitTesting(false)
                 if let attempt {
-                    Text(L("Нет связи. Пробую снова, %lld из %lld", attempt, ShareHostReconnect.delays.count)).font(DS.Font.bodyStrong).foregroundStyle(.dsText)
+                    Text(L("Нет связи. Пробую снова, %lld из %lld", attempt, ShareHostReconnect.delays.count)).font(DS.Font.bodyStrong).foregroundStyle(.dsText).allowsHitTesting(false)
                 } else {
-                    Text(L("Вас видят: %lld", viewers)).font(DS.Font.bodyStrong).foregroundStyle(.dsText)
+                    Text(L("Вас видят: %lld", viewers)).font(DS.Font.bodyStrong).foregroundStyle(.dsText).allowsHitTesting(false)
                     if requests > 0 { button(L("Запросов: %lld", requests), .primary, .requests).accessibilityHint(L("Показать запросы на подключение")) }
                     button(L("Рисовать"), requests > 0 ? .secondary : .primary, .draw)
                     button(L("Зрители"), .secondary, .section(.viewers))
@@ -286,8 +329,9 @@ package struct ShareBarView: View {
         }
         .padding(DS.Space.s)
         .padding(.leading, DS.Space.xs)
+        .background(ShareBarDragArea())
         .background(Color.dsPanel, in: RoundedRectangle(cornerRadius: DS.Radius.floating, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: DS.Radius.floating, style: .continuous).strokeBorder(Color.dsLine, lineWidth: 1))
+        .overlay(RoundedRectangle(cornerRadius: DS.Radius.floating, style: .continuous).strokeBorder(Color.dsLine, lineWidth: 1).allowsHitTesting(false))
     }
 
     private func button(_ title: String, _ kind: GraphiteButtonStyle.Kind, _ action: Action) -> some View {
@@ -331,8 +375,8 @@ package struct ShareBarView: View {
 
     private func card(_ title: String, _ text: String, yes: String, _ action: Action, no: String) -> some View {
         VStack(alignment: .leading, spacing: DS.Space.s) {
-            Text(title).font(DS.Font.dialogTitle).foregroundStyle(.dsText)
-            Text(text).font(DS.Font.rowSub).foregroundStyle(.dsMute).fixedSize(horizontal: false, vertical: true)
+            Text(title).font(DS.Font.dialogTitle).foregroundStyle(.dsText).allowsHitTesting(false)
+            Text(text).font(DS.Font.rowSub).foregroundStyle(.dsMute).fixedSize(horizontal: false, vertical: true).allowsHitTesting(false)
             HStack(spacing: DS.Space.s) {
                 button(yes, .primary, action)
                 button(no, .secondary, .closeSection)
