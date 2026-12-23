@@ -272,7 +272,7 @@ struct MonitorRing: View {
             }
             VStack(spacing: 0) {
                 (Text(label.number).font(DS.Font.manrope(14 * scale, .heavy, relativeTo: .caption))
-                    + Text(label.sign).font(DS.Font.manrope(8 * scale, .bold, relativeTo: .caption2)))
+                    + (label.sign == "⚡" ? Text(Image(systemName: "bolt.fill")) : Text(label.sign)).font(DS.Font.manrope(8 * scale, .bold, relativeTo: .caption2)))
                     .monospacedDigit().foregroundStyle(isHigh ? Color.dsRec : .dsText)
                 Text(MonitorText.short(reading)).font(DS.Font.manrope(8 * scale, .bold, relativeTo: .caption2)).foregroundStyle(.dsMute)
             }
@@ -354,7 +354,8 @@ enum MonitorText {
         case .internetPing: return L("пинг мс")
         case .pcPing: return L("ПК мс")
         case .pcPower: return L("ИБП")
-        case .battery, .thermal, .disk, .upload: return title(reading)
+        case .battery: return L("Заряд")
+        case .thermal, .disk, .upload: return title(reading)
         }
     }
 

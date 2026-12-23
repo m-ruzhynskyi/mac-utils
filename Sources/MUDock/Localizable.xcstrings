@@ -664,6 +664,23 @@
         }
       }
     },
+    "Заряд" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Charge"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Заряд"
+          }
+        }
+      }
+    },
     "Заряд и зарядка" : {
       "extractionState" : "manual",
       "localizations" : {

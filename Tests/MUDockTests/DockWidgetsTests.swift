@@ -31,7 +31,7 @@ final class DockWidgetsTests: XCTestCase {
             XCTAssertLessThan(DockMetrics.fit(full, visible: visible).shown, DockMetrics.fit(bare, visible: visible).shown)
             let panel = CGRect(x: 10, y: 50, width: 68, height: 700), strip = DockMetrics.widgets(full, iconSize: 48, panel: panel)
             XCTAssertEqual(strip.height, 300)
-            XCTAssertEqual(strip.minY, panel.minY + DockMetrics.padding + 48 + DockMetrics.spacing)
+            XCTAssertEqual(strip.minY, panel.minY + DockMetrics.padding + 48 + DockMetrics.dots + DockMetrics.spacing)
             XCTAssertTrue(panel.contains(strip))
         }
     }
