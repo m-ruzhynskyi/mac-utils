@@ -33,6 +33,9 @@ package final class DockController: ObservableObject {
     private var leftAt: [CGDirectDisplayID: TimeInterval] = [:]
     private var cursorTimer: Timer?
     private var windows: [CGWindowID: DockWindow] = [:]
+    private var displays: [DockDisplay] = []
+    /// Окна, которые мы сейчас прячем или возвращаем, по программам.
+    private var holds: [pid_t: DockHold] = [:]
     private var activeWindow: CGWindowID?
     /// О разрешении спрашиваем один раз за запуск и только по клику.
     private var askedAccess = false
@@ -144,7 +147,7 @@ package final class DockController: ObservableObject {
         guard !isRunning else { return }
         isRunning = true
         let workspace = NSWorkspace.shared.notificationCenter
-        observe(workspace, NSWorkspace.activeSpaceDidChangeNotification) { $0.picker.close(); $0.refresh() }
+        observe(workspace, NSWorkspace.activeSpaceDidChangeNotification) { $0.picker.close(); $0.holds = [:]; $0.refresh() }
         for name in [NSWorkspace.didActivateApplicationNotification,
                      NSWorkspace.didLaunchApplicationNotification, NSWorkspace.didTerminateApplicationNotification,
                      NSWorkspace.didHideApplicationNotification, NSWorkspace.didUnhideApplicationNotification] {
@@ -171,6 +174,7 @@ package final class DockController: ObservableObject {
         for panel in panels.values { panel.orderOut(nil) }
         panels = [:]
         states = []
+        holds = [:]
         tucked = [:]
         leftAt = [:]
         // Выключили Dock или выходим: системный — как был. Выбор «прятать» остаётся до следующего включения.
@@ -213,14 +217,15 @@ package final class DockController: ObservableObject {
 
     /// Запрос к WindowServer — доли миллисекунды, поэтому на главном потоке; Accessibility каталог читает в фоне.
     private static func snapshot(environment: DockEnvironment, settings: DockSettings, catalog: DockWindowCatalog, trash: DockTrashState?,
-                                 installed: (String) -> String?) -> Snapshot {
+                                 holds: inout [pid_t: DockHold], installed: (String) -> String?) -> Snapshot {
         let own = ProcessInfo.processInfo.processIdentifier
         let ownWindows = environment.ownWindows()
         let entries = DockEligible.entries(CGWindowEntry.onScreen(), own: own, windows: ownWindows)
-        let withWindow = Set(entries.map(\.pid)).union(ownWindows.isEmpty ? [] : [own])
+        let withWindow = Set(entries.map(\.pid)).union(ownWindows.isEmpty ? [] : [own]).union(holds.keys)
         let running = NSWorkspace.shared.runningApplications.filter {
             !$0.isTerminated && DockEligible.isCandidate($0.activationPolicy, isOwn: $0.processIdentifier == own,
-                                                         hasWindow: withWindow.contains($0.processIdentifier))
+                                                         hasWindow: withWindow.contains($0.processIdentifier)
+                                                            || catalog.hasAway($0.processIdentifier, isHidden: $0.isHidden))
         }
         let apps = running.map { DockApp(pid: $0.processIdentifier, name: $0.localizedName ?? $0.bundleIdentifier ?? "?",
                                          bundleID: $0.bundleIdentifier, launched: $0.launchDate) }
@@ -243,6 +248,10 @@ package final class DockController: ObservableObject {
                                       background: Set(others.filter { $0.activationPolicy != .regular }.map(\.processIdentifier)),
                                       allSpaces: !settings.currentSpaceOnly)
         windows += ownWindows.filter(\.isMinimized).map { DockWindow(id: $0.id, pid: own, frame: $0.frame, isAway: true) }
+        let now = ProcessInfo.processInfo.systemUptime
+        for (pid, hold) in holds {
+            if let held = hold.apply(to: windows, now: now) { windows = held } else { holds[pid] = nil }
+        }
         let front = NSWorkspace.shared.frontmostApplication?.processIdentifier
         let active = windows.first { $0.pid == front && !$0.isAway && !$0.isElsewhere }?.id
         let states = DockComposer.panels(windows: windows, apps: apps, displays: displays, settings: settings, hidden: hidden, chosen: chosen,
@@ -259,12 +268,15 @@ package final class DockController: ObservableObject {
         // Экран заблокирован: Accessibility отвечает «окон нет», и все они сошли бы за служебные. Состав не трогаем;
         // после разблокировки обновит смена активной программы.
         guard timer != nil, !Self.isLocked else { return }
+        var holds = holds
         let snapshot = Self.snapshot(environment: environment, settings: settings, catalog: catalog,
-                                     trash: settings.showsTrash ? trash.state() : nil, installed: { [weak self] in self?.name($0) })
+                                     trash: settings.showsTrash ? trash.state() : nil, holds: &holds, installed: { [weak self] in self?.name($0) })
+        self.holds = holds
         // «Скрытый экран» убирает Dock на время звонка — нашей панели тоже нет.
         states = environment.isAway() ? [] : snapshot.states
         windows = Dictionary(snapshot.windows.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         activeWindow = snapshot.activeWindow
+        displays = snapshot.displays
         let screens = Dictionary(NSScreen.screens.compactMap { s in s.displayID.map { ($0, s) } }, uniquingKeysWith: { first, _ in first })
         let wanted = Set(states.map(\.displayID))
         for (id, panel) in panels where !wanted.contains(id) {
@@ -498,7 +510,10 @@ package final class DockController: ObservableObject {
     private func raiseOwn(_ id: CGWindowID) {
         guard let window = NSApp.windows.first(where: { $0.windowNumber == Int(id) }),
               ScreenOutput.mayShow("Dock: своё окно") else { return }
-        if window.isMiniaturized { window.deminiaturize(nil) }
+        if window.isMiniaturized {
+            hold(.returning, [id], of: ProcessInfo.processInfo.processIdentifier)
+            DockOwnMinimizer.restore(window)
+        }
         ScreenOutput.activateApp()
         window.makeKeyAndOrderFrontOnScreen()
         refresh()
@@ -510,14 +525,38 @@ package final class DockController: ObservableObject {
         // Прежний подъём не должен развернуть его обратно.
         raising?.cancel()
         if pid == ProcessInfo.processInfo.processIdentifier {
-            NSApp.windows.first { $0.windowNumber == Int(id) }?.miniaturize(nil)
+            guard let window = NSApp.windows.first(where: { $0.windowNumber == Int(id) }), DockOwnMinimizer.canMinimize(window),
+                  ScreenOutput.mayShow("Dock: свернуть своё окно") else { return }
+            hold(.minimizing, [id], of: pid)
+            DockOwnMinimizer.minimize(window)
             return refresh()
         }
+        guard ScreenOutput.mayShow("Dock: убрать окно") else { return }
+        let all = Array(windows.values) + catalog.elsewhere(of: pid).filter { windows[$0.id] == nil }
+        let hides = DockPutAway.hidesApp(id, pid: pid, windows: all, displays: displays)
+        if hides {
+            hold(.hiding, windows.values.filter { $0.pid == pid && !$0.isElsewhere }.map(\.id), of: pid)
+            DockAppControl.system.send(.hide, pid)
+        }
         raising = Task {
-            let isDone = await DockRaiser.minimize(id, pid: pid)
-            if !isDone { Log.window.info("Dock: окно не свёрнуто") }
+            if hides {
+                try? await Task.sleep(nanoseconds: 400_000_000)
+                // Спряталась — всё. Есть программы, которые прятаться отказываются: им обычное сворачивание.
+                guard !Task.isCancelled, let app = NSRunningApplication(processIdentifier: pid), !app.isHidden else { return catalog.reread(pid) }
+            }
+            hold(.minimizing, [id], of: pid)
+            if await !DockRaiser.minimize(id, pid: pid) {
+                holds[pid] = nil
+                Log.window.info("Dock: окно не свёрнуто")
+            }
             catalog.reread(pid)
         }
+        refresh()
+    }
+
+    private func hold(_ kind: DockHold.Kind, _ ids: [CGWindowID], of pid: pid_t) {
+        let held = ids.compactMap { windows[$0] }.sorted { $0.id < $1.id }
+        holds[pid] = held.isEmpty ? nil : DockHold(kind, windows: held, since: ProcessInfo.processInfo.systemUptime)
     }
 
     private func mayPost(_ pid: pid_t) -> Bool { !environment.isStream(NSRunningApplication(processIdentifier: pid)?.bundleIdentifier) }
@@ -528,6 +567,11 @@ package final class DockController: ObservableObject {
         // Действует последний клик: прежний подъём не должен вернуть фокус своему окну.
         raising?.cancel()
         if pid == ProcessInfo.processInfo.processIdentifier { return raiseOwn(id) }
+        if windows[id]?.isAway == true {
+            // Спрятанная программа возвращает все свои окна, свёрнутое — только одно.
+            let isHidden = NSRunningApplication(processIdentifier: pid)?.isHidden ?? false
+            hold(.returning, isHidden ? windows.values.filter { $0.pid == pid && $0.isAway }.map(\.id) : [id], of: pid)
+        }
         raising = Task {
             let result = await DockRaiser.raise(id, pid: pid, mayPost: mayPost(pid))
             guard result != .cancelled, !Task.isCancelled else { return }

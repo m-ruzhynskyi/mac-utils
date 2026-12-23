@@ -110,6 +110,14 @@ final class DockWindowCatalog {
         return shown + others.filter { !awayIDs.contains($0.id) && memory[$0.pid]?.isService($0.id) != true } + away
     }
 
+    /// Есть ли у программы свёрнутые или скрытые обычные окна: без значка в системном Dock она держится на панели только ими.
+    func hasAway(_ pid: pid_t, isHidden: Bool) -> Bool { memory[pid]?.away(appHidden: isHidden, visible: []).isEmpty == false }
+
+    /// Окна программы в невидимых сейчас Space.
+    func elsewhere(of pid: pid_t) -> [DockWindow] {
+        elsewhere(visible: Set(CGWindowEntry.onScreen().map(\.id)), apps: [pid: false])
+    }
+
     /// Полный список WindowServer полон служебных записей: окном считается то, чей Space известен и сейчас не виден.
     /// Перебирать его дорого, поэтому — при смене видимых окон и раз в 2 с.
     private func elsewhere(visible: Set<CGWindowID>, apps: [pid_t: Bool]) -> [DockWindow] {

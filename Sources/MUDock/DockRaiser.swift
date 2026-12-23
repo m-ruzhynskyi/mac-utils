@@ -13,12 +13,13 @@ enum DockRaiser {
     static func raise(_ id: CGWindowID, pid: pid_t, mayPost: Bool) async -> Result {
         guard ScreenOutput.mayShow("Dock: переход к окну") else { return .suppressed }
         guard let app = NSRunningApplication(processIdentifier: pid), !app.isTerminated else { return .notFound }
+        // Сразу, не дожидаясь ответа Accessibility: спрятанное кликом так же быстро возвращается.
+        if app.isHidden { app.unhide() }
         let before = CGWindowEntry.onScreen()
         let frame = before.first { $0.id == id }?.frame
         let found = await DockAX.run { find(id, pid: pid, frame: frame) }
         guard !Task.isCancelled else { return .cancelled }
         guard case .success(let window) = found else { return found == .noAnswer ? .noAnswer : .notFound }
-        if app.isHidden { app.unhide() }
         await DockAX.run {
             let element = window.value
             var minimized: CFTypeRef?
