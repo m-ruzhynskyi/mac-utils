@@ -8,6 +8,8 @@ const os = require("os");
 const path = require("path");
 const crypto = require("crypto");
 const { FILES, cleanSegment, safeRelative, inside, FileReceiver } = require("../../link/files");
+// Ключ Mac, бросившего пакет (Р2-1): новые файлы пакета — только от него.
+const MAC = "bWFjLWtleS1mb3ItdGVzdHM";
 
 function tmp(t) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "mu-files-"));
@@ -228,21 +230,21 @@ test("§7.2 папка под курсором: пакет с запомненн
   const target = path.join(dir, "Документы", "Звіти");
   fs.mkdirSync(target, { recursive: true });
   const data = Buffer.from("привет, ПК\n");
-  await r.setBatchTarget("6BA7B811-9DAD-11D1-80B4-00C04FD430C8", { kind: "folder", dir: target, folder: "Звіти" });
-  const res = await r.offer({ file: "F1", name: "Квартал/март.xlsx", size: data.length, sha256: sha(data), batch: "6ba7b811-9dad-11d1-80b4-00c04fd430c8", batchSize: data.length });
+  await r.setBatchTarget("6BA7B811-9DAD-11D1-80B4-00C04FD430C8", { kind: "folder", dir: target, folder: "Звіти" }, { pub: MAC });
+  const res = await r.offer({ file: "F1", name: "Квартал/март.xlsx", size: data.length, sha256: sha(data), batch: "6ba7b811-9dad-11d1-80b4-00c04fd430c8", batchSize: data.length }, { pub: MAC });
   assert.deepEqual(res.accept, { offset: 0, name: "Квартал/март.xlsx", kind: "folder", folder: "Звіти" });
   const out = await sendAll(r, res.state, data);
   assert.equal(out.at(-1).type, "file-done");
   assert.ok(fs.readFileSync(path.join(target, "Квартал", "март.xlsx")).equals(data), "в папке под курсором, со структурой пакета");
   // Не та папка (незнакомый batch) — «С Mac».
-  const other = await r.offer({ file: "F2", name: "a.txt", size: data.length, sha256: sha(data), batch: "00000000-0000-0000-0000-000000000000", batchSize: data.length });
+  const other = await r.offer({ file: "F2", name: "a.txt", size: data.length, sha256: sha(data), batch: "00000000-0000-0000-0000-000000000000", batchSize: data.length }, { pub: MAC });
   assert.equal(other.accept.kind, "default");
   assert.ok(other.state.target.startsWith(path.resolve(folder)));
   // «default» не запоминается; папку удалили — «С Mac».
-  await r.setBatchTarget("11111111-1111-1111-1111-111111111111", { kind: "default", dir: null });
+  await r.setBatchTarget("11111111-1111-1111-1111-111111111111", { kind: "default", dir: null }, { pub: MAC });
   assert.equal(r.batches["11111111-1111-1111-1111-111111111111"], undefined);
-  await r.setBatchTarget("22222222-2222-2222-2222-222222222222", { kind: "desktop", dir: path.join(dir, "нет такой"), folder: "" });
-  const gone = await r.offer({ file: "F3", name: "b.txt", size: 1, sha256: sha(Buffer.from("x")), batch: "22222222-2222-2222-2222-222222222222", batchSize: 1 });
+  await r.setBatchTarget("22222222-2222-2222-2222-222222222222", { kind: "desktop", dir: path.join(dir, "нет такой"), folder: "" }, { pub: MAC });
+  const gone = await r.offer({ file: "F3", name: "b.txt", size: 1, sha256: sha(Buffer.from("x")), batch: "22222222-2222-2222-2222-222222222222", batchSize: 1 }, { pub: MAC });
   assert.equal(gone.accept.kind, "default");
 });
 
@@ -254,16 +256,16 @@ test("§7.2: папка пакета хранится 7 дней (и после 
   r.batchFile = batchFile;
   const target = path.join(dir, "Рабочий стол");
   fs.mkdirSync(target);
-  await r.setBatchTarget("6ba7b811-9dad-11d1-80b4-00c04fd430c8", { kind: "desktop", dir: target, folder: "" });
+  await r.setBatchTarget("6ba7b811-9dad-11d1-80b4-00c04fd430c8", { kind: "desktop", dir: target, folder: "" }, { pub: MAC });
   const again = new FileReceiver({ folder: () => path.join(dir, "С Mac"), batchFile, now: () => now });
   assert.equal(again.batches["6ba7b811-9dad-11d1-80b4-00c04fd430c8"].kind, "desktop", "после перезапуска MU Station");
   // Два файла пакета: batchSize — сколько осталось вместе с этим файлом.
   const a = Buffer.from("первый"), b = Buffer.from("второй файл");
   const batch = "6ba7b811-9dad-11d1-80b4-00c04fd430c8";
-  const r1 = await r.offer({ file: "A", name: "a.txt", size: a.length, sha256: sha(a), batch, batchSize: a.length + b.length });
+  const r1 = await r.offer({ file: "A", name: "a.txt", size: a.length, sha256: sha(a), batch, batchSize: a.length + b.length }, { pub: MAC });
   await sendAll(r, r1.state, a);
   assert.equal(batches.length, 0, "пакет ещё не весь");
-  const r2 = await r.offer({ file: "B", name: "b.txt", size: b.length, sha256: sha(b), batch, batchSize: b.length });
+  const r2 = await r.offer({ file: "B", name: "b.txt", size: b.length, sha256: sha(b), batch, batchSize: b.length }, { pub: MAC });
   const out = await sendAll(r, r2.state, b);
   assert.equal(out.at(-1).type, "file-done", "метка не записалась — файл всё равно принят");
   assert.equal(marked.length, 2);
@@ -307,17 +309,17 @@ test("ревью pc-files №1: под курсором — файл с папк
   fs.mkdirSync(path.join(target, "Фото"), { recursive: true });
   fs.writeFileSync(path.join(target, "Фото", "старе.jpg"), "старе");
   const batch = crypto.randomUUID();
-  await r.setBatchTarget(batch, { kind: "desktop", dir: target, folder: "" });
+  await r.setBatchTarget(batch, { kind: "desktop", dir: target, folder: "" }, { pub: MAC });
   const d = Buffer.from("jpg");
-  const a = await r.offer({ file: "A", name: "Фото/1.jpg", size: d.length, sha256: sha(d), batch, batchSize: 10 });
+  const a = await r.offer({ file: "A", name: "Фото/1.jpg", size: d.length, sha256: sha(d), batch, batchSize: 10 }, { pub: MAC });
   assert.equal(a.accept.name, "Фото (2)/1.jpg");
   await sendAll(r, a.state, d);
-  const flat = await r.offer({ file: "B", name: "readme.txt", size: d.length, sha256: sha(d), batch, batchSize: 10 });
+  const flat = await r.offer({ file: "B", name: "readme.txt", size: d.length, sha256: sha(d), batch, batchSize: 10 }, { pub: MAC });
   assert.equal(flat.accept.name, "readme.txt", "файл без папки — прямо в цель");
   await sendAll(r, flat.state, d);
   // Перезапуск MU Station посреди пакета: «Фото (2)» помнится с пакетом.
   const r2 = new FileReceiver({ folder: () => folder, indexFile: path.join(dir, "index.json"), batchFile: r.batchFile });
-  const again = await r2.offer({ file: "C", name: "Фото/2.jpg", size: d.length, sha256: sha(d), batch, batchSize: 10 });
+  const again = await r2.offer({ file: "C", name: "Фото/2.jpg", size: d.length, sha256: sha(d), batch, batchSize: 10 }, { pub: MAC });
   assert.equal(again.accept.name, "Фото (2)/2.jpg");
   assert.deepEqual(fs.readdirSync(path.join(target, "Фото")), ["старе.jpg"], "в существующую папку не пишем");
   // «С Mac» (default) — структура как есть, без новой верхней папки.
@@ -328,8 +330,8 @@ test("ревью pc-files №1: под курсором — файл с папк
     const ro = path.join(dir, "Только чтение");
     fs.mkdirSync(ro); fs.chmodSync(ro, 0o555);
     const b2 = crypto.randomUUID();
-    await r.setBatchTarget(b2, { kind: "folder", dir: ro, folder: "Только чтение" });
-    const res = await r.offer({ file: "E", name: "e.txt", size: d.length, sha256: sha(d), batch: b2, batchSize: d.length });
+    await r.setBatchTarget(b2, { kind: "folder", dir: ro, folder: "Только чтение" }, { pub: MAC });
+    const res = await r.offer({ file: "E", name: "e.txt", size: d.length, sha256: sha(d), batch: b2, batchSize: d.length }, { pub: MAC });
     fs.chmodSync(ro, 0o755);
     assert.equal(res.accept.kind, "default", "EACCES — в «С Mac», kind default");
     assert.ok(res.state.target.startsWith(path.resolve(folder)));
@@ -347,16 +349,92 @@ test("ревью pc-files №1: ссылка (точка соединения) �
   assert.equal(await r.realInside(target, path.join(target, "ok", "x")), true);
   // Через offer: верхняя папка пакета подменена ссылкой после того, как её выбрали — bad-name, в «Чужое» ничего.
   const batch = crypto.randomUUID();
-  await r.setBatchTarget(batch, { kind: "folder", dir: target, folder: "Цель" });
+  await r.setBatchTarget(batch, { kind: "folder", dir: target, folder: "Цель" }, { pub: MAC });
   r.batches[batch].tops = { "фото": "link" };
   const d = Buffer.from("x");
-  assert.deepEqual(await r.offer({ file: "L", name: "Фото/a.txt", size: 1, sha256: sha(d), batch, batchSize: 1 }), { cancel: "bad-name" });
+  assert.deepEqual(await r.offer({ file: "L", name: "Фото/a.txt", size: 1, sha256: sha(d), batch, batchSize: 1 }, { pub: MAC }), { cancel: "bad-name" });
   assert.deepEqual(fs.readdirSync(outside), []);
 
   let now = 1000;
   const capped = new FileReceiver({ folder: () => dir, now: () => now++ });
-  for (let i = 0; i < 205; i++) await capped.setBatchTarget(`${String(i).padStart(8, "0")}-0000-0000-0000-000000000000`, { kind: "folder", dir: target, folder: "Цель" });
+  for (let i = 0; i < 205; i++) await capped.setBatchTarget(`${String(i).padStart(8, "0")}-0000-0000-0000-000000000000`, { kind: "folder", dir: target, folder: "Цель" }, { pub: MAC });
   assert.equal(Object.keys(capped.batches).length, 200);
   assert.equal(capped.batches["00000000-0000-0000-0000-000000000000"], undefined, "старые выкинуты");
   assert.ok(capped.batches["00000204-0000-0000-0000-000000000000"]);
+});
+
+test("ревью pc-files №2 (Р2-1): новый файл в папку пакета — только ≤10 мин после последнего файла пакета и от того же Mac; докачка по ключу — туда же", async (t) => {
+  let now = 5_000_000;
+  const { r, folder, dir } = receiver(t, { batchFile: null, now: () => now });
+  const target = path.join(dir, "Загрузки");
+  fs.mkdirSync(target);
+  const batch = crypto.randomUUID();
+  await r.setBatchTarget(batch, { kind: "folder", dir: target, folder: "Загрузки" }, { pub: MAC });
+  assert.equal(r.batches[batch].pub, MAC);
+  const d = Buffer.from("dll"), e = Buffer.from("второй"), big = Buffer.alloc(600 * 1024, 7);
+  // Другой Mac с тем же batch — «С Mac».
+  const other = await r.offer({ file: "X", name: "version.dll", size: d.length, sha256: sha(d), batch, batchSize: 99 }, { pub: "другой-mac" });
+  assert.equal(other.accept.kind, "default");
+  assert.ok(other.state.target.startsWith(path.resolve(folder)));
+  // Без ключа Mac (старый вызов) — тоже «С Mac».
+  assert.equal((await r.offer({ file: "Y", name: "y.txt", size: d.length, sha256: sha(d), batch, batchSize: 99 })).accept.kind, "default");
+  // Свой Mac, 9 мин — в папку; половина большого файла — недокачано.
+  now += 9 * 60_000;
+  const half = await r.offer({ file: "B", name: "big.bin", size: big.length, sha256: sha(big), batch, batchSize: 99 }, { pub: MAC });
+  assert.equal(half.accept.kind, "folder");
+  await r.chunk(half.state, { offset: 0, data: big.subarray(0, 256 * 1024) });
+  // Через 11 мин после последнего файла: новый файл — «С Mac», докачка того же (ключ sha256 + size) — в папку пакета.
+  now += 11 * 60_000;
+  const late = await r.offer({ file: "E", name: "e.txt", size: e.length, sha256: sha(e), batch, batchSize: 99 }, { pub: MAC });
+  assert.equal(late.accept.kind, "default", "пакет давно не живой");
+  const resume = await r.offer({ file: "B2", name: "big.bin", size: big.length, sha256: sha(big), batch, batchSize: 99 }, { pub: MAC });
+  assert.equal(resume.accept.kind, "folder");
+  assert.equal(resume.accept.offset, 256 * 1024);
+  const out = await sendAll(r, resume.state, big, 256 * 1024);
+  assert.equal(out.at(-1).type, "file-done");
+  assert.ok(fs.existsSync(path.join(target, "big.bin")));
+  // Пакет снова живой (докачка закончилась сейчас) — следующий новый файл в папку.
+  assert.equal((await r.offer({ file: "F", name: "f.txt", size: e.length, sha256: sha(e), batch, batchSize: e.length }, { pub: MAC })).accept.kind, "folder");
+});
+
+test("ревью pc-files №2 (Р2-3): под курсором верхний сегмент на «.» — с «_»; в «С Mac» — как есть", async (t) => {
+  const { r, dir } = receiver(t, { batchFile: null });
+  const target = path.join(dir, "Профиль-подпапка");
+  fs.mkdirSync(target);
+  const batch = crypto.randomUUID();
+  await r.setBatchTarget(batch, { kind: "folder", dir: target, folder: "x" }, { pub: MAC });
+  const d = Buffer.from("[core]");
+  assert.equal((await r.offer({ file: "A", name: ".config/git/config", size: d.length, sha256: sha(d), batch, batchSize: 99 }, { pub: MAC })).accept.name, "_.config/git/config");
+  assert.equal((await r.offer({ file: "B", name: ".bashrc", size: d.length, sha256: sha(d), batch, batchSize: 99 }, { pub: MAC })).accept.name, "_.bashrc");
+  assert.equal(fs.existsSync(path.join(target, ".config")), false);
+  assert.equal((await r.offer({ file: "C", name: ".bashrc", size: d.length, sha256: sha(d) })).accept.name, ".bashrc", "«С Mac» — своя папка, имя как есть");
+});
+
+test("ревью pc-files №2 (Р2-9): папка пакета стала ссылкой или больше не годится — «С Mac»; папки создаются по одной, за ссылку ничего не создаётся", async (t) => {
+  let good = true;
+  const { r, folder, dir } = receiver(t, { batchFile: null, placeOk: async () => good });
+  const target = path.join(dir, "Цель"), outside = path.join(dir, "Чужое");
+  fs.mkdirSync(target); fs.mkdirSync(outside);
+  const batch = crypto.randomUUID();
+  await r.setBatchTarget(batch, { kind: "folder", dir: target, folder: "Цель" }, { pub: MAC });
+  const d = Buffer.from("x");
+  // Проверка места (allowed/forbidden/скрытые) теперь «нет» — «С Mac».
+  good = false;
+  assert.equal((await r.offer({ file: "A", name: "a.txt", size: 1, sha256: sha(d), batch, batchSize: 9 }, { pub: MAC })).accept.kind, "default");
+  good = true;
+  // Саму папку цели подменили ссылкой на «Чужое» — «С Mac», в «Чужое» ничего.
+  fs.rmSync(target, { recursive: true });
+  fs.symlinkSync(outside, target, process.platform === "win32" ? "junction" : "dir");
+  const res = await r.offer({ file: "B", name: "Фото/b.txt", size: 1, sha256: sha(d), batch, batchSize: 9 }, { pub: MAC });
+  assert.equal(res.accept.kind, "default");
+  assert.ok(res.state.target.startsWith(path.resolve(folder)));
+  assert.deepEqual(fs.readdirSync(outside), []);
+  // mkdirInside: ссылка в середине пути — false, глубже не создаётся.
+  const base = path.join(dir, "База");
+  fs.mkdirSync(base);
+  fs.symlinkSync(outside, path.join(base, "mid"), process.platform === "win32" ? "junction" : "dir");
+  assert.equal(await r.mkdirInside(base, path.join(base, "mid", "deep", "er")), false);
+  assert.deepEqual(fs.readdirSync(outside), [], "по ту сторону ссылки — ни одной папки");
+  assert.equal(await r.mkdirInside(base, path.join(base, "a", "b")), true);
+  assert.ok(fs.statSync(path.join(base, "a", "b")).isDirectory());
 });

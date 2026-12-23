@@ -528,7 +528,7 @@ module.exports = {
   "station.feature.sendToMac.name": "Отправить на Mac",
   "station.feature.sendToMac.desc": "Пункт «Отправить на Mac» в меню Проводника и зона в разделе «Файлы».",
   "station.files.receive": "Принимать файлы с Mac",
-  "station.files.receiveSub": "Бросили на значок ПК на Mac — файл ляжет в «Рабочий стол\\С Mac»",
+  "station.files.receiveSub": "Бросили на значок ПК на Mac — файл ляжет в «Рабочий стол\\С Mac»; в окно MU Stream — в папку под курсором",
   "station.files.explorer": "Отправить на Mac в меню Проводника",
   "station.files.explorerSub": "Правый клик на файле или папке → «Отправить на Mac»",
   "station.files.cancel": "Отменить",

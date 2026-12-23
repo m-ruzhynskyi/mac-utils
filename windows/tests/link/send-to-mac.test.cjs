@@ -162,3 +162,35 @@ test("SendQueue: идёт пакет — пути в очередь ({ queued })
   assert.deepEqual(sent, [["C:\\a", "C:\\b", "C:\\c"]]);
   assert.equal(q.size, 0);
 });
+
+test("ревью pc-files №2 (Р2-6): пока пакет готовится (вопрос «больше 2 ГБ?») — второй пакет в очередь, не «занято»; ушёл следом", async () => {
+  let busy = false, answer;
+  const sent = [], results = [];
+  const asked = new Promise((r) => { answer = r; });
+  let release;
+  const p = S.sendPipeline({ enabled: () => true, paired: () => true, busy: () => busy, warnBytes: 100,
+    collect: async (paths) => ({ items: paths.map((x) => ({ path: x })), total: paths.includes("C:\\big.iso") ? 500 : 1 }),
+    confirmLarge: () => { answer(); return new Promise((r) => { release = r; }); },
+    sendFiles: (items) => { sent.push(items.map((i) => i.path)); busy = true; return null; }, onResult: (r) => results.push(r) });
+  const first = p.sendPaths(["C:\\big.iso"]);
+  await asked;
+  assert.equal(p.preparing, true);
+  assert.deepEqual(await p.sendPaths(["C:\\a.txt"]), { queued: 1 }, "готовится — в очередь");
+  release(true);
+  assert.equal(await first, null);
+  assert.deepEqual(sent, [["C:\\big.iso"]]);
+  busy = false; p.queue.next();
+  await new Promise((r) => setTimeout(r, 20));
+  assert.deepEqual(sent, [["C:\\big.iso"], ["C:\\a.txt"]], "очередь ушла следующим пакетом");
+  assert.deepEqual(results, []);
+  // Отказались от большого — очередь уходит сразу (отправка не началась).
+  busy = false; sent.length = 0;
+  const second = p.sendPaths(["C:\\big.iso"]);
+  await new Promise((r) => setImmediate(r));
+  assert.deepEqual(await p.sendPaths(["C:\\b.txt"]), { queued: 1 });
+  release(false);
+  assert.equal(await second, "declined");
+  await new Promise((r) => setTimeout(r, 20));
+  assert.deepEqual(sent, [["C:\\b.txt"]]);
+  assert.equal(await S.sendPipeline({ enabled: () => false, paired: () => true, busy: () => false }).sendPaths(["x"]), "off");
+});

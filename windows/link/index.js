@@ -158,9 +158,11 @@ function init(electron, options = {}) {
   const canWrite = dropTarget.cachedWritable();
   const server = new LinkServer({ identity, store, storage: storageState, version: options.version || app.getVersion(), lock: () => lockWindows(), log,
     dropTarget: () => dropTarget.resolve({ helper: cursor, canWrite }),
-    // Курсор — только пока идёт стрим Sunshine (§7.2).
-    streamActive: () => cursor.sunshine(),
+    // Курсор — только пока идёт стрим Sunshine с этого Mac (§7.2): addr — адрес сеанса MU Link.
+    streamActive: (addr) => cursor.sunshine(addr),
     filesBatches: path.join(userData, "mu-link-batches.json"),
+    // Папка пакета на каждом file-offer проверяется заново, теми же правилами, что и курсор (ревью pc-files №2, Р2-9).
+    filesPlaceOk: (dir) => dropTarget.placeOk(dir, { helper: cursor }),
     onFileBatch: (b) => { try { options.onFileBatch?.(b); } catch (_) {} },
     // §6.8: перезагрузка, выключение и сон по команде человека с Mac; «Питание с Mac» в «Функциях» (по умолчанию включено).
     powerControl: (action, { force }) => powerControl.perform(action, { force }),
@@ -217,30 +219,22 @@ function init(electron, options = {}) {
   const gatherer = new sendToMac.Gatherer((paths) => {
     sendPaths(paths).then((r) => { if (r) options.onSendRejected?.(r); }, (e) => { log(`files-out: ${e && e.message}`); options.onSendRejected?.("io"); });
   });
-  const pipe = process.platform === "win32"
-    ? sendToMac.startPipe({ name: sendToMac.pipeName(require("os").userInfo().username), onPaths: (p) => gatherer.add(p), log }) : null;
-  // Идёт пакет — новые пути ждут в очереди и уходят следующим пакетом (а не «занято»).
-  const queue = new sendToMac.SendQueue({ busy: () => server.sender.busy, send: (paths) => sendPaths(paths),
-    onResult: (r) => { if (r) options.onSendRejected?.(r); }, log });
-  server.sender.on("event", (e) => { if (["done", "failed", "cancelled", "unsupported"].includes(e?.type)) setImmediate(() => queue.next()); });
-  /**
-   * Пути (Проводник, «Отправить», зона в окне) → пакет на Mac. Строка — почему нельзя: "off" (функция выключена),
-   * "not-paired", "busy", "empty", "declined" (больше 2 ГБ — человек отказался).
-   */
-  async function sendPaths(paths) {
-    if (!featureOn("sendToMac")) return "off";
-    if (!store.hasPairs) return "not-paired";
-    if (server.sender.busy) return queue.push(paths);
-    const { items, total } = await filesOut.collect(paths);
-    if (!items.length) return "empty";
-    if (total > filesOut.OUT.warnBytes && typeof options.confirmLarge === "function") {
-      let ok = false;
-      try { ok = await options.confirmLarge({ count: items.length, total }); } catch (_) { ok = false; }
-      if (!ok) return "declined";
-    }
-    log(`files-out: на Mac — ${items.length} файл(ов), ${total} байт`);
-    return server.sendFiles(items);
+  // Имя канала — по SID пользователя от помощника (ревью pc-files №2, Р2-5: «bob» и «DOMAIN\bob» не делят канал);
+  // помощника нет — по имени пользователя. mu-drop.exe send пробует оба.
+  let pipe = null, disposed = false;
+  if (process.platform === "win32") {
+    Promise.resolve(cursor.ready).then(() => {
+      if (disposed) return;
+      pipe = sendToMac.startPipe({ name: sendToMac.pipeName(cursor.sid || require("os").userInfo().username), onPaths: (p) => gatherer.add(p), log });
+    });
   }
+  // Идёт или готовится пакет — новые пути ждут в очереди и уходят следующим пакетом (а не «занято»).
+  const pipeline = sendToMac.sendPipeline({ enabled: () => featureOn("sendToMac"), paired: () => store.hasPairs, busy: () => server.sender.busy,
+    collect: (paths) => filesOut.collect(paths), warnBytes: filesOut.OUT.warnBytes, confirmLarge: options.confirmLarge,
+    sendFiles: (items) => server.sendFiles(items), onResult: (r) => { if (r) options.onSendRejected?.(r); }, log });
+  const queue = pipeline.queue;
+  server.sender.on("event", (e) => { if (["done", "failed", "cancelled", "unsupported"].includes(e?.type)) setImmediate(() => queue.next()); });
+  const sendPaths = pipeline.sendPaths;
 
   function openWindow() {
     if (!server.pairing.isOpen) server.openPairing();
@@ -298,7 +292,7 @@ function init(electron, options = {}) {
   return { server, store, power, clip, linkPrefs, trayItems, openWindow, view, setClipboardViaRdp, applyFeatures, get clipboardViaRdp() { return viaRdp; },
     sendPaths, gather: (paths) => gatherer.add(paths), cancelSend: () => server.sender.cancel(), senderState: () => server.senderState(),
     // why — почему Share выходит (в журнал и в причину закрытия связи с Mac).
-    dispose(why) { if (why) server.stopWhy = `Share выходит: ${why}`; server.stop(); power.stop(); upsSearch?.stop(); watcher?.stop(); cursor.stop(); try { pipe?.close(); } catch (_) {} } };
+    dispose(why) { if (why) server.stopWhy = `Share выходит: ${why}`; server.stop(); power.stop(); upsSearch?.stop(); watcher?.stop(); cursor.stop(); disposed = true; try { pipe?.close(); } catch (_) {} } };
 }
 
 /** ДБЖ в трее — одна строка состояния, только при связанном Mac (без Mac ДБЖ не опрашивается). Выключения в Share нет. */
