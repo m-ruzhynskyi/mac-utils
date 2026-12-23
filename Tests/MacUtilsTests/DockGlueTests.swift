@@ -68,6 +68,23 @@ final class DockGlueTests: XCTestCase {
         XCTAssertGreaterThan(DockReveal.zone, 3)
     }
 
+    /// Панель сбоку, системный Dock снизу: низ под охраной, а к боковому краю курсор доходит и панель выезжает.
+    func testBottomGuardLeavesSidePanelAlone() {
+        // Как у пользователя: iPad слева от основного экрана.
+        let pad = CGRect(x: -1135, y: 100, width: 1135, height: 789), main = CGRect(x: 0, y: 0, width: 1710, height: 1112)
+        let clamp = DockGlue.environment.clamp
+        XCTAssertEqual(clamp(CGPoint(x: -600, y: 888), .bottom, [pad], [pad, main]), CGPoint(x: -600, y: 886))
+        XCTAssertEqual(clamp(CGPoint(x: -1135, y: 888), .bottom, [pad], [pad, main]), CGPoint(x: -1135, y: 886), "в углу меняется только высота")
+        XCTAssertNil(clamp(CGPoint(x: 600, y: 1111), .bottom, [pad], [pad, main]), "соседний монитор не под охраной")
+        for (placement, x) in [(DockPlacement.left, pad.minX), (.right, pad.maxX - 1)] {
+            let point = CGPoint(x: x, y: 494)
+            XCTAssertNil(clamp(point, .bottom, [pad], [pad, main]), "\(placement)")
+            let panel = DockMetrics.frame(size: CGSize(width: 64, height: 400), visible: pad, placement: placement)
+            XCTAssertTrue(DockReveal.isShown(tucked: true, wasShown: false, keepsEdge: false, isBusy: false, cursor: point, panel: panel, screen: pad,
+                                             placement: placement), "\(placement)")
+        }
+    }
+
     /// Просмотр трансляции и редактор — обычные окна; панель, оверлей и плавающее окно в Dock не попадают.
     func testOwnWindows() {
         func window(_ title: String, _ style: NSWindow.StyleMask = [.titled, .closable], panel: Bool = false) -> NSWindow {

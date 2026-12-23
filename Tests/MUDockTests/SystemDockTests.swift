@@ -188,9 +188,14 @@ final class SystemDockTests: XCTestCase {
             DockPanelState(displayID: id, items: [], isCovered: covered, placement: placement)
         }
         let states = [state(1), state(2, covered: true), state(3, .left)]
-        XCTAssertEqual(DockEdgeKeeper.guarded(states, edge: .bottom, isStreamFront: false), [1])
-        XCTAssertEqual(DockEdgeKeeper.guarded(states, edge: .left, isStreamFront: false), [3])
-        XCTAssertTrue(DockEdgeKeeper.guarded(states, edge: .bottom, isStreamFront: true).isEmpty)
+        XCTAssertEqual(DockEdgeKeeper.guarded(states + [state(4, .right)], isStreamFront: false), [1, 3, 4], "край панели не важен")
+        XCTAssertTrue(DockEdgeKeeper.guarded(states, isStreamFront: true).isEmpty)
+        // «Нет» — панели на мониторе не бывает, охранять нечего.
+        var settings = DockSettings()
+        settings.placements = ["M": .left, "S": .none]
+        let displays = [DockDisplay(id: 1, frame: CGRect(x: 0, y: 0, width: 1000, height: 800), uuid: "M"),
+                        DockDisplay(id: 2, frame: CGRect(x: 1000, y: 0, width: 1000, height: 800), uuid: "S")]
+        XCTAssertEqual(DockEdgeKeeper.guarded(DockComposer.panels(windows: [], apps: [], displays: displays, settings: settings), isStreamFront: false), [1])
     }
 
     private func settle() async { for _ in 0..<20 { await Task.yield() } }
