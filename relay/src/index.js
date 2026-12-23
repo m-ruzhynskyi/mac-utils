@@ -237,13 +237,47 @@ async function limited(binding, ip) {
   try { return !(await binding.limit({ key: ip })).success; } catch (_) { return false; }
 }
 
-async function liveStatus(env, ids) {
+// Дневной лимит Durable Objects (бесплатный тариф, сброс в 00:00 UTC): объект недоступен, пока лимит не обновится. Клиенты
+// узнают его по коду `daily-limit` и заголовку (WebSocket тело ответа не отдаёт), говорят об этом и не повторяют попытки.
+const DAILY_LIMIT = /Exceeded allowed .*Durable Objects free tier/i;
+function dailyLimit(error, now = Date.now()) {
+  if (!DAILY_LIMIT.test(String((error && error.message) || error))) return null;
+  const day = 86_400_000, left = Math.ceil((day - (now % day)) / 1000);
+  return Response.json({ error: "daily-limit" }, { status: 503, headers: { "cache-control": "no-store", "retry-after": String(left), "x-relay-error": "daily-limit" } });
+}
+
+// Память изолята Worker: каждый вопрос к комнате — запрос Durable Object, а «кто в эфире» спрашивают все и часто. Изолятов
+// может быть несколько, поэтому это экономия, а не хранилище. Ключ — привязка ROOMS (в тестах у каждого мира своя).
+const LIVE_TTL_MS = 20_000;
+const OWNER_KNOWN_MS = 600_000;
+const MAX_REMEMBERED = 2000;
+const remembered = new WeakMap();
+function memory(env) {
+  let store = remembered.get(env.ROOMS);
+  if (!store) remembered.set(env.ROOMS, store = { live: new Map(), owners: new Map() });
+  return store;
+}
+function recall(map, key, now) {
+  const entry = map.get(key);
+  return entry && now >= entry.at && now - entry.at < entry.ttl ? entry : null;
+}
+function remember(map, key, value, now, ttl) {
+  if (map.size >= MAX_REMEMBERED) map.clear();
+  map.set(key, { value, at: now, ttl });
+}
+
+async function liveStatus(env, ids, fresh = false) {
   const result = {};
   const revisions = new Set();
+  const { live } = memory(env), now = Date.now();
   await Promise.all(ids.map(async (id) => {
+    const known = fresh ? null : recall(live, id, now);
+    if (known) { revisions.add(known.value.revision); result[id] = known.value.on; return; }
     const response = await env.ROOMS.get(env.ROOMS.idFromName(id)).fetch("https://room/live");
-    revisions.add(response.headers.get("x-relay-revision") || "legacy");
+    const revision = response.headers.get("x-relay-revision") || "legacy";
+    revisions.add(revision);
     result[id] = (await response.text()) === "1";
+    remember(live, id, { on: result[id], revision }, now, LIVE_TTL_MS);
   }));
   return Response.json(result, { headers: { "cache-control": "no-store", "x-relay-room-revision": [...revisions].join(",") } });
 }
@@ -251,7 +285,8 @@ async function liveStatus(env, ids) {
 const jsonError = (error, status) => Response.json({ error }, { status, headers: { "cache-control": "no-store" } });
 
 // POST /status: подписанный запрос (хозяин ID спрашивает про список ID), строка подписи — statusMessage.
-async function statusPost(request, env, ip, es256Only = false) {
+// `fresh` — спросить комнаты сейчас (зритель выясняет, почему не подключился), а не взять ответ последних секунд.
+async function statusPost(request, env, ip, es256Only = false, fresh = false) {
   if (await limited(env.RL_STATUS, ip)) return jsonError("rate-limited", 429);
   let body;
   try {
@@ -274,17 +309,22 @@ async function statusPost(request, env, ip, es256Only = false) {
   const fp = await fingerprintOf(body.pub);
   if (!windowHit(statusWindow, fp, STATUS_PER_KEY_PER_MIN, 60_000, now)) return jsonError("rate-limited", 429);
   // Ключ должен уже принадлежать этому ID. Только чтение: /status никогда не привязывает свободный ID.
+  // Владелец с этим ключом уже подтверждён недавно — комнату не спрашиваем; отказ не запоминается.
+  const { owners } = memory(env);
+  const ids = [...new Set(body.ids)];
+  if (recall(owners, body.id, now)?.value === body.pub) return liveStatus(env, ids, fresh);
   let owner;
   try {
     const response = await env.ROOMS.get(env.ROOMS.idFromName(body.id)).fetch("https://room/owner", { method: "POST" });
     owner = await response.json();
-  } catch (_) { return jsonError("unavailable", 503); }
+  } catch (error) { return dailyLimit(error) || jsonError("unavailable", 503); }
   if (!owner || typeof owner !== "object") return jsonError("unavailable", 503);
   if (owner.pub !== body.pub) return jsonError(owner.pub ? "id-claimed" : "not-owner", 403);
-  return liveStatus(env, [...new Set(body.ids)]);
+  remember(owners, body.id, body.pub, now, OWNER_KNOWN_MS);
+  return liveStatus(env, ids, fresh);
 }
 
-export default {
+const routes = {
   async fetch(request, env) {
     const url = new URL(request.url);
     const mode = authMode(env);
@@ -300,7 +340,7 @@ export default {
       if (!token) return new Response("Use the Mac Utils app", { status: 403 });
       if (request.method === "POST") {
         if (mode === "off") return new Response("Not found", { status: 404 });
-        return statusPost(request, env, ip, mode === "required" && !keyedClient(token, url));
+        return statusPost(request, env, ip, mode === "required" && !keyedClient(token, url), url.searchParams.has("fresh"));
       }
       if (mode === "required") return new Response("Update Mac Utils", { status: 426 });
       if (await limited(env.RL_STATUS, ip)) return new Response("Too many requests", { status: 429 });
@@ -334,6 +374,17 @@ export default {
     const headers = new Headers(request.headers);
     headers.set("x-relay-ip", ip);
     return env.ROOMS.get(env.ROOMS.idFromName(room[1])).fetch(new Request(request, { headers }));
+  },
+};
+
+export default {
+  async fetch(request, env) {
+    try { return await routes.fetch(request, env); } catch (error) {
+      const response = dailyLimit(error);
+      if (!response) throw error;
+      console.error("daily-limit");
+      return response;
+    }
   },
 };
 
