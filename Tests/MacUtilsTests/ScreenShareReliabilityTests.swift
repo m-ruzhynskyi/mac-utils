@@ -127,7 +127,7 @@ final class ScreenShareReliabilityTests: XCTestCase {
         }
         XCTAssertEqual(ShareViewerEnding.onFailure(status: 404), .notLive)
         for status in [nil, 0, 101] { XCTAssertEqual(ShareViewerEnding.onFailure(status: status), .noServer) }
-        for status in [403, 426, 429, 500] { XCTAssertEqual(ShareViewerEnding.onFailure(status: status), .failed) }
+        for status in [403, 426, 429] { XCTAssertEqual(ShareViewerEnding.onFailure(status: status), .failed) }
         XCTAssertEqual(ShareViewerEnding.onError(code: "rate-limited"), .failed)
         XCTAssertNil(ShareViewerEnding.onError(code: "id-claimed"), "повтор не поможет — кнопки нет")
         XCTAssertNil(ShareViewerEnding.onError(code: "upgrade-required"))

@@ -288,6 +288,8 @@ package final class ScreenShare: NSObject, ObservableObject {
         case 0: return L("Нет связи с сервером трансляции")
         case 429: return ShareErrorText.message(code: "rate-limited")
         case 426: return ShareErrorText.message(code: "upgrade-required")
+        case ShareQuota.status: return ShareQuota.message()
+        case 500...599: return L("Сервер трансляций временно не работает. Попробуйте позже.")
         default: return L("Сервер ответил %lld", status)
         }
     }
@@ -386,7 +388,7 @@ package final class ScreenShare: NSObject, ObservableObject {
                 if error == nil {
                     continuation.resume(returning: nil)
                 } else {
-                    continuation.resume(returning: (socket.response as? HTTPURLResponse)?.statusCode ?? 0)
+                    continuation.resume(returning: ShareQuota.status(of: socket.response) ?? 0)
                 }
             }
         }
@@ -1299,6 +1301,11 @@ package final class ScreenShare: NSObject, ObservableObject {
                     needsNewID = true
                     stop(reason: ShareNote { message })
                     return
+                case .failed(let status) where status == ShareQuota.status:
+                    // Лимит на сутки: повторы не помогут.
+                    reconnecting = false
+                    stop(reason: ShareNote { ShareQuota.message() })
+                    return
                 case .busy, .refused, .failed:
                     continue
                 }
@@ -1616,7 +1623,12 @@ package final class FrameSender: NSObject, SCStreamOutput, SCStreamDelegate, @un
     /// Звук перехвата Core Audio (24 кГц моно) — тем же пакетом и через ту же очередь с пределом, что и от ScreenCaptureKit.
     package func sendAudio(_ samples: [Float]) {
         guard !isPaused, !samples.isEmpty else { return }
-        currentAudio.send(ShareProtocol.audioPacket(samples))
+        sendAudioPacket(ShareProtocol.audioPacket(samples))
+    }
+
+    private let audioJoiner = ShareAudioJoiner()
+    private func sendAudioPacket(_ packet: Data) {
+        if let joined = audioJoiner.add(packet) { currentAudio.send(joined) }
     }
 
     /// Приведение звука ScreenCaptureKit к частоте трансляции, если он пришёл не на 24 кГц (запас на смену выхода посреди эфира).
@@ -1630,7 +1642,7 @@ package final class FrameSender: NSObject, SCStreamOutput, SCStreamDelegate, @un
                 Log.capture.info("\(ShareAudioRateLog.change(path: "ScreenCaptureKit", outputBefore: self.sckRate, outputNow: CoreAudioHelper.read(CoreAudioHelper.defaultOutputDevice, kAudioDevicePropertyNominalSampleRate, default: Float64(0)), buffers: rate, sent: ShareProtocol.sampleRate), privacy: .public)")
                 self.sckRate = rate
             }) {
-                currentAudio.send(packet)
+                sendAudioPacket(packet)
             }
             return
         }
@@ -2207,7 +2219,7 @@ package final class ShareViewer: ObservableObject {
                             viewer.receive(socket)
                         }
                     case .failure:
-                        let status = (socket.response as? HTTPURLResponse)?.statusCode
+                        let status = ShareQuota.status(of: socket.response)
                         // 403/426: ретранслятор не принял токен (откат, смена сервера) — при следующей попытке спросим `/version` заново.
                         if status == 403 || status == 426 { ShareRelay.invalidate(server: ScreenShare.server) }
                         // Обрыв во время просмотра (Wi-Fi, сон, смена сети) — переподключаемся сами.

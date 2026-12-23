@@ -3,11 +3,12 @@ import SwiftUI
 import MUCore
 import MUDesign
 
-/// Кто начал трансляцию, по опросам раз в минуту. Первый опрос — только точка отсчёта: о тех, кто показывал экран и до запуска,
+/// Кто начал трансляцию, по редким опросам (`ShareStartNotice.pollInterval`). Первый опрос — только точка отсчёта: о тех, кто показывал экран и до запуска,
 /// не сообщаем. Короткий обрыв у ведущего (relay ждёт его 45 с) новой трансляцией не считается.
 package struct ShareStartWatch {
-    /// Сколько человека не должно быть в эфире, чтобы его появление было новой трансляцией: больше обрыва плюс один опрос.
-    package static let gap: TimeInterval = 150
+    /// Сколько человека не должно быть в эфире, чтобы его появление было новой трансляцией: больше двух опросов — один мог
+    /// попасть на обрыв.
+    package static let gap: TimeInterval = 270
     private var seen: [String: Date]?
 
     package init() {}
@@ -34,7 +35,8 @@ package final class ShareStartNotice: ObservableObject {
         package let name: String
     }
 
-    package static let pollInterval: TimeInterval = 60
+    /// Каждый опрос тратит дневной лимит сервера (по запросу на человека), поэтому не чаще.
+    package static let pollInterval: TimeInterval = 120
     /// Карточку не тронули — уходит сама.
     package static let lifetime: TimeInterval = 30
 

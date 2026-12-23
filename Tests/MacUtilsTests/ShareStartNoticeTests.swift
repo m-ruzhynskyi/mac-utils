@@ -23,8 +23,13 @@ final class ShareStartNoticeTests: XCTestCase {
         XCTAssertEqual(watch.update(live: [sasha], now: start + 60), [sasha])
         XCTAssertEqual(watch.update(live: [], now: start + 120), [])
         XCTAssertEqual(watch.update(live: [sasha], now: start + 180), [])
-        for minute in 4...6 { _ = watch.update(live: [], now: start + Double(minute) * 60) }
-        XCTAssertEqual(watch.update(live: [sasha], now: start + 420), [sasha])
+        for minute in 4...7 { _ = watch.update(live: [], now: start + Double(minute) * 60) }
+        XCTAssertEqual(watch.update(live: [sasha], now: start + 480), [sasha])
+    }
+
+    /// Один опрос попал на обрыв (relay ждёт ведущего 45 с): следующий видит того же человека — второго уведомления нет.
+    func testGapCoversTwoPolls() {
+        XCTAssertGreaterThanOrEqual(ShareStartWatch.gap, 2 * (ShareStartNotice.pollInterval + 10), "с допуском таймера")
     }
 
     /// Mac спал час: тот, кто был в эфире до сна, снова считается начавшим — это честно, прошёл час.

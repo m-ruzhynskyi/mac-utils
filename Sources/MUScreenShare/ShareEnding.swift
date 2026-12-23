@@ -15,6 +15,9 @@ package enum ShareViewerEnding: Equatable {
     case notLive
     /// До сервера не достучались.
     case noServer
+    /// Сервер ответил, но работать не может: исчерпан дневной лимит или сбой.
+    case dailyLimit
+    case serverDown
     case declined
     /// Прочее, что имеет смысл повторить (лимит, проверка ключа по времени): текст — из сообщения.
     case failed
@@ -27,6 +30,8 @@ package enum ShareViewerEnding: Equatable {
         case 404: return .notLive
         // 101 — сервер принял соединение, и оно оборвалось потом.
         case nil, 0, 101: return .noServer
+        case ShareQuota.status: return .dailyLimit
+        case .some(500...599): return .serverDown
         default: return .failed
         }
     }
@@ -42,6 +47,7 @@ package enum ShareViewerEnding: Equatable {
         case .hostLost: return L("Связь оборвалась")
         case .notLive: return L("Сейчас экран не показывают")
         case .noServer: return L("Нет связи с сервером")
+        case .dailyLimit, .serverDown: return L("Сервер трансляций недоступен")
         case .declined: return L("Вам не разрешили смотреть")
         case .failed: return L("Не удалось подключиться")
         }
@@ -53,6 +59,8 @@ package enum ShareViewerEnding: Equatable {
         case .hostLost: return L("%@: связь пропала и не вернулась за 45 секунд.", name)
         case .notLive: return L("Трансляция закончена или на той стороне пропала связь.")
         case .noServer: return L("Проверьте интернет или VPN на этом компьютере.")
+        case .dailyLimit: return ShareQuota.message()
+        case .serverDown: return L("Он временно не работает. Попробуйте позже.")
         case .declined: return L("Запрос отклонён или остался без ответа.")
         case .failed: return nil
         }
