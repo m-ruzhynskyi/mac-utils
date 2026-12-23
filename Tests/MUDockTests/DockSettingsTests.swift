@@ -61,19 +61,19 @@ final class DockSettingsTests: XCTestCase {
 
     func testPinInOneSpace() {
         var value = settings()
-        value.pin("c", in: work)
-        value.pin("c", in: work)
+        value.pin("c", .space, at: DockPlace(space: work))
+        value.pin("c", .space, at: DockPlace(space: work))
         XCTAssertEqual(value.pins.count, 1)
-        XCTAssertEqual(value.pinned(in: work), ["c"])
-        XCTAssertEqual(value.pinned(in: rest), [])
-        XCTAssertEqual(value.pinned(in: nil), ["c"], "Space неизвестен — закрепление видно везде (S2)")
-        value.pin("c", in: rest)
-        value.unpin("c", in: work)
-        XCTAssertEqual(value.pinned(in: rest), ["c"], "в другом Space осталось")
-        value.pin("c", in: nil)
+        XCTAssertEqual(value.pinned(at: DockPlace(space: work)), ["c"])
+        XCTAssertEqual(value.pinned(at: DockPlace(space: rest)), [])
+        XCTAssertEqual(value.pinned(at: DockPlace(space: nil)), ["c"], "Space неизвестен — закрепление видно везде (S2)")
+        value.pin("c", .space, at: DockPlace(space: rest))
+        value.unpin("c", .space, at: DockPlace(space: work))
+        XCTAssertEqual(value.pinned(at: DockPlace(space: rest)), ["c"], "в другом Space осталось")
+        value.pin("c", .everywhere, at: DockPlace())
         XCTAssertEqual(value.pins, [DockPin(bundleID: "c")])
         value.showsPins = false
-        XCTAssertEqual(value.pinned(in: work), [])
+        XCTAssertEqual(value.pinned(at: DockPlace(space: work)), [])
     }
 
     /// P2 и D5: Space удалили — 30 дней хранится; отключили экран — срок не идёт.

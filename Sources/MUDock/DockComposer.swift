@@ -62,6 +62,8 @@ package struct DockItem: Equatable, Identifiable, Sendable {
     /// Здесь окно, с которым сейчас работают.
     package let isActive: Bool
     package let isPinned: Bool
+    /// Где закреплена — для меню.
+    package var pin: DockPinInfo?
     /// Закреплена, но её окна на «Скрытом экране» (D10): клик ничего не делает.
     package let isConcealed: Bool
     package var id: String { isPinned ? "pin-\(bundleID ?? "")" : "pid-\(pid ?? 0)" }
@@ -102,6 +104,9 @@ package struct DockPanelState: Equatable, Sendable {
     package let placement: DockPlacement
     package let iconSize: CGFloat
     package let space: DockSpaceKey?
+    /// UUID монитора; nil — панель одна на все.
+    package let displayUUID: String?
+    package var place: DockPlace { DockPlace(display: displayUUID, space: space) }
     /// Номер Space в начале панели; только когда включены оба режима.
     package let spaceNumber: Int?
     /// Корзина в конце панели; nil — выключена.
@@ -111,8 +116,9 @@ package struct DockPanelState: Equatable, Sendable {
 
     package init(displayID: CGDirectDisplayID, items: [DockItem], isCovered: Bool, placement: DockPlacement = .bottom,
                  iconSize: CGFloat = DockIconSize.medium.points, space: DockSpaceKey? = nil, spaceNumber: Int? = nil,
-                 trash: DockTrashState? = nil) {
+                 trash: DockTrashState? = nil, displayUUID: String? = nil) {
         self.trash = trash
+        self.displayUUID = displayUUID
         self.displayID = displayID; self.items = items; self.isCovered = isCovered; self.placement = placement
         self.iconSize = iconSize; self.space = space; self.spaceNumber = spaceNumber
     }
@@ -181,7 +187,9 @@ package enum DockComposer {
             }
             let running = apps.sorted(by: isBefore)
             var used = Set<pid_t>()
-            let pins = settings.pinned(in: display.space).map { bundleID -> DockItem in
+            // Панель одна на все мониторы — показывает закрепления каждого.
+            let place = DockPlace(display: settings.perDisplay ? display.uuid : nil, space: display.space)
+            let pins = settings.pinned(at: place).map { bundleID -> DockItem in
                 let name = installed(bundleID) ?? running.first { $0.bundleID == bundleID }?.name ?? bundleID
                 guard let app = running.first(where: { $0.bundleID == bundleID }) else {
                     return DockItem(pid: nil, bundleID: bundleID, name: name, windows: [], isActive: false, isPinned: true)
@@ -193,9 +201,13 @@ package enum DockComposer {
                 return item(app, pinned: true)
             }
             let open = running.filter { here[$0.pid] != nil && !used.contains($0.pid) }.map { item($0, pinned: false) }
-            return DockPanelState(displayID: display.id, items: pins + open, isCovered: covered.contains(display.id), placement: placement,
+            return DockPanelState(displayID: display.id, items: pins.map { item in
+                var item = item
+                item.pin = item.bundleID.flatMap { settings.pinInfo($0, at: place) }
+                return item
+            } + open, isCovered: covered.contains(display.id), placement: placement,
                                   iconSize: settings.iconSize.points, space: display.space,
-                                  spaceNumber: settings.currentSpaceOnly && settings.perDisplay ? display.spaceNumber : nil, trash: trash)
+                                  spaceNumber: settings.currentSpaceOnly && settings.perDisplay ? display.spaceNumber : nil, trash: trash, displayUUID: place.display)
         }
     }
 

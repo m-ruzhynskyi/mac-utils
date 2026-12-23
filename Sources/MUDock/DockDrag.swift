@@ -46,21 +46,25 @@ package enum DockDrag {
         return items
     }
 
-    /// Новые настройки после отпускания. Порядок один на все экраны, поэтому новое закрепление — во всех Space.
-    package static func apply(_ target: DockDropTarget, _ item: DockItem, items: [DockItem], space: DockSpaceKey?, to settings: DockSettings) -> DockSettings {
+    /// Новые настройки после отпускания. Закрепляем и открепляем там, где тянули: на этом мониторе, а закреплённую в Space —
+    /// в этом Space. Порядок один на все мониторы.
+    package static func apply(_ target: DockDropTarget, _ item: DockItem, items: [DockItem], place: DockPlace, to settings: DockSettings) -> DockSettings {
         guard let id = item.bundleID else { return settings }
         var settings = settings
         switch target {
         case .none: break
-        case .remove: settings.unpin(id, in: space)
+        case .remove: settings.unpin(id, scope(item), at: place)
         case .pin(let index):
             let others = items.filter { $0.isPinned && $0.id != item.id }.compactMap(\.bundleID)
-            if !item.isPinned { settings.pin(id, in: nil) }
+            if !item.isPinned { settings.pin(id, place.display == nil ? .everywhere : .display, at: place) }
             settings.movePin(id, after: index > 0 && index <= others.count ? others[index - 1] : nil,
-                             before: index < others.count ? others[index] : nil, in: space)
+                             before: index < others.count ? others[index] : nil, at: place)
         }
         return settings
     }
+
+    /// Откуда уберёт значок перетаскивание прочь.
+    package static func scope(_ item: DockItem) -> DockPinScope { item.pin?.scope == .space ? .space : .display }
 }
 
 /// Что тянут по панели: раздвигает значки без перестройки состава.
