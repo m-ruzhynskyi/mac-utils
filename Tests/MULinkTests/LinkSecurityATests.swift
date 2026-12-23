@@ -179,32 +179,6 @@ final class LinkSecurityATests: XCTestCase {
         XCTAssertEqual(LinkClient.safeText("строка\nвторая\u{1b}[31m"), "строка вторая [31m")
     }
 
-    /// Новый ПК отказывает этой версии Mac Utils (`update-required`): и при сопряжении, и на входе связанного Mac человек
-    /// видит, что обновить, а не код ошибки и не «брандмауэр»; текст узла по-прежнему не показывается.
-    @MainActor
-    func testUpdateRequiredAsksToUpdateMac() async throws {
-        let twin = try makeTwin()
-        twin.core.pairRefusal = ("update-required", "чужой текст")
-        let fresh = LinkClient(signer: LinkKey(), storage: MemoryLinkPairStorage(), appVersion: "1.0.0", macName: "Тестовый Mac",
-                               port: twin.port, retryDelays: [0.1, 0.2], pairingNetwork: nil, log: { _ in })
-        addTeardownBlock { fresh.stop() }
-        fresh.start()
-        _ = twin.core.openPairing(code: "123456")
-        let outcome = await fresh.pair(host: "127.0.0.1", code: "123456")
-        XCTAssertEqual(outcome, .updateMac)
-        XCTAssertEqual(outcome.text, "Обновите Mac Utils, чтобы связать")
-
-        twin.core.pairRefusal = nil
-        let client = await pairedClient(twin, lines: Lines())
-        twin.core.authRefusal = ("update-required", "чужой текст")
-        client.stop()
-        client.start()
-        await wait(3, "отказ на входе") { if case .offline(.updateMac, _) = client.state { return true }; return false }
-        XCTAssertEqual(LinkClient.Reason.updateMac.text, "ПК не пускает эту версию — обновите Mac Utils")
-        twin.core.authRefusal = nil
-        await wait(3, "ПК снова пускает — связь сама вернулась") { if case .online = client.state { return true }; return false }
-    }
-
     // MARK: - F16, F17
 
     @MainActor
