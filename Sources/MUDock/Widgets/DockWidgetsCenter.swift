@@ -17,6 +17,7 @@ package final class DockWidgetsCenter: ObservableObject, DockWidgets {
         }
     }
     package let monitor = MonitorModel()
+    package let music = MusicModel()
     let system: MiniWindowSystem
     private let store: DockWidgetStore
     package private(set) var tiles: [UUID: MiniWindowTile] = [:]
@@ -42,6 +43,7 @@ package final class DockWidgetsCenter: ObservableObject, DockWidgets {
     package var changed: @MainActor () -> Void = { DockController.shared.widgetsChanged() }
     package var noteWindows: @MainActor () -> Void = { DockController.shared.noteWindows() }
     package var openEditor: @MainActor (UUID?) -> Void = { DockWidgetsWindow.shared.show(selecting: $0) }
+    package var openTab: @MainActor (WidgetsEditorModel.Tab) -> Void = { DockWidgetsWindow.shared.show(tab: $0) }
     package var editorNumber: @MainActor () -> Int = { DockWidgetsWindow.shared.windowNumber }
 
     package init(store: DockWidgetStore = DockWidgetStore(), system: MiniWindowSystem = MiniWindowSystem()) {
@@ -49,6 +51,7 @@ package final class DockWidgetsCenter: ObservableObject, DockWidgets {
         self.system = system
         settings = store.load()
         rebuild()
+        music.changed = { [weak self] in self?.fitMusicCard() }
     }
 
     // MARK: Состав
@@ -66,7 +69,7 @@ package final class DockWidgetsCenter: ObservableObject, DockWidgets {
     package var readings: [MonitorReading] { monitor.shown(settings.monitor) }
 
     package func layout(on display: CGDirectDisplayID, iconSize: CGFloat, isVertical: Bool, hasTrash: Bool) -> WidgetLayout {
-        WidgetLayout(tiles: docked(on: display), readings: readings, iconSize: iconSize, isVertical: isVertical, hasTrash: hasTrash)
+        WidgetLayout(tiles: docked(on: display), readings: readings, hasMusic: settings.music, iconSize: iconSize, isVertical: isVertical, hasTrash: hasTrash)
     }
 
     private func rebuild() {
@@ -82,6 +85,8 @@ package final class DockWidgetsCenter: ObservableObject, DockWidgets {
             tiles[config.id] = MiniWindowTile(config, system: system)
         }
         if case .tile(let id)? = card.target?.element, !ids.contains(id) { closeCard() }
+        if card.target?.element == .music, !settings.music { closeCard() }
+        syncMusic()
         refreshPanel()
     }
 
@@ -121,6 +126,8 @@ package final class DockWidgetsCenter: ObservableObject, DockWidgets {
                                 iconSize: iconSize, isVertical: placement.isVertical, hasTrash: hasTrash, hidesTips: hidesTips))
     }
 
+    /// Для тестов: где сейчас карточка.
+    var cardFrame: CGRect { card.frame }
     package var busyDisplay: CGDirectDisplayID? { card.target?.display }
 
     package var windowNumbers: Set<Int> {
@@ -130,16 +137,36 @@ package final class DockWidgetsCenter: ObservableObject, DockWidgets {
     package func update(_ strips: [DockWidgetStrip], cursor: CGPoint) {
         // Панель выехала или спряталась — сразу, не дожидаясь следующей секунды.
         let isMoved = Set(strips.filter(\.isShown).map(\.display)) != Set(self.strips.filter(\.isShown).map(\.display))
+        // Панель переехала на другой край: карточка осталась бы у прежнего.
+        if let target = card.target, let was = self.strips.first(where: { $0.display == target.display }),
+           let next = strips.first(where: { $0.display == target.display }), was.placement != next.placement { closeCard() }
         self.strips = strips
         if !isDockRunning() { closePopouts() }
         syncTimer()
+        syncMusic()
         updateCard(cursor)
         if isMoved || system.now() - lastTick >= 1 { tick() }
     }
 
     // MARK: Захват и сбор показаний
 
-    private var isUsed: Bool { !settings.windows.isEmpty || !settings.monitor.readings.isEmpty || editorWatches }
+    private var isUsed: Bool { !settings.windows.isEmpty || !settings.monitor.readings.isEmpty || settings.music || editorWatches }
+
+    /// Помощник «Музыки» — отдельный процесс: работает, только пока виджет на видимой панели.
+    private func syncMusic() {
+        guard settings.music, isDockRunning() else { return music.watch(.off) }
+        music.watch(strips.contains(where: \.isShown) && !system.isAway() ? .on : .idle)
+    }
+
+    /// Трек кончился или стал эфиром: у карточки другая высота.
+    private func fitMusicCard() {
+        guard let target = card.target, target.element == .music, musicShape != Self.shape(music.state),
+              let strip = strips.first(where: { $0.display == target.display }), let place = layout(for: strip).places.first(where: { $0.element == .music }) else { return }
+        openCard(place, strip, isSticky: false)
+    }
+
+    private var musicShape = [false, false]
+    private static func shape(_ state: MusicState) -> [Bool] { [state.hasTrack, state.hasTime] }
 
     /// Свой таймер нужен, чтобы остановить всё и тогда, когда панель молчит: экран заблокирован, Mac спит.
     private func syncTimer() {
@@ -184,6 +211,7 @@ package final class DockWidgetsCenter: ObservableObject, DockWidgets {
             for (id, size) in wanted { tiles[id]?.tick(windows: windows, onScreen: onScreen, target: size, scale: scale) }
         }
         rememberWindows()
+        syncMusic()
         let isMonitorShown = isDockRunning() && !isAway && strips.contains(where: \.isShown)
         var needed = isMonitorShown ? Set(readings) : []
         // Пинг интернета — подключение наружу: пока его не выбрали, в списке его значения нет.
@@ -222,7 +250,7 @@ package final class DockWidgetsCenter: ObservableObject, DockWidgets {
         }
         // Над самой карточкой соседние плитки её не сменяют.
         if card.target != nil, card.frame.contains(cursor) { return }
-        guard hover.update(found.map { "\($0.strip.display)-\($0.place.element)" }, now: system.now()), let found, case .tile = found.place.element else { return }
+        guard hover.update(found.map { "\($0.strip.display)-\($0.place.element)" }, now: system.now()), let found, found.place.element != .monitor else { return }
         openCard(found.place, found.strip, isSticky: false)
     }
 
@@ -254,6 +282,10 @@ package final class DockWidgetsCenter: ObservableObject, DockWidgets {
                 self?.closeCard()
                 self?.monitor.source?.openTaskManager()
             })
+        case .music:
+            picture = .zero
+            musicShape = Self.shape(music.state)
+            content = AnyView(MusicCardView(model: music))
         }
         card.open(WidgetCard.Target(display: strip.display, element: place.element, isSticky: isSticky, picture: picture), content: content,
                   anchor: WidgetLayout.anchor(place, in: strip), strip: strip, veil: veil()) { [weak self] in self?.closeCard() }
@@ -277,11 +309,14 @@ package final class DockWidgetsCenter: ObservableObject, DockWidgets {
     // MARK: Действия
 
     package func click(_ element: WidgetLayout.Element, on display: CGDirectDisplayID) {
+        // Карточка «Музыки» открыта наведением и остаётся: клик — пауза или продолжить.
+        if element == .music { music.source?.press(); return }
         let isSame = card.target?.element == element && card.target?.isSticky == true
         closeCard()
         hover.spend()
         guard let strip = strips.first(where: { $0.display == display }), let place = layout(for: strip).places.first(where: { $0.element == element }) else { return }
         switch element {
+        case .music: break
         case .monitor:
             if !isSame { openCard(place, strip, isSticky: true) }
         case .tile(let id):

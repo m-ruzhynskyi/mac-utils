@@ -51,7 +51,7 @@ package final class DockWidgetsWindow: NSObject, NSWindowDelegate {
 /// Состояние окна настройки. Список окон и картинки — только после клика «Добавить» или выбора плитки.
 @MainActor
 package final class WidgetsEditorModel: ObservableObject {
-    package enum Tab: Hashable { case windows, monitor }
+    package enum Tab: Hashable { case windows, monitor, music }
 
     @Published package var tab = Tab.windows
     @Published package private(set) var selected: UUID?
@@ -161,10 +161,11 @@ package struct WidgetsEditorView: View {
 
     package var body: some View {
         VStack(alignment: .leading, spacing: DS.Space.l) {
-            ToolsSegmented(selection: $model.tab, options: [(.windows, L("Мини-окно")), (.monitor, L("Монитор"))]).frame(width: 320)
+            ToolsSegmented(selection: $model.tab, options: [(.windows, L("Мини-окно")), (.monitor, L("Монитор")), (.music, L("Музыка"))]).frame(width: 420)
             switch model.tab {
             case .windows: MiniWindowEditor(model: model, center: center)
             case .monitor: MonitorEditor(center: center, monitor: center.monitor)
+            case .music: MusicEditor(center: center)
             }
         }
         .padding(DS.Space.xl)
@@ -349,6 +350,19 @@ private struct CropView: View {
     }
 }
 
+// MARK: - Музыка
+
+private struct MusicEditor: View {
+    @ObservedObject var center: DockWidgetsCenter
+
+    var body: some View {
+        ListCard {
+            ToggleRow(L("Музыка на панели"), subtitle: L("Обложка того, что играет: клик — пауза или продолжить, при наведении — название, перемотка и кнопки"),
+                      systemImage: "music.note", isOn: $center.settings.music)
+        }
+    }
+}
+
 // MARK: - Монитор
 
 private struct MonitorEditor: View {
@@ -360,7 +374,6 @@ private struct MonitorEditor: View {
         ScrollView {
             VStack(alignment: .leading, spacing: DS.Space.l) {
                 HStack(alignment: .top, spacing: DS.Space.l) {
-                    choice(L("Вид"), \.style, [(.numbers, L("Цифры")), (.bars, L("Полоски")), (.graph, L("График"))])
                     choice(L("Краснеет"), \.alert, MonitorConfig.alerts.map { ($0, $0 == 0 ? L("Нет") : L("От %lld %%", $0)) })
                     choice(L("Обновлять"), \.period, MonitorConfig.periods.map { ($0, L("%lld с", $0)) })
                 }
@@ -375,8 +388,9 @@ private struct MonitorEditor: View {
                 }
                 if !center.readings.isEmpty {
                     MonitorTileView(model: monitor, config: config, readings: center.readings,
-                                    size: CGSize(width: WidgetLayout.monitor(center.readings, isVertical: false), height: 48), isVertical: false, hidesTips: true,
+                                    size: CGSize(width: WidgetLayout.monitor(center.readings, iconSize: 48, isVertical: false), height: 48), isVertical: false, hidesTips: true,
                                     click: {}, edit: {}, remove: {}).allowsHitTesting(false)
+                        .padding(10).background(Color.dsPanel, in: RoundedRectangle(cornerRadius: DS.Radius.card, style: .continuous))
                 }
                 Text(L("До шести показаний, на панели они стоят в том порядке, в каком вы их включили. Клик по монитору покажет, кто грузит Mac."))
                     .font(DS.Font.rowSub).foregroundStyle(.dsMute).fixedSize(horizontal: false, vertical: true)

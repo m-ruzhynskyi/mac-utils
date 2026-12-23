@@ -11517,19 +11517,19 @@
         }
       }
     },
-    "Мини-окно с кусочком другой программы и монитор нагрузки" : {
+    "Мини-окно с кусочком другой программы, монитор нагрузки и музыка" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "A mini window with a piece of another app and a load monitor"
+            "value" : "A mini window with a piece of another app, a load monitor and music"
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Міні-вікно зі шматочком іншої програми та монітор навантаження"
+            "value" : "Міні-вікно зі шматочком іншої програми, монітор навантаження й музика"
           }
         }
       }

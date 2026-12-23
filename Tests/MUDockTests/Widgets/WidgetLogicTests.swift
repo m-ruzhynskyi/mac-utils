@@ -16,10 +16,12 @@ final class WidgetLogicTests: XCTestCase {
         let store = DockWidgetStore(defaults)
         XCTAssertTrue(store.load().windows.isEmpty)
         XCTAssertTrue(store.load().monitor.readings.isEmpty)
+        XCTAssertFalse(store.load().music)
         var settings = DockWidgetSettings()
         settings.windows = [config]
         settings.windows[0].crop = CGRect(x: 0.1, y: 0.2, width: 0.3, height: 0.4)
         settings.monitor.readings = [.memory, .cpu]
+        settings.music = true
         store.save(settings)
         XCTAssertEqual(store.load(), settings)
     }
@@ -163,6 +165,43 @@ final class WidgetLogicTests: XCTestCase {
             XCTAssertEqual(last.element, .monitor)
             XCTAssertEqual(layout.length, last.start + last.length + WidgetLayout.spacing + WidgetLayout.divider)
         }
+    }
+
+    /// Сеть — двумя строками в одном месте, остальное в порядке включения; сбоку ширина не нужна, высота своя.
+    func testMonitorCells() {
+        XCTAssertEqual(WidgetLayout.cells([.cpu, .upload, .memory, .download, .disk]), [.ring(.cpu), .net([.download, .upload]), .ring(.memory), .text(.disk)])
+        XCTAssertEqual(WidgetLayout.cells([.upload]), [.net([.upload])])
+        XCTAssertEqual(WidgetLayout.monitor([.cpu, .memory], iconSize: 48, isVertical: false), 102)
+        XCTAssertEqual(WidgetLayout.monitor([.cpu, .memory], iconSize: 48, isVertical: true), 102)
+        XCTAssertEqual(WidgetLayout.monitor([.cpu], iconSize: 64, isVertical: false), 64)
+    }
+
+    /// Дуга — только у доли от целого: пинг и температура показывают число без неё.
+    func testRingLabelsAndScale() {
+        func label(_ value: MonitorValue?, _ reading: MonitorReading) -> String { let l = MonitorRing.label(value, reading); return l.number + l.sign }
+        XCTAssertEqual(label(MonitorValue("5 %", fraction: 0.05), .cpu), "5%")
+        XCTAssertEqual(label(MonitorValue("78 % ⚡", fraction: 0.78, isCharging: true), .battery), "78⚡")
+        XCTAssertEqual(label(MonitorValue("18 мс", number: 18), .internetPing), "18")
+        XCTAssertEqual(label(MonitorValue("62°", number: 62), .temperature), "62°")
+        XCTAssertEqual(label(MonitorValue("нет связи"), .pcPing), "—")
+        XCTAssertEqual(label(MonitorValue("…"), .pcPing), "…")
+        XCTAssertEqual(label(nil, .cpu), "—")
+        XCTAssertEqual(MonitorReading.allCases.filter(\.hasScale), [.cpu, .memory, .gpu, .battery])
+    }
+
+    func testMusicTime() {
+        let start = Date(timeIntervalSince1970: 1000), later = start.addingTimeInterval(30)
+        var state = MusicState(kind: .playing, duration: 100, elapsed: 20, receivedAt: start)
+        XCTAssertEqual(state.position(at: later), 50)
+        XCTAssertEqual(state.share(at: start.addingTimeInterval(900)), 1)
+        state.kind = .paused
+        XCTAssertEqual(state.position(at: later), 20)
+        state.duration = 0
+        XCTAssertFalse(state.hasTime)
+        XCTAssertEqual(state.share(at: later), 0)
+        XCTAssertEqual(MusicState.time(84), "1:24")
+        XCTAssertEqual(MusicState.time(3725), "1:02:05")
+        XCTAssertEqual(MusicState.time(.nan), "0:00")
     }
 
     func testPlaceUnderCursor() throws {

@@ -51,11 +51,12 @@ package enum MonitorReading: String, Codable, CaseIterable, Sendable {
 
     /// Краснеют от порога только они (M2).
     package var hasAlert: Bool { self == .cpu || self == .memory || self == .gpu }
+    /// Доля от целого: только у неё есть честная дуга.
+    package var hasScale: Bool { hasAlert || self == .battery }
     package var needsPC: Bool { self == .pcPing || self == .pcPower }
 }
 
 package struct MonitorConfig: Codable, Equatable, Sendable {
-    package enum Style: String, Codable, CaseIterable, Sendable { case numbers, bars, graph }
     package static let maxReadings = 6
     package static let periods = [1, 2, 5]
     /// 0 — никогда.
@@ -63,7 +64,6 @@ package struct MonitorConfig: Codable, Equatable, Sendable {
 
     /// В порядке включения; пусто — монитора на панели нет.
     package var readings: [MonitorReading] = []
-    package var style = Style.numbers
     package var alert = 80
     package var period = 2
 
@@ -73,7 +73,6 @@ package struct MonitorConfig: Codable, Equatable, Sendable {
         let box = try decoder.container(keyedBy: CodingKeys.self)
         let raw = (try? box.decodeIfPresent([String].self, forKey: .readings)) ?? []
         for reading in raw.compactMap(MonitorReading.init) where !readings.contains(reading) && readings.count < Self.maxReadings { readings.append(reading) }
-        style = (try? box.decodeIfPresent(Style.self, forKey: .style)) ?? .numbers
         if let value = try? box.decodeIfPresent(Int.self, forKey: .alert), Self.alerts.contains(value) { alert = value }
         if let value = try? box.decodeIfPresent(Int.self, forKey: .period), Self.periods.contains(value) { period = value }
     }
@@ -94,6 +93,7 @@ package struct DockWidgetSettings: Codable, Equatable, Sendable {
     package static let maxWindows = 3
     package var windows: [MiniWindowConfig] = []
     package var monitor = MonitorConfig()
+    package var music = false
 
     package init() {}
 
@@ -102,6 +102,7 @@ package struct DockWidgetSettings: Codable, Equatable, Sendable {
         // Одна испорченная плитка не должна унести остальные.
         windows = Array(((try? box.decodeIfPresent([Safe<MiniWindowConfig>].self, forKey: .windows)) ?? []).compactMap(\.value).prefix(Self.maxWindows))
         monitor = (try? box.decodeIfPresent(MonitorConfig.self, forKey: .monitor)) ?? MonitorConfig()
+        music = (try? box.decodeIfPresent(Bool.self, forKey: .music)) ?? false
     }
 
     private struct Safe<T: Decodable>: Decodable {

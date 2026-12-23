@@ -630,20 +630,47 @@ final class UISnapshotTests: XCTestCase {
         let first = try XCTUnwrap(center.add(windows[0]))
         center.add(windows[1])
         center.settings.windows[0].crop = CGRect(x: 0.1, y: 0.15, width: 0.6, height: 0.5)
-        center.settings.monitor.readings = [.cpu, .memory, .temperature, .download]
+        center.settings.monitor.readings = [.cpu, .memory, .internetPing, .temperature, .download, .upload]
         let image = try XCTUnwrap(Self.demoWindow()), tile = try XCTUnwrap(center.tiles[first])
         tile.picture.set(try XCTUnwrap(Self.surface(image)))
         center.monitor.watch(Set(MonitorReading.allCases), period: 2)
         center.monitor.watchTop(true)
 
-        for style in MonitorConfig.Style.allCases {
-            center.settings.monitor.style = style
-            for _ in 0..<12 { source.step() }
-            bothThemes("dock-widgets-\(style.rawValue)", size: NSSize(width: 620, height: 80)) {
+        for (name, load) in [("rings", 0.05), ("rings-high", 0.93)] {
+            source.load = load
+            source.step()
+            bothThemes("dock-widgets-\(name)", size: NSSize(width: 620, height: 80)) {
                 center.view(display: 1, placement: .bottom, baseSize: 48, iconSize: 48, hasTrash: true, hidesTips: false).padding(8).background(Color.dsPanel)
             }
         }
-        bothThemes("dock-widgets-side", size: NSSize(width: 80, height: 340)) {
+        // Все виды мест: кольца, сеть, слова; большие значки.
+        center.settings.monitor.readings = [.battery, .internetPing, .upload, .disk, .top, .thermal]
+        bothThemes("dock-widgets-words", size: NSSize(width: 760, height: 100)) {
+            center.view(display: 1, placement: .bottom, baseSize: 64, iconSize: 64, hasTrash: true, hidesTips: false).padding(8).background(Color.dsPanel)
+        }
+        center.settings.monitor.readings = [.cpu, .memory, .internetPing, .download, .upload]
+        bothThemes("dock-widgets-side", size: NSSize(width: 80, height: 420)) {
+            center.view(display: 1, placement: .left, baseSize: 48, iconSize: 48, hasTrash: true, hidesTips: false).padding(8).background(Color.dsPanel)
+        }
+        // «Музыка»: четыре состояния плитки и карточки, сбоку плитка та же.
+        let music = DemoMusicSource()
+        music.artwork = NSImage(cgImage: image, size: NSSize(width: 480, height: 300))
+        center.music.source = music
+        center.settings.music = true
+        center.settings.monitor.readings = [.cpu, .memory]
+        center.music.watch(.on)
+        for (name, kind) in [("playing", MusicState.Kind.playing), ("paused", .paused), ("last", .last), ("empty", .empty)] {
+            music.set(kind)
+            bothThemes("dock-widgets-music-\(name)", size: NSSize(width: 560, height: 240)) {
+                VStack {
+                    MusicCardView(model: center.music)
+                    center.view(display: 1, placement: .bottom, baseSize: 48, iconSize: 48, hasTrash: true, hidesTips: false).padding(8).background(Color.dsPanel)
+                }
+            }
+        }
+        music.artwork = nil
+        music.set(.playing)
+        bothThemes("dock-widgets-music-side", size: NSSize(width: 80, height: 420)) {
             center.view(display: 1, placement: .left, baseSize: 48, iconSize: 48, hasTrash: true, hidesTips: false).padding(8).background(Color.dsPanel)
         }
         bothThemes("dock-widgets-card", size: NSSize(width: 360, height: 290)) {
@@ -659,30 +686,46 @@ final class UISnapshotTests: XCTestCase {
         bothThemes("dock-widgets-editor", size: NSSize(width: 980, height: 640)) { WidgetsEditorView(model: editor, center: center) }
         editor.tab = .monitor
         bothThemes("dock-widgets-editor-monitor", size: NSSize(width: 980, height: 640)) { WidgetsEditorView(model: editor, center: center) }
+        editor.tab = .music
+        bothThemes("dock-widgets-editor-music", size: NSSize(width: 980, height: 640)) { WidgetsEditorView(model: editor, center: center) }
+    }
+
+    private final class DemoMusicSource: MusicSource {
+        private(set) var state = MusicState()
+        var artwork: NSImage?
+        private var onChange: @MainActor () -> Void = {}
+        func set(_ kind: MusicState.Kind) {
+            state = MusicState(kind: kind, title: "Quiet Harbour and a very long title", subtitle: "Northern Shore", duration: 221, elapsed: 84, receivedAt: Date())
+            onChange()
+        }
+        func watch(_ mode: MusicModel.Mode, onChange: @escaping @MainActor () -> Void) { self.onChange = onChange }
+        func press() {}
+        func previous() {}
+        func next() {}
+        func seek(to seconds: Double) {}
     }
 
     private final class DemoMonitorSource: MonitorSource {
         private var onChange: @MainActor () -> Void = {}
-        private var count = 0.0
+        var load = 0.05
         let top = [MonitorTopApp(name: "Xcode", load: "212 %"), MonitorTopApp(name: "Safari", load: "34 %"), MonitorTopApp(name: "Notes", load: "3 %")]
         func isAvailable(_ reading: MonitorReading) -> Bool { !reading.needsPC }
         func watch(_ readings: Set<MonitorReading>, period: Int, onChange: @escaping @MainActor () -> Void) { if !readings.isEmpty { self.onChange = onChange } }
         func watchTop(_ isOn: Bool) {}
         func openTaskManager() {}
-        func step() { count += 1; onChange() }
+        func step() { onChange() }
         func value(_ reading: MonitorReading) -> MonitorValue? {
-            let wave = 0.3 + 0.15 * sin(count)
             switch reading {
-            case .cpu, .gpu: return MonitorValue(percent(wave), fraction: wave)
-            case .memory: return MonitorValue(percent(0.84), fraction: 0.84)
-            case .battery: return MonitorValue(percent(0.78), fraction: 0.78)
-            case .temperature: return MonitorValue("62°", level: 62)
-            case .download, .upload: return MonitorValue(speed(2_400_000), level: wave)
+            case .cpu, .gpu: return MonitorValue(percent(load), fraction: load)
+            case .memory: return MonitorValue(percent(load > 0.8 ? 0.88 : 0.67), fraction: load > 0.8 ? 0.88 : 0.67)
+            case .battery: return MonitorValue(percent(0.78), fraction: 0.78, isCharging: true)
+            case .temperature: return MonitorValue("62°", number: 62)
+            case .download, .upload: return MonitorValue(speed(reading == .download ? 3_200_000 : 400_000))
             case .disk, .compressed: return MonitorValue(bytes(210 << 30))
             case .uptime: return MonitorValue(MacUtils.L("%lld д %lld ч", 3, 4))
             case .top: return MonitorValue("Xcode")
             case .thermal: return MonitorValue(SystemMonitorModel.text(.nominal))
-            case .internetPing, .pcPing, .pcPower: return MonitorValue(MacUtils.L("%lld мс", 12))
+            case .internetPing, .pcPing, .pcPower: return MonitorValue(MacUtils.L("%lld мс", 18), number: 18)
             }
         }
     }

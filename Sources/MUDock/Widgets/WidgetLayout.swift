@@ -3,21 +3,21 @@ import Foundation
 
 /// Что где стоит в полосе виджетов. Без системы: проверяется тестами.
 package struct WidgetLayout: Equatable {
-    package enum Element: Hashable { case tile(UUID), monitor }
+    package enum Element: Hashable { case tile(UUID), monitor, music }
     package struct Place: Equatable { package let element: Element; package let start: CGFloat; package let length: CGFloat }
 
     /// Черта между программами, виджетами и корзиной.
     package static let divider: CGFloat = 1
     package static let spacing = DockMetrics.spacing
-    package static let monitorPadding: CGFloat = 8
-    package static let monitorSpacing: CGFloat = 8
+    package static let monitorSpacing: CGFloat = 6
 
     package let places: [Place]
     package let length: CGFloat
 
-    package init(tiles: [MiniWindowConfig], readings: [MonitorReading], iconSize: CGFloat, isVertical: Bool, hasTrash: Bool) {
+    package init(tiles: [MiniWindowConfig], readings: [MonitorReading], hasMusic: Bool = false, iconSize: CGFloat, isVertical: Bool, hasTrash: Bool) {
         var lengths = tiles.map { (Element.tile($0.id), MiniWindowMetrics.length($0.size, iconSize: iconSize, isVertical: isVertical)) }
-        if !readings.isEmpty { lengths.append((.monitor, Self.monitor(readings, isVertical: isVertical))) }
+        if !readings.isEmpty { lengths.append((.monitor, Self.monitor(readings, iconSize: iconSize, isVertical: isVertical))) }
+        if hasMusic { lengths.append((.music, iconSize)) }
         guard !lengths.isEmpty else { (places, length) = ([], 0); return }
         var at = Self.divider + Self.spacing, places: [Place] = []
         for (element, length) in lengths {
@@ -28,17 +28,33 @@ package struct WidgetLayout: Equatable {
         length = at - Self.spacing + (hasTrash ? Self.spacing + Self.divider : 0)
     }
 
-    package static func cell(_ reading: MonitorReading, isVertical: Bool) -> CGFloat {
-        if isVertical { return 30 }
-        switch reading {
-        case .top: return 84
-        case .download, .upload, .disk, .compressed, .uptime, .pcPower, .thermal: return 66
-        default: return 46
+    /// Место в ряду монитора.
+    package enum Cell: Hashable { case ring(MonitorReading), net([MonitorReading]), text(MonitorReading) }
+
+    /// Приём и отдача — двумя строками в одном месте, там, где стоит первая из них.
+    package static func cells(_ readings: [MonitorReading]) -> [Cell] {
+        let net = [MonitorReading.download, .upload].filter(readings.contains)
+        return readings.compactMap { reading in
+            switch reading {
+            case .download, .upload: return reading == readings.first(where: net.contains) ? .net(net) : nil
+            case .cpu, .memory, .gpu, .battery, .temperature, .internetPing, .pcPing: return .ring(reading)
+            case .compressed, .top, .thermal, .disk, .uptime, .pcPower: return .text(reading)
+            }
         }
     }
 
-    package static func monitor(_ readings: [MonitorReading], isVertical: Bool) -> CGFloat {
-        readings.map { cell($0, isVertical: isVertical) }.reduce(0, +) + CGFloat(readings.count - 1) * (isVertical ? 4 : monitorSpacing) + 2 * monitorPadding
+    package static func length(_ cell: Cell, iconSize: CGFloat, isVertical: Bool) -> CGFloat {
+        switch cell {
+        case .ring: return iconSize
+        // Ширина постоянная: от скорости панель не прыгает.
+        case .net: return isVertical ? 30 : 74
+        case .text(let reading): return isVertical ? 30 : reading == .top ? 84 : 66
+        }
+    }
+
+    package static func monitor(_ readings: [MonitorReading], iconSize: CGFloat, isVertical: Bool) -> CGFloat {
+        let cells = cells(readings)
+        return cells.map { length($0, iconSize: iconSize, isVertical: isVertical) }.reduce(0, +) + CGFloat(cells.count - 1) * monitorSpacing
     }
 
     /// Виджет под точкой экрана; сверху вниз на боковой панели.

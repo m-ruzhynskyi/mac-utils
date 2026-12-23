@@ -1,6 +1,23 @@
 {
   "sourceLanguage" : "ru",
   "strings" : {
+    "%@ из %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ of %@"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ з %@"
+          }
+        }
+      }
+    },
     "%@ — окна на этом экране" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -166,7 +183,7 @@
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "У Dock уже три мінівікна. Приберіть одне й повторіть"
+            "value" : "У Dock уже три міні-вікна. Приберіть одне й повторіть"
           }
         }
       }
@@ -184,23 +201,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Повернути в Dock"
-          }
-        }
-      }
-    },
-    "Вид" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Style"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Вигляд"
           }
         }
       }
@@ -388,23 +388,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Градуси процесора"
-          }
-        }
-      }
-    },
-    "График" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Graph"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Графік"
           }
         }
       }
@@ -732,6 +715,40 @@
         }
       }
     },
+    "Играло последним" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Last Played"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Востаннє грало"
+          }
+        }
+      }
+    },
+    "Играть" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Play"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Відтворити"
+          }
+        }
+      }
+    },
     "Изменилась" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1038,6 +1055,40 @@
         }
       }
     },
+    "Музыка" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Music"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Музика"
+          }
+        }
+      }
+    },
+    "Музыка на панели" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Music in the Dock"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Музика на панелі"
+          }
+        }
+      }
+    },
     "Нагрев" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1242,6 +1293,23 @@
         }
       }
     },
+    "Ничего не играет" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nothing is playing"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Нічого не грає"
+          }
+        }
+      }
+    },
     "Норма, повышенный, высокий" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1255,6 +1323,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Норма, підвищене, високе"
+          }
+        }
+      }
+    },
+    "ОЗУ" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "RAM"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ОЗП"
+          }
+        }
+      }
+    },
+    "Обложка того, что играет: клик — пауза или продолжить, при наведении — название, перемотка и кнопки" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Artwork of what’s playing: click to pause or resume, hover for the title, seeking and controls"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Обкладинка того, що грає: клік — пауза або продовжити, при наведенні — назва, перемотування й кнопки"
           }
         }
       }
@@ -1463,6 +1565,23 @@
         }
       }
     },
+    "Открыть плеер" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open Player"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Відкрити плеєр"
+          }
+        }
+      }
+    },
     "Отмена" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1514,19 +1633,19 @@
         }
       }
     },
-    "ПК" : {
+    "ПК мс" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "PC"
+            "value" : "PC ms"
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "ПК"
+            "value" : "ПК мс"
           }
         }
       }
@@ -1548,6 +1667,23 @@
         }
       }
     },
+    "Пауза" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pause"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Пауза"
+          }
+        }
+      }
+    },
     "Перейти к окну: %@" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1561,23 +1697,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Перейти до вікна: %@"
-          }
-        }
-      }
-    },
-    "Пинг" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ping"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Пінг"
           }
         }
       }
@@ -1684,6 +1803,23 @@
         }
       }
     },
+    "Позиция" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Position"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Позиція"
+          }
+        }
+      }
+    },
     "Показывать картинки окон…" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1697,23 +1833,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Показувати зображення вікон…"
-          }
-        }
-      }
-    },
-    "Полоски" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Bars"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Смужки"
           }
         }
       }
@@ -1752,6 +1871,23 @@
         }
       }
     },
+    "Предыдущий" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Previous"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Попередній"
+          }
+        }
+      }
+    },
     "Приём" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1765,6 +1901,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Прийом"
+          }
+        }
+      }
+    },
+    "Продолжить" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Resume"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Продовжити"
           }
         }
       }
@@ -2075,6 +2228,23 @@
         }
       }
     },
+    "Следующий" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Next"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Наступний"
+          }
+        }
+      }
+    },
     "Сначала выберите окно слева." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2211,19 +2381,19 @@
         }
       }
     },
-    "Цифры" : {
+    "ЦП" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Numbers"
+            "value" : "CPU"
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Цифри"
+            "value" : "ЦП"
           }
         }
       }
@@ -2343,6 +2513,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "є сигнал"
+          }
+        }
+      }
+    },
+    "пинг мс" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ping ms"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "пінг мс"
           }
         }
       }

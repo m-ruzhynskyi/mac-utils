@@ -33,6 +33,7 @@ final class DockWidgetsGlue: MonitorSource {
     /// Вместе с Dock: пока виджетов нет, ничего не считается.
     func connect() {
         DockWidgetsCenter.shared.monitor.source = self
+        DockWidgetsCenter.shared.music.source = DockMusicGlue.shared
         DockController.shared.widgets = DockWidgetsCenter.shared
     }
 
@@ -84,19 +85,19 @@ final class DockWidgetsGlue: MonitorSource {
         case .cpu: return stats.isReady(.cpu) ? share(stats.cpu) : nil
         case .memory: return stats.memory.map { share($0.fraction) }
         case .gpu: return stats.gpu.map(share)
-        case .compressed: return stats.memory.map { MonitorValue(bytes($0.compressed), level: Double($0.compressed)) }
+        case .compressed: return stats.memory.map { MonitorValue(bytes($0.compressed)) }
         case .top: return top.first.map { MonitorValue($0.name) }
-        case .battery: return stats.battery.map { MonitorValue(percent(Double($0.percent) / 100) + ($0.charging ? " ⚡" : ""), fraction: Double($0.percent) / 100) }
+        case .battery: return stats.battery.map { MonitorValue(percent(Double($0.percent) / 100) + ($0.charging ? " ⚡" : ""), fraction: Double($0.percent) / 100, isCharging: $0.charging) }
         case .thermal: return MonitorValue(SystemMonitorModel.text(stats.thermal))
-        case .temperature: return stats.temperature.map { MonitorValue("\(Int($0.rounded()))°", level: $0) }
+        case .temperature: return stats.temperature.map { MonitorValue("\(Int($0.rounded()))°", number: Int($0.rounded())) }
         case .disk: return stats.disk.map { MonitorValue(bytes(UInt64(max($0.available, 0)))) }
         case .uptime: return MonitorValue(SystemMonitorModel.uptime)
-        case .download: return stats.isReady(.network) ? MonitorValue(speed(stats.download), level: stats.download) : nil
-        case .upload: return stats.isReady(.network) ? MonitorValue(speed(stats.upload), level: stats.upload) : nil
-        case .internetPing: return internetPing.map { MonitorValue(L("%lld мс", $0), level: Double($0)) }
+        case .download: return stats.isReady(.network) ? MonitorValue(speed(stats.download)) : nil
+        case .upload: return stats.isReady(.network) ? MonitorValue(speed(stats.upload)) : nil
+        case .internetPing: return internetPing.map { MonitorValue(L("%lld мс", $0), number: $0) }
         case .pcPing:
             guard pc.target != nil else { return nil }
-            return pc.pingMs.map { MonitorValue(L("%lld мс", $0), level: Double($0)) } ?? MonitorValue(pc.state == .checking ? "…" : L("нет связи"))
+            return pc.pingMs.map { MonitorValue(L("%lld мс", $0), number: $0) } ?? MonitorValue(pc.state == .checking ? "…" : L("нет связи"))
         case .pcPower: return pc.target == nil ? nil : pc.targetLink.power.map { MonitorValue($0) }
         }
     }

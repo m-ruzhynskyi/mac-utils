@@ -29,6 +29,19 @@ final class WidgetCenterTests: XCTestCase {
         func openTaskManager() { opened += 1 }
     }
 
+    private final class Music: MusicSource {
+        var state = MusicState(kind: .playing, title: "Song", subtitle: "Band", duration: 200, elapsed: 20, receivedAt: Date())
+        var artwork: NSImage?
+        var modes: [MusicModel.Mode] = []
+        var changed: @MainActor () -> Void = {}
+        var pressed = 0
+        func watch(_ mode: MusicModel.Mode, onChange: @escaping @MainActor () -> Void) { modes.append(mode); changed = onChange }
+        func press() { pressed += 1 }
+        func previous() {}
+        func next() {}
+        func seek(to seconds: Double) {}
+    }
+
     private var now: TimeInterval = 100
     private var windows: [DockWidgetWindow] = []
     private var captures: [Capture] = []
@@ -339,6 +352,118 @@ final class WidgetCenterTests: XCTestCase {
         XCTAssertFalse(WidgetNotice.Message(.removed).isProblem)
     }
 
+    // MARK: Положение панели
+
+    private func side(_ center: DockWidgetsCenter, _ placement: DockPlacement) -> DockWidgetStrip {
+        let length = center.layout(on: 1, iconSize: DockController.shared.settings.iconSize.points, isVertical: true, hasTrash: true).length
+        let panel = CGRect(x: placement == .left ? 8 : 1324, y: 150, width: 68, height: length + 100)
+        return DockWidgetStrip(display: 1, frame: CGRect(x: panel.minX, y: 180, width: 68, height: length), panel: panel,
+                               visible: CGRect(x: 0, y: 0, width: 1400, height: 900), placement: placement, isShown: true)
+    }
+
+    /// Сбоку карточки открываются внутрь экрана, и ни одна не вылезает за край.
+    func testCardsOpenInsideFromSides() throws {
+        let center = center(), source = Source(), music = Music()
+        (center.monitor.source, center.music.source) = (source, music)
+        let id = try XCTUnwrap(center.add(windows[0]))
+        center.settings.monitor.readings = [.cpu, .memory, .download]
+        center.settings.music = true
+        for placement in [DockPlacement.left, .right] {
+            let strip = side(center, placement)
+            center.update([strip], cursor: .zero)
+            for element in [WidgetLayout.Element.tile(id), .monitor] {
+                center.click(element, on: 1)
+                if element == .tile(id), center.busyDisplay == nil { continue }
+                let frame = center.cardFrame
+                XCTAssertTrue(strip.visible.contains(frame), "\(placement) \(element) \(frame)")
+                XCTAssertTrue(placement == .left ? frame.minX >= strip.panel.maxX : frame.maxX <= strip.panel.minX, "\(placement) \(element) \(frame)")
+                center.closeCard()
+            }
+        }
+    }
+
+    /// Положение сменили на ходу: карточка закрылась, захват тот же; панели нет — всё остановлено.
+    func testPlacementChangesOnTheFly() async throws {
+        let center = center(), source = Source(), music = Music()
+        (center.monitor.source, center.music.source) = (source, music)
+        XCTAssertNotNil(center.add(windows[0]))
+        center.settings.monitor.readings = [.cpu]
+        center.settings.music = true
+        center.update([strip(center)], cursor: .zero)
+        await settle()
+        XCTAssertEqual(captures.count, 1)
+        center.click(.monitor, on: 1)
+        XCTAssertEqual(center.busyDisplay, 1)
+        for placement in [DockPlacement.left, .right] {
+            center.update([side(center, placement)], cursor: .zero)
+            XCTAssertNil(center.busyDisplay)
+            now += 2
+            center.tick()
+            await settle()
+        }
+        XCTAssertEqual(captures.count, 1)
+        XCTAssertFalse(source.watched.0.isEmpty)
+        // «Нет»: полосы на экране больше нет.
+        center.update([], cursor: .zero)
+        await settle()
+        XCTAssertTrue(captures.allSatisfy(\.isStopped))
+        XCTAssertTrue(source.watched.0.isEmpty)
+        XCTAssertEqual(music.modes.last, .idle)
+    }
+
+    // MARK: Музыка
+
+    /// Помощник не нужен, пока виджета нет или Dock выключен.
+    func testMusicWorksOnlyOnVisiblePanel() {
+        let center = center(), source = Music()
+        center.music.source = source
+        center.update([strip(center)], cursor: .zero)
+        center.tick()
+        XCTAssertEqual(source.modes, [])
+        XCTAssertTrue(center.span(display: 1, placement: .bottom, iconSize: 48, hasTrash: true).isEmpty)
+        center.settings.music = true
+        XCTAssertEqual(center.layout(on: 1, iconSize: 48, isVertical: true, hasTrash: true).places.map(\.length), [48])
+        center.update([strip(center)], cursor: .zero)
+        XCTAssertEqual(source.modes, [.on])
+        XCTAssertEqual(center.music.state.title, "Song")
+        center.update([strip(center, isShown: false)], cursor: .zero)
+        XCTAssertEqual(source.modes, [.on, .idle])
+        center.update([strip(center)], cursor: .zero)
+        isAway = true
+        center.tick()
+        isAway = false
+        center.tick()
+        XCTAssertEqual(source.modes, [.on, .idle, .on, .idle, .on])
+        isRunning = false
+        center.update([], cursor: .zero)
+        XCTAssertEqual(source.modes.last, .off)
+        isRunning = true
+        center.update([strip(center)], cursor: .zero)
+        center.settings.music = false
+        XCTAssertEqual(source.modes.suffix(2), [.on, .off])
+    }
+
+    /// Клик — пауза; карточка от наведения остаётся и сменяется, когда трек кончился.
+    func testMusicClickAndCard() throws {
+        let center = center(), source = Music()
+        center.music.source = source
+        center.settings.music = true
+        let strip = strip(center), place = try XCTUnwrap(center.layout(on: 1, iconSize: 48, isVertical: false, hasTrash: true).places.first)
+        let over = CGPoint(x: strip.frame.minX + place.start + 5, y: strip.frame.midY)
+        center.update([strip], cursor: .zero)
+        XCTAssertNil(center.busyDisplay)
+        for _ in 0..<5 { center.update([strip], cursor: over); now += 0.5 }
+        XCTAssertEqual(center.busyDisplay, 1)
+        center.click(.music, on: 1)
+        XCTAssertEqual(source.pressed, 1)
+        XCTAssertEqual(center.busyDisplay, 1)
+        source.state = MusicState(kind: .last, title: "Song")
+        source.changed()
+        XCTAssertEqual(center.busyDisplay, 1)
+        center.settings.music = false
+        XCTAssertNil(center.busyDisplay)
+    }
+
     // MARK: Монитор
 
     func testMonitorCollectsOnlyChosenAndOnlyWhenVisible() {
@@ -355,21 +480,17 @@ final class WidgetCenterTests: XCTestCase {
         XCTAssertTrue(source.watched.0.isEmpty)
     }
 
-    /// Автоскрытие: числа и график переживают паузу, сбор начинается сразу с появлением панели.
+    /// Автоскрытие: числа переживают паузу, сбор начинается сразу с появлением панели.
     func testMonitorKeepsValuesWhilePanelIsHidden() {
         let center = center(), source = Source()
         center.monitor.source = source
         center.settings.monitor.readings = [.cpu]
         center.update([strip(center)], cursor: .zero)
-        source.changed()
-        source.changed()
-        XCTAssertEqual(center.monitor.history[.cpu]?.count, 2)
         center.update([strip(center, isShown: false)], cursor: .zero)
         XCTAssertTrue(source.watched.0.isEmpty)
         XCTAssertNotNil(center.monitor.values[.cpu])
         center.update([strip(center)], cursor: .zero)
         XCTAssertEqual(source.watched.0, [.cpu])
-        XCTAssertEqual(center.monitor.history[.cpu]?.count, 2)
     }
 
     func testMonitorClickOpensAndClosesTopApps() {

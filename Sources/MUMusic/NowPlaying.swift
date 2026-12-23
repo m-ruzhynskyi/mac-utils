@@ -122,7 +122,7 @@ package final class NowPlaying: NSObject, ObservableObject {
 
     private var process: Process?
     private var input: FileHandle?
-    private var users = 0
+    package private(set) var users = 0
     private var stopWork: DispatchWorkItem?
     private var lines = LineBuffer()
     private var outputHandle: FileHandle?
@@ -147,6 +147,13 @@ package final class NowPlaying: NSObject, ObservableObject {
         }
         stopWork = work
         DispatchQueue.main.asyncAfter(deadline: .now() + 60, execute: work)
+    }
+
+    /// Остановить помощника сразу, без минуты ожидания, если плеер больше никому не нужен.
+    package func stopIfUnused() {
+        guard users == 0 else { return }
+        stopWork?.cancel()
+        stop()
     }
 
     private func start() {

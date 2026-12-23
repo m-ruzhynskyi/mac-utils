@@ -1,5 +1,6 @@
 import Carbon.HIToolbox
 import MUDock
+import MUMusic
 import MUPCStatus
 import XCTest
 @testable import MacUtils
@@ -44,6 +45,43 @@ final class DockWidgetsGlueTests: XCTestCase {
         XCTAssertNil(HotKeyConflicts.system(combo))
         XCTAssertEqual(HotKeyAction.allCases.filter { $0.defaultCombo == combo }, [.dockMiniWindow])
         XCTAssertEqual(AppAction.dockMiniWindow.gate { $0 != "dock" }, .offerEnable("dock"))
+    }
+
+    /// Плеер занят один раз и освобождается; до первого показа его вовсе нет.
+    func testMusicHoldsPlayerOnlyWhileShown() {
+        let player = NowPlaying()
+        var made = 0
+        let glue = DockMusicGlue { made += 1; return player }
+        glue.watch(.off) {}
+        XCTAssertEqual(made, 0)
+        glue.watch(.on) {}
+        glue.watch(.on) {}
+        XCTAssertEqual(player.users, 1)
+        glue.watch(.idle) {}
+        XCTAssertEqual(player.users, 0)
+        glue.watch(.on) {}
+        glue.watch(.off) {}
+        glue.watch(.off) {}
+        XCTAssertEqual(player.users, 0)
+        // Вкладка «Музыка» открыта — её помощника виджет не останавливает.
+        player.attach()
+        glue.watch(.on) {}
+        glue.watch(.off) {}
+        XCTAssertEqual(player.users, 1)
+        player.detach()
+        player.stopIfUnused()
+    }
+
+    func testMusicStates() {
+        var track = NowPlaying.Track()
+        (track.title, track.app, track.duration, track.playing) = ("Song", "Browser", 100, true)
+        XCTAssertEqual(DockMusicGlue.state(track: track, last: nil).kind, .playing)
+        XCTAssertEqual(DockMusicGlue.state(track: track, last: nil).subtitle, "Browser")
+        (track.artist, track.playing) = ("Band", false)
+        XCTAssertEqual(DockMusicGlue.state(track: track, last: nil).kind, .paused)
+        XCTAssertEqual(DockMusicGlue.state(track: track, last: nil).subtitle, "Band")
+        XCTAssertEqual(DockMusicGlue.state(track: nil, last: track).kind, .last)
+        XCTAssertEqual(DockMusicGlue.state(track: nil, last: nil), MusicState())
     }
 
     func testInternetIsPingedOnlyWhenChosen() async {

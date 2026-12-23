@@ -46,8 +46,12 @@ struct WidgetStripView: View {
                     }
                 case .monitor:
                     MonitorTileView(model: center.monitor, config: center.settings.monitor, readings: center.readings, size: size, isVertical: isVertical,
-                                    hidesTips: hidesTips, click: { center.click(.monitor, on: display) }, edit: { center.openEditor(nil) },
+                                    hidesTips: hidesTips, click: { center.click(.monitor, on: display) }, edit: { center.openTab(.monitor) },
                                     remove: { center.settings.monitor.readings = [] })
+                case .music:
+                    MusicTileView(model: center.music, side: iconSize, hidesTips: hidesTips, click: { center.click(.music, on: display) },
+                                  edit: { center.openTab(.music) }, remove: { center.settings.music = false })
+                        .frame(width: size.width, height: size.height)
                 }
             }
             if hasTrash { divider }
@@ -207,20 +211,24 @@ struct MonitorTileView: View {
     let remove: () -> Void
 
     var body: some View {
-        let stack = isVertical ? AnyLayout(VStackLayout(spacing: 4)) : AnyLayout(HStackLayout(spacing: WidgetLayout.monitorSpacing))
-        let shape = RoundedRectangle(cornerRadius: DS.Radius.control, style: .continuous)
+        let stack = isVertical ? AnyLayout(VStackLayout(spacing: WidgetLayout.monitorSpacing)) : AnyLayout(HStackLayout(spacing: WidgetLayout.monitorSpacing))
+        let side = isVertical ? size.width : size.height
         Button(action: click) {
             stack {
-                ForEach(readings, id: \.self) { reading in
-                    let length = WidgetLayout.cell(reading, isVertical: isVertical)
-                    MonitorCell(reading: reading, value: model.values[reading], history: model.history[reading] ?? [], config: config, isCentered: isVertical)
-                        .frame(width: isVertical ? size.width - 4 : length, height: isVertical ? length : size.height)
+                ForEach(WidgetLayout.cells(readings), id: \.self) { cell in
+                    let length = WidgetLayout.length(cell, iconSize: side, isVertical: isVertical)
+                    Group {
+                        switch cell {
+                        case .ring(let reading): MonitorRing(reading: reading, value: model.values[reading], isHigh: config.isHigh(reading, model.values[reading]?.fraction), side: side)
+                        case .net(let rows): MonitorNet(rows: rows, values: model.values, isNarrow: isVertical)
+                        case .text(let reading): MonitorNote(reading: reading, value: model.values[reading], isCentered: isVertical)
+                        }
+                    }
+                    .frame(width: isVertical ? size.width : length, height: isVertical ? length : size.height)
                 }
             }
-            .padding(isVertical ? .vertical : .horizontal, WidgetLayout.monitorPadding)
             .frame(width: size.width, height: size.height)
-            .background(Color.dsField, in: shape)
-            .contentShape(shape)
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityElement(children: .ignore)
@@ -235,57 +243,79 @@ struct MonitorTileView: View {
     }
 }
 
-struct MonitorCell: View {
+/// Кольцо с числом. Дуга — только у доли от целого; у пинга и температуры целого нет, вокруг них ровная тонкая линия.
+struct MonitorRing: View {
     let reading: MonitorReading
     let value: MonitorValue?
-    let history: [Double]
-    let config: MonitorConfig
-    var isCentered = false
-
-    var body: some View {
-        let isHigh = config.isHigh(reading, value?.fraction)
-        VStack(alignment: isCentered ? .center : .leading, spacing: 0) {
-            Text(MonitorText.short(reading)).font(DS.Font.manrope(9, .semibold, relativeTo: .caption2)).foregroundStyle(.dsMute).lineLimit(1).minimumScaleFactor(0.7)
-            Text(value?.text ?? "—").font(DS.Font.manrope(12, .heavy, relativeTo: .caption)).monospacedDigit()
-                .foregroundStyle(isHigh ? Color.dsRec : .dsText).lineLimit(1).minimumScaleFactor(0.6)
-            switch config.style {
-            case .numbers: EmptyView()
-            // У температуры или скорости доли нет — и полоски нет.
-            case .bars: if let fraction = value?.fraction { MonitorBar(value: fraction, isHigh: isHigh).frame(height: 3).padding(.top, 2) }
-            case .graph: if history.count > 1 { MonitorLine(values: history, top: value?.fraction == nil ? nil : 1).stroke(isHigh ? Color.dsRec : .dsAccLine, lineWidth: 1).frame(height: 9).padding(.top, 1) }
-            }
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: isCentered ? .center : .leading)
-    }
-}
-
-struct MonitorBar: View {
-    let value: Double
     let isHigh: Bool
+    /// Размеры — от стороны 48.
+    let side: CGFloat
+
+    static let line: CGFloat = 4
+
+    /// Число и мелкий знак при нём. Доли и числа нет («нет связи») — прочерк, словами скажет VoiceOver и список показаний.
+    static func label(_ value: MonitorValue?, _ reading: MonitorReading) -> (number: String, sign: String) {
+        if let fraction = value?.fraction { return (String(Int((min(max(fraction, 0), 1) * 100).rounded())), value?.isCharging == true ? "⚡" : "%") }
+        guard let number = value?.number else { return (value?.text == "…" ? "…" : "—", "") }
+        return (String(number), reading == .temperature ? "°" : "")
+    }
 
     var body: some View {
-        GeometryReader { box in
-            ZStack(alignment: .leading) {
-                Capsule().fill(Color.dsOff)
-                Capsule().fill(isHigh ? Color.dsRec : .dsAccLine).frame(width: box.size.width * min(max(value, 0), 1))
+        let scale = side / 48, line = Self.line * scale, label = Self.label(value, reading)
+        let hasScale = reading.hasScale
+        ZStack {
+            Circle().inset(by: (hasScale ? line : 1) / 2 + scale).stroke(Color.dsOff, lineWidth: hasScale ? line : 1)
+            if let fraction = value?.fraction, fraction > 0 {
+                Circle().inset(by: line / 2 + scale).trim(from: 0, to: min(fraction, 1))
+                    .stroke(isHigh ? Color.dsRec : .dsAccLine, style: StrokeStyle(lineWidth: line, lineCap: .round))
+                    .rotationEffect(.degrees(-90))
             }
+            VStack(spacing: 0) {
+                (Text(label.number).font(DS.Font.manrope(14 * scale, .heavy, relativeTo: .caption))
+                    + Text(label.sign).font(DS.Font.manrope(8 * scale, .bold, relativeTo: .caption2)))
+                    .monospacedDigit().foregroundStyle(isHigh ? Color.dsRec : .dsText)
+                Text(MonitorText.short(reading)).font(DS.Font.manrope(8 * scale, .bold, relativeTo: .caption2)).foregroundStyle(.dsMute)
+            }
+            .lineLimit(1).minimumScaleFactor(0.6)
+            .frame(width: side - 2 * line - 6 * scale)
         }
+        .frame(width: side, height: side)
     }
 }
 
-struct MonitorLine: Shape {
-    let values: [Double]
-    /// Верх шкалы; nil — наибольшее из показанного.
-    let top: Double?
+/// Сеть: стрелка и скорость, по строке на направление.
+struct MonitorNet: View {
+    let rows: [MonitorReading]
+    let values: [MonitorReading: MonitorValue]
+    let isNarrow: Bool
 
-    func path(in rect: CGRect) -> Path {
-        let most = max(top ?? values.max() ?? 1, 0.0001)
-        return Path { path in
-            for (index, value) in values.enumerated() {
-                let point = CGPoint(x: rect.minX + rect.width * CGFloat(index) / CGFloat(max(values.count - 1, 1)), y: rect.maxY - rect.height * min(max(value / most, 0), 1))
-                if index == 0 { path.move(to: point) } else { path.addLine(to: point) }
+    var body: some View {
+        VStack(alignment: .leading, spacing: isNarrow ? 1 : 3) {
+            ForEach(rows, id: \.self) { reading in
+                HStack(spacing: isNarrow ? 1 : 3) {
+                    Text(reading == .download ? "↓" : "↑").foregroundStyle(.dsMute)
+                    Text(values[reading]?.text ?? "—").foregroundStyle(.dsText).monospacedDigit().minimumScaleFactor(0.7)
+                }
+                .font(DS.Font.manrope(isNarrow ? 9 : 11, .heavy, relativeTo: .caption2)).lineLimit(1)
             }
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: isNarrow ? .center : .leading)
+    }
+}
+
+/// Показание словами: в кольцо не поместится.
+struct MonitorNote: View {
+    let reading: MonitorReading
+    let value: MonitorValue?
+    let isCentered: Bool
+
+    var body: some View {
+        VStack(alignment: isCentered ? .center : .leading, spacing: 1) {
+            Text(value?.text ?? "—").font(DS.Font.manrope(11, .heavy, relativeTo: .caption2)).monospacedDigit().foregroundStyle(.dsText)
+            Text(MonitorText.short(reading)).font(DS.Font.manrope(8, .bold, relativeTo: .caption2)).foregroundStyle(.dsMute)
+        }
+        .lineLimit(1).minimumScaleFactor(0.6)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: isCentered ? .center : .leading)
     }
 }
 
@@ -313,16 +343,16 @@ enum MonitorText {
     /// Подпись на панели: места мало.
     static func short(_ reading: MonitorReading) -> String {
         switch reading {
-        case .cpu: return "CPU"
-        case .memory: return "RAM"
+        case .cpu: return L("ЦП")
+        case .memory: return L("ОЗУ")
         case .gpu: return "GPU"
         case .compressed: return L("Сжато")
         case .top: return L("Грузит")
         case .temperature: return L("Чип")
         case .uptime: return L("Работает")
         case .download: return L("Приём")
-        case .internetPing: return L("Пинг")
-        case .pcPing: return L("ПК")
+        case .internetPing: return L("пинг мс")
+        case .pcPing: return L("ПК мс")
         case .pcPower: return L("ИБП")
         case .battery, .thermal, .disk, .upload: return title(reading)
         }
