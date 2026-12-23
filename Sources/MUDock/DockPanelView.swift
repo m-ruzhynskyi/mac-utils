@@ -13,7 +13,10 @@ package struct DockSwitch {
 package struct DockTrashActions {
     let open: () -> Void
     let drop: ([URL]) -> Void
-    package init(open: @escaping () -> Void = {}, drop: @escaping ([URL]) -> Void = { _ in }) { self.open = open; self.drop = drop }
+    let empty: () -> Void
+    package init(open: @escaping () -> Void = {}, drop: @escaping ([URL]) -> Void = { _ in }, empty: @escaping () -> Void = {}) {
+        self.open = open; self.drop = drop; self.empty = empty
+    }
 }
 
 /// Что умеет панель: значок программы, клик по ней, клик по пустому месту, закрепление, корзина, настройки.
@@ -26,6 +29,8 @@ package struct DockPanelActions {
     /// Второе значение: во всех Space (true) или в этом.
     let pin: (DockItem, Bool) -> Void
     let unpin: (DockItem) -> Void
+    /// Скрыть и завершить программу.
+    let app: DockAppControl
     let autoHide: DockSwitch?
     let hoverPreview: DockSwitch?
     let trash: DockTrashActions
@@ -33,11 +38,11 @@ package struct DockPanelActions {
     /// Запрос «Универсального доступа» из меню; nil — уже выдан.
     let allowWindows: (() -> Void)?
 
-    package init(hidesTips: Bool = false, icon: @escaping (DockItem) -> NSImage, open: @escaping (DockItem) -> Void = { _ in }, dismiss: @escaping () -> Void = {},
-                 pin: @escaping (DockItem, Bool) -> Void = { _, _ in }, unpin: @escaping (DockItem) -> Void = { _ in },
+    @MainActor package init(hidesTips: Bool = false, icon: @escaping (DockItem) -> NSImage, open: @escaping (DockItem) -> Void = { _ in }, dismiss: @escaping () -> Void = {},
+                 pin: @escaping (DockItem, Bool) -> Void = { _, _ in }, unpin: @escaping (DockItem) -> Void = { _ in }, app: DockAppControl? = nil,
                  autoHide: DockSwitch? = nil, hoverPreview: DockSwitch? = nil, trash: DockTrashActions = DockTrashActions(),
                  settings: @escaping () -> Void = {}, allowWindows: (() -> Void)? = nil) {
-        self.hidesTips = hidesTips; self.icon = icon; self.open = open; self.dismiss = dismiss; self.pin = pin; self.unpin = unpin; self.trash = trash; self.settings = settings
+        self.hidesTips = hidesTips; self.icon = icon; self.open = open; self.dismiss = dismiss; self.pin = pin; self.unpin = unpin; self.app = app ?? .system; self.trash = trash; self.settings = settings
         self.allowWindows = allowWindows; self.autoHide = autoHide; self.hoverPreview = hoverPreview
     }
 }
@@ -77,11 +82,20 @@ package struct DockPanelView: View {
                     .menu(isHidden: actions.hidesTips) {
                         pinMenu(item)
                         Divider()
+                        appMenu(item)
+                        Divider()
                         panelMenu
                     }
             }
             if shown < state.items.count { rest.modifier(DockPointedStyle(pointed: pointed, slot: .rest(shown))) }
-            if let trash = state.trash { DockTrashTile(state: trash, size: iconSize, actions: actions.trash, pointed: pointed) }
+            if let trash = state.trash {
+                DockTrashTile(state: trash, size: iconSize, actions: actions.trash, pointed: pointed)
+                    .menu(isHidden: actions.hidesTips) {
+                        Button(L("Очистить Корзину"), action: actions.trash.empty).disabled(trash == .empty)
+                        Divider()
+                        panelMenu
+                    }
+            }
         }
         .padding(DockMetrics.padding)
         .background(shape.fill(Color.dsPanel).onTapGesture(perform: actions.dismiss))
@@ -105,10 +119,30 @@ package struct DockPanelView: View {
     @ViewBuilder
     private func pinMenu(_ item: DockItem) -> some View {
         if item.isPinned {
-            Button(L("Открепить")) { actions.unpin(item) }
+            Button(L("Убрать из Dock")) { actions.unpin(item) }
         } else if item.bundleID != nil {
             if state.space != nil { Button(L("Закрепить в этом Space")) { actions.pin(item, false) } }
-            Button(L("Закрепить везде")) { actions.pin(item, true) }
+            Button(L("Оставить в Dock")) { actions.pin(item, true) }
+        }
+    }
+
+    /// Как в системном Dock: «Завершить», а с ⌥ на его месте — «Завершить принудительно».
+    @ViewBuilder
+    private func appMenu(_ item: DockItem) -> some View {
+        let allowed = actions.app.actions(for: item)
+        if allowed.contains(.hide) { Button(L("Скрыть")) { actions.app.perform(.hide, item) } }
+        if allowed.contains(.quit) {
+            let quit = Button(L("Завершить")) { actions.app.perform(.quit, item) }
+            let force = Button(L("Завершить принудительно")) { actions.app.perform(.forceQuit, item) }
+            if !allowed.contains(.forceQuit) {
+                quit
+            } else if #available(macOS 15, *) {
+                quit.modifierKeyAlternate(.option) { force }
+            } else {
+                // macOS 14 замены по клавише в таком меню не умеет: пункты рядом.
+                quit
+                force
+            }
         }
     }
 
