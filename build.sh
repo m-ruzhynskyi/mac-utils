@@ -68,6 +68,8 @@ swift scripts/make-doc-icons.swift "$APP/Contents/Resources"
 cp -R Resources/Fonts "$APP/Contents/Resources/Fonts"
 # Модель точек глаза для «Взгляда в камеру» (MediaPipe Iris, Apache-2.0); компилируется при первом включении.
 cp -R Resources/Models "$APP/Contents/Resources/Models"
+# Лицензии сторонних библиотек (THIRD_PARTY.md).
+cp -R Resources/Licenses "$APP/Contents/Resources/Licenses"
 # Переводы интерфейса: каталог строк модуля — в MacUtils_<Модуль>.bundle (так же его называет SwiftPM), MUL10n ищет
 # его здесь и читает JSON сам. Бандл собираем сами, а не копируем из .build: что SwiftPM кладёт для ресурса .copy,
 # зависит от версии (6.3 — без Info.plist, такой бандл codesign не подписывает). Только модули приложения (Sources/*),

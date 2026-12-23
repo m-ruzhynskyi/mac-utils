@@ -12945,6 +12945,23 @@
         }
       }
     },
+    "Неверный код или обрыв при связывании больше не стирают рабочую связь с ПК" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A wrong code or a dropped connection while pairing no longer erases a working link to your PC"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Неправильний код або обрив під час зв’язування більше не стирають робочий зв’язок із ПК"
+          }
+        }
+      }
+    },
     "Недавние" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -13740,6 +13757,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Про себе й про зустріч"
+          }
+        }
+      }
+    },
+    "Обновите и Mac Utils, и MU Station на ПК: новая защита включается, когда обновлены обе программы. Связывать их заново не нужно" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Update both Mac Utils and MU Station on the PC: the new protection turns on once both apps are updated. You don’t need to pair them again"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Оновіть і Mac Utils, і MU Station на ПК: новий захист вмикається, коли оновлено обидві програми. Зв’язувати їх заново не потрібно"
           }
         }
       }
@@ -17055,6 +17089,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Щільність, сніжинки й вітер можна налаштувати, коли «Снігопад» увімкнено."
+          }
+        }
+      }
+    },
+    "По записи обмена код связывания больше не подобрать. Новый ПК можно связать только с обновлённой MU Station" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The pairing code can no longer be worked out from a recording of the exchange. Pairing a new PC requires the updated MU Station"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "За записом обміну код зв’язування більше не підібрати. Новий ПК можна зв’язати лише з оновленою MU Station"
           }
         }
       }
@@ -21509,6 +21560,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Зв’язати з ПК можна буде після перезапуску Mac Utils."
+          }
+        }
+      }
+    },
+    "Связь Mac с ПК теперь зашифрована целиком: буфер, файлы, ссылки и команды нельзя прочитать или подменить по пути" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The connection between your Mac and PC is now fully encrypted: the clipboard, files, links and commands can’t be read or altered on the way"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Зв’язок Mac із ПК тепер зашифровано повністю: буфер, файли, посилання й команди не можна прочитати чи підмінити дорогою"
           }
         }
       }
