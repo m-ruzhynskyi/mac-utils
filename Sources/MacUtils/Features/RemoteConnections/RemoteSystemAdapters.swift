@@ -138,9 +138,13 @@ final class SystemAXAccess: AXAccess {
         return error == .success ? nil : error.rawValue
     }
 
-    func focusedElement(ofProcess pid: Int32) -> AXNode? {
+    func focusedElement(ofProcess pid: Int32) -> AXNode? { element(kAXFocusedUIElementAttribute, ofProcess: pid) }
+
+    func focusedWindow(ofProcess pid: Int32) -> AXNode? { element(kAXFocusedWindowAttribute, ofProcess: pid) }
+
+    private func element(_ name: String, ofProcess pid: Int32) -> AXNode? {
         var value: CFTypeRef?
-        guard AXUIElementCopyAttributeValue(app(pid).element, kAXFocusedUIElementAttribute as CFString, &value) == .success,
+        guard AXUIElementCopyAttributeValue(app(pid).element, name as CFString, &value) == .success,
               let value, CFGetTypeID(value) == AXUIElementGetTypeID() else { return nil }
         return SystemAXNode(value as! AXUIElement)
     }
@@ -211,6 +215,38 @@ final class ProcessKeyboard: KeyboardSender {
             event.flags = []
             event.postToPid(pid)
         }
+    }
+}
+
+/// Нажатия в окно сеанса: код клавиши английской раскладки, символ и — для заглавных — настоящий Shift до и после.
+/// Только в процесс программы (`postToPid`); раскладка этого Mac на символ не влияет.
+final class SessionProcessKeyboard: SessionKeyboard {
+    private let source = CGEventSource(stateID: .privateState)
+
+    private var flags: CGEventFlags { CGEventSource.flagsState(.combinedSessionState) }
+    var modifiersHeld: Bool { !flags.intersection([.maskCommand, .maskAlternate, .maskControl, .maskShift]).isEmpty }
+    var capsLockOn: Bool { flags.contains(.maskAlphaShift) }
+
+    func press(_ key: SessionKey, to pid: Int32) {
+        if key.shift { event(CGKeyCode(kVK_Shift), down: true, flags: .maskShift)?.postToPid(pid) }
+        for down in [true, false] {
+            guard let event = event(CGKeyCode(key.code), down: down, flags: key.shift ? .maskShift : []) else { continue }
+            var unit = key.character
+            event.keyboardSetUnicodeString(stringLength: 1, unicodeString: &unit)
+            event.postToPid(pid)
+            unit = 0
+        }
+        if key.shift { event(CGKeyCode(kVK_Shift), down: false, flags: [])?.postToPid(pid) }
+    }
+
+    func pressReturn(to pid: Int32) {
+        for down in [true, false] { event(CGKeyCode(kVK_Return), down: down, flags: [])?.postToPid(pid) }
+    }
+
+    private func event(_ code: CGKeyCode, down: Bool, flags: CGEventFlags) -> CGEvent? {
+        let event = CGEvent(keyboardEventSource: source, virtualKey: code, keyDown: down)
+        event?.flags = flags
+        return event
     }
 }
 

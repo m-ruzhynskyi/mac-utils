@@ -27,7 +27,7 @@ extension AppAction {
         case .sortDownloads, .openDownloads: return "downloads"
         case .shareStart, .shareStop, .shareToggle, .shareBar, .watch, .viewerMonitor: return "share"
         case .player, .playerOpen, .playerTogglePlay, .playerContinue: return "videoPlayer"
-        case .remoteConnections: return "remote"
+        case .remoteConnections, .adminPassword: return "remote"
         case .pcDesktop, .openOnPC, .connectPC: return "pc"
         case .hiddenScreenToggle, .hiddenScreenWindow: return "hiddenScreen"
         case .copilotToggle, .copilotAnswer, .copilotScreen, .copilotPanel: return "copilot"

@@ -292,6 +292,9 @@ struct RemoteSectionsList: View {
                                         }
                                         Button(L("Подробности")) { center.detailsRecord = record }
                                         if record.hasAccountPassword {
+                                            if record.method == nil, model.onPick == nil {
+                                                Button(L("Ввести пароль админа")) { center.typeAdminPassword(for: record) }
+                                            }
                                             Button(L("Скопировать пароль учётки")) { center.copySecret(.accountPassword, of: record) }
                                         }
                                         if let onEdit {

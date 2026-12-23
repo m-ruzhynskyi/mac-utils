@@ -12,6 +12,8 @@ final class RemoteListModel: ObservableObject {
     /// Выбранные метки (ключи `ConnectionTag.key`): записи со всеми ими.
     @Published var tags: Set<String> = [] { didSet { if tags != oldValue { selection = 0 } } }
     @Published var selection = 0
+    /// Палитра открыта, чтобы выбрать запись, а не подключиться («Ввести пароль админа»).
+    @Published var onPick: ((ConnectionRecord) -> Void)?
 
     let center: RemoteConnectionsCenter
 
@@ -51,6 +53,10 @@ final class RemoteListModel: ObservableObject {
     @discardableResult
     func connectSelected(withPassword: Bool = true) -> Bool {
         guard let row = selectedRow(in: listing) else { return false }
+        if let onPick {
+            if withPassword { onPick(row.record) }
+            return true
+        }
         center.connect(row.record, withPassword: withPassword)
         return true
     }
