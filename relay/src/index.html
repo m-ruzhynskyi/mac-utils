@@ -632,10 +632,30 @@ function renderHistory() {
   }
 }
 
+// <live-poll>
+// Каждый опрос «кто в эфире» — запросы Durable Object на сервере, а их число в сутки ограничено. Поэтому часто спрашиваем, только пока
+// список виден; для уведомлений о начале (приложение для Windows) — редко, в браузере со скрытым списком не спрашиваем вовсе.
+// Приложение считает начало трансляции «новым» после перерыва `peopleGapMs`; старое приложение его не сообщает (150 с) — ему
+// опрос реже раза в минуту дал бы повторные уведомления.
+const LIVE_VISIBLE_MS = 30000;
+function livePollEvery({ visible, notices, gapMs }) {
+  if (visible) return LIVE_VISIBLE_MS;
+  if (!notices) return Infinity;
+  return gapMs >= 270000 ? 120000 : 60000;
+}
+// Сервер не отвечает: лимит на сутки — 10 минут тишины (его могут поднять раньше сброса), прочая ошибка сервера — минута.
+const livePauseAfter = (reason) => (reason === "daily-limit" ? 600000 : reason === "server" || reason === "rate-limited" ? 60000 : 0);
+// Лимит сбрасывается в 00:00 UTC — показываем местное время.
+function dailyLimitText(now = new Date(), format = (d) => d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })) {
+  const reset = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1));
+  return `Дневной лимит сервера трансляций исчерпан. Трансляции снова заработают после ${format(reset)}.`;
+}
+// </live-poll>
 // Подписанный POST /status (§6) — только с ключом; relay его не понял (404/405, ответ не про эти ID) — дальше GET.
 let signedStatus = true;
-async function fetchLive(ids) {
-  let limited = false;
+// fresh — спросить комнаты сейчас, а не взять ответ сервера за последние секунды.
+async function fetchLive(ids, fresh = false) {
+  let refused = null;
   if (signedStatus && canSign("signStatus")) {
     try {
       const ts = Date.now();
@@ -647,9 +667,10 @@ async function fetchLive(ids) {
         // Страница без ключа приложения подписывает своим ключом P-256 (alg es256).
         body = { v: 2, alg: "es256", id: myId, pub: pageKey.pub, ts, ids, sig: await pageKey.sign(`mu-share/v2\nstatus\n${myId}\n${ts}\n${ids.join(",")}`) };
       }
-      const response = await fetch("/status?auth=v2", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
-      // Лимит: GET уйдёт под тот же лимит, не удваиваем запросы.
-      if (response.status === 429) limited = true;
+      const response = await fetch(`/status?auth=v2${fresh ? "&fresh=1" : ""}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+      // Лимит или сбой сервера: GET упрётся в то же самое, не удваиваем запросы.
+      if (response.status === 429) refused = "rate-limited";
+      if (response.status >= 500) { refused = "server"; if ((await response.json()).error === "daily-limit") refused = "daily-limit"; }
       if (response.status === 404 || response.status === 405) signedStatus = false;
       if (response.ok) {
         const json = await response.json();
@@ -657,19 +678,32 @@ async function fetchLive(ids) {
         signedStatus = false;
       }
     } catch (_) {}
-    if (limited) throw new Error("rate-limited");
+    if (refused) throw new Error(refused);
   }
   return (await fetch(`/status?ids=${ids.join(",")}`)).json();
+}
+// До загрузки ключа не спрашиваем: без подписи сервер откажет (426), а следующая попытка была бы только через 30–120 с.
+let liveAskedAt = -Infinity, livePausedUntil = 0, liveReady = false;
+const listVisible = () => !document.hidden && !inBackground && $("historyPanel").getClientRects().length > 0 && getComputedStyle($("historyPanel")).visibility !== "hidden";
+// Спрашивать ли сейчас: вызывается раз в 5 с и сразу, когда список открыли; сами запросы — не чаще положенного.
+function liveTick(now = performance.now()) {
+  const every = livePollEvery({ visible: listVisible(), notices: typeof window.mu?.peopleLive === "function", gapMs: window.mu?.peopleGapMs });
+  if (!liveReady || every === Infinity || now < livePausedUntil || now - liveAskedAt < every) return;
+  liveAskedAt = now;
+  refreshLive();
 }
 async function refreshLive() {
   // Relay опрашивает только 10-значные ID, не больше 20 — берём самые свежие.
   const ids = history().filter((e) => /^\d{10}$/.test(e.id)).sort((a, b) => (b.last || 0) - (a.last || 0)).slice(0, 20).map((e) => e.id);
   if (!ids.length) return;
-  try { const json = await fetchLive(ids); live = new Set(ids.filter((id) => json[id] === true)); renderHistory(); tellLive([...live]); } catch (_) {}
+  try { const json = await fetchLive(ids); live = new Set(ids.filter((id) => json[id] === true)); renderHistory(); tellLive([...live]); }
+  catch (e) { const pause = livePauseAfter(e?.message); if (pause) livePausedUntil = performance.now() + pause; }
 }
-$("historyButton").onclick = () => { const p = $("historyPanel"); p.style.display = p.style.display === "block" ? "none" : "block"; refreshLive(); };
-setInterval(refreshLive, inBackground ? 60000 : 10000);
-renderHistory(); refreshLive();
+$("historyButton").onclick = () => { const p = $("historyPanel"); p.style.display = p.style.display === "block" ? "none" : "block"; liveTick(); };
+document.addEventListener("visibilitychange", () => liveTick());
+setInterval(liveTick, 5000);
+renderHistory();
+pageKeyReady.catch(() => {}).then(() => { liveReady = true; liveTick(); });
 
 // ---- Метки и рисунки (как пинг в League of Legends) ----
 // Координаты — доли кадра 0…1. Свои — рисуем сразу и шлём; чужие приходят текстом.
@@ -1060,15 +1094,19 @@ async function watch() {
 // Чем кончился просмотр. Relay шлёт `ended` и на «Завершить», и когда ведущий не вернулся за 45 с; разница — был ли перед ним
 // `reconnecting`. Больше relay не сообщает, поэтому и текст — только о том, что известно точно.
 const viewEndKind = (hostGone) => (hostGone ? "lost" : "finished");
-// Подключиться не вышло: WebSocket причины не отдаёт, один запрос /status — на связи ли сервер и в эфире ли ID.
+// Подключиться не вышло: WebSocket причины не отдаёт, один запрос /status — на связи ли сервер, не исчерпан ли
+// дневной лимит и в эфире ли ID.
 async function viewFailureKind(id, ask) {
-  try { return (await ask([id]))[id] === false ? "not-live" : "failed"; } catch (_) { return "no-server"; }
+  try { return (await ask([id], true))[id] === false ? "not-live" : "failed"; }
+  catch (e) { return e?.message === "daily-limit" ? "daily-limit" : e?.message === "server" ? "server" : "no-server"; }
 }
 const VIEW_ENDS = {
   finished: { title: "Трансляция закончилась", line: (name) => `${name} больше не показывает экран.` },
   lost: { title: "Связь оборвалась", line: (name) => `${name}: связь пропала и не вернулась за 45 секунд.`, retry: "Подключиться снова" },
   "not-live": { title: "Сейчас экран не показывают", line: () => "Трансляция закончена или на той стороне пропала связь.", retry: "Подключиться снова" },
   "no-server": { title: "Нет связи с сервером", line: () => "Проверьте интернет или VPN на этом компьютере.", retry: "Подключиться снова" },
+  "daily-limit": { title: "Сервер трансляций недоступен", line: () => dailyLimitText(), retry: "Подключиться снова" },
+  server: { title: "Сервер трансляций недоступен", line: () => "Он временно не работает. Попробуйте позже.", retry: "Подключиться снова" },
   declined: { title: "Вам не разрешили смотреть", line: () => "Запрос отклонён или остался без ответа.", retry: "Попросить ещё раз" },
   failed: { title: "Не удалось подключиться", line: () => "", retry: "Подключиться снова" },
   // Новая попытка не поможет (ключ, версия, ID): только причина.
@@ -1132,7 +1170,12 @@ function scheduleViewRetry(id) {
   statusCard({ title: "Связь прервалась", lines: [`Подключаюсь снова, попытка ${viewRetries} из ${VIEW_RETRY_SECONDS.length}.`, hasPicture() ? "На экране последний кадр." : ""],
                actions: [{ label: "Закрыть", run: closeView }], frozen: hasPicture() });
   clearTimeout(viewRetryTimer);
-  viewRetryTimer = setTimeout(() => { if (watchingId === id && !viewSocket) openView(id); }, delay * 1000);
+  viewRetryTimer = setTimeout(async () => {
+    if (watchingId !== id || viewSocket) return;
+    // Лимит на сутки: повторы не помогут — сразу говорим причину. Спрашиваем один раз, перед первой попыткой.
+    if (viewRetries === 1 && await dailyLimitReached(id) && watchingId === id && !viewSocket) return endView("daily-limit");
+    if (watchingId === id && !viewSocket) openView(id);
+  }, delay * 1000);
 }
 
 function openView(id) {
@@ -1720,18 +1763,22 @@ async function share() {
 }
 
 // Почему relay не пустил ведущего: WebSocket причины не отдаёт, поэтому спрашиваем лёгким GET (без подключения).
-// Ответ host-check: "ok" | "id-claimed" | "busy" | "rate-limited" | null (нет связи).
-async function hostCheckReason() {
+// Ответ host-check: "ok" | "id-claimed" | "busy" | "rate-limited" | "daily-limit" | "server" (сбой сервера) | null (нет связи).
+async function hostCheckReason(id = myId) {
   try {
     const auth = authParam("signHost");
-    const res = await fetch(`/room/${myId}/host-check${auth ? `?${auth}` : ""}`, { cache: "no-store" });
+    const res = await fetch(`/room/${id}/host-check${auth ? `?${auth}` : ""}`, { cache: "no-store" });
     if (res.status === 429) return "rate-limited";
+    if (res.status >= 500) return (await res.json().catch(() => ({}))).error === "daily-limit" ? "daily-limit" : "server";
     if (res.ok) return (await res.json()).error || "ok";
   } catch (_) {}
   return null;
 }
+const dailyLimitReached = async (id) => (await hostCheckReason(id)) === "daily-limit";
 async function explainHostFailure() {
   const reason = await hostCheckReason();
+  if (reason === "daily-limit") return status(dailyLimitText());
+  if (reason === "server") return status("Сервер трансляций временно не работает. Попробуйте позже.");
   if (reason === "rate-limited") return status("Слишком много попыток подряд. Подождите минуту и попробуйте снова.");
   if (reason === "id-claimed" && !pageKey && pageKeySupported()) {
     // Ключ устройства есть, но хранилище браузера его не отдало: это не чужой ID, терять свой пока не нужно.
@@ -1888,6 +1935,26 @@ $("decline").onclick = () => { const r = requests.shift(); if (r) answer(r.viewe
 
 // ---- Кодер ведущего: запасные пути (relay/tests/page-video.test.cjs берёт код между метками) ----
 // <host-video>
+// <audio-join>
+// Звук приходит кусочками по ~10 мс, а каждое сообщение считается в дневной лимит сервера: склеиваем до 40 мс (24 кГц, Int16).
+// Остаток после перерыва в звуке не нужен: он попал бы в начало новой фразы.
+const AUDIO_JOIN_BYTES = 1920, AUDIO_JOIN_GAP_MS = 200;
+function audioJoiner() {
+  let parts = [], size = 0, last = -Infinity;
+  return (chunk, now) => {
+    if (now - last > AUDIO_JOIN_GAP_MS) { parts = []; size = 0; }
+    last = now;
+    parts.push(chunk.slice()); size += chunk.length;
+    if (size < AUDIO_JOIN_BYTES) return null;
+    const packet = new Uint8Array(size + 1);
+    packet[0] = 2;
+    let at = 1;
+    for (const part of parts) { packet.set(part, at); at += part.length; }
+    parts = []; size = 0;
+    return packet;
+  };
+}
+// </audio-join>
 // Зритель не успевает декодировать (`viewers` с `slow`, SHARE-PROTOCOL): когда пришло — кодер переходит на 30 кадров/с.
 let viewerSlowAt = -Infinity;
 // Режимы кодера по порядку: аппаратный H.264; программный H.264 (OpenH264 в Chromium и Electron) — явно `prefer-software`:
@@ -2278,11 +2345,11 @@ function startCapture(stream, code) {
   $("muteButton").style.display = useHelperAudio && window.mu.setMuted ? "" : "none";
   if (useHelperAudio) {
     // PCM 24 кГц моно уже готов — только добавляем тип пакета.
+    const joinAudio = audioJoiner();
     window.mu.startAudio((data) => {
       if (!hostSocket || hostSocket.readyState !== 1 || !audioRoom()) return;
-      const packet = new Uint8Array(data.byteLength + 1);
-      packet[0] = 2; packet.set(new Uint8Array(data.buffer, data.byteOffset, data.byteLength), 1);
-      hostSocket.send(packet);
+      const packet = joinAudio(new Uint8Array(data.buffer, data.byteOffset, data.byteLength), performance.now());
+      if (packet) hostSocket.send(packet);
     });
   } else if (stream.getAudioTracks().length) {
     // Частота — как у системы (48 кГц и т. п.); в 24 кГц пересчитываем сами: так работает во всех браузерах.
@@ -2594,6 +2661,8 @@ async function reconnectHost(code) {
       announceDisplays();
       return;
     }
+    // Лимит на сутки: повторы не помогут — эфир останавливается с причиной. Спрашиваем один раз, после первой неудачи.
+    if (i === 0 && await dailyLimitReached(code)) { if (capture) hostStopped(dailyLimitText()); return; }
   }
   hostStopped("Связь с сервером прервалась.");
 }

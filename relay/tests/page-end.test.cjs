@@ -29,7 +29,7 @@ function element() {
 }
 
 function page({ mu = {}, live = async (ids) => Object.fromEntries(ids.map((id) => [id, false])), entry = null } = {}) {
-  const nodes = new Map(), sockets = [], timers = [], events = [], pagehide = [], calls = { shares: 0 };
+  const nodes = new Map(), sockets = [], timers = [], events = [], pagehide = [], calls = { shares: 0, limitAsked: 0 };
   const $ = (id) => { if (!nodes.has(id)) nodes.set(id, element()); return nodes.get(id); };
   $('code').value = ID;
   class WebSocket {
@@ -51,6 +51,7 @@ function page({ mu = {}, live = async (ids) => Object.fromEntries(ids.map((id) =
     share: () => { calls.shares++; },
     openHost: async () => context.hostUp,
     hostUp: false,
+    dailyLimitReached: async () => { calls.limitAsked++; return context.limit; }, dailyLimitText: () => 'ЛИМИТ', limit: false,
   });
   vm.runInContext(`
     let myId = '1111111111', pageKeyReady = Promise.resolve(), pageKey = {}, watchingId = null, viewSocket = null, watching = false, hostName = '';
@@ -282,4 +283,35 @@ test('ошибка и остановка не по своей воле ждут 
 test('кнопки «Завершить», «Отключиться» и отмена выбора показывают гаснущий итог', () => {
   for (const code of ['$("stop").onclick = () => stopHost("Трансляция остановлена", passing);', 'stopWatch(); passing("Вы отключились от трансляции");',
     'return passing("Трансляция отменена");']) assert.ok(html.includes(code), code);
+});
+
+test('дневной лимит сервера: зритель после обрыва видит причину сразу, без семи попыток', async () => {
+  const p = page(); await p.start(); p.context.limit = true;
+  await p.drop(); await p.nextTimer();
+  assert.equal(p.title(), 'Сервер трансляций недоступен');
+  assert.equal(p.lines()[0], 'ЛИМИТ');
+  assert.deepEqual(p.buttons(), ['Подключиться снова', 'Закрыть']);
+  assert.equal(p.sockets.length, 1, 'новых подключений не было');
+  assert.equal(p.timers.filter((t) => t.fn).length, 0, 'и не будет');
+  assert.equal(p.calls.limitAsked, 1);
+});
+
+test('подключиться не вышло: лимит и сбой сервера называются по-своему, а не «нет связи»', async () => {
+  for (const [error, line] of [['daily-limit', 'ЛИМИТ'], ['server', 'Он временно не работает. Попробуйте позже.']]) {
+    const asked = [];
+    const p = page({ live: async (ids, fresh) => { asked.push(fresh); throw new Error(error); } });
+    await p.context.watch(); await p.drop();
+    assert.equal(p.title(), 'Сервер трансляций недоступен');
+    assert.equal(p.lines()[0], line);
+    assert.deepEqual(asked, [true], 'один вопрос, мимо памяти сервера');
+  }
+});
+
+test('дневной лимит сервера: ведущий останавливается после первой попытки с причиной', async () => {
+  const p = page(); p.context.setCapture(); p.context.limit = true;
+  const done = p.context.reconnectHost('1111111111'); await flush();
+  await p.nextTimer(); await done;
+  assert.equal(p.context.get().capture, null);
+  assert.deepEqual(p.lines(), ['ЛИМИТ', 'Зрители ваш экран больше не видят.']);
+  assert.equal(p.calls.limitAsked, 1);
 });

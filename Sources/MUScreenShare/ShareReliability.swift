@@ -71,10 +71,10 @@ package enum ShareViewerReconnect {
     /// nil — это не обрыв просмотра (например, не удалось подключиться с первого раза): обычное сообщение об ошибке.
     /// - wasWatching: картинка уже шла;
     /// - attemptsMade: сколько попыток переподключения уже сделано подряд;
-    /// - status: HTTP-код последнего отказа (404 — ведущий не в эфире).
+    /// - status: HTTP-код последнего отказа (404 — ведущий не в эфире; дневной лимит сервера — повторы бесполезны).
     package static func onDrop(wasWatching: Bool, attemptsMade: Int, status: Int?) -> Decision? {
         guard wasWatching || attemptsMade > 0 else { return nil }
-        if attemptsMade < delays.count {
+        if status != ShareQuota.status, attemptsMade < delays.count {
             return .reconnect(attempt: attemptsMade + 1, delay: delays[attemptsMade])
         }
         return .end

@@ -766,6 +766,23 @@
         }
       }
     },
+    "Дневной лимит сервера трансляций исчерпан. Трансляции снова заработают после %@." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The broadcast server has reached its daily limit. Broadcasts will work again after %@."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Денний ліміт сервера трансляцій вичерпано. Трансляції знову запрацюють після %@."
+          }
+        }
+      }
+    },
     "Ещё" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2243,6 +2260,23 @@
         }
       }
     },
+    "Он временно не работает. Попробуйте позже." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "It’s temporarily down. Try again later."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Він тимчасово не працює. Спробуйте пізніше."
+          }
+        }
+      }
+    },
     "Отказаться" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -3395,6 +3429,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Сервер трансляції не відповів за %lld секунд. Перевірте зв’язок і спробуйте ще раз."
+          }
+        }
+      }
+    },
+    "Сервер трансляций временно не работает. Попробуйте позже." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The broadcast server is temporarily down. Try again later."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сервер трансляцій тимчасово не працює. Спробуйте пізніше."
+          }
+        }
+      }
+    },
+    "Сервер трансляций недоступен" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The broadcast server is unavailable"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сервер трансляцій недоступний"
           }
         }
       }

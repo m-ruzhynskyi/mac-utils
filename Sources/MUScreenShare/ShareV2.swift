@@ -333,7 +333,7 @@ package enum ShareHandshake {
     package static func authenticateHost(_ socket: URLSessionWebSocketTask, roomId: String, identity: ShareIdentity) async -> Outcome {
         for _ in 0..<6 {
             guard let message = await receiveOnce(socket, timeout: 12) else {
-                return .failed(status: (socket.response as? HTTPURLResponse)?.statusCode ?? 0)
+                return .failed(status: ShareQuota.status(of: socket.response) ?? 0)
             }
             guard case .string(let text) = message,
                   let object = try? JSONSerialization.jsonObject(with: Data(text.utf8)) as? [String: Any] else { continue }

@@ -201,11 +201,16 @@ package final class ShareHistory: ObservableObject {
 
     // MARK: - Кто сейчас в эфире
 
+    /// Пока список виден. Каждый опрос — по запросу к серверу на человека, а их число в сутки ограничено.
+    package static let visiblePollInterval: TimeInterval = 30
+    /// Сервер отказал (лимит, сбой): до этого времени не спрашиваем.
+    private var statusPausedUntil: Date?
+
     package func startPolling() {
         users += 1
         guard timer == nil else { return }
         refreshLive()
-        let timer = Timer(timeInterval: 10, repeats: true) { _ in
+        let timer = Timer(timeInterval: Self.visiblePollInterval, repeats: true) { _ in
             MainActor.assumeIsolated { ShareHistory.shared.refreshLive() }
         }
         timer.tolerance = 2
@@ -236,9 +241,9 @@ package final class ShareHistory: ObservableObject {
         case rememberUnsupportedThenGet
         /// 403 `not-owner`: ID ещё не привязан к ключу (первая трансляция впереди). Сейчас `GET`, подпись — через несколько минут.
         case getOnceRetryLater
-        /// 429: лимит — не добавлять к нему ещё и `GET`, пропустить тик.
+        /// 429, 5xx, дневной лимит: `GET` упрётся в то же самое — не добавлять его и на время замолчать.
         case skipTick
-        /// Разовая ошибка (подпись, 5xx, нет связи): один `GET` в этом тике.
+        /// Разовая ошибка (подпись, нет связи): один `GET` в этом тике.
         case getOnce
     }
 
@@ -255,7 +260,7 @@ package final class ShareHistory: ObservableObject {
         case 200: return parsed ? .use : .rememberUnsupportedThenGet
         case 403 where error == "not-owner": return .getOnceRetryLater
         case 403, 404, 405: return .rememberUnsupportedThenGet
-        case 429: return .skipTick
+        case 429, 500...599, ShareQuota.status: return .skipTick
         default: return .getOnce
         }
     }
@@ -301,6 +306,7 @@ package final class ShareHistory: ObservableObject {
     }
 
     package func refreshLive() {
+        if let until = statusPausedUntil, until > Date() { return }
         let ids = Self.statusIDs(visitedEntries)
         let server = ScreenShare.server
         guard !ids.isEmpty, let url = ShareCode.statusURL(server: server, ids: ids) else { return }
@@ -312,13 +318,14 @@ package final class ShareHistory: ObservableObject {
         }
         Task {
             if let signed, let (data, response) = try? await URLSession.shared.data(for: signed) {
-                let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+                let status = ShareQuota.status(of: response) ?? 0
                 let parsed = status == 200 ? Self.parseLive(data, ids: ids, complete: true) : nil
                 switch Self.signedStatusAction(status: status, parsed: parsed != nil, error: status == 403 ? Self.statusErrorCode(data) : nil) {
                 case .use:
                     live = parsed ?? []
                     return
                 case .skipTick:
+                    statusPausedUntil = ShareQuota.statusPause(status: status).map { Date().addingTimeInterval($0) }
                     return
                 case .rememberUnsupportedThenGet:
                     signedStatusUnsupported = memo

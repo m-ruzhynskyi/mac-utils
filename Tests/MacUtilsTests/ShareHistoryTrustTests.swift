@@ -349,7 +349,10 @@ final class ShareHistoryTrustTests: XCTestCase {
         XCTAssertGreaterThan(ShareHistory.notOwnerRetryDelay, 0)
         XCTAssertLessThanOrEqual(ShareHistory.notOwnerRetryDelay, 600)
         XCTAssertEqual(ShareHistory.signedStatusAction(status: 429, parsed: false), A.skipTick, "лимит: тик пропускается, GET не добавляется")
-        for status in [0, 400, 401, 413, 500, 502, 503] {
+        for status in [500, 502, 503, ShareQuota.status] {
+            XCTAssertEqual(ShareHistory.signedStatusAction(status: status, parsed: false), A.skipTick, "сервер не работает: GET не поможет (\(status))")
+        }
+        for status in [0, 400, 401, 413] {
             XCTAssertEqual(ShareHistory.signedStatusAction(status: status, parsed: false), A.getOnce, "\(status)")
         }
     }

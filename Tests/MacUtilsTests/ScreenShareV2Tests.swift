@@ -261,7 +261,8 @@ final class ScreenShareV2Tests: XCTestCase {
         XCTAssertFalse(ShareErrorText.needsNewID("replaced"))
         XCTAssertEqual(ScreenShare.connectionMessage(0), "Нет связи с сервером трансляции")
         XCTAssertEqual(ScreenShare.connectionMessage(429), ShareErrorText.message(code: "rate-limited"))
-        XCTAssertEqual(ScreenShare.connectionMessage(500), "Сервер ответил 500")
+        XCTAssertEqual(ScreenShare.connectionMessage(500), "Сервер трансляций временно не работает. Попробуйте позже.")
+        XCTAssertEqual(ScreenShare.connectionMessage(418), "Сервер ответил 418", "незнакомый код — с номером")
     }
 
     // MARK: Keychain недоступен (M5)
