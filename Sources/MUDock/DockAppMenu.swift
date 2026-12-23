@@ -31,7 +31,7 @@ package struct DockAppControl {
             case .forceQuit: app.forceTerminate()
             }
         },
-        quitSelf: { if !AppEnvironment.isRunningTests { NSApp.terminate(nil) } })
+        quitSelf: { if !AppEnvironment.isRunningTests { AppTermination.terminate() } })
 
     /// Пункты для значка. Finder не завершаем; себя не прячем: вместе с окнами ушли бы панели и плашки Mac Utils.
     /// Незапущенная программа и та, чьи окна на «Скрытом экране», пунктов не получают — `pid` у них нет.
