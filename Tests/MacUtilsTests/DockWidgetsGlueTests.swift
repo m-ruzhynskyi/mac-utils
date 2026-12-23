@@ -1,6 +1,6 @@
 import Carbon.HIToolbox
 import MUDock
-import MUMusic
+@testable import MUMusic
 import MUPCStatus
 import XCTest
 @testable import MacUtils

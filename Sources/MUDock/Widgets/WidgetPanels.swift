@@ -96,11 +96,13 @@ final class WidgetNotice {
 
     func show(_ message: Message, on display: CGDirectDisplayID?, veil: DockVeil, press: @escaping @MainActor () -> Void) {
         hiding?.cancel()
-        let host = FirstMouseHostingView(rootView: ToastCard(text: message.text, symbol: message.symbol, tint: message.isProblem ? .orange : .green,
-                                                             actionTitle: message.button, action: message.button == nil ? nil : { [weak self] in
-                                                                 self?.hide()
-                                                                 press()
-                                                             }))
+        let act: @MainActor () -> Void = { [weak self] in
+            self?.hide()
+            press()
+        }
+        let card = ToastCard(text: message.text, symbol: message.symbol, tint: message.isProblem ? Color.orange : Color.green,
+                             actionTitle: message.button, action: message.button == nil ? nil : act)
+        let host = FirstMouseHostingView(rootView: card)
         panel.contentView = host
         let size = host.fittingSize, area = (NSScreen.screens.first { $0.displayID == display } ?? .main)?.visibleFrame ?? .zero
         // Выше самой высокой панели.

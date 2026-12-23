@@ -79,6 +79,7 @@ final class DockWindowCatalog {
     private var elsewhere: Elsewhere = ([], -1000, [])
     /// Своя у виджетов: программы и окна у них другие, общая память сбивала бы панель.
     private var widgetElsewhere: Elsewhere = ([], -1000, [])
+    private var single: Elsewhere = ([], -1000, [])
     var changed: () -> Void = {}
 
     /// Обычные окна из `visible`, свёрнутые и, если `allSpaces`, окна невидимых сейчас Space.
@@ -118,7 +119,9 @@ final class DockWindowCatalog {
 
     /// Окна программы в невидимых сейчас Space.
     func elsewhere(of pid: pid_t) -> [DockWindow] {
-        elsewhere(visible: Set(CGWindowEntry.onScreen().map(\.id)), apps: [pid: false])
+        // Список только одной программы: в общую память нельзя, панель потеряла бы окна остальных.
+        single = ([], -1000, [])
+        return elsewhere(visible: Set(CGWindowEntry.onScreen().map(\.id)), apps: [pid: false], cache: \.single)
     }
 
     /// Полный список WindowServer полон служебных записей: окном считается то, чей Space известен и сейчас не виден.
