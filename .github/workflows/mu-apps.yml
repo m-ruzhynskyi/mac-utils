@@ -1,0 +1,106 @@
+name: mu-apps
+
+# Помощник MU Station на Rust (windows/mu-apps): снимает окна одной программы. Только сборка и тесты — в установщик
+# и релизы он пока не входит. Собирается обычными библиотеками Microsoft; Rust на машине GitHub уже есть, сторонних
+# действий нет. Права — только чтение, токен не остаётся в .git/config.
+on:
+  pull_request:
+    branches: [windows]
+    paths: ["windows/mu-apps/**", ".github/workflows/mu-apps.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  # Версия закреплена: одинаковый код проверяется одинаково, пока её не сменят здесь.
+  RUSTUP_TOOLCHAIN: "1.100.1"
+
+concurrency:
+  group: mu-apps-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: windows/mu-apps
+        shell: bash
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - name: Инструменты
+        run: |
+          rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal -c clippy,rustfmt --no-self-update
+          rustc --version
+      - name: Оформление и правила кода
+        run: |
+          cargo fmt --check
+          cargo clippy --locked --all-targets -- -D warnings
+      - name: Тесты расчётов
+        run: cargo test --locked --lib
+      - name: Сборка
+        run: cargo build --locked --release
+      - name: В программе нет сети, ввода и буфера обмена
+        run: |
+          DUMPBIN=$(find "/c/Program Files/Microsoft Visual Studio" "/c/Program Files (x86)/Microsoft Visual Studio" -path '*Hostx64/x64/dumpbin.exe' 2>/dev/null | tail -1 || true)
+          test -n "$DUMPBIN"
+          "$DUMPBIN" -nologo -imports target/release/mu-apps.exe > imports.txt
+          grep -q user32.dll -i imports.txt
+          ls -l target/release/mu-apps.exe
+          echo "Библиотеки:"; grep -ioE "[a-z0-9_.-]+\.(dll|drv)$" imports.txt | sort -fu
+          # Сеть — по библиотекам: функция, взятая по номеру, в списке имён не видна.
+          if grep -iE "(ws2_32|wsock32|mswsock|winhttp|wininet|urlmon|httpapi|websocket|dnsapi|iphlpapi|webio|rasapi32|netapi32)\.dll" imports.txt; then
+            echo "сетевая библиотека"; exit 1
+          fi
+          if grep -iE "SendInput|keybd_event|mouse_event|SetCursorPos|BlockInput|SetWindowsHook|Clipboard" imports.txt; then
+            echo "лишние функции Windows"; exit 1
+          fi
+  desktop:
+    # Windows Server не даёт снимать меню, списки и диалоги (CreateForWindow отвечает 0x80070057), Windows 11 сборки
+    # 26200 — даёт. Поэтому настоящий рабочий стол проверяется на ней.
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: "весь путь", args: "--nocapture --test-threads=1" }
+          - { name: "пять минут без остановки", args: "soak --ignored --nocapture" }
+          - { name: "пять минут без остановки, 2", args: "soak --ignored --nocapture" }
+          - { name: "пять минут без остановки, 3", args: "soak --ignored --nocapture" }
+    name: desktop (${{ matrix.name }})
+    runs-on: windows-11-arm
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - name: Тест на настоящем рабочем столе
+        working-directory: windows/mu-apps
+        shell: bash
+        env:
+          MU_SOAK: 300
+          FFMPEG: "9.1.0"
+          ARGS: ${{ matrix.args }}
+        run: |
+          cmd //c ver
+          rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --no-self-update
+          choco install ffmpeg --version "$FFMPEG" -y --no-progress | tail -3
+          export PATH="$PATH:/c/ProgramData/chocolatey/bin"
+          ffmpeg -version | head -1
+          cargo build --locked --bins --examples
+          cargo test --locked --test e2e -- $ARGS
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - name: Известные дыры в библиотеках
+        working-directory: windows/mu-apps
+        run: |
+          rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --no-self-update
+          cargo install cargo-audit --version 0.23.0 --locked --quiet
+          cargo audit --deny warnings

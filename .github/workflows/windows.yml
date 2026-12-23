@@ -9,13 +9,17 @@ name: Windows
 # Бета (docs/VERSIONING.md §2): PR в windows собирает установщик MUStation-Beta-Setup.exe артефактом CI; ручной запуск
 # с beta=true на ветке, кроме windows, кладёт его в отдельный pre-release «windows-beta». Канал «windows-latest» и
 # автообновление установленных копий бета не трогает: у неё нет latest.yml.
+# Помощник windows/mu-apps (Rust) собирается отдельно, в mu-apps.yml, и в установщик пока не входит.
 on:
   push:
     branches: [windows, "fix/**"]
-    paths: ["windows/**", ".github/workflows/windows.yml"]
+    # Push в windows публикует релиз, и все копии обновляются. Поэтому здесь только то, что меняет саму программу:
+    # ни помощник mu-apps, ни этот файл релиза не выпускают. Правка сборки должна дойти до людей — ручной запуск
+    # на ветке windows. В PR (ниже) этот файл остаётся: сборка проверяется, ничего не публикуется.
+    paths: ["windows/**", "!windows/mu-apps/**"]
   pull_request:
     branches: [windows]
-    paths: ["windows/**", ".github/workflows/windows.yml", "docs/mu-link-protocol.md", "Tests/Fixtures/mu-link/**"]
+    paths: ["windows/**", "!windows/mu-apps/**", ".github/workflows/windows.yml", "docs/mu-link-protocol.md", "Tests/Fixtures/mu-link/**"]
   workflow_dispatch:
     inputs:
       beta:
