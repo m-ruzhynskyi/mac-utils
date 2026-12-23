@@ -24,6 +24,8 @@ package enum StreamWire {
         package var macKeys = true
         /// Приложение ПК; пусто — Desktop.
         package var app = ""
+        /// «Не менять масштаб Mac»; nil — не передаётся: MU Stream оставляет своё.
+        package var keepScale: Bool?
 
         package init(width: Int, height: Int, fps: Int, bitrateKbps: Int, codec: Codec = .auto, yuv444: Bool = false, window: Window = .window) {
             self.width = width; self.height = height; self.fps = fps; self.bitrateKbps = bitrateKbps
@@ -147,6 +149,8 @@ package enum StreamWire {
         case filesDropped(paths: [String], point: Point?, truncated: Bool)
         /// «Отменить» передачу на панели сеанса (pc-files §6.4).
         case filesCancel
+        /// «Не менять масштаб Mac» переключили в меню MU Stream.
+        case keepScale(Bool)
 
         private struct Line: Decodable {
             var event: String
@@ -156,6 +160,7 @@ package enum StreamWire {
             var session: Int?
             var phase: String?, count: Int?, point: Point?
             var paths: [String]?, truncated: Bool?
+            var on: Bool?
         }
 
         /// nil — испорченная строка или событие, которого эта версия Mac Utils не знает.
@@ -189,6 +194,9 @@ package enum StreamWire {
                 guard let paths = wire.paths else { return nil }
                 result = .filesDropped(paths: paths, point: wire.point, truncated: wire.truncated ?? false)
             case "files-cancel": result = .filesCancel
+            case "keep-scale":
+                guard let on = wire.on else { return nil }
+                result = .keepScale(on)
             case "state":
                 switch wire.state {
                 case "idle": result = .state(.idle)

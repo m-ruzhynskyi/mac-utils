@@ -183,10 +183,13 @@ enum PCDesktopCenter {
 /// «Отключиться» в её окне — как в Mac Utils (сначала блокировка Windows); конец сеанса; пояснения — тостом.
 enum BuiltinEvents {
     @MainActor
-    static func handle(_ event: StreamWire.Event, disconnect: () -> Void, ended: () -> Void, notify: (String) -> Void) {
+    static func handle(_ event: StreamWire.Event, disconnect: () -> Void, ended: () -> Void, notify: (String) -> Void,
+                       keepScale: (Bool) -> Void = { UserDefaults.standard.set($0, forKey: PCDesktopPrefs.keepScale) }) {
         switch event {
         case .disconnectRequested: disconnect()
         case let .notice(text): notify(text)
+        // Переключили в меню MU Stream: запомнить, иначе следующее подключение вернуло бы старое.
+        case let .keepScale(on): keepScale(on)
         case let .state(.ended(reason, _)) where reason == StreamComponent.noAnswer:
             ended()
             notify(L("MU Stream не ответила, и сеанс не начался. Попробуйте ещё раз"))
@@ -230,6 +233,7 @@ final class BuiltinStream: BuiltinStreaming {
                                            codec: codec, yuv444: options.yuv444, window: window)
         // Явно: число в пресете — выбор человека (и 25 000 тоже), «авто» — считает MU Stream.
         settings.customBitrate = preset.bitrate != MoonlightPreset.autoBitrate
+        settings.keepScale = options.keepScale
         return settings
     }
 }

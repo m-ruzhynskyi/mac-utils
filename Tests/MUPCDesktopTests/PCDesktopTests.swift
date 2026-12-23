@@ -316,6 +316,10 @@ final class PCDesktopTests: XCTestCase {
         session.builtin = builtin
         XCTAssertEqual(PCDesktopPrefs.opener(in: d), .moonlight)
         XCTAssertEqual(PCDesktopPrefs.builtinOptions(in: d), BuiltinOptions(codec: .auto, yuv444: false))
+        for keep in [true, false] {
+            d.set(keep, forKey: PCDesktopPrefs.keepScale)
+            XCTAssertEqual(PCDesktopPrefs.builtinOptions(in: d).keepScale, keep)
+        }
         XCTAssertNil(session.usesBuiltin)
         if case .launched = session.open() {} else { XCTFail("Moonlight") }
         XCTAssertEqual(moonlight.launched.count, 1)

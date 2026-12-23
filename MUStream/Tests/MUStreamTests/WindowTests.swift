@@ -117,6 +117,12 @@ final class WindowTests: XCTestCase {
         static let native = ScreenArea(frame: NSRect(x: 0, y: 0, width: 1280, height: 832), visible: NSRect(x: 0, y: 0, width: 1280, height: 802), safeTop: 28)
         static let external = ScreenArea(frame: NSRect(x: 1710, y: 0, width: 2560, height: 1440), visible: NSRect(x: 1710, y: 0, width: 2560, height: 1415), safeTop: 0)
         var areas = [notched, external], at = 0
+        /// Пікселів на точку; nil — як у цього Mac (на CI екран 1×).
+        var pixels: CGFloat?
+        override var backingScaleFactor: CGFloat { pixels ?? super.backingScaleFactor }
+        /// Удаємо, що вікно вже на екрані: сховане `begin` перемірює за справжнім екраном цього Mac.
+        var pretendsVisible = false
+        override var isVisible: Bool { pretendsVisible || super.isVisible }
         var active = true, space = false, bars = false, shown = 0, spaceToggles = 0
         override var screenAreas: [ScreenArea] { areas }
         override var currentScreen: ScreenArea? { areas[min(at, areas.count - 1)] }
@@ -955,7 +961,7 @@ final class WindowTests: XCTestCase {
         XCTAssertEqual(display.applied, [2, 1, 2], "прокинулися — 1:1 на новому")
     }
 
-    /// «Перемикати роздільність екрана Mac»: вимкнено — екран не чіпаємо; ввімкнули під час сеансу — перемикаємо.
+    /// «Не змінювати масштаб Mac»: увімкнено — екран не чіпаємо; вимкнули під час сеансу — перемикаємо.
     func testDisplaySwitchingSetting() {
         StreamWindow.captureDefaults.set(false, forKey: StreamWindow.switchDisplayKey)
         let window = Offscreen()
@@ -969,6 +975,81 @@ final class WindowTests: XCTestCase {
         window.toggleDisplaySwitching(nil)
         XCTAssertEqual(display.applied, [2, 1])
         XCTAssertNil(window.switchedDisplay)
+    }
+
+    /// Увімкнено на весь екран: режим екрана той самий, картинка на тому ж місці, кадри збільшуються до пікселів екрана,
+    /// плашка звичайна. У вікні й вимкнене — кадри як є. Mac Utils дізнається про перемикання в меню.
+    func testKeepScale() throws {
+        let window = Offscreen()
+        window.pixels = 2
+        var told: [Bool] = []
+        window.onKeepScale = { told.append($0) }
+        XCTAssertTrue(window.switchesDisplay, "типово вимкнено")
+        var s = settings(.cover)
+        (s.width, s.height, s.keepScale) = (2560, 1664, true)
+        window.begin(name: "ПК", settings: s)
+        window.show(.streaming, name: "ПК")
+        let view = try XCTUnwrap(window.contentView?.subviews.first { $0 is VideoView } as? VideoView)
+        view.layoutSubtreeIfNeeded()
+        XCTAssertEqual(display.applied, [], "режим екрана не перемикається")
+        XCTAssertEqual(window.panelScale, 1)
+        XCTAssertEqual(view.video.frame.width, 1710, accuracy: 1, "картинка на весь екран під вирізом")
+        let sharp = try XCTUnwrap(window.sharpSize)
+        XCTAssertEqual(sharp.width, 3420, accuracy: 2)
+        XCTAssertEqual(sharp.height, 2223, accuracy: 2)
+        XCTAssertEqual(told, [], "від Mac Utils — назад не шлемо")
+
+        let item = NSMenuItem(title: "", action: #selector(StreamWindow.toggleDisplaySwitching(_:)), keyEquivalent: "")
+        XCTAssertTrue(window.validateMenuItem(item))
+        XCTAssertEqual(item.state, .on)
+        window.toggleDisplaySwitching(nil)
+        XCTAssertNil(window.sharpSize)
+        XCTAssertEqual(display.applied, [2], "вимкнули — 1:1, як раніше")
+        window.toggleDisplaySwitching(nil)
+        XCTAssertEqual(display.applied, [2, 1])
+        XCTAssertEqual(window.sharpSize, sharp)
+        XCTAssertEqual(told, [false, true])
+        window.pretendsVisible = true
+        s.keepScale = false
+        window.begin(name: "ПК", settings: s)
+        XCTAssertNil(window.sharpSize, "перепідключення в тому ж вікні бере нове налаштування")
+        s.keepScale = true
+        window.begin(name: "ПК", settings: s)
+        XCTAssertEqual(window.sharpSize, sharp)
+        _ = window.handleKey(toggleChord())
+        XCTAssertEqual(window.mode, .window)
+        XCTAssertNil(window.sharpSize, "у вікні — як є")
+        s.keepScale = nil
+        window.begin(name: "ПК", settings: s)
+        XCTAssertFalse(window.switchesDisplay, "Mac Utils мовчить — збережене лишається")
+    }
+
+    /// Екран 1× (менше пікселів, ніж у потоці): збільшувати нічого, режим теж не чіпаємо.
+    func testKeepScaleOnLowResolutionScreen() throws {
+        let window = Offscreen()
+        window.pixels = 1
+        var s = settings(.cover)
+        (s.width, s.height, s.keepScale) = (2560, 1664, true)
+        window.begin(name: "ПК", settings: s)
+        window.show(.streaming, name: "ПК")
+        window.contentView?.subviews.first { $0 is VideoView }?.layoutSubtreeIfNeeded()
+        XCTAssertNil(window.sharpSize)
+        XCTAssertEqual(display.applied, [])
+    }
+
+    func testSharpSizeOnlyEnlarges() {
+        let stream = CGSize(width: 2560, height: 1664)
+        XCTAssertEqual(StreamWindow.sharpSize(surface: CGSize(width: 3420, height: 2223), stream: stream, on: true), CGSize(width: 3420, height: 2223))
+        XCTAssertNil(StreamWindow.sharpSize(surface: CGSize(width: 3420, height: 2223), stream: stream, on: false))
+        XCTAssertNil(StreamWindow.sharpSize(surface: stream, stream: stream, on: true), "1:1")
+        XCTAssertNil(StreamWindow.sharpSize(surface: CGSize(width: 2100, height: 1365), stream: stream, on: true), "зменшення")
+    }
+
+    func testKeepScaleTitle() {
+        XCTAssertEqual(KeepScaleText.title(["uk-UA"]), "Не змінювати масштаб Mac")
+        XCTAssertEqual(KeepScaleText.title(["ru-UA", "uk"]), "Не менять масштаб Mac")
+        XCTAssertEqual(KeepScaleText.title(["de-DE", "en-GB"]), "Keep Mac scale")
+        XCTAssertEqual(KeepScaleText.title([]), "Не змінювати масштаб Mac")
     }
 
     func testFullScreenSwitchesDisplayToNativeAndBack() {

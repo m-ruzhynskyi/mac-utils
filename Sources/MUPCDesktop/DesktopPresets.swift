@@ -177,13 +177,16 @@ package enum PCDesktopPrefs {
     package static let codec = "pcDesktop.codec"
     /// Чёткий цветной текст (4:4:4) во встроенном стриме (по умолчанию выключено).
     package static let yuv444 = "pcDesktop.yuv444"
+    /// «Не менять масштаб Mac» во встроенном стриме (по умолчанию выключено); меню MU Stream меняет его же.
+    package static let keepScale = "pcDesktop.keepScale"
 
     package static func opener(in d: UserDefaults = .standard) -> DesktopOpener {
         DesktopOpener(rawValue: d.string(forKey: opener) ?? "") ?? .moonlight
     }
 
     package static func builtinOptions(in d: UserDefaults = .standard) -> BuiltinOptions {
-        BuiltinOptions(codec: BuiltinOptions.Codec(rawValue: d.string(forKey: codec) ?? "") ?? .auto, yuv444: d.bool(forKey: yuv444))
+        BuiltinOptions(codec: BuiltinOptions.Codec(rawValue: d.string(forKey: codec) ?? "") ?? .auto, yuv444: d.bool(forKey: yuv444),
+                       keepScale: d.object(forKey: keepScale) as? Bool)
     }
 
     package static func presets(in d: UserDefaults = .standard) -> [DesktopPreset] {
