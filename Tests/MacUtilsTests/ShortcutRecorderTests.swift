@@ -10,6 +10,18 @@ import XCTest
 @MainActor
 final class ShortcutRecorderTests: XCTestCase {
     func testClosingWindowEndsRecordingAndGivesHotKeyBack() throws {
+        try checkRecordingEnds("окно закрыли") { $0.close() }
+    }
+
+    /// Окно осталось на виду, но щёлкнули в другую программу. Настоящую активность не трогаем: шлём то же уведомление.
+    func testInactiveVisibleWindowEndsRecordingAndGivesHotKeyBack() throws {
+        try checkRecordingEnds("окно неактивно") { window in
+            NotificationCenter.default.post(name: NSWindow.didResignKeyNotification, object: window)
+            XCTAssertTrue(window.isVisible)
+        }
+    }
+
+    private func checkRecordingEnds(_ what: String, _ end: (NSWindow) -> Void) throws {
         var calls: [Bool] = []
         let size = NSSize(width: 300, height: 80)
         let combo = LayoutHotKey(keyCode: kVK_ANSI_P, modifiers: controlKey | optionKey)
@@ -22,7 +34,10 @@ final class ShortcutRecorderTests: XCTestCase {
         window.isReleasedWhenClosed = false
         window.contentView = host
         window.orderBack(nil)
-        defer { window.contentView = nil }
+        defer {
+            window.contentView = nil
+            window.close()
+        }
         NotificationCenter.default.post(name: NSWindow.didChangeOcclusionStateNotification, object: window)
         RunLoop.main.run(until: Date().addingTimeInterval(0.2))
 
@@ -36,9 +51,13 @@ final class ShortcutRecorderTests: XCTestCase {
         XCTAssertEqual(calls, [true], "запись началась, сочетание снято")
         XCTAssertTrue(ShortcutRecording.isActive)
 
-        window.close()
+        // Чужое окно запись не обрывает.
+        NotificationCenter.default.post(name: NSWindow.didResignKeyNotification, object: NSWindow())
+        XCTAssertEqual(calls, [true])
+
+        end(window)
         RunLoop.main.run(until: Date().addingTimeInterval(0.3))
-        XCTAssertEqual(calls, [true, false], "окно закрыли — сочетание снова стоит")
+        XCTAssertEqual(calls, [true, false], "\(what) — сочетание снова стоит")
         XCTAssertFalse(ShortcutRecording.isActive)
     }
 }
