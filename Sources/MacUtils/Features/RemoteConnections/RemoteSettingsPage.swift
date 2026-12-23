@@ -13,6 +13,8 @@ import MUTextEditor
 struct RemoteSettingsPage: View {
     @ObservedObject private var center: RemoteConnectionsCenter
     @ObservedObject private var permissions = PermissionsModel.shared
+    /// Сочетание в подписи — словами; после переназначения — новое.
+    @ObservedObject private var changes = DefaultsChanges.shared
     @State private var sheets: [String] = []
     @State private var shared = false
     @State private var diagnosticsExpanded = false
@@ -152,6 +154,12 @@ struct RemoteSettingsPage: View {
             }
             Row(L("Горячая клавиша"), subtitle: L("Открывает окно поиска из любого приложения. Работает, когда выбран файл подключений"), systemImage: "keyboard") {
                 Keycap(action: .remoteConnections)
+            }
+            Row(L("Ввести пароль админа"),
+                subtitle: L("%@. Во время сеанса поставьте курсор в поле пароля на удалённом экране и нажмите: пароль учётной записи из файла введётся сам",
+                            HotKeyRegistry.combo(for: .adminPassword).spelled),
+                systemImage: "key") {
+                Keycap(action: .adminPassword)
             }
             Row(L("Ждать окно пароля"), subtitle: L("Если окно не появилось — считаем автологином"), systemImage: "timer") {
                 Segmented(selection: Binding(get: { center.timeoutSeconds }, set: { center.timeoutSeconds = $0 }),

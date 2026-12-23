@@ -46,6 +46,8 @@ public protocol AXAccess: AnyObject {
     func windows(ofProcess pid: Int32) -> [AXNode]
     /// Элемент с фокусом клавиатуры в этом процессе.
     func focusedElement(ofProcess pid: Int32) -> AXNode?
+    /// Окно с фокусом клавиатуры в этом процессе.
+    func focusedWindow(ofProcess pid: Int32) -> AXNode?
     /// Код ошибки AX при чтении окон процесса (`AXError.rawValue`); nil — прочитались.
     func windowsError(ofProcess pid: Int32) -> Int32?
 }

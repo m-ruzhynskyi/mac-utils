@@ -20,12 +20,20 @@ final class RemoteListModel: ObservableObject {
     var beforeConnect: (() -> Void)?
     /// Палитра сама подробностей не показывает — отдаёт их вкладке «Удалённые». nil — вкладка и есть.
     var openDetails: ((ConnectionRecord) -> Void)?
+    /// Палитра открыта, чтобы выбрать запись, а не подключиться («Ввести пароль админа»).
+    @Published var onPick: ((ConnectionRecord) -> Void)?
+    /// Программа открытого сеанса при выборе: строки без программы относятся и к ней, что бы ни стояло в настройках.
+    var pickProgram: RemoteProgram?
+    /// Программа для строк, где она не указана.
+    var assumedProgram: RemoteProgram { pickProgram ?? center.defaultProgram }
+    /// Что делает ↩, двойной щелчок и первый пункт меню строки.
+    var primaryActionTitle: String { onPick == nil ? L("Подключиться") : L("Ввести пароль админа") }
 
     let center: RemoteConnectionsCenter
 
     init(center: RemoteConnectionsCenter? = nil) { self.center = center ?? .shared }
 
-    var listing: ConnectionListing { center.listing(query: query, filter: filter, tags: tags) }
+    var listing: ConnectionListing { center.listing(query: query, filter: filter, tags: tags, assuming: pickProgram) }
 
     func selectedRow(in listing: ConnectionListing) -> ConnectionRow? {
         let rows = listing.rows
@@ -83,6 +91,10 @@ final class RemoteListModel: ObservableObject {
     @discardableResult
     func connectSelected(withPassword: Bool = true) -> Bool {
         guard let row = selectedRow(in: listing) else { return false }
+        if let onPick {
+            if withPassword { onPick(row.record) }
+            return true
+        }
         beforeConnect?()
         if RemoteConnectionsCenter.opensDetails(row.record) { showDetails(row.record) }
         else { center.connect(row.record, withPassword: withPassword) }

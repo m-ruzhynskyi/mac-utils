@@ -146,7 +146,7 @@ final class FeatureStage2Tests: XCTestCase {
             .snap(.left), .pinWindow, .focus, .shelf, .appVolume, .layoutFix, .fixText, .meeting(.toggle), .breakNow,
             .warmPreview, .warmToggle, .keepAwake(.on), .sortDownloads, .openDownloads, .shareStart(screen: true), .shareStop,
             .shareToggle(screen: false), .shareBar, .watch(code: "1"), .viewerMonitor(1), .player, .playerOpen(path: "/a"),
-            .playerTogglePlay, .playerContinue, .remoteConnections, .pcDesktop, .hiddenScreenToggle, .hiddenScreenWindow,
+            .playerTogglePlay, .playerContinue, .remoteConnections, .adminPassword, .pcDesktop, .hiddenScreenToggle, .hiddenScreenWindow,
             .openOnPC, .connectPC, .copilotToggle, .copilotAnswer, .copilotScreen, .copilotPanel,
             .dollarsRemove(path: "/a", skipFirst: nil), .dollarsFind(path: "/a"),
         ]

@@ -69,6 +69,7 @@ struct RemoteRow: View {
     var showGroup = false
     var favorite = false
     var dimmed = false
+    var connectTitle = L("Подключиться")
     var onFavorite: () -> Void
     var onConnect: () -> Void
     var onDetails: () -> Void = {}
@@ -145,7 +146,7 @@ struct RemoteRow: View {
         .opacity(dimmed ? 0.75 : 1)
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(selected ? [.isSelected, .isButton] : .isButton)
-        .accessibilityAction(named: L("Подключиться"), onConnect)
+        .accessibilityAction(named: connectTitle, onConnect)
         .accessibilityAction(named: L("Подробности"), onDetails)
         .accessibilityAction(named: favorite ? L("Убрать из избранного") : L("В избранное"), onFavorite)
     }
@@ -274,24 +275,29 @@ struct RemoteSectionsList: View {
                         ListCard(style: .field) {
                             ForEach(section.records, id: \.identity) { record in
                                 let row = ConnectionRow(sectionID: section.id, record: record)
-                                let program = record.program(default: center.defaultProgram)
+                                let program = record.program(default: model.assumedProgram)
                                 RemoteRow(record: record, program: program, query: listing.effectiveQuery,
                                           selected: row.id == selectedID,
                                           showGroup: section.kind == .results || section.kind == .recents || section.kind == .favorites,
-                                          favorite: center.isFavorite(record), dimmed: dimmed.contains(program),
+                                          favorite: center.isFavorite(record), dimmed: dimmed.contains(program), connectTitle: model.primaryActionTitle,
                                           onFavorite: { center.toggleFavorite(record) },
                                           onConnect: { model.select(row); model.connectSelected() },
                                           onDetails: { model.select(row); model.showDetails(record) })
                                     .id(row.id)
                                     .onTapGesture { model.select(row) }
                                     .contextMenu {
-                                        Button(L("Подключиться")) { model.select(row); model.connectSelected() }
-                                        Button(L("Открыть без пароля")) { model.select(row); model.connectSelected(withPassword: false) }
+                                        Button(model.primaryActionTitle) { model.select(row); model.connectSelected() }
+                                        if model.onPick == nil {
+                                            Button(L("Открыть без пароля")) { model.select(row); model.connectSelected(withPassword: false) }
+                                        }
                                         Button(center.isFavorite(record) ? L("Убрать из избранного") : L("В избранное")) {
                                             center.toggleFavorite(record)
                                         }
                                         Button(L("Подробности")) { model.showDetails(record) }
                                         if record.hasAccountPassword {
+                                            if record.method == nil, model.onPick == nil {
+                                                Button(L("Ввести пароль админа")) { center.typeAdminPassword(for: record) }
+                                            }
                                             Button(L("Скопировать пароль учётки")) { center.copySecret(.accountPassword, of: record) }
                                         }
                                         if let onEdit {

@@ -422,6 +422,11 @@ struct RemoteDetailsView: View {
     private var accountsCard: some View {
         cardBox {
             label(L("УЧЁТНЫЕ ЗАПИСИ · %@", "\(card.accounts.count)"))
+            if record.method == nil, record.hasAccountPassword {
+                Button(L("Ввести пароль админа")) { center.typeAdminPassword(for: record) }
+                    .buttonStyle(.graphite(.secondary, size: .compact))
+                    .help(L("В открытый сеанс: сначала поставьте курсор в поле пароля на удалённом экране"))
+            }
             if numbered {
                 Text(L("В файле несколько пар «Логин · Пароль» — показаны все, по порядку."))
                     .font(DS.Font.manrope(12, .regular, relativeTo: .caption)).foregroundStyle(.dsMute)

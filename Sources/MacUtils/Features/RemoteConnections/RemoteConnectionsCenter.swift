@@ -127,8 +127,9 @@ final class RemoteConnectionsCenter: ObservableObject {
         set { defaults.set(newValue, forKey: RemotePref.timeout); objectWillChange.send() }
     }
 
-    func listing(query: String, filter: ProgramFilter, tags: Set<String> = []) -> ConnectionListing {
-        ConnectionListBuilder.build(search: search, query: query, filter: filter, defaultProgram: defaultProgram,
+    /// `assuming` — программа строк без программы, если не та, что в настройках (выбор записи для открытого сеанса).
+    func listing(query: String, filter: ProgramFilter, tags: Set<String> = [], assuming program: RemoteProgram? = nil) -> ConnectionListing {
+        ConnectionListBuilder.build(search: search, query: query, filter: filter, defaultProgram: program ?? defaultProgram,
                                     favorites: favorites, recents: recents, tags: tags)
     }
 
@@ -281,6 +282,15 @@ final class RemoteConnectionsCenter: ObservableObject {
     var showProgress: (RemoteHUDContent?, RemoteProgram, _ waiting: Bool) -> Void = { content, program, waiting in
         if let content { RemoteHUDController.shared.show(content, program: program, waiting: waiting) }
         else { RemoteHUDController.shared.dismiss() }
+    }
+    /// Ввод пароля администратора; окна, процессы и нажатия в тестах — двойники.
+    lazy var adminTyper = AdminPasswordTyper(ax: SystemAXAccess(), launcher: launcher, keyboard: SessionProcessKeyboard(),
+                                             logger: RemoteConnectionsLog())
+    var adminTask: Task<Void, Never>?
+    /// Окно и запись, про которые спросили «Ввести пароль админа от …?».
+    var adminPending: (session: AdminPasswordTyper.Session, record: ConnectionRecord)?
+    var pickAdminRecord: (String, RemoteProgram, @escaping (ConnectionRecord) -> Void) -> Void = {
+        RemotePaletteController.shared.pick(query: $0, program: $1, $2)
     }
     private var last: (record: ConnectionRecord, program: RemoteProgram, withPassword: Bool)?
     @Published private(set) var isConnecting = false
@@ -479,6 +489,13 @@ final class RemoteConnectionsCenter: ObservableObject {
         }
     }
 
+    /// Пароль учётной записи Windows — из файла сейчас; затирает `AdminPasswordTyper`.
+    func lookupAdminPassword(for record: ConnectionRecord) async throws -> PasswordLookup {
+        let found = try await store.lookupSecret(.accountPassword, for: record)
+        if case .entryGone = found { store.reload() }
+        return found
+    }
+
     func showReadFailure() {
         showHUD(RemoteHUDContent(tone: .warning, title: L("Не удалось прочитать файл"),
                                  detail: L("Проверьте, что файл на месте, и повторите."), actions: [.close]))
@@ -551,20 +568,30 @@ final class RemoteConnectionsCenter: ObservableObject {
         case .retry:
             guard let last else { return hud.dismiss() }
             connect(last.record, withPassword: last.withPassword, program: last.program, retry: true)
+        case .typeAdminPassword:
+            hud.dismiss()
+            confirmAdminPassword()
         case .choose(let program):
             guard let last else { return hud.dismiss() }
             connect(last.record, withPassword: last.withPassword, program: program)
         }
     }
 
-    /// Глобальная клавиша палитры — только когда выбран файл подключений: без него функция не нужна,
+    /// Глобальные клавиши палитры и пароля администратора — только когда выбран файл подключений: без него функция не нужна,
     /// а зарегистрированная клавиша отнимала бы сочетание у всех программ. Вызывается на каждую смену настроек.
     static func syncHotKey(defaults: UserDefaults = .standard) {
         let hotKeys = HotKeyCenter.shared
-        guard hasFile(defaults: defaults) else { return hotKeys.unregister(id: HotKeyID.remoteConnections) }
-        let combo = HotKeyAction.remoteConnections.defaultCombo
-        hotKeys.register(id: HotKeyID.remoteConnections, keyCode: combo.keyCode, modifiers: combo.modifiers) {
+        guard hasFile(defaults: defaults) else {
+            hotKeys.unregister(id: HotKeyID.remoteConnections)
+            hotKeys.unregister(id: HotKeyID.adminPassword)
+            return
+        }
+        let palette = HotKeyAction.remoteConnections.defaultCombo, password = HotKeyAction.adminPassword.defaultCombo
+        hotKeys.register(id: HotKeyID.remoteConnections, keyCode: palette.keyCode, modifiers: palette.modifiers) {
             AppRouter.shared.runHotKey(HotKeyID.remoteConnections)
+        }
+        hotKeys.register(id: HotKeyID.adminPassword, keyCode: password.keyCode, modifiers: password.modifiers) {
+            AppRouter.shared.runHotKey(HotKeyID.adminPassword)
         }
     }
 

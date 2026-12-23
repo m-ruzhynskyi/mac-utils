@@ -596,6 +596,23 @@
         }
       }
     },
+    "%@. Во время сеанса поставьте курсор в поле пароля на удалённом экране и нажмите: пароль учётной записи из файла введётся сам" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@. During a session, place the cursor in the password field on the remote screen and press it: the account password from the file is typed for you"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@. Під час сеансу поставте курсор у поле пароля на віддаленому екрані й натисніть: пароль облікового запису з файлу введеться сам"
+          }
+        }
+      }
+    },
     "%@. Всё выше собрано из них; пароли скрыты" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -609,6 +626,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%@. Усе вище зібрано з них; паролі приховано"
+          }
+        }
+      }
+    },
+    "%@. Не подошёл? Включите на том компьютере английскую раскладку." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@. Not accepted? Switch that computer to the English keyboard layout."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@. Не підійшов? Увімкніть на тому комп’ютері англійську розкладку."
           }
         }
       }
@@ -3608,6 +3642,23 @@
         }
       }
     },
+    "В заголовке окна «%@» нет точного ID этой записи. Убедитесь, что открыт тот самый компьютер." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The window title “%@” doesn’t show this entry’s exact ID. Make sure the right computer is open."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "У заголовку вікна «%@» немає точного ID цього запису. Переконайтеся, що відкрито саме той комп’ютер."
+          }
+        }
+      }
+    },
     "В звонке взгляд направлен в камеру, даже когда вы смотрите на экран." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -3829,6 +3880,23 @@
         }
       }
     },
+    "В открытый сеанс: сначала поставьте курсор в поле пароля на удалённом экране" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Into the open session: first place the cursor in the password field on the remote screen"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "У відкритий сеанс: спершу поставте курсор у поле пароля на віддаленому екрані"
+          }
+        }
+      }
+    },
     "В папках: %lld" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -3859,6 +3927,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "У папку"
+          }
+        }
+      }
+    },
+    "В пароле есть символы, которых нет на английской раскладке. Ничего не введено." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The password has characters missing from the English layout. Nothing was typed."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "У паролі є символи, яких немає на англійській розкладці. Нічого не введено."
           }
         }
       }
@@ -4114,6 +4199,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Введіть пароль вручну"
+          }
+        }
+      }
+    },
+    "Ввести пароль админа" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Type Admin Password"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ввести пароль адміна"
+          }
+        }
+      }
+    },
+    "Ввести пароль админа от «%@»?" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Type the admin password for “%@”?"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ввести пароль адміна від «%@»?"
           }
         }
       }
@@ -5153,6 +5272,40 @@
         }
       }
     },
+    "Впереди главное окно %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The main %@ window is in front"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Попереду головне вікно %@"
+          }
+        }
+      }
+    },
+    "Впереди не «%@» — пароль не введён." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%@” is not the window in front. The password was not typed."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Попереду не «%@» — пароль не введено."
+          }
+        }
+      }
+    },
     "Временное место для файлов при перетаскивании между папками и программами." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -6101,6 +6254,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Вимкнули прихований екран — вікна Claude і ChatGPT повертаються на ваш екран туди, де були."
+          }
+        }
+      }
+    },
+    "Выключите Caps Lock" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Turn off Caps Lock"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Вимкніть Caps Lock"
           }
         }
       }
@@ -8379,6 +8549,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Запис екрана: потрібен — %@"
+          }
+        }
+      }
+    },
+    "Заполните «Пароль учётной записи» для «%@»." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fill in “Account password” for “%@”."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Заповніть «Пароль облікового запису» для «%@»."
           }
         }
       }
@@ -13217,6 +13404,23 @@
         }
       }
     },
+    "Нет открытого сеанса" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No open session"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Немає відкритого сеансу"
+          }
+        }
+      }
+    },
     "Нет прав: процесс принадлежит системе или другому пользователю" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -14220,6 +14424,40 @@
         }
       }
     },
+    "Окно или фокус сменились. Enter не нажат — сотрите в поле начало пароля и повторите." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The window or focus changed. Enter was not pressed. Clear the partial password from the field and try again."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Вікно або фокус змінилися. Enter не натиснуто — зітріть у полі початок пароля й повторіть."
+          }
+        }
+      }
+    },
+    "Окно или фокус сменились. Ничего не введено." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The window or focus changed. Nothing was typed."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Вікно або фокус змінилися. Нічого не введено."
+          }
+        }
+      }
+    },
     "Окно к краю или в четверть" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -14662,6 +14900,23 @@
         }
       }
     },
+    "Откройте окно сеанса AnyDesk или TeamViewer, поставьте курсор в поле пароля и повторите." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open the AnyDesk or TeamViewer session window, place the cursor in the password field and try again."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Відкрийте вікно сеансу AnyDesk або TeamViewer, поставте курсор у поле пароля й повторіть."
+          }
+        }
+      }
+    },
     "Открывает окно поиска из любого приложения. Работает, когда выбран файл подключений" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -14709,6 +14964,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Відкриваю %@…"
+          }
+        }
+      }
+    },
+    "Открыт другой сеанс" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A different session is open"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Відкрито інший сеанс"
           }
         }
       }
@@ -15253,6 +15525,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Надіслати знімок екрана в ШІ?"
+          }
+        }
+      }
+    },
+    "Отпустите клавиши и повторите" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Release the keys and try again"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Відпустіть клавіші й повторіть"
           }
         }
       }
@@ -15903,6 +16192,57 @@
         }
       }
     },
+    "Пароль админа введён" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Admin password typed"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Пароль адміна введено"
+          }
+        }
+      }
+    },
+    "Пароль админа какого подключения ввести?" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Type the admin password for which connection?"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Пароль адміна якого підключення ввести?"
+          }
+        }
+      }
+    },
+    "Пароль берётся из вашего файла подключений — выберите его." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The password comes from your connections file. Choose the file first."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Пароль береться з вашого файлу підключень — виберіть його."
+          }
+        }
+      }
+    },
     "Пароль введу после" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -16022,6 +16362,40 @@
         }
       }
     },
+    "Пароль не введён" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Password not typed"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Пароль не введено"
+          }
+        }
+      }
+    },
+    "Пароль не введён. Добавьте компьютер с этим ID в файл подключений." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The password was not typed. Add the computer with this ID to the connections file."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Пароль не введено. Додайте комп’ютер із цим ID у файл підключень."
+          }
+        }
+      }
+    },
     "Пароль не введён: запущенная программа подписана не разработчиком %@." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -16069,6 +16443,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Пароль облікового запису"
+          }
+        }
+      }
+    },
+    "Пароля админа нет в файле" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No admin password in the file"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Пароля адміна немає у файлі"
           }
         }
       }
@@ -18211,6 +18602,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Поки Finder активний, панель показує вирізані файли."
+          }
+        }
+      }
+    },
+    "Пока зажаты Control, Option, Command или Shift, пароль вводить нельзя." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The password can’t be typed while Control, Option, Command or Shift is held down."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Поки затиснуто Control, Option, Command або Shift, пароль вводити не можна."
           }
         }
       }
@@ -21258,6 +21666,23 @@
         }
       }
     },
+    "С ним пароль введётся неверно. Ничего не введено." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The password would be typed incorrectly with it on. Nothing was typed."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "З ним пароль введеться неправильно. Нічого не введено."
+          }
+        }
+      }
+    },
     "Самое частое: после точки сам ставится пробел — его даёт «Точка по двойному пробелу»." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -21747,6 +22172,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Зараз увімкнено: %lld %%"
+          }
+        }
+      }
+    },
+    "Сейчас впереди поле или окно самого %@. Поставьте курсор в поле пароля на удалённом экране и повторите." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A field or window of %@ itself is in front. Place the cursor in the password field on the remote screen and try again."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Зараз попереду поле або вікно самого %@. Поставте курсор у поле пароля на віддаленому екрані й повторіть."
           }
         }
       }
@@ -27038,6 +27480,23 @@
         }
       }
     },
+    "Щёлкните по удалённому экрану" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Click the remote screen"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Клацніть по віддаленому екрану"
+          }
+        }
+      }
+    },
     "Экран больше не моргает: MU Stream не меняет разрешение Mac, когда вы щёлкаете по другому монитору, делаете скриншот или на секунду переходите в другую программу" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -27123,6 +27582,23 @@
         }
       }
     },
+    "Это не сеанс — пароль не введён. Откройте окно подключения, поставьте курсор в поле пароля и повторите." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This isn’t a session, so the password wasn’t typed. Open the connection window, click the password field, and try again."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Це не сеанс — пароль не введено. Відкрийте вікно підключення, поставте курсор у поле пароля й повторіть."
+          }
+        }
+      }
+    },
     "Это нужно для виртуальных машин (Parallels, VMware, UTM) и удалённых рабочих столов (Общий экран, Microsoft Remote Desktop, TeamViewer, AnyDesk): они сами передают клавиатуру в другую систему, и перехват Mac Utils им мешает. Если таких программ у вас нет, здесь ничего менять не нужно." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -27136,6 +27612,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Це потрібно для віртуальних машин (Parallels, VMware, UTM) і віддалених робочих столів (Спільний екран, Microsoft Remote Desktop, TeamViewer, AnyDesk): вони самі передають клавіатуру в іншу систему, і перехоплення Mac Utils їм заважає. Якщо таких програм у вас немає, тут нічого змінювати не треба."
+          }
+        }
+      }
+    },
+    "Этого подключения нет в файле" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This connection is not in the file"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Цього підключення немає у файлі"
           }
         }
       }
@@ -27425,6 +27918,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "важливе"
+          }
+        }
+      }
+    },
+    "ввести пароль" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "type password"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ввести пароль"
           }
         }
       }

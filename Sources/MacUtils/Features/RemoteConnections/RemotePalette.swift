@@ -22,15 +22,27 @@ final class RemotePaletteController: NSObject, NSWindowDelegate {
 
     func toggle() { isVisible ? close() : show() }
 
-    func show() {
+    func show() { show(query: "", filter: .all, program: nil, pick: nil) }
+
+    /// Выбор записи вместо подключения: `pick` получает её после закрытия палитры.
+    func pick(query: String, program: RemoteProgram, _ pick: @escaping (ConnectionRecord) -> Void) {
+        show(query: query, filter: .program(program), program: program) { [weak self] record in
+            self?.close()
+            pick(record)
+        }
+    }
+
+    private func show(query: String, filter: ProgramFilter, program: RemoteProgram?, pick: ((ConnectionRecord) -> Void)?) {
         RemoteConnectionsCenter.shared.start()
         model.beforeConnect = { [weak self] in self?.close() }
         model.openDetails = { [weak self] record in
             self?.close()
             Self.showDetails(record)
         }
-        model.query = ""
-        model.filter = .all
+        model.pickProgram = program
+        model.onPick = pick
+        model.query = query
+        model.filter = filter
         model.selection = 0
         let panel = self.panel ?? make()
         if let screen = NSScreen.withMouse ?? NSScreen.main {
@@ -142,7 +154,7 @@ struct RemotePaletteView: View {
     var body: some View {
         let listing = model.listing
         VStack(spacing: DS.Space.s) {
-            RemoteSearchField(text: $model.query, placeholder: L("Подключиться к…"), large: true, hint: listing.hint,
+            RemoteSearchField(text: $model.query, placeholder: model.onPick == nil ? L("Подключиться к…") : L("Пароль админа какого подключения ввести?"), large: true, hint: listing.hint,
                               programPill: programPill, focused: $focused, trailingKeys: ["⎋"],
                               onClearProgram: { model.filter = .all })
             Group {
@@ -160,8 +172,12 @@ struct RemotePaletteView: View {
             .frame(maxHeight: .infinity)
             HStack(spacing: 14) {
                 hint(["↑", "↓"], L("выбор"))
-                hint(["↩"], L("подключиться"))
-                hint(["⌘", "↩"], L("без пароля"))
+                if model.onPick == nil {
+                    hint(["↩"], L("подключиться"))
+                    hint(["⌘", "↩"], L("без пароля"))
+                } else {
+                    hint(["↩"], L("ввести пароль"))
+                }
                 hint(["⇥"], L("программа"))
                 hint(["⌘", "F"], L("избранное"))
                 Spacer()

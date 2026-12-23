@@ -126,6 +126,19 @@ final class ConnAuditAppTests: XCTestCase {
         XCTAssertEqual(center.detailsRecord?.name, "Только VPN", "вкладка показывает у себя")
     }
 
+    /// Выбор записи для пароля админа: ни подключения, ни подробностей — только сам выбор.
+    func testPickModeNeverConnectsOrOpensDetails() async throws {
+        try await load("<connections><connection><name>Только VPN</name><app>VPN</app></connection></connections>", count: 1)
+        let model = RemoteListModel(center: center)
+        var log: [String] = []
+        model.beforeConnect = { log.append("закрыта") }
+        model.openDetails = { log.append("подробности " + $0.name) }
+        model.onPick = { log.append("выбрана " + $0.name) }
+        model.connectSelected()
+        XCTAssertEqual(log, ["выбрана Только VPN"])
+        XCTAssertFalse(center.isConnecting)
+    }
+
     // MARK: Подключение сразу после другого
 
     /// Второе подключение начали, не дождавшись первого: сообщение второго не пропадает, «Отмена» — без лишнего итога.

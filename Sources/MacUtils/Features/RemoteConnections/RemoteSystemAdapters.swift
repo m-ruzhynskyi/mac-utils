@@ -138,9 +138,13 @@ final class SystemAXAccess: AXAccess {
         return error == .success ? nil : error.rawValue
     }
 
-    func focusedElement(ofProcess pid: Int32) -> AXNode? {
+    func focusedElement(ofProcess pid: Int32) -> AXNode? { element(kAXFocusedUIElementAttribute, ofProcess: pid) }
+
+    func focusedWindow(ofProcess pid: Int32) -> AXNode? { element(kAXFocusedWindowAttribute, ofProcess: pid) }
+
+    private func element(_ name: String, ofProcess pid: Int32) -> AXNode? {
         var value: CFTypeRef?
-        guard AXUIElementCopyAttributeValue(app(pid).element, kAXFocusedUIElementAttribute as CFString, &value) == .success,
+        guard AXUIElementCopyAttributeValue(app(pid).element, name as CFString, &value) == .success,
               let value, CFGetTypeID(value) == AXUIElementGetTypeID() else { return nil }
         return SystemAXNode(value as! AXUIElement)
     }
@@ -172,20 +176,21 @@ final class WorkspaceLauncher: AppLauncher {
 
     var frontmostProcess: Int32? { NSWorkspace.shared.frontmostApplication?.processIdentifier }
 
-    /// Team ID работающего процесса — только если его подпись действительна и выдана Apple разработчику.
+    /// Team ID работающего процесса — только если его подпись действительна и это AnyDesk или TeamViewer от их
+    /// разработчика (`RemoteProgram.signatureRequirement`). Любая другая программа — nil.
     func teamID(ofProcess pid: Int32) -> String? {
         var code: SecCode?
-        guard SecCodeCopyGuestWithAttributes(nil, [kSecGuestAttributePid: pid] as CFDictionary, [], &code) == errSecSuccess,
-              let code else { return nil }
-        var requirement: SecRequirement?
-        guard SecRequirementCreateWithString("anchor apple generic" as CFString, [], &requirement) == errSecSuccess,
+        guard let program = RemoteProgram.allCases.first(where: { $0.bundleID == bundleID(ofProcess: pid) }),
+              SecCodeCopyGuestWithAttributes(nil, [kSecGuestAttributePid: pid] as CFDictionary, [], &code) == errSecSuccess,
+              let code, let requirement = Self.requirement(program),
               SecCodeCheckValidity(code, [], requirement) == errSecSuccess else { return nil }
-        var staticCode: SecStaticCode?
-        var info: CFDictionary?
-        guard SecCodeCopyStaticCode(code, [], &staticCode) == errSecSuccess, let staticCode,
-              SecCodeCopySigningInformation(staticCode, SecCSFlags(rawValue: kSecCSSigningInformation), &info) == errSecSuccess,
-              let info = info as? [String: Any] else { return nil }
-        return info[kSecCodeInfoTeamIdentifier as String] as? String
+        return program.teamID
+    }
+
+    static func requirement(_ program: RemoteProgram) -> SecRequirement? {
+        var requirement: SecRequirement?
+        guard SecRequirementCreateWithString(program.signatureRequirement as CFString, [], &requirement) == errSecSuccess else { return nil }
+        return requirement
     }
 
     func activate(process pid: Int32) { NSRunningApplication(processIdentifier: pid)?.activate() }
@@ -211,6 +216,38 @@ final class ProcessKeyboard: KeyboardSender {
             event.flags = []
             event.postToPid(pid)
         }
+    }
+}
+
+/// Нажатия в окно сеанса: код клавиши английской раскладки, символ и — для заглавных — настоящий Shift до и после.
+/// Только в процесс программы (`postToPid`); раскладка этого Mac на символ не влияет.
+final class SessionProcessKeyboard: SessionKeyboard {
+    private let source = CGEventSource(stateID: .privateState)
+
+    private var flags: CGEventFlags { CGEventSource.flagsState(.combinedSessionState) }
+    var modifiersHeld: Bool { !flags.intersection([.maskCommand, .maskAlternate, .maskControl, .maskShift]).isEmpty }
+    var capsLockOn: Bool { flags.contains(.maskAlphaShift) }
+
+    func press(_ key: SessionKey, to pid: Int32) {
+        if key.shift { event(CGKeyCode(kVK_Shift), down: true, flags: .maskShift)?.postToPid(pid) }
+        for down in [true, false] {
+            guard let event = event(CGKeyCode(key.code), down: down, flags: key.shift ? .maskShift : []) else { continue }
+            var unit = key.character
+            event.keyboardSetUnicodeString(stringLength: 1, unicodeString: &unit)
+            event.postToPid(pid)
+            unit = 0
+        }
+        if key.shift { event(CGKeyCode(kVK_Shift), down: false, flags: [])?.postToPid(pid) }
+    }
+
+    func pressReturn(to pid: Int32) {
+        for down in [true, false] { event(CGKeyCode(kVK_Return), down: down, flags: [])?.postToPid(pid) }
+    }
+
+    private func event(_ code: CGKeyCode, down: Bool, flags: CGEventFlags) -> CGEvent? {
+        let event = CGEvent(keyboardEventSource: source, virtualKey: code, keyDown: down)
+        event?.flags = flags
+        return event
     }
 }
 
