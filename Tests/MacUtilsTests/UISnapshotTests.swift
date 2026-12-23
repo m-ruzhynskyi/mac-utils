@@ -339,7 +339,7 @@ final class UISnapshotTests: XCTestCase {
         let saved = MUL10n.language, savedLocalize = FeatureText.localize
         defer { MUL10n.language = saved; FeatureText.localize = savedLocalize }
         FeatureText.localize = { MUL10n.text($0, bundle: "MacUtils_MacUtils") }
-        let pages: [(SettingsSection, CGFloat)] = [(.general, 1400), (.screenshot, 1500), (.wellbeing, 1300), (.layout, 1000)]
+        let pages: [(SettingsSection, CGFloat)] = [(.general, 1400), (.screenshot, 1500), (.wellbeing, 1300), (.layout, 1000), (.dock, 620)]
         for language in [AppLanguage.uk, .en] {
             MUL10n.language = language
             for (section, height) in pages {

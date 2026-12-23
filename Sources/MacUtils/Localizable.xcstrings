@@ -1472,6 +1472,23 @@
         }
       }
     },
+    "Dock работает" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dock is running"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dock працює"
+          }
+        }
+      }
+    },
     "GIF: 15 кадров в секунду, ширина до 960 px, без звука, повтор по кругу." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2199,6 +2216,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "claude chatgpt невидимий демонстрація"
+          }
+        }
+      }
+    },
+    "dock док панель программ на каждом экране монитор превью окон автоскрытие корзина закрепить" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "dock panel apps each display monitor window previews auto-hide trash pin"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "dock док панель програм на кожному екрані монітор прев'ю вікон автоприховування смітник кошик закріпити"
           }
         }
       }
@@ -3232,6 +3266,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Без дозволів"
+          }
+        }
+      }
+    },
+    "Без разрешения «Запись экрана» вместо картинок окон будет список" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Without Screen Recording permission you’ll see a list instead of window previews"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Без дозволу «Запис екрана» замість зображень вікон буде список"
           }
         }
       }
@@ -7873,6 +7924,23 @@
         }
       }
     },
+    "Закрепить программу в панели — правый клик по её значку." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "To pin an app, right-click its icon."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Закріпити програму на панелі — правий клік по її значку."
+          }
+        }
+      }
+    },
     "Закреплять окна поверх остальных" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -10106,6 +10174,23 @@
         }
       }
     },
+    "Клик открывает окно на том же экране, а не на соседнем. Наведите курсор на программу — появятся её окна, выберите нужное" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Clicking opens the window on the same display, not the one next to it. Point at an app to see its windows and pick the one you need"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Клік відкриває вікно на тому самому екрані, а не на сусідньому. Наведіть курсор на програму — з’являться її вікна, виберіть потрібне"
+          }
+        }
+      }
+    },
     "Клик по значку — панель с вкладками прямо под ним (или %@)." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -11836,6 +11921,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Набрали «ghbdsn»? Одна комбінація — і буде «привіт»."
+          }
+        }
+      }
+    },
+    "Наведите курсор на программу и выберите нужное окно" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Point at an app and pick the window you need"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Наведіть курсор на програму й виберіть потрібне вікно"
           }
         }
       }
@@ -15716,6 +15818,23 @@
         }
       }
     },
+    "Панель выезжает, когда курсор у нижнего края экрана" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The Dock slides out when the pointer is at the bottom edge of the display"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Панель виїжджає, коли курсор біля нижнього краю екрана"
+          }
+        }
+      }
+    },
     "Панель громкости" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -15729,6 +15848,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Панель гучності"
+          }
+        }
+      }
+    },
+    "Панель умеет прятаться сама, а в конце стоит обычная системная корзина: на неё можно перетащить файлы" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The Dock can hide automatically, and the regular system Trash sits at the end: you can drag files onto it"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Панель уміє ховатися сама, а в кінці стоїть звичайний системний смітник: на нього можна перетягнути файли"
           }
         }
       }
@@ -19252,6 +19388,23 @@
         }
       }
     },
+    "Превью окон при наведении" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show window previews on hover"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Прев'ю вікон при наведенні"
+          }
+        }
+      }
+    },
     "Прежние обои вернулись" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -21445,6 +21598,23 @@
         }
       }
     },
+    "Свой Dock: панель на каждом экране, в ней только программы, у которых на этом экране есть окна. Включается в «Функции» → «Dock»" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A Dock of its own: a panel on each display showing only the apps with windows there. Turn it on in Features → Dock"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Свій Dock: панель на кожному екрані, у ній лише програми, які мають вікна на цьому екрані. Вмикається у «Функції» → «Dock»"
+          }
+        }
+      }
+    },
     "Свой Night Shift: вечером экран плавно желтеет и синий свет приглушается. Для встроенного экрана и внешних мониторов — своя сила." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -21492,6 +21662,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Своя гучність і вимкнення звуку для кожної програми."
+          }
+        }
+      }
+    },
+    "Своя панель на каждом экране: только программы с окнами на нём, превью окон и корзина." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A panel on each display: only the apps with windows there, window previews, and Trash."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Своя панель на кожному екрані: лише програми з вікнами на ньому, прев'ю вікон і смітник."
           }
         }
       }
@@ -22023,6 +22210,40 @@
         }
       }
     },
+    "Системная: открывается в Finder, файлы можно перетащить на неё" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The system Trash: opens in Finder, and you can drag files onto it"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Системний: відкривається у Finder, файли можна перетягнути на нього"
+          }
+        }
+      }
+    },
+    "Системный Dock остаётся как был. Чтобы он не занимал место рядом с этой панелью, включите его автоскрытие: ⌥⌘D." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The system Dock stays as it is. To keep it from taking up space next to this one, turn on its auto-hide: ⌥⌘D."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Системний Dock лишається як був. Щоб він не займав місце поруч із цією панеллю, увімкніть його автоприховування: ⌥⌘D."
+          }
+        }
+      }
+    },
     "Системный процесс: macOS не сообщает его нагрузку без прав администратора" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -22546,6 +22767,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Швидкість"
+          }
+        }
+      }
+    },
+    "Скрывать автоматически" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hide automatically"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Приховувати автоматично"
           }
         }
       }

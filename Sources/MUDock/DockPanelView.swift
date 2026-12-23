@@ -1,0 +1,178 @@
+import AppKit
+import MUDesign
+import SwiftUI
+
+/// Выключатель в меню панели: включён ли и как переключить.
+package struct DockSwitch {
+    package let isOn: Bool
+    package let toggle: () -> Void
+    package init(isOn: Bool, toggle: @escaping () -> Void) { self.isOn = isOn; self.toggle = toggle }
+}
+
+/// Корзина: клик и брошенные на неё файлы.
+package struct DockTrashActions {
+    let open: () -> Void
+    let drop: ([URL]) -> Void
+    package init(open: @escaping () -> Void = {}, drop: @escaping ([URL]) -> Void = { _ in }) { self.open = open; self.drop = drop }
+}
+
+/// Что умеет панель: значок программы, клик по ней, клик по пустому месту, закрепление, корзина, настройки.
+package struct DockPanelActions {
+    let icon: (DockItem) -> NSImage
+    let open: (DockItem) -> Void
+    let dismiss: () -> Void
+    /// Второе значение: во всех Space (true) или в этом.
+    let pin: (DockItem, Bool) -> Void
+    let unpin: (DockItem) -> Void
+    let autoHide: DockSwitch?
+    let hoverPreview: DockSwitch?
+    let trash: DockTrashActions
+    let settings: () -> Void
+    /// Запрос «Универсального доступа» из меню; nil — уже выдан.
+    let allowWindows: (() -> Void)?
+
+    package init(icon: @escaping (DockItem) -> NSImage, open: @escaping (DockItem) -> Void = { _ in }, dismiss: @escaping () -> Void = {},
+                 pin: @escaping (DockItem, Bool) -> Void = { _, _ in }, unpin: @escaping (DockItem) -> Void = { _ in },
+                 autoHide: DockSwitch? = nil, hoverPreview: DockSwitch? = nil, trash: DockTrashActions = DockTrashActions(),
+                 settings: @escaping () -> Void = {}, allowWindows: (() -> Void)? = nil) {
+        self.icon = icon; self.open = open; self.dismiss = dismiss; self.pin = pin; self.unpin = unpin; self.trash = trash; self.settings = settings
+        self.allowWindows = allowWindows; self.autoHide = autoHide; self.hoverPreview = hoverPreview
+    }
+}
+
+/// Содержимое панели: номер Space, иконки программ и корзина. Сбоку — то же сверху вниз.
+package struct DockPanelView: View {
+    let state: DockPanelState
+    let shown: Int
+    let iconSize: CGFloat
+    let actions: DockPanelActions
+
+    package init(state: DockPanelState, fit: (iconSize: CGFloat, shown: Int), actions: DockPanelActions) {
+        (iconSize, shown) = fit
+        self.state = state; self.actions = actions
+    }
+
+    private var isVertical: Bool { state.placement.isVertical }
+
+    package var body: some View {
+        let shape = RoundedRectangle(cornerRadius: DS.Radius.floating, style: .continuous)
+        let stack = isVertical ? AnyLayout(VStackLayout(spacing: DockMetrics.spacing)) : AnyLayout(HStackLayout(spacing: DockMetrics.spacing))
+        stack {
+            if let number = state.spaceNumber {
+                Text(verbatim: "\(number)").font(DS.Font.chip).foregroundStyle(.dsAccText).minimumScaleFactor(0.7).lineLimit(1)
+                    .frame(width: isVertical ? iconSize : DockMetrics.number, height: isVertical ? DockMetrics.number : iconSize)
+                    .accessibilityLabel(L("Рабочий стол %lld", number))
+            }
+            if state.items.isEmpty {
+                Text(L("Здесь пусто")).font(DS.Font.rowSub).foregroundStyle(.dsMute).padding(.horizontal, isVertical ? 0 : DS.Space.s)
+            }
+            ForEach(state.items.prefix(shown)) { item in
+                Button { actions.open(item) } label: { tile(item) }
+                    .buttonStyle(.plain)
+                    .help(item.name)
+                    .accessibilityLabel(item.windowCount > 0 ? L("%@, окон: %lld", item.name, item.windowCount) : item.name)
+                    .accessibilityAddTraits(item.isActive ? .isSelected : [])
+                    .contextMenu {
+                        pinMenu(item)
+                        Divider()
+                        panelMenu
+                    }
+            }
+            if shown < state.items.count { rest }
+            if let trash = state.trash { DockTrashTile(state: trash, size: iconSize, actions: actions.trash) }
+        }
+        .padding(DockMetrics.padding)
+        .background(shape.fill(Color.dsPanel).onTapGesture(perform: actions.dismiss))
+        .overlay(shape.strokeBorder(Color.dsLine, lineWidth: 1))
+        .contextMenu { panelMenu }
+        .fixedSize()
+    }
+
+    @ViewBuilder
+    private var panelMenu: some View {
+        if let autoHide = actions.autoHide { toggle(L("Скрывать автоматически"), autoHide) }
+        if let hover = actions.hoverPreview { toggle(L("Превью окон при наведении"), hover) }
+        if let allow = actions.allowWindows { Button(L("Разрешить выбор окон…"), action: allow) }
+        Button(L("Настройки Dock…"), action: actions.settings)
+    }
+
+    private func toggle(_ title: String, _ value: DockSwitch) -> some View {
+        Toggle(title, isOn: Binding(get: { value.isOn }, set: { _ in value.toggle() }))
+    }
+
+    @ViewBuilder
+    private func pinMenu(_ item: DockItem) -> some View {
+        if item.isPinned {
+            Button(L("Открепить")) { actions.unpin(item) }
+        } else if item.bundleID != nil {
+            if state.space != nil { Button(L("Закрепить в этом Space")) { actions.pin(item, false) } }
+            Button(L("Закрепить везде")) { actions.pin(item, true) }
+        }
+    }
+
+    /// Программы, которым не хватило места: «+N», по клику — их список.
+    private var rest: some View {
+        Menu {
+            ForEach(state.items.dropFirst(shown)) { item in Button(item.name) { actions.open(item) } }
+        } label: {
+            Text(verbatim: "+\(state.items.count - shown)").font(DS.Font.chip).foregroundStyle(.dsAccText)
+        }
+        .menuStyle(.borderlessButton)
+        .menuIndicator(.hidden)
+        .frame(width: iconSize, height: iconSize)
+        .accessibilityLabel(L("Ещё программ: %lld", state.items.count - shown))
+    }
+
+    private func tile(_ item: DockItem) -> some View {
+        VStack(spacing: DS.Space.xxs) {
+            Image(nsImage: actions.icon(item)).resizable().interpolation(.high).frame(width: iconSize, height: iconSize)
+            HStack(spacing: 3) {
+                // Точек не больше трёх: дальше число окон читает VoiceOver.
+                ForEach(0..<min(item.windowCount, 3), id: \.self) { index in
+                    Capsule().fill(item.isActive ? Color.dsAccLine : Color.dsMute)
+                        .frame(width: item.isActive && index == 0 ? 12 : 4, height: 4)
+                }
+            }
+            .frame(height: 4)
+        }
+        .contentShape(Rectangle())
+    }
+}
+
+/// Системная корзина: клик открывает её в Finder, брошенные файлы уходят в неё.
+private struct DockTrashTile: View {
+    let state: DockTrashState
+    let size: CGFloat
+    let actions: DockTrashActions
+    @State private var isTargeted = false
+
+    var body: some View {
+        Button(action: actions.open) {
+            VStack(spacing: DS.Space.xxs) {
+                Image(nsImage: NSImage(named: state == .full ? NSImage.trashFullName : NSImage.trashEmptyName) ?? NSImage())
+                    .resizable().interpolation(.high).frame(width: size, height: size)
+                    .opacity(isTargeted ? 0.6 : 1)
+                // Место под точки, как у программ: корзина стоит вровень.
+                Color.clear.frame(width: size, height: 4)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help(L("Корзина"))
+        .accessibilityLabel(state == .full ? L("Корзина, есть файлы") : L("Корзина"))
+        .onDrop(of: [.fileURL], isTargeted: $isTargeted) { providers in
+            Task { @MainActor in
+                var urls: [URL] = []
+                for provider in providers { if let url = await Self.url(provider) { urls.append(url) } }
+                actions.drop(urls)
+            }
+            return true
+        }
+    }
+
+    private static func url(_ provider: NSItemProvider) async -> URL? {
+        await withCheckedContinuation { done in
+            _ = provider.loadObject(ofClass: URL.self) { url, _ in done.resume(returning: url) }
+        }
+    }
+}

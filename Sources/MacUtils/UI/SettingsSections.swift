@@ -25,6 +25,7 @@ extension SettingsSection {
         case .winKeys: return L("клавиши windows ctrl c ctrl v ctrl x копировать вставить вырезать контрол")
         case .smoothScroll: return L("плавная прокрутка колесо мыши скорость инерция")
         case .switcher: return L("переключатель приложений ⌘tab окна превью")
+        case .dock: return L("dock док панель программ на каждом экране монитор превью окон автоскрытие корзина закрепить")
         case .screenshot: return L("снимок скриншот разметка распознать текст ocr запись экрана видео gif длинный снимок шаги коллаж папка буфер")
         case .windows: return L("окна раскладка половины четверти прилипание поверх всех закрепить мониторы")
         case .volume: return L("громкость приложений звук микшер")
