@@ -55,6 +55,12 @@ package final class DockController: ObservableObject {
         didSet {
             guard settings != oldValue else { return }
             store.save(settings)
+            // Панель переехала: выбор окна и подпись остались бы у старого края.
+            if settings.placements != oldValue.placements {
+                picker.close()
+                label.hide()
+                endDrag()
+            }
             refresh()
         }
     }
@@ -259,7 +265,7 @@ package final class DockController: ObservableObject {
         return Snapshot(states: states, windows: windows, activeWindow: active, layouts: layouts, displays: displays)
     }
 
-    private static func uuid(of display: CGDirectDisplayID) -> String {
+    static func uuid(of display: CGDirectDisplayID) -> String {
         guard let uuid = CGDisplayCreateUUIDFromDisplayID(display)?.takeRetainedValue() else { return "display-\(display)" }
         return CFUUIDCreateString(nil, uuid) as String
     }

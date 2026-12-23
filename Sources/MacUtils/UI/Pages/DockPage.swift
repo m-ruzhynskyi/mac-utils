@@ -11,15 +11,32 @@ struct DockPage: View {
     @ObservedObject private var dock = DockController.shared
     @ObservedObject private var permissions = PermissionsModel.shared
     @State private var asksConsent = false
+    @State private var displays: [DockDisplayChoice] = []
 
     var body: some View {
         SettingsPage(.dock, isOn: $enabled, toggleLabel: "Dock") {
             if enabled {
                 ListCard { AccessibilityStatusRow(running: dock.isRunning, readyText: L("Dock работает")) }
             }
+            GroupLabel(L("Где показывать"))
+            ListCard {
+                ForEach(displays) { display in
+                    Row(display.name, subtitle: Self.details(display), systemImage: "display") {
+                        ToolsSegmented(selection: placement(display.id), options: Self.placements).frame(width: 300)
+                            .accessibilityElement(children: .contain)
+                            .accessibilityLabel(L("Место Dock: %@", display.name))
+                    }
+                }
+            }
+            .disabled(!enabled)
+            .onAppear { displays = dock.displayChoices }
+            .onReceive(NotificationCenter.default.publisher(for: NSApplication.didChangeScreenParametersNotification)) { _ in displays = dock.displayChoices }
+            if !displays.isEmpty, displays.allSatisfy({ dock.settings.placement($0.id) == .none }) {
+                Footnote(L("Сейчас панели нет ни на одном мониторе."))
+            }
             GroupLabel(L("Настройка"))
             ListCard {
-                ToggleRow(L("Скрывать автоматически"), subtitle: L("Панель выезжает, когда курсор у нижнего края экрана"),
+                ToggleRow(L("Скрывать автоматически"), subtitle: L("Панель выезжает, когда курсор у её края экрана"),
                           systemImage: "dock.arrow.down.rectangle", isOn: $dock.settings.autoHide)
                 ToggleRow(L("Превью окон при наведении"), subtitle: L("Наведите курсор на программу и выберите нужное окно"),
                           systemImage: "rectangle.on.rectangle", isOn: $dock.settings.hoverPreview)
@@ -66,6 +83,19 @@ struct DockPage: View {
         } message: {
             Text(dock.isSystemAutohideOn ? Self.consentAlreadyHidden : Self.consent)
         }
+    }
+
+    private static var placements: [(value: DockPlacement, title: String)] {
+        [(.left, L("Слева")), (.bottom, L("Снизу")), (.right, L("Справа")), (.none, L("Нет"))]
+    }
+
+    private static func details(_ display: DockDisplayChoice) -> String {
+        let size = "\(Int(display.size.width)) × \(Int(display.size.height))"
+        return display.isMain ? L("Основной") + " · " + size : size
+    }
+
+    private func placement(_ display: String) -> Binding<DockPlacement> {
+        Binding(get: { dock.settings.placement(display) }, set: { dock.settings.placements[display] = $0 })
     }
 
     /// Что изменится (K1, K3). Обычные слова, без сокращений: это согласие.
