@@ -2,6 +2,7 @@ import XCTest
 @testable import MUScreenShare
 
 /// Дневной лимит сервера трансляций: распознавание, текст, отсутствие бесполезных повторов и экономия запросов.
+@MainActor
 final class ShareQuotaTests: XCTestCase {
     private func response(_ status: Int, _ headers: [String: String] = [:]) -> URLResponse {
         HTTPURLResponse(url: URL(string: "https://relay.example/room/1")!, statusCode: status, httpVersion: nil, headerFields: headers)!
