@@ -168,6 +168,23 @@ package final class SystemDock {
     }
 }
 
+/// Повторы, когда спрятать системный Dock при запуске не вышло: не больше трёх, раз в 10 с. Без системы: проверяется тестами.
+package struct DockSystemRetry: Equatable {
+    package static let limit = 3
+    package static let pause: TimeInterval = 10
+    private var left = limit
+    private var last: TimeInterval
+
+    package init(since: TimeInterval = 0) { last = since }
+
+    package mutating func isDue(_ now: TimeInterval) -> Bool {
+        guard left > 0, now - last >= Self.pause else { return false }
+        left -= 1
+        last = now
+        return true
+    }
+}
+
 /// Сторож края (K6, K7): системный Dock с автоскрытием выезжает, когда курсор упирается в край, — курсор до края не доходит.
 /// Слушает движения мыши, только пока есть экраны, где это нужно.
 @MainActor

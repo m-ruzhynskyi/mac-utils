@@ -120,6 +120,13 @@ final class DockSettingsTests: XCTestCase {
         XCTAssertFalse(value.perDisplay)
         XCTAssertEqual(value.iconSize, .medium)
         XCTAssertEqual(value.pins, [DockPin(bundleID: "a")])
+        // Одна незнакомая запись не уносит остальные.
+        let mixed = #"{"placements":{"M":"left","S":"top"},"pins":[{"bundleID":"a"},{"id":7},{"bundleID":"b","display":"M"}]}"#
+        let kept = try JSONDecoder().decode(DockSettings.self, from: Data(mixed.utf8))
+        XCTAssertEqual(kept.placements, ["M": .left])
+        XCTAssertEqual(kept.pins, [DockPin(bundleID: "a"), DockPin(bundleID: "b", display: "M")])
+        XCTAssertEqual(try JSONDecoder().decode(DockSettings.self, from: Data(#"{"pins":[]}"#.utf8)).pins, [], "всё откреплено — не то же, что записи нет")
+        XCTAssertEqual(try JSONDecoder().decode(DockSettings.self, from: Data(#"{"pins":5}"#.utf8)).pins, DockSettings().pins)
         let suite = "dock-tests-\(UUID().uuidString)", defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
         let store = DockSettingsStore(defaults)

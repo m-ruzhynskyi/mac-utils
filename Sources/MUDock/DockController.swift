@@ -44,6 +44,7 @@ package final class DockController: ObservableObject {
     private let system: SystemDock
     private lazy var keeper = DockEdgeKeeper(clamp: { [weak self] in self?.environment.clamp ?? { _, _, _, _ in nil } })
     private var checkedSystem: TimeInterval = 0
+    private var retry = DockSystemRetry()
     /// Что нужно от приложения: подключает `DockGlue`.
     package var environment = DockEnvironment()
     package var openSettings: () -> Void = {}
@@ -107,6 +108,8 @@ package final class DockController: ObservableObject {
     }
 
     private func hideSystemDock(ask: Bool) {
+        // Без нашей панели прятать системный нельзя: человек остался бы без Dock.
+        guard isRunning else { return }
         Task {
             let outcome = await system.hide(ask: ask)
             // Не вышло по просьбе человека — выключатель честно возвращается; причина видна на странице.
@@ -123,7 +126,8 @@ package final class DockController: ObservableObject {
         checkedSystem = now
         if !system.check() { settings.hidesSystemDock = false }
         // Разрешения не было, но человек включил автоскрытие сам (⌥⌘D).
-        if system.problem != nil, system.isAutohideOn { hideSystemDock(ask: false) }
+        // Сразу после входа в систему System Events бывает не готов: пробуем ещё, без вопросов человеку.
+        if system.problem != nil, system.isAutohideOn || retry.isDue(now) { hideSystemDock(ask: false) }
     }
 
     private func updateKeeper() {
@@ -155,14 +159,20 @@ package final class DockController: ObservableObject {
         let workspace = NSWorkspace.shared.notificationCenter
         observe(workspace, NSWorkspace.activeSpaceDidChangeNotification) { $0.picker.close(); $0.holds = [:]; $0.refresh() }
         for name in [NSWorkspace.didActivateApplicationNotification,
-                     NSWorkspace.didLaunchApplicationNotification, NSWorkspace.didTerminateApplicationNotification,
+                     NSWorkspace.didLaunchApplicationNotification,
                      NSWorkspace.didHideApplicationNotification, NSWorkspace.didUnhideApplicationNotification] {
             observe(workspace, name) { $0.refresh() }
+        }
+        // Номер закрытой программы достанется другой: её значок не должен остаться.
+        observe(workspace, NSWorkspace.didTerminateApplicationNotification) { dock in
+            dock.icons = dock.icons.filter { !$0.key.hasPrefix("pid-") }
+            dock.refresh()
         }
         observe(.default, NSApplication.didChangeScreenParametersNotification) { $0.picker.close(); $0.refresh() }
         observe(workspace, NSWorkspace.screensDidSleepNotification) { $0.stopTimer() }
         observe(workspace, NSWorkspace.screensDidWakeNotification) { $0.startTimer() }
         startTimer()
+        retry = DockSystemRetry(since: ProcessInfo.processInfo.systemUptime)
         // Согласие уже дано; без разрешения при запуске не спрашиваем.
         if settings.hidesSystemDock { hideSystemDock(ask: false) } else if system.before != nil { system.restore() }
     }
@@ -183,6 +193,8 @@ package final class DockController: ObservableObject {
         holds = [:]
         tucked = [:]
         leftAt = [:]
+        catalog.forget()
+        icons = [:]
         // Выключили Dock или выходим: системный — как был. Выбор «прятать» остаётся до следующего включения.
         system.restore()
         updateKeeper()
@@ -552,9 +564,12 @@ package final class DockController: ObservableObject {
                 // Спряталась — всё. Есть программы, которые прятаться отказываются: им обычное сворачивание.
                 guard !Task.isCancelled, let app = NSRunningApplication(processIdentifier: pid), !app.isHidden else { return catalog.reread(pid) }
             }
+            // Пока ждали очереди, кликнули ещё раз или выключили Dock.
+            guard !Task.isCancelled else { return }
             hold(.minimizing, [id], of: pid)
             if await !DockRaiser.minimize(id, pid: pid) {
-                holds[pid] = nil
+                // Следующий клик уже поставил свою поправку — её не трогаем.
+                if !Task.isCancelled { holds[pid] = nil }
                 Log.window.info("Dock: окно не свёрнуто")
             }
             catalog.reread(pid)
@@ -626,7 +641,8 @@ package final class DockController: ObservableObject {
         if let icon = icons[item.id] { return icon }
         let icon = item.pid.flatMap { NSRunningApplication(processIdentifier: $0)?.icon }
             ?? item.bundleID.flatMap { NSWorkspace.shared.urlForApplication(withBundleIdentifier: $0) }.map { NSWorkspace.shared.icon(forFile: $0.path) }
-            ?? NSImage(systemSymbolName: "questionmark.app", accessibilityDescription: nil) ?? NSImage()
+        // Программы нет: запасной значок не запоминаем — её могут поставить снова.
+        guard let icon else { return NSImage(systemSymbolName: "questionmark.app", accessibilityDescription: nil) ?? NSImage() }
         if icons.count > 200 { icons = [:] }
         icons[item.id] = icon
         return icon
@@ -651,8 +667,11 @@ package final class DockController: ObservableObject {
         let configuration = NSWorkspace.OpenConfiguration()
         configuration.activates = true
         configuration.addsToRecentItems = false
-        configuration.promptsUserIfNeeded = false
-        NSWorkspace.shared.openApplication(at: url, configuration: configuration)
+        // Первый запуск скачанной программы macOS подтверждает у человека: без вопроса клик молча пропал бы.
+        configuration.promptsUserIfNeeded = running == nil
+        NSWorkspace.shared.openApplication(at: url, configuration: configuration) { _, error in
+            if let error { Log.window.info("Dock: программа не открылась, код \((error as NSError).code)") }
+        }
     }
 }
 
