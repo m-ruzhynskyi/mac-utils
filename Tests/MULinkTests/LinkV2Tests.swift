@@ -315,6 +315,20 @@ final class LinkV2Tests: XCTestCase {
         XCTAssertFalse(outcome.text.contains("update-required")); XCTAssertFalse(outcome.text.contains("чужой"))
     }
 
+    /// То же на входе уже связанного Mac: просьба обновить, а не «брандмауэр или Norton». Повторы не прекращаются: отказ пришёл
+    /// до подписи ПК, верить ему навсегда нельзя.
+    @MainActor
+    func testUpdateRequiredOnLoginAsksToUpdateMacAndKeepsRetrying() async throws {
+        let twin = try makeTwin(), key = LinkKey()
+        let proxy = try Proxy(to: twin.port); addTeardownBlock { proxy.stop() }
+        proxy.answerHello = LinkCodec.encode(.error(code: "update-required", message: "чужой текст", attemptsLeft: nil))
+        let client = makeClient(port: proxy.port, key: key, storage: oldPair(twin, key))
+        await eventually("просит обновить Mac") { if case .offline(.updateMac, let retry) = client.state { return retry != nil }; return false }
+        XCTAssertEqual(LinkClient.Reason.updateMac.text, "ПК не пускает эту версию — обновите Mac Utils")
+        proxy.answerHello = nil
+        await eventually("ПК снова пускает — вернулся сам") { self.isOnline(client) }
+    }
+
     /// Старый Mac и новый ПК (логика ПК — двойник): ответ v1 с меткой; пара работает, сопряжение и пара с v2 — нет.
     func testOldMacWithNewPC() throws {
         let core = LinkPCCore(key: LinkKey(), name: "ПК", version: "1"), mac = LinkKey()
