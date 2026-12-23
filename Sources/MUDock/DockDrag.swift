@@ -91,7 +91,7 @@ final class DockGhost {
             view.imageScaling = .scaleProportionallyUpOrDown
             float.panel.contentView = view
         }
-        float.show(CGRect(x: center.x - size / 2, y: center.y - size / 2, width: size, height: size), "Dock: значок под курсором")
+        float.show(CGRect(x: center.x - size / 2, y: center.y - size / 2, width: size, height: size))
     }
 
     func hide() {

@@ -54,14 +54,14 @@ final class DockFloat {
 
     init() { panel.ignoresMouseEvents = true }
 
-    func show(_ frame: CGRect, _ name: String) {
+    func show(_ frame: CGRect) {
         let isResized = frame.size != panel.frame.size
         panel.setFrame(frame, display: true)
         if isResized || !panel.isVisible { panel.invalidateShadow() }
         let isNew = !wasOrdered
         wasOrdered = true
         if isNew, veil.isLive() { panel.alphaValue = 0 }
-        panel.orderFrontRegardlessOnScreen(name)
+        panel.orderFrontRegardlessOnScreen("Dock: подпись или значок под курсором")
         if isNew, panel.alphaValue == 0 { veil.hideFromViewers { [weak panel] in panel?.alphaValue = 1 } }
     }
 }
@@ -82,7 +82,7 @@ final class DockLabel {
         self.text = text
         self.anchor = anchor
         let size = float.panel.contentView?.fittingSize ?? .zero
-        float.show(CGRect(origin: DockPickerLayout.origin(size: size, anchor: anchor, placement: placement, visible: visible), size: size), "Dock: подпись")
+        float.show(CGRect(origin: DockPickerLayout.origin(size: size, anchor: anchor, placement: placement, visible: visible), size: size))
     }
 
     func hide() {
