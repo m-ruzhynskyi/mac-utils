@@ -40,13 +40,21 @@ package enum LinkSelfTest {
         client.start()
 
         // 1. Неверный код: 4 отказа с числом оставшихся попыток, пятый — код сгорел; верный после этого не принимается.
+        // Предел ПК — две попытки с адреса (шаг ниже), здесь он снят: адрес у двойника один.
+        core.maxAttemptsPerAddress = .max
         let burnt = core.openPairing()
         let wrong = burnt == "000000" ? "111111" : "000000"
         var answers: [String] = []
         for _ in 1...LinkPCCore.maxAttempts { answers.append((await client.pair(host: "127.0.0.1", code: wrong)).shortName) }
         let afterBurn = await client.pair(host: "127.0.0.1", code: burnt)
-        step("5 неверных — код сгорел", answers == ["4", "3", "2", "1", "сгорел"] && afterBurn == .closed,
+        step("5 неверных — код сгорел", answers == ["4", "3", "2", "1", "сгорел"] && afterBurn == .codeBurned,
              "ответы: \(answers.joined(separator: ", ")); верный код после этого: \(afterBurn.text)")
+        core.maxAttemptsPerAddress = 2
+        let limited = core.openPairing()
+        let miss = limited == "000000" ? "111111" : "000000"
+        for _ in 1...2 { _ = await client.pair(host: "127.0.0.1", code: miss) }
+        let third = await client.pair(host: "127.0.0.1", code: limited)
+        step("не больше 2 попыток с адреса", third == .rateLimited, third.text)
         let code = core.openPairing()
 
         // 2. Сопряжение верным кодом.
@@ -59,6 +67,7 @@ package enum LinkSelfTest {
         // 3. На связи, status.
         let online = await wait(10) { if case .online = client.state { return true }; return false }
         step("на связи", online, client.state.text)
+        step("сеанс защищён (v2)", client.isProtected == true && client.pair?.requiresV2 == true, client.isProtected == true ? "да" : "нет")
         let gotStatus = await wait(5) { client.status != nil }
         if let s = client.status {
             step("status от ПК", gotStatus, "имя «\(s.name)», аптайм \(s.uptime) с, Share \(s.version), питание \(s.power.source.rawValue)")
@@ -144,6 +153,10 @@ extension LinkClient.PairOutcome {
         case .codeBurned: return "сгорел"
         case .refused: return "отказ"
         case .closed: return "закрыто"
+        case .rateLimited: return "предел адреса"
+        case .busy: return "занят"
+        case .updatePC: return "старый ПК"
+        case .updateMac: return "старый Mac"
         case .paired: return "связано"
         case .failed(let r): return r.text
         }

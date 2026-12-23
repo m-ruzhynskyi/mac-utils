@@ -2,9 +2,10 @@ import CoreGraphics
 import CryptoKit
 import Foundation
 import ImageIO
+import MULinkCrypto
 import UniformTypeIdentifiers
 
-/// Протокол MU Link, версия 1. Описание — `docs/mu-link-protocol.md` (одинаковый файл в ветках Mac и Windows),
+/// Протокол MU Link: версия 1 (наследие) и кадры версии 2 (криптография — `MULinkCrypto`). Описание — `docs/mu-link-protocol.md` (одинаковый файл в ветках Mac и Windows),
 /// общие векторы — `Tests/Fixtures/mu-link/vectors.json`.
 package enum LinkWire {
     package static let version = 1
@@ -42,11 +43,18 @@ package enum LinkWire {
         package static let filesOut = "files-out"
         /// Mac принимает файлы с ПК (§7.3) — в `caps` hello Mac.
         package static let filesIn = "files-in"
+        /// ПК принимает смену ключа Mac внутри сеанса v2 (`key-update`).
+        package static let keyUpdate = "key-update"
     }
     /// Пауза перед повтором: 1, 2, 5, 10, 30, 30… с. Сбрасывается после `ready`.
     package static let retryDelays: [TimeInterval] = [1, 2, 5, 10, 30]
     /// Самый длинный текстовый кадр.
     package static let maxFrameBytes = 1 << 20
+    /// Самое длинное сообщение WebSocket: кадр и обвязка запечатанной записи v2.
+    package static let maxMessageBytes = maxFrameBytes + LinkV2Record.overhead
+    /// От `hello` ПК по v2 до `ready`: обычное подключение и сопряжение.
+    package static let v2HandshakeTimeout: TimeInterval = 3
+    package static let v2PairingTimeout: TimeInterval = 5
 
     /// Коды закрытия WebSocket.
     package enum Close {
@@ -56,6 +64,8 @@ package enum LinkWire {
         package static let pairing: UInt16 = 4403
         package static let timeout: UInt16 = 4408
         package static let replaced: UInt16 = 4409
+        /// Откат на v1 или сопряжение со старой стороной.
+        package static let upgrade: UInt16 = 4426
     }
 
     /// `ws://<host>:47130/mu-link`; IPv6 — в скобках. nil — пустой или кривой адрес.
@@ -79,12 +89,14 @@ package struct LinkHello: Equatable, Sendable {
     package var pub: String
     package var nonce: String
     package var sig: String?
+    /// v2: одноразовый X25519. Старый ПК поле не знает и отвечает по v1.
+    package var kx: String?
     package var v: Int = LinkWire.version
 
     package init(role: String, app: String, version: String, caps: [String] = [], pub: String, nonce: String,
-                 sig: String? = nil, v: Int = LinkWire.version) {
+                 sig: String? = nil, kx: String? = nil, v: Int = LinkWire.version) {
         self.role = role; self.app = app; self.version = version; self.caps = caps
-        self.pub = pub; self.nonce = nonce; self.sig = sig; self.v = v
+        self.pub = pub; self.nonce = nonce; self.sig = sig; self.kx = kx; self.v = v
     }
 }
 
@@ -208,6 +220,14 @@ package enum LinkMessage: Equatable, Sendable {
     case paired(proof: String)
     /// Имя ПК — после проверки Mac.
     case ready(name: String)
+    // Рукопожатие v2 — только внутри запечатанных записей.
+    case pcAuth(sig: String, fin: String)
+    case pakeA(y: String)
+    case pakeB(y: String, tag: String, attemptsLeft: Int?)
+    /// `tag` — только при сопряжении.
+    case macAuth(sig: String, fin: String, name: String, tag: String?)
+    /// Mac → ПК после `ready`: отдельный ключ MU Link вместо ключа трансляции. Ответ — `ack`.
+    case keyUpdate(pub: String, sig: String)
     case ping(t: Int64)
     case pong(t: Int64)
     case status(LinkStatus)
@@ -258,6 +278,11 @@ package enum LinkMessage: Equatable, Sendable {
         case .pair: return "pair"
         case .paired: return "paired"
         case .ready: return "ready"
+        case .pcAuth: return "pc-auth"
+        case .pakeA: return "pake-a"
+        case .pakeB: return "pake-b"
+        case .macAuth: return "mac-auth"
+        case .keyUpdate: return "key-update"
         case .ping: return "ping"
         case .pong: return "pong"
         case .status: return "status"
@@ -319,11 +344,16 @@ package enum LinkCodec {
         case "hello":
             message = .hello(LinkHello(role: try str("role"), app: (o["app"] as? String) ?? "", version: (o["version"] as? String) ?? "",
                                        caps: (o["caps"] as? [Any])?.compactMap { $0 as? String } ?? [],
-                                       pub: try str("pub"), nonce: try str("nonce"), sig: o["sig"] as? String, v: v))
+                                       pub: try str("pub"), nonce: try str("nonce"), sig: o["sig"] as? String, kx: o["kx"] as? String, v: v))
         case "auth": message = .auth(sig: try str("sig"), name: name(o["name"]))
         case "pair": message = .pair(proof: try str("proof"), sig: try str("sig"), name: name(o["name"]))
         case "paired": message = .paired(proof: try str("proof"))
         case "ready": message = .ready(name: name(o["name"]))
+        case "pc-auth": message = .pcAuth(sig: try str("sig"), fin: try str("fin"))
+        case "pake-a": message = .pakeA(y: try str("Y"))
+        case "pake-b": message = .pakeB(y: try str("Y"), tag: try str("tag"), attemptsLeft: int(o["attemptsLeft"]))
+        case "mac-auth": message = .macAuth(sig: try str("sig"), fin: try str("fin"), name: name(o["name"]), tag: o["tag"] as? String)
+        case "key-update": message = .keyUpdate(pub: try str("pub"), sig: try str("sig"))
         case "ping": message = .ping(t: int64(o["t"]) ?? 0)
         case "pong": message = .pong(t: int64(o["t"]) ?? 0)
         case "status":
@@ -381,10 +411,20 @@ package enum LinkCodec {
         case .hello(let h):
             o.merge(["role": h.role, "app": h.app, "version": h.version, "caps": h.caps, "pub": h.pub, "nonce": h.nonce]) { $1 }
             if let sig = h.sig { o["sig"] = sig }
+            if let kx = h.kx { o["kx"] = kx }
         case let .auth(sig, name): o["sig"] = sig; o["name"] = name
         case let .pair(proof, sig, name): o["proof"] = proof; o["sig"] = sig; o["name"] = name
         case .paired(let proof): o["proof"] = proof
         case .ready(let name): o["name"] = name
+        case let .pcAuth(sig, fin): o["sig"] = sig; o["fin"] = fin
+        case .pakeA(let y): o["Y"] = y
+        case let .pakeB(y, tag, attemptsLeft):
+            o["Y"] = y; o["tag"] = tag
+            if let attemptsLeft { o["attemptsLeft"] = attemptsLeft }
+        case let .macAuth(sig, fin, name, tag):
+            o["sig"] = sig; o["fin"] = fin; o["name"] = name
+            if let tag { o["tag"] = tag }
+        case let .keyUpdate(pub, sig): o["pub"] = pub; o["sig"] = sig
         case .unknown, .lock, .unpair, .sleep: break
         case .restart(let force), .shutdown(let force): o["force"] = force
         case let .clipSync(on, secrets): o["on"] = on; o["secrets"] = secrets
@@ -445,8 +485,8 @@ package enum LinkCodec {
         return String(decoding: data, as: UTF8.self)
     }
 
-    package static func encode(_ message: LinkMessage, id: String = newID()) -> String {
-        encode(LinkFrame(id: id, message: message))
+    package static func encode(_ message: LinkMessage, id: String = newID(), v: Int = LinkWire.version) -> String {
+        encode(LinkFrame(v: v, id: id, message: message))
     }
 
     /// Имя устройства из кадра: строка до 60 символов без управляющих; нет — пусто.
@@ -505,14 +545,16 @@ package enum LinkCodec {
 
 // MARK: - Криптография
 
-/// Подпись устройства: публичный ключ Ed25519 и подпись канонической строки `mu-link/1`.
+/// Подпись устройства: публичный ключ Ed25519, подпись канонической строки `mu-link/1` и байтов v2 (`mu-link/2 …`).
 /// В приложении — `ShareIdentity` (ключ трансляции), в тестах и двойнике — `LinkKey`.
 package protocol LinkSigner: Sendable {
     var publicKey: String { get }
     func sign(link message: String) -> String
+    /// Подпись v2, 64 байта; nil — эти байты ключ не подписывает.
+    func sign(linkV2 message: Data) -> Data?
 }
 
-/// Ключ Ed25519 в памяти (двойник ПК, самопроверка, тесты).
+/// Ключ Ed25519: отдельный ключ MU Link этого Mac (`LinkIdentity`), двойник ПК, самопроверка, тесты.
 package struct LinkKey: LinkSigner {
     private let key: Curve25519.Signing.PrivateKey
     package init() { key = Curve25519.Signing.PrivateKey() }
@@ -524,6 +566,9 @@ package struct LinkKey: LinkSigner {
     package var publicKey: String { LinkCrypto.base64url(key.publicKey.rawRepresentation) }
     package func sign(link message: String) -> String {
         LinkCrypto.base64url((try? key.signature(for: Data(message.utf8))) ?? Data())
+    }
+    package func sign(linkV2 message: Data) -> Data? {
+        LinkV2.isSigningInput(message) ? try? key.signature(for: message) : nil
     }
 }
 
@@ -578,6 +623,12 @@ package enum LinkCrypto {
     package static func base64url(_ data: Data) -> String {
         data.base64EncodedString().replacingOccurrences(of: "+", with: "-").replacingOccurrences(of: "/", with: "_")
             .replacingOccurrences(of: "=", with: "")
+    }
+
+    /// Ровно 32 байта в base64url: ключ, точка, nonce, тег.
+    package static func key(_ text: String) -> Data? {
+        guard text.utf8.count == 43, let raw = data(fromBase64url: text), raw.count == 32 else { return nil }
+        return raw
     }
 
     /// Строго: только алфавит base64url, без `=` и пробелов.

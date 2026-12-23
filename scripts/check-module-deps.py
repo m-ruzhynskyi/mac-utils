@@ -23,6 +23,12 @@ LAYER = {"MUL10n": set(), "MUCore": {"MUL10n"}, "MUDesign": {"MUCore", "MUL10n"}
 LAYER["MUScreenshot"] = BASE | {"MUDownloadsSorter", "MUSmoothScroll"}
 # «Рабочий стол ПК» (MOON-6) — по ТЗ поверх «ПК в строке меню» (MOON-3): статус, адрес и команда Moonlight оттуда.
 LAYER["MUPCDesktop"] = BASE | {"MUPCStatus"}
+# MU Link: криптография протокола v2 — отдельный модуль без зависимостей от остальных, только CryptoKit и libsodium.
+LAYER["MULinkCrypto"] = set()
+LAYER["MULink"] = BASE | {"MULinkCrypto"}
+# Внешние продукты SwiftPM и кому их можно: новая зависимость — осознанно, строкой здесь.
+PRODUCTS = {("Clibsodium", "swift-sodium"): {"MULinkCrypto"}}
+PRODUCT = re.compile(r'\.product\(\s*name:\s*"([^"]+)",\s*package:\s*"([^"]+)"\s*\)')
 APP = {"MacUtils", "ToolsLauncher"}  # исполняемые: могут зависеть от любых модулей
 IMPORT = re.compile(r'^\s*(?:@\w+(?:\([^)]*\))?\s+)*import\s+(?:(?:struct|class|enum|protocol|func|var|let|typealias)\s+)?([A-Za-z_]\w*)', re.M)
 # Модули MU Stream и имена moonlight-common-c: GPL-3.0, закрытому коду их подключать нельзя.
@@ -67,7 +73,8 @@ def parse(src):
         n = name.group(1)
         targets[n] = {
             "kind": kind,
-            "deps": re.findall(r'"([^"]+)"', deps.group(1)) if deps else [],
+            "deps": re.findall(r'"([^"]+)"', PRODUCT.sub("", deps.group(1))) if deps else [],
+            "products": PRODUCT.findall(deps.group(1)) if deps else [],
             "path": path.group(1) if path else ("Tests/" if kind == "testTarget" else "Sources/") + n,
         }
     return targets
@@ -109,6 +116,9 @@ def check(root):
         for d in t["deps"]:
             if d not in targets:
                 errors.append(f"{n}: зависимость \"{d}\" не объявлена как target в Package.swift")
+        for p in t["products"]:
+            if n not in PRODUCTS.get(p, set()):
+                errors.append(f"{n}: внешний продукт {p[0]} ({p[1]}) этому модулю не разрешён (PRODUCTS в check-module-deps.py)")
         if not os.path.isdir(os.path.join(root, t["path"])):
             errors.append(f"{n}: нет папки {t['path']}")
             continue
@@ -175,6 +185,9 @@ def self_test():
         for need in ("moonlight-common-c", "glue.c: #include Limelight.h", "x.m: #include ../MUStream/Vendor"):
             assert need in text, (need, text)
         assert "stdio.h" not in text
+        w("Package.swift", pkg.replace('name: "MUA", dependencies: [', 'name: "MUA", dependencies: [.product(name: "Clibsodium", package: "swift-sodium"), '))
+        text = "\n".join(check(r)[1])
+        assert "MUA: внешний продукт Clibsodium" in text, text
     print("self-test ok")
 
 
