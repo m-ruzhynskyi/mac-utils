@@ -87,6 +87,10 @@ final class DockTrashTests: XCTestCase {
             try save(NSHostingView(rootView: DockPanelView(state: DockPanelState(displayID: 1, items: items, isCovered: false, trash: .empty), fit: (44, 4),
                                                            actions: DockPanelActions(icon: { _ in icon }), pointed: pointed)), "dock-pointed", dark: dark)
             try save(NSHostingView(rootView: DockLabelView(text: "Mac Utils")), "dock-label", dark: dark)
+            let drag = DockDragModel()
+            drag.set("pid-1", .pin(2))
+            try save(NSHostingView(rootView: DockPanelView(state: DockPanelState(displayID: 1, items: items, isCovered: false, trash: .empty), fit: (44, 4),
+                                                           actions: DockPanelActions(icon: { _ in icon }), drag: drag)), "dock-drag", dark: dark)
         }
         for trash in [DockTrashState.empty, .full] {
             for dark in [false, true] {

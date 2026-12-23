@@ -23,6 +23,9 @@ package final class DockController: ObservableObject {
     private let picker = DockPicker()
     /// Подпись под курсором — одна на все панели.
     private let label = DockLabel()
+    private let ghost = DockGhost()
+    /// Значок, который сейчас тянут.
+    private var dragged: (item: DockItem, display: CGDirectDisplayID)?
     private var hover = DockHover()
     private var raising: Task<Void, Never>?
     private var states: [DockPanelState] = []
@@ -125,7 +128,7 @@ package final class DockController: ObservableObject {
 
     /// Номера окон панелей и выбора: из трансляции экрана их убирают.
     package var windowNumbers: Set<Int> {
-        Set((panels.values.map(\.windowNumber) + [picker.windowNumber, label.windowNumber, emptier.window?.windowNumber ?? 0]).filter { $0 > 0 })
+        Set((panels.values.map(\.windowNumber) + [picker.windowNumber, label.windowNumber, ghost.windowNumber, emptier.window?.windowNumber ?? 0]).filter { $0 > 0 })
     }
 
     private var veil: DockVeil { DockVeil(isLive: environment.isLive, hideFromViewers: environment.hideFromViewers) }
@@ -160,6 +163,7 @@ package final class DockController: ObservableObject {
         isRunning = false
         stopTimer()
         raising?.cancel()
+        endDrag()
         picker.close()
         label.hide()
         for (center, token) in observers { center.removeObserver(token) }
@@ -276,12 +280,15 @@ package final class DockController: ObservableObject {
             // Меню — отдельное окно системы: началась трансляция — закрываем, чтобы его не увидели.
             if environment.isLive() { panel.closeMenu() }
             panel.onPointer = { [weak self] in self?.point() }
+            panel.onDrag = { [weak self] in self?.drag($0, on: state.displayID) ?? false }
             panel.update(state, visible: screen.visibleFrame, actions: actions(state))
             let frames = snapshot.windows.filter { !$0.isAway && !$0.isElsewhere }.map { Self.cocoa($0.frame) }
             tucked[state.displayID] = Tucked(isOn: settings.autoHide || state.isCovered || DockReveal.isUnder(panel: panel.dockFrame, windows: frames),
                                              keepsEdge: state.isCovered && environment.isStream(front), screen: screen.frame)
         }
         tucked = tucked.filter { wanted.contains($0.key) }
+        // Кнопку отпустили мимо нас (сменился Space, пропал экран): значок возвращается.
+        if let dragged, NSEvent.pressedMouseButtons & 1 == 0 || !wanted.contains(dragged.display) { endDrag() }
         checkSystemDock()
         updateKeeper()
         reveal()
@@ -303,7 +310,7 @@ package final class DockController: ObservableObject {
         for state in states {
             guard let panel = panels[state.displayID], let tucked = tucked[state.displayID] else { continue }
             let wanted = DockReveal.isShown(tucked: tucked.isOn, wasShown: panel.isShown, keepsEdge: tucked.keepsEdge,
-                                            isBusy: picker.target?.display == state.displayID || panel.isMenuOpen,
+                                            isBusy: picker.target?.display == state.displayID || panel.isMenuOpen || dragged?.display == state.displayID,
                                             cursor: cursor, panel: panel.dockFrame, screen: tucked.screen, placement: state.placement)
             if wanted || !panel.isShown || tucked.keepsEdge {
                 leftAt[state.displayID] = nil
@@ -336,6 +343,7 @@ package final class DockController: ObservableObject {
 
     /// Отклик на наведение: значок под курсором подсвечен, над ним — название. Выбор окон открыт — название уже в нём.
     private func point() {
+        guard dragged == nil else { return }
         let cursor = NSEvent.mouseLocation
         var text: (name: String, anchor: CGPoint, state: DockPanelState, visible: CGRect)?
         for state in states {
@@ -363,7 +371,7 @@ package final class DockController: ObservableObject {
         let cursor = NSEvent.mouseLocation
         if picker.isHover, let target = picker.target, let dock = panels[target.display]?.dockFrame, !picker.holds(cursor, dock: dock) { picker.close() }
         guard settings.hoverPreview, Permissions.accessibility, NSEvent.pressedMouseButtons == 0,
-              !panels.values.contains(where: \.isMenuOpen) else { return hover.spend() }
+              !panels.values.contains(where: \.isMenuOpen), dragged == nil else { return hover.spend() }
         var found: (item: DockItem, state: DockPanelState)?
         for state in states {
             guard let panel = panels[state.displayID], panel.isShown,
@@ -403,6 +411,55 @@ package final class DockController: ObservableObject {
                          allowWindows: Permissions.accessibility ? nil : { Permissions.requestAccessibility() })
     }
 
+    // MARK: Перестановка (A4)
+
+    /// Шаг перетаскивания значка; false — тянуть нечего. Файлы сюда не попадают: их перетаскивание ведёт система.
+    private func drag(_ step: DockPanel.DragStep, on display: CGDirectDisplayID) -> Bool {
+        guard let panel = panels[display], let state = states.first(where: { $0.displayID == display }) else { endDrag(); return false }
+        let fit = DockMetrics.fit(state, visible: panel.visibleArea)
+        func target(_ item: DockItem, _ point: CGPoint) -> DockDropTarget {
+            guard item.isPinned || settings.showsPins else { return .none }
+            return DockDrag.target(item, at: point, iconSize: fit.iconSize, state: state, panel: panel.dockFrame)
+        }
+        switch step {
+        case .began(let point):
+            guard case .item(let index) = DockMetrics.slot(at: point, fit: fit, state: state, panel: panel.dockFrame),
+                  state.items[index].bundleID != nil, state.items[index].bundleID != DockSettings.finder else { return false }
+            raising?.cancel()
+            picker.close()
+            label.hide()
+            panels.values.forEach { $0.pointed.set(nil) }
+            dragged = (state.items[index], display)
+        case .moved(let point):
+            guard let item = dragged?.item else { return false }
+            let target = target(item, point)
+            panel.drag.set(item.id, target)
+            ghost.veil = veil
+            ghost.show(icon(item), size: fit.iconSize, center: point)
+            if target == .remove {
+                label.veil = veil
+                label.show(L("Убрать из Dock"), anchor: CGPoint(x: point.x, y: point.y + fit.iconSize / 2), placement: .bottom, visible: panel.visibleArea)
+            } else { label.hide() }
+            noteWindows()
+        case .ended(let point):
+            guard let item = dragged?.item else { return false }
+            let changed = DockDrag.apply(target(item, point), item, items: state.items, space: state.space, to: settings)
+            // Сначала новый порядок, потом конец перетаскивания: значок не мелькает на старом месте.
+            settings = changed
+            endDrag()
+            self.point()
+        }
+        return true
+    }
+
+    private func endDrag() {
+        guard dragged != nil else { return }
+        dragged = nil
+        ghost.hide()
+        label.hide()
+        panels.values.forEach { $0.drag.set(nil, .none) }
+    }
+
     private func emptyTrash() {
         picker.close()
         label.hide()
@@ -432,6 +489,7 @@ package final class DockController: ObservableObject {
                 if ScreenOutput.mayShow("Dock: запрос «Универсального доступа»") { Permissions.requestAccessibility() }
             }
         case .raise(let id): raise(id, item)
+        case .minimize(let id): minimize(id, item)
         case .pick: pick(item, state: state)
         }
     }
@@ -444,6 +502,22 @@ package final class DockController: ObservableObject {
         ScreenOutput.activateApp()
         window.makeKeyAndOrderFrontOnScreen()
         refresh()
+    }
+
+    /// Свернуть окно, с которым работают: повторный клик по значку (как панель задач Windows).
+    private func minimize(_ id: CGWindowID, _ item: DockItem) {
+        guard let pid = item.pid else { return }
+        // Прежний подъём не должен развернуть его обратно.
+        raising?.cancel()
+        if pid == ProcessInfo.processInfo.processIdentifier {
+            NSApp.windows.first { $0.windowNumber == Int(id) }?.miniaturize(nil)
+            return refresh()
+        }
+        raising = Task {
+            let isDone = await DockRaiser.minimize(id, pid: pid)
+            if !isDone { Log.window.info("Dock: окно не свёрнуто") }
+            catalog.reread(pid)
+        }
     }
 
     private func mayPost(_ pid: pid_t) -> Bool { !environment.isStream(NSRunningApplication(processIdentifier: pid)?.bundleIdentifier) }
@@ -580,6 +654,12 @@ package final class DockPanel: NSPanel {
     /// Курсор вошёл на панель, сдвинулся или ушёл.
     var onPointer: () -> Void = {} { didSet { clip.changed = onPointer } }
     let pointed = DockPointed()
+    let drag = DockDragModel()
+    enum DragStep: Equatable { case began(CGPoint), moved(CGPoint), ended(CGPoint) }
+    /// Значок тянут; false в ответ на `began` — тянуть нечего, мышь остаётся у содержимого.
+    var onDrag: (DragStep) -> Bool = { _ in false }
+    private var pressedAt: CGPoint?
+    private var isDragging = false
     private var host: FirstMouseHostingView<DockPanelView>?
     /// Панель без запаса у края экрана; окно шире на этот просвет, чтобы она уходила за край, а не обрезалась раньше.
     private(set) var dockFrame: CGRect = .zero
@@ -618,6 +698,36 @@ package final class DockPanel: NSPanel {
 
     package override var canBecomeKey: Bool { false }
     package override var canBecomeMain: Bool { false }
+    /// Перетаскивание ловим до содержимого: иначе отпущенная кнопка сработала бы как клик по значку.
+    package override func sendEvent(_ event: NSEvent) {
+        let point = convertPoint(toScreen: event.locationInWindow)
+        switch event.type {
+        case .leftMouseDown:
+            isDragging = false
+            // С Control это правый клик.
+            pressedAt = event.modifierFlags.contains(.control) ? nil : point
+        case .leftMouseDragged:
+            if !isDragging, let start = pressedAt, hypot(point.x - start.x, point.y - start.y) >= DockDrag.threshold {
+                isDragging = onDrag(.began(start))
+                if !isDragging { pressedAt = nil }
+            }
+            if isDragging { _ = onDrag(.moved(point)); return }
+        case .leftMouseUp:
+            pressedAt = nil
+            guard isDragging else { break }
+            isDragging = false
+            // Содержимому — «отпустили далеко в стороне»: нажатие кнопки отменяется.
+            if let away = NSEvent.mouseEvent(with: .leftMouseUp, location: CGPoint(x: -100_000, y: -100_000), modifierFlags: [], timestamp: event.timestamp,
+                                             windowNumber: windowNumber, context: nil, eventNumber: event.eventNumber, clickCount: 1, pressure: 0) {
+                super.sendEvent(away)
+            }
+            _ = onDrag(.ended(point))
+            return
+        default: break
+        }
+        super.sendEvent(event)
+    }
+
     /// Открыто меню панели: пока его не закроют, она не прячется.
     var isMenuOpen: Bool { menus > 0 }
     func closeMenu() { openMenu?.cancelTracking() }
@@ -630,7 +740,7 @@ package final class DockPanel: NSPanel {
         self.switches = switches
         self.state = state
         visibleArea = visible
-        let view = DockPanelView(state: state, fit: DockMetrics.fit(state, visible: visible), actions: actions, pointed: pointed)
+        let view = DockPanelView(state: state, fit: DockMetrics.fit(state, visible: visible), actions: actions, pointed: pointed, drag: drag)
         let host = host ?? FirstMouseHostingView(rootView: view)
         host.rootView = view
         if self.host == nil {

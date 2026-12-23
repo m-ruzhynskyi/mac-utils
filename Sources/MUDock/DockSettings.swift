@@ -90,6 +90,19 @@ package struct DockSettings: Codable, Equatable, Sendable {
         pins.removeAll { $0.bundleID == bundleID && ($0.space == nil || $0.space == space) }
     }
 
+    /// Переставить закрепление рядом с соседями по панели: общий список один, поэтому порядок одинаков на всех экранах.
+    /// Закрепления других Space между соседями остаются на своих местах.
+    package mutating func movePin(_ bundleID: String, after: String?, before: String?, in space: DockSpaceKey?) {
+        let moved = pins.filter { $0.bundleID == bundleID }
+        var rest = pins.filter { $0.bundleID != bundleID }
+        func isHere(_ pin: DockPin) -> Bool { pin.space == nil || space == nil || pin.space == space }
+        let index = before.flatMap { id in rest.firstIndex { $0.bundleID == id && isHere($0) } }
+            ?? after.flatMap { id in rest.firstIndex { $0.bundleID == id && isHere($0) }.map { $0 + 1 } }
+        guard !moved.isEmpty, let index else { return }
+        rest.insert(contentsOf: moved, at: index)
+        pins = rest
+    }
+
     /// Закреплённые для панели; Finder первый. `space` nil — Space неизвестен (S2): закрепления отдельных Space видны везде.
     package func pinned(in space: DockSpaceKey?) -> [String] {
         guard showsPins else { return [] }

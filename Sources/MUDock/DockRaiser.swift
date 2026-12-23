@@ -49,6 +49,16 @@ enum DockRaiser {
         return outcome.isFront ? .raised : .notFront
     }
 
+    /// Свернуть одно окно; false — программа не отвечает или не даёт (полный экран, окно без кнопки).
+    static func minimize(_ id: CGWindowID, pid: pid_t) async -> Bool {
+        guard ScreenOutput.mayShow("Dock: свернуть окно") else { return false }
+        let frame = CGWindowEntry.onScreen().first { $0.id == id }?.frame
+        return await DockAX.run {
+            guard case .success(let window) = find(id, pid: pid, frame: frame) else { return false }
+            return AXUIElementSetAttributeValue(window.value, kAXMinimizedAttribute as CFString, kCFBooleanTrue) == .success
+        }
+    }
+
     /// Окно, которое сама программа считает активным.
     private nonisolated static func focusedWindow(_ pid: pid_t) -> CGWindowID? {
         let app = AXUIElementCreateApplication(pid)
