@@ -32,6 +32,7 @@ contextBridge.exposeInMainWorld("mu", {
   onBarCommand: (callback) => { barCommand = callback; },
   // Уведомление «Саша показывает экран» (share-people.js): люди из истории, кто в эфире; обратно — кого смотреть и о ком молчать.
   people: (list) => ipcRenderer.send("share-people", list),
+  peopleGapMs: 270_000, // = GAP_MS в share-people.js
   peopleLive: (message) => ipcRenderer.send("share-people-live", message),
   onPeople: (callback) => { ipcRenderer.removeAllListeners("share-people"); ipcRenderer.on("share-people", (_e, message) => callback(message)); },
   unmutePerson: (id) => ipcRenderer.send("share-unmute", id),

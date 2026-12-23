@@ -5,6 +5,7 @@ const { contextBridge, ipcRenderer } = require("electron");
 
 contextBridge.exposeInMainWorld("mu", {
   version: "",
+  peopleGapMs: 270_000, // = GAP_MS в share-people.js
   people: (list) => ipcRenderer.send("share-people", list),
   peopleLive: (message) => ipcRenderer.send("share-people-live", message),
   onPeople: () => {},

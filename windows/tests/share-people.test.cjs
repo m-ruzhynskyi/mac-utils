@@ -5,7 +5,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
-const { createSharePeople, createWatch, cleanPeople } = require("../share-people");
+const { createSharePeople, createWatch, cleanPeople, GAP_MS } = require("../share-people");
 
 const SASHA = "4829173056", MARKO = "4829173057";
 const LIST = [{ id: SASHA, name: "Саша" }, { id: MARKO, name: "Марко" }];
@@ -25,8 +25,20 @@ test("первый опрос — точка отсчёта; один раз з�
   assert.deepEqual(watch([SASHA, MARKO], 2 * m), []);
   assert.deepEqual(watch([SASHA], 3 * m), []);
   assert.deepEqual(watch([SASHA, MARKO], 4 * m), [], "вернулся через минуту");
-  for (let i = 5; i < 8; i++) watch([SASHA], i * m);
-  assert.deepEqual(watch([SASHA, MARKO], 8 * m), [MARKO]);
+  for (let i = 5; i < 9; i++) watch([SASHA], i * m);
+  assert.deepEqual(watch([SASHA, MARKO], 9 * m), [MARKO]);
+});
+
+test("опрос раз в 2 минуты: один попал на обрыв — второго уведомления нет; мост сообщает странице тот же срок", () => {
+  const watch = createWatch(), step = 125_000;
+  watch([], 0);
+  assert.deepEqual(watch([SASHA], step), [SASHA]);
+  assert.deepEqual(watch([], 2 * step), []);
+  assert.deepEqual(watch([SASHA], 3 * step), []);
+  for (const name of ["preload.js", "share-people-preload.js"]) {
+    const found = /peopleGapMs: ([\d_]+)/.exec(fs.readFileSync(path.join(__dirname, "..", name), "utf8"));
+    assert.equal(Number(found?.[1].replaceAll("_", "")), GAP_MS, name);
+  }
 });
 
 test("скрытая страница — только без окна трансляции, при включённой функции и непустой истории", () => {
