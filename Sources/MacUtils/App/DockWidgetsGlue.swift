@@ -26,8 +26,8 @@ final class DockWidgetsGlue: MonitorSource {
     private var internetPing: Int?
     private var onChange: @MainActor () -> Void = {}
 
-    init(stats: SystemMonitorModel = .shared, tasks: TaskManagerModel = .shared, pc: PCStatusMonitor = PCStatusCenter.monitor, probe: PCPortProbing = TCPPortProbe()) {
-        self.stats = stats; self.tasks = tasks; self.pc = pc; self.probe = probe
+    init(stats: SystemMonitorModel? = nil, tasks: TaskManagerModel? = nil, pc: PCStatusMonitor? = nil, probe: PCPortProbing = TCPPortProbe()) {
+        self.stats = stats ?? .shared; self.tasks = tasks ?? .shared; self.pc = pc ?? PCStatusCenter.monitor; self.probe = probe
     }
 
     /// Вместе с Dock: пока виджетов нет, ничего не считается.

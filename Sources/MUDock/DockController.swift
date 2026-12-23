@@ -1,5 +1,6 @@
 import AppKit
 import MUCore
+import SwiftUI
 import MUDesign
 import MUL10n
 

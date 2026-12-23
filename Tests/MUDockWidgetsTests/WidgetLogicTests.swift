@@ -1,0 +1,183 @@
+import CoreGraphics
+import MUDock
+import XCTest
+@testable import MUDockWidgets
+
+final class WidgetLogicTests: XCTestCase {
+    private func window(_ id: CGWindowID, pid: pid_t = 10, app: String = "com.example.build", title: String = "Build") -> DockWidgetWindow {
+        DockWidgetWindow(id: id, pid: pid, bundleID: app, appName: "Build", title: title, frame: CGRect(x: 0, y: 0, width: 1000, height: 500), isOnScreen: true)
+    }
+    private var config: MiniWindowConfig { MiniWindowConfig(bundleID: "com.example.build", appName: "Build", title: "Build", windowID: 1, pid: 10) }
+
+    // MARK: Настройки
+
+    func testNothingByDefaultAndRoundTrip() throws {
+        let name = "MUDockWidgetsTests.\(UUID().uuidString)", defaults = try XCTUnwrap(UserDefaults(suiteName: name))
+        defer { defaults.removePersistentDomain(forName: name) }
+        let store = DockWidgetStore(defaults)
+        XCTAssertTrue(store.load().windows.isEmpty)
+        XCTAssertTrue(store.load().monitor.readings.isEmpty)
+        var settings = DockWidgetSettings()
+        settings.windows = [config]
+        settings.windows[0].crop = CGRect(x: 0.1, y: 0.2, width: 0.3, height: 0.4)
+        settings.monitor.readings = [.memory, .cpu]
+        store.save(settings)
+        XCTAssertEqual(store.load(), settings)
+    }
+
+    func testBrokenPartsDoNotLoseTheRest() throws {
+        var settings = DockWidgetSettings()
+        settings.windows = [config]
+        let tile = String(decoding: try JSONEncoder().encode(config), as: UTF8.self)
+        let json = "{\"windows\":[{\"bad\":1},\(tile)],\"monitor\":{\"readings\":[\"cpu\",\"future\",\"cpu\",\"disk\"],\"alert\":55,\"period\":5}}"
+        let loaded = try JSONDecoder().decode(DockWidgetSettings.self, from: Data(json.utf8))
+        XCTAssertEqual(loaded.windows.map(\.title), ["Build"])
+        XCTAssertEqual(loaded.monitor.readings, [.cpu, .disk])
+        XCTAssertEqual(loaded.monitor.alert, 80)
+        XCTAssertEqual(loaded.monitor.period, 5)
+    }
+
+    func testMonitorKeepsOrderAndStopsAtSix() {
+        var monitor = MonitorConfig()
+        for reading in [MonitorReading.disk, .cpu, .memory, .gpu, .uptime, .battery, .upload] { monitor.toggle(reading) }
+        XCTAssertEqual(monitor.readings, [.disk, .cpu, .memory, .gpu, .uptime, .battery])
+        monitor.toggle(.disk)
+        monitor.toggle(.upload)
+        XCTAssertEqual(monitor.readings, [.cpu, .memory, .gpu, .uptime, .battery, .upload])
+    }
+
+    func testAlertOnlyForLoad() {
+        var monitor = MonitorConfig()
+        XCTAssertTrue(monitor.isHigh(.cpu, 0.8))
+        XCTAssertFalse(monitor.isHigh(.cpu, 0.79))
+        XCTAssertFalse(monitor.isHigh(.battery, 1))
+        XCTAssertFalse(monitor.isHigh(.cpu, nil))
+        monitor.alert = 0
+        XCTAssertFalse(monitor.isHigh(.cpu, 1))
+    }
+
+    // MARK: Какое окно (W5)
+
+    func testFindsSameWindowEvenWithNewTitle() {
+        XCTAssertEqual(MiniWindowMatch.find(config, in: [window(1, title: "Other"), window(2)]), .found(window(1, title: "Other")))
+    }
+
+    func testClosedWindowIsNotReplacedByAlike() {
+        XCTAssertEqual(MiniWindowMatch.find(config, in: [window(2)]), .missing)
+    }
+
+    func testAfterRestartFindsByTitleOrAsks() {
+        XCTAssertEqual(MiniWindowMatch.find(config, in: [window(7, pid: 20), window(8, pid: 20, title: "Log")]), .found(window(7, pid: 20)))
+        XCTAssertEqual(MiniWindowMatch.find(config, in: [window(7, pid: 20), window(8, pid: 20)]), .ambiguous)
+        XCTAssertEqual(MiniWindowMatch.find(config, in: [window(7, pid: 20, app: "com.example.other")]), .missing)
+        var untitled = config
+        untitled.title = ""
+        XCTAssertEqual(MiniWindowMatch.find(untitled, in: [window(7, pid: 20, title: "")]), .missing)
+    }
+
+    // MARK: Захват
+
+    func testPlanTakesOnlyThePartAtTileSize() {
+        let plan = MiniWindowPlan(window: CGSize(width: 1000, height: 500), crop: CGRect(x: 0.5, y: 0, width: 0.5, height: 1), target: CGSize(width: 100, height: 50), scale: 2, isSmooth: false)
+        XCTAssertEqual(plan.source, CGRect(x: 500, y: 0, width: 500, height: 500))
+        XCTAssertEqual([plan.width, plan.height, plan.fps], [100, 100, 1])
+        let small = MiniWindowPlan(window: CGSize(width: 40, height: 20), crop: MiniWindowConfig.whole, target: CGSize(width: 400, height: 400), scale: 2, isSmooth: true)
+        XCTAssertEqual([small.width, small.height, small.fps], [80, 40, 15])
+    }
+
+    func testPrintSeesChangeButNotNoise() {
+        let side = 48
+        func image(_ value: (Int, Int) -> UInt8) -> [UInt8] {
+            var bytes = [UInt8](repeating: 255, count: side * side * 4)
+            for y in 0..<side { for x in 0..<side { for c in 0..<3 { bytes[(y * side + x) * 4 + c] = value(x, y) } } }
+            return bytes.withUnsafeBytes { MiniWindowPrint.of($0.baseAddress!, width: side, height: side, bytesPerRow: side * 4) }
+        }
+        let gray = image { _, _ in 100 }
+        XCTAssertEqual(gray.count, MiniWindowPrint.columns * MiniWindowPrint.rows)
+        XCTAssertFalse(MiniWindowPrint.isChanged(gray, image { _, _ in 101 }))
+        XCTAssertTrue(MiniWindowPrint.isChanged(gray, image { x, y in x < 6 && y < 6 ? 200 : 100 }))
+        XCTAssertFalse(MiniWindowPrint.isChanged([], gray))
+    }
+
+    // MARK: Сигнал (W7)
+
+    func testChangedSignal() {
+        var signal = MiniWindowSignal(.changed)
+        signal.change(now: 1, isWatched: true)
+        XCTAssertFalse(signal.isOn)
+        signal.change(now: 2, isWatched: false)
+        XCTAssertTrue(signal.isOn)
+        signal.clear()
+        XCTAssertFalse(signal.isOn)
+        var none = MiniWindowSignal(.none)
+        none.change(now: 1, isWatched: false)
+        XCTAssertFalse(none.isOn)
+    }
+
+    func testFrozenAfterTenSecondsOfSilence() {
+        var signal = MiniWindowSignal(.frozen)
+        for now in 1...4 { signal.change(now: TimeInterval(now), isWatched: false) }
+        signal.tick(now: 13.9, isVisible: true, isWatched: false)
+        XCTAssertFalse(signal.isOn)
+        signal.tick(now: 14, isVisible: true, isWatched: false)
+        XCTAssertTrue(signal.isOn)
+    }
+
+    func testFrozenIgnoresHiddenWindowsAndSingleChange() {
+        var hidden = MiniWindowSignal(.frozen)
+        for now in 1...4 { hidden.change(now: TimeInterval(now), isWatched: false) }
+        hidden.tick(now: 5, isVisible: false, isWatched: false)
+        hidden.tick(now: 40, isVisible: true, isWatched: false)
+        XCTAssertFalse(hidden.isOn)
+        var once = MiniWindowSignal(.frozen)
+        once.change(now: 1, isWatched: false)
+        once.tick(now: 30, isVisible: true, isWatched: false)
+        XCTAssertFalse(once.isOn)
+    }
+
+    func testCoveredWindow() {
+        let small = CGRect(x: 10, y: 10, width: 50, height: 50), large = CGRect(x: 0, y: 0, width: 100, height: 100)
+        XCTAssertTrue(MiniWindowCover.isCovered(1, in: [(2, large), (1, small)]))
+        XCTAssertFalse(MiniWindowCover.isCovered(1, in: [(1, small), (2, large)]))
+        XCTAssertFalse(MiniWindowCover.isCovered(1, in: [(2, small), (1, large)]))
+        XCTAssertTrue(MiniWindowCover.isCovered(1, in: []))
+    }
+
+    // MARK: Рамка
+
+    func testCropStaysInsideAndNotEmpty() {
+        let crop = CGRect(x: 0.2, y: 0.2, width: 0.5, height: 0.5)
+        XCTAssertEqual(MiniWindowCrop.drag(crop, .bottomRight, to: CGPoint(x: 5, y: 5)), CGRect(x: 0.2, y: 0.2, width: 0.8, height: 0.8))
+        let tiny = MiniWindowCrop.drag(crop, .topLeft, to: CGPoint(x: 0.9, y: 0.9))
+        XCTAssertEqual(tiny.width, MiniWindowCrop.minSide, accuracy: 0.0001)
+        XCTAssertEqual(tiny.maxX, 0.7, accuracy: 0.0001)
+        XCTAssertEqual(MiniWindowCrop.move(crop, by: CGSize(width: 9, height: -9)), CGRect(x: 0.5, y: 0, width: 0.5, height: 0.5))
+    }
+
+    // MARK: Полоса
+
+    func testLayoutLengthMatchesPlaces() throws {
+        XCTAssertEqual(WidgetLayout(tiles: [], readings: [], iconSize: 48, isVertical: false, hasTrash: true).length, 0)
+        for isVertical in [false, true] {
+            let layout = WidgetLayout(tiles: [config, config], readings: [.cpu, .memory], iconSize: 48, isVertical: isVertical, hasTrash: true)
+            let last = try XCTUnwrap(layout.places.last)
+            XCTAssertEqual(last.element, .monitor)
+            XCTAssertEqual(layout.length, last.start + last.length + WidgetLayout.spacing + WidgetLayout.divider)
+        }
+    }
+
+    func testPlaceUnderCursor() throws {
+        let layout = WidgetLayout(tiles: [config], readings: [.cpu], iconSize: 48, isVertical: false, hasTrash: false)
+        func strip(_ placement: DockPlacement, _ frame: CGRect) -> DockWidgetStrip {
+            DockWidgetStrip(display: 1, frame: frame, panel: frame, visible: CGRect(x: 0, y: 0, width: 1000, height: 800), placement: placement, isShown: true)
+        }
+        let bottom = strip(.bottom, CGRect(x: 100, y: 0, width: layout.length, height: 60))
+        XCTAssertEqual(layout.place(at: CGPoint(x: 100 + layout.places[0].start + 1, y: 30), in: bottom)?.element, layout.places[0].element)
+        XCTAssertEqual(layout.place(at: CGPoint(x: 100 + layout.length - 1, y: 30), in: bottom)?.element, .monitor)
+        XCTAssertNil(layout.place(at: CGPoint(x: 100, y: 30), in: bottom))
+        XCTAssertEqual(WidgetLayout.anchor(layout.places[0], in: bottom).y, 60)
+        // Сбоку первый виджет — сверху.
+        let left = strip(.left, CGRect(x: 0, y: 100, width: 60, height: layout.length))
+        XCTAssertEqual(layout.place(at: CGPoint(x: 30, y: 100 + layout.length - layout.places[0].start - 1), in: left)?.element, layout.places[0].element)
+    }
+}

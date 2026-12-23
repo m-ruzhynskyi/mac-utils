@@ -199,9 +199,11 @@ package final class MiniWindowTile: ObservableObject {
         current = wanted
         print = []
         let mine = generation
+        let onFrame: MiniWindowSystem.Frame = { [weak self] in self?.frame($0, $1, mine) }
+        let onStop: @MainActor () -> Void = { [weak self] in self?.stopped(mine) }
         Task {
             do {
-                let started = try await system.capture(wanted.window, wanted.plan, { [weak self] in self?.frame($0, $1, mine) }, { [weak self] in self?.stopped(mine) })
+                let started = try await system.capture(wanted.window, wanted.plan, onFrame, onStop)
                 guard mine == generation else { return await started.stop() }
                 capture = started
                 // Пока запускали, плитку могли увеличить.

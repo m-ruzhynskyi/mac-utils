@@ -1,0 +1,284 @@
+import AppKit
+import IOSurface
+import MUDock
+import XCTest
+@testable import MUDockWidgets
+
+@MainActor
+final class WidgetCenterTests: XCTestCase {
+    private final class Capture: MiniWindowCapture {
+        var plans: [MiniWindowPlan]
+        var isStopped = false
+        let frame: MiniWindowSystem.Frame
+        let stopped: @MainActor () -> Void
+        init(_ plan: MiniWindowPlan, _ frame: @escaping MiniWindowSystem.Frame, _ stopped: @escaping @MainActor () -> Void) { plans = [plan]; self.frame = frame; self.stopped = stopped }
+        func update(_ plan: MiniWindowPlan) async { plans.append(plan) }
+        func stop() async { isStopped = true }
+    }
+
+    private final class Source: MonitorSource {
+        var watched: (Set<MonitorReading>, Int) = ([], 0)
+        var topWatched = false
+        var opened = 0
+        var hidden: Set<MonitorReading> = [.pcPing, .pcPower, .temperature]
+        var top: [MonitorTopApp] = []
+        func isAvailable(_ reading: MonitorReading) -> Bool { !hidden.contains(reading) }
+        func watch(_ readings: Set<MonitorReading>, period: Int, onChange: @escaping @MainActor () -> Void) { watched = (readings, period) }
+        func value(_ reading: MonitorReading) -> MonitorValue? { MonitorValue("50 %", fraction: 0.5) }
+        func watchTop(_ isOn: Bool) { topWatched = isOn }
+        func openTaskManager() { opened += 1 }
+    }
+
+    private var now: TimeInterval = 100
+    private var windows: [DockWidgetWindow] = []
+    private var captures: [Capture] = []
+    private var asked = 0
+    private var canCapture = true
+    private var isAway = false
+    private var isRunning = true
+    private var shown: [CGWindowID] = []
+    private var edited: [UUID?] = []
+    private var listed = 0
+    private var suite = ""
+    private var defaults: UserDefaults!
+
+    override func setUp() async throws {
+        suite = "MUDockWidgetsTests.\(UUID().uuidString)"
+        defaults = UserDefaults(suiteName: suite)
+        windows = [window(1)]
+    }
+
+    override func tearDown() async throws { defaults.removePersistentDomain(forName: suite) }
+
+    private func window(_ id: CGWindowID, pid: pid_t = 10, isOnScreen: Bool = true) -> DockWidgetWindow {
+        DockWidgetWindow(id: id, pid: pid, bundleID: "com.example.build", appName: "Build", title: "Build", frame: CGRect(x: 0, y: 0, width: 800, height: 400), isOnScreen: isOnScreen)
+    }
+
+    private func center() -> DockWidgetsCenter {
+        var system = MiniWindowSystem()
+        system.windows = { self.listed += 1; return self.windows }
+        system.onScreen = { self.windows.filter(\.isOnScreen).map { ($0.id, $0.frame) } }
+        system.canCapture = { self.canCapture }
+        system.requestCapture = { self.asked += 1 }
+        system.frontPID = { nil }
+        system.isAway = { self.isAway }
+        system.now = { self.now }
+        system.show = { self.shown.append($0.id) }
+        system.capture = { _, plan, frame, stopped in
+            let capture = Capture(plan, frame, stopped)
+            self.captures.append(capture)
+            return capture
+        }
+        let center = DockWidgetsCenter(store: DockWidgetStore(defaults), system: system)
+        center.isDockRunning = { self.isRunning }
+        center.veil = { DockVeil() }
+        center.changed = {}
+        center.noteWindows = {}
+        center.openEditor = { self.edited.append($0) }
+        center.editorNumber = { 0 }
+        return center
+    }
+
+    private func strip(_ center: DockWidgetsCenter, isShown: Bool = true) -> DockWidgetStrip {
+        let size = DockController.shared.settings.iconSize.points
+        let length = center.layout(iconSize: size, isVertical: false, hasTrash: true).length
+        let frame = CGRect(x: 100, y: 0, width: length, height: 70)
+        return DockWidgetStrip(display: 1, frame: frame, panel: frame, visible: CGRect(x: 0, y: 0, width: 1400, height: 900), placement: .bottom, isShown: isShown)
+    }
+
+    private func surface() throws -> IOSurface {
+        try XCTUnwrap(IOSurface(properties: [.width: 4, .height: 4, .bytesPerElement: 4, .pixelFormat: UInt32(0x42475241)]))
+    }
+
+    private func settle() async { for _ in 0..<20 { await Task.yield() } }
+
+    // MARK: Мини-окно
+
+    func testNothingHappensWithoutWidgets() async {
+        let center = center()
+        center.update([], cursor: .zero)
+        center.tick()
+        await settle()
+        XCTAssertTrue(center.span(placement: .bottom, iconSize: 48, hasTrash: true).isEmpty)
+        XCTAssertEqual([listed, asked, captures.count], [0, 0, 0])
+        XCTAssertTrue(center.windowNumbers.isEmpty)
+    }
+
+    /// Разрешение просим только по клику «Добавить мини-окно».
+    func testPermissionIsAskedOnlyWhenAdding() async {
+        canCapture = false
+        let center = center(), editor = WidgetsEditorModel(center: center)
+        XCTAssertNotNil(center.add(window(1)))
+        center.update([strip(center)], cursor: .zero)
+        center.tick()
+        XCTAssertEqual(center.tiles.values.first?.status, .denied)
+        editor.select(center.settings.windows[0].id)
+        XCTAssertEqual(asked, 0)
+        editor.add()
+        XCTAssertEqual(asked, 1)
+        XCTAssertTrue(editor.needsPermission)
+        XCTAssertEqual(captures.count, 0)
+    }
+
+    func testCaptureRunsOnlyWhileTileIsVisible() async throws {
+        let center = center()
+        center.add(window(1))
+        center.update([strip(center)], cursor: .zero)
+        await settle()
+        let capture = try XCTUnwrap(captures.first)
+        XCTAssertEqual(capture.plans[0].fps, 1)
+        now += 1
+        center.update([strip(center, isShown: false)], cursor: .zero)
+        await settle()
+        XCTAssertTrue(capture.isStopped)
+        now += 1
+        center.update([strip(center)], cursor: .zero)
+        await settle()
+        XCTAssertEqual(captures.count, 2)
+        isAway = true
+        center.tick()
+        await settle()
+        XCTAssertTrue(captures[1].isStopped)
+    }
+
+    func testClosedWindowTurnsGrayAndReplacementKeepsTile() async throws {
+        let center = center()
+        let id = try XCTUnwrap(center.add(window(1)))
+        center.update([strip(center)], cursor: .zero)
+        await settle()
+        windows = [window(2)]
+        for _ in 0..<MiniWindowTile.missesForClosed { now += 1; center.tick() }
+        await settle()
+        XCTAssertEqual(center.tiles[id]?.status, .missing)
+        XCTAssertTrue(captures[0].isStopped)
+        center.click(.tile(id), on: 1)
+        XCTAssertEqual(edited, [id])
+        XCTAssertEqual(center.add(window(2), replacing: id), id)
+        now += 1
+        center.tick()
+        await settle()
+        XCTAssertEqual(center.tiles[id]?.window?.id, 2)
+        XCTAssertEqual(center.settings.windows.count, 1)
+    }
+
+    func testPausedWhenWindowIsElsewhere() async throws {
+        let center = center()
+        let id = try XCTUnwrap(center.add(window(1)))
+        center.update([strip(center)], cursor: .zero)
+        await settle()
+        captures[0].frame(try surface(), [0])
+        XCTAssertEqual(center.tiles[id]?.status, .live)
+        windows = [window(1, isOnScreen: false)]
+        now += 4
+        center.tick()
+        XCTAssertEqual(center.tiles[id]?.status, .paused)
+        XCTAssertNotNil(center.tiles[id]?.picture.surface)
+    }
+
+    func testRestartedAppIsRememberedInSettings() async throws {
+        let center = center()
+        center.add(window(1))
+        windows = [window(9, pid: 77)]
+        center.update([strip(center)], cursor: .zero)
+        await settle()
+        XCTAssertEqual(center.settings.windows[0].windowID, 9)
+        XCTAssertEqual(DockWidgetStore(defaults).load().windows[0].pid, 77)
+        XCTAssertEqual(captures.count, 1)
+    }
+
+    func testDotAppearsAndClickClearsItAndOpensWindow() async throws {
+        let center = center()
+        let id = try XCTUnwrap(center.add(window(1)))
+        center.settings.windows[0].signal = .changed
+        center.update([strip(center)], cursor: .zero)
+        await settle()
+        let capture = try XCTUnwrap(captures.last)
+        capture.frame(try surface(), [10])
+        XCTAssertFalse(try XCTUnwrap(center.tiles[id]).hasDot)
+        capture.frame(try surface(), [90])
+        XCTAssertTrue(try XCTUnwrap(center.tiles[id]).hasDot)
+        center.click(.tile(id), on: 1)
+        XCTAssertFalse(try XCTUnwrap(center.tiles[id]).hasDot)
+        XCTAssertEqual(shown, [1])
+    }
+
+    func testFailedCaptureIsRetriedLater() async {
+        let center = center()
+        center.add(window(1))
+        center.update([strip(center)], cursor: .zero)
+        await settle()
+        captures[0].stopped()
+        now += 1
+        center.tick()
+        await settle()
+        XCTAssertEqual(captures.count, 1)
+        now += MiniWindowTile.retryAfter
+        center.tick()
+        await settle()
+        XCTAssertEqual(captures.count, 2)
+    }
+
+    func testPulledTileLeavesPanelAndReturns() throws {
+        let center = center()
+        let id = try XCTUnwrap(center.add(window(1)))
+        center.update([strip(center)], cursor: .zero)
+        center.pull(id)
+        XCTAssertEqual(center.out, [id])
+        XCTAssertTrue(center.span(placement: .bottom, iconSize: 48, hasTrash: true).isEmpty)
+        XCTAssertNotNil(center.target(center.settings.windows[0]))
+        center.putBack(id)
+        XCTAssertTrue(center.out.isEmpty)
+        XCTAssertFalse(center.span(placement: .bottom, iconSize: 48, hasTrash: true).isEmpty)
+        center.pull(id)
+        isRunning = false
+        center.update([], cursor: .zero)
+        XCTAssertTrue(center.out.isEmpty)
+    }
+
+    func testNoMoreThanThree() {
+        let center = center()
+        for id in 1...4 { center.add(window(CGWindowID(id))) }
+        XCTAssertEqual(center.settings.windows.count, 3)
+    }
+
+    // MARK: Монитор
+
+    func testMonitorCollectsOnlyChosenAndOnlyWhenVisible() {
+        let center = center(), source = Source()
+        center.monitor.source = source
+        center.settings.monitor.readings = [.cpu, .pcPing]
+        center.update([strip(center)], cursor: .zero)
+        center.tick()
+        XCTAssertEqual(source.watched.0, [.cpu])
+        XCTAssertEqual(source.watched.1, 2)
+        XCTAssertEqual(center.monitor.values[.cpu]?.text, "50 %")
+        center.update([strip(center, isShown: false)], cursor: .zero)
+        center.tick()
+        XCTAssertTrue(source.watched.0.isEmpty)
+    }
+
+    func testMonitorClickOpensAndClosesTopApps() {
+        let center = center(), source = Source()
+        center.monitor.source = source
+        center.settings.monitor.readings = [.cpu]
+        center.update([strip(center)], cursor: .zero)
+        center.click(.monitor, on: 1)
+        XCTAssertTrue(source.topWatched)
+        XCTAssertEqual(center.busyDisplay, 1)
+        center.click(.monitor, on: 1)
+        XCTAssertFalse(source.topWatched)
+        XCTAssertNil(center.busyDisplay)
+    }
+
+    /// Открытый список показаний не должен сам подключаться к интернету.
+    func testEditorDoesNotPingInternet() {
+        let center = center(), source = Source()
+        center.monitor.source = source
+        center.watchForEditor(true)
+        XCTAssertTrue(source.watched.0.contains(.cpu))
+        XCTAssertFalse(source.watched.0.contains(.internetPing))
+        XCTAssertFalse(source.watched.0.contains(.pcPing))
+        center.watchForEditor(false)
+        XCTAssertTrue(source.watched.0.isEmpty)
+    }
+}

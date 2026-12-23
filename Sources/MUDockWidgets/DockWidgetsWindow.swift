@@ -318,7 +318,7 @@ private struct CropView: View {
         Image(decorative: image, scale: 2).resizable().aspectRatio(aspect, contentMode: .fit)
             .overlay { GeometryReader { box in frame(box.size) } }
             .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
-            .frame(maxHeight: 380)
+            .frame(maxHeight: 380, alignment: .top)
     }
 
     private func frame(_ size: CGSize) -> some View {
@@ -370,6 +370,11 @@ private struct MonitorEditor: View {
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
                     }
+                }
+                if !center.readings.isEmpty {
+                    MonitorTileView(model: monitor, config: config, readings: center.readings,
+                                    size: CGSize(width: WidgetLayout.monitor(center.readings, isVertical: false), height: 48), isVertical: false, hidesTips: true,
+                                    click: {}, edit: {}, remove: {}).allowsHitTesting(false)
                 }
                 Text(L("До шести показаний, на панели они стоят в том порядке, в каком вы их включили. Клик по монитору покажет, кто грузит Mac."))
                     .font(DS.Font.rowSub).foregroundStyle(.dsMute).fixedSize(horizontal: false, vertical: true)
