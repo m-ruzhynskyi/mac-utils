@@ -35,7 +35,7 @@ function loadPage({ mu = null, capture }) {
     document: { createElement: () => element(), querySelectorAll: () => [] },
     navigator: { mediaDevices: { getDisplayMedia: async (constraints) => { calls.captures.push(constraints); return capture(constraints); } } },
     store: { get: (_k, fallback) => fallback, set() {} },
-    status: (text) => calls.status.push(text),
+    status: (text) => calls.status.push(text), passing: (text) => calls.status.push(text),
     stopHost() {}, showMuteApps() {}, canSwitchMonitors: () => false, allowSwitch: () => false,
     openHost: async () => { calls.opened++; return true; },
     startCapture() { calls.started++; }, announceDisplays() {},

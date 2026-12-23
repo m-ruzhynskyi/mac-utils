@@ -65,7 +65,7 @@ function page({ mu = {}, live = async (ids) => Object.fromEntries(ids.map((id) =
     ${cut('let viewKind = "", viewHostVideo', 'function playPCM')}
     ${cut('// Связь оборвалась — захват не останавливаем', '$("watch").onclick = watch;')}
     this.setCapture = () => { capture = { timer: { cancel() {} }, stream: { getTracks: () => [] } }; hostSocket = new WebSocket('host'); return hostSocket; };
-    this.reconnectHost = reconnectHost; this.watch = watch; this.stopHost = stopHost; this.hostStopped = hostStopped;
+    this.reconnectHost = reconnectHost; this.watch = watch; this.stopHost = stopHost; this.hostStopped = hostStopped; this.passing = passing; this.status = status;
     this.get = () => ({ watching, viewSocket, capture });
   `.replace(cut('function setViewVideo(', '\nfunction stopWatch'), 'function setViewVideo(kind, host) { viewKind = kind; viewHostVideo = host; }\n'), context);
   const socket = () => sockets.at(-1);
@@ -251,4 +251,35 @@ test('трансляция остановилась, пока смотрят ч�
   note.children.at(-1).children.find((b) => b.text === 'Закрыть').onclick();
   assert.equal(note.style.display, 'none');
   assert.equal(p.context.get().watching, true);
+});
+
+test('итог своего действия гаснет сам и по клику; следующее сообщение старый срок не трогает', () => {
+  const p = page(), box = p.$('status');
+  const stop = () => { p.context.setCapture(); p.context.stopHost('Трансляция остановлена', p.context.passing); return p.timers.at(-1); };
+
+  let timer = stop();
+  assert.deepEqual([box.text, box.style.display, timer.ms], ['Трансляция остановлена', '', 5000]);
+  timer.fn();
+  assert.deepEqual([box.text, box.style.display, box.onclick], ['', 'none', null]);
+
+  timer = stop(); box.onclick();
+  assert.equal(box.style.display, 'none');
+  assert.equal(timer.fn, null, 'клик снял таймер');
+
+  timer = stop(); p.context.status('Подключаюсь…');
+  assert.equal(timer.fn, null, 'новое сообщение не погаснет по чужому сроку');
+  assert.deepEqual([box.text, box.style.display, box.onclick, box.classList.contains('passing')], ['Подключаюсь…', '', null, false]);
+});
+
+test('ошибка и остановка не по своей воле ждут человека', () => {
+  const p = page(), box = p.$('status');
+  p.context.setCapture(); p.context.stopHost('Нет ключа');
+  assert.deepEqual([box.style.display, box.onclick, p.timers.filter((t) => t.fn).length], ['', null, 0]);
+  p.context.setCapture(); p.context.hostStopped('Связь с сервером прервалась.');
+  assert.deepEqual([box.style.display, box.onclick, p.timers.filter((t) => t.fn).length], ['', null, 0]);
+});
+
+test('кнопки «Завершить», «Отключиться» и отмена выбора показывают гаснущий итог', () => {
+  for (const code of ['$("stop").onclick = () => stopHost("Трансляция остановлена", passing);', 'stopWatch(); passing("Вы отключились от трансляции");',
+    'return passing("Трансляция отменена");']) assert.ok(html.includes(code), code);
 });

@@ -119,6 +119,7 @@
             border: 1px solid var(--line); box-shadow: var(--shadow); font-weight: 600; }
   #status::before { content: "i"; position: absolute; left: 18px; top: 16px; width: 26px; height: 26px; border-radius: 9px; display: grid; place-items: center;
                     background: var(--acc); color: var(--acc-ink); font: 800 14px/1 var(--mono); }
+  #status.passing { cursor: pointer; }
   #status .muted { display: block; margin-top: 4px; font-weight: 500; }
   #status .row { display: flex; gap: 8px; margin-top: 12px; flex-wrap: wrap; }
   #status b, #status .muted { overflow-wrap: anywhere; }
@@ -353,7 +354,20 @@ let viewSocket = null, hostSocket = null, watchingId = null, audio = null, playA
 let watching = false;
 let forceKey = true;
 
-function status(text) { $("stage").classList.remove("frozen"); $("status").innerHTML = text; $("status").style.display = text ? "" : "none"; }
+function status(text) {
+  clearTimeout(passingTimer); $("status").onclick = null; $("status").classList.remove("passing");
+  $("stage").classList.remove("frozen"); $("status").innerHTML = text; $("status").style.display = text ? "" : "none";
+}
+// Итог собственного действия («Трансляция остановлена»): решать нечего, поэтому гаснет сам — без фокуса и клика; клик убирает сразу.
+// Ошибки и карточки с кнопками — через status и statusCard: они ждут человека.
+const PASSING_MS = 5000;
+let passingTimer = 0;
+const passing = (text) => {
+  status(text);
+  $("status").classList.add("passing");
+  $("status").onclick = () => status("");
+  passingTimer = setTimeout(() => status(""), PASSING_MS);
+};
 // Сообщение с кнопками: заголовок, пояснения (каждое — отдельной строкой, имена — только текстом), действия. frozen — на экране
 // остался последний кадр: притушен, чтобы не приняли за живой.
 function fillCard(box, { title, lines = [], actions = [] }) {
@@ -1408,7 +1422,7 @@ function playH264(bytes, now = performance.now()) {
 }
 // </view-video>
 
-$("leave").onclick = () => { stopWatch(); status("Вы отключились от трансляции"); };
+$("leave").onclick = () => { stopWatch(); passing("Вы отключились от трансляции"); };
 // Подпись «Видео · видеокарта / без видеокарты / Картинки» у зрителя: тип кадров — по пакетам, режим — от ведущего.
 let viewKind = "", viewHostVideo = "", lastH264At = -Infinity;
 function setViewVideo(kind, host) {
@@ -1675,7 +1689,7 @@ async function share() {
   if (window.mu) {
     const picked = await pickSource();
     if (picked === "not-chosen") return status(CAPTURE_NOT_CHOSEN);
-    if (!picked) return status("Трансляция отменена");
+    if (!picked) return passing("Трансляция отменена");
   }
   // Звук системы просим, только если он нужен (в приложении для Windows звук без выбранных программ идёт отдельно).
   const wantAudio = window.mu ? $("withAudio").checked && !useHelperAudio : true;
@@ -2432,7 +2446,7 @@ function tellBar(switched) {
 }
 async function onBarCommand(command) {
   if (!capture) return;
-  if (command?.type === "stop") return stopHost("Трансляция остановлена");
+  if (command?.type === "stop") return stopHost("Трансляция остановлена", passing);
   if (command?.type === "mute" && Array.isArray(command.muted)) {
     store.set("mu-muted-apps", command.muted); window.mu.setMuted(command.muted);
     if ($("mutePanel").style.display === "block") showMutePanel();
@@ -2598,7 +2612,7 @@ function hostStopped(reason, again = true) {
 // Окно закрыли или страницу перезагрузили посреди эфира: relay должен узнать, что трансляция закончена, а не ждать 45 с.
 window.addEventListener("pagehide", () => { if (capture || hostSocket) stopHost(); });
 
-function stopHost(message) {
+function stopHost(message, show = status) {
   audience = []; $("gameButton").style.display = "none";
   hostVideoMode = ""; hostMarks.length = 0; $("hostMarks").style.display = "none";
   hostAttempt = 0;
@@ -2617,13 +2631,13 @@ function stopHost(message) {
   $("live").style.display = "none";
   $("share").style.display = "";
   if (window.mu && window.mu.stopped) window.mu.stopped();
-  if (message) status(message);
+  if (message) show(message);
 }
 
 $("watch").onclick = watch;
 $("code").onkeydown = (e) => { if (e.key === "Enter") watch(); };
 $("share").onclick = share;
-$("stop").onclick = () => stopHost("Трансляция остановлена");
+$("stop").onclick = () => stopHost("Трансляция остановлена", passing);
 if (window.mu) document.querySelector("header b").textContent = `Mac Utils Share ${window.mu.version}`;
 initPeople();
 const fromLink = new URLSearchParams(location.search).get("code");
