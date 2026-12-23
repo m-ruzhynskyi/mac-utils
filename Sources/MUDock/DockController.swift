@@ -130,7 +130,7 @@ package final class DockController: ObservableObject {
         guard isRunning, system.isActive else { return keeper.update(edge: .bottom, displays: [], neighbours: []) }
         let front = NSWorkspace.shared.frontmostApplication?.bundleIdentifier
         let edge = system.edge
-        let guarded = DockEdgeKeeper.guarded(states, edge: edge, isStreamFront: environment.isStream(front))
+        let guarded = DockEdgeKeeper.guarded(states, isStreamFront: environment.isStream(front))
         keeper.update(edge: edge, displays: guarded.sorted().map(CGDisplayBounds),
                       neighbours: NSScreen.screens.compactMap(\.displayID).map(CGDisplayBounds))
     }

@@ -208,8 +208,9 @@ final class DockEdgeKeeper {
         CGAssociateMouseAndMouseCursorPosition(1)
     }
 
-    /// Где держать курсор: панель у того же края, что системный Dock, и экран не занят окном целиком. Стрим впереди — нигде.
-    nonisolated static func guarded(_ states: [DockPanelState], edge: DockPlacement, isStreamFront: Bool) -> Set<CGDirectDisplayID> {
-        isStreamFront ? [] : Set(states.filter { $0.placement == edge && !$0.isCovered }.map(\.displayID))
+    /// Где держать курсор: на каждом экране с нашей панелью, у какого бы края она ни стояла, — край берём у системного Dock.
+    /// Экран занят окном целиком или без панели («нет») — свободен. Стрим впереди — нигде.
+    nonisolated static func guarded(_ states: [DockPanelState], isStreamFront: Bool) -> Set<CGDirectDisplayID> {
+        isStreamFront ? [] : Set(states.filter { !$0.isCovered }.map(\.displayID))
     }
 }
