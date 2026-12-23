@@ -1,4 +1,4 @@
-import MUDockWidgets
+import MUDock
 import MUPCStatus
 import XCTest
 @testable import MacUtils

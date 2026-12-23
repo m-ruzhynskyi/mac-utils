@@ -1,7 +1,6 @@
 import CoreGraphics
 import Foundation
 import IOSurface
-import MUDock
 
 /// Какое окно показывать (W5). Не угадываем: подходят несколько — спрашиваем человека.
 package enum MiniWindowMatch: Equatable {

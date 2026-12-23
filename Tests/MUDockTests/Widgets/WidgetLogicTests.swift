@@ -1,7 +1,6 @@
 import CoreGraphics
-import MUDock
 import XCTest
-@testable import MUDockWidgets
+@testable import MUDock
 
 final class WidgetLogicTests: XCTestCase {
     private func window(_ id: CGWindowID, pid: pid_t = 10, app: String = "com.example.build", title: String = "Build") -> DockWidgetWindow {
@@ -12,7 +11,7 @@ final class WidgetLogicTests: XCTestCase {
     // MARK: Настройки
 
     func testNothingByDefaultAndRoundTrip() throws {
-        let name = "MUDockWidgetsTests.\(UUID().uuidString)", defaults = try XCTUnwrap(UserDefaults(suiteName: name))
+        let name = "MUDockTests.widgets.\(UUID().uuidString)", defaults = try XCTUnwrap(UserDefaults(suiteName: name))
         defer { defaults.removePersistentDomain(forName: name) }
         let store = DockWidgetStore(defaults)
         XCTAssertTrue(store.load().windows.isEmpty)

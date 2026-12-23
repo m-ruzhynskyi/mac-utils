@@ -1,7 +1,6 @@
 import AppKit
 import MUCore
 import MUDesign
-import MUDock
 import SwiftUI
 
 /// Карточка у панели: крупная картинка или список тяжёлых программ. Фокус не берёт. Одно окно на всё время: его номер

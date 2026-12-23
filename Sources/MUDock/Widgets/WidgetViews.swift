@@ -1,6 +1,5 @@
 import AppKit
 import MUDesign
-import MUDock
 import SwiftUI
 
 /// Последний кадр плитки; SwiftUI на каждый кадр не перерисовывается.

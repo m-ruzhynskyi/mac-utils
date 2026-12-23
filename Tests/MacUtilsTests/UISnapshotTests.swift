@@ -3,8 +3,7 @@ import IOSurface
 import SwiftUI
 import XCTest
 @testable import MacUtils
-import MUDock
-@testable import MUDockWidgets
+@testable import MUDock
 @testable import MUCore
 @testable import MUDesign
 import MUPCPower

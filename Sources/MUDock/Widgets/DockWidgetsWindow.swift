@@ -1,7 +1,6 @@
 import AppKit
 import MUCore
 import MUDesign
-import MUDock
 import MUL10n
 import ScreenCaptureKit
 import SwiftUI

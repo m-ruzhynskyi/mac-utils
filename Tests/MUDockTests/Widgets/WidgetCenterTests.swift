@@ -1,8 +1,7 @@
 import AppKit
 import IOSurface
-import MUDock
 import XCTest
-@testable import MUDockWidgets
+@testable import MUDock
 
 @MainActor
 final class WidgetCenterTests: XCTestCase {
@@ -43,7 +42,7 @@ final class WidgetCenterTests: XCTestCase {
     private var defaults: UserDefaults!
 
     override func setUp() async throws {
-        suite = "MUDockWidgetsTests.\(UUID().uuidString)"
+        suite = "MUDockTests.widgets.\(UUID().uuidString)"
         defaults = UserDefaults(suiteName: suite)
         windows = [window(1)]
     }

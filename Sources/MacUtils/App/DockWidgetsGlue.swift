@@ -2,7 +2,6 @@ import Combine
 import Foundation
 import MUCore
 import MUDock
-import MUDockWidgets
 import MUL10n
 import MUPCStatus
 

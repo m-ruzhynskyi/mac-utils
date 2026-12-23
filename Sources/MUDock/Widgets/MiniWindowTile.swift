@@ -1,7 +1,6 @@
 import AppKit
 import CoreMedia
 import MUCore
-import MUDock
 import ScreenCaptureKit
 
 /// Идущий захват: в тестах — подмена.

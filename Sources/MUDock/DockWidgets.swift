@@ -30,7 +30,7 @@ package struct DockWidgetStrip: Equatable, Sendable {
     }
 }
 
-/// Виджеты между программами и корзиной. Панель о них знает только это: сами виджеты — в `MUDockWidgets`.
+/// Виджеты между программами и корзиной. Панель о них знает только это: сами виджеты — в папке `Widgets`.
 @MainActor
 package protocol DockWidgets: AnyObject {
     func span(placement: DockPlacement, iconSize: CGFloat, hasTrash: Bool) -> DockWidgetSpan

@@ -3,7 +3,6 @@ import SwiftUI
 import MUCore
 import MUDesign
 import MUDock
-import MUDockWidgets
 
 // MARK: - Dock
 

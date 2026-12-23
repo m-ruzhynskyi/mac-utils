@@ -1,7 +1,6 @@
 import AppKit
 import MUCore
 import MUDesign
-import MUDock
 import SwiftUI
 
 /// Виджеты Dock: настройки, плитки мини-окон, «Монитор», карточка у панели и вытащенные окна.

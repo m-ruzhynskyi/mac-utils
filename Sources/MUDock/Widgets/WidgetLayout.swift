@@ -1,6 +1,5 @@
 import CoreGraphics
 import Foundation
-import MUDock
 
 /// Что где стоит в полосе виджетов. Без системы: проверяется тестами.
 package struct WidgetLayout: Equatable {
