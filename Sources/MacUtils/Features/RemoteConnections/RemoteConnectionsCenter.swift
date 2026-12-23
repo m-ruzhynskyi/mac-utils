@@ -502,10 +502,17 @@ final class RemoteConnectionsCenter: ObservableObject {
     /// а зарегистрированная клавиша отнимала бы сочетание у всех программ. Вызывается на каждую смену настроек.
     static func syncHotKey(defaults: UserDefaults = .standard) {
         let hotKeys = HotKeyCenter.shared
-        for action in [HotKeyAction.remoteConnections, .adminPassword] {
-            let id = action.hotKeyID, combo = action.defaultCombo
-            guard hasFile(defaults: defaults) else { hotKeys.unregister(id: id); continue }
-            hotKeys.register(id: id, keyCode: combo.keyCode, modifiers: combo.modifiers) { AppRouter.shared.runHotKey(id) }
+        guard hasFile(defaults: defaults) else {
+            hotKeys.unregister(id: HotKeyID.remoteConnections)
+            hotKeys.unregister(id: HotKeyID.adminPassword)
+            return
+        }
+        let palette = HotKeyAction.remoteConnections.defaultCombo, password = HotKeyAction.adminPassword.defaultCombo
+        hotKeys.register(id: HotKeyID.remoteConnections, keyCode: palette.keyCode, modifiers: palette.modifiers) {
+            AppRouter.shared.runHotKey(HotKeyID.remoteConnections)
+        }
+        hotKeys.register(id: HotKeyID.adminPassword, keyCode: password.keyCode, modifiers: password.modifiers) {
+            AppRouter.shared.runHotKey(HotKeyID.adminPassword)
         }
     }
 
