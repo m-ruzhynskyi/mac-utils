@@ -1001,7 +1001,9 @@ async function confirmLargeSend({ count, total }) {
 // Скрытая страница ретранслятора для уведомлений о начале (share-people.js): без показа и захвата, мост — только люди.
 function createPeoplePage(onFail) {
   const page = new BrowserWindow({ width: 400, height: 300, show: false, skipTaskbar: true, title: "MU Station · Люди",
-    webPreferences: { preload: path.join(__dirname, "share-people-preload.js"), contextIsolation: true, sandbox: true, nodeIntegration: false } });
+    webPreferences: { preload: path.join(__dirname, "share-people-preload.js"), contextIsolation: true, sandbox: true, nodeIntegration: false,
+      // Таймеры скрытого окна не растягиваются: опоздавший опрос дал бы повторное уведомление (GAP_MS в share-people.js).
+      backgroundThrottling: false } });
   const stay = (event, url) => { if (!guard.navigationAllowed(event?.url ?? url)) event.preventDefault(); };
   for (const name of ["will-navigate", "will-frame-navigate", "will-redirect"]) page.webContents.on(name, stay);
   let closed = false;
