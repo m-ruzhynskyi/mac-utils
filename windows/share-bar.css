@@ -4,7 +4,9 @@
 * { box-sizing: border-box; }
 html, body { margin: 0; background: transparent; overflow: hidden; user-select: none; }
 body { font: 500 14px/1.35 "Segoe UI Variable", "Segoe UI", system-ui, sans-serif; color: var(--text); }
-#box { display: inline-block; max-width: 1100px; padding: 8px; background: var(--panel); border: 1px solid var(--line); border-radius: 16px; -webkit-app-region: drag; }
+#box { display: inline-block; max-width: 1100px; padding: 8px; background: var(--panel); border: 1px solid var(--line); border-radius: 16px; cursor: grab; touch-action: none; }
+#box.dragging, #box.dragging * { cursor: grabbing; }
+.list { cursor: default; touch-action: auto; }
 /* Пока защита от захвата не подтверждена, зрители могли бы увидеть окно: оно пустое (размер при этом известен). */
 body:not(.safe) #box { visibility: hidden; }
 .row { display: flex; align-items: center; gap: 8px; white-space: nowrap; }
@@ -12,7 +14,6 @@ body:not(.safe) #box { visibility: hidden; }
 .dot { flex: none; width: 10px; height: 10px; margin-left: 6px; border-radius: 50%; background: var(--rec); }
 .dot.warn { background: var(--warn); }
 b { font-weight: 700; margin-right: 4px; }
-button, label { -webkit-app-region: no-drag; }
 button { min-height: 32px; padding: 0 12px; font: inherit; font-weight: 600; color: var(--text); background: var(--field); border: 1px solid var(--line); border-radius: 10px; cursor: pointer; }
 button:hover { border-color: var(--mute); }
 button:focus-visible { outline: 2px solid var(--acc); outline-offset: 2px; }

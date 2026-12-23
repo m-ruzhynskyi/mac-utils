@@ -11,5 +11,6 @@ contextBridge.exposeInMainWorld("bar", {
   onUndo: (cb) => { ipcRenderer.on("draw:undo", () => cb()); },
   onClear: (cb) => { ipcRenderer.on("draw:clear", () => cb()); },
   act: (name, arg) => ipcRenderer.send("bar:act", String(name), arg),
+  drag: (phase) => ipcRenderer.send("bar:drag", String(phase)), // start | move | end; где курсор, main знает сам
   size: (w, h) => ipcRenderer.send("bar:size", { w: Number(w), h: Number(h) }),
 });
