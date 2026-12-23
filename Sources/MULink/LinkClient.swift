@@ -1,6 +1,8 @@
 import Combine
+import CryptoKit
 import Foundation
 import MUCore
+import MULinkCrypto
 
 /// Клиент MU Link на Mac: подключается к ПК (сам Mac ничего не слушает), сопряжение кодом, пульс, `status`, повторы.
 /// Сеть и состояние — на своей очереди; `@Published` меняются на главной.
@@ -15,6 +17,9 @@ package final class LinkClient: ObservableObject, @unchecked Sendable {
         case forgotten
         /// Ошибка протокола или подписи.
         case protocolError(String)
+        /// Ответ по старому протоколу там, где ждали v2: с меткой «умею v2» — в соединение вмешались; без неё — ПК стал старше
+        /// или кто-то вмешивается.
+        case downgraded(tampered: Bool)
 
         package var text: String {
             switch self {
@@ -23,6 +28,9 @@ package final class LinkClient: ObservableObject, @unchecked Sendable {
             case .otherPC: return L("По этому адресу другой ПК")
             case .forgotten: return L("ПК не знает этот Mac — свяжите заново")
             case .protocolError(let message): return L("Ошибка связи: %@", message)
+            case .downgraded(tampered: true): return L("Связь прервана: похоже, кто-то вмешивается в соединение")
+            case .downgraded(tampered: false):
+                return L("Связь отклонена: %@ на ПК старой версии или кто-то вмешивается. Обновите %@", PCAppName.current, PCAppName.current)
             }
         }
 
@@ -57,6 +65,14 @@ package final class LinkClient: ObservableObject, @unchecked Sendable {
         case codeBurned
         case closed
         case failed(Reason)
+        /// С этого Mac уже две неверные попытки: предел ПК на один адрес, пока не откроют новый код.
+        case rateLimited
+        /// ПК занят сопряжением с другим Mac.
+        case busy
+        /// ПК говорит только по старому протоколу: новые пары — только по v2.
+        case updatePC
+        /// ПК новее и просит обновить Mac Utils (`update-required` — отказ старой стороне).
+        case updateMac
         /// Mac не начал сопряжение: адрес не Tailscale или Tailscale выключен (аудит F1) — причина для человека.
         case refused(String)
 
@@ -66,6 +82,10 @@ package final class LinkClient: ObservableObject, @unchecked Sendable {
             case .refused(let why): return why
             case .badCode(let left): return left.map { L("Неверный код, осталось попыток: %lld", $0) } ?? L("Неверный код")
             case .codeBurned: return L("Код сгорел после 5 неверных попыток. На ПК снова откройте «Связать с Mac» — появится новый код")
+            case .rateLimited: return L("Слишком много неверных попыток с этого Mac. На ПК снова откройте «Связать с Mac» — появится новый код")
+            case .busy: return L("ПК сейчас связывается с другим Mac. Попробуйте ещё раз")
+            case .updatePC: return L("Чтобы связать, обновите %@ на ПК", PCAppName.current)
+            case .updateMac: return L("Обновите Mac Utils, чтобы связать")
             case .closed: return L("На ПК не открыто «Связать с Mac» или код истёк")
             case .failed(let reason): return reason.text
             }
@@ -116,6 +136,9 @@ package final class LinkClient: ObservableObject, @unchecked Sendable {
     /// Что умеет ПК на связи (`caps` из его hello); пусто — нет связи.
     @Published package private(set) var capabilities: [String] = []
 
+    /// Защищён ли сеанс (протокол v2): nil — нет связи, false — ПК старый и связь идёт по v1.
+    @Published package private(set) var isProtected: Bool?
+
     /// Можно ли сейчас положить картинку в буфер ПК: на связи и ПК умеет `clip-image`.
     /// Можно ли отправлять файлы: на связи и ПК умеет `files` (§7).
     package var canSendFiles: Bool {
@@ -134,7 +157,10 @@ package final class LinkClient: ObservableObject, @unchecked Sendable {
         return false
     }
 
+    /// Ключ трансляции: им Mac связан с ПК до v2.
     package let signer: LinkSigner
+    /// Отдельный ключ MU Link; nil — нет (самопроверка, часть тестов): тогда всегда `signer`.
+    private let identity: LinkIdentity?
     /// Имя приложения ПК идёт в тексты Mac (`PCAppName`) только от первого ПК: тексты буфера, файлов и ссылок — про него.
     private let reportsAppName: Bool
     package let appVersion: String
@@ -172,7 +198,15 @@ package final class LinkClient: ObservableObject, @unchecked Sendable {
     /// Сеть для проверки адреса перед сопряжением (только Tailscale, аудит F1); nil — любой адрес (тесты и самопроверка
     /// на loopback).
     private let pairingNetwork: LinkTailscale.Env?
+    /// Связь с прежним ПК на время сопряжения: кому и от какого ключа Mac слать `unpair`, если новая пара создана.
+    private var previous: (connection: LinkConnection, pcKey: String, macKey: String)?
     private var phase = Phase.idle
+    /// Ключ этого подключения и отдельный ли он.
+    private var active: (signer: LinkSigner, isLinkKey: Bool)?
+    /// ПК не узнал отдельный ключ, хотя смена могла пройти: одно подключение прежним ключом.
+    private var oldKeyOnce = false
+    /// `lastError` пришёл от проверенного ПК (после его подписи).
+    private var lastErrorVerified = false
     private var lastError: LinkMessage?
     private var qState: State = .notPaired
     private var pcCaps: [String] = []
@@ -196,9 +230,28 @@ package final class LinkClient: ObservableObject, @unchecked Sendable {
     private let clipAckTimeout: TimeInterval
     private let clipRetryWindow: TimeInterval
 
-    private enum Phase { case idle, waitHello(nonce: String), waitPaired(pc: LinkHello, nonce: String), waitReady(pc: LinkHello), ready }
+    private enum Phase {
+        case idle
+        /// `hello` — точные байты своего кадра для журнала v2.
+        case waitHello(nonce: String, hello: Data, kx: Curve25519.KeyAgreement.PrivateKey)
+        case waitPCAuth(V2)
+        case waitPakeB(V2, share: CPace.Share)
+        /// `v2` nil — наследие v1.
+        case waitReady(pc: LinkHello, v2: V2?)
+        case ready
 
-    package init(signer: LinkSigner, storage: LinkPairStorage, appVersion: String, macName: String,
+        /// Идёт рукопожатие v2 после `hello`: лишнее сообщение здесь — ошибка.
+        var isV2Handshake: Bool {
+            switch self {
+            case .waitPCAuth, .waitPakeB, .waitReady(_, .some): return true
+            default: return false
+            }
+        }
+    }
+
+    private struct V2 { var pc: LinkHello; var handshake: LinkV2Handshake }
+
+    package init(signer: LinkSigner, identity: LinkIdentity? = nil, storage: LinkPairStorage, appVersion: String, macName: String,
                  port: UInt16 = LinkWire.port, retryDelays: [TimeInterval] = LinkWire.retryDelays,
                  pingInterval: TimeInterval = LinkWire.pingInterval, silenceTimeout: TimeInterval = LinkWire.silenceTimeout,
                  handshakeTimeout: TimeInterval = LinkWire.handshakeTimeout, commandTimeout: TimeInterval = LinkWire.commandTimeout,
@@ -207,6 +260,7 @@ package final class LinkClient: ObservableObject, @unchecked Sendable {
                  log: @escaping (String) -> Void = { Log.link.info("\($0, privacy: .public)") }) {
         self.reportsAppName = reportsAppName
         self.pairingNetwork = pairingNetwork
+        self.identity = identity
         self.signer = signer; self.storage = storage; self.appVersion = appVersion; self.macName = macName; self.port = port
         self.retryDelays = retryDelays.isEmpty ? LinkWire.retryDelays : retryDelays
         self.pingInterval = pingInterval; self.silenceTimeout = silenceTimeout; self.handshakeTimeout = handshakeTimeout
@@ -229,7 +283,7 @@ package final class LinkClient: ObservableObject, @unchecked Sendable {
     }
 
     package func stop() {
-        queue.sync { running = false; endClip(.notConnected); files.abort("stopped"); incoming.abort(); teardown(); retryTimer?.cancel(); retryTimer = nil }
+        queue.sync { running = false; endClip(.notConnected); files.abort("stopped"); incoming.abort(); releasePrevious(pairedWith: nil); teardown(); retryTimer?.cancel(); retryTimer = nil }
     }
 
     /// Повторить сейчас (пробуждение Mac, смена сети, кнопка «Повторить»).
@@ -251,9 +305,14 @@ package final class LinkClient: ObservableObject, @unchecked Sendable {
                 // обогнать `unpair` на стороне ПК (кадры за ним выбрасываются), и ПК не забывал Mac.
                 connection = nil
                 c.onText = nil; c.onBinary = nil; c.onClose = nil
-                c.send(LinkCodec.encode(.unpair))
+                c.send(.unpair)
                 queue.asyncAfter(deadline: .now() + 1) { c.close(code: LinkWire.Close.normal) }
             }
+            // Отвязали посреди сопряжения: прежний ПК тоже забывает Mac, начатое сопряжение — без итога.
+            releasePrevious(pairedWith: "")
+            let pending = pendingPair
+            pendingPair = nil
+            pending?.done(.failed(.unreachable(nil)))
             // Снимок и файлы не ждут переподключения: пары больше нет, и другому ПК они уйти не должны.
             endClip(.notConnected)
             files.abort("not-paired"); incoming.abort()
@@ -332,7 +391,7 @@ package final class LinkClient: ObservableObject, @unchecked Sendable {
     private func sendClipSync() {
         guard isReady, let c = connection, pcCaps.contains(LinkWire.Cap.clipText) else { return }
         log("общий буфер: \(clipSyncWanted.on ? "вкл" : "выкл")")
-        c.send(LinkCodec.encode(.clipSync(on: clipSyncWanted.on, secrets: clipSyncWanted.secrets)))
+        c.send(.clipSync(on: clipSyncWanted.on, secrets: clipSyncWanted.secrets))
     }
 
     /// Текст буфера Mac → ПК. Ответ ПК — за 3 с.
@@ -376,7 +435,7 @@ package final class LinkClient: ObservableObject, @unchecked Sendable {
     private func reply(_ id: String, _ error: String?) {
         queue.async { [weak self] in
             guard let self, self.isReady, let c = self.connection else { return }
-            c.send(LinkCodec.encode(.ack(ok: error == nil, error: error), id: id))
+            c.send(.ack(ok: error == nil, error: error), id: id)
         }
     }
 
@@ -410,7 +469,7 @@ package final class LinkClient: ObservableObject, @unchecked Sendable {
             commands[id] = (timer, { r in DispatchQueue.main.async { completion(r) } })
             queue.asyncAfter(deadline: .now() + (timeout ?? commandTimeout), execute: timer)
             log("команда \(message.type) отправлена")
-            c.send(LinkCodec.encode(message, id: id))
+            c.send(message, id: id)
         }
     }
 
@@ -445,8 +504,8 @@ package final class LinkClient: ObservableObject, @unchecked Sendable {
         let timer = DispatchWorkItem { [weak self] in self?.finishCommand(id, .noAnswer) }
         commands[id] = (timer, { [weak self] r in self?.clipFinished(job.serial, r) })
         clipCommand = id
-        c.send(LinkCodec.encode(.clipImage(transfer: transfer.uuidString.lowercased(), size: job.png.count,
-                                           sha256: LinkClipImage.sha256Hex(job.png), width: job.width, height: job.height), id: id))
+        c.send(.clipImage(transfer: transfer.uuidString.lowercased(), size: job.png.count,
+                                           sha256: LinkClipImage.sha256Hex(job.png), width: job.width, height: job.height), id: id)
         let count = (job.png.count + LinkChunk.maxData - 1) / LinkChunk.maxData
         log("картинка в буфер ПК: \(job.png.count) байт, \(job.width)×\(job.height), кусков \(count)")
         sendChunk(from: 0, of: job.png, transfer: transfer, id: id, on: c)
@@ -532,18 +591,15 @@ package final class LinkClient: ObservableObject, @unchecked Sendable {
             // Снимок и файлы прежнему ПК новому не уходят.
             endClip(.notConnected)
             files.abort("not-paired"); incoming.abort()
-            // Связать с другим (или тем же) ПК: прежний ПК сначала отвязывается, старая пара стирается.
-            if storage.load() != nil {
-                if isReady, let c = connection {
-                    // Как в `forget()`: close сразу следом мог обогнать `unpair` на ПК, и прежний ПК не забывал Mac.
+            // Связать с другим (или тем же) ПК: пара и прежняя связь ждут итога. Новой пары нет (неверный код, старая
+            // MU Station) — остаётся прежняя; `unpair` прежнему ПК — только когда новая сохранена (`releasePrevious`).
+            if let stored = storage.load() {
+                if isReady, let c = connection, let active {
                     connection = nil
                     c.onText = nil; c.onBinary = nil; c.onClose = nil
-                    c.send(LinkCodec.encode(.unpair))
-                    queue.asyncAfter(deadline: .now() + 1) { c.close(code: LinkWire.Close.normal) }
-                    log("связываю заново: прежний ПК отвязан")
+                    previous = (c, stored.pcKey, active.signer.publicKey)
                 }
-                try? storage.clear()
-                publish { $0.pair = nil; $0.status = nil }
+                publish { $0.status = nil }
             }
             teardown(); retryTimer?.cancel(); retryTimer = nil
             running = true
@@ -578,19 +634,36 @@ package final class LinkClient: ObservableObject, @unchecked Sendable {
         let gen = generation
         let c = LinkConnection(url: url, queue: queue)
         connection = c
-        lastError = nil
+        lastError = nil; lastErrorVerified = false
         c.onReady = { [weak self] in self?.opened(gen) }
         c.onText = { [weak self] text in self?.received(text, gen) }
         c.onBinary = { [weak self] data in self?.receivedBinary(data, gen) }
         c.onClose = { [weak self] code, error in self?.closed(gen, code: code, error: error) }
+        c.onBadRecord = { [weak self] in self?.badRecord(gen) }
+        armHandshakeTimer(handshakeTimeout, gen)
+        c.start()
+    }
+
+    private func armHandshakeTimer(_ seconds: TimeInterval, _ gen: Int) {
+        handshakeTimer?.cancel()
         let timer = DispatchWorkItem { [weak self] in
             guard let self, self.generation == gen, !self.isReady else { return }
-            self.log("рукопожатие не закончилось за \(Int(self.handshakeTimeout)) с")
+            self.log("рукопожатие не закончилось за \(Int(seconds)) с")
+            self.connection?.close(code: LinkWire.Close.timeout)
             self.fail(.unreachable("handshake-timeout"), detail: nil)
         }
         handshakeTimer = timer
-        queue.asyncAfter(deadline: .now() + handshakeTimeout, execute: timer)
-        c.start()
+        queue.asyncAfter(deadline: .now() + seconds, execute: timer)
+    }
+
+    /// Каким ключом подключаться: новая пара — отдельным ключом MU Link; прежняя — тем, который знает ПК.
+    private func chooseKey() -> (signer: LinkSigner, isLinkKey: Bool)? {
+        let stored = pendingPair == nil ? storage.load() : nil
+        if pendingPair == nil {
+            guard let macKey = stored?.macKey, !(macKey == .pending && oldKeyOnce) else { return (signer, false) }
+            return identity?.signer.map { ($0, true) }
+        }
+        return identity?.signer.map { ($0, true) } ?? (signer, false)
     }
 
     private var isReady: Bool { if case .ready = phase { return true }; return false }
@@ -623,14 +696,14 @@ package final class LinkClient: ObservableObject, @unchecked Sendable {
         let id = LinkCodec.newID()
         targetProbes[id] = completion
         queue.asyncAfter(deadline: .now() + timeout) { [weak self] in self?.targetProbes.removeValue(forKey: id)?(nil) }
-        c.send(LinkCodec.encode(.fileTarget(batch: batch, drag: drag, target: nil), id: id))
+        c.send(.fileTarget(batch: batch, drag: drag, target: nil), id: id)
     }
     /// Номер подключения: сменился — куски прежнего подключения больше не слать.
     var linkGeneration: Int { generation }
 
     func sendFileMessage(_ message: LinkMessage) {
         guard isReady, let c = connection else { return }
-        c.send(LinkCodec.encode(message))
+        c.send(message)
     }
 
     /// Кусок в сокет; `sent` — на `queue`, когда кусок отдан (следующий — после него).
@@ -664,13 +737,19 @@ package final class LinkClient: ObservableObject, @unchecked Sendable {
 
     private func opened(_ gen: Int) {
         guard gen == generation, let c = connection else { return }
-        let nonce = LinkCrypto.newNonce()
-        phase = .waitHello(nonce: nonce)
+        guard let key = chooseKey() else {
+            return protocolFailure(c, L("ключ MU Link этого Mac не прочитать"), close: LinkWire.Close.normal)
+        }
+        active = key
+        let nonce = LinkCrypto.newNonce(), kx = Curve25519.KeyAgreement.PrivateKey()
         lastSeen = Date()
-        // Имени Mac в hello нет: его получит только ПК, чья подпись проверена (auth/pair).
+        // Имени Mac в hello нет: его получит только ПК, чья подпись проверена. Старый ПК `kx` не знает и ответит по v1.
         // `files-in` (§7.3): Mac принимает файлы с ПК (выключено в настройках — ответит `disabled`).
-        c.send(LinkCodec.encode(.hello(LinkHello(role: "mac", app: "Mac Utils", version: appVersion, caps: [LinkWire.Cap.filesIn],
-                                                 pub: signer.publicKey, nonce: nonce))))
+        let hello = LinkCodec.encode(.hello(LinkHello(role: "mac", app: "Mac Utils", version: appVersion, caps: [LinkWire.Cap.filesIn],
+                                                      pub: key.signer.publicKey, nonce: nonce,
+                                                      kx: LinkCrypto.base64url(kx.publicKey.rawRepresentation))), v: LinkV2.version)
+        phase = .waitHello(nonce: nonce, hello: Data(hello.utf8), kx: kx)
+        c.send(hello)
     }
 
     private func received(_ text: String, _ gen: Int) {
@@ -684,51 +763,23 @@ package final class LinkClient: ObservableObject, @unchecked Sendable {
             return
         }
         switch (phase, frame.message) {
-        case let (.waitHello(nonce), .hello(pc)):
+        case let (.waitHello(nonce, hello, kx), .hello(pc)):
             guard pc.v >= 1, pc.role == "pc" else { return protocolFailure(c, L("версия или роль ПК")) }
-            let serverMessage = LinkCrypto.message(.server, macPub: signer.publicKey, pcPub: pc.pub, clientNonce: nonce, serverNonce: pc.nonce)
-            guard let sig = pc.sig, LinkCrypto.verify(pub: pc.pub, sig: sig, message: serverMessage) else {
-                return protocolFailure(c, L("подпись ПК не сходится"), close: LinkWire.Close.auth)
-            }
-            let clientSig = signer.sign(link: LinkCrypto.message(.client, macPub: signer.publicKey, pcPub: pc.pub, clientNonce: nonce, serverNonce: pc.nonce))
-            if let pending = pendingPair {
-                let proof = LinkCrypto.proof(code: pending.code, message: LinkCrypto.message(.pairMac, macPub: signer.publicKey, pcPub: pc.pub,
-                                                                                             clientNonce: nonce, serverNonce: pc.nonce))
-                phase = .waitPaired(pc: pc, nonce: nonce)
-                c.send(LinkCodec.encode(.pair(proof: proof, sig: clientSig, name: macName)))
-            } else {
-                guard let stored = storage.load() else { return }
-                guard pc.pub == stored.pcKey else {
-                    c.close(code: LinkWire.Close.auth)
-                    log("\(Reason.otherPC.text): ключ \(LinkCrypto.fingerprint(pc.pub) ?? "?")")
-                    return fail(.otherPC, detail: nil)
-                }
-                // Забыл ли ПК этот Mac, он скажет только на auth (unknown-key) — до проверки Mac он этого не раскрывает.
-                phase = .waitReady(pc: pc)
-                c.send(LinkCodec.encode(.auth(sig: clientSig, name: macName)))
-            }
+            if pc.v >= LinkV2.version { return startV2(c, pc, hello: hello, reply: Data(text.utf8), kx: kx) }
+            legacyHello(c, pc, nonce: nonce)
 
-        case let (.waitPaired(pc, nonce), .paired(proof)):
-            guard let pending = pendingPair,
-                  LinkCrypto.proofMatches(proof, code: pending.code, message: LinkCrypto.message(.pairPC, macPub: signer.publicKey, pcPub: pc.pub,
-                                                                                               clientNonce: nonce, serverNonce: pc.nonce)) else {
-                return protocolFailure(c, L("ПК не подтвердил код"), close: LinkWire.Close.pairing)
-            }
-            // Тот же ПК связан заново — своё имя на Mac сохраняется.
-            let previous = storage.load()
-            // Имя ПК придёт в ready; пока — пустое.
-            let newPair = LinkPair(host: pending.host, pcKey: pc.pub, pcName: "",
-                                   customName: previous?.pcKey == pc.pub ? previous?.customName : nil)
-            do { try storage.save(newPair) } catch {
-                log("пару не сохранить: \(error)")
-                return protocolFailure(c, L("пару не сохранить"))
-            }
-            publish { $0.pair = newPair }
-            log("связано, ключ ПК \(LinkCrypto.fingerprint(pc.pub) ?? "?")")
-            phase = .waitReady(pc: pc)
+        case let (.waitPCAuth(v2), .pcAuth(sig, fin)):
+            receivedPCAuth(c, v2, Data(text.utf8), sig: sig, fin: fin)
 
-        case let (.waitReady(pc), .ready(pcName)):
+        case let (.waitPakeB(v2, share), .pakeB(y, tag, left)):
+            receivedPakeB(c, v2, share, Data(text.utf8), y: y, tag: tag, attemptsLeft: left)
+
+        case let (.waitReady(pc, v2), .ready(pcName)):
+            // Пару закрепляем здесь: ПК подтвердил код и принял подпись Mac.
+            if v2 != nil, !rememberV2(pc) { return protocolFailure(c, L("пару не сохранить")) }
             phase = .ready
+            publish { $0.isProtected = v2 != nil }
+            if v2 == nil { log("ПК старый: связь по v1, без защиты сеанса") }
             // Подпись ПК проверена — его имя приложения («MU Station», у старых — «Mac Utils Share») идёт в тексты Mac.
             if reportsAppName { PCAppName.update(pc.app) }
             pcCaps = pc.caps
@@ -754,6 +805,7 @@ package final class LinkClient: ObservableObject, @unchecked Sendable {
             if let waiting = clip, clipCommand == nil { clipExpiry?.cancel(); clipExpiry = nil; startClip(waiting) }
             // Файлы: докачка с места обрыва.
             files.linkUp()
+            if let thM = v2?.handshake.thM { updateKey(c, thM: thM) }
 
         case (.ready, .fileAccept), (.ready, .fileAck), (.ready, .fileDone):
             files.received(frame.message)
@@ -771,7 +823,7 @@ package final class LinkClient: ObservableObject, @unchecked Sendable {
             targetProbes.removeValue(forKey: frame.id)?(target ?? .fallback)
 
         case (.ready, .ping(let t)):
-            c.send(LinkCodec.encode(.pong(t: t), id: frame.id))
+            c.send(.pong(t: t), id: frame.id)
 
         case (.ready, .pong):
             guard let sent = pings.removeValue(forKey: frame.id) else { return }
@@ -787,18 +839,18 @@ package final class LinkClient: ObservableObject, @unchecked Sendable {
 
         case (.ready, .clipText(let text)):
             // Текст буфера с ПК (§6.4). Нет обработчика (общий буфер выключен) — `off`.
-            guard let handler = onClipText else { return c.send(LinkCodec.encode(.ack(ok: false, error: "off"), id: frame.id)) }
-            guard text.utf8.count <= LinkClipImage.maxTextBytes else { return c.send(LinkCodec.encode(.ack(ok: false, error: "too-large"), id: frame.id)) }
+            guard let handler = onClipText else { return c.send(.ack(ok: false, error: "off"), id: frame.id) }
+            guard text.utf8.count <= LinkClipImage.maxTextBytes else { return c.send(.ack(ok: false, error: "too-large"), id: frame.id) }
             let id = frame.id
             handler(text) { [weak self] error in self?.reply(id, error) }
 
         case let (.ready, .clipImage(transfer, size, sha256, width, height)):
             // Картинка буфера с ПК (§6.4: те же кадры, что Mac → ПК по §6.2); следом куски вида 2.
-            guard onClipImage != nil else { return c.send(LinkCodec.encode(.ack(ok: false, error: "off"), id: frame.id)) }
+            guard onClipImage != nil else { return c.send(.ack(ok: false, error: "off"), id: frame.id) }
             guard size > 0, size <= LinkClipImage.maxBytes, width <= LinkClipImage.maxSide, height <= LinkClipImage.maxSide,
                   let uuid = UUID(uuidString: transfer) else {
                 incomingClip = nil
-                return c.send(LinkCodec.encode(.ack(ok: false, error: "too-large"), id: frame.id))
+                return c.send(.ack(ok: false, error: "too-large"), id: frame.id)
             }
             incomingClip = (frame.id, uuid, size, sha256.lowercased(), Data())
 
@@ -817,13 +869,197 @@ package final class LinkClient: ObservableObject, @unchecked Sendable {
 
         case (_, .error(let code, let message, _)):
             lastError = frame.message
+            if case .waitReady = phase { lastErrorVerified = true } else { lastErrorVerified = isReady }
             // Текст ПК — в журнал только после проверки его подписи (ready); до неё — лишь код (аудит F15).
             log(isReady ? "ПК: ошибка \(Self.safeCode(code)) — \(Self.safeText(message))" : "ПК: ошибка \(Self.safeCode(code))")
 
         default:
+            if phase.isV2Handshake { return failV2(c, .badHandshake) }
             // Незнакомые сообщения (новая версия ПК) и не к месту пришедшие — молча мимо.
             break
         }
+    }
+
+    // MARK: - Рукопожатие v2 и наследие v1
+
+    /// ПК ответил по v1: подпись проверяем как раньше, но соглашаемся только на старую пару, которая ещё не говорила по v2.
+    private func legacyHello(_ c: LinkConnection, _ pc: LinkHello, nonce: String) {
+        guard let active else { return }
+        let serverMessage = LinkCrypto.message(.server, macPub: active.signer.publicKey, pcPub: pc.pub, clientNonce: nonce, serverNonce: pc.nonce)
+        guard let sig = pc.sig, LinkCrypto.verify(pub: pc.pub, sig: sig, message: serverMessage) else {
+            return protocolFailure(c, L("подпись ПК не сходится"), close: LinkWire.Close.auth)
+        }
+        let stored = pendingPair == nil ? storage.load() : nil
+        if pendingPair == nil {
+            guard let stored else { return }
+            guard pc.pub == stored.pcKey else { return otherPC(c, pc) }
+        }
+        // Метка в подписанном nonce: ПК умеет v2, а ответил по v1 — наш hello по дороге переписали.
+        if let raw = LinkCrypto.data(fromBase64url: pc.nonce), LinkV2.hasDowngradeMarker(raw) { return downgraded(c, tampered: true) }
+        guard let stored else {
+            c.close(code: LinkWire.Close.upgrade)
+            log("сопряжение: ПК умеет только v1")
+            return endPairing(.updatePC)
+        }
+        // Отдельным ключом Mac по v1 не подписывается: он бывает только у пары, уже говорившей по v2.
+        guard !stored.requiresV2, !active.isLinkKey else { return downgraded(c, tampered: false) }
+        // Забыл ли ПК этот Mac, он скажет только на auth (unknown-key) — до проверки Mac он этого не раскрывает.
+        phase = .waitReady(pc: pc, v2: nil)
+        c.send(.auth(sig: signer.sign(link: LinkCrypto.message(.client, macPub: signer.publicKey, pcPub: pc.pub, clientNonce: nonce, serverNonce: pc.nonce)),
+                     name: macName))
+    }
+
+    private func startV2(_ c: LinkConnection, _ pc: LinkHello, hello: Data, reply: Data, kx: Curve25519.KeyAgreement.PrivateKey) {
+        guard let active, let macPub = LinkCrypto.key(active.signer.publicKey), let pcPub = LinkCrypto.key(pc.pub),
+              let peerKx = pc.kx.flatMap(LinkCrypto.key), LinkCrypto.key(pc.nonce) != nil,
+              let handshake = try? LinkV2Handshake(ownKx: kx, peerKx: peerKx, macPub: macPub, pcPub: pcPub, macHello: hello, pcHello: reply)
+        else { return failV2(c, .badHandshake) }
+        if pendingPair == nil {
+            guard let stored = storage.load() else { return }
+            guard pc.pub == stored.pcKey else { return otherPC(c, pc) }
+        }
+        let keys = handshake.handshakeKeys
+        c.seal(with: keys.macToPC); c.open(with: keys.pcToMac)
+        phase = .waitPCAuth(V2(pc: pc, handshake: handshake))
+        armHandshakeTimer(min(handshakeTimeout, pendingPair == nil ? LinkWire.v2HandshakeTimeout : LinkWire.v2PairingTimeout), generation)
+    }
+
+    private func receivedPCAuth(_ c: LinkConnection, _ state: V2, _ message: Data, sig: String, fin: String) {
+        var v2 = state
+        do {
+            try v2.handshake.receivePCAuth(message, sig: LinkCrypto.data(fromBase64url: sig) ?? Data(), fin: LinkCrypto.data(fromBase64url: fin) ?? Data())
+        } catch { return failV2(c, .badSignature) }
+        guard let pending = pendingPair else { return sendMacAuth(c, v2) }
+        guard let share = v2.handshake.pakeShare(code: pending.code) else { return failV2(c, .badHandshake) }
+        let text = LinkCodec.encode(.pakeA(y: LinkCrypto.base64url(share.point)), v: LinkV2.version)
+        v2.handshake.addPakeA(Data(text.utf8))
+        phase = .waitPakeB(v2, share: share)
+        c.send(text)
+    }
+
+    /// ПК первым доказывает, что знает код: до этого Mac не шлёт ни подписи, ни имени.
+    private func receivedPakeB(_ c: LinkConnection, _ state: V2, _ share: CPace.Share, _ message: Data, y: String, tag: String, attemptsLeft: Int?) {
+        var v2 = state
+        guard let yb = LinkCrypto.key(y), let tag = LinkCrypto.key(tag),
+              (try? v2.handshake.derivePake(own: share, peer: yb, ya: share.point, yb: yb)) != nil else { return failV2(c, .badHandshake) }
+        guard v2.handshake.checkPCTag(tag) else {
+            log("сопряжение: код не подтверждён")
+            c.send(.error(code: LinkV2.Failure.badCode.code, message: "", attemptsLeft: nil))
+            c.close(code: LinkV2.Failure.badCode.close)
+            return endPairing(attemptsLeft == 0 ? .codeBurned : .badCode(attemptsLeft: attemptsLeft))
+        }
+        v2.handshake.addPakeB(message)
+        sendMacAuth(c, v2)
+    }
+
+    private func sendMacAuth(_ c: LinkConnection, _ state: V2) {
+        var v2 = state
+        guard let active, let input = v2.handshake.macAuthInput, let sig = active.signer.sign(linkV2: input), let fin = v2.handshake.macFin(sig: sig) else {
+            return protocolFailure(c, L("ключ MU Link этого Mac не прочитать"), close: LinkWire.Close.normal)
+        }
+        let text = LinkCodec.encode(.macAuth(sig: LinkCrypto.base64url(sig), fin: LinkCrypto.base64url(fin), name: macName,
+                                             tag: v2.handshake.macTag.map(LinkCrypto.base64url)), v: LinkV2.version)
+        v2.handshake.addMacAuth(Data(text.utf8))
+        c.send(text)
+        // Любой ответ ПК на `mac-auth`, и `ready`, и отказ, уже под ключами сеанса.
+        guard let keys = v2.handshake.applicationKeys else { return failV2(c, .badHandshake) }
+        c.seal(with: keys.macToPC); c.open(with: keys.pcToMac)
+        phase = .waitReady(pc: v2.pc, v2: v2)
+    }
+
+    /// Пара говорит по v2: запомнить (понизить нельзя). При сопряжении — закрепить ПК. false — новую пару не сохранить.
+    private func rememberV2(_ pc: LinkHello) -> Bool {
+        let isLinkKey = active?.isLinkKey == true
+        oldKeyOnce = false
+        if let pending = pendingPair {
+            let previous = storage.load()
+            // Тот же ПК связан заново — своё имя на Mac сохраняется. Имя ПК — ниже, из ready.
+            let newPair = LinkPair(host: pending.host, pcKey: pc.pub, pcName: "",
+                                   customName: previous?.pcKey == pc.pub ? previous?.customName : nil,
+                                   proto: LinkV2.version, macKey: isLinkKey ? .link : nil)
+            do { try storage.save(newPair) } catch { log("пару не сохранить: \(error)"); return false }
+            publish { $0.pair = newPair }
+            releasePrevious(pairedWith: pc.pub)
+            log("связано, ключ ПК \(LinkCrypto.fingerprint(pc.pub) ?? "?")")
+            return true
+        }
+        changePair {
+            $0.proto = LinkV2.version
+            // ПК узнал отдельный ключ: смена прошла, хотя её `ack` потерялся.
+            if isLinkKey { $0.macKey = .link }
+        }
+        return true
+    }
+
+    @discardableResult
+    private func changePair(_ change: (inout LinkPair) -> Void) -> Bool {
+        guard let old = storage.load() else { return false }
+        var new = old
+        change(&new)
+        guard new != old else { return true }
+        do { try storage.save(new) } catch { log("пару не сохранить: \(error)"); return false }
+        publish { $0.pair = new }
+        return true
+    }
+
+    /// Перейти на отдельный ключ MU Link без пересвязывания: ПК принимает его внутри защищённого сеанса.
+    private func updateKey(_ c: LinkConnection, thM: Data) {
+        guard let active, !active.isLinkKey, pcCaps.contains(LinkWire.Cap.keyUpdate), let new = identity?.signer,
+              let oldPub = LinkCrypto.key(active.signer.publicKey), let newPub = LinkCrypto.key(new.publicKey),
+              let sig = new.sign(linkV2: LinkV2.keyUpdateInput(thM: thM, oldPub: oldPub, newPub: newPub)) else { return }
+        // «Ожидает» — до отправки: ответ может потеряться, а ПК уже знать только новый ключ.
+        guard changePair({ $0.macKey = .pending }) else { return }
+        let id = LinkCodec.newID()
+        let timer = DispatchWorkItem { [weak self] in self?.finishCommand(id, .noAnswer) }
+        commands[id] = (timer, { [weak self] result in
+            guard let self else { return }
+            switch result {
+            case .done: self.changePair { $0.macKey = .link }
+            // Нет ответа — останется «ожидает»: следующее подключение проверит, какой ключ знает ПК.
+            case .noAnswer, .notConnected: break
+            default: self.changePair { $0.macKey = nil }
+            }
+            self.log("отдельный ключ MU Link: \(result.text)")
+        })
+        queue.asyncAfter(deadline: .now() + commandTimeout, execute: timer)
+        c.send(.keyUpdate(pub: new.publicKey, sig: LinkCrypto.base64url(sig)), id: id)
+    }
+
+    private func otherPC(_ c: LinkConnection, _ pc: LinkHello) {
+        c.close(code: LinkWire.Close.auth)
+        log("\(Reason.otherPC.text): ключ \(LinkCrypto.fingerprint(pc.pub) ?? "?")")
+        fail(.otherPC, detail: nil)
+    }
+
+    private func downgraded(_ c: LinkConnection, tampered: Bool) {
+        c.send(.error(code: LinkV2.Failure.downgrade.code, message: "", attemptsLeft: nil))
+        c.close(code: LinkWire.Close.upgrade)
+        log("откат на v1 отклонён\(tampered ? " (метка ПК: он умеет v2)" : "")")
+        fail(.downgraded(tampered: tampered), detail: nil)
+    }
+
+    private func failV2(_ c: LinkConnection, _ failure: LinkV2.Failure) {
+        log("рукопожатие v2: \(failure.code)")
+        c.send(.error(code: failure.code, message: "", attemptsLeft: nil))
+        protocolFailure(c, failure == .badSignature ? L("подпись ПК не сходится") : L("ошибка рукопожатия"), close: failure.close)
+    }
+
+    /// Подменённая, повторённая или открытая запись: связь рвётся, данные не используются, дальше — обычный повтор.
+    private func badRecord(_ gen: Int) {
+        guard gen == generation, let c = connection else { return }
+        log("запись не принята: \(LinkV2.Failure.badRecord.code)")
+        c.send(.error(code: LinkV2.Failure.badRecord.code, message: "", attemptsLeft: nil))
+        protocolFailure(c, L("кадр повреждён или подменён"), close: LinkV2.Failure.badRecord.close)
+    }
+
+    /// Сопряжение закончено отказом, соединение уже закрывается.
+    private func endPairing(_ outcome: PairOutcome) {
+        let pending = pendingPair
+        pendingPair = nil
+        teardown()
+        log("сопряжение не вышло: \(outcome.text)")
+        pending?.done(outcome)
+        afterPairing()
     }
 
     private func protocolFailure(_ c: LinkConnection, _ message: String, close: UInt16 = LinkWire.Close.protocolError) {
@@ -845,6 +1081,9 @@ package final class LinkClient: ObservableObject, @unchecked Sendable {
             case let .error("bad-code", _, left)?: outcome = .badCode(attemptsLeft: left)
             case .error("code-burned", _, _)?: outcome = .codeBurned
             case .error("pairing-closed", _, _)?: outcome = .closed
+            case .error("rate-limited", _, _)?: outcome = .rateLimited
+            case .error("busy", _, _)?: outcome = .busy
+            case .error("update-required", _, _)?: outcome = .updateMac
             // Сопряжение — до проверки ключа Mac: текст узла в окно не попадает, только его код (аудит F15).
             case let .error(code, _, _)?: outcome = .failed(.protocolError(Self.safeCode(code)))
             default: outcome = .failed(.unreachable(error))
@@ -854,7 +1093,14 @@ package final class LinkClient: ObservableObject, @unchecked Sendable {
             afterPairing()
             return
         }
-        if case let .error(errCode, _, _)? = lastError, errCode == "unknown-key" {
+        // Только от ПК, доказавшего свой ключ: иначе посредник одним открытым `error` навсегда остановил бы повторы.
+        if case .error("unknown-key", _, _)? = lastError, lastErrorVerified {
+            if active?.isLinkKey == true, storage.load()?.macKey == .pending {
+                log("отдельный ключ ПК не знает — подключаюсь прежним")
+                oldKeyOnce = true
+                return connect()
+            }
+            oldKeyOnce = false
             return fail(.forgotten, detail: nil)
         }
         let reason: Reason = code == LinkWire.Close.replaced ? .protocolError(L("подключился другой экземпляр")) : .unreachable(error)
@@ -862,8 +1108,22 @@ package final class LinkClient: ObservableObject, @unchecked Sendable {
         fail(reason, detail: nil)
     }
 
+    /// Прежняя связь больше не нужна. `pairedWith` — ключ ПК новой пары: прежний ПК забывает Mac. Тот же ПК с тем же ключом
+    /// Mac уже записал новую пару поверх старой, `unpair` стёр бы её. nil — новой пары нет, прежняя остаётся.
+    private func releasePrevious(pairedWith pcKey: String?) {
+        guard let old = previous else { return }
+        previous = nil
+        let c = old.connection
+        guard let pcKey, pcKey != old.pcKey || active?.signer.publicKey != old.macKey else { return c.close(code: LinkWire.Close.normal) }
+        // Как в `forget()`: close сразу следом мог обогнать `unpair` на ПК, и прежний ПК не забывал Mac.
+        c.send(.unpair)
+        queue.asyncAfter(deadline: .now() + 1) { c.close(code: LinkWire.Close.normal) }
+        log("связано заново: прежний ПК отвязан")
+    }
+
     /// После неудачного сопряжения: вернуться к старой паре (если была).
     private func afterPairing() {
+        releasePrevious(pairedWith: nil)
         if storage.load() != nil, running { scheduleRetry(.unreachable(nil), immediate: true) } else { setState(storage.load() == nil ? .notPaired : .offline(.unreachable(nil), retryIn: nil)) }
     }
 
@@ -884,7 +1144,9 @@ package final class LinkClient: ObservableObject, @unchecked Sendable {
             setState(storage.load() == nil ? .notPaired : .offline(reason, retryIn: nil))
             return
         }
-        let delay = immediate ? 0 : retryDelays[min(max(attempt - 1, 0), retryDelays.count - 1)]
+        // Откат: без быстрых повторов, сразу самая длинная пауза.
+        var delay = immediate ? 0 : retryDelays[min(max(attempt - 1, 0), retryDelays.count - 1)]
+        if case .downgraded = reason { delay = retryDelays[retryDelays.count - 1] }
         setState(.offline(reason, retryIn: delay))
         retryTimer?.cancel()
         let item = DispatchWorkItem { [weak self] in
@@ -912,7 +1174,7 @@ package final class LinkClient: ObservableObject, @unchecked Sendable {
             let id = LinkCodec.newID()
             self.pings = self.pings.filter { Date().timeIntervalSince($0.value) < self.silenceTimeout }
             self.pings[id] = Date()
-            c.send(LinkCodec.encode(.ping(t: Int64(Date().timeIntervalSince1970 * 1000)), id: id))
+            c.send(.ping(t: Int64(Date().timeIntervalSince1970 * 1000)), id: id)
         }
         pingTimer = timer
         timer.resume()
@@ -933,7 +1195,7 @@ package final class LinkClient: ObservableObject, @unchecked Sendable {
         generation += 1
         if isReady { files.linkDown(); incoming.linkDown() }
         pcCaps = []
-        publish { $0.capabilities = [] }
+        publish { $0.capabilities = []; $0.isProtected = nil }
         stopTimers()
         phase = .idle
         if let c = connection { connection = nil; c.close(code: LinkWire.Close.normal) }

@@ -103,6 +103,7 @@ final class PCClipboardGlueTests: XCTestCase {
     private struct GlueSigner: LinkSigner {
         var publicKey: String { "demo" }
         func sign(link message: String) -> String { "" }
+        func sign(linkV2 message: Data) -> Data? { nil }
     }
 
     private func wait(seconds: Double = 10, _ condition: () -> Bool) async throws {
