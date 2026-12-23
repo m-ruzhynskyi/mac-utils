@@ -66,11 +66,11 @@ final class AdminPasswordTests: XCTestCase {
         return .found(secret)
     }
 
-    private func type(_ record: ConnectionRecord? = nil, _ text: String? = nil) async -> AdminPasswordFailure? {
+    private func type(_ record: ConnectionRecord? = nil, _ text: String? = nil, confirmed: Bool = false) async -> AdminPasswordFailure? {
         let typer = typer()
         switch typer.frontSession() {
         case .failure(let error): return error.failure
-        case .success(let session): return await typer.type(into: session, record: record ?? north) { self.found(text ?? self.password) }
+        case .success(let session): return await typer.type(into: session, record: record ?? north, among: [north, south], confirmed: confirmed) { self.found(text ?? self.password) }
         }
     }
 
@@ -163,6 +163,97 @@ final class AdminPasswordTests: XCTestCase {
         assertNothingTyped()
     }
 
+    private let office = ConnectionRecord(sourceRow: 6, name: "Офис", id: "office@ad", hasAccountPassword: true)
+
+    /// Точного ID или алиаса в заголовке нет — без подтверждения ничего не вводится, пароль даже не читается.
+    func testUncertainTitleNeedsConfirmation() async {
+        for (title, record) in [("Касса — AnyDesk", north), ("1 123 456 789", north), ("office@ad", north),
+                                ("Касса — AnyDesk", office), ("555 666 777 - AnyDesk", office),
+                                ("123 456 789 (555 666 777)", north)] {
+            show(title)
+            let asked = await type(record)
+            XCTAssertEqual(asked, .needsConfirmation, title)
+            XCTAssertTrue(keyboard.typed.isEmpty, title)
+            XCTAssertEqual(lookups, 0, title)
+        }
+        assertNothingTyped()
+        show("Касса — AnyDesk")
+        let confirmed = await type(north, confirmed: true)
+        XCTAssertNil(confirmed)
+        XCTAssertEqual(keyboard.text, password)
+    }
+
+    /// Заголовок называет другое подключение — отказ, даже если человек подтвердил.
+    func testTitleOfAnotherConnectionIsRefusedEvenConfirmed() async {
+        for (title, record) in [("987 654 321 - AnyDesk", north), ("987-654-321", north), ("555 666 777", north),
+                                ("backoffice@ad", office), ("987 654 321 - AnyDesk", office)] {
+            show(title)
+            let failure = await type(record, confirmed: true)
+            XCTAssertEqual(failure, .otherSession, title)
+        }
+        XCTAssertEqual(lookups, 0)
+        assertNothingTyped()
+    }
+
+    func testExactAliasIsTypedWithoutQuestions() async {
+        show("office@ad - AnyDesk")
+        let failure = await type(office)
+        XCTAssertNil(failure)
+        XCTAssertEqual(keyboard.text, password)
+    }
+
+    /// Главное окно: только название программы, поле адреса без ID в заголовке или известное поле ID.
+    func testMainWindowIsRefused() async {
+        for title in ["AnyDesk", "", "AnyDesk 9.8.0"] {
+            show(title)
+            let failure = await type(confirmed: true)
+            XCTAssertEqual(failure, .mainWindow(.anyDesk), title)
+        }
+        show("Новое подключение")
+        window.kids.append(FakeNode("AXTextField", pid: pid))
+        let address = await type(confirmed: true)
+        XCTAssertEqual(address, .mainWindow(.anyDesk))
+
+        launcher.launch(.teamViewer, pid: 71)
+        launcher.frontmostProcess = 71
+        let field = FakeNode("AXTextField", pid: 71)
+        field.placeholder = "Partner ID"
+        let body = FakeNode("AXGroup", pid: 71)
+        let main = FakeNode("AXWindow", label: "TeamViewer 123 456 789", pid: 71, children: [body, field])
+        ax.show(main, pid: 71)
+        ax.focusedWindows[71] = main
+        ax.focused[71] = body
+        let teamViewer = await type(confirmed: true)
+        XCTAssertEqual(teamViewer, .mainWindow(.teamViewer), "ID в заголовке главного окна — не сеанс")
+        XCTAssertEqual(lookups, 0)
+        assertNothingTyped()
+    }
+
+    /// Чат открыт, а где курсор, программа не говорит — он может быть в чате.
+    func testUnknownFocusWithOwnFieldIsRefused() async {
+        window.kids.append(FakeNode("AXTextArea", pid: pid))
+        let onScreen = await type()
+        XCTAssertNil(onScreen, "фокус на удалённом экране — можно")
+        keyboard.typed = []
+        keyboard.returns = []
+        ax.focused[pid] = nil
+        let unknown = await type()
+        XCTAssertEqual(unknown, .notRemoteScreen(.anyDesk))
+        assertNothingTyped()
+    }
+
+    /// Окно пароля появилось внутри того же окна, пока читался файл.
+    func testFieldAppearedWhileFileIsRead() async {
+        let typer = typer()
+        guard case .success(let session) = typer.frontSession() else { return XCTFail("нет сеанса") }
+        let failure = await typer.type(into: session, record: north, among: [north]) {
+            self.window.kids.append(FakeNode("AXTextField", subrole: "AXSecureTextField", pid: self.pid))
+            return self.found(self.password)
+        }
+        XCTAssertEqual(failure, .notRemoteScreen(.anyDesk))
+        assertNothingTyped()
+    }
+
     // MARK: Прерывание
 
     func testAnyFocusChangeStopsBeforeReturn() async {
@@ -196,7 +287,7 @@ final class AdminPasswordTests: XCTestCase {
     func testFocusLostWhileFileIsRead() async {
         let typer = typer()
         guard case .success(let session) = typer.frontSession() else { return XCTFail("нет сеанса") }
-        let failure = await typer.type(into: session, record: north) {
+        let failure = await typer.type(into: session, record: north, among: [north, south]) {
             self.launcher.frontmostProcess = 1
             return self.found(self.password)
         }
@@ -231,11 +322,11 @@ final class AdminPasswordTests: XCTestCase {
     func testFileOutcomes() async {
         let typer = typer()
         guard case .success(let session) = typer.frontSession() else { return XCTFail("нет сеанса") }
-        let none = await typer.type(into: session, record: north) { .noPassword }
+        let none = await typer.type(into: session, record: north, among: [north, south]) { .noPassword }
         XCTAssertEqual(none, .noPassword)
-        let gone = await typer.type(into: session, record: north) { .entryGone }
+        let gone = await typer.type(into: session, record: north, among: [north, south]) { .entryGone }
         XCTAssertEqual(gone, .entryGone)
-        let locked = await typer.type(into: session, record: north) { throw ConnectionsError.locked }
+        let locked = await typer.type(into: session, record: north, among: [north, south]) { throw ConnectionsError.locked }
         XCTAssertEqual(locked, .fileUnavailable(.locked))
         assertNothingTyped()
     }
@@ -250,7 +341,7 @@ final class AdminPasswordTests: XCTestCase {
         XCTAssertTrue(record.hasAccountPassword)
         let typer = typer()
         guard case .success(let session) = typer.frontSession() else { return XCTFail("нет сеанса") }
-        let failure = await typer.type(into: session, record: record) {
+        let failure = await typer.type(into: session, record: record, among: [record]) {
             try XMLSource().lookupSecret(.accountPassword, for: record, in: data)
         }
         XCTAssertNil(failure)
@@ -273,7 +364,7 @@ final class AdminPasswordTests: XCTestCase {
         let typer = typer()
         guard case .success(let session) = await typer.session(of: .anyDesk) else { return XCTFail("нет сеанса") }
         XCTAssertEqual(launcher.frontmostProcess, pid)
-        let failure = await typer.type(into: session, record: north) { self.found(self.password) }
+        let failure = await typer.type(into: session, record: north, among: [north, south]) { self.found(self.password) }
         XCTAssertNil(failure)
         guard case .failure(let error) = await typer.session(of: .teamViewer) else { return XCTFail("TeamViewer не запущен") }
         XCTAssertEqual(error.failure, .noSession)
@@ -290,8 +381,8 @@ final class AdminPasswordTests: XCTestCase {
         XCTAssertEqual(SessionTitle.relation(of: "AnyDesk", to: north), .unnamed)
         let alias = ConnectionRecord(sourceRow: 6, name: "Офис", id: "office@ad")
         XCTAssertEqual(SessionTitle.relation(of: "Office@AD - AnyDesk", to: alias), .exact)
-        XCTAssertEqual(SessionTitle.relation(of: "backoffice@ad", to: alias), .unnamed)
-        XCTAssertEqual(SessionTitle.relation(of: "office@ad.example", to: alias), .unnamed)
+        XCTAssertEqual(SessionTitle.relation(of: "backoffice@ad", to: alias), .other)
+        XCTAssertEqual(SessionTitle.relation(of: "office@ad.example", to: alias), .other)
     }
 
     func testMatchAsksInsteadOfGuessing() {

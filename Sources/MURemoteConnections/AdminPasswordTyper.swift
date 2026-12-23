@@ -38,6 +38,10 @@ public enum AdminPasswordFailure: Equatable, Sendable {
     case noSession
     /// Впереди диалог программы или курсор в её собственном поле (адрес, чат), а не на удалённом экране.
     case notRemoteScreen(RemoteProgram)
+    /// Впереди главное окно программы, а не сеанс: пароль попал бы в поле адреса открытым текстом.
+    case mainWindow(RemoteProgram)
+    /// Заголовок окна не называет эту запись точно — сначала спросить человека.
+    case needsConfirmation
     case untrustedProgram(RemoteProgram)
     case notInFile
     /// Окно называет другое подключение, не то, что выбрали.
@@ -56,6 +60,8 @@ public enum AdminPasswordFailure: Equatable, Sendable {
         case .noAccessibility: return "accessibility"
         case .noSession: return "nosession"
         case .notRemoteScreen: return "notremote"
+        case .mainWindow: return "mainwindow"
+        case .needsConfirmation: return "confirm"
         case .untrustedProgram: return "untrusted"
         case .notInFile: return "notinfile"
         case .otherSession: return "othersession"
@@ -137,9 +143,27 @@ public final class AdminPasswordTyper {
         guard isGenuine(pid, program) else { return fail(.untrustedProgram(program)) }
         guard let window = ax.focusedWindow(ofProcess: pid), window.processID == pid else { return fail(.noSession) }
         let focus = ax.focusedElement(ofProcess: pid)
-        guard !Self.isDialog(window), focus.map(Self.takesText) != true,
-              AXTree.first(in: window, where: AXTree.isSecureField) == nil else { return fail(.notRemoteScreen(program)) }
+        if let problem = Self.problem(window, focus, program) { return fail(problem) }
         return .success(Session(program: program, title: window.label ?? "", pid: pid, window: window, focus: focus))
+    }
+
+    /// Почему это не удалённый экран; nil — похоже на сеанс.
+    private static func problem(_ window: AXNode, _ focus: AXNode?, _ program: RemoteProgram) -> AdminPasswordFailure? {
+        guard !isDialog(window), focus.map(takesText) != true,
+              AXTree.first(in: window, where: AXTree.isSecureField) == nil else { return .notRemoteScreen(program) }
+        let title = window.label ?? ""
+        if SessionTitle.isOnlyProgramName(title, program) { return .mainWindow(program) }
+        let connectField = RemoteProviders.provider(for: program, texts: .builtIn(keys: RemoteProviders.keys(for: program)))
+            .texts.connectFieldTexts
+        let hasConnectField = AXTree.first(in: window) {
+            (AXTree.isTextInput($0) || $0.role == "AXStaticText") && ProviderTexts.named($0, connectField)
+        } != nil
+        if hasConnectField { return .mainWindow(program) }
+        guard AXTree.first(in: window, where: takesText) != nil else { return nil }
+        // Поле адреса или чат есть, а сеанс заголовком не назван — главное окно. Назван, но где курсор, программа
+        // не сообщает — он может быть и в этом поле.
+        if !SessionTitle.namesConnection(title) { return .mainWindow(program) }
+        return focus == nil ? .notRemoteScreen(program) : nil
     }
 
     private static func isDialog(_ window: AXNode) -> Bool {
@@ -153,20 +177,25 @@ public final class AdminPasswordTyper {
 
     // MARK: - Ввод
 
-    /// `password` вызывается один раз, после всех проверок. nil — пароль набран и Enter нажат.
-    public func type(into session: Session, record: ConnectionRecord,
+    /// `password` вызывается один раз, после всех проверок. nil — пароль набран и Enter нажат. Без вопроса — только в окно,
+    /// заголовок которого точно называет запись; иначе `.needsConfirmation`, и `confirmed` — ответ человека.
+    /// Заголовок называет другое подключение — отказ и с подтверждением. `records` — весь список.
+    public func type(into session: Session, record: ConnectionRecord, among records: [ConnectionRecord], confirmed: Bool = false,
                      password: () async throws -> PasswordLookup) async -> AdminPasswordFailure? {
         let started = clock.milliseconds
-        let failure = await run(session, record, password)
+        let failure = await run(session, record, records, confirmed, password)
         logger?.log(.adminPassword(result: failure?.code ?? "typed", milliseconds: clock.milliseconds - started))
         return failure
     }
 
-    private func run(_ session: Session, _ record: ConnectionRecord,
+    private func run(_ session: Session, _ record: ConnectionRecord, _ records: [ConnectionRecord], _ confirmed: Bool,
                      _ password: () async throws -> PasswordLookup) async -> AdminPasswordFailure? {
         guard ax.isTrusted else { return .noAccessibility }
-        guard SessionTitle.fits(record, session.program),
-              SessionTitle.relation(of: session.title, to: record) != .other else { return .otherSession }
+        switch SessionTitle.permission(session.title, program: session.program, record: record, among: records) {
+        case .granted: break
+        case .askFirst: guard confirmed else { return .needsConfirmation }
+        case .refused: return .otherSession
+        }
         // Палитра выбора закрывается — клавиатура возвращается окну сеанса.
         guard await wait(timing.activation, until: { self.isIntact(session) }) else { return .interrupted(partial: false) }
         guard isGenuine(session.pid, session.program) else { return .untrustedProgram(session.program) }
@@ -190,6 +219,9 @@ public final class AdminPasswordTyper {
         // Весь пароль проверяется до первого нажатия: половина пароля на экране входа — лишняя неудачная попытка.
         guard secret.withBytes({ $0.allSatisfy { SessionKey($0) != nil } }) else { return .unsupportedCharacters }
         guard isGenuine(session.pid, session.program) else { return .untrustedProgram(session.program) }
+        // Пока выбирали, подтверждали и читали файл, в том же окне мог открыться чат или окно пароля.
+        guard isIntact(session), let window = ax.focusedWindow(ofProcess: session.pid) else { return .interrupted(partial: false) }
+        if let problem = Self.problem(window, ax.focusedElement(ofProcess: session.pid), session.program) { return problem }
 
         for index in 0..<secret.count {
             guard !Task.isCancelled, canType(session), let key = secret.withBytes({ SessionKey($0[index]) })

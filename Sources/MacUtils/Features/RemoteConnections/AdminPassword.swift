@@ -9,8 +9,20 @@ extension RemoteConnectionsCenter {
     func typeAdminPassword(for chosen: ConnectionRecord? = nil) {
         guard adminTask == nil else { return }
         RemoteHUDController.shared.onAction = { [weak self] in self?.handle($0) }
+        adminPending = nil
+        runAdmin { await $0.startAdminPassword(chosen) }
+    }
+
+    /// «Ввести пароль админа» в вопросе: в то же окно и для той же записи, что были названы.
+    func confirmAdminPassword() {
+        guard adminTask == nil, let (session, record) = adminPending else { return }
+        adminPending = nil
+        runAdmin { await $0.enterAdminPassword(session, record, confirmed: true) }
+    }
+
+    private func runAdmin(_ work: @escaping (RemoteConnectionsCenter) async -> Void) {
         adminTask = Task { [weak self] in
-            await self?.startAdminPassword(chosen)
+            if let self { await work(self) }
             self?.adminTask = nil
         }
     }
@@ -37,16 +49,19 @@ extension RemoteConnectionsCenter {
         case .ask(let query):
             pickAdminRecord(query, session.program) { [weak self] record in
                 guard let self, self.adminTask == nil else { return }
-                self.adminTask = Task { [weak self] in
-                    await self?.enterAdminPassword(session, record)
-                    self?.adminTask = nil
-                }
+                self.runAdmin { await $0.enterAdminPassword(session, record) }
             }
         }
     }
 
-    private func enterAdminPassword(_ session: AdminPasswordTyper.Session, _ record: ConnectionRecord) async {
-        let failure = await adminTyper.type(into: session, record: record) { try await self.lookupAdminPassword(for: record) }
+    private func enterAdminPassword(_ session: AdminPasswordTyper.Session, _ record: ConnectionRecord, confirmed: Bool = false) async {
+        let failure = await adminTyper.type(into: session, record: record, among: snapshot.records, confirmed: confirmed) {
+            try await self.lookupAdminPassword(for: record)
+        }
+        if failure == .needsConfirmation {
+            adminPending = (session, record)
+            return showHUD(.adminPasswordQuestion(record, window: session.title))
+        }
         if let failure { return showHUD(.adminPassword(failure, record: record)) }
         if notifySuccess { showHUD(.adminPasswordTyped(record)) }
     }
@@ -71,6 +86,13 @@ extension RemoteHUDContent {
                          detail: L("%@. Не подошёл? Включите на том компьютере английскую раскладку.", record.name))
     }
 
+    /// Заголовок окна не называет запись точно: решает человек, видя и её название, и заголовок.
+    static func adminPasswordQuestion(_ record: ConnectionRecord, window: String) -> RemoteHUDContent {
+        RemoteHUDContent(tone: .warning, title: L("Ввести пароль админа от «%@»?", record.name),
+                         detail: L("В заголовке окна «%@» нет точного ID этой записи. Убедитесь, что открыт тот самый компьютер.", window),
+                         actions: [.typeAdminPassword, .close])
+    }
+
     static func adminPassword(_ failure: AdminPasswordFailure, record: ConnectionRecord?) -> RemoteHUDContent {
         let name = record?.name ?? ""
         switch failure {
@@ -86,6 +108,12 @@ extension RemoteHUDContent {
             return RemoteHUDContent(tone: .warning, title: L("Щёлкните по удалённому экрану"),
                                     detail: L("Сейчас впереди поле или окно самого %@. Поставьте курсор в поле пароля на удалённом экране и повторите.", program.title),
                                     actions: [.close])
+        case .mainWindow(let program):
+            return RemoteHUDContent(tone: .warning, title: L("Впереди главное окно %@", program.title),
+                                    detail: L("Это не сеанс — пароль не введён. Откройте окно подключения, поставьте курсор в поле пароля и повторите."),
+                                    actions: [.close])
+        case .needsConfirmation:
+            return RemoteHUDContent(tone: .warning, title: L("Пароль не введён"), actions: [.close])
         case .untrustedProgram(let program):
             return RemoteHUDContent(tone: .danger, title: L("Подпись %@ не подтверждена", program.title),
                                     detail: L("Пароль не введён: запущенная программа подписана не разработчиком %@.", program.title),

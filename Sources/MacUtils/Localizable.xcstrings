@@ -3625,6 +3625,23 @@
         }
       }
     },
+    "В заголовке окна «%@» нет точного ID этой записи. Убедитесь, что открыт тот самый компьютер." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The window title “%@” doesn’t show this entry’s exact ID. Make sure the right computer is open."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "У заголовку вікна «%@» немає точного ID цього запису. Переконайтеся, що відкрито саме той комп’ютер."
+          }
+        }
+      }
+    },
     "В звонке взгляд направлен в камеру, даже когда вы смотрите на экран." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -4182,6 +4199,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ввести пароль адміна"
+          }
+        }
+      }
+    },
+    "Ввести пароль админа от «%@»?" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Type the admin password for “%@”?"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ввести пароль адміна від «%@»?"
           }
         }
       }
@@ -5217,6 +5251,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Відновлювати вкладки"
+          }
+        }
+      }
+    },
+    "Впереди главное окно %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The main %@ window is in front"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Попереду головне вікно %@"
           }
         }
       }
@@ -27510,6 +27561,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ці самі дії є в програмі «Команди» та як посилання macutils://"
+          }
+        }
+      }
+    },
+    "Это не сеанс — пароль не введён. Откройте окно подключения, поставьте курсор в поле пароля и повторите." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This isn’t a session, so the password wasn’t typed. Open the connection window, click the password field, and try again."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Це не сеанс — пароль не введено. Відкрийте вікно підключення, поставте курсор у поле пароля й повторіть."
           }
         }
       }

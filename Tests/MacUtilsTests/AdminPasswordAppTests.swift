@@ -96,16 +96,76 @@ final class AdminPasswordAppTests: XCTestCase {
         center.setFile(nil)
     }
 
-    func testUnnamedSessionAsksAndTypesOnlyAfterChoice() async throws {
-        system.window.label = "AnyDesk"
+    /// Окно не названо: выбрать запись, затем подтвердить, видя её название и заголовок окна.
+    func testUnnamedSessionAsksAndTypesOnlyAfterConfirmation() async throws {
+        system.window.label = "Касса — AnyDesk"
         let center = try center()
         await press(center)
-        XCTAssertEqual(system.typed, "", "до выбора — ничего")
         XCTAssertEqual(picks.map(\.program), [.anyDesk])
         picks[0].pick(center.snapshot.records[0])
         await center.adminTask?.value
+        XCTAssertEqual(system.typed, "", "до подтверждения — ничего")
+        XCTAssertEqual(huds.map(\.title), ["Ввести пароль админа от «Север»?"])
+        XCTAssertEqual(huds[0].detail?.contains("«Касса — AnyDesk»"), true)
+        XCTAssertEqual(huds[0].actions, [.typeAdminPassword, .close])
+        center.handle(.typeAdminPassword)
+        await center.adminTask?.value
         XCTAssertEqual(system.typed, "Win-1")
+        XCTAssertEqual(system.returns, 1)
+        center.handle(.typeAdminPassword)
+        await center.adminTask?.value
+        XCTAssertEqual(system.returns, 1, "подтверждение — на один раз")
         center.setFile(nil)
+    }
+
+    /// Пока вопрос на экране, открыли другой сеанс.
+    func testConfirmationIsForThatWindowOnly() async throws {
+        system.window.label = "Касса — AnyDesk"
+        let center = try center()
+        await press(center)
+        picks[0].pick(center.snapshot.records[0])
+        await center.adminTask?.value
+        system.window.label = "987 654 321 - AnyDesk"
+        center.handle(.typeAdminPassword)
+        await center.adminTask?.value
+        XCTAssertEqual(huds.last?.title, "Ввод прерван")
+        XCTAssertEqual(system.typed, "")
+        center.setFile(nil)
+    }
+
+    func testMainWindowIsRefusedBeforeChoice() async throws {
+        system.window.label = "AnyDesk"
+        let center = try center()
+        await press(center)
+        XCTAssertEqual(huds.map(\.title), ["Впереди главное окно AnyDesk"])
+        XCTAssertTrue(picks.isEmpty)
+        XCTAssertEqual(system.typed, "")
+        center.setFile(nil)
+    }
+
+    /// Выбор для TeamViewer видит и строки без программы, хотя по умолчанию они — AnyDesk; действие названо честно.
+    func testPickListForTeamViewerAndItsActionTitle() async throws {
+        let center = try center()
+        await press(center)
+        let model = RemoteListModel(center: center)
+        model.filter = .program(.teamViewer)
+        XCTAssertTrue(model.listing.isEmpty)
+        XCTAssertEqual(model.primaryActionTitle, "Подключиться")
+        model.pickProgram = .teamViewer
+        model.onPick = { _ in }
+        XCTAssertEqual(model.listing.rows.map(\.record.name), ["Север", "Склад"])
+        XCTAssertEqual(model.primaryActionTitle, "Ввести пароль админа")
+        center.setFile(nil)
+    }
+
+    /// Требование к подписи разбирается системой, чужой процесс его не проходит.
+    func testSignatureRequirement() {
+        for program in RemoteProgram.allCases {
+            XCTAssertNotNil(WorkspaceLauncher.requirement(program), program.title)
+            XCTAssertTrue(program.signatureRequirement.contains(program.bundleID))
+            XCTAssertTrue(program.signatureRequirement.contains(program.teamID))
+        }
+        XCTAssertNil(WorkspaceLauncher().teamID(ofProcess: getpid()))
     }
 
     func testMissingPasswordUnknownIDAndNoFile() async throws {

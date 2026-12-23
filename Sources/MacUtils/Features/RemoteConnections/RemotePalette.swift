@@ -22,18 +22,19 @@ final class RemotePaletteController: NSObject, NSWindowDelegate {
 
     func toggle() { isVisible ? close() : show() }
 
-    func show() { show(query: "", filter: .all, pick: nil) }
+    func show() { show(query: "", filter: .all, program: nil, pick: nil) }
 
     /// Выбор записи вместо подключения: `pick` получает её после закрытия палитры.
     func pick(query: String, program: RemoteProgram, _ pick: @escaping (ConnectionRecord) -> Void) {
-        show(query: query, filter: .program(program)) { [weak self] record in
+        show(query: query, filter: .program(program), program: program) { [weak self] record in
             self?.close()
             pick(record)
         }
     }
 
-    private func show(query: String, filter: ProgramFilter, pick: ((ConnectionRecord) -> Void)?) {
+    private func show(query: String, filter: ProgramFilter, program: RemoteProgram?, pick: ((ConnectionRecord) -> Void)?) {
         RemoteConnectionsCenter.shared.start()
+        model.pickProgram = program
         model.onPick = pick
         model.query = query
         model.filter = filter

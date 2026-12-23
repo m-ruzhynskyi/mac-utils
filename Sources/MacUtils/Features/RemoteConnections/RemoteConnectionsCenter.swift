@@ -127,8 +127,9 @@ final class RemoteConnectionsCenter: ObservableObject {
         set { defaults.set(newValue, forKey: RemotePref.timeout); objectWillChange.send() }
     }
 
-    func listing(query: String, filter: ProgramFilter, tags: Set<String> = []) -> ConnectionListing {
-        ConnectionListBuilder.build(search: search, query: query, filter: filter, defaultProgram: defaultProgram,
+    /// `assuming` — программа строк без программы, если не та, что в настройках (выбор записи для открытого сеанса).
+    func listing(query: String, filter: ProgramFilter, tags: Set<String> = [], assuming program: RemoteProgram? = nil) -> ConnectionListing {
+        ConnectionListBuilder.build(search: search, query: query, filter: filter, defaultProgram: program ?? defaultProgram,
                                     favorites: favorites, recents: recents, tags: tags)
     }
 
@@ -272,6 +273,8 @@ final class RemoteConnectionsCenter: ObservableObject {
     lazy var adminTyper = AdminPasswordTyper(ax: SystemAXAccess(), launcher: launcher, keyboard: SessionProcessKeyboard(),
                                              logger: RemoteConnectionsLog())
     var adminTask: Task<Void, Never>?
+    /// Окно и запись, про которые спросили «Ввести пароль админа от …?».
+    var adminPending: (session: AdminPasswordTyper.Session, record: ConnectionRecord)?
     var pickAdminRecord: (String, RemoteProgram, @escaping (ConnectionRecord) -> Void) -> Void = {
         RemotePaletteController.shared.pick(query: $0, program: $1, $2)
     }
@@ -492,6 +495,9 @@ final class RemoteConnectionsCenter: ObservableObject {
         case .retry:
             guard let last else { return hud.dismiss() }
             connect(last.record, withPassword: last.withPassword, program: last.program, retry: true)
+        case .typeAdminPassword:
+            hud.dismiss()
+            confirmAdminPassword()
         case .choose(let program):
             guard let last else { return hud.dismiss() }
             connect(last.record, withPassword: last.withPassword, program: program)

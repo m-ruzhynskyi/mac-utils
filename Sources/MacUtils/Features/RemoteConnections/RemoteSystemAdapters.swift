@@ -176,20 +176,21 @@ final class WorkspaceLauncher: AppLauncher {
 
     var frontmostProcess: Int32? { NSWorkspace.shared.frontmostApplication?.processIdentifier }
 
-    /// Team ID работающего процесса — только если его подпись действительна и выдана Apple разработчику.
+    /// Team ID работающего процесса — только если его подпись действительна и это AnyDesk или TeamViewer от их
+    /// разработчика (`RemoteProgram.signatureRequirement`). Любая другая программа — nil.
     func teamID(ofProcess pid: Int32) -> String? {
         var code: SecCode?
-        guard SecCodeCopyGuestWithAttributes(nil, [kSecGuestAttributePid: pid] as CFDictionary, [], &code) == errSecSuccess,
-              let code else { return nil }
-        var requirement: SecRequirement?
-        guard SecRequirementCreateWithString("anchor apple generic" as CFString, [], &requirement) == errSecSuccess,
+        guard let program = RemoteProgram.allCases.first(where: { $0.bundleID == bundleID(ofProcess: pid) }),
+              SecCodeCopyGuestWithAttributes(nil, [kSecGuestAttributePid: pid] as CFDictionary, [], &code) == errSecSuccess,
+              let code, let requirement = Self.requirement(program),
               SecCodeCheckValidity(code, [], requirement) == errSecSuccess else { return nil }
-        var staticCode: SecStaticCode?
-        var info: CFDictionary?
-        guard SecCodeCopyStaticCode(code, [], &staticCode) == errSecSuccess, let staticCode,
-              SecCodeCopySigningInformation(staticCode, SecCSFlags(rawValue: kSecCSSigningInformation), &info) == errSecSuccess,
-              let info = info as? [String: Any] else { return nil }
-        return info[kSecCodeInfoTeamIdentifier as String] as? String
+        return program.teamID
+    }
+
+    static func requirement(_ program: RemoteProgram) -> SecRequirement? {
+        var requirement: SecRequirement?
+        guard SecRequirementCreateWithString(program.signatureRequirement as CFString, [], &requirement) == errSecSuccess else { return nil }
+        return requirement
     }
 
     func activate(process pid: Int32) { NSRunningApplication(processIdentifier: pid)?.activate() }

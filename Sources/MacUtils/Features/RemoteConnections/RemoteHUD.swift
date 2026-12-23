@@ -8,7 +8,7 @@ import MUTextEditor
 
 /// Кнопка в HUD подключения.
 enum RemoteHUDAction: Hashable {
-    case cancel, close, openAccessibility, download, diagnostics, openFile, retry
+    case cancel, close, openAccessibility, download, diagnostics, openFile, retry, typeAdminPassword
     case choose(RemoteProgram)
 
     func title(_ program: RemoteProgram) -> String {
@@ -20,6 +20,7 @@ enum RemoteHUDAction: Hashable {
         case .diagnostics: return L("Диагностика")
         case .openFile: return L("Открыть файл")
         case .retry: return L("Повторить попытку")
+        case .typeAdminPassword: return L("Ввести пароль админа")
         case .choose(let p): return p.title
         }
     }
