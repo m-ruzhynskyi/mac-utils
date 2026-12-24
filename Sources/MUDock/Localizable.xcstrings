@@ -171,6 +171,23 @@
         }
       }
     },
+    "Больше не слежу за областью" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No longer watching the area"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Більше не стежу за областю"
+          }
+        }
+      }
+    },
     "Большой" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1999,6 +2016,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Обведіть лише важливе, наприклад лічильник. Годинник і рекламу не беріть."
+          }
+        }
+      }
+    },
+    "Областей для слежения нет" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No watched areas"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Областей для стеження немає"
           }
         }
       }

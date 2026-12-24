@@ -495,14 +495,82 @@ final class WidgetCenterTests: XCTestCase {
         XCTAssertEqual(tile.watched, area)
         XCTAssertEqual(tile.signal, .changed)
         XCTAssertEqual(tile.display, "D1")
+        XCTAssertEqual(tile.size, .large)
+        XCTAssertTrue(tile.isSmooth && tile.isArea)
+        // Длина плитки — по пропорциям области: 240×160.
+        XCTAssertEqual(try XCTUnwrap(tile.aspect), 1.5, accuracy: 0.001)
         // Ещё раз — та же плитка, новое место.
         center.settings.windows[0].ignored = [1]
+        center.settings.windows[0].size = .small
         XCTAssertNil(center.requestArea(.window(1, 10)))
         answer?(other)
         XCTAssertEqual(center.settings.windows.count, 1)
         XCTAssertEqual(center.settings.windows[0].crop, other)
         XCTAssertEqual(center.settings.windows[0].watched, other)
         XCTAssertEqual(center.settings.windows[0].ignored, [])
+        XCTAssertEqual(center.settings.windows[0].size, .small, "размер выбрал человек")
+    }
+
+    /// Убирающее сочетание: плитка активного окна, иначе последняя; обычные мини-окна не трогает.
+    func testRemovesWatchedArea() {
+        windows = [window(1), window(2, pid: 11), window(3, pid: 12)]
+        let center = center()
+        XCTAssertEqual(center.removeArea(.none), .noArea)
+        for id in [CGWindowID(1), 2, 3] { center.add(window(id, pid: pid_t(9 + id))) }
+        XCTAssertEqual(center.removeArea(.window(3, 12)), .noArea)
+        for index in 0..<2 { center.settings.windows[index].signal = .changed }
+        XCTAssertEqual(center.removeArea(.window(1, 10)), .unwatched)
+        XCTAssertEqual(center.settings.windows.map(\.windowID), [2, 3])
+        // Активна другая программа. Сигнал потом выключили — это всё ещё обведённая область.
+        center.settings.windows[0].isArea = true
+        center.settings.windows[0].signal = .none
+        // Окно было убрано с экрана — сначала возвращается.
+        homes = [2: .zero]
+        var log: [String] = []
+        center.parking.homes = { self.homes }
+        center.parking.unpark = { self.homes[$0] = nil; log.append("вернули, плиток \(center.settings.windows.count)") }
+        XCTAssertEqual(center.removeArea(.window(3, 12)), .unwatched)
+        XCTAssertEqual(log, ["вернули, плиток 2"])
+        XCTAssertEqual(center.settings.windows.map(\.windowID), [3])
+        XCTAssertEqual(center.removeArea(.none), .noArea)
+        isRunning = false
+        XCTAssertEqual(center.removeArea(.none), .off)
+    }
+
+    /// «Увеличить»: маленькая область — большое окно, плитка на месте; размер запоминается, второй клик закрывает.
+    func testZoomIsLargeAndRemembersSize() async throws {
+        let center = center(), id = try XCTUnwrap(center.add(windows[0]))
+        center.update(id) { ($0.click, $0.crop) = (.zoom, CGRect(x: 0, y: 0, width: 0.1, height: 0.1)) }
+        center.update([strip(center)], cursor: .zero)
+        await settle()
+        center.click(.tile(id), on: 1)
+        await settle()
+        let popout = try XCTUnwrap(center.popout(id))
+        XCTAssertEqual(center.zoomed, id)
+        XCTAssertFalse(center.out.contains(id))
+        XCTAssertEqual(popout.pictureSize, CGSize(width: 500, height: 250), "область 80×40 — на пол-экрана")
+        XCTAssertGreaterThanOrEqual(popout.panel.frame.minY, 70, "плитку не закрывает")
+        // Захват — не мельче самой области в Retina.
+        let plan = try XCTUnwrap(captures.last?.plans.last), scale = NSScreen.screens.map(\.backingScaleFactor).max() ?? 2
+        XCTAssertEqual(plan.source.size, CGSize(width: 80, height: 40))
+        XCTAssertEqual(plan.width, Int(80 * scale))
+        let bigger = CGRect(x: 100, y: 200, width: 700, height: 390)
+        popout.panel.placed("a", bigger)
+        center.click(.tile(id), on: 1)
+        XCTAssertNil(center.popout(id))
+        XCTAssertNil(center.zoomed)
+        center.click(.tile(id), on: 1)
+        XCTAssertEqual(center.popout(id)?.panel.frame, bigger)
+        // «Вытащить» из увеличенной — то же окно остаётся, плитка уходит из Dock.
+        center.pull(id)
+        XCTAssertNil(center.zoomed)
+        XCTAssertTrue(center.out.contains(id))
+        XCTAssertNotNil(center.popout(id))
+        center.putBack(id)
+        center.click(.tile(id), on: 1)
+        center.remove(id)
+        XCTAssertNil(center.zoomed)
+        XCTAssertEqual(center.shownPopouts, 0)
     }
 
     /// «Показывать» не обведено — на плитке то, за чем следим, и каждый кадр «Плавно» доходит до картинки.

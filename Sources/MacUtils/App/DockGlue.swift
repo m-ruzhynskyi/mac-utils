@@ -33,14 +33,15 @@ final class DockGlue {
             DockEdge(rawValue: edge.rawValue).flatMap { DockEdgeGuard.clamp(point, edge: $0, displays: displays, neighbours: neighbours) }
         })
 
-    /// Место для окон, которые мини-окно убирает с экрана: угол экрана, видна полоска в 1 pt.
+    /// Место для окон, которые мини-окно убирает с экрана: угол экрана, видна полоска в 1 pt; запасное — виртуальный дисплей.
     static func parking(_ place: WindowParking = .shared) -> DockParking {
         var parking = DockParking()
         parking.homes = { place.homes }
         parking.isHeld = { place.isHeld($0) }
+        parking.isDisplay = VirtualDisplay.isParking
         parking.unpark = { place.unpark($0) }
         parking.park = { id, pid in
-            switch place.park(id, pid: pid) {
+            switch await place.park(id, pid: pid) {
             case nil: return nil
             case .noAccess: return .noAccess
             case .notHere: return .notHere
@@ -78,11 +79,13 @@ final class DockGlue {
         guard isOn else {
             center.unregister(id: HotKeyID.dockMiniWindow)
             center.unregister(id: HotKeyID.dockWatchArea)
+            center.unregister(id: HotKeyID.dockRemoveArea)
             return
         }
-        let tile = HotKeyAction.dockMiniWindow.defaultCombo, area = HotKeyAction.dockWatchArea.defaultCombo
+        let tile = HotKeyAction.dockMiniWindow.defaultCombo, area = HotKeyAction.dockWatchArea.defaultCombo, remove = HotKeyAction.dockRemoveArea.defaultCombo
         center.register(id: HotKeyID.dockMiniWindow, keyCode: tile.keyCode, modifiers: tile.modifiers) { AppAction(hotKey: .dockMiniWindow).run() }
         center.register(id: HotKeyID.dockWatchArea, keyCode: area.keyCode, modifiers: area.modifiers) { AppAction(hotKey: .dockWatchArea).run() }
+        center.register(id: HotKeyID.dockRemoveArea, keyCode: remove.keyCode, modifiers: remove.modifiers) { AppAction(hotKey: .dockRemoveArea).run() }
     }
 
     /// Окно, с которым работает человек. Без «Универсального доступа» — первое окно передней программы.
@@ -110,6 +113,7 @@ final class DockGlue {
             if ScreenShare.shared.isLive { ScreenShare.shared.refreshVideoFilter() }
         }
         DockWidgetsCenter.shared.areaShortcut = { HotKeyRegistry.combo(for: .dockWatchArea).title }
+        DockWidgetsCenter.shared.removeAreaShortcut = { HotKeyRegistry.combo(for: .dockRemoveArea).title }
         dock.openSettings = { SettingsWindowController.shared.show(section: .dock) }
         DockWidgetsGlue.shared.connect()
         // Зрителям панель видна, только если человек разрешил; окна, которые уже скрывают другие («Зима»), остаются скрытыми.

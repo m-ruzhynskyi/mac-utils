@@ -19,9 +19,11 @@ package enum PopoutPlace {
     package static let corner: CGFloat = 16
     package static let edge: CGFloat = 5
     package static let minWidth: CGFloat = 200
-    /// Вытащенное окно сначала не уже этого.
-    package static let startWidth: CGFloat = 360
+    /// Доля экрана, которую большая картинка занимает сначала: маленькую область растягиваем до неё.
+    package static let start: CGFloat = 0.5
     package static let minPicture: CGFloat = 80
+    /// Узкую полосу меньше делать можно: по высоте она и так мала.
+    package static let stripWidth: CGFloat = 320
 
     package static func grip(at point: CGPoint, in frame: CGRect) -> Grip {
         func side(_ reach: CGFloat, _ value: CGFloat, _ low: CGFloat, _ high: CGFloat) -> CGFloat { high - value <= reach ? 1 : value - low <= reach ? -1 : 0 }
@@ -45,11 +47,11 @@ package enum PopoutPlace {
                       width: size.width, height: size.height)
     }
 
-    /// Размер картинки при вытаскивании: область один к одному, а совсем маленькая — до `minWidth`. Больше 80 % экрана — меньше.
+    /// Размер большой картинки сначала: маленькая область — во весь `start` экрана, крупная — один к одному, но не больше 80 %.
     package static func picture(_ part: CGSize, in area: CGSize, bar: CGFloat) -> CGSize {
         let part = CGSize(width: max(1, part.width), height: max(1, part.height))
         let most = min(area.width * 0.8 / part.width, max(1, area.height * 0.8 - bar) / part.height)
-        let ratio = min(max(1, startWidth / part.width), most)
+        let ratio = min(max(1, min(area.width * start / part.width, area.height * start / part.height)), most)
         return CGSize(width: max(minWidth, (part.width * ratio).rounded()), height: (part.height * ratio).rounded())
     }
 
@@ -66,7 +68,7 @@ package enum PopoutPlace {
         let byX = grip.x * move.width, byY = grip.y * move.height * ratio
         let wide = grip.x < 0 ? start.maxX - area.minX : area.maxX - start.minX
         let high = grip.y > 0 ? area.maxY - start.minY : start.maxY - area.minY
-        let most = min(wide, (high - bar) * ratio), least = min(start.width, most, max(minWidth, minPicture * ratio))
+        let most = min(wide, (high - bar) * ratio), least = min(start.width, most, max(minWidth, min(minPicture * ratio, stripWidth)))
         let width = min(max(start.width + (abs(byX) >= abs(byY) ? byX : byY), least), most).rounded(.down)
         let height = (width / ratio).rounded(.down) + bar
         return CGRect(x: grip.x < 0 ? start.maxX - width : start.minX, y: grip.y > 0 ? start.minY : start.maxY - height, width: width, height: height)

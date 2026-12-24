@@ -60,6 +60,8 @@ final class InProcessDisplayHost: DisplayHosting {
 @MainActor
 final class HelperDisplayHost: DisplayHosting {
     let name = "процесс-помощник"  // l10n: data — имя в журнале
+    private let isParking: Bool
+    init(isParking: Bool = false) { self.isParking = isParking }
     private var process: Process?
     private var input: FileHandle?
     private var buffer = LineBuffer()
@@ -105,7 +107,7 @@ final class HelperDisplayHost: DisplayHosting {
         input = stdin.fileHandleForWriting
         Log.hiddenScreen.info("помощник запущен, pid \(process.processIdentifier)")
         send(.apps(apps))
-        send(.open(width: Int(size.width), height: Int(size.height)))
+        send(.open(width: Int(size.width), height: Int(size.height), isParking: isParking))
         DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in
             MainActor.assumeIsolated {
                 guard let self, self.ready != nil else { return }

@@ -312,9 +312,9 @@ private struct MiniWindowEditor: View {
     @ViewBuilder private var options: some View {
         if let config = model.config {
             VStack(alignment: .leading, spacing: DS.Space.l) {
-                choice(L("Размер в Dock"), config.size, [(.small, L("Малый")), (.medium, L("Средний")), (.large, L("Большой"))]) { value in model.update { $0.size = value } }
-                choice(L("Картинка"), config.isSmooth, [(false, L("Экономно")), (true, L("Плавно"))]) { value in model.update { $0.isSmooth = value } }
-                choice(L("По клику"), config.click, [(.open, L("К окну")), (.zoom, L("Увеличить"))]) { value in model.update { $0.click = value } }
+                choice(L("Размер в Dock"), config.size, MiniWindowText.sizes) { value in model.update { $0.size = value } }
+                choice(L("Картинка"), config.isSmooth, MiniWindowText.speeds) { value in model.update { $0.isSmooth = value } }
+                choice(L("По клику"), config.click, MiniWindowText.clicks) { value in model.update { $0.click = value } }
                 choice(L("Плитка краснеет, если картинка"), config.signal, [(.changed, L("Изменилась")), (.frozen, L("Замерла")), (.none, L("Нет"))]) { value in
                     model.update { $0.signal = value }
                 }

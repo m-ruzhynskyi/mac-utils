@@ -27,6 +27,10 @@ package struct MiniWindowConfig: Codable, Equatable, Identifiable, Sendable {
     package var ignored: [Int] = []
     /// Панель спрятана — следим дальше, а о перемене говорит метка у края.
     package var watchesHidden = true
+    /// Область обвели сочетанием: убирающее сочетание снимает такие плитки.
+    package var isArea = false
+    /// Ширина к высоте того, что видно на плитке: по ней длина плитки. nil — окна ещё не видели.
+    package var aspect: CGFloat?
     /// Экран (UUID), на панели которого стоит плитка; nil — на всех.
     package var display: String?
 
@@ -56,6 +60,8 @@ package struct MiniWindowConfig: Codable, Equatable, Identifiable, Sendable {
         click = value(.click, .open)
         signal = value(.signal, .none)
         display = value(.display, nil)
+        isArea = value(.isArea, false)
+        aspect = value(.aspect, CGFloat?.none).flatMap { MiniWindowMetrics.aspects.contains($0) ? $0 : nil }
     }
 
     private static func part(_ part: CGRect) -> CGRect? {
@@ -65,6 +71,8 @@ package struct MiniWindowConfig: Codable, Equatable, Identifiable, Sendable {
 
     package var name: String { title.isEmpty ? appName : title }
     package var watched: CGRect { watch ?? crop }
+    /// Плитка слежения: её снимает убирающее сочетание.
+    package var isWatching: Bool { isArea || signal == .changed }
     /// Что видно на плитке. «Показывать» не обведено (всё окно), а «Следить» обведено — показываем то, за чем следим.
     package var shown: CGRect { signal == .changed && crop == Self.whole ? watched : crop }
 }

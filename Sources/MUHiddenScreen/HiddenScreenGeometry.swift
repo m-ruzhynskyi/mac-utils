@@ -22,15 +22,16 @@ public enum HiddenScreenGeometry {
     public static let sharedEdge: CGFloat = 40
 
     /// Начало скрытого дисплея: справа от самого «правого нижнего» настоящего дисплея, общий край — нижние `sharedEdge` точек.
-    public static func cornerOrigin(size: CGSize, beside displays: [CGRect], sharedEdge: CGFloat = HiddenScreenGeometry.sharedEdge) -> CGPoint {
+    public static func cornerOrigin(size: CGSize, beside displays: [CGRect], others: [CGRect] = [], sharedEdge: CGFloat = HiddenScreenGeometry.sharedEdge) -> CGPoint {
         guard let anchor = displays.max(by: { ($0.maxX + $0.maxY, $0.maxX) < ($1.maxX + $1.maxY, $1.maxX) }) else {
             return .zero
         }
         var origin = CGPoint(x: anchor.maxX, y: max(anchor.minY, anchor.maxY - min(sharedEdge, anchor.height)))
         // Другой дисплей может лежать правее: тогда отодвигаемся за него, пока нет пересечений.
-        for _ in 0..<displays.count {
+        let blockers = displays + others
+        for _ in 0..<blockers.count {
             let candidate = CGRect(origin: origin, size: size)
-            guard let blocker = displays.first(where: { $0.intersects(candidate) }) else { break }
+            guard let blocker = blockers.first(where: { $0.intersects(candidate) }) else { break }
             origin.x = max(origin.x, blocker.maxX)
         }
         return origin

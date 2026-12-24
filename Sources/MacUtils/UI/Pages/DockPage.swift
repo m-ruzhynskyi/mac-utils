@@ -70,6 +70,7 @@ struct DockPage: View {
                 }
                 HotKeyRecorderRow(action: .dockMiniWindow, title: L("Активное окно — в Dock или обратно"))
                 HotKeyRecorderRow(action: .dockWatchArea, title: L("Выбрать область для слежения"))
+                HotKeyRecorderRow(action: .dockRemoveArea, title: L("Убрать область слежения"))
             }
             .disabled(!enabled)
             if let problem = dock.systemProblem {

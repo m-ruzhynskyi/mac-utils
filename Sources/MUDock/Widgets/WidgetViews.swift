@@ -45,6 +45,7 @@ struct WidgetStripView: View {
                                            reset: { center.reset(id) }, ignore: { center.ignorePlace(id) },
                                            park: { center.togglePark(id) },
                                            area: { center.pickArea(id) }, areaShortcut: center.areaShortcut(),
+                                           update: { center.update(id, $0) }, removeShortcut: tile.config.isWatching ? center.removeAreaShortcut() : "",
                                            pull: { center.pull(id) }, edit: { center.openEditor(id) }, remove: { center.remove(id) })
                     }
                 case .monitor:
@@ -88,6 +89,8 @@ struct MiniWindowTileView: View {
     var park: () -> Void = {}
     var area: () -> Void = {}
     var areaShortcut = ""
+    var update: ((inout MiniWindowConfig) -> Void) -> Void = { _ in }
+    var removeShortcut = ""
     let pull: () -> Void
     let edit: () -> Void
     let remove: () -> Void
@@ -133,10 +136,21 @@ struct MiniWindowTileView: View {
                 Button([L("Выбрать область для слежения"), areaShortcut].filter { !$0.isEmpty }.joined(separator: "  "), action: area)
                 Button(L("Вытащить"), action: pull)
             }
+            Divider()
+            choice(L("Размер в Dock"), \.size, MiniWindowText.sizes)
+            choice(L("Картинка"), \.isSmooth, MiniWindowText.speeds)
+            choice(L("По клику"), \.click, MiniWindowText.clicks)
             Button(isGone ? L("Выбрать другое окно…") : L("Настроить…"), action: edit)
             Divider()
-            Button(L("Убрать с панели"), action: remove)
+            Button([L("Убрать с панели"), removeShortcut].filter { !$0.isEmpty }.joined(separator: "  "), action: remove)
         }
+    }
+
+    private func choice<Value: Hashable>(_ title: String, _ path: WritableKeyPath<MiniWindowConfig, Value>, _ options: [(value: Value, title: String)]) -> some View {
+        Picker(title, selection: Binding(get: { tile.config[keyPath: path] }, set: { value in update { $0[keyPath: path] = value } })) {
+            ForEach(options, id: \.value) { Text($0.title).tag($0.value) }
+        }
+        .pickerStyle(.menu)
     }
 
     private var isGone: Bool { tile.status.isGone }
@@ -154,6 +168,11 @@ struct MiniWindowTileView: View {
 }
 
 enum MiniWindowText {
+    /// Одни и те же в окне виджетов и в меню плитки.
+    static var sizes: [(value: MiniWindowConfig.Size, title: String)] { [(.small, L("Малый")), (.medium, L("Средний")), (.large, L("Большой"))] }
+    static var speeds: [(value: Bool, title: String)] { [(false, L("Экономно")), (true, L("Плавно"))] }
+    static var clicks: [(value: MiniWindowConfig.Click, title: String)] { [(.open, L("К окну")), (.zoom, L("Увеличить"))] }
+
     static func status(_ status: MiniWindowTile.Status) -> String? {
         switch status {
         case .live, .waiting: return nil

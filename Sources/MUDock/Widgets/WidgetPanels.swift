@@ -82,11 +82,13 @@ final class WidgetNotice {
         var button: String?
 
         init(_ result: DockWidgetsCenter.Toggled) {
-            isProblem = ![.added, .removed, .watching].contains(result)
+            isProblem = ![.added, .removed, .watching, .unwatched].contains(result)
             switch result {
             case .added: (text, symbol) = (L("Окно добавлено в Dock"), "macwindow.badge.plus")
             case .removed: (text, symbol) = (L("Окно убрано из Dock"), "macwindow")
             case .watching: (text, symbol) = (L("Слежу за этой областью. Изменится — плитка покраснеет"), "viewfinder")
+            case .unwatched: (text, symbol) = (L("Больше не слежу за областью"), "viewfinder")
+            case .noArea: (text, symbol) = (L("Областей для слежения нет"), "viewfinder")
             case .noWindow: (text, symbol) = (L("Нет активного окна"), "macwindow")
             case .ownWindow: (text, symbol) = (L("Окно Mac Utils так показать нельзя. Перейдите в другую программу"), "macwindow")
             case .unavailable: (text, symbol) = (L("Это окно показать в Dock нельзя"), "macwindow")
@@ -183,13 +185,14 @@ final class MiniWindowPopout {
     private let areas: @MainActor () -> [PopoutPlace.Area]
 
     /// `saved` — места на экранах, от угла видимой части; `placed` — человек подвинул окно или сменил размер.
+    /// `origin` — где встать у плитки, пока человек не выбрал место сам; `isZoom` — увеличенная картинка, плитка остаётся в Dock.
     init(tile: MiniWindowTile, part: CGSize, center: CGPoint, areas: @escaping @MainActor () -> [PopoutPlace.Area], saved: [String: CGRect],
-         open: @escaping () -> Void, back: @escaping () -> Void, placed: @escaping @MainActor (String, CGRect) -> Void) {
+         isZoom: Bool = false, origin: ((CGSize) -> CGPoint)? = nil, open: @escaping () -> Void, back: @escaping () -> Void, placed: @escaping @MainActor (String, CGRect) -> Void) {
         self.areas = areas
         let space = PopoutPlace.area(at: center, in: areas())?.frame ?? CGRect(x: 0, y: 0, width: 1280, height: 800)
         let picture = PopoutPlace.picture(part, in: space.size, bar: Self.bar)
         let size = CGSize(width: picture.width, height: picture.height + Self.bar)
-        var frame = CGRect(x: center.x - size.width / 2, y: center.y, width: size.width, height: size.height)
+        var frame = CGRect(origin: origin?(size) ?? CGPoint(x: center.x - size.width / 2, y: center.y), size: size)
         if let area = PopoutPlace.area(at: center, in: areas()) {
             if let place = saved[area.key] {
                 frame = PopoutPlace.fitted(place.offsetBy(dx: area.frame.minX, dy: area.frame.minY), aspect: part.width / max(1, part.height), in: area.frame, bar: Self.bar)
@@ -205,7 +208,7 @@ final class MiniWindowPopout {
         panel.level = .floating
         panel.isMovable = false
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle]
-        panel.contentView = FirstMouseHostingView(rootView: MiniWindowPopoutView(tile: tile, open: open, back: back))
+        panel.contentView = FirstMouseHostingView(rootView: MiniWindowPopoutView(tile: tile, isZoom: isZoom, open: open, back: back))
         panel.setFrame(frame, display: false)
         panel.areas = areas
         panel.placed = placed
@@ -323,6 +326,7 @@ private struct PopoutCorner: View {
 
 struct MiniWindowPopoutView: View {
     @ObservedObject var tile: MiniWindowTile
+    var isZoom = false
     let open: () -> Void
     let back: () -> Void
 
@@ -348,7 +352,7 @@ struct MiniWindowPopoutView: View {
                 .buttonStyle(.plain)
                 .accessibilityLabel(L("Перейти к окну: %@", tile.name))
                 Spacer(minLength: 0)
-                Button(L("Вернуть в Dock"), action: back).buttonStyle(.graphite(.secondary, size: .compact)).fixedSize()
+                Button(isZoom ? L("Вытащить") : L("Вернуть в Dock"), action: back).buttonStyle(.graphite(.secondary, size: .compact)).fixedSize()
             }
             .padding(.horizontal, DS.Space.s)
             .frame(height: MiniWindowPopout.bar)

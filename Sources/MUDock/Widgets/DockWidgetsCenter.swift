@@ -24,6 +24,9 @@ package final class DockWidgetsCenter: ObservableObject, DockWidgets {
     /// Вытащенные из панели (W8). После перезапуска плитки снова на панели.
     @Published package private(set) var out: Set<UUID> = []
     private var popouts: [UUID: MiniWindowPopout] = [:]
+    /// Плитка, увеличенная кликом: сама остаётся в Dock, закрывает клик мимо или второй клик по ней.
+    private(set) var zoomed: UUID?
+    private var zoomMonitors: [Any] = []
     private lazy var card = WidgetCard()
     private lazy var notice = WidgetNotice()
     private let areaPicker = WatchAreaPicker()
@@ -37,6 +40,7 @@ package final class DockWidgetsCenter: ObservableObject, DockWidgets {
     }
     /// Сочетание для подписи в меню плитки. Подключает приложение.
     package var areaShortcut: @MainActor () -> String = { "" }
+    package var removeAreaShortcut: @MainActor () -> String = { "" }
     private var areaWait: Task<Void, Never>?
     private var strips: [DockWidgetStrip] = []
     private var hover = DockHover()
@@ -98,6 +102,7 @@ package final class DockWidgetsCenter: ObservableObject, DockWidgets {
     private func rebuild() {
         let ids = Set(settings.windows.map(\.id))
         for (id, tile) in tiles where !ids.contains(id) {
+            if zoomed == id { closeZoom() }
             tile.stop()
             tiles[id] = nil
             popouts.removeValue(forKey: id)?.close()
@@ -119,19 +124,28 @@ package final class DockWidgetsCenter: ObservableObject, DockWidgets {
     /// Плитка нашла окно заново — запоминаем сразу; сменился только заголовок — не чаще `titlePeriod`. Панель не трогаем.
     private func rememberWindows() {
         let now = system.now(), savesTitles = now - titlesSavedAt >= Self.titlePeriod || !isDockRunning()
-        var next = settings.windows, isTitleSaved = false
+        var next = settings.windows, isSaved = false, isResized = false
         for index in next.indices {
+            // Область сменили или окно растянули: у плитки другие пропорции. Мелочь не считаем: панель дёргалась бы.
+            if let tile = tiles[next[index].id], tile.window != nil {
+                let now = aspect(tile), was = next[index].aspect ?? 0
+                if abs(now - was) > was * 0.03 { (next[index].aspect, isSaved, isResized) = (now, true, true) }
+            }
             guard let fresh = tiles[next[index].id]?.config, fresh != next[index] else { continue }
             let isSame = fresh.windowID == next[index].windowID && fresh.pid == next[index].pid
             guard !isSame || savesTitles else { continue }
             (next[index].windowID, next[index].pid, next[index].title, next[index].appName) = (fresh.windowID, fresh.pid, fresh.title, fresh.appName)
-            isTitleSaved = true
+            isSaved = true
         }
-        guard isTitleSaved else { return }
+        guard isSaved else { return }
         titlesSavedAt = now
         isQuiet = true
         settings.windows = next
         isQuiet = false
+        guard isResized else { return }
+        for config in next { tiles[config.id]?.apply(config) }
+        revision += 1
+        changed()
     }
 
     private func refreshPanel() {
@@ -230,7 +244,7 @@ package final class DockWidgetsCenter: ObservableObject, DockWidgets {
         var sizes: [CGSize] = []
         if !out.contains(config.id) {
             for strip in strips where strip.isShown && layout(for: strip).places.contains(where: { $0.element == .tile(config.id) }) {
-                let length = MiniWindowMetrics.length(config.size, iconSize: 56, isVertical: strip.placement.isVertical)
+                let length = MiniWindowMetrics.length(settings.windows.first { $0.id == config.id } ?? config, iconSize: 56, isVertical: strip.placement.isVertical)
                 sizes.append(strip.placement.isVertical ? CGSize(width: 56, height: length) : CGSize(width: length, height: 56))
             }
         }
@@ -305,6 +319,8 @@ package final class DockWidgetsCenter: ObservableObject, DockWidgets {
         }
         // Над самой карточкой соседние плитки её не сменяют.
         if card.target != nil, card.frame.contains(cursor) { return }
+        // Уже увеличена: мелкая карточка её закрыла бы.
+        if let zoomed, found?.place.element == .tile(zoomed) { return hover.spend() }
         let key = found.map { "\($0.strip.display)-\($0.place.element)" }
         if key != hovered {
             hovered = key
@@ -351,10 +367,7 @@ package final class DockWidgetsCenter: ObservableObject, DockWidgets {
         switch place.element {
         case .tile(let id):
             guard let tile = tiles[id] else { return }
-            let most = isSticky ? CGSize(width: 640, height: 420) : CGSize(width: 304, height: 200)
-            // Крупнее, чем вдвое, маленькую область не растягиваем: дальше только размытие.
-            let part = part(tile), full = CGSize(width: max(part.width * 2, 120), height: max(part.height * 2, 40))
-            picture = WidgetCard.picture(aspect: aspect(tile), most: CGSize(width: min(most.width, limit.width, full.width), height: min(most.height, limit.height, full.height)))
+            picture = WidgetCard.picture(aspect: aspect(tile), most: CGSize(width: min(304, limit.width), height: min(200, limit.height)))
             content = AnyView(MiniWindowCardView(tile: tile, picture: picture, pull: { [weak self] in self?.pull(id) },
                                                  choose: { [weak self] in self?.closeCard(); self?.openEditor(id) }))
         case .monitor:
@@ -379,13 +392,12 @@ package final class DockWidgetsCenter: ObservableObject, DockWidgets {
 
     package func aspect(_ tile: MiniWindowTile) -> CGFloat {
         let part = part(tile)
-        return max(0.1, min(10, part.width / max(1, part.height)))
+        return min(max(part.width / max(1, part.height), MiniWindowMetrics.aspects.lowerBound), MiniWindowMetrics.aspects.upperBound)
     }
 
     /// Видимая на плитке часть окна, в точках.
     private func part(_ tile: MiniWindowTile) -> CGSize {
-        let size = tile.window?.frame.size ?? CGSize(width: 640, height: 400), crop = tile.config.shown
-        return CGSize(width: size.width * crop.width, height: size.height * crop.height)
+        MiniWindowPlan.source(tile.config.shown, of: tile.window?.frame.size ?? CGSize(width: 640, height: 400)).size
     }
 
     package func closeCard() {
@@ -406,8 +418,9 @@ package final class DockWidgetsCenter: ObservableObject, DockWidgets {
             music.source?.press()
             return
         }
-        let isSame = card.target?.element == element && card.target?.isSticky == true
+        let isSame = card.target?.element == element && card.target?.isSticky == true, wasZoomed = zoomed
         closeCard()
+        closeZoom()
         hover.spend()
         guard let strip = strips.first(where: { $0.display == display }), let place = layout(for: strip).places.first(where: { $0.element == element }) else { return }
         switch element {
@@ -426,7 +439,7 @@ package final class DockWidgetsCenter: ObservableObject, DockWidgets {
                 tile.resume()
                 tick()
             case .waiting, .live, .paused:
-                if tile.config.click == .open { open(tile) } else if !isSame { openCard(place, strip, isSticky: true) }
+                if tile.config.click == .open { open(tile) } else if wasZoomed != id { zoom(id, place, strip) }
             }
         }
     }
@@ -437,6 +450,43 @@ package final class DockWidgetsCenter: ObservableObject, DockWidgets {
         guard let window = tile.window else { return }
         tile.clearDot()
         system.show(window)
+    }
+
+    // MARK: Увеличить
+
+    /// Большая картинка у плитки: размер и место — те, что человек выбрал в прошлый раз.
+    private func zoom(_ id: UUID, _ place: WidgetLayout.Place, _ strip: DockWidgetStrip) {
+        guard let tile = tiles[id], !out.contains(id) else { return }
+        let anchor = WidgetLayout.anchor(place, in: strip)
+        let popout = MiniWindowPopout(tile: tile, part: part(tile), center: anchor, areas: system.areas, saved: settings.popouts[id.uuidString] ?? [:], isZoom: true,
+                                      origin: { DockPickerLayout.origin(size: $0, anchor: anchor, placement: strip.placement, visible: strip.visible) },
+                                      open: { [weak self] in self?.closeZoom(); self?.open(tile) }, back: { [weak self] in self?.pull(id) },
+                                      placed: { [weak self] in self?.place(id, on: $0, $1) })
+        (popouts[id], zoomed) = (popout, id)
+        popout.show(veil())
+        noteWindows()
+        syncTimer()
+        tick()
+        guard !AppEnvironment.isRunningTests else { return }
+        let clicks: NSEvent.EventTypeMask = [.leftMouseDown, .rightMouseDown, .otherMouseDown]
+        zoomMonitors = [NSEvent.addGlobalMonitorForEvents(matching: clicks) { [weak self] _ in MainActor.assumeIsolated { self?.closeZoom() } },
+                        NSEvent.addLocalMonitorForEvents(matching: clicks) { [weak self] event in
+                            let window = event.window
+                            // Клик по самой плитке закрывает сам.
+                            MainActor.assumeIsolated { if let self, window !== popout.panel, !(window is DockPanel && self.isOnWidget(NSEvent.mouseLocation)) { self.closeZoom() } }
+                            return event
+                        }].compactMap { $0 }
+    }
+
+    package func closeZoom() {
+        zoomMonitors.forEach(NSEvent.removeMonitor)
+        zoomMonitors = []
+        guard let id = zoomed else { return }
+        zoomed = nil
+        popouts.removeValue(forKey: id)?.close()
+        noteWindows()
+        // Крупная картинка больше не нужна.
+        lastTick = 0
     }
 
     // MARK: Убрать само окно
@@ -521,8 +571,10 @@ package final class DockWidgetsCenter: ObservableObject, DockWidgets {
     /// Вытащить плитку: маленькое окно поверх всех (W8).
     package func pull(_ id: UUID) {
         guard let tile = tiles[id], !out.contains(id) else { return }
-        let start = card.target != nil ? CGPoint(x: card.frame.midX, y: card.frame.minY + 40) : NSEvent.mouseLocation
+        let shown = zoomed == id ? popouts[id]?.panel.frame : card.target != nil ? card.frame.offsetBy(dx: 0, dy: 40) : nil
+        let start = shown.map { CGPoint(x: $0.midX, y: $0.minY) } ?? NSEvent.mouseLocation
         closeCard()
+        closeZoom()
         out.insert(id)
         let popout = MiniWindowPopout(tile: tile, part: part(tile), center: start, areas: system.areas, saved: settings.popouts[id.uuidString] ?? [:],
                                       open: { [weak self] in self?.open(tile) }, back: { [weak self] in self?.putBack(id) },
@@ -571,6 +623,7 @@ package final class DockWidgetsCenter: ObservableObject, DockWidgets {
     var shownPopouts: Int { popouts.values.filter(\.isShown).count }
 
     private func closePopouts() {
+        closeZoom()
         guard !popouts.isEmpty else { return }
         popouts.values.forEach { $0.close() }
         popouts = [:]
@@ -579,7 +632,7 @@ package final class DockWidgetsCenter: ObservableObject, DockWidgets {
 
     // MARK: Сочетание
 
-    package enum Toggled: Equatable { case added, removed, watching, noWindow, ownWindow, unavailable, noPermission, full, noPanel, off }
+    package enum Toggled: Equatable { case added, removed, watching, unwatched, noArea, noWindow, ownWindow, unavailable, noPermission, full, noPanel, off }
     /// Окно, с которым сейчас работают.
     package enum Focused: Equatable { case none, own, window(CGWindowID, pid_t) }
 
@@ -634,22 +687,24 @@ package final class DockWidgetsCenter: ObservableObject, DockWidgets {
         askArea(frame) { [weak self] area in
             guard let self, let area else { return }
             // Пока обводили, плитку могли добавить или убрать.
-            guard let tile = tileIDs(of: id, pid, in: windows).first
-                    ?? add(window, display: DockComposer.display(of: window.frame, in: system.displays()).map(system.displayKey)) else { return say(.full, focused) }
-            watch(area, tile)
+            let own = tileIDs(of: id, pid, in: windows).first
+            guard let tile = own ?? add(window, display: DockComposer.display(of: window.frame, in: system.displays()).map(system.displayKey)) else { return say(.full, focused) }
+            watch(area, tile, isNew: own == nil)
             say(.watching, focused)
         }
         return nil
     }
 
     /// Обвели одно место — его и показываем, и за ним следим.
-    private func watch(_ area: CGRect, _ id: UUID) {
+    private func watch(_ area: CGRect, _ id: UUID, isNew: Bool) {
         guard let index = settings.windows.firstIndex(where: { $0.id == id }) else { return }
         var next = settings.windows[index]
         (next.crop, next.watch) = (area, nil)
         // Клетки «не замечать» относились к прежней области.
         next.ignored = []
-        next.signal = .changed
+        (next.signal, next.isArea) = (.changed, true)
+        // У плитки, которая уже была, размер и частоту человек выбрал сам.
+        if isNew { (next.size, next.isSmooth) = (.large, true) }
         settings.windows[index] = next
         tiles[id]?.clearDot()
         tick()
@@ -660,6 +715,25 @@ package final class DockWidgetsCenter: ObservableObject, DockWidgets {
         areaWait?.cancel()
         if areaPicker.isOpen { return areaPicker.finish(nil) }
         if let problem = requestArea(focused) { say(problem, focused) }
+    }
+
+    /// Убрать плитку слежения: ту, чьё окно сейчас впереди, иначе последнюю. Само окно сначала возвращаем на место.
+    package func removeArea(_ focused: Focused) -> Toggled {
+        guard isDockRunning() else { return .off }
+        let watching = settings.windows.filter(\.isWatching)
+        var id = watching.last?.id
+        if case .window(let window, let pid) = focused, let own = watching.last(where: { tiles[$0.id]?.config.windowID == window && tiles[$0.id]?.config.pid == pid }) { id = own.id }
+        guard let id else { return .noArea }
+        if isParked(id) { unpark(id) }
+        remove(id)
+        return .unwatched
+    }
+
+    /// То же по сочетанию клавиш. Рамка открыта — просто закрываем её.
+    package func removeAreaFromKeyboard(_ focused: Focused) {
+        areaWait?.cancel()
+        if areaPicker.isOpen { return areaPicker.finish(nil) }
+        say(removeArea(focused), focused)
     }
 
     /// Из меню плитки: сначала показываем само окно, рамка — когда оно вышло вперёд.
@@ -687,6 +761,12 @@ package final class DockWidgetsCenter: ObservableObject, DockWidgets {
             result == .noPermission ? system.requestCapture() : openEditor(nil)
         }
         noteWindows()
+    }
+
+    /// Настройка плитки из её меню.
+    package func update(_ id: UUID, _ change: (inout MiniWindowConfig) -> Void) {
+        guard let index = settings.windows.firstIndex(where: { $0.id == id }) else { return }
+        change(&settings.windows[index])
     }
 
     package func remove(_ id: UUID) { settings.windows.removeAll { $0.id == id } }

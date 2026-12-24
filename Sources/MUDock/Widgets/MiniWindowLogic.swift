@@ -48,16 +48,21 @@ package struct MiniWindowPlan: Equatable {
     package let isWatch: Bool
 
     package init(window: CGSize, crop: CGRect, target: CGSize, scale: CGFloat, isSmooth: Bool, isWatch: Bool = false) {
-        let whole = CGRect(origin: .zero, size: window)
-        let part = CGRect(x: crop.minX * window.width, y: crop.minY * window.height, width: crop.width * window.width, height: crop.height * window.height)
-            .intersection(whole)
-        source = part.isNull || part.width < 1 || part.height < 1 ? whole : part
+        source = Self.source(crop, of: window)
         let ratio = min(1, min(target.width / max(source.width, 1), target.height / max(source.height, 1)))
         width = max(2, Int((source.width * ratio * scale).rounded()))
         height = max(2, Int((source.height * ratio * scale).rounded()))
         // Следим дважды в секунду: при одном кадре мигающий курсор ввода выглядел бы то постоянным, то пропавшим.
         fps = isWatch ? 2 : isSmooth ? 15 : 1
         self.isWatch = isWatch
+    }
+
+    /// Целые точки: у области с дробным началом macOS оставляет справа пустую полосу, до 5 % ширины.
+    package static func source(_ crop: CGRect, of window: CGSize) -> CGRect {
+        let whole = CGRect(origin: .zero, size: window)
+        let left = (crop.minX * window.width).rounded(), top = (crop.minY * window.height).rounded()
+        let part = CGRect(x: left, y: top, width: (crop.maxX * window.width).rounded() - left, height: (crop.maxY * window.height).rounded() - top).intersection(whole)
+        return part.isNull || part.width < 1 || part.height < 1 ? whole : part
     }
 
     /// Область, за которой следят: мелко, но так, чтобы была видна одна сменившаяся цифра.
@@ -133,6 +138,18 @@ package struct MiniWindowSignal: Equatable {
 
 /// Размеры плитки на панели. Вдоль панели — от выбранного размера значка, поперёк — от нынешнего: в тесноте значки меньше.
 package enum MiniWindowMetrics {
+    package static let aspects: ClosedRange<CGFloat> = 0.05...20
+    /// Короче не делаем: в плитку трудно попасть, а значки состояния не помещаются.
+    package static let shortest: CGFloat = 0.6
+
+    /// Длина — по пропорциям картинки, чтобы не было полей; размер задаёт самую большую. Узкой полосе в «Большом» место есть с запасом.
+    package static func length(_ config: MiniWindowConfig, iconSize: CGFloat, isVertical: Bool) -> CGFloat {
+        let most = length(config.size, iconSize: iconSize, isVertical: isVertical)
+        guard let aspect = config.aspect else { return most }
+        let wanted = iconSize * (isVertical ? 1 / aspect : aspect)
+        return min(max(wanted, iconSize * shortest), config.size == .large ? most * 1.5 : most).rounded()
+    }
+
     package static func length(_ size: MiniWindowConfig.Size, iconSize: CGFloat, isVertical: Bool) -> CGFloat {
         let ratio: CGFloat
         switch size {

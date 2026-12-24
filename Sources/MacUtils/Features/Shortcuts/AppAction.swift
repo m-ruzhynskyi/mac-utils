@@ -107,6 +107,8 @@ enum AppAction: Equatable {
     case dockMiniWindow
     /// Обвести на активном окне область, за которой следить (⌃⌥⌘S).
     case dockWatchArea
+    /// Убрать плитку слежения (⌃⌥⌘X).
+    case dockRemoveArea
     case dollarsRemove(path: String, skipFirst: Int?)
     case dollarsFind(path: String)
     case convertEncoding(path: String, TextEncoding, from: TextEncoding?)
@@ -147,6 +149,7 @@ enum AppAction: Equatable {
         case .shareBar: self = .shareBar
         case .dockMiniWindow: self = .dockMiniWindow
         case .dockWatchArea: self = .dockWatchArea
+        case .dockRemoveArea: self = .dockRemoveArea
         }
     }
 
@@ -218,6 +221,7 @@ enum AppAction: Equatable {
         case .shareBar: ShareBar.shared.toggle()
         case .dockMiniWindow: DockWidgetsCenter.shared.toggleFromKeyboard(DockGlue.focusedWindow())
         case .dockWatchArea: DockWidgetsCenter.shared.pickArea(DockGlue.focusedWindow())
+        case .dockRemoveArea: DockWidgetsCenter.shared.removeAreaFromKeyboard(DockGlue.focusedWindow())
         case .hiddenScreenToggle:
             let c = HiddenScreenUI.controller
             c.setEnabled(!c.state.isEnabled)

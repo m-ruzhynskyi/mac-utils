@@ -26018,6 +26018,23 @@
         }
       }
     },
+    "Убрать область слежения" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remove watched area"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Прибрати область стеження"
+          }
+        }
+      }
+    },
     "Убрать пароль из файла" : {
       "extractionState" : "manual",
       "localizations" : {

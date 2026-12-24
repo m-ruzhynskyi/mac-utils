@@ -149,6 +149,17 @@ final class WidgetLogicTests: XCTestCase {
         XCTAssertEqual([small.width, small.height, small.fps], [80, 40, 15])
     }
 
+    /// Дробное начало области — пустая полоса на картинке: берём целые точки и не выходим за окно.
+    func testPlanUsesWholePoints() {
+        let window = CGSize(width: 1324, height: 1073)
+        for crop in [CGRect(x: 0.0213, y: 0.0407, width: 0.2031, height: 0.1303), CGRect(x: 0.9333, y: 0.95, width: 0.0667, height: 0.05)] {
+            let source = MiniWindowPlan(window: window, crop: crop, target: CGSize(width: 900, height: 500), scale: 2, isSmooth: true).source
+            XCTAssertEqual(source, source.integral)
+            XCTAssertTrue(CGRect(origin: .zero, size: window).contains(source))
+            XCTAssertEqual(source.width, crop.width * window.width, accuracy: 1)
+        }
+    }
+
     func testPrintSeesChangeButNotNoise() {
         let side = 48
         func image(_ value: (Int, Int) -> UInt8) -> [UInt8] {
@@ -276,14 +287,33 @@ final class WidgetLogicTests: XCTestCase {
         XCTAssertEqual(layout.place(at: CGPoint(x: 30, y: 100 + layout.length - layout.places[0].start - 1), in: left)?.element, layout.places[0].element)
     }
 
-    /// Вытащили — область один к одному, маленькая крупнее, на экран помещается всегда; пропорции прежние.
+    /// Большая картинка: крупная область один к одному, маленькая — на пол-экрана, на экран помещается всегда; пропорции прежние.
     func testPopoutStartsReadable() {
         let screen = CGSize(width: 1710, height: 1000)
-        XCTAssertEqual(PopoutPlace.picture(CGSize(width: 700, height: 300), in: screen, bar: 40), CGSize(width: 700, height: 300))
-        XCTAssertEqual(PopoutPlace.picture(CGSize(width: 180, height: 60), in: screen, bar: 40), CGSize(width: 360, height: 120))
+        XCTAssertEqual(PopoutPlace.picture(CGSize(width: 1000, height: 600), in: screen, bar: 40), CGSize(width: 1000, height: 600))
+        XCTAssertEqual(PopoutPlace.picture(CGSize(width: 180, height: 60), in: screen, bar: 40), CGSize(width: 855, height: 285))
+        // Высокая узкая — по высоте.
+        XCTAssertEqual(PopoutPlace.picture(CGSize(width: 100, height: 125), in: screen, bar: 40), CGSize(width: 400, height: 500))
         let huge = PopoutPlace.picture(CGSize(width: 3000, height: 1500), in: screen, bar: 40)
         XCTAssertLessThanOrEqual(huge.height, 760)
         XCTAssertEqual(huge.width / huge.height, 2, accuracy: 0.01)
+    }
+
+    /// Плитка по пропорциям картинки: полей нет, пока хватает места.
+    func testTileFollowsPicture() {
+        var tile = MiniWindowConfig(bundleID: "a", appName: "A", title: "", windowID: 1, pid: 1)
+        func length(_ size: MiniWindowConfig.Size, _ aspect: CGFloat?, isVertical: Bool = false) -> CGFloat {
+            (tile.size, tile.aspect) = (size, aspect)
+            return MiniWindowMetrics.length(tile, iconSize: 50, isVertical: isVertical)
+        }
+        XCTAssertEqual(length(.large, nil), 150, "окна ещё не видели")
+        XCTAssertEqual(length(.large, 2.4), 120)
+        XCTAssertEqual(length(.medium, 2.4), 100)
+        XCTAssertEqual(length(.large, 4), 200)
+        XCTAssertEqual(length(.large, 9), 225)
+        XCTAssertEqual(length(.medium, 0.2), 30)
+        XCTAssertEqual(length(.large, 2, isVertical: true), 30)
+        XCTAssertEqual(length(.large, 0.8, isVertical: true), 63)
     }
 
     func testPopoutKeepsProportions() {

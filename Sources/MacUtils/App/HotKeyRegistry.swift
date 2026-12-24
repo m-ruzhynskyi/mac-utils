@@ -12,7 +12,7 @@ import MUTextEditor
 enum HotKeyAction: String, CaseIterable, Identifiable {
     case settings, tools, featureSearch, screenshot, screenshotOCR, dropShelf, annotate, windowPin, fixText, meeting, focus, qr,
          appVolume, layoutFix, textEditor, videoPlayer, remoteConnections, hiddenScreen, hiddenScreenWindow, copilot, copilotAnswer, copilotScreen, copilotPanel,
-         pcDesktop, openOnPC, connectPC, shareBar, dockMiniWindow, dockWatchArea
+         pcDesktop, openOnPC, connectPC, shareBar, dockMiniWindow, dockWatchArea, dockRemoveArea
 
     var id: String { rawValue }
 
@@ -47,6 +47,7 @@ enum HotKeyAction: String, CaseIterable, Identifiable {
         case .shareBar: return HotKeyID.shareBar
         case .dockMiniWindow: return HotKeyID.dockMiniWindow
         case .dockWatchArea: return HotKeyID.dockWatchArea
+        case .dockRemoveArea: return HotKeyID.dockRemoveArea
         }
     }
 
@@ -81,6 +82,7 @@ enum HotKeyAction: String, CaseIterable, Identifiable {
         case .shareBar: return L("Плашка трансляции: скрыть и показать")
         case .dockMiniWindow: return L("Окно в Dock: добавить или убрать")
         case .dockWatchArea: return L("Выбрать область для слежения")
+        case .dockRemoveArea: return L("Убрать область слежения")
         }
     }
 
@@ -107,7 +109,7 @@ enum HotKeyAction: String, CaseIterable, Identifiable {
         case .openOnPC: return .pc
         case .connectPC: return .pc
         case .shareBar: return .share
-        case .dockMiniWindow, .dockWatchArea: return .dock
+        case .dockMiniWindow, .dockWatchArea, .dockRemoveArea: return .dock
         }
     }
 
@@ -152,6 +154,8 @@ enum HotKeyAction: String, CaseIterable, Identifiable {
         case .dockMiniWindow: return LayoutHotKey(keyCode: kVK_ANSI_D, modifiers: cmdKey | optionKey | controlKey)
         // ⌃⌥⌘W занята: «Рабочий стол ПК». ⌃⌥⌘S свободна; ⌥⇧S — «Подсказчик», это другое сочетание.
         case .dockWatchArea: return LayoutHotKey(keyCode: kVK_ANSI_S, modifiers: cmdKey | optionKey | controlKey)
+        // ⌃⌥⌘X свободна: ⇧⌘X и ⌥⇧⌘X — снимок экрана, это другие сочетания.
+        case .dockRemoveArea: return LayoutHotKey(keyCode: kVK_ANSI_X, modifiers: cmdKey | optionKey | controlKey)
         }
     }
 

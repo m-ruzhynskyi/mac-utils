@@ -156,7 +156,8 @@ enum HiddenScreenLayout {
 
     /// Начало «за углом» раскладки (`HiddenScreenGeometry.cornerOrigin`).
     static func cornerOrigin(_ id: CGDirectDisplayID) -> CGPoint {
-        HiddenScreenGeometry.cornerOrigin(size: CGDisplayBounds(id).size, beside: HiddenDisplay.physicalDisplays(excluding: id))
+        HiddenScreenGeometry.cornerOrigin(size: CGDisplayBounds(id).size, beside: HiddenDisplay.physicalDisplays(excluding: id),
+                                          others: VirtualDisplay.active().filter { $0 != id && VirtualDisplay.isOwn($0) }.map(CGDisplayBounds))
     }
 
     /// Все активные дисплеи одной строкой: номер, рамка, основной/встроенный/скрытый, производитель/модель, имя.

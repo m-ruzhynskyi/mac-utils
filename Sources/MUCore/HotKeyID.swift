@@ -39,4 +39,6 @@ package enum HotKeyID {
     package static let dockMiniWindow: UInt32 = 50
     /// Рамка на активном окне: за чем следить мини-окну (⌃⌥⌘S). 51 — папка Finder.
     package static let dockWatchArea: UInt32 = 52
+    /// Убрать плитку слежения (⌃⌥⌘X).
+    package static let dockRemoveArea: UInt32 = 53
 }

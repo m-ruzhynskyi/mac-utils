@@ -15,7 +15,7 @@ package struct WidgetLayout: Equatable {
     package let length: CGFloat
 
     package init(tiles: [MiniWindowConfig], readings: [MonitorReading], hasMusic: Bool = false, iconSize: CGFloat, isVertical: Bool, hasTrash: Bool, limit: CGFloat = .infinity) {
-        var lengths = tiles.map { (Element.tile($0.id), MiniWindowMetrics.length($0.size, iconSize: iconSize, isVertical: isVertical)) }
+        var lengths = tiles.map { (Element.tile($0.id), MiniWindowMetrics.length($0, iconSize: iconSize, isVertical: isVertical)) }
         if !readings.isEmpty { lengths.append((.monitor, Self.monitor(readings, iconSize: iconSize, isVertical: isVertical))) }
         if hasMusic { lengths.append((.music, iconSize)) }
         let tail = hasTrash ? Self.spacing + Self.divider : 0

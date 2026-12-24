@@ -56,7 +56,7 @@ enum FeatureList {
         F(id: "dock", section: .dock, title: "Dock",
           summary: LK("Своя панель на каждом экране: только программы с окнами на нём, превью окон и корзина."), symbol: "dock.rectangle",
           category: .windowsInput, keys: [Pref.dock], freshDefault: false,
-          hotKeyIDs: ids(.dockMiniWindow, .dockWatchArea), permissions: [.accessibility]),
+          hotKeyIDs: ids(.dockMiniWindow, .dockWatchArea, .dockRemoveArea), permissions: [.accessibility]),
         F(id: "windows", section: .windows, title: LK("Окна"),
           summary: LK("К краю — половина экрана, к углу — четверть. Окно поверх всех, память расположения."),
           symbol: "rectangle.split.2x2", category: .windowsInput, keys: [Pref.windowSnap, Pref.windowPin, Pref.windowMemory],

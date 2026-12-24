@@ -35,7 +35,7 @@ final class DockWidgetsGlueTests: XCTestCase {
     func testMiniWindowHotKeyLivesWithDock() {
         let center = HotKeyCenter()
         center.carbonRegister = { _, _ in (OSStatus(eventHotKeyExistsErr), nil) }
-        let actions: [(HotKeyAction, AppAction)] = [(.dockMiniWindow, .dockMiniWindow), (.dockWatchArea, .dockWatchArea)]
+        let actions: [(HotKeyAction, AppAction)] = [(.dockMiniWindow, .dockMiniWindow), (.dockWatchArea, .dockWatchArea), (.dockRemoveArea, .dockRemoveArea)]
         for isOn in [false, true, false] {
             DockGlue.shared.syncHotKey(isOn: isOn, center: center)
             for (key, _) in actions { XCTAssertEqual(center.isRequested(id: key.hotKeyID), isOn) }
