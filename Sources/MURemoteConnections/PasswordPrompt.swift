@@ -55,7 +55,7 @@ public struct PasswordPrompt: Equatable, Sendable {
         var name = Substring(PasswordPromptDetector.fold(text))
         if let slash = name.lastIndex(of: "\\") { name = name[name.index(after: slash)...] }
         if let at = name.firstIndex(of: "@") { name = name[..<at] }
-        return String(name.compactMap { c in c == " " ? nil : c == "0" ? "о" : c == "1" || c == "l" ? "і" : c })
+        return String(name.compactMap { c in c == " " ? nil : c == "0" ? "о" : c == "1" || c == "l" ? "і" : c }) // l10n: data
     }
 
     /// Тот же запрос при повторном взгляде.
@@ -71,8 +71,8 @@ public struct PasswordPrompt: Equatable, Sendable {
 public enum PasswordPromptDetector {
     /// Похожие латинские и кириллические буквы — одна: распознавание читает «Ні» как «Hi».
     private static let lookalikes: [Character: Character] = [ // l10n: data
-        "a": "а", "e": "е", "o": "о", "p": "р", "c": "с", "x": "х", "y": "у", "i": "і", "h": "н", "k": "к", "m": "м", "t": "т", "b": "в",
-        "ё": "е", "ʼ": "'", "’": "'", "`": "'",
+        "a": "а", "e": "е", "o": "о", "p": "р", "c": "с", "x": "х", "y": "у", "i": "і", "h": "н", "k": "к", "m": "м", "t": "т", "b": "в", // l10n: data
+        "ё": "е", "ʼ": "'", "’": "'", "`": "'", // l10n: data
     ]
 
     static func fold(_ text: String) -> String {
@@ -84,7 +84,7 @@ public enum PasswordPromptDetector {
     private static func set(_ words: String...) -> Set<String> { Set(words.map(fold)) }
 
     // l10n: data — надписи Windows
-    private static let password = set("Пароль", "Password")
+    private static let password = set("Пароль", "Password") // l10n: data
     private static let userName = set("Имя пользователя", "Ім'я користувача", "User name", "Username") // l10n: data
     private static let yes = set("Да", "Так", "Yes"), no = set("Нет", "Ні", "No") // l10n: data
     private static let elevation = set("Контроль учетных записей", "Контроль учетных записей пользователей", "Служба захисту користувачів", // l10n: data
