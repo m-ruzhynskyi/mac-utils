@@ -78,7 +78,7 @@ struct ParsedFile {
     var unrecognizedColumns: [String] = []
 }
 
-/// Источник списка подключений: .xlsx или .xml. Файл только читается.
+/// Источник списка подключений: таблица или .xml (`ConnectionsFileFormat`). Файл только читается.
 protocol ConnectionsSource {
     /// Разбор содержимого файла в сырые строки. Бросает `ConnectionsError`.
     func parse(_ data: Data, mode: ParseMode) throws -> ParsedFile
@@ -135,11 +135,7 @@ enum ConnectionsSources {
     static let maxFileSize = 64 << 20
 
     static func source(forExtension ext: String, sheet: String? = nil) -> ConnectionsSource? {
-        switch ext.lowercased() {
-        case "xlsx", "xlsm": return XLSXSource(sheet: sheet)
-        case "xml": return XMLSource()
-        default: return nil
-        }
+        ConnectionsFileFormat(fileExtension: ext)?.source(sheet: sheet)
     }
 
     static func source(for url: URL, sheet: String? = nil) throws -> ConnectionsSource {

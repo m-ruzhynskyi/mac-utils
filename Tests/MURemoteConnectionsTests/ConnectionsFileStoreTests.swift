@@ -56,9 +56,9 @@ final class ConnectionsFileStoreTests: XCTestCase {
     }
 
     func testUnsupportedType() async throws {
-        let csv = dir.appendingPathComponent("a.csv")
-        try Data("Name;ID".utf8).write(to: csv)
-        let s = makeStore(csv)
+        let text = dir.appendingPathComponent("a.docx")
+        try Data("Name;ID".utf8).write(to: text)
+        let s = makeStore(text)
         s.start()
         await wait(s) { $0.state == .failed(.unsupportedType) }
     }

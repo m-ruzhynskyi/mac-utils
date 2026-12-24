@@ -257,7 +257,7 @@ struct RemoteSectionsList: View {
     let listing: ConnectionListing
     var showSectionLabels = true
     var dimmed: Set<RemoteProgram> = []
-    /// Правка записи (.xml) или просмотр (.xlsx); nil — пункта «Изменить…» нет.
+    /// Правка записи (.xml) или просмотр (таблица); nil — пункта «Изменить…» нет.
     var onEdit: ((ConnectionRecord) -> Void)?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -462,10 +462,14 @@ struct RemoteFileStateView: View {
     @ObservedObject var center: RemoteConnectionsCenter
 
     var body: some View {
+        content.dropDestination(for: URL.self) { urls, _ in center.drop(urls) }
+    }
+
+    @ViewBuilder private var content: some View {
         switch center.state {
         case .noFile:
             panel(L("Файл подключений не выбран"), "doc.badge.plus",
-                  L("Укажите таблицу .xlsx или .xml со своими компьютерами (AnyDesk, TeamViewer) — Mac Utils её только читает."),
+                  L("Выберите или перетащите сюда таблицу со своими компьютерами (AnyDesk, TeamViewer): Excel, Numbers, .ods, .csv или .xml — Mac Utils её только читает."),
                   primary: (L("Выбрать файл подключений"), center.chooseFile))
         case .loading:
             EmptyState.loading(L("Читаю файл подключений…")).frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -505,7 +509,7 @@ struct RemoteFileStateView: View {
                   primary: (L("Повторить попытку"), center.reload))
         case .unsupportedType:
             panel(L("Этот формат не подходит"), "doc.questionmark",
-                  L("Нужна таблица .xlsx или файл .xml. Сохраните список в одном из этих форматов."),
+                  L("Подходят %@. Сохраните список в одном из этих форматов.", ConnectionsFileFormat.list),
                   primary: (L("Выбрать файл"), center.chooseFile))
         case .tooLarge:
             panel(L("Файл слишком большой"), "doc.badge.ellipsis",
@@ -514,6 +518,9 @@ struct RemoteFileStateView: View {
         case .corrupt(let reason):
             panel(L("Файл повреждён"), "exclamationmark.triangle",
                   L("%@. Прежний список не сохранён — исправьте файл, список обновится сам.", "\(reason)"),
+                  primary: (L("Открыть файл"), center.openFile), secondary: (L("Выбрать другой"), center.chooseFile))
+        case .unreadable(let reason):
+            panel(L("Не могу прочитать файл"), "doc.questionmark", reason + ".",
                   primary: (L("Открыть файл"), center.openFile), secondary: (L("Выбрать другой"), center.chooseFile))
         case .noFile, .unavailable, .cloudNotDownloaded:
             EmptyView()

@@ -245,10 +245,12 @@ public enum ConnectionsError: Error, Equatable, Sendable {
     /// Нет обязательных колонок: в ошибке — заголовки, которые нашлись, чтобы пользователь увидел, что не так.
     case missingColumns(found: [String])
     case corrupt(String)
+    /// Файл цел, но прочитать его нельзя (пароль на открытие, старая версия, внутри другой формат): причина для пользователя.
+    case unreadable(String)
 
     /// Код для журнала: без имён листов, заголовков и причин из файла.
     public enum Code: String, Sendable {
-        case noFile, unavailable, cloud, locked, type, tooLarge, noSheet, missingColumns, corrupt
+        case noFile, unavailable, cloud, locked, type, tooLarge, noSheet, missingColumns, corrupt, unreadable
     }
 
     public var code: Code {
@@ -262,6 +264,7 @@ public enum ConnectionsError: Error, Equatable, Sendable {
         case .noSheet: return .noSheet
         case .missingColumns: return .missingColumns
         case .corrupt: return .corrupt
+        case .unreadable: return .unreadable
         }
     }
 }

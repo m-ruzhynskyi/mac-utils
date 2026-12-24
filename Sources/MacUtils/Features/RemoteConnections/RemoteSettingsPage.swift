@@ -86,7 +86,7 @@ struct RemoteSettingsPage: View {
                     }
                     Button(L("Выбрать…")) { center.chooseFile() }.buttonStyle(.graphite(.secondary, size: .compact))
                     if let url = center.fileURL {
-                        Button { center.openFile() } label: { Label("Excel", systemImage: "tablecells") }
+                        Button { center.openFile() } label: { Label(center.tableApp ?? L("Открыть"), systemImage: "tablecells") }
                             .buttonStyle(.graphite(.secondary, size: .compact))
                             .help(L("Открыть файл подключений"))
                         IconButton(L("Показать в Finder"), systemImage: "folder", compact: true) {
@@ -95,7 +95,8 @@ struct RemoteSettingsPage: View {
                     }
                 }
             }
-            Row(L("Лист"), subtitle: L("Только для .xlsx"), systemImage: "tablecells") {
+            .dropDestination(for: URL.self) { urls, _ in center.drop(urls) }
+            Row(L("Лист"), subtitle: L("Если в файле несколько листов или таблиц"), systemImage: "tablecells") {
                 Picker(L("Лист"), selection: Binding(get: { center.sheetName ?? "" },
                                                       set: { center.setSheet($0.isEmpty ? nil : $0) })) {
                     Text(L("Первый")).tag("")

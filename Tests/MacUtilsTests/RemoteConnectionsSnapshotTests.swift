@@ -101,6 +101,7 @@ final class RemoteConnectionsSnapshotTests: XCTestCase {
         await render(RemoteConnectionsPanel(center: try await center("<hosts/>")), size: panel, name: "rc07-corrupt")
         let columns = try await center("<connections/>", name: "c.xlsx")
         await render(RemoteConnectionsPanel(center: columns), size: panel, name: "rc08-bad-xlsx")
+        await render(RemoteConnectionsPanel(center: try await center("<connections/>", name: "c.numbers")), size: panel, name: "rc08-bad-numbers")
 
         // HUD подключения (m06/m07).
         let north = ConnectionRecord(sourceRow: 2, name: "Лаборатория Север", id: "123456789", hasPassword: true)
@@ -135,6 +136,8 @@ final class RemoteConnectionsSnapshotTests: XCTestCase {
         let book = try await center(nil)
         book.setFile(work.appendingPathComponent("connections.xlsx"))
         await render(RemoteEditSheet(center: book, record: eastEntry), size: NSSize(width: 480, height: 640), name: "rc19-view-xlsx")
+        book.setFile(work.appendingPathComponent("connections.numbers"))
+        await render(RemoteEditSheet(center: book, record: eastEntry), size: NSSize(width: 480, height: 640), name: "rc19-view-numbers")
         // Задачи 3–5: метки, VPN/RDP, учётка, подробности (макет .audit/rc-tags-design).
         let labs = try await center("""
             <connections>

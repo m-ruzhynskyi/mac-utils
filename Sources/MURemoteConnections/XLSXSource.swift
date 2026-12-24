@@ -1,21 +1,24 @@
 import Foundation
 
 /// Чтение .xlsx: ZIP + XML, без внешних библиотек. Первая непустая строка листа — заголовки.
-struct XLSXSource: ConnectionsSource {
+struct XLSXSource: TableSource {
     /// Имя листа; nil — первый.
     var sheet: String?
 
     init(sheet: String? = nil) { self.sheet = sheet }
 
-    static let maxRows = 100_000
-    static let maxColumns = 200
+    static let maxRows = TableRows.maxRows
+    static let maxColumns = TableRows.maxColumns
 
     /// Имена листов (для выбора в настройках).
     static func sheetNames(in data: Data) throws -> [String] {
-        try workbook(ZipArchive(data: data)).sheets.map(\.name)
+        if data.starts(with: XLSSource.signature) { return try XLSSource.sheetNames(in: data) }
+        return try workbook(ZipArchive(data: data)).sheets.map(\.name)
     }
 
-    func parse(_ data: Data, mode: ParseMode) throws -> ParsedFile {
+    func rows(in data: Data) throws -> [TableRow] {
+        // Старая книга с новым расширением; книга с паролем на открытие — тоже контейнер OLE.
+        if data.starts(with: XLSSource.signature) { return try XLSSource(sheet: sheet).rows(in: data) }
         let zip = try ZipArchive(data: data)
         let wb = try Self.workbook(zip)
         let target: Sheet
@@ -27,8 +30,7 @@ struct XLSXSource: ConnectionsSource {
         }
         guard let sheetXML = try zip.contents(of: target.path) else { throw ConnectionsError.corrupt(L("Нет данных листа")) }
         let shared = try zip.contents(of: "xl/sharedStrings.xml").map { try SharedStringsParser.parse($0) } ?? []
-        let rows = try SheetParser.parse(sheetXML, shared: shared)
-        return try Self.entries(from: rows, mode: mode)
+        return try SheetParser.parse(sheetXML, shared: shared)
     }
 
     // MARK: Книга
@@ -50,46 +52,6 @@ struct XLSXSource: ConnectionsSource {
         }
         guard !sheets.isEmpty else { throw ConnectionsError.corrupt(L("В книге нет листов")) }
         return Workbook(sheets: sheets)
-    }
-
-    // MARK: Заголовки → строки
-
-    /// Сколько первых непустых строк смотреть в поисках заголовков (над ними бывает название таблицы).
-    static let headerSearchRows = 10
-
-    private static func entries(from rows: [(number: Int, cells: [String])], mode: ParseMode) throws -> ParsedFile {
-        let candidates = rows.indices.prefix(headerSearchRows)
-        guard let first = candidates.first else { throw ConnectionsError.missingColumns(found: []) }
-        let headerIdx = candidates.first { i in
-            let fields = Set(rows[i].cells.compactMap(ConnectionHeaders.field(for:)))
-            return fields.contains(.name) && fields.contains(.id)
-        } ?? first
-        let header = rows[headerIdx].cells
-        var columns: [ConnectionField: Int] = [:]
-        var matched: [MatchedColumn] = []
-        var unrecognized: [String] = []
-        var found: [String] = []
-        for (i, raw) in header.enumerated() {
-            let title = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !title.isEmpty else { continue }
-            found.append(title)
-            // Вторая колонка того же поля не читается — показываем её как нераспознанную.
-            if let f = ConnectionHeaders.field(for: title), columns[f] == nil {
-                columns[f] = i
-                matched.append(MatchedColumn(title: title, field: f, column: i))
-            } else {
-                unrecognized.append(title)
-            }
-        }
-        guard columns[.name] != nil, columns[.id] != nil else { throw ConnectionsError.missingColumns(found: found) }
-        var out: [RawEntry] = []
-        out.reserveCapacity(rows.count)
-        for row in rows[(headerIdx + 1)...] {
-            var e = RawEntry(row: row.number)
-            for (field, col) in columns where col < row.cells.count { e.set(field, row.cells[col], mode: mode) }
-            out.append(e)
-        }
-        return ParsedFile(entries: out, columns: matched, unrecognizedColumns: unrecognized)
     }
 }
 

@@ -103,19 +103,19 @@
         }
       }
     },
-    "%@ · правка — в Excel" : {
+    "%@ · правка — в %@" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@ · edit it in Excel"
+            "value" : "%@ · edit it in %@"
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@ · редагування — в Excel"
+            "value" : "%@ · редагування — в %@"
           }
         }
       }
@@ -167,6 +167,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%@ · запитає %@"
+          }
+        }
+      }
+    },
+    "%@ · только просмотр" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ · view only"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ · лише перегляд"
           }
         }
       }
@@ -5578,6 +5595,23 @@
         }
       }
     },
+    "Выберите или перетащите сюда таблицу со своими компьютерами (AnyDesk, TeamViewer): Excel, Numbers, .ods, .csv или .xml — Mac Utils её только читает." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choose or drop a spreadsheet with your computers (AnyDesk, TeamViewer): Excel, Numbers, .ods, .csv or .xml — Mac Utils only reads it."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Виберіть або перетягніть сюди таблицю зі своїми комп’ютерами (AnyDesk, TeamViewer): Excel, Numbers, .ods, .csv або .xml — Mac Utils її лише читає."
+          }
+        }
+      }
+    },
     "Выберите компьютер из своей таблицы — AnyDesk или TeamViewer откроется и подключится, пароль введётся сам." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -7274,6 +7308,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Якщо у стовпці «Програма» порожньо. «Питати» — вибір під час підключення, коли у файлі є обидві програми"
+          }
+        }
+      }
+    },
+    "Если в файле несколько листов или таблиц" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "If the file has several sheets or tables"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Якщо у файлі кілька аркушів або таблиць"
           }
         }
       }
@@ -12639,6 +12690,23 @@
         }
       }
     },
+    "Не могу прочитать файл" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Can’t Read the File"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не можу прочитати файл"
+          }
+        }
+      }
+    },
     "Не найден" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -13638,23 +13706,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Потрібна macOS 14.2 або новіша."
-          }
-        }
-      }
-    },
-    "Нужна таблица .xlsx или файл .xml. Сохраните список в одном из этих форматов." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "An .xlsx spreadsheet or an .xml file is needed. Save the list in one of these formats."
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Потрібна таблиця .xlsx або файл .xml. Збережіть список в одному з цих форматів."
           }
         }
       }
@@ -14747,19 +14798,19 @@
         }
       }
     },
-    "Открыть в Excel" : {
+    "Открыть в %@" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Open in Excel"
+            "value" : "Open in %@"
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Відкрити в Excel"
+            "value" : "Відкрити в %@"
           }
         }
       }
@@ -17909,6 +17960,23 @@
         }
       }
     },
+    "Подходят %@. Сохраните список в одном из этих форматов." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Supported formats: %@. Save the list in one of them."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Підходять %@. Збережіть список в одному з цих форматів."
+          }
+        }
+      }
+    },
     "Подчёркнутый" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -19218,19 +19286,19 @@
         }
       }
     },
-    "Правка — в Excel: изменения в таблице появятся здесь сами." : {
+    "Правьте саму таблицу: изменения появятся здесь сами." : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Edit in Excel: changes to the spreadsheet show up here automatically."
+            "value" : "Edit the spreadsheet itself: changes show up here automatically."
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Редагування — в Excel: зміни в таблиці з’являться тут самі."
+            "value" : "Редагуйте саму таблицю: зміни з’являться тут самі."
           }
         }
       }
@@ -24199,19 +24267,19 @@
         }
       }
     },
-    "Таблица .xlsx или .xml со списком компьютеров" : {
+    "Таблица или .xml со списком компьютеров: %@" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "An .xlsx or .xml spreadsheet listing your computers"
+            "value" : "A spreadsheet or .xml listing your computers: %@"
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Таблиця .xlsx або .xml зі списком комп’ютерів"
+            "value" : "Таблиця або .xml зі списком комп’ютерів: %@"
           }
         }
       }
@@ -24484,23 +24552,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Термінали"
-          }
-        }
-      }
-    },
-    "Только для .xlsx" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : ".xlsx only"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Лише для .xlsx"
           }
         }
       }
@@ -25521,23 +25572,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Вкажіть назву"
-          }
-        }
-      }
-    },
-    "Укажите таблицу .xlsx или .xml со своими компьютерами (AnyDesk, TeamViewer) — Mac Utils её только читает." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Choose an .xlsx or .xml spreadsheet with your computers (AnyDesk, TeamViewer) — Mac Utils only reads it."
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Вкажіть таблицю .xlsx або .xml зі своїми комп’ютерами (AnyDesk, TeamViewer) — Mac Utils її лише читає."
           }
         }
       }
@@ -27170,6 +27204,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Цей формат не підходить"
+          }
+        }
+      }
+    },
+    "Этот формат не подходит. Нужен один из: %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This format isn’t supported. Use one of: %@"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Цей формат не підходить. Потрібен один із: %@"
           }
         }
       }
@@ -29078,19 +29129,19 @@
         }
       }
     },
-    "удалённые подключения anydesk teamviewer удалённый доступ компьютеры id пароль таблица xlsx xml excel ⌃⌥⌘a" : {
+    "удалённые подключения anydesk teamviewer удалённый доступ компьютеры id пароль таблица xlsx xls xml csv ods excel numbers ⌃⌥⌘a" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "remote connections anydesk teamviewer remote access computers id password spreadsheet table xlsx xml excel ⌃⌥⌘a"
+            "value" : "remote connections anydesk teamviewer remote access computers id password spreadsheet table xlsx xls xml csv ods excel numbers ⌃⌥⌘a"
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "віддалені підключення anydesk teamviewer віддалений доступ комп’ютери id пароль таблиця xlsx xml excel ⌃⌥⌘a"
+            "value" : "віддалені підключення anydesk teamviewer віддалений доступ комп’ютери id пароль таблиця xlsx xls xml csv ods excel numbers ⌃⌥⌘a"
           }
         }
       }
