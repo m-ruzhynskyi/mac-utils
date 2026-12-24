@@ -33,7 +33,7 @@ struct AdminOfferCard: View {
         return VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .top, spacing: 10) {
                 Image(systemName: c.warning ? DS.Tone.warning.symbol : "key.fill").font(.system(size: 15, weight: .semibold))
-                    .foregroundStyle(c.warning ? DS.Tone.warning.ink : Color.dsAccText)
+                    .foregroundStyle(c.warning ? DS.Tone.warning.line : Color.dsAccText)
                     .frame(width: 20, height: 20)
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
