@@ -20,7 +20,7 @@ final class HotKeyPrefs: ObservableObject {
     /// Все сочетания Mac Utils как они настроены сейчас (с клавишами окон, если раскладка окон включена).
     func entries() -> [HotKeyRegistry.Entry] {
         let snap = UserDefaults.standard.bool(forKey: Pref.windowSnap) ? WindowSnapModifier.current : nil
-        return HotKeyRegistry.entries(windowSnap: snap)
+        return HotKeyRegistry.entries(windowSnap: snap, allowed: { FeatureGlue.catalog.allowsHotKey($0.hotKeyID) })
     }
 
     /// Проверка нового сочетания для `action` в записи: совпадение с другим сочетанием Mac Utils не сохраняем.

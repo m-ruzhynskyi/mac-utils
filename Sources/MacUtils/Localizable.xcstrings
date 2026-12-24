@@ -18266,19 +18266,19 @@
         }
       }
     },
-    "Пока включено, ⌘E не доходит до других программ: не сработают поиск выделенного, экспорт и «Извлечь» диск в Finder. Мешает — выберите выше другое сочетание или выключите." : {
+    "Пока включено, ⌘E не доходит до других программ: не сработают поиск выделенного, экспорт и «Извлечь» диск в Finder. Мешает — выберите выше другое сочетание или выключите. В Moonlight, MU Stream, Windows App и нашем текстовом редакторе ⌘E работает как раньше." : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "While this is on, ⌘E doesn’t reach other apps: finding the selection, exporting, and ejecting a disk in Finder won’t work. If it gets in the way, choose another shortcut above or turn this off."
+            "value" : "While this is on, ⌘E doesn’t reach other apps: finding the selection, exporting, and ejecting a disk in Finder won’t work. If it gets in the way, choose another shortcut above or turn this off. In Moonlight, MU Stream, Windows App, and our text editor, ⌘E works as before."
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Поки ввімкнено, ⌘E не доходить до інших програм: не спрацюють пошук виділеного, експорт і «Вийняти» диск у Finder. Заважає — виберіть вище іншу комбінацію або вимкніть."
+            "value" : "Поки ввімкнено, ⌘E не доходить до інших програм: не спрацюють пошук виділеного, експорт і «Вийняти» диск у Finder. Заважає — виберіть вище іншу комбінацію або вимкніть. У Moonlight, MU Stream, Windows App і нашому текстовому редакторі ⌘E працює як раніше."
           }
         }
       }

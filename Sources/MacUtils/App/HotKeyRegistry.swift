@@ -195,11 +195,13 @@ enum HotKeyRegistry {
 
     /// Кому уступает действие, появившееся позже остальных («Поиск функций», «Открыть Finder»): его сочетание по умолчанию
     /// человек уже отдал другому действию. Выбрал своё — уступать некому.
-    static func yieldsTo(_ action: HotKeyAction, defaults: UserDefaults = .standard) -> HotKeyAction? {
+    /// `allowed` — включена ли функция другого действия: выключенная своё сочетание не занимает.
+    static func yieldsTo(_ action: HotKeyAction, defaults: UserDefaults = .standard,
+                         allowed: (HotKeyAction) -> Bool = { _ in true }) -> HotKeyAction? {
         guard override(for: action, defaults: defaults) == nil else { return nil }
         let wanted = action.defaultCombo
         return HotKeyAction.allCases.first {
-            $0 != action && isSwitchedOn($0, defaults: defaults) && combo(for: $0, defaults: defaults) == wanted
+            $0 != action && allowed($0) && isSwitchedOn($0, defaults: defaults) && combo(for: $0, defaults: defaults) == wanted
         }
     }
 
@@ -263,8 +265,12 @@ enum HotKeyRegistry {
 
     /// Все сочетания Mac Utils. Клавиши раскладки окон — только если она включена (её модификатор выбирается в «Окнах»).
     @MainActor
-    static func entries(defaults: UserDefaults = .standard, windowSnap: WindowSnapModifier? = nil) -> [Entry] {
-        var list = HotKeyAction.allCases.filter { isSwitchedOn($0, defaults: defaults) }.map { Entry(owner: .action($0), combo: combo(for: $0, defaults: defaults)) }
+    static func entries(defaults: UserDefaults = .standard, windowSnap: WindowSnapModifier? = nil,
+                        allowed: (HotKeyAction) -> Bool = { _ in true }) -> [Entry] {
+        // Уступившее действие сочетания не занимает: иначе у того, кому уступили, было бы ложное «Совпадает».
+        let yielded = [HotKeyAction.openFinder].filter { yieldsTo($0, defaults: defaults, allowed: allowed) != nil }
+            + (featureSearchOwner(defaults: defaults) == nil ? [] : [.featureSearch])
+        var list = HotKeyAction.allCases.filter { isSwitchedOn($0, defaults: defaults) && !yielded.contains($0) }.map { Entry(owner: .action($0), combo: combo(for: $0, defaults: defaults)) }
         if let modifier = windowSnap {
             list += WindowTiler.bindings.map {
                 Entry(owner: .windowSnap($0.title), combo: LayoutHotKey(keyCode: $0.keyCode, modifiers: modifier.carbon))

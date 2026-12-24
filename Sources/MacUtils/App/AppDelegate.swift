@@ -78,6 +78,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         KeepAwake.shared.observeWake()
         BusyRegistry.shared.installDefaultProviders()
         observeSystemShutdown()
+        FinderOpener.watchFront()
         PanelTabs.migrate()
         hiddenScreenDebug = HiddenScreenDebugSession.startIfRequested()
         // Клавиатура Mac в Moonlight (MOON-2). Все горячие клавиши Mac Utils (снимок экрана, настройки и другие) — текущие

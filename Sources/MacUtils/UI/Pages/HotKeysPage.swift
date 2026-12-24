@@ -14,6 +14,11 @@ struct HotKeyStatus: Equatable {
     let level: Level
     let text: String
 
+    /// Кому «Открыть Finder» уступил своё сочетание.
+    static var finderOwner: HotKeyAction? {
+        HotKeyRegistry.yieldsTo(.openFinder, allowed: { FeatureGlue.catalog.allowsHotKey($0.hotKeyID) })
+    }
+
     @MainActor
     static func of(_ action: HotKeyAction, combo: LayoutHotKey, entries: [HotKeyRegistry.Entry], center: HotKeyCenter) -> HotKeyStatus {
         if action == .featureSearch, let owner = HotKeyRegistry.featureSearchOwner() {
@@ -21,7 +26,7 @@ struct HotKeyStatus: Equatable {
         }
         if action == .openFinder {
             if !HotKeyRegistry.isSwitchedOn(action) { return HotKeyStatus(level: .off, text: L("Функция выключена")) }
-            if let owner = HotKeyRegistry.yieldsTo(action) {
+            if let owner = finderOwner {
                 return HotKeyStatus(level: .warning, text: L("%@ уже у «%@» — Finder не открывается, выберите другое", combo.title, owner.title))
             }
         }
@@ -108,8 +113,8 @@ struct HotKeysPage: View {
                 ToggleRow(L("Открывать Finder сочетанием %@", HotKeyRegistry.combo(for: .openFinder).title),
                           subtitle: L("Новое окно Finder, как Win+E в Windows"), systemImage: "folder", isOn: $finderHotKey)
             }
-            if !HotKeyRegistry.isCustomized(.openFinder) {
-                Footnote(L("Пока включено, ⌘E не доходит до других программ: не сработают поиск выделенного, экспорт и «Извлечь» диск в Finder. Мешает — выберите выше другое сочетание или выключите."))
+            if !HotKeyRegistry.isCustomized(.openFinder), HotKeyStatus.finderOwner == nil {
+                Footnote(L("Пока включено, ⌘E не доходит до других программ: не сработают поиск выделенного, экспорт и «Извлечь» диск в Finder. Мешает — выберите выше другое сочетание или выключите. В Moonlight, MU Stream, Windows App и нашем текстовом редакторе ⌘E работает как раньше."))
             }
             GroupLabel(L("Раскладка окон"))
             ListCard {

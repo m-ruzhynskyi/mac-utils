@@ -29,7 +29,9 @@ final class FinderHotKeyTests: XCTestCase {
         AppAction.interceptor = nil
     }
 
-    private func sync() { FinderOpener.syncHotKey(center: center, defaults: defaults) }
+    private func sync(front: String? = "com.apple.Safari", editorIsKey: Bool = false) {
+        FinderOpener.syncHotKey(center: center, defaults: defaults, front: front, editorIsKey: editorIsKey)
+    }
 
     func testOnByDefaultWithCommandE() {
         sync()
@@ -59,6 +61,49 @@ final class FinderHotKeyTests: XCTestCase {
         XCTAssertNil(HotKeyRegistry.yieldsTo(.openFinder, defaults: defaults))
         sync()
         XCTAssertEqual(asked, [other])
+    }
+
+    /// Впереди экран ПК — сочетание снято (клавиша идёт на ПК), вернулись на Mac — стоит снова. Своё сочетание — так же.
+    func testReleasedWhileRemoteScreenIsInFront() {
+        for app in ["com.moonlight-stream.Moonlight", "com.mruzhynskyi.mustream", "com.microsoft.rdc.macos", "com.microsoft.rdc.mac"] {
+            for combo in [commandE, other] {
+                HotKeyRegistry.setCombo(combo, for: .openFinder, defaults: defaults)
+                sync()
+                XCTAssertTrue(center.isRequested(id: HotKeyID.openFinder))
+                sync(front: app)
+                XCTAssertFalse(center.isRequested(id: HotKeyID.openFinder), app)
+                sync(front: nil)
+                XCTAssertTrue(center.isRequested(id: HotKeyID.openFinder), "после \(app)")
+            }
+        }
+    }
+
+    /// Свой редактор: ⌘E — «по центру», как в Word; другое сочетание Finder редактору не мешает.
+    func testEditorKeepsItsCommandE() {
+        sync(editorIsKey: true)
+        XCTAssertFalse(center.isRequested(id: HotKeyID.openFinder))
+        HotKeyRegistry.setCombo(other, for: .openFinder, defaults: defaults)
+        sync(editorIsKey: true)
+        XCTAssertTrue(center.isRequested(id: HotKeyID.openFinder))
+    }
+
+    /// Уступившее действие не занимает сочетание: у того, кому уступили, нет ложного «Совпадает».
+    func testYieldedActionIsNotAConflict() {
+        XCTAssertTrue(HotKeyRegistry.entries(defaults: defaults).contains { $0.owner == .action(.openFinder) })
+        for (late, combo) in [(HotKeyAction.openFinder, commandE), (.featureSearch, HotKeyAction.featureSearch.defaultCombo)] {
+            HotKeyRegistry.setCombo(combo, for: .shareBar, defaults: defaults)
+            let entries = HotKeyRegistry.entries(defaults: defaults)
+            XCTAssertFalse(entries.contains { $0.owner == .action(late) }, late.rawValue)
+            XCTAssertEqual(HotKeyConflicts.duplicates(of: combo, excluding: .action(.shareBar), in: entries), [], late.rawValue)
+            XCTAssertEqual(HotKeyConflicts.allDuplicates(in: entries), [], late.rawValue)
+        }
+    }
+
+    /// Функция, которой отдали ⌘E, выключена в каталоге — клавиша свободна, Finder её берёт.
+    func testDoesNotYieldToSwitchedOffFeature() {
+        HotKeyRegistry.setCombo(commandE, for: .shareBar, defaults: defaults)
+        XCTAssertNil(HotKeyRegistry.yieldsTo(.openFinder, defaults: defaults, allowed: { $0 != .shareBar }))
+        XCTAssertEqual(HotKeyRegistry.yieldsTo(.openFinder, defaults: defaults), .shareBar)
     }
 
     func testWarnsAboutWhatCommandECovers() {

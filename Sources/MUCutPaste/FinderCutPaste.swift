@@ -269,7 +269,12 @@ package enum FinderScript {
         }
     }
 
+    /// NSAppleScript не рассчитан на одновременную работу из разных потоков (⌘X/⌘V и ⌘E — на своих очередях).
+    private static let lock = NSLock()
+
     private static func runDescriptor(_ source: String) -> Result<NSAppleEventDescriptor> {
+        lock.lock()
+        defer { lock.unlock() }
         guard let script = NSAppleScript(source: source) else { return .failure(L("Ошибка AppleScript")) }
         var error: NSDictionary?
         let output = script.executeAndReturnError(&error)
