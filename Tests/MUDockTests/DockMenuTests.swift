@@ -103,6 +103,31 @@ final class DockMenuTests: XCTestCase {
         XCTAssertFalse(titles.contains(L("Завершить")))
     }
 
+    /// Показ зрителям включается и из меню пустого места; во время эфира меню нет — только в настройках.
+    func testStreamSwitchInPanelMenu() throws {
+        let title = L("Показывать Dock в трансляции")
+        for isOn in [true, false] {
+            var toggled = 0
+            var actions = DockPanelActions(icon: { _ in NSImage() })
+            actions.onStream = DockSwitch(isOn: isOn) { toggled += 1 }
+            let host = NSHostingView(rootView: DockPanelView(state: DockPanelState(displayID: 1, items: [], isCovered: false), fit: (44, 0), actions: actions))
+            host.frame = CGRect(origin: .zero, size: host.fittingSize)
+            let window = NSWindow(contentRect: host.frame, styleMask: .borderless, backing: .buffered, defer: false)
+            window.isReleasedWhenClosed = false
+            window.contentView = host
+            host.layoutSubtreeIfNeeded()
+            let point = CGPoint(x: 4, y: host.bounds.midY)
+            let event = try XCTUnwrap(NSEvent.mouseEvent(with: .rightMouseDown, location: point, modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber,
+                                                         context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
+            let menu = try XCTUnwrap(host.hitTest(point)?.menu(for: event) ?? host.menu(for: event))
+            menu.delegate?.menuNeedsUpdate?(menu)
+            let index = try XCTUnwrap(menu.items.firstIndex { $0.title == title })
+            XCTAssertEqual(menu.items[index].state == .on, isOn)
+            menu.performActionForItem(at: index)
+            XCTAssertEqual(toggled, 1)
+        }
+    }
+
     func testCheckmarkShowsCurrentState() throws {
         for (index, scope) in [DockPinScope.display, .everywhere, .space].enumerated() {
             let items = try XCTUnwrap(menu(.item(0), pin: DockPinInfo(scope: scope))).items

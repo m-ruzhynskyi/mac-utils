@@ -64,6 +64,8 @@ package final class DockController: ObservableObject {
     /// Окна панелей или выбора появились либо исчезли: трансляции пора обновить, что она скрывает.
     package var onWindowsChange: () -> Void = {}
     private var lastWindowNumbers: Set<Int> = []
+    /// Видят ли панели зрители трансляции.
+    private(set) var exposure = DockExposure.hidden
     @Published package private(set) var isRunning = false
     @Published package var settings: DockSettings {
         didSet {
@@ -161,9 +163,10 @@ package final class DockController: ObservableObject {
                       neighbours: NSScreen.screens.compactMap(\.displayID).map(CGDisplayBounds))
     }
 
-    /// Номера окон панелей и выбора: из трансляции экрана их убирают.
+    /// Номера окон, которые трансляция экрана убирает: выбор окна, подписи и карточки — всегда, панели — если их не разрешили показывать.
     package var windowNumbers: Set<Int> {
-        Set((panels.values.map(\.windowNumber) + [picker.windowNumber, label.windowNumber, ghost.windowNumber, backgroundCard.windowNumber, emptier.window?.windowNumber ?? 0]).filter { $0 > 0 })
+        exposure.hiddenNumbers(panels: panels.values.map(\.windowNumber),
+                               others: [picker.windowNumber, label.windowNumber, ghost.windowNumber, backgroundCard.windowNumber, emptier.window?.windowNumber ?? 0])
     }
 
     private var veil: DockVeil { DockVeil(isLive: environment.isLive, hideFromViewers: environment.hideFromViewers) }
@@ -223,6 +226,7 @@ package final class DockController: ObservableObject {
         for panel in panels.values { panel.orderOut(nil) }
         panels = [:]
         states = []
+        exposure = .hidden
         holds = [:]
         tucked = [:]
         leftAt = [:]
@@ -361,6 +365,12 @@ package final class DockController: ObservableObject {
         self.holds = holds
         // «Скрытый экран» убирает Dock на время звонка — нашей панели тоже нет.
         states = environment.isAway() ? [] : withBackground(snapshot.states, now: now)
+        // Зрителям — без программ «Скрытого экрана»; панель откроется им ниже, уже перерисованной.
+        let isLive = environment.isLive(), forViewers = isLive && settings.showsOnStream
+        if exposure.before(wants: forViewers, isLive: isLive) {
+            environment.hideFromViewers { [weak self] in if self?.exposure.hid() == true { self?.refresh() } }
+        }
+        if exposure.isClean(wants: forViewers) { states = states.map { $0.cleaned(environment.isChosenHidden) } }
         windows = Dictionary(snapshot.windows.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         activeWindow = snapshot.activeWindow
         displays = snapshot.displays
@@ -385,6 +395,7 @@ package final class DockController: ObservableObject {
             tucked[state.displayID] = Tucked(isOn: settings.autoHide || state.isCovered || DockReveal.isUnder(panel: panel.dockFrame, windows: frames),
                                              keepsEdge: state.isCovered && environment.isStream(front), screen: screen.frame)
         }
+        exposure.after(wants: forViewers)
         tucked = tucked.filter { wanted.contains($0.key) }
         // Кнопку отпустили мимо нас (сменился Space, пропал экран): значок возвращается.
         // Под курсором уже панель другого Space или программа закрылась — отпускать значок некуда.
@@ -555,6 +566,7 @@ package final class DockController: ObservableObject {
                                                  empty: { [weak self] in self?.emptyTrash() }),
                          settings: { [weak self] in self?.openSettings() },
                          allowWindows: Permissions.accessibility ? nil : { Permissions.requestAccessibility() })
+        actions.onStream = DockSwitch(isOn: settings.showsOnStream) { [weak self] in self?.settings.showsOnStream.toggle() }
         actions.background = { [weak self] in self?.toggleBackground(on: state.displayID) }
         return actions
     }
@@ -1003,7 +1015,7 @@ package final class DockPanel: NSPanel {
 
     /// Содержимое и место. Перерисовывает, только если что-то изменилось; показывает панель `setShown`.
     package func update(_ state: DockPanelState, visible: CGRect, actions: DockPanelActions) {
-        let switches = [actions.allowWindows != nil, actions.autoHide?.isOn ?? false, actions.hoverPreview?.isOn ?? false, actions.hidesTips]
+        let switches = [actions.allowWindows != nil, actions.autoHide?.isOn ?? false, actions.hoverPreview?.isOn ?? false, actions.onStream?.isOn ?? false, actions.hidesTips]
         guard state != self.state || visible != visibleArea || switches != self.switches || language != MUL10n.language.rawValue
             // Монитор отключали: macOS могла передвинуть панель сама.
             || frame != placed else { return }

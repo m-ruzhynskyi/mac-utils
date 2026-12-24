@@ -34,6 +34,8 @@ package struct DockPanelActions {
     let app: DockAppControl
     let autoHide: DockSwitch?
     let hoverPreview: DockSwitch?
+    /// Видна ли панель зрителям трансляции.
+    var onStream: DockSwitch?
     let trash: DockTrashActions
     /// Открыть или закрыть список фоновых программ.
     var background: () -> Void = {}
@@ -122,6 +124,7 @@ package struct DockPanelView: View {
     private var panelMenu: some View {
         if let autoHide = actions.autoHide { toggle(L("Скрывать автоматически"), autoHide) }
         if let hover = actions.hoverPreview { toggle(L("Превью окон при наведении"), hover) }
+        if let stream = actions.onStream { toggle(L("Показывать Dock в трансляции"), stream) }
         if let allow = actions.allowWindows { Button(L("Разрешить выбор окон…"), action: allow) }
         Button(L("Настройки Dock…"), action: actions.settings)
     }

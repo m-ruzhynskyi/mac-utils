@@ -103,7 +103,7 @@ package enum DockClick: Equatable {
 /// Состав одной панели.
 package struct DockPanelState: Equatable, Sendable {
     package let displayID: CGDirectDisplayID
-    package let items: [DockItem]
+    package var items: [DockItem]
     /// Весь экран занят одним окном (стрим, игра): панель спрятана.
     package let isCovered: Bool
     package let placement: DockPlacement

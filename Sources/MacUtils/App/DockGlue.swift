@@ -60,7 +60,7 @@ final class DockGlue {
         let dock = DockController.shared
         dock.environment = Self.environment
         dock.openSettings = { SettingsWindowController.shared.show(section: .dock) }
-        // Зрителям панель не показываем; окна, которые уже скрывают другие («Зима»), остаются скрытыми.
+        // Зрителям панель видна, только если человек разрешил; окна, которые уже скрывают другие («Зима»), остаются скрытыми.
         AppRouter.shared.hideFromShare { DockController.shared.windowNumbers }
         dock.onWindowsChange = { if ScreenShare.shared.isLive { ScreenShare.shared.refreshVideoFilter() } }
     }

@@ -59,6 +59,8 @@ struct DockPage: View {
                             .accessibilityLabel(L("Предлагать закрыть"))
                     }
                 }
+                ToggleRow(L("Показывать Dock в трансляции"), subtitle: L("Зрители увидят значки. Окна, превью, меню и программы «Скрытого экрана» — нет"),
+                          systemImage: "dot.radiowaves.left.and.right", isOn: $dock.settings.showsOnStream)
                 ToggleRow(L("Прятать системный Dock"), subtitle: L("Останется только эта панель. При выключении всё вернётся, как было"),
                           systemImage: "eye.slash", isOn: Binding(
                               get: { dock.settings.hidesSystemDock },

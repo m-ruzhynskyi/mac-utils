@@ -1000,6 +1000,23 @@
         }
       }
     },
+    "Показывать Dock в трансляции" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show Dock in the screen share"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Показувати Dock у трансляції"
+          }
+        }
+      }
+    },
     "Показывать картинки окон…" : {
       "extractionState" : "manual",
       "localizations" : {

@@ -9046,6 +9046,23 @@
         }
       }
     },
+    "Зрители увидят значки. Окна, превью, меню и программы «Скрытого экрана» — нет" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Viewers see the icons, but not windows, previews, menus or Hidden Screen apps"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Глядачі побачать значки. Вікна, прев’ю, меню та програми «Прихованого екрана» — ні"
+          }
+        }
+      }
+    },
     "Зрители увидят снег и огни. По умолчанию зима видна только вам" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -18908,6 +18925,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Показувати"
+          }
+        }
+      }
+    },
+    "Показывать Dock в трансляции" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show Dock in the screen share"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Показувати Dock у трансляції"
           }
         }
       }

@@ -108,6 +108,9 @@ package struct DockSettings: Codable, Equatable, Sendable {
     /// Про эти программы не предлагаем.
     package private(set) var backgroundKept: [String] = []
 
+    /// Зрители трансляции Mac Utils видят панель со значками.
+    package var showsOnStream = false
+
     package init() {}
 
     package init(from decoder: Decoder) throws {
@@ -126,6 +129,7 @@ package struct DockSettings: Codable, Equatable, Sendable {
         placements = read(.placements, [String: Lossy<DockPlacement>]()).compactMapValues(\.value)
         pins = (try? box.decodeIfPresent([Lossy<DockPin>].self, forKey: .pins)).flatMap { $0 }?.compactMap(\.value) ?? base.pins
         hiddenApps = read(.hiddenApps, [Lossy<String>]()).compactMap(\.value)
+        showsOnStream = read(.showsOnStream, base.showsOnStream)
         showsBackground = read(.showsBackground, base.showsBackground)
         let days = read(.backgroundDays, base.backgroundDays)
         backgroundDays = Self.backgroundDaysChoices.contains(days) ? days : base.backgroundDays
