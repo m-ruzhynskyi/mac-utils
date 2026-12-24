@@ -119,6 +119,22 @@ final class DockWindowCatalog {
     /// Есть ли у программы свёрнутые или скрытые обычные окна: без значка в системном Dock она держится на панели только ими.
     func hasAway(_ pid: pid_t, isHidden: Bool) -> Bool { memory[pid]?.away(appHidden: isHidden, visible: []).isEmpty == false }
 
+    /// Программы, у которых где-нибудь есть окно: на экране, в другом Space, свёрнутое или скрытое. Сомнение — в пользу окна:
+    /// по этому списку предлагают закрыть остальных. Перебирает все записи системы — звать редко.
+    func withWindows(_ list: [DockAppList.Entry]) -> Set<pid_t> {
+        let visible = CGWindowEntry.onScreen(), ids = Set(visible.map(\.id))
+        var found = Set(visible.filter { memory[$0.pid]?.isService($0.id) != true }.map(\.pid))
+        for entry in CGWindowEntry.all() where !ids.contains(entry.id) && !found.contains(entry.pid) && memory[entry.pid]?.isService(entry.id) != true {
+            // Без Space — служебная запись или давно закрытое окно.
+            if !DockSpaces.isAvailable || spaces.spaces(of: entry.id) != nil { found.insert(entry.pid) }
+        }
+        for app in list where !found.contains(app.app.pid) {
+            // Скрытая программа, о которой Accessibility ещё ничего не сказала, может прятать окна.
+            if hasAway(app.app.pid, isHidden: app.isHidden) || app.isHidden && memory[app.app.pid] == nil { found.insert(app.app.pid) }
+        }
+        return found
+    }
+
     /// Окна программы в невидимых сейчас Space.
     func elsewhere(of pid: pid_t) -> [DockWindow] {
         // Список только одной программы: в общую память нельзя, панель потеряла бы окна остальных.

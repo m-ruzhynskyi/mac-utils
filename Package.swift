@@ -438,7 +438,7 @@ let package = Package(
         ),
         .testTarget(
             name: "MUDockTests",
-            dependencies: ["MUDock", "MUCore"],
+            dependencies: ["MUL10n", "MUDock", "MUCore"],
             path: "Tests/MUDockTests"
         ),
         .testTarget(

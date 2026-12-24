@@ -101,7 +101,7 @@ final class DockGlue {
         WindowParking.shared.onChange = { DockWidgetsCenter.shared.parkingChanged() }
         dock.openSettings = { SettingsWindowController.shared.show(section: .dock) }
         DockWidgetsGlue.shared.connect()
-        // Зрителям панель не показываем; окна, которые уже скрывают другие («Зима»), остаются скрытыми.
+        // Зрителям панель видна, только если человек разрешил; окна, которые уже скрывают другие («Зима»), остаются скрытыми.
         AppRouter.shared.hideFromShare { DockController.shared.windowNumbers }
         dock.onWindowsChange = { if ScreenShare.shared.isLive { ScreenShare.shared.refreshVideoFilter() } }
     }

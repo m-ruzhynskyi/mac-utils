@@ -29,7 +29,7 @@ package final class DockController: ObservableObject {
     private var dragged: (item: DockItem, display: CGDirectDisplayID, place: DockPlace)?
     private var hover = DockHover()
     private var raising: Task<Void, Never>?
-    private var states: [DockPanelState] = []
+    private(set) var states: [DockPanelState] = []
     private var tucked: [CGDirectDisplayID: Tucked] = [:]
     private var leftAt: [CGDirectDisplayID: TimeInterval] = [:]
     private var cursorMonitors: [Any] = []
@@ -53,6 +53,8 @@ package final class DockController: ObservableObject {
     private var askedAccess = false
     private let trash: DockTrash
     private let emptier = DockTrashEmptier()
+    private let background: DockBackground
+    private let backgroundCard = DockBackgroundCard()
     private let system: SystemDock
     private lazy var keeper = DockEdgeKeeper(clamp: { [weak self] in self?.environment.clamp ?? { _, _, _, _ in nil } })
     private var checkedSystem: TimeInterval = 0
@@ -69,6 +71,8 @@ package final class DockController: ObservableObject {
     /// Окна панелей или выбора появились либо исчезли: трансляции пора обновить, что она скрывает.
     package var onWindowsChange: () -> Void = {}
     private var lastWindowNumbers: Set<Int> = []
+    /// Видят ли панели зрители трансляции.
+    private(set) var exposure = DockExposure.hidden
     @Published package private(set) var isRunning = false
     @Published package var settings: DockSettings {
         didSet {
@@ -78,16 +82,20 @@ package final class DockController: ObservableObject {
             if settings.placements != oldValue.placements {
                 picker.close()
                 label.hide()
+                backgroundCard.close()
                 endDrag()
             }
+            if settings.showsBackground != oldValue.showsBackground, !settings.showsBackground { background.erase() }
+            background.invalidate()
             refresh()
         }
     }
 
-    package init(store: DockSettingsStore = DockSettingsStore(), trash: DockTrash? = nil, system: SystemDock? = nil, apps: DockAppList? = nil,
+    package init(store: DockSettingsStore = DockSettingsStore(), trash: DockTrash? = nil, system: SystemDock? = nil, apps: DockAppList? = nil, background: DockBackground? = nil,
                  input: @escaping () -> TimeInterval = { CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: CGEventType(rawValue: ~0)!) }) {
         self.apps = apps ?? DockAppList()
         self.input = input
+        self.background = background ?? DockBackground()
         self.store = store
         self.trash = trash ?? .system
         self.system = system ?? SystemDock()
@@ -162,9 +170,10 @@ package final class DockController: ObservableObject {
                       neighbours: NSScreen.screens.compactMap(\.displayID).map(CGDisplayBounds))
     }
 
-    /// Номера окон панелей и выбора: из трансляции экрана их убирают.
+    /// Номера окон, которые трансляция экрана убирает: выбор окна, подписи и карточки — всегда, панели — если их не разрешили показывать.
     package var windowNumbers: Set<Int> {
-        Set((panels.values.map(\.windowNumber) + [picker.windowNumber, label.windowNumber, ghost.windowNumber, emptier.window?.windowNumber ?? 0] + (widgets?.windowNumbers ?? [])).filter { $0 > 0 })
+        exposure.hiddenNumbers(panels: panels.values.map(\.windowNumber),
+                               others: [picker.windowNumber, label.windowNumber, ghost.windowNumber, backgroundCard.windowNumber, emptier.window?.windowNumber ?? 0] + (widgets?.windowNumbers ?? []))
     }
 
     package var veil: DockVeil { DockVeil(isLive: environment.isLive, hideFromViewers: environment.hideFromViewers) }
@@ -180,7 +189,7 @@ package final class DockController: ObservableObject {
         guard !isRunning else { return }
         isRunning = true
         let workspace = NSWorkspace.shared.notificationCenter
-        observe(workspace, NSWorkspace.activeSpaceDidChangeNotification) { $0.picker.close(); $0.holds = [:]; $0.wake(); $0.refresh() }
+        observe(workspace, NSWorkspace.activeSpaceDidChangeNotification) { $0.picker.close(); $0.backgroundCard.close(); $0.holds = [:]; $0.wake(); $0.refresh() }
         for name in [NSWorkspace.didActivateApplicationNotification,
                      NSWorkspace.didLaunchApplicationNotification,
                      NSWorkspace.didHideApplicationNotification, NSWorkspace.didUnhideApplicationNotification] {
@@ -191,7 +200,7 @@ package final class DockController: ObservableObject {
             dock.icons = dock.icons.filter { !$0.key.hasPrefix("pid-") }
             dock.appsChanged()
         }
-        observe(.default, NSApplication.didChangeScreenParametersNotification) { $0.picker.close(); $0.wake(); $0.refresh() }
+        observe(.default, NSApplication.didChangeScreenParametersNotification) { $0.picker.close(); $0.backgroundCard.close(); $0.wake(); $0.refresh() }
         observe(workspace, NSWorkspace.screensDidSleepNotification) { $0.pause(.asleep, true) }
         observe(workspace, NSWorkspace.screensDidWakeNotification) { $0.pause(.asleep, false) }
         observe(DistributedNotificationCenter.default(), Notification.Name("com.apple.screenIsLocked")) { $0.pause(.locked, true) }
@@ -215,6 +224,8 @@ package final class DockController: ObservableObject {
         raising?.cancel()
         endDrag()
         picker.close()
+        backgroundCard.close()
+        background.stop()
         label.hide()
         for (center, token) in observers { center.removeObserver(token) }
         observers = []
@@ -223,6 +234,7 @@ package final class DockController: ObservableObject {
         panels = [:]
         widgets?.update([], cursor: .zero)
         states = []
+        exposure = .hidden
         holds = [:]
         tucked = [:]
         leftAt = [:]
@@ -258,7 +270,7 @@ package final class DockController: ObservableObject {
         if pace.isDue(now: now, read: refreshedAt, input: input(), isBusy: isBusy) { refresh() }
     }
 
-    private var isBusy: Bool { picker.target != nil || dragged != nil || !holds.isEmpty }
+    private var isBusy: Bool { picker.target != nil || backgroundCard.display != nil || dragged != nil || !holds.isEmpty }
 
     /// Что-то произошло: ближайшие секунды опрашиваем часто.
     private func wake() { pace.wake(ProcessInfo.processInfo.systemUptime) }
@@ -266,6 +278,7 @@ package final class DockController: ObservableObject {
     private func appsChanged() {
         guard isRunning else { return }
         apps.invalidate()
+        background.invalidate()
         // Разблокировка без своего уведомления: впереди снова обычная программа.
         if paused.contains(.locked), !isScreenLocked() { pause(.locked, false) }
         wake()
@@ -362,7 +375,13 @@ package final class DockController: ObservableObject {
                                      trash: settings.showsTrash ? trash.state() : nil, holds: &holds, installed: { [weak self] in self?.name($0) })
         self.holds = holds
         // «Скрытый экран» убирает Dock на время звонка — нашей панели тоже нет.
-        states = environment.isAway() ? [] : withWidgets(snapshot.states)
+        states = environment.isAway() ? [] : withBackground(snapshot.states, now: now)
+        // Зрителям — без программ «Скрытого экрана» и без виджетов: на мини-окнах и в «Музыке» — чужие окна. Панель откроется им ниже, уже перерисованной.
+        let isLive = environment.isLive(), forViewers = isLive && settings.showsOnStream
+        if exposure.before(wants: forViewers, isLive: isLive) {
+            environment.hideFromViewers { [weak self] in if self?.exposure.hid() == true { self?.refresh() } }
+        }
+        if exposure.isClean(wants: forViewers) { states = states.map { $0.cleaned(environment.isChosenHidden) } } else { states = withWidgets(states) }
         windows = Dictionary(snapshot.windows.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         activeWindow = snapshot.activeWindow
         displays = snapshot.displays
@@ -387,6 +406,7 @@ package final class DockController: ObservableObject {
             tucked[state.displayID] = Tucked(isOn: settings.autoHide || state.isCovered || DockReveal.isUnder(panel: panel.dockFrame, windows: frames),
                                              keepsEdge: state.isCovered && environment.isStream(front), screen: screen.frame)
         }
+        exposure.after(wants: forViewers)
         tucked = tucked.filter { wanted.contains($0.key) }
         // Кнопку отпустили мимо нас (сменился Space, пропал экран): значок возвращается.
         // Под курсором уже панель другого Space или программа закрылась — отпускать значок некуда.
@@ -401,6 +421,7 @@ package final class DockController: ObservableObject {
         reveal()
         point()
         updatePicker()
+        updateBackgroundCard()
         updateHover()
         expirePins(snapshot)
         noteWindows()
@@ -419,7 +440,7 @@ package final class DockController: ObservableObject {
         for state in states {
             guard let panel = panels[state.displayID], let tucked = tucked[state.displayID] else { continue }
             let wanted = DockReveal.isShown(tucked: tucked.isOn, wasShown: panel.isShown, keepsEdge: tucked.keepsEdge,
-                                            isBusy: picker.target?.display == state.displayID || panel.isMenuOpen || dragged?.display == state.displayID
+                                            isBusy: picker.target?.display == state.displayID || backgroundCard.display == state.displayID || panel.isMenuOpen || dragged?.display == state.displayID
                                                 || widgets?.busyDisplay == state.displayID,
                                             cursor: cursor, panel: panel.dockFrame, screen: tucked.screen, placement: state.placement)
             if wanted || !panel.isShown || tucked.keepsEdge {
@@ -493,12 +514,13 @@ package final class DockController: ObservableObject {
             let fit = DockMetrics.fit(state, visible: panel.visibleArea)
             let slot = panel.isShown && !panel.isMenuOpen ? DockMetrics.slot(at: cursor, fit: fit, state: state, panel: panel.dockFrame) : nil
             panel.pointed.set(slot)
-            guard let slot, picker.target == nil else { continue }
+            guard let slot, picker.target == nil, backgroundCard.display == nil else { continue }
             let name: String
             switch slot {
             case .item(let index): name = state.items[index].name
             case .rest(let shown): name = L("Ещё программ: %lld", state.items.count - shown)
             case .trash: name = L("Корзина")
+            case .background: name = L("Фоновые программы")
             }
             text = (name, DockMetrics.center(slot, iconSize: fit.iconSize, state: state, panel: panel.dockFrame), state, panel.visibleArea)
         }
@@ -514,7 +536,7 @@ package final class DockController: ObservableObject {
         let cursor = NSEvent.mouseLocation
         if picker.isHover, let target = picker.target, let dock = panels[target.display]?.dockFrame, !picker.holds(cursor, dock: dock) { picker.close() }
         guard settings.hoverPreview, Permissions.accessibility, NSEvent.pressedMouseButtons == 0,
-              !panels.values.contains(where: \.isMenuOpen), dragged == nil else { return hover.spend() }
+              !panels.values.contains(where: \.isMenuOpen), dragged == nil, backgroundCard.display == nil else { return hover.spend() }
         var found: (item: DockItem, state: DockPanelState)?
         for state in states {
             guard let panel = panels[state.displayID], panel.isShown,
@@ -537,13 +559,7 @@ package final class DockController: ObservableObject {
     }
 
     private func actions(_ state: DockPanelState) -> DockPanelActions {
-        var actions = panelActions(state)
-        actions.widgets = widgetView(state)
-        return actions
-    }
-
-    private func panelActions(_ state: DockPanelState) -> DockPanelActions {
-        DockPanelActions(hidesTips: environment.isLive(), icon: { [weak self] in self?.icon($0) ?? NSImage() },
+        var actions = DockPanelActions(hidesTips: environment.isLive(), icon: { [weak self] in self?.icon($0) ?? NSImage() },
                          open: { [weak self] in self?.click($0, on: state.displayID) },
                          dismiss: { [weak self] in self?.picker.close() },
                          pin: { [weak self] item, scope in
@@ -563,6 +579,10 @@ package final class DockController: ObservableObject {
                                                  empty: { [weak self] in self?.emptyTrash() }),
                          settings: { [weak self] in self?.openSettings() },
                          allowWindows: Permissions.accessibility ? nil : { Permissions.requestAccessibility() })
+        actions.onStream = DockSwitch(isOn: settings.showsOnStream) { [weak self] in self?.settings.showsOnStream.toggle() }
+        actions.background = { [weak self] in self?.toggleBackground(on: state.displayID) }
+        actions.widgets = widgetView(state)
+        return actions
     }
 
     // MARK: Перестановка (A4)
@@ -822,7 +842,7 @@ extension DockController {
             var state = state
             guard let area = areas[state.displayID] else { return state }
             state.widgets = DockMetrics.widgets(state, visible: area) {
-                widgets.span(display: state.displayID, placement: state.placement, iconSize: $0, hasTrash: state.trash != nil, limit: $1)
+                widgets.span(display: state.displayID, placement: state.placement, iconSize: $0, hasTrash: state.tail > 0, limit: $1)
             }
             return state
         }
@@ -831,7 +851,7 @@ extension DockController {
     private func widgetView(_ state: DockPanelState) -> ((CGFloat) -> AnyView)? {
         guard let widgets, !state.widgets.isEmpty else { return nil }
         let isLive = environment.isLive()
-        return { widgets.view(display: state.displayID, placement: state.placement, baseSize: state.widgets.iconSize, iconSize: $0, hasTrash: state.trash != nil,
+        return { widgets.view(display: state.displayID, placement: state.placement, baseSize: state.widgets.iconSize, iconSize: $0, hasTrash: state.tail > 0,
                               limit: state.widgets.limit, hidesTips: isLive) }
     }
 
@@ -842,7 +862,8 @@ extension DockController {
             return DockWidgetStrip(display: state.displayID, frame: DockMetrics.widgets(state, iconSize: size, panel: panel.dockFrame),
                                    panel: panel.dockFrame, visible: panel.visibleArea, placement: state.placement, isShown: panel.isShown,
                                    iconSize: state.widgets.iconSize, limit: state.widgets.limit)
-        }, cursor: cursor)
+            // Открыт список фоновых: наведение карточку виджета рядом не открывает.
+        }, cursor: backgroundCard.display == nil ? cursor : CGPoint(x: -100_000, y: -100_000))
     }
 
     /// Окна, которые можно показать в мини-окне: обычные окна чужих программ во всех Space, без «Скрытого экрана».
@@ -890,6 +911,80 @@ extension DockController {
         let item = DockItem(pid: window.pid, bundleID: window.bundleID, name: window.appName, windows: [window.id], isActive: false)
         guard Permissions.accessibility else { return open(item) }
         raise(window.id, item, isElsewhere: !window.isOnScreen)
+    }
+}
+
+// MARK: - Фоновые программы
+
+extension DockController {
+    /// Плитка «Фоновые» и наблюдение за тем, что было впереди. Выключена — ничего не читаем и не помним.
+    private func withBackground(_ states: [DockPanelState], now: TimeInterval) -> [DockPanelState] {
+        guard settings.showsBackground else { return states }
+        background.start()
+        let front = NSWorkspace.shared.frontmostApplication.map { (pid: $0.processIdentifier, bundleID: $0.bundleIdentifier) }
+        let isSecret = { [environment] (id: String?) in environment.isChosenHidden(id) == true }
+        background.note(front: front.flatMap { isSecret($0.bundleID) ? nil : $0 }, uptime: now)
+        if background.isDue(uptime: now, isOpen: backgroundCard.display != nil) {
+            let list = apps.list(now: now)
+            background.scan(list, withWindows: catalog.withWindows(list), settings: settings, own: ProcessInfo.processInfo.processIdentifier, uptime: now, skips: isSecret)
+        }
+        let tile = background.tile
+        return states.map { state in
+            var state = state
+            state.background = tile
+            return state
+        }
+    }
+
+    private func toggleBackground(on display: CGDirectDisplayID) {
+        let wasOpen = backgroundCard.display == display
+        picker.close()
+        widgets?.closeCard()
+        label.hide()
+        backgroundCard.close()
+        guard !wasOpen, let state = states.first(where: { $0.displayID == display }), state.background != nil, let panel = panels[display] else { return }
+        background.invalidate()
+        let fit = DockMetrics.fit(state, visible: panel.visibleArea)
+        backgroundCard.veil = veil
+        let actions = DockBackgroundActions(
+            icon: { [weak self] in self?.icon(DockItem($0)) ?? NSImage() },
+            close: { [weak self] in
+                self?.background.close($0, uptime: ProcessInfo.processInfo.systemUptime)
+                self?.refresh()
+            },
+            keep: { [weak self] in if let id = $0.bundleID { self?.settings.setKept(true, id) } },
+            show: { [weak self] in
+                self?.backgroundCard.close()
+                self?.open(DockItem($0))
+            },
+            loginItems: { [weak self] in
+                self?.backgroundCard.close()
+                guard ScreenOutput.mayShow("Dock: «Объекты входа»"), let url = URL(string: "x-apple.systempreferences:com.apple.LoginItems-Settings.extension") else { return }
+                NSWorkspace.shared.open(url)
+            })
+        backgroundCard.open(DockBackgroundModel(rows: background.rows, watching: watching), actions: actions, on: display,
+                            anchor: DockMetrics.center(.background, iconSize: fit.iconSize, state: state, panel: panel.dockFrame), placement: state.placement,
+                            visible: panel.visibleArea, isOnTile: { [weak self] in self?.isOnBackgroundTile == true })
+        noteWindows()
+        refresh()
+    }
+
+    private var watching: (days: Int, of: Int)? { background.watchedDays(of: settings.backgroundDays).map { ($0, settings.backgroundDays) } }
+
+    private var isOnBackgroundTile: Bool {
+        let cursor = NSEvent.mouseLocation
+        return states.contains { state in
+            guard let panel = panels[state.displayID], panel.isShown, backgroundCard.display == state.displayID else { return false }
+            return DockMetrics.slot(at: cursor, fit: DockMetrics.fit(state, visible: panel.visibleArea), state: state, panel: panel.dockFrame) == .background
+        }
+    }
+
+    private func updateBackgroundCard() {
+        guard let display = backgroundCard.display, let model = backgroundCard.model else { return }
+        guard panels[display]?.isShown == true, states.contains(where: { $0.displayID == display && $0.background != nil }) else { return backgroundCard.close() }
+        if model.rows != background.rows { model.rows = background.rows }
+        let watching = watching
+        if model.watching?.days != watching?.days || model.watching?.of != watching?.of { model.watching = watching }
     }
 }
 
@@ -1025,7 +1120,7 @@ package final class DockPanel: NSPanel {
 
     /// Содержимое и место. Перерисовывает, только если что-то изменилось; показывает панель `setShown`.
     package func update(_ state: DockPanelState, visible: CGRect, actions: DockPanelActions) {
-        let switches = [actions.allowWindows != nil, actions.autoHide?.isOn ?? false, actions.hoverPreview?.isOn ?? false, actions.hidesTips]
+        let switches = [actions.allowWindows != nil, actions.autoHide?.isOn ?? false, actions.hoverPreview?.isOn ?? false, actions.onStream?.isOn ?? false, actions.hidesTips]
         guard state != self.state || visible != visibleArea || switches != self.switches || language != MUL10n.language.rawValue
             // Монитор отключали: macOS могла передвинуть панель сама.
             || frame != placed else { return }

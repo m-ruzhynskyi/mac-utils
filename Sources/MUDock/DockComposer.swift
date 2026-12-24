@@ -76,6 +76,11 @@ package struct DockItem: Equatable, Identifiable, Sendable {
     }
 }
 
+extension DockItem {
+    /// Программа без окон — для значка и команд.
+    init(_ app: DockApp) { self.init(pid: app.pid, bundleID: app.bundleID, name: app.name, windows: [], isActive: false) }
+}
+
 /// Что делает клик по иконке (A1).
 package enum DockClick: Equatable {
     /// Запустить или открыть программу. Конкретное окно без «Универсального доступа» не поднять: какое выйдет, решает macOS (S5).
@@ -98,7 +103,7 @@ package enum DockClick: Equatable {
 /// Состав одной панели.
 package struct DockPanelState: Equatable, Sendable {
     package let displayID: CGDirectDisplayID
-    package let items: [DockItem]
+    package var items: [DockItem]
     /// Весь экран занят одним окном (стрим, игра): панель спрятана.
     package let isCovered: Bool
     package let placement: DockPlacement
@@ -113,6 +118,10 @@ package struct DockPanelState: Equatable, Sendable {
     package let trash: DockTrashState?
     /// Место виджетов; состав о них не знает, ставит `DockController`.
     package var widgets = DockWidgetSpan.none
+    /// Плитка «Фоновые» перед корзиной; nil — выключена.
+    package var background: DockBackgroundTile?
+    /// Мест после программ: плитка и корзина занимают их, как ещё одна иконка.
+    package var tail: Int { (trash == nil ? 0 : 1) + (background == nil ? 0 : 1) }
 
     package init(displayID: CGDirectDisplayID, items: [DockItem], isCovered: Bool, placement: DockPlacement = .bottom,
                  iconSize: CGFloat = DockIconSize.medium.points, space: DockSpaceKey? = nil, spaceNumber: Int? = nil,
@@ -218,7 +227,7 @@ package enum DockComposer {
 
 /// Что под курсором на панели.
 package enum DockSlot: Equatable, Sendable {
-    case item(Int), trash
+    case item(Int), trash, background
     /// «+N»; число — сколько иконок перед ней.
     case rest(Int)
 }
@@ -241,12 +250,10 @@ package enum DockMetrics {
         let most = min(state.iconSize, state.widgets.iconSize)
         guard count > 0 else { return (most, 0) }
         let extra = state.placement.isVertical ? dots : 0
-        // Корзина занимает место, как ещё одна иконка.
-        let trash = state.trash == nil ? 0 : 1
         let room = length - 2 * (padding + gap) + spacing - (state.spaceNumber == nil ? 0 : number + spacing) - state.widgets.room
-        let size = min(most, (room / CGFloat(count + trash) - spacing - extra).rounded(.down))
+        let size = min(most, (room / CGFloat(count + state.tail) - spacing - extra).rounded(.down))
         if size >= minIconSize { return (size, count) }
-        return (minIconSize, min(count, max(0, Int(room / (minIconSize + spacing + extra)) - 1 - trash)))
+        return (minIconSize, min(count, max(0, Int(room / (minIconSize + spacing + extra)) - 1 - state.tail)))
     }
 
     package static func fit(_ state: DockPanelState, visible: CGRect) -> (iconSize: CGFloat, shown: Int) {
@@ -276,14 +283,17 @@ package enum DockMetrics {
         return index < min(fit.shown, state.items.count) && offset - CGFloat(index) * step <= size ? index : nil
     }
 
-    /// Место под курсором, вместе с «+N» и корзиной. Просветы, номер Space и поля — nil.
+    /// Место под курсором, вместе с «+N», «Фоновыми» и корзиной. Просветы, номер Space и поля — nil.
     package static func slot(at point: CGPoint, fit: (iconSize: CGFloat, shown: Int), state: DockPanelState, panel: CGRect) -> DockSlot? {
         guard panel.contains(point) else { return nil }
         if let index = item(at: point, fit: fit, state: state, panel: panel) { return .item(index) }
         let vertical = state.placement.isVertical
-        // Корзина прижата к концу панели, «+N» — сразу за последней иконкой.
+        // Корзина и «Фоновые» прижаты к концу панели, «+N» — сразу за последней иконкой.
         let fromEnd = (vertical ? point.y - panel.minY : panel.maxX - point.x) - padding
-        if state.trash != nil, fromEnd >= 0, fromEnd <= fit.iconSize + (vertical ? dots : 0) { return .trash }
+        for (index, slot) in tail(state).enumerated() {
+            let start = CGFloat(index) * (fit.iconSize + (vertical ? dots : 0) + spacing)
+            if fromEnd >= start, fromEnd <= start + fit.iconSize + (vertical ? dots : 0) { return slot }
+        }
         guard fit.shown < state.items.count else { return nil }
         let center = iconCenter(fit.shown, iconSize: fit.iconSize, state: state, panel: panel)
         return abs(vertical ? point.y - center.y : point.x - center.x) <= fit.iconSize / 2 ? .rest(fit.shown) : nil
@@ -293,10 +303,17 @@ package enum DockMetrics {
     package static func center(_ slot: DockSlot, iconSize: CGFloat, state: DockPanelState, panel: CGRect) -> CGPoint {
         switch slot {
         case .item(let index), .rest(let index): return iconCenter(index, iconSize: iconSize, state: state, panel: panel)
-        case .trash:
-            guard state.placement.isVertical else { return CGPoint(x: panel.maxX - padding - iconSize / 2, y: panel.maxY) }
-            return CGPoint(x: state.placement == .left ? panel.maxX : panel.minX, y: panel.minY + padding + dots + iconSize / 2)
+        case .trash, .background:
+            let index = CGFloat(tail(state).firstIndex(of: slot) ?? 0)
+            guard state.placement.isVertical else { return CGPoint(x: panel.maxX - padding - index * (iconSize + spacing) - iconSize / 2, y: panel.maxY) }
+            return CGPoint(x: state.placement == .left ? panel.maxX : panel.minX,
+                           y: panel.minY + padding + index * (iconSize + dots + spacing) + dots + iconSize / 2)
         }
+    }
+
+    /// Места в конце панели, от края внутрь.
+    private static func tail(_ state: DockPanelState) -> [DockSlot] {
+        (state.trash == nil ? [] : [.trash]) + (state.background == nil ? [] : [.background])
     }
 
     /// Середина иконки `index` на экране: у неё открывается выбор окна. Кнопка «+N» — сразу за последней иконкой.

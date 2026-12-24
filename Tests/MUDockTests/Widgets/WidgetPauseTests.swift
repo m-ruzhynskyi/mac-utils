@@ -10,6 +10,7 @@ final class WidgetPauseTests: XCTestCase {
         var onUpdate: ([DockWidgetStrip]) -> Void = { _ in }
         var busyDisplay: CGDirectDisplayID? { nil }
         var windowNumbers: Set<Int> { [] }
+        func closeCard() {}
         func span(display: CGDirectDisplayID, placement: DockPlacement, iconSize: CGFloat, hasTrash: Bool, limit: CGFloat) -> DockWidgetSpan { .none }
         func view(display: CGDirectDisplayID, placement: DockPlacement, baseSize: CGFloat, iconSize: CGFloat, hasTrash: Bool, limit: CGFloat, hidesTips: Bool) -> AnyView { AnyView(EmptyView()) }
         func update(_ strips: [DockWidgetStrip], cursor: CGPoint) { onUpdate(strips) }

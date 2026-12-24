@@ -1,5 +1,6 @@
 import CoreGraphics
 import MUCore
+import SwiftUI
 import XCTest
 @testable import MUDock
 
@@ -48,11 +49,12 @@ final class DockWidgetsTests: XCTestCase {
             let isVertical = placement.isVertical
             let sides: [CGFloat] = [480, 600, 743, 800, 1400]
             for side in sides { for count in [0, 1, 5, 40] { for readings in [[], rings, texts] { for windows in 0...3 {
-                for trash in [DockTrashState.empty, nil] {
+                for (trash, background) in [(DockTrashState.empty, nil), (nil, nil), (nil, DockBackgroundTile(apps: [], suggested: 0)), (.empty, DockBackgroundTile(apps: [], suggested: 0))] {
                     var state = state(0, items: count, placement: placement, trash: trash)
+                    state.background = background
                     let area = isVertical ? CGRect(x: 0, y: 0, width: 1200, height: side) : CGRect(x: 0, y: 0, width: side, height: 800)
                     func layout(_ size: CGFloat, _ limit: CGFloat) -> WidgetLayout {
-                        WidgetLayout(tiles: Array(tiles.prefix(windows)), readings: readings, hasMusic: true, iconSize: size, isVertical: isVertical, hasTrash: trash != nil, limit: limit)
+                        WidgetLayout(tiles: Array(tiles.prefix(windows)), readings: readings, hasMusic: true, iconSize: size, isVertical: isVertical, hasTrash: state.tail > 0, limit: limit)
                     }
                     state.widgets = DockMetrics.widgets(state, visible: area) { DockWidgetSpan(length: layout($0, $1).length, revision: 1, iconSize: $0, limit: $1) }
                     let fit = DockMetrics.fit(state, visible: area), slots = fit.shown + (fit.shown < count ? 1 : 0)
@@ -64,6 +66,33 @@ final class DockWidgetsTests: XCTestCase {
                     if side >= 743 { XCTAssertFalse(state.widgets.isEmpty, note) }
                 }
             } } } }
+        }
+    }
+
+    /// Полоса стоит сразу перед «Фоновыми» и корзиной и ни с одним местом не пересекается.
+    @MainActor
+    func testStripStandsBeforeBackgroundAndTrash() {
+        for placement in [DockPlacement.bottom, .left, .right] {
+            for trash in [DockTrashState.empty, nil] {
+                var state = state(200, items: 3, placement: placement, trash: trash)
+                state.background = DockBackgroundTile(apps: [], suggested: 0)
+                let isVertical = placement.isVertical
+                let actions = DockPanelActions(icon: { _ in NSImage() })
+                var full = actions
+                full.widgets = { _ in AnyView(Color.clear.frame(width: isVertical ? 48 : 200, height: isVertical ? 200 : 48)) }
+                let size = NSHostingView(rootView: DockPanelView(state: state, fit: (44, 3), actions: full)).fittingSize
+                let panel = CGRect(origin: CGPoint(x: 100, y: 200), size: size), strip = DockMetrics.widgets(state, iconSize: 44, panel: panel)
+                XCTAssertTrue(panel.contains(strip))
+                for slot in [.item(0), .item(2), .background] + (trash == nil ? [] : [DockSlot.trash]) {
+                    let edge = DockMetrics.center(slot, iconSize: 44, state: state, panel: panel)
+                    let inside = isVertical ? CGPoint(x: panel.midX, y: edge.y) : CGPoint(x: edge.x, y: panel.midY)
+                    XCTAssertFalse(strip.contains(inside), "\(placement) \(slot)")
+                    XCTAssertEqual(DockMetrics.slot(at: inside, fit: (44, 3), state: state, panel: panel), slot, "\(placement)")
+                }
+                let middle = CGPoint(x: strip.midX, y: strip.midY), last = DockMetrics.center(.item(2), iconSize: 44, state: state, panel: panel)
+                XCTAssertNil(DockMetrics.slot(at: middle, fit: (44, 3), state: state, panel: panel))
+                XCTAssertTrue(isVertical ? last.y > strip.maxY : last.x < strip.minX, "программы — до полосы")
+            }
         }
     }
 

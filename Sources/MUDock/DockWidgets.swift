@@ -40,7 +40,7 @@ package struct DockWidgetStrip: Equatable, Sendable {
     }
 }
 
-/// Виджеты между программами и корзиной. Панель о них знает только это: сами виджеты — в папке `Widgets`.
+/// Виджеты между программами и концом панели («Фоновые», корзина): `hasTrash` — там что-то есть. Панель о них знает только это: сами виджеты — в папке `Widgets`.
 @MainActor
 package protocol DockWidgets: AnyObject {
     func span(display: CGDirectDisplayID, placement: DockPlacement, iconSize: CGFloat, hasTrash: Bool, limit: CGFloat) -> DockWidgetSpan
@@ -50,7 +50,9 @@ package protocol DockWidgets: AnyObject {
     func update(_ strips: [DockWidgetStrip], cursor: CGPoint)
     /// Открыта карточка виджета этой панели: автоскрытие ждёт.
     var busyDisplay: CGDirectDisplayID? { get }
-    /// Свои окна виджетов: из трансляции их убирают вместе с панелью.
+    /// Рядом открывают другую карточку.
+    func closeCard()
+    /// Свои окна виджетов: из трансляции их убирают всегда, даже если панель зрителям видна.
     var windowNumbers: Set<Int> { get }
 }
 
@@ -114,7 +116,7 @@ package enum DockWidgetWindows {
 extension DockMetrics {
     /// Длина панели вместе с просветами до краёв экрана; `count` — мест под программы, вместе с «+N».
     package static func length(count: Int, iconSize: CGFloat, state: DockPanelState, widgets: CGFloat) -> CGFloat {
-        let slots = CGFloat(count + (state.trash == nil ? 0 : 1)), extra = state.placement.isVertical ? dots : 0
+        let slots = CGFloat(count + state.tail), extra = state.placement.isVertical ? dots : 0
         return 2 * (padding + gap) + (state.spaceNumber == nil ? 0 : number + spacing) + slots * (iconSize + extra) + max(0, slots - 1) * spacing
             + (widgets > 0 ? widgets + spacing : 0)
     }
@@ -142,10 +144,10 @@ extension DockMetrics {
         return best
     }
 
-    /// Полоса виджетов: перед корзиной или в самом конце панели (координаты Cocoa).
+    /// Полоса виджетов: перед «Фоновыми» и корзиной или в самом конце панели (координаты Cocoa).
     package static func widgets(_ state: DockPanelState, iconSize: CGFloat, panel: CGRect) -> CGRect {
         let length = state.widgets.length, isVertical = state.placement.isVertical
-        let after = padding + (state.trash == nil ? 0 : iconSize + (isVertical ? dots : 0) + spacing)
+        let after = padding + CGFloat(state.tail) * (iconSize + (isVertical ? dots : 0) + spacing)
         return isVertical ? CGRect(x: panel.minX, y: panel.minY + after, width: panel.width, height: length)
             : CGRect(x: panel.maxX - after - length, y: panel.minY, width: length, height: panel.height)
     }
