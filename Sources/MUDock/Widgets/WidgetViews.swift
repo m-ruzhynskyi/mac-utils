@@ -122,7 +122,7 @@ struct MiniWindowTileView: View {
         .widgetMenu(isHidden: hidesTips) {
             if tile.hasDot {
                 Button(L("Сбросить"), action: reset)
-                if tile.config.signal == .changed { Button(L("Не реагировать на это место"), action: ignore) }
+                if !tile.changedPlace.isEmpty { Button(L("Не реагировать на это место"), action: ignore) }
                 Divider()
             }
             if !isGone {

@@ -77,8 +77,24 @@ final class WidgetLogicTests: XCTestCase {
         XCTAssertEqual(MiniWindowMatch.find(config, in: [window(1, title: "Other"), window(2)]), .found(window(1, title: "Other")))
     }
 
-    func testClosedWindowIsNotReplacedByAlike() {
-        XCTAssertEqual(MiniWindowMatch.find(config, in: [window(2)]), .missing)
+    /// Соседнее окно было открыто и раньше: на место закрытого его не ставим, хоть заголовок и тот же.
+    func testClosedWindowIsNotReplacedByOldNeighbour() {
+        XCTAssertEqual(MiniWindowMatch.find(config, in: [window(2)], siblings: [2]), .missing)
+        XCTAssertEqual(MiniWindowMatch.find(config, in: [window(2)], taken: [2]), .missing, "его показывает другая плитка")
+    }
+
+    func testReopenedWindowIsPickedUp() {
+        // Единственное окно программы — без вопросов, даже с другим заголовком.
+        XCTAssertEqual(MiniWindowMatch.find(config, in: [window(5, title: "Call")]), .found(window(5, title: "Call")))
+        // Рядом старое окно: новое должно быть похожим — теми же словами или размером.
+        XCTAssertEqual(MiniWindowMatch.find(config, in: [window(2, title: "Main"), window(5, title: "Call")], siblings: [2]), .missing)
+        let size = window(5).frame.size
+        XCTAssertEqual(MiniWindowMatch.find(config, in: [window(2, title: "Main"), window(5, title: "Call")], siblings: [2], size: size), .found(window(5, title: "Call")))
+        XCTAssertEqual(MiniWindowMatch.find(config, in: [window(5, title: "Call"), window(6, title: "Log")], size: size), .ambiguous)
+        var call = config
+        call.title = "Call 0:12, +380 44 000 00 00"
+        XCTAssertEqual(MiniWindowMatch.find(call, in: [window(2, title: "Main"), window(5, title: "Call 0:01, +380 44 111 11 11")], siblings: [2]),
+                       .found(window(5, title: "Call 0:01, +380 44 111 11 11")))
     }
 
     func testAfterRestartFindsByTitleOrAsks() {
@@ -87,7 +103,7 @@ final class WidgetLogicTests: XCTestCase {
         XCTAssertEqual(MiniWindowMatch.find(config, in: [window(7, pid: 20, app: "com.example.other")]), .missing)
         var untitled = config
         untitled.title = ""
-        XCTAssertEqual(MiniWindowMatch.find(untitled, in: [window(7, pid: 20, title: "")]), .missing)
+        XCTAssertEqual(MiniWindowMatch.find(untitled, in: [window(7, pid: 20, title: ""), window(8, pid: 20, title: "")]), .missing)
     }
 
     // MARK: Захват

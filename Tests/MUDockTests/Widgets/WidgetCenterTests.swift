@@ -49,6 +49,7 @@ final class WidgetCenterTests: XCTestCase {
     private var canCapture = true
     private var isAway = false
     private var frontPID: pid_t?
+    private var pressedAt: TimeInterval = 0
     private var homes: [CGWindowID: CGRect] = [:]
     private var parkFailure: DockParking.Failure?
     private var isRunning = true
@@ -82,6 +83,7 @@ final class WidgetCenterTests: XCTestCase {
         system.onScreen = { self.windows.filter(\.isOnScreen).map { ($0.id, $0.frame) } }
         system.canCapture = { self.canCapture }
         system.requestCapture = { self.asked += 1 }
+        system.sincePress = { self.now - self.pressedAt }
         system.frontPID = { self.frontPID }
         system.isAway = { self.isAway }
         system.now = { self.now }
@@ -170,6 +172,7 @@ final class WidgetCenterTests: XCTestCase {
 
     func testClosedWindowTurnsGrayAndReplacementKeepsTile() async throws {
         let center = center()
+        windows = [window(1), window(2)]
         let id = try XCTUnwrap(center.add(window(1)))
         center.update([strip(center)], cursor: .zero)
         await settle()
@@ -325,6 +328,73 @@ final class WidgetCenterTests: XCTestCase {
         XCTAssertFalse(try XCTUnwrap(center.tiles[id]).hasDot, "пока он в окне")
     }
 
+    /// Программа закрывает окно звонка и открывает новое: плитка подхватывает его сама и краснеет.
+    func testReopenedWindowIsPickedUpAndRed() async throws {
+        let center = center()
+        let (id, watch) = try await watching(center), tile = try XCTUnwrap(center.tiles[id])
+        captures.first { !$0.plans[0].isWatch }?.frame(try surface(), [1])
+        let area = center.settings.windows[0].watch
+        windows = []
+        pass(MiniWindowTile.missesForClosed, center)
+        await settle()
+        XCTAssertEqual(tile.status, .missing)
+        XCTAssertFalse(tile.hasDot, "закрылось — ещё не новость")
+        XCTAssertNil(tile.picture.surface)
+        XCTAssertNil(tile.window)
+        XCTAssertEqual(tile.name, "Build", "вместо заголовка — имя программы")
+        XCTAssertTrue(watch.isStopped)
+        // Звонок: окно само вышло вперёд, человека рядом нет.
+        (windows, frontPID) = ([window(31, title: "Incoming call")], 10)
+        pass(1, center)
+        await settle()
+        XCTAssertEqual(tile.window?.id, 31)
+        XCTAssertEqual(center.settings.windows[0].windowID, 31)
+        XCTAssertEqual(center.settings.windows[0].watch, area)
+        pass(5, center)
+        XCTAssertTrue(tile.hasDot)
+        // Не ответили, окно закрылось: красное остаётся, картинки и заголовка нет.
+        windows = []
+        pass(MiniWindowTile.missesForClosed, center)
+        XCTAssertEqual(tile.status, .missing)
+        XCTAssertTrue(tile.hasDot)
+        XCTAssertEqual(tile.name, "Build")
+        center.click(.tile(id), on: 1)
+        XCTAssertFalse(tile.hasDot)
+        XCTAssertEqual(edited, [], "первый клик — «видел»")
+        // Снова звонок, и на этот раз человек щёлкнул в нём.
+        windows = [window(32, title: "Incoming call")]
+        pass(1, center)
+        XCTAssertTrue(tile.hasDot)
+        pressedAt = now + 0.5
+        pass(1, center)
+        XCTAssertFalse(tile.hasDot)
+    }
+
+    /// Окно сменилось быстрее, чем плитка успела посереть.
+    func testInstantReplacementIsRedToo() async throws {
+        let center = center()
+        let (id, _) = try await watching(center)
+        captures.first { !$0.plans[0].isWatch }?.frame(try surface(), [1])
+        XCTAssertNotNil(center.tiles[id]?.picture.surface)
+        windows = [window(31, title: "Incoming call")]
+        pass(1, center)
+        XCTAssertNil(center.tiles[id]?.picture.surface, "кадр прежнего окна")
+        XCTAssertEqual(center.tiles[id]?.window?.id, 31)
+        XCTAssertTrue(try XCTUnwrap(center.tiles[id]).hasDot)
+    }
+
+    /// Mac Utils запустили, когда программа уже открыта: красной плитка не начинает.
+    func testFirstMatchIsNotNews() async throws {
+        let first = center()
+        first.add(window(1))
+        first.settings.windows[0].signal = .changed
+        windows = [window(9, pid: 77)]
+        let center = center()
+        center.update([strip(center)], cursor: .zero)
+        XCTAssertEqual(center.settings.windows[0].windowID, 9)
+        XCTAssertFalse(try XCTUnwrap(center.tiles.values.first).hasDot)
+    }
+
     func testIgnoredPlaceIsRemembered() async throws {
         let center = center()
         let (id, watch) = try await watching(center)
@@ -413,13 +483,14 @@ final class WidgetCenterTests: XCTestCase {
     /// Окно закрыли: кадра и заголовка больше нет нигде, в вытащенном окне тоже.
     func testClosedWindowLeavesNoPicture() async throws {
         let center = center()
+        windows = [window(1), window(2, title: "Other")]
         let id = try XCTUnwrap(center.add(window(1)))
         center.update([strip(center)], cursor: .zero)
         await settle()
         captures[0].frame(try surface(), [0])
         let tile = try XCTUnwrap(center.tiles[id])
         XCTAssertEqual(tile.name, "Build")
-        windows = [window(9, title: "Other")]
+        windows = [window(2, title: "Other")]
         center.tick()
         XCTAssertNotNil(tile.picture.surface, "список окон на миг бывает неполным")
         for _ in 0..<MiniWindowTile.missesForClosed { now += 1; center.tick() }

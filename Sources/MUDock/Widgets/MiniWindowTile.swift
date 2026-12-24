@@ -26,6 +26,10 @@ package struct MiniWindowSystem {
         Permissions.requestScreenRecording()
         Permissions.open(.screenRecording)
     }
+    /// Сколько секунд назад человек щёлкал или печатал.
+    package var sincePress: @MainActor () -> TimeInterval = {
+        [CGEventType.leftMouseDown, .keyDown].map { CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: $0) }.min() ?? 0
+    }
     package var frontPID: @MainActor () -> pid_t? = { NSWorkspace.shared.frontmostApplication?.processIdentifier }
     /// Экран заблокирован или погас.
     package var isAway: @MainActor () -> Bool = { DockController.isLocked || CGDisplayIsAsleep(CGMainDisplayID()) != 0 }
@@ -131,6 +135,11 @@ package final class MiniWindowTile: ObservableObject {
     private var print: [UInt8] = []
     private var printOf: (window: CGWindowID, source: CGRect)?
     private var misses = 0
+    /// Окна той же программы, открытые вместе с нашим, и размер нашего: по ним узнаём, что новое окно — вместо закрытого.
+    private var siblings: Set<CGWindowID> = []
+    private var lastSize: CGSize?
+    /// Окно открылось само и могло выйти вперёд без человека: просмотренным считаем после его нажатия.
+    private var appearedAt: TimeInterval?
     private var signal: MiniWindowSignal
 
     package init(_ config: MiniWindowConfig, system: MiniWindowSystem) {
@@ -161,7 +170,7 @@ package final class MiniWindowTile: ObservableObject {
         if config.signal != self.config.signal { signal = MiniWindowSignal(config.signal); hasDot = false }
         // Другая область — другая точка отсчёта.
         if isOther || config.signal != self.config.signal || config.watched != self.config.watched || config.ignored != self.config.ignored { resetWatch(ignored: config.ignored) }
-        if isOther { stop(); picture.set(nil); status = .waiting; misses = 0; lastFrame = nil; signal = MiniWindowSignal(config.signal); hasDot = false; feed.forget(); watch.forget() }
+        if isOther { stop(); picture.set(nil); status = .waiting; misses = 0; lastFrame = nil; signal = MiniWindowSignal(config.signal); hasDot = false; feed.forget(); watch.forget(); (siblings, lastSize, appearedAt, window) = ([], nil, nil, nil) }
         self.config = config
         objectWillChange.send()
     }
@@ -185,18 +194,35 @@ package final class MiniWindowTile: ObservableObject {
         signal.tick(now: system.now(), isVisible: false, isWatched: false)
     }
 
+    package func match(in windows: [DockWidgetWindow], taken: Set<CGWindowID> = []) -> MiniWindowMatch {
+        MiniWindowMatch.find(config, in: windows, siblings: siblings, taken: taken, size: lastSize)
+    }
+
     /// Раз в секунду, пока плитку видно или за ней следят, и сразу при смене её размера. `target` — в точках; nil — картинку
     /// никто не видит. `isParked` — само окно убрано с экрана.
     package func tick(windows: [DockWidgetWindow], onScreen: [(id: CGWindowID, frame: CGRect)], concealed: Set<CGWindowID> = [], target: CGSize?, scale: CGFloat,
-                      watches: Bool = false, isParked: Bool = false) {
+                      taken: Set<CGWindowID> = [], watches: Bool = false, isParked: Bool = false) {
         guard system.canCapture() else { return lose(.denied) }
         let now = system.now()
-        switch MiniWindowMatch.find(config, in: windows) {
+        switch match(in: windows, taken: taken) {
         case .found(let found):
             misses = 0
+            let isOther = window.map { $0.id != found.id } ?? false
+            if isOther {
+                detector.forget()
+                // Кадр закрытого окна не держим и до первого нового.
+                picture.set(nil)
+                (lastFrame, print, printOf) = (nil, [], nil)
+            }
+            if isOther || status == .missing || status == .ambiguous {
+                watchedSize = nil
+                if config.signal == .changed { (appearedAt, _) = (now, detector.appear()) }
+            }
+            siblings = Set(windows.filter { $0.bundleID == found.bundleID && $0.id != found.id }.map(\.id))
+            lastSize = found.frame.size
             window = found
             rebind(found)
-            let isWatched = !isParked && isWatched(found, windows, onScreen)
+            let isWatched = !isParked && isSeen(isWatched(found, windows, onScreen), now)
             if isParked != self.isParked { self.isParked = isParked }
             follow(found, now: now, watches: watches, isParked: isParked, isWatched: isWatched)
             guard let target else {
@@ -253,9 +279,19 @@ package final class MiniWindowTile: ObservableObject {
         feed.forget()
         watch.forget()
         if isParked { isParked = false }
-        resetWatch(ignored: config.ignored)
-        if hasDot { clearDot() }
+        watchedSize = nil
+        // Звонок кончился, окно закрылось, а человек красного не видел — плитка так и остаётся красной.
+        if status == .missing || status == .ambiguous { detector.forget() } else { resetWatch(ignored: config.ignored) }
+        signal.clear()
+        showSignal()
         set(status)
+    }
+
+    private func isSeen(_ isWatched: Bool, _ now: TimeInterval) -> Bool {
+        guard let appearedAt else { return isWatched }
+        if isWatched, now - system.sincePress() <= appearedAt { return false }
+        self.appearedAt = nil
+        return isWatched
     }
 
     /// Человек сейчас в этом окне: программа впереди, и первым из её окон стоит оно.

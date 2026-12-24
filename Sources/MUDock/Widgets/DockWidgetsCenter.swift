@@ -243,7 +243,8 @@ package final class DockWidgetsCenter: ObservableObject, DockWidgets {
             let sizes = Dictionary(wanted, uniquingKeysWith: { first, _ in first }), homes = parking.homes()
             for id in ids {
                 guard let tile = tiles[id] else { continue }
-                tile.tick(windows: windows, onScreen: onScreen, concealed: concealed, target: sizes[id], scale: scale, watches: watched.contains(id),
+                tile.tick(windows: windows, onScreen: onScreen, concealed: concealed, target: sizes[id], scale: scale,
+                          taken: Set(tiles.values.filter { $0 !== tile }.map(\.config.windowID)), watches: watched.contains(id),
                           isParked: homes[tile.config.windowID] != nil)
             }
         }
@@ -395,8 +396,11 @@ package final class DockWidgetsCenter: ObservableObject, DockWidgets {
             if !isSame { openCard(place, strip, isSticky: true) }
         case .tile(let id):
             guard let tile = tiles[id] else { return }
-            tile.clearDot()
+            let wasRed = tile.hasDot
+            reset(id)
             switch tile.status {
+            // Красная плитка закрытого окна: первый клик — «видел», а не выбор другого окна.
+            case .missing where wasRed: break
             case .missing, .ambiguous, .denied, .concealed: openEditor(id)
             case .stopped:
                 tile.resume()
@@ -554,7 +558,7 @@ package final class DockWidgetsCenter: ObservableObject, DockWidgets {
         let windows = system.windows([id] + settings.windows.map(\.windowID))
         // Программу перезапустили, пока панель была спрятана: плитка ещё помнит прежний номер окна.
         let found = settings.windows.filter { config in
-            guard case .found(let window) = MiniWindowMatch.find(tiles[config.id]?.config ?? config, in: windows) else { return false }
+            guard case .found(let window) = tiles[config.id]?.match(in: windows) ?? MiniWindowMatch.find(config, in: windows) else { return false }
             return window.id == id && window.pid == pid
         }.map(\.id)
         if !found.isEmpty {

@@ -2,19 +2,38 @@ import CoreGraphics
 import Foundation
 import IOSurface
 
-/// Какое окно показывать (W5). Не угадываем: подходят несколько — спрашиваем человека.
+/// Какое окно показывать (W5). Своё закрыли, а программа открыла новое (окно звонка) — берём его сами. Давно открытое соседнее
+/// окно за новое не выдаём; подходят несколько — спрашиваем человека.
 package enum MiniWindowMatch: Equatable {
     case found(DockWidgetWindow)
     case ambiguous
     case missing
 
-    package static func find(_ config: MiniWindowConfig, in windows: [DockWidgetWindow]) -> MiniWindowMatch {
+    /// `siblings` — окна программы, которые были открыты вместе с нашим; `taken` — окна других плиток; `size` — каким было наше.
+    package static func find(_ config: MiniWindowConfig, in windows: [DockWidgetWindow], siblings: Set<CGWindowID> = [], taken: Set<CGWindowID> = [],
+                             size: CGSize? = nil) -> MiniWindowMatch {
         let own = windows.filter { $0.bundleID == config.bundleID }
         if let same = own.first(where: { $0.id == config.windowID && $0.pid == config.pid }) { return .found(same) }
-        // Программа та же, а окна нет: его закрыли, похожее не подставляем.
-        guard !own.contains(where: { $0.pid == config.pid }), !config.title.isEmpty else { return .missing }
-        let alike = own.filter { $0.title == config.title }
-        return alike.count == 1 ? .found(alike[0]) : alike.isEmpty ? .missing : .ambiguous
+        let free = own.filter { !taken.contains($0.id) }, fresh = free.filter { !siblings.contains($0.id) }
+        let titled = config.title.isEmpty ? [] : fresh.filter { $0.title == config.title }
+        if titled.count == 1 { return .found(titled[0]) }
+        // У программы одно окно, и оно новое: спрашивать не о чем.
+        if free.count == 1, fresh.count == 1 { return .found(fresh[0]) }
+        let isLike = { (window: DockWidgetWindow) in isSameSize(window.frame.size, size) }
+        let alike = titled.isEmpty ? fresh.filter { isSameTitle($0.title, config.title) || isLike($0) } : titled.filter(isLike)
+        if alike.count == 1 { return .found(alike[0]) }
+        return titled.isEmpty && alike.isEmpty ? .missing : .ambiguous
+    }
+
+    /// Те же слова: номер и время в заголовке у каждого звонка свои.
+    private static func isSameTitle(_ a: String, _ b: String) -> Bool {
+        let (a, b) = (a.lowercased().filter(\.isLetter), b.lowercased().filter(\.isLetter))
+        return !a.isEmpty && a == b
+    }
+
+    private static func isSameSize(_ a: CGSize, _ b: CGSize?) -> Bool {
+        guard let b, b.width > 0, b.height > 0 else { return false }
+        return abs(a.width - b.width) <= b.width * 0.15 && abs(a.height - b.height) <= b.height * 0.15
     }
 }
 

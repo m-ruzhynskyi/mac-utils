@@ -88,6 +88,16 @@ package struct WatchDetector {
     /// Просмотрено: нынешний вид — новая точка отсчёта.
     package mutating func clear() { (isOn, place, base, since) = (false, [], last, nil) }
 
+    /// Закрытое окно открылось снова: это тоже перемена (входящий звонок).
+    package mutating func appear() { (isOn, place) = (true, []) }
+
+    /// Окно закрыли: его отпечатков не держим. Красное, которое ещё не видели, остаётся.
+    package mutating func forget() {
+        let (wasOn, ignored) = (isOn, ignored)
+        self = WatchDetector(ignored: ignored)
+        isOn = wasOn
+    }
+
     /// Окно переехало или сменило размер: перемены первых секунд — не от программы. Красное остаётся.
     package mutating func settle(now: TimeInterval) {
         settlesUntil = now + Self.settles
