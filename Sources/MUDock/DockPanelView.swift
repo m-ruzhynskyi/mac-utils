@@ -35,6 +35,8 @@ package struct DockPanelActions {
     let autoHide: DockSwitch?
     let hoverPreview: DockSwitch?
     let trash: DockTrashActions
+    /// Открыть или закрыть список фоновых программ.
+    var background: () -> Void = {}
     let settings: () -> Void
     /// Запрос «Универсального доступа» из меню; nil — уже выдан.
     let allowWindows: (() -> Void)?
@@ -98,6 +100,9 @@ package struct DockPanelView: View {
                     }
             }
             if shown < state.items.count { rest.modifier(DockPointedStyle(pointed: pointed, slot: .rest(shown))) }
+            if let background = state.background {
+                DockBackgroundTileView(tile: background, size: iconSize, icon: actions.icon, pointed: pointed, open: actions.background)
+            }
             if let trash = state.trash {
                 DockTrashTile(state: trash, size: iconSize, actions: actions.trash, pointed: pointed)
                     .menu(isHidden: actions.hidesTips) {
@@ -198,6 +203,58 @@ package struct DockPanelView: View {
             .frame(height: 4)
         }
         .contentShape(Rectangle())
+    }
+}
+
+/// «Фоновые»: четыре маленьких значка и число тех, что давно не открывали.
+private struct DockBackgroundTileView: View {
+    let tile: DockBackgroundTile
+    let size: CGFloat
+    let icon: (DockItem) -> NSImage
+    let pointed: DockPointed
+    let open: () -> Void
+
+    var body: some View {
+        let small = (size * 0.38).rounded(.down)
+        Button(action: open) {
+            VStack(spacing: DS.Space.xxs) {
+                RoundedRectangle(cornerRadius: size * 0.25, style: .continuous).fill(Color.dsField)
+                    .overlay {
+                        if tile.apps.isEmpty {
+                            Image(systemName: "moon.zzz").font(.system(size: size * 0.4)).foregroundStyle(.dsMute)
+                        } else {
+                            VStack(spacing: 2) {
+                                ForEach(0..<2, id: \.self) { row in
+                                    HStack(spacing: 2) {
+                                        ForEach(0..<2, id: \.self) { column in cell(row * 2 + column).frame(width: small, height: small) }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    .frame(width: size, height: size)
+                    .modifier(DockPointedStyle(pointed: pointed, slot: .background))
+                    .overlay(alignment: .topTrailing) {
+                        if tile.suggested > 0 {
+                            Text(verbatim: "\(tile.suggested)").font(.system(size: 10, weight: .bold)).foregroundStyle(.dsAccInk)
+                                .padding(.horizontal, 4).frame(minWidth: 16, minHeight: 16)
+                                .background(Color.dsAcc, in: Capsule())
+                                .offset(x: 4, y: -4)
+                        }
+                    }
+                Color.clear.frame(width: size, height: 4)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(tile.suggested > 0 ? L("Фоновые программы, давно не открывали: %lld", tile.suggested) : L("Фоновые программы"))
+    }
+
+    @ViewBuilder
+    private func cell(_ index: Int) -> some View {
+        if tile.apps.indices.contains(index) {
+            Image(nsImage: icon(DockItem(tile.apps[index]))).resizable().interpolation(.high)
+        } else { Color.clear }
     }
 }
 

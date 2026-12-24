@@ -7482,6 +7482,23 @@
         }
       }
     },
+    "Если столько дней программу не открывали. Сами ничего не закрываем" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "If an app hasn’t been opened for this long. Nothing closes by itself"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Якщо стільки днів програму не відкривали. Самі нічого не закриваємо"
+          }
+        }
+      }
+    },
     "Есть в файле" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -12945,6 +12962,23 @@
         }
       }
     },
+    "Не предлагать закрыть" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Don’t Suggest Closing"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не пропонувати закрити"
+          }
+        }
+      }
+    },
     "Не работают: %@" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -17382,6 +17416,23 @@
         }
       }
     },
+    "Плитка в конце панели: что запущено, но окон не имеет" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A tile at the end of the panel: apps that run without windows"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Плитка в кінці панелі: що запущено, але не має вікон"
+          }
+        }
+      }
+    },
     "Плотность" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -19622,6 +19673,57 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Прев'ю вікон при наведенні"
+          }
+        }
+      }
+    },
+    "Предлагать" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Suggest"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Пропонувати"
+          }
+        }
+      }
+    },
+    "Предлагать закрыть" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Suggest closing"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Пропонувати закрити"
+          }
+        }
+      }
+    },
+    "Предлагать закрыть: %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Suggest closing: %@"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Пропонувати закрити: %@"
           }
         }
       }
@@ -26949,6 +27051,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Фонова служба"
+          }
+        }
+      }
+    },
+    "Фоновые программы" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Background apps"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Фонові програми"
           }
         }
       }

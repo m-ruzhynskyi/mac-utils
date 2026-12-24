@@ -50,6 +50,15 @@ struct DockPage: View {
                 }
                 ToggleRow(L("Корзина"), subtitle: L("Системная: открывается в Finder, файлы можно перетащить на неё"),
                           systemImage: "trash", isOn: $dock.settings.showsTrash)
+                ToggleRow(L("Фоновые программы"), subtitle: L("Плитка в конце панели: что запущено, но окон не имеет"),
+                          systemImage: "moon.zzz", isOn: $dock.settings.showsBackground)
+                if dock.settings.showsBackground {
+                    Row(L("Предлагать закрыть"), subtitle: L("Если столько дней программу не открывали. Сами ничего не закрываем"), systemImage: "clock") {
+                        ToolsSegmented(selection: $dock.settings.backgroundDays, options: Self.backgroundDays).frame(width: 300)
+                            .accessibilityElement(children: .contain)
+                            .accessibilityLabel(L("Предлагать закрыть"))
+                    }
+                }
                 ToggleRow(L("Прятать системный Dock"), subtitle: L("Останется только эта панель. При выключении всё вернётся, как было"),
                           systemImage: "eye.slash", isOn: Binding(
                               get: { dock.settings.hidesSystemDock },
@@ -75,17 +84,20 @@ struct DockPage: View {
                     }
                 }
             }
+            if dock.settings.showsBackground, !dock.settings.backgroundKept.isEmpty {
+                GroupLabel(L("Не предлагать закрыть"))
+                ListCard {
+                    ForEach(dock.settings.backgroundKept, id: \.self) { id in
+                        appRow(id, button: L("Предлагать"), label: L("Предлагать закрыть: %@", dock.appInfo(id).name)) { dock.settings.setKept(false, id) }
+                    }
+                }
+                .disabled(!enabled)
+            }
             if !dock.settings.hiddenApps.isEmpty {
                 GroupLabel(L("Не показываются в Dock"))
                 ListCard {
                     ForEach(dock.settings.hiddenApps, id: \.self) { id in
-                        let app = dock.appInfo(id)
-                        RowContainer(app.name) {
-                            Image(nsImage: app.icon).resizable().frame(width: 28, height: 28).accessibilityHidden(true)
-                        } trailing: {
-                            Button(L("Показывать")) { dock.settings.setHidden(false, id) }.buttonStyle(.graphite(.secondary, size: .compact))
-                                .accessibilityLabel(L("Показывать в Dock: %@", app.name))
-                        }
+                        appRow(id, button: L("Показывать"), label: L("Показывать в Dock: %@", dock.appInfo(id).name)) { dock.settings.setHidden(false, id) }
                     }
                 }
                 .disabled(!enabled)
@@ -99,6 +111,19 @@ struct DockPage: View {
         } message: {
             Text(dock.isSystemAutohideOn ? Self.consentAlreadyHidden : Self.consent)
         }
+    }
+
+    private func appRow(_ id: String, button: String, label: String, action: @escaping () -> Void) -> some View {
+        let app = dock.appInfo(id)
+        return RowContainer(app.name) {
+            Image(nsImage: app.icon).resizable().frame(width: 28, height: 28).accessibilityHidden(true)
+        } trailing: {
+            Button(button, action: action).buttonStyle(.graphite(.secondary, size: .compact)).accessibilityLabel(label)
+        }
+    }
+
+    private static var backgroundDays: [(value: Int, title: String)] {
+        DockSettings.backgroundDaysChoices.map { ($0, $0 == 0 ? L("Никогда") : L("%lld дней", $0)) }
     }
 
     private static var placements: [(value: DockPlacement, title: String)] {

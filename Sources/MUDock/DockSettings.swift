@@ -100,6 +100,14 @@ package struct DockSettings: Codable, Equatable, Sendable {
     /// вернули значок, и он на прежнем месте.
     package private(set) var hiddenApps: [String] = []
 
+    /// Плитка «Фоновые» в конце панели: запущенные программы без окон.
+    package var showsBackground = false
+    /// Через сколько дней предлагать закрыть; 0 — не предлагать.
+    package var backgroundDays = 7
+    package static let backgroundDaysChoices = [3, 7, 30, 0]
+    /// Про эти программы не предлагаем.
+    package private(set) var backgroundKept: [String] = []
+
     package init() {}
 
     package init(from decoder: Decoder) throws {
@@ -118,6 +126,10 @@ package struct DockSettings: Codable, Equatable, Sendable {
         placements = read(.placements, [String: Lossy<DockPlacement>]()).compactMapValues(\.value)
         pins = (try? box.decodeIfPresent([Lossy<DockPin>].self, forKey: .pins)).flatMap { $0 }?.compactMap(\.value) ?? base.pins
         hiddenApps = read(.hiddenApps, [Lossy<String>]()).compactMap(\.value)
+        showsBackground = read(.showsBackground, base.showsBackground)
+        let days = read(.backgroundDays, base.backgroundDays)
+        backgroundDays = Self.backgroundDaysChoices.contains(days) ? days : base.backgroundDays
+        backgroundKept = read(.backgroundKept, [Lossy<String>]()).compactMap(\.value)
     }
 
     private struct Lossy<Value: Decodable>: Decodable {
@@ -130,6 +142,11 @@ package struct DockSettings: Codable, Equatable, Sendable {
     package mutating func setHidden(_ isHidden: Bool, _ bundleID: String) {
         hiddenApps.removeAll { $0 == bundleID }
         if isHidden { hiddenApps.append(bundleID) }
+    }
+
+    package mutating func setKept(_ isKept: Bool, _ bundleID: String) {
+        backgroundKept.removeAll { $0 == bundleID }
+        if isKept { backgroundKept.append(bundleID) }
     }
 
     package func placement(_ display: String) -> DockPlacement { placements[display] ?? .bottom }
