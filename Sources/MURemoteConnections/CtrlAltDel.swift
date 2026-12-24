@@ -91,27 +91,46 @@ extension AdminPasswordTyper {
         // Пункт бывает виден сразу: в строке меню программы или кнопкой на панели сеанса.
         let visible = [ax.menuBar(ofProcess: session.pid), window].compactMap { $0 }
         if let item = visible.lazy.compactMap({ AXTree.first(in: $0, where: labels.isItem) }).first, item.isEnabled {
+            guard isIntact(session) else { return .interrupted(partial: false) }
             return item.press() ? nil : .noCtrlAltDel(session.program)
         }
         guard let menu = AXTree.first(in: window, where: labels.isMenu), menu.isEnabled else { return .noCtrlAltDel(session.program) }
+        guard isIntact(session) else { return .interrupted(partial: false) }
+        let before = ax.windows(ofProcess: session.pid)
         // Пока меню открыто, программа отвечает на само нажатие с задержкой или ошибкой: важно лишь, появился ли пункт.
         _ = menu.press()
         var found: AXNode?
-        let appeared = await wait(timing.activation) {
-            guard self.launcher.frontmostProcess == session.pid else { return false }
-            found = self.ax.windows(ofProcess: session.pid).lazy.compactMap { AXTree.first(in: $0, where: labels.isItem) }.first
+        _ = await wait(timing.activation) {
+            guard self.isSameSession(session, before) else { return true }
+            found = self.opened(by: menu, session, before).lazy.compactMap { AXTree.first(in: $0, where: labels.isItem) }.first
             return found != nil
         }
-        if appeared, let found, found.isEnabled, launcher.frontmostProcess == session.pid, found.press() { return nil }
-        closeMenu(session, labels)
-        return launcher.frontmostProcess == session.pid ? .noCtrlAltDel(session.program) : .interrupted(partial: false)
+        // Обход окон занимает время: прямо перед нажатием — ещё раз, тот ли это сеанс.
+        let same = isSameSession(session, before)
+        if same, let found, found.isEnabled, found.press() { return nil }
+        // Открытое нами меню за собой закрываем.
+        for node in opened(by: menu, session, before) { _ = AXTree.first(in: node) { $0.role == "AXMenu" }?.cancel() }
+        return same ? .noCtrlAltDel(session.program) : .interrupted(partial: false)
     }
 
-    /// Открытое нами меню за собой закрываем.
-    private func closeMenu(_ session: Session, _ labels: CtrlAltDelLabels) {
-        for window in ax.windows(ofProcess: session.pid) {
-            guard let button = AXTree.first(in: window, where: labels.isMenu) else { continue }
-            _ = button.children.first { $0.role == "AXMenu" }?.cancel()
-        }
+    /// Что открыла именно наша кнопка: меню внутри неё или всплывшее после нажатия окно. Окна других сеансов не смотрим.
+    private func opened(by button: AXNode, _ session: Session, _ before: [AXNode]) -> [AXNode] {
+        let windows = ax.windows(ofProcess: session.pid)
+        let own = windows.first { $0.isSame(as: session.window) }.flatMap { AXTree.first(in: $0) { $0.isSame(as: button) } }
+        return [own].compactMap { $0 } + windows.filter { isPopup($0, before) }
+    }
+
+    /// Нового сеанса, открывшегося в этот момент, здесь быть не должно: у него обычное окно.
+    private func isPopup(_ window: AXNode, _ before: [AXNode]) -> Bool {
+        window.subrole != "AXStandardWindow" && !before.contains { $0.isSame(as: window) }
+    }
+
+    /// Как `isIntact`, но при открытом меню: фокус может быть в нём, а окно сеанса и его заголовок — прежние.
+    private func isSameSession(_ session: Session, _ before: [AXNode]) -> Bool {
+        guard launcher.frontmostProcess == session.pid, launcher.bundleID(ofProcess: session.pid) == session.program.bundleID,
+              let window = ax.windows(ofProcess: session.pid).first(where: { $0.isSame(as: session.window) }),
+              (window.label ?? "") == session.title else { return false }
+        guard let front = ax.focusedWindow(ofProcess: session.pid) else { return true }
+        return front.isSame(as: session.window) || isPopup(front, before)
     }
 }

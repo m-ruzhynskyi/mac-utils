@@ -277,6 +277,12 @@ final class AdminOfferTests: XCTestCase {
         await offer.work?.value
         XCTAssertEqual(item.presses, 1)
         XCTAssertEqual(system.typed, "")
+        await frame(ask)
+        XCTAssertNil(card, "экран ещё не сменился — второй раз не предлагать")
+        time += 11
+        offer.tick()
+        XCTAssertEqual(card?.title, "Windows ждёт Ctrl+Alt+Del", "не подействовало — можно повторить")
+        XCTAssertEqual(item.presses, 1)
         await frame(signIn())
         XCTAssertEqual(card?.title, "Войти в Windows?")
         // ✕ на просьбе Ctrl+Alt+Del не прячет следующий за ней вход.

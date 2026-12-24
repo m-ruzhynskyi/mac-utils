@@ -95,6 +95,60 @@ final class CtrlAltDelTests: XCTestCase {
         }
     }
 
+    /// Рядом другой сеанс той же программы, и его пункт уже виден: он не нажимается никогда.
+    func testItemOfAnotherSessionIsNeverPressed() async {
+        for program in RemoteProgram.allCases {
+            show(program, item: nil)
+            let foreign = FakeNode("AXMenuItem", label: "Send Ctrl+Alt+Del")
+            foreign.onPress = { XCTFail("чужой сеанс") }
+            let other = FakeNode("AXWindow", subrole: "AXStandardWindow", label: "987 654 321", children: [FakeNode("AXMenu", children: [foreign])])
+            ax.windows[pid]?.insert(other, at: 0)
+            var failure = await send(program)
+            XCTAssertEqual(failure, .noCtrlAltDel(program))
+            // Чужой сеанс открылся, пока ждали меню.
+            show(program, item: nil)
+            button.onPress = { [unowned self] in ax.show(other, pid: pid) }
+            failure = await send(program)
+            XCTAssertEqual(failure, .noCtrlAltDel(program))
+        }
+    }
+
+    /// Пока открывалось меню, сменилось окно, вкладка или программа.
+    func testSessionSwitchedWhileMenuOpens() async {
+        let changes: [(FakeAX, FakeLauncher, Int32) -> Void] = [
+            { ax, _, pid in ax.windows[pid]?[0].label = "987 654 321" },
+            { ax, _, pid in
+                let other = FakeNode("AXWindow", subrole: "AXStandardWindow", label: "987 654 321")
+                ax.show(other, pid: pid)
+                ax.focusedWindows[pid] = other
+            },
+            { _, launcher, _ in launcher.frontmostProcess = 1 },
+        ]
+        for (i, change) in changes.enumerated() {
+            show(.teamViewer, item: "Send Ctrl + Alt + Del")
+            let open = button.onPress
+            button.onPress = { [unowned self] in open?(); change(ax, launcher, pid) }
+            let failure = await send(.teamViewer)
+            XCTAssertEqual(failure, .interrupted(partial: false), "\(i)")
+            XCTAssertEqual(sent, 0, "\(i)")
+        }
+    }
+
+    /// Меню отдельным всплывающим окном, фокус — в нём.
+    func testPopupWindowOpenedByOurButton() async {
+        show(.teamViewer, item: nil)
+        let item = FakeNode("AXButton", label: "Send Ctrl + Alt + Del")
+        item.onPress = { [unowned self] in sent += 1 }
+        button.onPress = { [unowned self] in
+            let popup = FakeNode("AXWindow", subrole: "AXUnknown", children: [item])
+            ax.show(popup, pid: pid)
+            ax.focusedWindows[pid] = popup
+        }
+        let failure = await send(.teamViewer)
+        XCTAssertNil(failure)
+        XCTAssertEqual(sent, 1)
+    }
+
     func testOnlyIntoOwnSession() async {
         show(.teamViewer, item: "Send Ctrl + Alt + Del", title: "987 654 321")
         var failure = await send(.teamViewer, confirmed: true)

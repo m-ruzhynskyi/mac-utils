@@ -88,6 +88,8 @@ final class AdminOffer {
     /// Не чаще: распознавание занимает около 0,1 с ядра.
     static let pause: TimeInterval = 2
     static let foldAfter: TimeInterval = 10
+    /// Экран так и ждёт Ctrl+Alt+Del — предложить снова.
+    static let attentionPause: TimeInterval = 10
 
     private let center: RemoteConnectionsCenter
     var camera: SessionCamera = SessionStreamCamera()
@@ -130,6 +132,8 @@ final class AdminOffer {
     private var turn = 0
     /// ✕ на просьбе Ctrl+Alt+Del. Отдельно от `memories`: следующий за ней вход — уже другой запрос.
     private var isAttentionHidden = false
+    /// Ctrl+Alt+Del только что отправлен в это окно: экран меняется не сразу, вторая подсказка не нужна.
+    private var attentionSent: (window: AXNode, until: TimeInterval)?
     private var logged = ""
     private var latest: CGImage?
     private var isLooking = false
@@ -159,6 +163,7 @@ final class AdminOffer {
             stopTimer()
             leave()
             connected = nil
+            attentionSent = nil
             before = nil
             memories = []
             fallbackWindows = []
@@ -238,6 +243,11 @@ final class AdminOffer {
         guard let front = center.adminTyper.frontWindow() else { return leave() }
         if let target, front.window.isSame(as: target.session.window), front.title == target.session.title {
             expire()
+            // Неподвижный экран новых кадров не даёт.
+            if prompt?.kind == .secureAttention, phase == .hidden, !isAttentionHidden, attentionSent != nil, !wasAttentionSent(target) {
+                attentionSent = nil
+                apply(prompt, isRejected: false)
+            }
             if phase != .hidden { show(phase, frameOf(front.window)) }
             return
         }
@@ -379,7 +389,7 @@ final class AdminOffer {
         var allowed = false
         if found?.kind == .secureAttention {
             memory.gone(at: now())
-            allowed = !isAttentionHidden
+            allowed = !isAttentionHidden && !wasAttentionSent(target)
         } else {
             isAttentionHidden = false
             if found != nil { allowed = memory.seen(at: now()) } else { memory.gone(at: now()) }
@@ -460,6 +470,10 @@ final class AdminOffer {
         }
     }
 
+    private func wasAttentionSent(_ target: Target) -> Bool {
+        attentionSent.map { $0.window.isSame(as: target.session.window) && now() < $0.until } ?? false
+    }
+
     /// Экран «Нажмите Ctrl+Alt+Del»: после отправки Windows покажет вход, и подсказка предложит пароль.
     private func sendCtrlAltDel(_ asked: PasswordPrompt?, _ target: Target) {
         work = Task { [weak self] in
@@ -467,7 +481,7 @@ final class AdminOffer {
             let failure = await self.center.sendOfferedCtrlAltDel(into: target.session, record: target.record, confirmed: !target.exact,
                                                                   stillAsked: { [weak self] in await self?.isStillThere(asked, target) ?? false })
             self.isTyping = false
-            guard let failure else { return }
+            guard let failure else { return self.attentionSent = (target.session.window, self.now() + Self.attentionPause) }
             let c = RemoteHUDContent.ctrlAltDel(failure, record: target.record)
             self.expires = self.now() + 10
             self.phase = .result(AdminOfferContent(title: c.title, detail: c.detail ?? "", warning: true))
