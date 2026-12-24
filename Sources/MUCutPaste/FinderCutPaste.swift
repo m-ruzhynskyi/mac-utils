@@ -306,6 +306,21 @@ package enum FinderScript {
         }
     }
 
+    /// Новое окно (папка — из настроек Finder) и Finder вперёд. Сначала окно, потом `activate`: иначе при одних свёрнутых
+    /// окнах Finder развернул бы одно из них.
+    package static func newWindow() -> Result<Void> {
+        let source = """
+        tell application "Finder"
+            make new Finder window
+            activate
+        end tell
+        """
+        switch runDescriptor(source) {
+        case .failure(let message): return .failure(message)
+        case .success: return .success(())
+        }
+    }
+
     package static func insertionFolder() -> Result<URL> {
         let source = """
         tell application "Finder" to return POSIX path of (insertion location as alias)

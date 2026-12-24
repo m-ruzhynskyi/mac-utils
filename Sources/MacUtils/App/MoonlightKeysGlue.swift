@@ -18,8 +18,9 @@ extension LinkPCClipboard: PCClipboardSink {
 /// вне замен и на ПК не уходят.
 @MainActor
 enum MoonlightKeysGlue {
+    /// Кроме «Открыть Finder»: в стриме ⌘E нужна программам ПК (Ctrl+E), а не Mac.
     static func reservedKeys() -> [MoonlightReservedKey] {
-        HotKeyAction.allCases.map { action in
+        HotKeyAction.allCases.filter { $0 != .openFinder }.map { action in
             let combo = HotKeyRegistry.combo(for: action)
             return MoonlightReservedKey(id: action.hotKeyID, keyCode: combo.keyCode, carbonModifiers: combo.modifiers)
         }

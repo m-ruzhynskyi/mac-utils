@@ -16,7 +16,8 @@ final class MoonlightKeysGlueTests: XCTestCase {
 
     func testEveryMacUtilsHotKeyIsCaughtInStreamIncludingDesktopEscape() {
         let keys = MoonlightKeysGlue.reservedKeys()
-        XCTAssertEqual(keys.count, HotKeyAction.allCases.count, "все горячие клавиши Mac Utils — в перехвате")
+        XCTAssertEqual(keys.count, HotKeyAction.allCases.count - 1, "все горячие клавиши Mac Utils, кроме Finder, — в перехвате")
+        XCTAssertFalse(keys.contains { $0.id == HotKeyID.openFinder }, "⌘E в стриме — программам ПК")
         XCTAssertTrue(keys.contains { $0.id == HotKeyID.screenshot }, "снимок экрана (⇧⌘X, в том числе от Logi)")
         XCTAssertTrue(keys.contains { $0.id == HotKeyID.pcDesktop }, "⌃⌥⌘W — запасной выход из стрима")
         XCTAssertFalse(keys.contains { $0.keyCode == KeyCode.tab && $0.mods == .option }, "⌥Tab — не горячая клавиша Mac: уходит на ПК")

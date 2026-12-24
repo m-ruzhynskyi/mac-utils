@@ -35,4 +35,6 @@ package enum HotKeyID {
     package static let connectPC: UInt32 = 47
     /// ⌃⌥B — скрыть и вернуть плашку трансляции (только пока идёт эфир).
     package static let shareBar: UInt32 = 48
+    /// ⌘E — новое окно Finder (как Win+E).
+    package static let openFinder: UInt32 = 49
 }

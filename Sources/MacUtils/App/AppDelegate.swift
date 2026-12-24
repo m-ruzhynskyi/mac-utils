@@ -447,6 +447,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func syncFeatures() {
         syncFeatureSearchHotKey()
+        FinderOpener.syncHotKey()
         FinderCutPaste.shared.sync()
         WinKeys.shared.sync()
         MoonlightKeysService.shared.sync()

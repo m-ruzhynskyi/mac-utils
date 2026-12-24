@@ -19,6 +19,12 @@ struct HotKeyStatus: Equatable {
         if action == .featureSearch, let owner = HotKeyRegistry.featureSearchOwner() {
             return HotKeyStatus(level: .warning, text: L("%@ уже у «%@» — поиск функций не работает, выберите ему другое", combo.title, owner.title))
         }
+        if action == .openFinder {
+            if !HotKeyRegistry.isSwitchedOn(action) { return HotKeyStatus(level: .off, text: L("Функция выключена")) }
+            if let owner = HotKeyRegistry.yieldsTo(action) {
+                return HotKeyStatus(level: .warning, text: L("%@ уже у «%@» — Finder не открывается, выберите другое", combo.title, owner.title))
+            }
+        }
         let duplicates = HotKeyConflicts.duplicates(of: combo, excluding: .action(action), in: entries)
         if let other = duplicates.first {
             return HotKeyStatus(level: .error, text: L("Совпадает с «%@» — одно из двух не сработает", other.title))
@@ -57,6 +63,7 @@ struct HotKeysPage: View {
     @ObservedObject private var prefs = HotKeyPrefs.shared
     @ObservedObject private var center = HotKeyCenter.shared
     @AppStorage(Pref.windowSnap) private var windowSnap = true
+    @AppStorage(Pref.finderHotKey) private var finderHotKey = true
     @AppStorage(Pref.windowSnapModifier) private var snapModifier = WindowSnapModifier.controlOption.rawValue
 
     /// Сочетания выключенных функций не показываются и не считаются занятыми (каталог «Функции»).
@@ -95,6 +102,14 @@ struct HotKeysPage: View {
                     }
                     .buttonStyle(.graphite(.secondary))
                 }
+            }
+            GroupLabel("Finder")
+            ListCard {
+                ToggleRow(L("Открывать Finder сочетанием %@", HotKeyRegistry.combo(for: .openFinder).title),
+                          subtitle: L("Новое окно Finder, как Win+E в Windows"), systemImage: "folder", isOn: $finderHotKey)
+            }
+            if !HotKeyRegistry.isCustomized(.openFinder) {
+                Footnote(L("Пока включено, ⌘E не доходит до других программ: не сработают поиск выделенного, экспорт и «Извлечь» диск в Finder. Мешает — выберите выше другое сочетание или выключите."))
             }
             GroupLabel(L("Раскладка окон"))
             ListCard {
