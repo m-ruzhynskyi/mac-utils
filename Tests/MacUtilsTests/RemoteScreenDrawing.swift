@@ -124,8 +124,8 @@ enum RemoteScreenDrawing {
         }
     }
 
-    /// Форма входа на сайте: `fullScreen` — без вкладок и панели задач.
-    static func webForm(fullScreen: Bool) -> CGImage {
+    /// Форма входа на сайте: `fullScreen` — без вкладок и панели задач; `button: false` — кнопку распознавание иногда теряет.
+    static func webForm(fullScreen: Bool, button: Bool = true) -> CGImage {
         draw(back: NSColor(white: 0.95, alpha: 1)) {
             if !fullScreen {
                 text("Личный кабинет", 40, 12, 14, .black)
@@ -138,7 +138,7 @@ enum RemoteScreenDrawing {
             box(800, 440, 320, 40, NSColor(white: 0.9, alpha: 1))
             text("Пароль", 812, 450, 15, .gray)
             box(800, 520, 320, 40, .blue)
-            text("Войти", 960, 530, 16, .white, center: true)
+            if button { text("Войти", 960, 530, 16, .white, center: true) }
         }
     }
 

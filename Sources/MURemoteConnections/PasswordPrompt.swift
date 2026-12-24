@@ -98,6 +98,8 @@ public enum PasswordPromptDetector {
     /// Есть только на экране входа Windows.
     private static let signInOnly = set("Параметры входа", "Параметри входу", "Sign-in options", "Сменить пользователя", // l10n: data
                                         "Змінити користувача", "Switch user").union(otherUser).union(locked) // l10n: data
+    /// Язык ввода в правом нижнем углу.
+    private static let inputLanguages = set("ENG", "РУС", "УКР", "EN", "RU", "UK", "РУ") // l10n: data
     private static let domainPrefixes = ["Вход в:", "Вхід до:", "Вхід у:", "Sign in to:", "Log on to:"].map(fold) // l10n: data
     /// Бывают на экране входа, но не только на нём.
     private static let neutral = set("Забыли пароль?", "Я не помню свой пароль", "Забули пароль?", "I forgot my password", "Reset password", // l10n: data
@@ -168,8 +170,9 @@ public enum PasswordPromptDetector {
             i.box != field.box && i.box != name.box && !isSignInOnly(i.key) && !neutral.contains(i.key) && !userName.contains(i.key)
                 && !(i.box.midY > 0.75 && (i.box.midX < 0.3 || i.box.midX > 0.7)) // список пользователей и язык ввода
         }
-        // Ни одной надписи, которая бывает только в Windows, — тогда кроме имени и поля не должно быть ничего.
-        guard extra.count <= (known ? 3 : 0) else { return nil }
+        // Нужен явный признак Windows: имя и поле бывают и на сайте, а его кнопку распознавание может потерять.
+        // Язык ввода слабее надписи — с ним кроме имени и поля не должно быть ничего.
+        guard known ? extra.count <= 3 : extra.isEmpty && items.contains(where: isInputLanguage) else { return nil }
 
         if userName.contains(name.key) || otherUser.contains(name.key) { return PasswordPrompt(kind: .signIn, user: .empty) }
         return PasswordPrompt(kind: .signIn, user: .shown(name.text))
@@ -177,6 +180,12 @@ public enum PasswordPromptDetector {
 
     private static func isSignInOnly(_ key: String) -> Bool {
         signInOnly.contains(key) || domainPrefixes.contains { key.hasPrefix($0 + " ") || key.hasPrefix($0 + ":") || key == $0 }
+    }
+
+    /// «ENG» или «ENG US» в правом нижнем углу.
+    private static func isInputLanguage(_ i: Item) -> Bool {
+        i.box.midY > 0.85 && i.box.midX > 0.7 && i.key.split(separator: " ").count <= 2
+            && i.key.split(separator: " ").first.map { inputLanguages.contains(String($0)) } == true
     }
 
     /// Часы в углу — это панель задач, а не экран входа.

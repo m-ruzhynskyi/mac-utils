@@ -16,13 +16,17 @@ final class PasswordPromptTests: XCTestCase {
     func testSignInScreen() {
         let want = PasswordPrompt(kind: .signIn, user: .shown("Admin"))
         XCTAssertEqual(PasswordPromptDetector.find(in: signIn([options])), want)
-        XCTAssertEqual(PasswordPromptDetector.find(in: signIn()), want, "только имя и поле")
+        XCTAssertEqual(PasswordPromptDetector.find(in: signIn([line("ENG", 0.9, 0.95)])), want, "без параметров входа — по языку ввода")
+        XCTAssertEqual(PasswordPromptDetector.find(in: signIn([line("УКР", 0.9, 0.95)])), want)
         XCTAssertEqual(PasswordPromptDetector.find(in: signIn([line("Kassa", 0.05, 0.9), line("ENG", 0.9, 0.95)])), want)
-        XCTAssertEqual(PasswordPromptDetector.find(in: signIn([line("123 456 789 - AnyDesk", 0.4, 0.01), line("Вход", 0.1, 0.04)]), top: 0.08), want,
+        XCTAssertEqual(PasswordPromptDetector.find(in: signIn([options, line("123 456 789 - AnyDesk", 0.4, 0.01), line("Вход", 0.1, 0.04)]), top: 0.08), want,
                        "заголовок самой программы не считается")
     }
 
     func testOtherPasswordFieldsAreNotSignIn() {
+        XCTAssertNil(PasswordPromptDetector.find(in: signIn()), "сайт, у которого распознавание потеряло кнопку")
+        XCTAssertNil(PasswordPromptDetector.find(in: signIn([line("ENG", 0.1, 0.05)])), "язык не в углу")
+        XCTAssertNil(PasswordPromptDetector.find(in: signIn([line("ENG", 0.9, 0.95), line("Новости компании", 0.1, 0.2)])), "лишний текст")
         for word in ["Войти", "Sign in", "Увійти", "Отмена", "Remember me", "E-mail"] {
             XCTAssertNil(PasswordPromptDetector.find(in: signIn([options, line(word, 0.47, 0.65)])), word)
         }

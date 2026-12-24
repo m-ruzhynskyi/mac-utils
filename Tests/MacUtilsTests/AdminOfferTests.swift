@@ -106,7 +106,8 @@ final class AdminOfferTests: XCTestCase {
     }
 
     private func signIn(_ name: String = "Admin") -> [ScreenLine] {
-        [ScreenLine(name, CGRect(x: 0.47, y: 0.5, width: 0.06, height: 0.035)), ScreenLine("Пароль", CGRect(x: 0.43, y: 0.572, width: 0.03, height: 0.015))]
+        [ScreenLine(name, CGRect(x: 0.47, y: 0.5, width: 0.06, height: 0.035)), ScreenLine("Пароль", CGRect(x: 0.43, y: 0.572, width: 0.03, height: 0.015)),
+         ScreenLine("Параметры входа", CGRect(x: 0.46, y: 0.63, width: 0.08, height: 0.015))]
     }
 
     private func start() async {
@@ -320,6 +321,7 @@ final class AdminOfferRecognitionTests: XCTestCase {
 
     func testLookalikesAreNotPrompts() {
         let images = [("сайт", Draw.webForm(fullScreen: false)), ("сайт на весь экран", Draw.webForm(fullScreen: true)),
+                      ("сайт без кнопки", Draw.webForm(fullScreen: true, button: false)),
                       ("окно программы", Draw.appDialog()), ("шторка блокировки", Draw.lockCurtain()),
                       ("рабочий стол", Draw.desktopOnly()), ("статья", Draw.article())]
         for (name, image) in images { XCTAssertNil(find(image), name) }
