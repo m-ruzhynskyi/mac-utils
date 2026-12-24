@@ -72,7 +72,7 @@ package final class DockController: ObservableObject {
     package var onWindowsChange: () -> Void = {}
     private var lastWindowNumbers: Set<Int> = []
     /// Видят ли панели зрители трансляции.
-    private(set) var exposure = DockExposure.hidden
+    private(set) var exposure = DockExposure()
     @Published package private(set) var isRunning = false
     @Published package var settings: DockSettings {
         didSet {
@@ -176,7 +176,9 @@ package final class DockController: ObservableObject {
                                others: [picker.windowNumber, label.windowNumber, ghost.windowNumber, backgroundCard.windowNumber, emptier.window?.windowNumber ?? 0] + (widgets?.windowNumbers ?? []))
     }
 
-    package var veil: DockVeil { DockVeil(isLive: environment.isLive, hideFromViewers: environment.hideFromViewers) }
+    package var veil: DockVeil {
+        DockVeil(isLive: environment.isLive, hideFromViewers: { [environment] done in environment.hideFromViewers { _ in done() } })
+    }
 
     package func noteWindows() {
         let now = windowNumbers
@@ -234,7 +236,7 @@ package final class DockController: ObservableObject {
         panels = [:]
         widgets?.update([], cursor: .zero)
         states = []
-        exposure = .hidden
+        exposure = DockExposure()
         holds = [:]
         tucked = [:]
         leftAt = [:]
@@ -378,8 +380,10 @@ package final class DockController: ObservableObject {
         states = environment.isAway() ? [] : withBackground(snapshot.states, now: now)
         // Зрителям — без программ «Скрытого экрана» и без виджетов: на мини-окнах и в «Музыке» — чужие окна. Панель откроется им ниже, уже перерисованной.
         let isLive = environment.isLive(), forViewers = isLive && settings.showsOnStream
-        if exposure.before(wants: forViewers, isLive: isLive) {
-            environment.hideFromViewers { [weak self] in if self?.exposure.hid() == true { self?.refresh() } }
+        if let request = exposure.before(wants: forViewers, isLive: isLive, now: now) {
+            environment.hideFromViewers { [weak self] isHidden in
+                if self?.exposure.answered(request, isHidden: isHidden, now: ProcessInfo.processInfo.systemUptime) == true { self?.refresh() }
+            }
         }
         if exposure.isClean(wants: forViewers) { states = states.map { $0.cleaned(environment.isChosenHidden) } } else { states = withWidgets(states) }
         windows = Dictionary(snapshot.windows.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
@@ -1005,13 +1009,14 @@ package struct DockEnvironment {
     /// Идёт трансляция экрана Mac Utils: новое окно зрителям не показываем ни на миг.
     package let isLive: () -> Bool
     /// Убрать наши окна из картинки для зрителей и сообщить, когда это сделано.
-    package let hideFromViewers: @MainActor (_ done: @escaping @MainActor () -> Void) -> Void
+    /// Ответ — точно ли окна убраны из картинки.
+    package let hideFromViewers: @MainActor (_ done: @escaping @MainActor (Bool) -> Void) -> Void
     /// «Скрытый экран» сейчас убирает Dock с экрана (звонок).
     package let isAway: () -> Bool
 
     package init(isHiddenDisplay: @escaping (CGDirectDisplayID) -> Bool = { _ in false }, isChosenHidden: @escaping (String?) -> Bool? = { _ in nil },
                  isStream: @escaping (String?) -> Bool = { _ in false }, isAway: @escaping () -> Bool = { false }, ownWindows: @escaping () -> [DockOwnWindow] = { [] },
-                 isLive: @escaping () -> Bool = { false }, hideFromViewers: @escaping @MainActor (@escaping @MainActor () -> Void) -> Void = { $0() },
+                 isLive: @escaping () -> Bool = { false }, hideFromViewers: @escaping @MainActor (@escaping @MainActor (Bool) -> Void) -> Void = { $0(true) },
                  clamp: @escaping @MainActor (CGPoint, DockPlacement, [CGRect], [CGRect]) -> CGPoint? = { _, _, _, _ in nil }) {
         self.clamp = clamp; self.isLive = isLive; self.ownWindows = ownWindows; self.hideFromViewers = hideFromViewers
         self.isHiddenDisplay = isHiddenDisplay; self.isChosenHidden = isChosenHidden; self.isStream = isStream; self.isAway = isAway

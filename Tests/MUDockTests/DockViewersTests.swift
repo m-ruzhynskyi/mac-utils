@@ -16,42 +16,80 @@ final class DockViewersTests: XCTestCase {
         XCTAssertTrue(try JSONDecoder().decode(DockSettings.self, from: JSONEncoder().encode(settings)).showsOnStream)
     }
 
+    private func shown() -> DockExposure {
+        var exposure = DockExposure()
+        exposure.after(wants: true)
+        return exposure
+    }
+
     /// Выбор окна, превью, подписи и карточки скрыты всегда; панели — пока не открыты зрителям.
     func testOnlyPanelsAreShown() {
-        for exposure in [DockExposure.hidden, .hiding] {
-            XCTAssertEqual(exposure.hiddenNumbers(panels: [1, 2], others: [7, 8, 0, -1]), [1, 2, 7, 8])
-        }
-        XCTAssertEqual(DockExposure.shown.hiddenNumbers(panels: [1, 2], others: [7, 8, 0, -1]), [7, 8])
+        var exposure = DockExposure()
+        XCTAssertEqual(exposure.hiddenNumbers(panels: [1, 2], others: [7, 8, 0, -1]), [1, 2, 7, 8])
+        exposure.after(wants: true)
+        XCTAssertEqual(exposure.hiddenNumbers(panels: [1, 2], others: [7, 8, 0, -1]), [7, 8])
+        _ = exposure.before(wants: false, isLive: true, now: 0)
+        XCTAssertEqual(exposure.hiddenNumbers(panels: [1, 2], others: [7, 8, 0, -1]), [1, 2, 7, 8])
     }
 
     /// Открываем после перерисовки, а возвращаем скрытое — только когда панель ушла из картинки.
-    func testOrder() {
-        var exposure = DockExposure.hidden
-        XCTAssertFalse(exposure.before(wants: true, isLive: true))
+    func testOrder() throws {
+        var exposure = DockExposure()
+        XCTAssertNil(exposure.before(wants: true, isLive: true, now: 0))
         XCTAssertTrue(exposure.isClean(wants: true))
-        XCTAssertEqual(exposure, .hidden, "ещё не перерисована — зрителям рано")
+        XCTAssertEqual(exposure.phase, .hidden, "ещё не перерисована — зрителям рано")
         exposure.after(wants: true)
-        XCTAssertEqual(exposure, .shown)
+        XCTAssertEqual(exposure.phase, .shown)
 
-        XCTAssertTrue(exposure.before(wants: false, isLive: true), "просим убрать")
+        let request = try XCTUnwrap(exposure.before(wants: false, isLive: true, now: 0), "просим убрать")
         exposure.after(wants: false)
-        XCTAssertEqual(exposure, .hiding)
+        XCTAssertEqual(exposure.phase, .hiding)
         XCTAssertTrue(exposure.isClean(wants: false), "пока видят зрители, лишнее не возвращаем")
-        XCTAssertFalse(exposure.before(wants: false, isLive: true), "просим один раз")
-        XCTAssertTrue(exposure.hid())
+        XCTAssertNil(exposure.before(wants: false, isLive: true, now: 100), "ответа ещё нет — второй раз не просим")
+        XCTAssertTrue(exposure.answered(request, isHidden: true, now: 100))
         XCTAssertFalse(exposure.isClean(wants: false))
-        XCTAssertFalse(exposure.hid())
+        XCTAssertFalse(exposure.answered(request, isHidden: true, now: 100))
     }
 
-    func testChangedMindAndEndOfBroadcast() {
-        var exposure = DockExposure.shown
-        _ = exposure.before(wants: false, isLive: true)
-        _ = exposure.before(wants: true, isLive: true)
+    /// Фильтр не встал: панель остаётся без лишнего, просим снова, пока не выйдет.
+    func testFailureKeepsPanelClean() throws {
+        var exposure = shown()
+        for attempt in 0..<5 {
+            let now = Double(attempt) * 10
+            let request = try XCTUnwrap(exposure.before(wants: false, isLive: true, now: now), "\(attempt)")
+            XCTAssertFalse(exposure.answered(request, isHidden: false, now: now))
+            XCTAssertTrue(exposure.isClean(wants: false))
+            XCTAssertNil(exposure.before(wants: false, isLive: true, now: now + 0.5), "не чаще раза в секунду")
+        }
+        let last = try XCTUnwrap(exposure.before(wants: false, isLive: true, now: 100))
+        XCTAssertTrue(exposure.answered(last, isHidden: true, now: 100))
+        XCTAssertEqual(exposure.phase, .hidden)
+    }
+
+    /// «Выключил, включил, выключил»: ответ на первую просьбу ко второй не относится.
+    func testAnswerBelongsToItsRequest() throws {
+        var exposure = shown()
+        let first = try XCTUnwrap(exposure.before(wants: false, isLive: true, now: 0))
+        _ = exposure.before(wants: true, isLive: true, now: 0)
         exposure.after(wants: true)
-        XCTAssertFalse(exposure.hid(), "включили снова: опоздавший ответ ничего не прячет")
-        XCTAssertEqual(exposure, .shown)
-        XCTAssertFalse(exposure.before(wants: false, isLive: false), "эфир кончился — просить некого")
-        XCTAssertEqual(exposure, .hidden, "в следующем эфире панель снова сначала чистим")
+        XCTAssertFalse(exposure.answered(first, isHidden: true, now: 0), "включили снова: опоздавший ответ ничего не прячет")
+        XCTAssertEqual(exposure.phase, .shown)
+        let second = try XCTUnwrap(exposure.before(wants: false, isLive: true, now: 0))
+        XCTAssertFalse(exposure.answered(first, isHidden: true, now: 0))
+        XCTAssertTrue(exposure.isClean(wants: false))
+        XCTAssertTrue(exposure.answered(second, isHidden: true, now: 0))
+    }
+
+    func testEndOfBroadcast() {
+        var exposure = shown()
+        XCTAssertNil(exposure.before(wants: false, isLive: false, now: 0), "эфир кончился — просить некого")
+        XCTAssertEqual(exposure.phase, .hidden, "в следующем эфире панель снова сначала чистим")
+        exposure = shown()
+        let request = exposure.before(wants: false, isLive: true, now: 0)
+        _ = exposure.before(wants: false, isLive: false, now: 0)
+        exposure.after(wants: true)
+        XCTAssertFalse(exposure.answered(request ?? 0, isHidden: true, now: 0), "ответ прошлого эфира")
+        XCTAssertEqual(exposure.phase, .shown)
     }
 
     /// Программы «Скрытого экрана» — и открытые, и закреплённые, и среди фоновых — зрителям не показываем.
@@ -63,6 +101,8 @@ final class DockViewersTests: XCTestCase {
         XCTAssertEqual(clean.items.map(\.bundleID), ["a"], "без кода программы не знаем — тоже убираем")
         XCTAssertEqual(clean.background?.apps.map(\.bundleID), ["b"])
         XCTAssertEqual(clean.trash, .full)
+        state.widgets = DockWidgetSpan(length: 200, revision: 1)
+        XCTAssertEqual(state.cleaned { _ in false }.widgets, .none, "полосы виджетов нет вся, с «Монитором»")
     }
 
     /// Переключатель действует посреди эфира, без перезапуска; эфир — подменный.
@@ -71,28 +111,33 @@ final class DockViewersTests: XCTestCase {
         addTeardownBlock { UserDefaults.standard.removePersistentDomain(forName: suite) }
         let controller = DockController(store: DockSettingsStore(defaults), trash: DockTrash(state: { .empty }, open: {}, recycle: { _ in }),
                                         apps: DockAppList { [] }, input: { 0 })
-        var live = true, waiting: [@MainActor () -> Void] = []
+        var live = true, waiting: [@MainActor (Bool) -> Void] = []
         controller.isScreenLocked = { false }
         controller.environment = DockEnvironment(isChosenHidden: { _ in false }, isLive: { live }, hideFromViewers: { waiting.append($0) })
         controller.start()
         defer { controller.stop() }
-        XCTAssertEqual(controller.exposure, .hidden, "по умолчанию зрители Dock не видят")
+        XCTAssertEqual(controller.exposure.phase, .hidden, "по умолчанию зрители Dock не видят")
         controller.settings.showsOnStream = true
-        XCTAssertEqual(controller.exposure, .shown)
+        XCTAssertEqual(controller.exposure.phase, .shown)
         waiting = []
         controller.settings.showsOnStream = false
-        XCTAssertEqual(controller.exposure, .hiding)
+        XCTAssertEqual(controller.exposure.phase, .hiding)
         XCTAssertEqual(waiting.count, 1)
-        waiting.forEach { $0() }
-        XCTAssertEqual(controller.exposure, .hidden)
+        waiting.removeFirst()(false)
+        XCTAssertEqual(controller.exposure.phase, .hiding, "фильтр не встал — лишнее не возвращаем")
+        let end = Date(timeIntervalSinceNow: 5)
+        while waiting.isEmpty, Date() < end { RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.05)) }
+        XCTAssertEqual(waiting.count, 1, "просим снова сами")
+        waiting.first?(true)
+        XCTAssertEqual(controller.exposure.phase, .hidden)
         live = false
         controller.settings.showsOnStream = true
-        XCTAssertEqual(controller.exposure, .hidden, "эфира нет")
+        XCTAssertEqual(controller.exposure.phase, .hidden, "эфира нет")
         live = true
         controller.settings.autoHide.toggle()
-        XCTAssertEqual(controller.exposure, .shown)
+        XCTAssertEqual(controller.exposure.phase, .shown)
         controller.stop()
-        XCTAssertEqual(controller.exposure, .hidden)
+        XCTAssertEqual(controller.exposure.phase, .hidden)
     }
 
     private final class Widgets: DockWidgets {
@@ -117,11 +162,11 @@ final class DockViewersTests: XCTestCase {
         addTeardownBlock { UserDefaults.standard.removePersistentDomain(forName: suite) }
         let controller = DockController(store: DockSettingsStore(defaults), trash: DockTrash(state: { .empty }, open: {}, recycle: { _ in }),
                                         apps: DockAppList { [] }, input: { 0 }), widgets = Widgets()
-        var waiting: [@MainActor () -> Void] = []
+        var waiting: [@MainActor (Bool) -> Void] = []
         controller.isScreenLocked = { false }
         controller.environment = DockEnvironment(isChosenHidden: { _ in false }, isLive: { true }, hideFromViewers: { waiting.append($0) })
         controller.widgets = widgets
-        widgets.onSpan = { [weak controller] in XCTAssertEqual(controller?.exposure, .hidden, "полосу считаем, только пока панель скрыта от зрителей") }
+        widgets.onSpan = { [weak controller] in XCTAssertEqual(controller?.exposure.phase, .hidden, "полосу считаем, только пока панель скрыта от зрителей") }
         controller.start()
         defer { controller.stop() }
         try XCTSkipIf(controller.states.isEmpty, "нет экрана")
@@ -129,7 +174,7 @@ final class DockViewersTests: XCTestCase {
         XCTAssertTrue(hasWidgets())
 
         controller.settings.showsOnStream = true
-        XCTAssertEqual(controller.exposure, .shown)
+        XCTAssertEqual(controller.exposure.phase, .shown)
         XCTAssertFalse(hasWidgets())
         XCTAssertTrue(controller.windowNumbers.contains(90_001), "карточки и вытащенные окна скрыты всегда")
         // Плитка просит перерисовку сама: на чистую панель она не возвращается.
@@ -143,8 +188,14 @@ final class DockViewersTests: XCTestCase {
         controller.widgetsChanged()
         XCTAssertFalse(hasWidgets(), "панель ещё в картинке")
         XCTAssertEqual(waiting.count, 1)
-        waiting.forEach { $0() }
-        XCTAssertEqual(controller.exposure, .hidden)
+        waiting.removeFirst()(false)
+        controller.widgetsChanged()
+        XCTAssertFalse(hasWidgets(), "убрать панель не вышло — виджеты не возвращаются")
+        let end = Date(timeIntervalSinceNow: 5)
+        while waiting.isEmpty, Date() < end { RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.05)) }
+        XCTAssertFalse(hasWidgets())
+        try XCTUnwrap(waiting.first)(true)
+        XCTAssertEqual(controller.exposure.phase, .hidden)
         XCTAssertTrue(hasWidgets())
         XCTAssertTrue(controller.windowNumbers.contains(90_001))
     }

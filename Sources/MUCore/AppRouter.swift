@@ -55,7 +55,8 @@ package final class AppRouter {
     package var drawingWindowNumber: () -> Int? = { nil }
     package var drawingChanged: (Bool) -> Void = { _ in }
     /// Убрать служебные окна из картинки для зрителей и сообщить, когда это сделано (трансляции нет — сразу).
-    package var hideFromViewers: (_ done: @escaping @MainActor () -> Void) -> Void = { $0() }
+    /// false — не вышло: окна могли остаться у зрителей.
+    package var hideFromViewers: (_ done: @escaping @MainActor (Bool) -> Void) -> Void = { $0(true) }
 
     private init() {}
 }

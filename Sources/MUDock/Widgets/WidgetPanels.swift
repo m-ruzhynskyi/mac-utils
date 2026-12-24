@@ -177,7 +177,7 @@ final class WidgetEdgeMark {
 /// Тянем сами: системное перетаскивание за фон в окне с содержимым SwiftUI не срабатывает.
 @MainActor
 final class MiniWindowPopout {
-    static let bar: CGFloat = 40
+    nonisolated static let bar: CGFloat = 40
     let panel: PopoutPanel
     private let areas: @MainActor () -> [PopoutPlace.Area]
 

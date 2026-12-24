@@ -40,6 +40,22 @@ final class DockMenuTests: XCTestCase {
         XCTAssertEqual(sent, [], "запрещённое и чужой процесс с тем же номером")
     }
 
+    /// Без кода программы «nil == nil» ничего не доказывает: сверяем время запуска.
+    func testAppWithoutBundleID() {
+        let started = Date(timeIntervalSince1970: 1000)
+        var app = control(running: nil), known = item(7, nil)
+        app.launched = { _ in started }
+        XCTAssertEqual(app.actions(for: known), [], "проверить нечем — не предлагаем")
+        known.launched = started
+        app.perform(.quit, known)
+        XCTAssertEqual(sent, ["quit 7"])
+        app.launched = { _ in started.addingTimeInterval(5) }
+        app.perform(.quit, known)
+        app.launched = { _ in nil }
+        app.perform(.forceQuit, known)
+        XCTAssertEqual(sent, ["quit 7"], "под тем же номером уже другой процесс")
+    }
+
     // MARK: Само меню
 
     /// Меню, которое панель покажет по правому клику у левого края места `slot`; на экран ничего не выводится.
