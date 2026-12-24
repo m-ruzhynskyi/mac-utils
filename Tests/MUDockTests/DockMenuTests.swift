@@ -7,6 +7,7 @@ import XCTest
 @MainActor
 final class DockMenuTests: XCTestCase {
     private var sent: [String] = []
+    private var concealed: [String?] = []
 
     private func control(running: String? = "a") -> DockAppControl {
         DockAppControl(own: 1, bundleID: { _ in running }, send: { [unowned self] in sent.append("\($0) \($1)") }, quitSelf: { [unowned self] in sent.append("self") })
@@ -46,7 +47,8 @@ final class DockMenuTests: XCTestCase {
         var item = item(7)
         item.pin = pin
         let state = DockPanelState(displayID: 1, items: [item], isCovered: false, space: DockSpaceKey(uuid: "1", display: "D"), trash: trash, displayUUID: "D")
-        let actions = DockPanelActions(hidesTips: isLive, icon: { _ in NSImage(size: NSSize(width: 44, height: 44)) }, app: control())
+        let actions = DockPanelActions(hidesTips: isLive, icon: { _ in NSImage(size: NSSize(width: 44, height: 44)) },
+                                       conceal: { [unowned self] in concealed.append($0.bundleID) }, app: control())
         let host = NSHostingView(rootView: DockPanelView(state: state, fit: (44, 1), actions: actions))
         host.frame = CGRect(origin: .zero, size: host.fittingSize)
         let window = NSWindow(contentRect: host.frame, styleMask: .borderless, backing: .buffered, defer: true)
@@ -77,7 +79,7 @@ final class DockMenuTests: XCTestCase {
 
     /// Только пункты самой программы: общие настройки — в меню пустого места.
     func testAppMenuHasOnlyItsOwnItems() throws {
-        let app = [L("Скрыть"), L("Завершить"), L("Завершить принудительно")]
+        let app = [L("Не показывать в Dock"), L("Скрыть"), L("Завершить"), L("Завершить принудительно")]
         func titles(_ pin: DockPinInfo?) throws -> [String] { try XCTUnwrap(menu(.item(0), pin: pin)).items.filter { !$0.isSeparatorItem }.map(\.title) }
         XCTAssertEqual(try titles(nil), pinTitles + app)
         let here = L("Открепить на этом мониторе"), all = L("Открепить на всех мониторах")
@@ -86,6 +88,13 @@ final class DockMenuTests: XCTestCase {
         XCTAssertEqual(try titles(DockPinInfo(scope: .display, hasOthers: true)), pinTitles + [here, all] + app)
         XCTAssertEqual(try titles(DockPinInfo(scope: .space)), pinTitles + [L("Открепить в этом Space")] + app)
         XCTAssertEqual(try XCTUnwrap(menu(.trash)).items.filter { !$0.isSeparatorItem }.map(\.title), [L("Очистить Корзину")])
+    }
+
+    func testConcealItem() throws {
+        let menu = try XCTUnwrap(menu(.item(0)))
+        menu.performActionForItem(at: try XCTUnwrap(menu.items.firstIndex { $0.title == L("Не показывать в Dock") }))
+        XCTAssertEqual(concealed, ["a"])
+        XCTAssertEqual(sent, [], "сама программа работает дальше")
     }
 
     func testEmptyPlaceKeepsPanelSettings() throws {

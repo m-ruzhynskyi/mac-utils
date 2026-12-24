@@ -273,6 +273,23 @@
         }
       }
     },
+    "Не показывать в Dock" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Don’t Show in Dock"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не показувати в Dock"
+          }
+        }
+      }
+    },
     "Не удалось очистить корзину" : {
       "extractionState" : "manual",
       "localizations" : {

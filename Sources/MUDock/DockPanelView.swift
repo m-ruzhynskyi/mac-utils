@@ -28,6 +28,8 @@ package struct DockPanelActions {
     let dismiss: () -> Void
     let pin: (DockItem, DockPinScope) -> Void
     let unpin: (DockItem, DockPinScope) -> Void
+    /// Убрать значок с панелей; программа работает дальше.
+    let conceal: (DockItem) -> Void
     /// Скрыть и завершить программу.
     let app: DockAppControl
     let autoHide: DockSwitch?
@@ -38,10 +40,10 @@ package struct DockPanelActions {
     let allowWindows: (() -> Void)?
 
     @MainActor package init(hidesTips: Bool = false, icon: @escaping (DockItem) -> NSImage, open: @escaping (DockItem) -> Void = { _ in }, dismiss: @escaping () -> Void = {},
-                 pin: @escaping (DockItem, DockPinScope) -> Void = { _, _ in }, unpin: @escaping (DockItem, DockPinScope) -> Void = { _, _ in }, app: DockAppControl? = nil,
+                 pin: @escaping (DockItem, DockPinScope) -> Void = { _, _ in }, unpin: @escaping (DockItem, DockPinScope) -> Void = { _, _ in }, conceal: @escaping (DockItem) -> Void = { _ in }, app: DockAppControl? = nil,
                  autoHide: DockSwitch? = nil, hoverPreview: DockSwitch? = nil, trash: DockTrashActions = DockTrashActions(),
                  settings: @escaping () -> Void = {}, allowWindows: (() -> Void)? = nil) {
-        self.hidesTips = hidesTips; self.icon = icon; self.open = open; self.dismiss = dismiss; self.pin = pin; self.unpin = unpin; self.app = app ?? .system; self.trash = trash; self.settings = settings
+        self.hidesTips = hidesTips; self.icon = icon; self.open = open; self.dismiss = dismiss; self.pin = pin; self.unpin = unpin; self.conceal = conceal; self.app = app ?? .system; self.trash = trash; self.settings = settings
         self.allowWindows = allowWindows; self.autoHide = autoHide; self.hoverPreview = hoverPreview
     }
 }
@@ -88,6 +90,10 @@ package struct DockPanelView: View {
                     .menu(isHidden: actions.hidesTips) {
                         pinMenu(item)
                         Divider()
+                        if item.bundleID != nil {
+                            Button(L("Не показывать в Dock")) { actions.conceal(item) }
+                            Divider()
+                        }
                         appMenu(item)
                     }
             }

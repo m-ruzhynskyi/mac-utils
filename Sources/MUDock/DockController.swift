@@ -532,6 +532,11 @@ package final class DockController: ObservableObject {
                              self?.settings.pin(id, scope, at: state.place)
                          },
                          unpin: { [weak self] item, scope in if let id = item.bundleID { self?.settings.unpin(id, scope, at: state.place) } },
+                         conceal: { [weak self] in
+                             guard let id = $0.bundleID else { return }
+                             self?.picker.close()
+                             self?.settings.setHidden(true, id)
+                         },
                          autoHide: DockSwitch(isOn: settings.autoHide) { [weak self] in self?.settings.autoHide.toggle() },
                          hoverPreview: DockSwitch(isOn: settings.hoverPreview) { [weak self] in self?.settings.hoverPreview.toggle() },
                          trash: DockTrashActions(open: { [weak self] in self?.picker.close(); self?.trash.open() },
@@ -755,6 +760,11 @@ package final class DockController: ObservableObject {
         let name = FileManager.default.displayName(atPath: url.path).replacingOccurrences(of: ".app", with: "")
         names[bundleID] = name
         return name
+    }
+
+    /// Имя и значок для списка в настройках. Программу удалили — остаётся её код: убрать из списка всё равно можно.
+    package func appInfo(_ bundleID: String) -> (name: String, icon: NSImage) {
+        (name(bundleID) ?? bundleID, icon(DockItem(pid: nil, bundleID: bundleID, name: "", windows: [], isActive: false, isPinned: true)))
     }
 
     /// Запустить программу или перейти к ней. Через «открыть», а не `activate()`: фоновой программе macOS 14+ может не

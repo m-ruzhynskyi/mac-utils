@@ -75,7 +75,23 @@ struct DockPage: View {
                     }
                 }
             }
-            Footnote(L("Закрепить программу в панели — правый клик по её значку."))
+            if !dock.settings.hiddenApps.isEmpty {
+                GroupLabel(L("Не показываются в Dock"))
+                ListCard {
+                    ForEach(dock.settings.hiddenApps, id: \.self) { id in
+                        let app = dock.appInfo(id)
+                        RowContainer(app.name) {
+                            Image(nsImage: app.icon).resizable().frame(width: 28, height: 28).accessibilityHidden(true)
+                        } trailing: {
+                            Button(L("Показывать")) { dock.settings.setHidden(false, id) }.buttonStyle(.graphite(.secondary, size: .compact))
+                                .accessibilityLabel(L("Показывать в Dock: %@", app.name))
+                        }
+                    }
+                }
+                .disabled(!enabled)
+                Footnote(L("Сами программы работают дальше. В системном Dock и при переключении программ они остаются."))
+            }
+            Footnote(L("Закрепить программу или убрать её значок — правый клик по значку в панели."))
         }
         .alert(L("Прятать системный Dock?"), isPresented: $asksConsent) {
             Button(L("Прятать")) { dock.setHidesSystemDock(true) }
