@@ -1222,11 +1222,26 @@ package struct DockVeil {
         self.isLive = isLive; self.hideFromViewers = hideFromViewers
     }
 
+    /// Окна, которые трансляция ещё не убрала, и номер последней просьбы о каждом.
+    private static let waiting = NSMapTable<NSWindow, NSNumber>.weakToStrongObjects()
+    private static var request = 0
+
     /// Показать новое окно так, чтобы во время трансляции оно не мелькнуло у зрителей. `alpha` — прозрачность после показа.
+    /// Повторный показ окна, которое ещё ждёт ответа, прозрачности не меняет.
     package func reveal(_ window: NSWindow, isNew: Bool, alpha: CGFloat = 1, show: () -> Void) {
-        let isVeiled = isNew && isLive()
-        window.alphaValue = isVeiled ? 0 : alpha
+        let isLive = isLive(), isVeiled = isNew && isLive
+        if !isLive { Self.waiting.removeObject(forKey: window) }
+        window.alphaValue = isVeiled || Self.waiting.object(forKey: window) != nil ? 0 : alpha
+        guard isVeiled else { return show() }
+        Self.request += 1
+        let request = NSNumber(value: Self.request)
+        Self.waiting.setObject(request, forKey: window)
         show()
-        if isVeiled { hideFromViewers { [weak window] in window?.alphaValue = alpha } }
+        hideFromViewers { [weak window] in
+            // Окно показали как новое ещё раз: ответ — только на последнюю просьбу.
+            guard let window, Self.waiting.object(forKey: window) == request else { return }
+            Self.waiting.removeObject(forKey: window)
+            window.alphaValue = alpha
+        }
     }
 }

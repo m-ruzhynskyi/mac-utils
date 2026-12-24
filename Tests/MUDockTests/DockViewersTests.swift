@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 import MUCore
 import SwiftUI
@@ -138,6 +139,32 @@ final class DockViewersTests: XCTestCase {
         XCTAssertEqual(controller.exposure.phase, .shown)
         controller.stop()
         XCTAssertEqual(controller.exposure.phase, .hidden)
+    }
+
+    /// Карточку показали снова, пока трансляция её ещё не убрала: прозрачной она и остаётся.
+    func testRepeatedShowDoesNotLiftVeil() {
+        let window = NSPanel(contentRect: CGRect(x: 0, y: 0, width: 10, height: 10), styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)
+        window.isReleasedWhenClosed = false
+        var waiting: [@MainActor () -> Void] = [], live = true, shows = 0
+        let veil = DockVeil(isLive: { live }, hideFromViewers: { waiting.append($0) })
+        veil.reveal(window, isNew: true) { shows += 1 }
+        veil.reveal(window, isNew: false) { shows += 1; XCTAssertEqual(window.alphaValue, 0) }
+        XCTAssertEqual(window.alphaValue, 0)
+        XCTAssertEqual(waiting.count, 1, "просим один раз")
+        // Закрыли и открыли как новое: ответ на первую просьбу ко второй не относится.
+        veil.reveal(window, isNew: true, alpha: 0.5) { shows += 1 }
+        waiting[0]()
+        XCTAssertEqual(window.alphaValue, 0)
+        waiting[1]()
+        XCTAssertEqual(window.alphaValue, 0.5)
+        veil.reveal(window, isNew: false) { shows += 1 }
+        XCTAssertEqual(window.alphaValue, 1, "уже убрано — показываем сразу")
+        // Эфир кончился, ответа не дождались.
+        veil.reveal(window, isNew: true) { shows += 1 }
+        live = false
+        veil.reveal(window, isNew: false) { shows += 1 }
+        XCTAssertEqual(window.alphaValue, 1)
+        XCTAssertEqual(shows, 6)
     }
 
     private final class Widgets: DockWidgets {
