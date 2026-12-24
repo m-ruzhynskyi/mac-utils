@@ -55,6 +55,10 @@ private final class ODSParser: NSObject, XMLParserDelegate {
     private var text = ""
     private var paragraphs = 0
     private var inParagraph = false
+    /// Пробелы `<text:s text:c="…"/>` в файле занимают несколько байт, сколько бы их ни было: общий предел на документ.
+    private var spaces = 0
+    private static let maxSpaces = 1 << 20
+    private var failure: ConnectionsError?
     private var skip = 0 // примечания и рисунки внутри ячейки
 
     private init(wanted: Wanted) { self.wanted = wanted }
@@ -64,7 +68,7 @@ private final class ODSParser: NSObject, XMLParserDelegate {
         let p = XMLParser(data: data)
         p.shouldResolveExternalEntities = false
         p.delegate = d
-        guard p.parse() else { throw ConnectionsError.corrupt(L("Повреждены данные листа")) }
+        guard p.parse() else { throw d.failure ?? ConnectionsError.corrupt(L("Повреждены данные листа")) }
         return d.tables
     }
 
@@ -101,11 +105,19 @@ private final class ODSParser: NSObject, XMLParserDelegate {
             default: break
             }
             if a["calcext:value-type"] == "error" { value = "" }
-        case "text:p" where inCell && depth == 1:
+        case "text:p" where collecting && inCell && depth == 1:
             if paragraphs > 0 { text += "\n" }
             paragraphs += 1
             inParagraph = true
-        case "text:s" where inParagraph: text += String(repeating: " ", count: min(Self.count(a, "text:c"), 1_000))
+        case "text:s" where inParagraph: 
+            let count = Self.count(a, "text:c")
+            guard count <= Self.maxSpaces - spaces else {
+                failure = .tooLarge
+                parser.abortParsing()
+                return
+            }
+            spaces += count
+            text += String(repeating: " ", count: count)
         case "text:tab" where inParagraph: text += "\t"
         case "text:line-break" where inParagraph: text += "\n"
         default: break

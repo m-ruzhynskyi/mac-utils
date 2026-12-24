@@ -38,7 +38,8 @@ private struct OLEFile {
         file = ByteReader(data)
         guard data.starts(with: XLSSource.signature) else { throw ConnectionsError.unreadable(L("Это не книга Excel")) }
         let shift = try file.u16(30)
-        guard shift == 9 || shift == 12 else { throw OLEFile.damaged }
+        // Короткий сектор всегда 64 байта: другой размер из файла дал бы переполнение или вечный цикл.
+        guard shift == 9 || shift == 12, try file.u16(32) == OLEFile.miniShift else { throw OLEFile.damaged }
         sectorSize = 1 << shift
         let entries = sectorSize / 4
 
@@ -71,6 +72,8 @@ private struct OLEFile {
         }
     }
 
+    private static let miniShift = 6
+
     static var damaged: ConnectionsError { .corrupt(L("Повреждена книга Excel")) }
 
     func has(_ name: String) -> Bool { streams[name.lowercased()] != nil }
@@ -82,7 +85,7 @@ private struct OLEFile {
             // Короткие потоки лежат кусочками по 64 байта внутри потока корня.
             let mini = ByteReader(try chain(from: root.start))
             let table = ByteReader(try chain(from: file.u32(60)))
-            let size = 1 << (try file.u16(32))
+            let size = 1 << OLEFile.miniShift
             out = []
             var sector = s.start
             while sector < 0xFFFF_FFFA, out.count < s.size {
@@ -165,7 +168,10 @@ private struct BIFFBook {
                 let count = try text.u32()
                 // Счётчику из файла не верим: каждая строка занимает хотя бы 3 байта.
                 strings.reserveCapacity(min(count, r.body.count / 3))
-                for _ in 0..<count where !text.atEnd { strings.append(try string(&text, count: text.u16())) }
+                for _ in 0..<count {
+                    if text.atEnd { break }
+                    strings.append(try string(&text, count: text.u16()))
+                }
             default: break
             }
         }

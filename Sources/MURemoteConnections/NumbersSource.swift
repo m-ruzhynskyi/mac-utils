@@ -29,8 +29,9 @@ struct NumbersSource: TableSource {
         // Рядом со списком часто лежат другие таблицы (заметки, итоги). Не нашлось — ошибка покажет заголовки первой непустой.
         var first: [TableRow]?
         for table in tables {
-            let rows = try document.rows(of: table)
-            if TableRows.headerIndex(in: rows) != nil { return rows }
+            // Заголовки ищем в начале; целиком читаем только подошедшую таблицу.
+            let rows = try document.rows(of: table, limit: TableRows.headerSearchRows)
+            if TableRows.headerIndex(in: rows) != nil { return try document.rows(of: table) }
             if first == nil, !rows.isEmpty { first = rows }
         }
         return first ?? []
@@ -51,6 +52,7 @@ struct NumbersSource: TableSource {
         guard let paths = fm.enumerator(atPath: folder.path)?.compactMap({ $0 as? String }).filter({ $0.hasSuffix(".iwa") }), !paths.isEmpty else {
             throw NumbersDocument.foreign
         }
+        guard paths.count <= ZipArchive.maxEntries else { throw ConnectionsError.tooLarge }
         var zip = ZipWriter()
         var total = 0
         for path in paths {
@@ -63,7 +65,7 @@ struct NumbersSource: TableSource {
     }
 }
 
-private struct NumbersDocument {
+private final class NumbersDocument {
     struct Table {
         let sheet: String
         let table: String
@@ -91,6 +93,12 @@ private struct NumbersDocument {
 
     private let archive: IWAArchive
     private(set) var tables: [Table] = []
+    // Испорченные таблицы могут ссылаться на одни и те же списки и части: разбираем их один раз и считаем работу.
+    private var stringLists: [UInt64: [UInt64: String]] = [:]
+    private var richLists: [UInt64: [UInt64: UInt64]] = [:]
+    private var richTexts: [UInt64: String] = [:]
+    private var rowsSeen = 0
+    private static let maxRowsSeen = 2_000_000
 
     init(_ data: Data) throws {
         guard data.starts(with: [0x50, 0x4B]) else { throw Self.foreign }
@@ -105,86 +113,125 @@ private struct NumbersDocument {
         guard let document = archive.order.first(where: { archive.type(of: $0) == Kind.document })
             .flatMap({ archive.object($0, Kind.document) }) else { throw IWAArchive.damaged }
 
-        for id in try document.references(1) {
+        var seen: Set<UInt64> = []
+        for id in try document.references(1) where seen.insert(id).inserted {
             // Форма ввода — та же таблица другого листа.
             if archive.type(of: id) == Kind.form { continue }
             guard let sheet = archive.object(id, Kind.sheet) else { throw IWAArchive.damaged }
             let sheetName = try sheet.strings(1).last ?? ""
-            var found: [Table] = []
-            var seen: Set<UInt64> = []
-            for id in try sheet.references(2) { try collect(id, sheet: sheetName, into: &found, seen: &seen) }
+            var found = try collect(sheet.references(2), sheet: sheetName, seen: &seen)
             for i in found.indices { found[i].name = found.count == 1 ? sheetName : found[i].fullName }
             tables += found
         }
         guard !tables.isEmpty else { throw ConnectionsError.unreadable(L("В документе Numbers нет таблиц")) }
         // Имена таблиц могут повторяться, а выбор в настройках хранится именем.
-        var seen: [String: Int] = [:]
+        var names: [String: Int] = [:]
         for i in tables.indices {
             let name = tables[i].name
-            seen[name, default: 0] += 1
-            if let n = seen[name], n > 1 { tables[i].name = "\(name) (\(n))" }
+            names[name, default: 0] += 1
+            if let n = names[name], n > 1 { tables[i].name = "\(name) (\(n))" }
         }
     }
 
-    /// Таблица или группа, в которой они лежат.
-    private func collect(_ id: UInt64, sheet: String, into out: inout [Table], seen: inout Set<UInt64>) throws {
-        guard seen.insert(id).inserted else { return }
-        if let info = archive.object(id, Kind.tableInfo) {
-            guard let model = archive.object(try info.reference(2), Kind.tableModel) else { throw IWAArchive.damaged }
-            out.append(Table(sheet: sheet, table: try model.strings(8).last ?? "", model: model))
-        } else if let group = archive.object(id, Kind.group) {
-            for child in try group.references(2) { try collect(child, sheet: sheet, into: &out, seen: &seen) }
+    /// Таблицы листа по порядку, в том числе внутри групп. Без рекурсии: вложенность групп задаёт файл.
+    private func collect(_ drawables: [UInt64], sheet: String, seen: inout Set<UInt64>) throws -> [Table] {
+        var out: [Table] = []
+        var stack = Array(drawables.reversed())
+        while let id = stack.popLast() {
+            guard seen.insert(id).inserted else { continue }
+            if let info = archive.object(id, Kind.tableInfo) {
+                guard let model = archive.object(try info.reference(2), Kind.tableModel) else { throw IWAArchive.damaged }
+                out.append(Table(sheet: sheet, table: try model.strings(8).last ?? "", model: model))
+            } else if let group = archive.object(id, Kind.group) {
+                stack += try group.references(2).reversed()
+            }
         }
+        return out
     }
 
     // MARK: Строки таблицы
 
-    func rows(of table: Table) throws -> [TableRow] {
+    /// Первые `limit` непустых строк по порядку.
+    func rows(of table: Table, limit: Int = TableRows.maxRows) throws -> [TableRow] {
         guard let store = try table.model.message(4), let tiles = try store.message(3) else { throw IWAArchive.damaged }
-        let strings = try list(store.reference(4)).compactMapValues { try $0.strings(3).last }
-        let rich = try list(store.reference(17)).compactMapValues { try $0.reference(9) }
+        let strings = try strings(store.reference(4)), rich = try richTexts(store.reference(17))
         let columns = min(Int(clamping: try table.model.int(7) ?? 0), TableRows.maxColumns)
-        let tileSize = Int(clamping: try tiles.int(2) ?? 256)
+        let tileSize = max(1, try tiles.int(2) ?? 256)
 
-        var out: [TableRow] = []
+        var infos: [(index: Int, info: ProtoMessage)] = []
+        var seen: Set<UInt64> = []
         for entry in try tiles.messages(1) {
-            guard let tile = archive.object(try entry.reference(2), Kind.tile) else { throw IWAArchive.damaged }
-            let first = Int(clamping: try entry.int(1) ?? 0).multipliedReportingOverflow(by: tileSize == 0 ? 256 : tileSize)
+            guard let id = try entry.reference(2), seen.insert(id).inserted, let tile = archive.object(id, Kind.tile) else { throw IWAArchive.damaged }
+            let first = (try entry.int(1) ?? 0).multipliedReportingOverflow(by: tileSize)
             guard !first.overflow, first.partialValue < 1 << 32 else { throw IWAArchive.damaged }
-            for row in try tile.messages(5) {
-                guard let buffer = try row.data(6), let offsets = try row.data(7) else {
-                    // Только прежний вид ячеек: так писали версии до 2019 года.
-                    if try row.int(2) ?? 0 > 0 { throw Self.tooOld }
-                    continue
-                }
-                let wide = try row.int(8) ?? 0 != 0
-                var cells: [String] = []
-                for column in 0..<min(columns, offsets.count / 2) {
-                    let at = offsets.startIndex + column * 2
-                    let raw = Int(Int16(bitPattern: UInt16(offsets[at]) | UInt16(offsets[at + 1]) << 8))
-                    guard raw >= 0 else { continue }
-                    let text = try cell(buffer, raw * (wide ? 4 : 1), strings: strings, rich: rich)
-                    guard !text.isEmpty else { continue }
-                    while cells.count < column { cells.append("") }
-                    cells.append(text)
-                }
-                guard !cells.isEmpty else { continue }
+            let rows = try tile.messages(5)
+            rowsSeen += rows.count
+            guard rowsSeen <= Self.maxRowsSeen else { throw ConnectionsError.tooLarge }
+            for row in rows {
                 let index = try row.int(1) ?? 0
                 guard index < 1 << 32 else { throw IWAArchive.damaged }
-                out.append((first.partialValue + Int(index) + 1, cells))
+                infos.append((Int(first.partialValue + index), row))
             }
         }
-        out.sort { $0.number < $1.number }
-        return Array(out.prefix(TableRows.maxRows))
+        infos.sort { $0.index < $1.index }
+
+        var out: [TableRow] = []
+        for (index, row) in infos {
+            if out.count >= limit { break }
+            guard let buffer = try row.data(6), let offsets = try row.data(7) else {
+                // Только прежний вид ячеек: так писали версии до 2019 года.
+                if try row.int(2) ?? 0 > 0 { throw Self.tooOld }
+                continue
+            }
+            let wide = try row.int(8) ?? 0 != 0
+            var cells: [String] = []
+            for column in 0..<min(columns, offsets.count / 2) {
+                let at = offsets.startIndex + column * 2
+                let raw = Int(Int16(bitPattern: UInt16(offsets[at]) | UInt16(offsets[at + 1]) << 8))
+                guard raw >= 0 else { continue }
+                let text = try cell(buffer, raw * (wide ? 4 : 1), strings: strings, rich: rich)
+                guard !text.isEmpty else { continue }
+                while cells.count < column { cells.append("") }
+                cells.append(text)
+            }
+            if !cells.isEmpty { out.append((index + 1, cells)) }
+        }
+        return out
+    }
+
+    private func strings(_ id: UInt64?) throws -> [UInt64: String] {
+        guard let id else { return [:] }
+        if let ready = stringLists[id] { return ready }
+        let out = try list(id).compactMapValues { try $0.strings(3).last.map(Self.clean) }
+        stringLists[id] = out
+        return out
+    }
+
+    private func richTexts(_ id: UInt64?) throws -> [UInt64: UInt64] {
+        guard let id else { return [:] }
+        if let ready = richLists[id] { return ready }
+        let out = try list(id).compactMapValues { try $0.reference(9) }
+        richLists[id] = out
+        return out
+    }
+
+    /// Текст с оформлением по номеру его описания.
+    private func richText(_ id: UInt64) throws -> String {
+        guard let payload = archive.object(id, Kind.richText), let storage = try payload.reference(1),
+              let message = archive.object(storage, Kind.text) else { throw IWAArchive.damaged }
+        if let ready = richTexts[storage] { return ready }
+        let text = Self.clean(try message.strings(3).joined())
+        richTexts[storage] = text
+        return text
     }
 
     /// Список «ключ → запись» таблицы; длинный список Numbers делит на части.
-    private func list(_ id: UInt64?) throws -> [UInt64: ProtoMessage] {
-        guard let id else { return [:] }
+    private func list(_ id: UInt64) throws -> [UInt64: ProtoMessage] {
         guard let list = archive.object(id, Kind.list) else { throw IWAArchive.damaged }
         var entries = try list.messages(3)
+        var seen: Set<UInt64> = []
         for segment in try list.references(4) {
-            guard let part = archive.object(segment, Kind.listSegment) else { throw IWAArchive.damaged }
+            guard seen.insert(segment).inserted, let part = archive.object(segment, Kind.listSegment) else { throw IWAArchive.damaged }
             entries += try part.messages(3)
         }
         var out: [UInt64: ProtoMessage] = [:]
@@ -220,15 +267,13 @@ private struct NumbersDocument {
             return try double.map { TableRows.text(Double(bitPattern: try number($0, 8))) } ?? "0"
         case 3:
             // Ссылка на удалённую строку встречается и в исправных документах: Numbers показывает такую ячейку пустой.
-            return try string.flatMap { strings[try number($0, 4)] }.map(Self.clean) ?? ""
+            return try string.flatMap { strings[try number($0, 4)] } ?? ""
         case 5: return try seconds.map { Self.date(Double(bitPattern: try number($0, 8))) } ?? ""
         case 6: return try double.map { Double(bitPattern: try number($0, 8)) > 0 ? "TRUE" : "FALSE" } ?? "FALSE"
         case 7: return try double.map { Self.duration(Double(bitPattern: try number($0, 8))) } ?? ""
         case 9: // текст с оформлением или ссылкой
             guard let richText, let id = rich[try number(richText, 4)] else { return "" }
-            guard let payload = archive.object(id, Kind.richText),
-                  let storage = archive.object(try payload.reference(1), Kind.text) else { throw IWAArchive.damaged }
-            return Self.clean(try storage.strings(3).joined())
+            return try self.richText(id)
         default: throw Self.unknown
         }
     }

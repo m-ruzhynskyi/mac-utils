@@ -33,8 +33,39 @@ struct CSVSource: TableSource {
         guard !data.contains(0) else { throw notText }
         let body = head == [0xEF, 0xBB, 0xBF] ? data.dropFirst(3) : data
         if let s = String(data: body, encoding: .utf8) { return s }
+        // Иначе один битый байт молча превратил бы буквы всего файла (и пароли) в другие.
+        if looksLikeUTF8([UInt8](body)) {
+            throw ConnectionsError.unreadable(L("Повреждён текст в UTF-8. Сохраните таблицу заново в формате CSV UTF-8"))
+        }
         guard let s = String(data: body, encoding: .windowsCP1251) else { throw notText }
         return s
+    }
+
+    /// Битый UTF-8, а не Windows-1251. В кириллице 1251 пары вроде «Кі» случайно похожи на UTF-8, поэтому смотрим,
+    /// есть ли последовательности, которых в тексте 1251 не бывает («Р°», «Г©»), и каких байтов больше.
+    private static func looksLikeUTF8(_ bytes: [UInt8]) -> Bool {
+        // Вторым знаком пары в 1251 бывают буквы Ґґ Ёё Єє Іі Її, кавычки, тире, многоточие, № и неразрывный пробел.
+        let usual: Set<UInt8> = [0xA5, 0xB4, 0xA8, 0xB8, 0xAA, 0xBA, 0xB2, 0xB3, 0xAF, 0xBF, 0xAB, 0xBB, 0x82, 0x84, 0x91, 0x92,
+                                 0x93, 0x94, 0x96, 0x97, 0x85, 0xB9, 0xA0]
+        var valid = 0, invalid = 0, at = 0
+        while at < bytes.count {
+            let lead = bytes[at]
+            at += 1
+            guard lead >= 0x80 else { continue }
+            let length: Int
+            switch lead {
+            case 0xC2...0xDF: length = 1
+            case 0xE0...0xEF: length = 2
+            case 0xF0...0xF4: length = 3
+            default: length = 0
+            }
+            let tail = bytes[at..<min(at + length, bytes.count)]
+            guard length > 0, tail.count == length, tail.allSatisfy({ 0x80...0xBF ~= $0 }) else { invalid += 1; continue }
+            if !tail.allSatisfy(usual.contains) { return true }
+            valid += 1
+            at += length
+        }
+        return valid > 0 && valid >= invalid
     }
 
     private static var notText: ConnectionsError { .unreadable(L("Это не текстовая таблица")) }

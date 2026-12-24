@@ -183,6 +183,15 @@ public final class ConnectionsFileStore {
         return try format.sheetNames(in: readData(url))
     }
 
+    /// То же в фоне: для имён листов Numbers, .ods и .xls разбирается весь документ. Не читается — пусто.
+    public nonisolated static func loadSheetNames(url: URL, reader: @escaping @Sendable (URL) throws -> [String] = {
+        try ConnectionsFileStore.sheetNames(url: $0)
+    }) async -> [String] {
+        await withCheckedContinuation { done in
+            DispatchQueue.global(qos: .userInitiated).async { done.resume(returning: (try? reader(url)) ?? []) }
+        }
+    }
+
     nonisolated static func readData(_ url: URL) throws -> Data {
         let fm = FileManager.default
         guard fm.fileExists(atPath: url.path) else {

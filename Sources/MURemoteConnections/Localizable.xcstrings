@@ -545,6 +545,23 @@
         }
       }
     },
+    "Повреждён текст в UTF-8. Сохраните таблицу заново в формате CSV UTF-8" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The UTF-8 text is damaged. Save the spreadsheet again as CSV UTF-8"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Пошкоджено текст в UTF-8. Збережіть таблицю знову у форматі CSV UTF-8"
+          }
+        }
+      }
+    },
     "Подключения" : {
       "extractionState" : "manual",
       "localizations" : {

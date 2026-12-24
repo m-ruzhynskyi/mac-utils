@@ -70,7 +70,7 @@ final class TableFormatsTests: XCTestCase {
     func testNumbersSheetsAndTables() throws {
         let other: [[TableFixtures.NumbersCell]] = [[.text("Name"), .text("ID")], [.text("Склад"), .text("987 654 321")]]
         let data = TableFixtures.numbers([
-            ("Клиенты", [Table("Заметки", [[.text("Просто текст")]]), Table("Список", list), Table("Филиалы", other, grouped: true)]),
+            ("Клиенты", [Table("Заметки", [[.text("Просто текст")]]), Table("Список", list), Table("Филиалы", other, groups: 1)]),
             ("Архив", [Table("Таблица 1", other)]),
         ])
         XCTAssertEqual(try NumbersSource.sheetNames(in: data), ["Клиенты · Заметки", "Клиенты · Список", "Клиенты · Филиалы", "Архив"])
@@ -197,6 +197,94 @@ final class TableFormatsTests: XCTestCase {
                 do { _ = try load(bad, ext) } catch { XCTAssertTrue(error is ConnectionsError, "\(ext): \(error)") }
             }
         }
+    }
+
+    // MARK: Кривые файлы: ошибка или список, но быстро и без падения
+
+    private func quickly<T>(_ seconds: TimeInterval = 5, line: UInt = #line, _ body: () throws -> T) rethrows -> T {
+        let start = Date()
+        defer { XCTAssertLessThan(Date().timeIntervalSince(start), seconds, line: line) }
+        return try body()
+    }
+
+    /// Размер короткого сектора из файла: 64 — вечный цикл, 62 — переполнение.
+    func testXLSMiniSectorSize() {
+        for shift: UInt8 in [0, 5, 62, 64, 255] {
+            var data = TableFixtures.xls([("Л", Fixtures.cleanRows(2))])
+            data[32] = shift
+            data.replaceSubrange(56..<60, with: [0, 0, 0xFF, 0]) // книга считается «коротким» потоком
+            XCTAssertThrowsError(try quickly { try load(data, "xls") }, "\(shift)") {
+                XCTAssertEqual($0 as? ConnectionsError, .corrupt("Повреждена книга Excel"))
+            }
+        }
+    }
+
+    func testXLSClaimedStringCount() throws {
+        let data = TableFixtures.xls([("Л", Fixtures.cleanRows(5))], claimedStrings: 0xFFFF_FFFF, emptyParts: 1_000)
+        XCTAssertEqual(try quickly { try load(data, "xls") }.records.count, 5)
+    }
+
+    /// Глубина групп — на фоновой очереди с её маленьким стеком, как при настоящем чтении.
+    func testNumbersDeepGroups() {
+        let data = TableFixtures.numbers([("Л", [Table("Т", list, groups: 10_000)])])
+        let done = expectation(description: "прочитан")
+        DispatchQueue(label: "test.numbers.deep").async {
+            XCTAssertEqual(try? NumbersSource().load(data).records.map(\.name), ["Касса"])
+            done.fulfill()
+        }
+        wait(for: [done], timeout: 20)
+    }
+
+    func testNumbersRepeatedTile() {
+        let data = TableFixtures.numbers([("Л", [Table("Т", list, tileCopies: 20_000)])])
+        XCTAssertThrowsError(try quickly { try load(data, "numbers") }) {
+            XCTAssertEqual($0 as? ConnectionsError, .corrupt("Повреждён документ Numbers"))
+        }
+    }
+
+    /// Много кусков распаковываются за линейное время: при квадратичном — десятки гигабайт копирования.
+    func testSnappyManyChunks() throws {
+        let packed = [UInt8](TableFixtures.iwa(Data(count: 96 << 20)))
+        XCTAssertEqual(try quickly(8) { try IWAArchive.unpack(packed) }.count, 96 << 20)
+        XCTAssertThrowsError(try IWAArchive.unpack(packed, limit: 1 << 20)) { XCTAssertEqual($0 as? ConnectionsError, .tooLarge) }
+    }
+
+    /// Каждая часть архива в пределах, все вместе — нет.
+    func testNumbersArchiveTotalSize() {
+        var zip = ZipWriter()
+        let part = Data(count: 32 << 20)
+        for i in 0..<5 { zip.add("Index/\(i).iwa", part) }
+        XCTAssertThrowsError(try quickly(20) { try load(zip.finish(), "numbers") }) { XCTAssertEqual($0 as? ConnectionsError, .tooLarge) }
+    }
+
+    func testODSManySpaces() throws {
+        let cell = #"<table:table-cell office:value-type="string"><text:p>"# + String(repeating: #"<text:s text:c="1000"/>"#, count: 20_000)
+            + "</text:p></table:table-cell>"
+        let data = TableFixtures.ods(content: #"<table:table table:name="Л"><table:table-row>\#(cell)</table:table-row></table:table>"#)
+        XCTAssertThrowsError(try quickly { try load(data, "ods") }) { XCTAssertEqual($0 as? ConnectionsError, .tooLarge) }
+        XCTAssertEqual(try quickly { try ODSSource.sheetNames(in: data) }, ["Л"], "имена листов текст не собирают")
+    }
+
+    @MainActor func testSheetNamesLoadInBackground() async throws {
+        let url = URL(fileURLWithPath: "/tmp/нет.numbers")
+        let names = await ConnectionsFileStore.loadSheetNames(url: url) { _ in [Thread.isMainThread ? "главный" : "фон"] }
+        XCTAssertEqual(names, ["фон"])
+        let missing = await ConnectionsFileStore.loadSheetNames(url: url)
+        XCTAssertEqual(missing, [])
+    }
+
+    /// Один битый байт не превращает UTF-8 в Windows-1251, а настоящая 1251 с «Кі», «Її» читается.
+    func testCSVDamagedUTF8() throws {
+        let reason = "Повреждён текст в UTF-8. Сохраните таблицу заново в формате CSV UTF-8"
+        for text in ["Name;ID;Password\nA;123456789;pé\n", "Назва;ID;Пароль\nКаса;123456789;п\n", "Name;ID;Password\nA;123456789;ó\n"] {
+            assertUnreadable(Data(text.utf8) + [0xFF], "csv", reason)
+            assertUnreadable(Data(text.utf8) + [0xD0], "csv", reason)
+        }
+        let old = "Назва;ID;Пароль\nКіровоград «Її»;123456789;Кі№\n"
+        let data = try XCTUnwrap(old.data(using: .windowsCP1251))
+        let snap = try load(data, "csv")
+        XCTAssertEqual(snap.records.map(\.name), ["Кіровоград «Її»"])
+        XCTAssertEqual(try CSVSource().password(for: snap.records[0], in: data)?.withBytes { Array($0) }, Array("Кі№".utf8))
     }
 
     // MARK: ODS

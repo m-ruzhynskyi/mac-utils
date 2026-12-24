@@ -13,13 +13,16 @@ enum TableFixtures {
         var name: String
         /// Номер строки (с нуля) → ячейки. Пустые строки Numbers не записывает.
         var rows: [Int: [NumbersCell]]
-        /// Внутри группы объектов.
-        var grouped = false
+        /// Сколько групп объектов вокруг таблицы.
+        var groups = 0
+        /// Сколько раз повторить ссылки на части таблицы.
+        var tileCopies = 1
 
-        init(_ name: String, _ rows: [[NumbersCell]], grouped: Bool = false) {
+        init(_ name: String, _ rows: [[NumbersCell]], groups: Int = 0, tileCopies: Int = 1) {
             self.name = name
             self.rows = Dictionary(uniqueKeysWithValues: rows.enumerated().map { ($0.offset, $0.element) })
-            self.grouped = grouped
+            self.groups = groups
+            self.tileCopies = tileCopies
         }
     }
 
@@ -61,7 +64,7 @@ enum TableFixtures {
                 for (n, rows) in tiles.sorted(by: { $0.key < $1.key }) {
                     let tile = id()
                     tables += object(tile, 6002, list(5, rows))
-                    tileList += sub(1, join(num(1, n), link(2, tile)))
+                    for copy in 0..<table.tileCopies { tileList += sub(1, join(num(1, n + copy), link(2, tile))) }
                 }
                 // Вторая половина строк — в отдельной части, как у длинных таблиц.
                 let half = stringEntries.count / 2
@@ -73,13 +76,13 @@ enum TableFixtures {
                 let height = (table.rows.keys.max() ?? -1) + 1
                 tables += object(model, 6001, join(sub(4, store), num(6, height), num(7, columns), sub(8, Data(table.name.utf8))))
                 document += object(info, 6000, link(2, model))
-                if table.grouped {
+                var outer = info
+                for _ in 0..<table.groups {
                     let group = id()
-                    document += object(group, 3008, link(2, info))
-                    drawables.append(group)
-                } else {
-                    drawables.append(info)
+                    document += object(group, 3008, link(2, outer))
+                    outer = group
                 }
+                drawables.append(outer)
             }
             let sheetID = id()
             sheetIDs.append(sheetID)
@@ -175,7 +178,8 @@ enum TableFixtures {
     // MARK: XLS
 
     /// Книга Excel 97–2003: все строки — в общей таблице, разрезанной на записи по `chunk` байт.
-    static func xls(_ sheets: [(name: String, rows: [[String]])], chunk: Int = 200, protected: Bool = false) -> Data {
+    static func xls(_ sheets: [(name: String, rows: [[String]])], chunk: Int = 200, protected: Bool = false,
+                    claimedStrings: Int? = nil, emptyParts: Int = 0) -> Data {
         func record(_ type: Int, _ body: Data) -> Data { var d = Data(); d.little(type, 2); d.little(body.count, 2); return d + body }
         func bof(_ kind: Int) -> Data { var d = Data(); d.little(0x0600, 2); d.little(kind, 2); d += Data(count: 12); return record(0x0809, d) }
 
@@ -200,7 +204,7 @@ enum TableFixtures {
         }
         // SST: строки режутся посреди текста, продолжение начинается с байта признаков.
         var parts = [Data()]
-        parts[0].little(strings.count, 4); parts[0].little(strings.count, 4)
+        parts[0].little(strings.count, 4); parts[0].little(claimedStrings ?? strings.count, 4)
         for s in strings {
             let units = Array(s.utf16)
             let wide = units.contains { $0 > 0xFF }
@@ -212,6 +216,7 @@ enum TableFixtures {
                 parts[parts.count - 1].little(Int(u), wide ? 2 : 1)
             }
         }
+        parts += [Data](repeating: Data(), count: emptyParts)
         let sst = parts.enumerated().reduce(Data()) { $0 + record($1.offset == 0 ? 0x00FC : 0x003C, $1.element) }
 
         func globals(_ offsets: [Int]) -> Data {

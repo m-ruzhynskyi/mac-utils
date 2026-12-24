@@ -165,11 +165,6 @@ final class RemoteConnectionsCenter: ObservableObject {
         objectWillChange.send()
     }
 
-    /// Листы книги (в Numbers — и таблицы) для выбора в настройках; у .xml, .csv и .tsv — пусто.
-    static func sheetNames(of url: URL) -> [String] {
-        (try? ConnectionsFileStore.sheetNames(url: url)) ?? []
-    }
-
     /// «Создать шаблон»: таблица с колонками и строкой-примером, права 600; затем — выбрать её файлом подключений.
     func createTemplate(xlsx: Bool) {
         let panel = NSSavePanel()

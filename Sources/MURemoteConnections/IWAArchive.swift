@@ -3,7 +3,7 @@ import Foundation
 /// Объекты документа iWork: `Index/*.iwa` — куски Snappy, внутри сообщения Protobuf с номерами и типами.
 /// В памяти держим только запрошенные типы.
 struct IWAArchive {
-    static let maxUnpacked = 256 << 20
+    static let maxUnpacked = 128 << 20
 
     private var objects: [UInt64: (type: Int, message: ProtoMessage)] = [:]
     /// Номера объектов по порядку в файлах.
@@ -11,8 +11,11 @@ struct IWAArchive {
 
     /// `types` — номер типа в файле → под каким номером его искать (у части типов номеров два).
     init(_ zip: ZipArchive, types: [Int: Int]) throws {
+        let names = zip.entries.keys.filter { $0.hasSuffix(".iwa") }.sorted()
+        // Общий размер — до распаковки: много записей могут ссылаться на одни и те же данные архива.
+        guard names.reduce(0, { $0 + (zip.entries[$1]?.uncompressedSize ?? 0) }) <= Self.maxUnpacked else { throw ConnectionsError.tooLarge }
         var total = 0
-        for name in zip.entries.keys.sorted() where name.hasSuffix(".iwa") {
+        for name in names {
             // Журнал совместной работы (OperationStorage) сжат иначе и таблиц не содержит. Пропажу нужного объекта
             // заметит тот, кто на него ссылается.
             guard let packed = try zip.contents(of: name), packed.first == 0 else { continue }
@@ -71,7 +74,6 @@ struct IWAArchive {
         guard expected <= UInt64(max(0, limit - out.count)) else { throw ConnectionsError.tooLarge }
         let start = out.count
         let finish = start + Int(expected)
-        out.reserveCapacity(finish)
 
         func little(_ count: Int) throws -> Int {
             guard count <= end - at else { throw damaged }

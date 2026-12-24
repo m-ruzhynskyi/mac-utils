@@ -14,6 +14,7 @@ struct RemoteSettingsPage: View {
     @ObservedObject private var center: RemoteConnectionsCenter
     @ObservedObject private var permissions = PermissionsModel.shared
     @State private var sheets: [String] = []
+    @State private var sheetsTask: Task<Void, Never>?
     @State private var shared = false
     @State private var diagnosticsExpanded = false
     @State private var adding: RemoteEditTarget?
@@ -58,13 +59,21 @@ struct RemoteSettingsPage: View {
         }
         .sheet(item: $adding) { RemoteEditSheet(center: center, record: $0.record) }
         .onAppear(perform: refresh)
-        .onChange(of: center.fileURL) { _, _ in refresh() }
+        .onChange(of: center.fileURL) { _, _ in sheets = []; refresh() }
         .onChange(of: center.state) { _, _ in refresh() }
     }
 
     private func refresh() {
         center.start()
-        sheets = center.fileURL.map { RemoteConnectionsCenter.sheetNames(of: $0) } ?? []
+        sheetsTask?.cancel()
+        if let url = center.fileURL {
+            sheetsTask = Task {
+                let names = await ConnectionsFileStore.loadSheetNames(url: url)
+                if !Task.isCancelled { sheets = names }
+            }
+        } else {
+            sheets = []
+        }
         shared = center.fileURL.map(ConnectionsFilePermissions.isShared) ?? false
     }
 
