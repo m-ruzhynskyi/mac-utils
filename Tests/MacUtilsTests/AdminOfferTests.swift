@@ -9,7 +9,9 @@ private final class OfferNode: AXNode {
     var label: String?
     var number: CGWindowID? = 2
     init(_ role: String, _ label: String? = nil) { self.role = role; self.label = label }
-    var children: [AXNode] { [] }
+    var kids: [OfferNode] = []
+    var presses = 0
+    var children: [AXNode] { kids }
     var valueLength: Int? { nil }
     var isChecked: Bool? { nil }
     var defaultButton: AXNode? { nil }
@@ -17,7 +19,7 @@ private final class OfferNode: AXNode {
     func setSecretValue(_ secret: SecretBuffer) -> Bool { false }
     func clearValue() -> Bool { false }
     func focus() -> Bool { false }
-    func press() -> Bool { false }
+    func press() -> Bool { presses += 1; return true }
 }
 
 /// Выдуманный AnyDesk: настоящие окна, процессы и клавиши не участвуют.
@@ -236,6 +238,70 @@ final class AdminOfferTests: XCTestCase {
         XCTAssertFalse(camera.isRunning, "второе окно — уже неизвестно чьё")
     }
 
+    /// «Пароль введён · сеанс не подтверждён» — обычный итог TeamViewer: предложение пароля админа не отменяется.
+    func testUnconfirmedSessionStillGetsOffer() {
+        for outcome in [ConnectionOutcome.submitted, .unconfirmed(copyID: true), .connected, .connectedWithoutPassword] {
+            XCTAssertTrue(RemoteConnectionsCenter.mayHaveSession(outcome), outcome.code)
+        }
+        for outcome in [ConnectionOutcome.sessionClosed, .sessionNotChosen, .cancelled, .failed(.wrongPassword)] {
+            XCTAssertFalse(RemoteConnectionsCenter.mayHaveSession(outcome), outcome.code)
+        }
+    }
+
+    /// Маленькая картинка в большом окне: читается сначала она сама.
+    func testPictureIsReadWithoutMargins() async {
+        var sizes: [Int] = []
+        offer.recognize = { [unowned self] image in await MainActor.run { sizes.append(image.width); return image.width < 2400 ? self.lines : [] } }
+        await start()
+        lines = signIn()
+        time += 3
+        camera.onFrame?(RemoteScreenDrawing.windowed(RemoteScreenDrawing.signIn(.ru, user: "Admin"), .teamViewer))
+        await offer.work?.value
+        XCTAssertEqual(card?.title, "Войти в Windows?")
+        XCTAssertEqual(sizes.filter { $0 > 200 }.count, 1)
+        XCTAssertFalse(sizes.contains(2400))
+    }
+
+    /// «Нажмите Ctrl+Alt+Del»: отправка — по щелчку, потом сразу предложение пароля.
+    func testCtrlAltDelThenPassword() async {
+        let ask = [ScreenLine("Нажмите CTRL+ALT+DELETE, чтобы разблокировать", CGRect(x: 0.35, y: 0.6, width: 0.3, height: 0.02))]
+        let item = OfferNode("AXMenuItem", "Ctrl + Alt + Del")
+        system.window.kids = [item]
+        center.ctrlAltDelLabels = { .builtIn($0) }
+        await start()
+        await frame(ask)
+        XCTAssertEqual(card?.title, "Windows ждёт Ctrl+Alt+Del")
+        XCTAssertEqual(card?.button, "Ctrl+Alt+Del")
+        XCTAssertEqual(item.presses, 0, "без щелчка — ничего")
+        offer.accept()
+        await offer.work?.value
+        XCTAssertEqual(item.presses, 1)
+        XCTAssertEqual(system.typed, "")
+        await frame(signIn())
+        XCTAssertEqual(card?.title, "Войти в Windows?")
+        // ✕ на просьбе Ctrl+Alt+Del не прячет следующий за ней вход.
+        await frame(ask)
+        offer.dismiss()
+        await frame(ask)
+        XCTAssertNil(card)
+        await frame(signIn())
+        XCTAssertNotNil(card)
+    }
+
+    func testCtrlAltDelGoneBeforeClick() async {
+        let item = OfferNode("AXMenuItem", "Ctrl + Alt + Del")
+        system.window.kids = [item]
+        center.ctrlAltDelLabels = { .builtIn($0) }
+        await start()
+        await frame([ScreenLine("Press Ctrl+Alt+Delete to unlock", CGRect(x: 0.35, y: 0.6, width: 0.3, height: 0.02))])
+        lines = []
+        offer.accept()
+        await offer.work?.value
+        XCTAssertEqual(item.presses, 0)
+        guard case .result(let c) = offer.phase else { return XCTFail("нет сообщения") }
+        XCTAssertEqual(c.title, "Ctrl+Alt+Del не отправлен")
+    }
+
     /// Впереди старый сеанс другого компьютера: пароль нового подключения к нему не привязывается.
     func testWindowOpenBeforeConnectionIsNotOurs() async {
         for old in [1, nil] as [CGWindowID?] {
@@ -355,8 +421,44 @@ final class AdminOfferTests: XCTestCase {
 final class AdminOfferRecognitionTests: XCTestCase {
     private typealias Draw = RemoteScreenDrawing
 
-    private func find(_ image: CGImage) -> PasswordPrompt? {
-        PasswordPromptDetector.find(in: TextRecognizer.lines(image).map { ScreenLine($0.text, $0.box) })
+    private func find(_ image: CGImage, top: CGFloat = 0) -> PasswordPrompt? {
+        func read(_ image: CGImage) -> [ScreenLine] { TextRecognizer.lines(image).map { ScreenLine($0.text, $0.box) } }
+        return RemotePicture.cut(image).flatMap { PasswordPromptDetector.find(in: read($0)) } ?? PasswordPromptDetector.find(in: read(image), top: top)
+    }
+
+    /// Картинка меньше окна, вокруг поля — как у TeamViewer и AnyDesk в большом окне.
+    func testPictureSmallerThanWindow() {
+        for program in RemoteProgram.allCases {
+            for lang in Draw.Lang.allCases {
+                let note = "\(program) \(lang)"
+                let admin = PasswordPrompt(kind: .signIn, user: .shown("Admin"))
+                func seen(_ screen: CGImage) -> PasswordPrompt? { find(Draw.windowed(screen, program), top: 0.064) }
+                XCTAssertEqual(seen(Draw.signInSwitchUser(lang, user: "Admin"))?.isSame(as: admin), true, note)
+                XCTAssertEqual(seen(Draw.signIn(lang, user: "Admin", options: false))?.isSame(as: admin), true, "\(note), только язык в углу")
+                XCTAssertEqual(seen(Draw.elevation(lang, user: "Admin"))?.kind, .elevation, note)
+                XCTAssertEqual(seen(Draw.secureAttention(lang))?.kind, .secureAttention, note)
+            }
+            for (name, image) in [("сайт", Draw.webForm(fullScreen: true)), ("сайт без кнопки", Draw.webForm(fullScreen: true, button: false)),
+                                  ("шторка", Draw.lockCurtain()), ("стол", Draw.desktopOnly()), ("статья", Draw.article())] {
+                XCTAssertNil(find(Draw.windowed(image, program), top: 0.064), "\(program) \(name)")
+            }
+        }
+    }
+
+    func testPictureArea() {
+        for program in RemoteProgram.allCases {
+            let area = RemotePicture.area(Draw.windowed(Draw.signIn(.ru, user: "Admin"), program))
+            XCTAssertEqual(area.minX, 0.16, accuracy: 0.01)
+            XCTAssertEqual(area.width, 0.68, accuracy: 0.01)
+            XCTAssertEqual(area.minY, 0.2127, accuracy: 0.02)
+            XCTAssertEqual(area.height, 0.612, accuracy: 0.02)
+        }
+        XCTAssertEqual(RemotePicture.area(Draw.signIn(.ru, user: "Admin")), RemotePicture.whole, "полей нет")
+        XCTAssertEqual(RemotePicture.area(Draw.draw(300, 200, back: .black) {}), RemotePicture.whole, "чёрный экран")
+    }
+
+    func testSecureAttention() {
+        for lang in Draw.Lang.allCases { XCTAssertEqual(find(Draw.secureAttention(lang))?.kind, .secureAttention, "\(lang)") }
     }
 
     override func setUpWithError() throws {

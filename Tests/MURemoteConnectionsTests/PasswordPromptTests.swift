@@ -67,6 +67,20 @@ final class PasswordPromptTests: XCTestCase {
         XCTAssertEqual(PasswordPromptDetector.find(in: signIn([options], name: "Kassa user"))?.user, .shown("Kassa user"))
     }
 
+    func testSecureAttention() {
+        let want = PasswordPrompt(kind: .secureAttention, user: .unknown)
+        for text in ["Нажмите CTRL+ALT+DELETE, чтобы разблокировать.", "Натисніть клавіші Ctrl+Alt+Del, щоб увійти", "Press Ctrl+Alt+Delete to unlock.",
+                     "Press CTRL + ALT + DELETE to log on", "Press Ctri+Alt+Delete to unlock"] {
+            let ask = line(text, 0.4, 0.5, w: 0.2)
+            XCTAssertEqual(PasswordPromptDetector.find(in: [ask]), want, text)
+            XCTAssertEqual(PasswordPromptDetector.find(in: [ask, line("10:24", 0.45, 0.2, w: 0.1), line("четверг, 24 декабря", 0.42, 0.35, w: 0.16)]), want, text)
+            XCTAssertNil(PasswordPromptDetector.find(in: [ask] + (0..<5).map { line("Строка \($0)", 0.4, 0.55 + CGFloat($0) * 0.03) }), "документ")
+            XCTAssertNil(PasswordPromptDetector.find(in: [ask, line("10:24", 0.95, 0.97)]), "рабочий стол")
+        }
+        XCTAssertNil(PasswordPromptDetector.find(in: [line("Отправить Ctrl+Alt+Del", 0.4, 0.5, w: 0.2)]))
+        XCTAssertNil(PasswordPromptDetector.find(in: [line("Press any key", 0.4, 0.5, w: 0.2)]))
+    }
+
     func testUserMatch() {
         func match(_ screen: String, _ account: String) -> PasswordPrompt.UserMatch {
             PasswordPrompt(kind: .signIn, user: .shown(screen)).match(account: account)

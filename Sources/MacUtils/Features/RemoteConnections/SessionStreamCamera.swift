@@ -28,6 +28,53 @@ struct FrameChange {
     }
 }
 
+/// Где в окне сеанса сам удалённый экран: он бывает меньше окна, вокруг — ровные тёмные поля.
+enum RemotePicture {
+    static let whole = CGRect(x: 0, y: 0, width: 1, height: 1)
+
+    /// Удалённый экран без полей; nil — полей нет. Отдельно он читается заметно лучше, чем мелко внутри большого окна.
+    static func cut(_ image: CGImage) -> CGImage? {
+        let a = area(image), w = CGFloat(image.width), h = CGFloat(image.height)
+        guard a != whole else { return nil }
+        return image.cropping(to: CGRect(x: a.minX * w, y: a.minY * h, width: a.width * w, height: a.height * h).integral)
+    }
+
+    /// Доли картинки, начало — левый верхний угол. Полей нет или они не определились — вся картинка.
+    static func area(_ image: CGImage) -> CGRect {
+        let w = 320, h = max(1, min(640, 320 * image.height / max(image.width, 1)))
+        var pixels = [UInt8](repeating: 0, count: w * h * 4)
+        let drawn = pixels.withUnsafeMutableBytes { buffer -> Bool in
+            guard let c = CGContext(data: buffer.baseAddress, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4,
+                                    space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+            else { return false }
+            c.interpolationQuality = .medium
+            c.draw(image, in: CGRect(x: 0, y: 0, width: w, height: h))
+            return true
+        }
+        guard drawn else { return whole }
+        func pixel(_ x: Int, _ y: Int) -> [Int] { (0..<3).map { Int(pixels[(y * w + x) * 4 + $0]) } }
+        // Цвет поля — у края окна: слева или, если поля только сверху и снизу, внизу.
+        guard let back = [pixel(2, h / 2), pixel(w / 2, h - 3 > 0 ? h - 3 : 0)].first(where: { $0.max()! <= 64 && $0.max()! - $0.min()! <= 12 })
+        else { return whole }
+        func isBack(_ x: Int, _ y: Int) -> Bool { zip(pixel(x, y), back).allSatisfy { abs($0 - $1) <= 8 } }
+        func mostly(_ cells: [(Int, Int)]) -> Bool { cells.reduce(0) { $0 + (isBack($1.0, $1.1) ? 1 : 0) } * 100 >= cells.count * 98 }
+
+        // Столбцы — по средним строкам: панель программы сверху им не мешает.
+        let middle = Array(h * 3 / 10 ..< max(h * 7 / 10, h * 3 / 10 + 1))
+        func isSide(_ x: Int) -> Bool { mostly(middle.map { (x, $0) }) }
+        guard let left = (0..<w).first(where: { !isSide($0) }), let right = (0..<w).last(where: { !isSide($0) }), right > left else { return whole }
+        // Строки — по краям картинки: кнопки программы на поле сверху стоят посередине.
+        let edge = max(1, (right - left) / 8)
+        let ends = Array(left..<left + edge) + Array(right - edge + 1 ... right)
+        func isGap(_ y: Int) -> Bool { mostly(ends.map { ($0, y) }) }
+        let top = (0..<h / 2).last(where: isGap).map { $0 + 1 } ?? 0
+        let bottom = (h / 2..<h).first(where: isGap) ?? h
+        let area = CGRect(x: CGFloat(left) / CGFloat(w), y: CGFloat(top) / CGFloat(h),
+                          width: CGFloat(right + 1 - left) / CGFloat(w), height: CGFloat(bottom - top) / CGFloat(h))
+        return area.width > 0.25 && area.height > 0.25 ? area : whole
+    }
+}
+
 /// Одно окно сеанса, не чаще кадра в секунду. Неподвижный экран кадров не даёт.
 @MainActor
 final class SessionStreamCamera: NSObject, SessionCamera {

@@ -19,6 +19,8 @@ public struct PasswordPrompt: Equatable, Sendable {
         case signIn
         /// Запрос прав администратора («Контроль учетных записей»).
         case elevation
+        /// «Нажмите Ctrl+Alt+Del»: поле пароля появится после этого.
+        case secureAttention
     }
 
     public enum User: Equatable, Sendable {
@@ -110,6 +112,10 @@ public enum PasswordPromptDetector {
                                         "Remember me", "E-mail", "Email", "Электронная почта", "Електронна пошта", "Телефон", // l10n: data
                                         "Отмена", "Скасувати", "Cancel", "Подключить", "Підключити", "Connect", "Далее", "Далі", "Next", // l10n: data
                                         "Продолжить", "Продовжити", "Continue", "Submit") // l10n: data
+    private static let pressVerbs = ["Нажмите", "Натисніть", "Press"].map(fold) // l10n: data
+    private static let ctrlAltDel = plain(fold("ctrlaltdel"))
+    /// Только буквы; «l» распознавание путает с «i».
+    private static func plain(_ key: String) -> String { String(key.filter(\.isLetter).map { $0 == "l" ? "і" : $0 }) } // l10n: data
     private static let rejections = ["Неверный пароль", "Неправильный пароль", "Неверное имя пользователя или пароль", // l10n: data
                                      "Неправильний пароль", "Неправильне ім'я користувача або пароль", // l10n: data
                                      "password is incorrect", "Incorrect password"].map(fold)
@@ -123,7 +129,7 @@ public enum PasswordPromptDetector {
     /// `top` — доля картинки сверху, занятая заголовком и панелью самой программы.
     public static func find(in lines: [ScreenLine], top: CGFloat = 0) -> PasswordPrompt? {
         let items = lines.filter { $0.box.midY > top }.map { Item(text: $0.text, key: fold($0.text), box: $0.box) }.filter { !$0.key.isEmpty }
-        return elevation(items) ?? signIn(items)
+        return elevation(items) ?? signIn(items) ?? secureAttention(items)
     }
 
     /// Windows ответила, что пароль не подошёл.
@@ -176,6 +182,19 @@ public enum PasswordPromptDetector {
 
         if isLike(name.key, userName) || isLike(name.key, otherUser) { return PasswordPrompt(kind: .signIn, user: .empty) }
         return PasswordPrompt(kind: .signIn, user: .shown(name.text))
+    }
+
+    /// «Нажмите CTRL+ALT+DELETE, чтобы разблокировать» по середине почти пустого экрана.
+    private static func secureAttention(_ items: [Item]) -> PasswordPrompt? {
+        let asks = items.filter { i in
+            let letters = plain(i.key)
+            return pressVerbs.contains { i.key.hasPrefix($0) } && letters.contains(ctrlAltDel) && i.key.count < 90
+        }
+        guard asks.count == 1, let ask = asks.first, (0.3...0.7).contains(ask.box.midX),
+              !items.contains(where: { password.contains($0.key) || notWindows.contains($0.key) || isClock($0) }) else { return nil }
+        // Часы с датой на шторке, имя, язык ввода. Больше — это документ или страница о Windows.
+        let extra = items.filter { $0.box != ask.box && !isSignInOnly($0.key) && !($0.box.midY > 0.75 && ($0.box.midX < 0.3 || $0.box.midX > 0.7)) }
+        return extra.count <= 3 ? PasswordPrompt(kind: .secureAttention, user: .unknown) : nil
     }
 
     /// Надпись с парой неверно прочитанных букв («Usemame»): принять её за имя пользователя нельзя — поле на деле пустое.

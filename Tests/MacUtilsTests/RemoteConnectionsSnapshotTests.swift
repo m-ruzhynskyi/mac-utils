@@ -209,9 +209,9 @@ final class RemoteConnectionsSnapshotTests: XCTestCase {
         let admin = PasswordPrompt.User.shown("Admin")
         let phases = [offer(PasswordPrompt(kind: .signIn, user: admin)), offer(PasswordPrompt(kind: .signIn, user: .shown("Kassa"))),
                       offer(PasswordPrompt(kind: .signIn, user: .empty)), offer(PasswordPrompt(kind: .elevation, user: admin)), offer(PasswordPrompt(kind: .elevation, user: .unknown)),
-                      offer(PasswordPrompt(kind: .elevation, user: .shown("Kassa")), exact: false), offer(nil), .pill]
+                      offer(PasswordPrompt(kind: .elevation, user: .shown("Kassa")), exact: false), offer(PasswordPrompt(kind: .secureAttention, user: .unknown)), offer(nil), .pill]
         await render(VStack(alignment: .trailing, spacing: 12) {
             ForEach(Array(phases.enumerated()), id: \.offset) { _, phase in AdminOfferCard(phase: phase) }
-        }.padding(20).frame(maxHeight: .infinity, alignment: .top), size: NSSize(width: 400, height: 940), name: "rc18-admin-offer")
+        }.padding(20).frame(maxHeight: .infinity, alignment: .top), size: NSSize(width: 400, height: 1080), name: "rc18-admin-offer")
     }
 }

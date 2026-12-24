@@ -294,6 +294,9 @@ struct RemoteSectionsList: View {
                                             center.toggleFavorite(record)
                                         }
                                         Button(L("Подробности")) { model.showDetails(record) }
+                                        if record.method == nil, model.onPick == nil {
+                                            Button(L("Отправить Ctrl+Alt+Del")) { center.sendCtrlAltDel(to: record) }
+                                        }
                                         if record.hasAccountPassword {
                                             if record.method == nil, model.onPick == nil {
                                                 Button(L("Ввести пароль админа")) { center.typeAdminPassword(for: record) }

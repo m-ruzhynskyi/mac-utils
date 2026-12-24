@@ -1506,6 +1506,40 @@
         }
       }
     },
+    "Ctrl+Alt+Del не отправлен" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ctrl+Alt+Del not sent"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ctrl+Alt+Del не надіслано"
+          }
+        }
+      }
+    },
+    "Ctrl+Alt+Del отправлен" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ctrl+Alt+Del sent"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ctrl+Alt+Del надіслано"
+          }
+        }
+      }
+    },
     "Ctrl+C, Ctrl+V и Ctrl+X работают как ⌘C, ⌘V и ⌘X." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2199,6 +2233,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Windows App не встановлено — адресу скопійовано"
+          }
+        }
+      }
+    },
+    "Windows ждёт Ctrl+Alt+Del" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Windows is waiting for Ctrl+Alt+Del"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Windows чекає на Ctrl+Alt+Del"
           }
         }
       }
@@ -5387,6 +5438,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Попереду не «%@» — пароль не введено."
+          }
+        }
+      }
+    },
+    "Впереди не «%@»." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The front window isn’t “%@”."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Попереду не «%@»."
           }
         }
       }
@@ -13234,6 +13302,23 @@
         }
       }
     },
+    "Не удалось нажать этот пункт в %@. Выберите его сами в меню «Действия» окна сеанса." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn’t press this item in %@. Choose it yourself in the session window’s Actions menu."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не вдалося натиснути цей пункт у %@. Виберіть його самі в меню «Дії» вікна сеансу."
+          }
+        }
+      }
+    },
     "Не удалось перенести" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -13536,6 +13621,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Немає «Повного доступу до диска» — частина контейнерів може не видалитися."
+          }
+        }
+      }
+    },
+    "Нет доступа «Универсальный доступ»." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Accessibility access is missing."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Немає доступу «Універсальний доступ»."
           }
         }
       }
@@ -14713,6 +14815,23 @@
         }
       }
     },
+    "Окно или экран сменились. Повторите." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The window or screen changed. Try again."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Вікно або екран змінилися. Повторіть."
+          }
+        }
+      }
+    },
     "Окно к краю или в четверть" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -15168,6 +15287,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Відкрийте вікно сеансу AnyDesk або TeamViewer, поставте курсор у поле пароля й повторіть."
+          }
+        }
+      }
+    },
+    "Откройте окно сеанса, щёлкните по удалённому экрану и повторите." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open the session window, click the remote screen and try again."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Відкрийте вікно сеансу, клацніть віддалений екран і повторіть."
           }
         }
       }
@@ -15763,6 +15899,57 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Позначені файли зі Смітника буде видалено назавжди."
+          }
+        }
+      }
+    },
+    "Отправить Ctrl+Alt+Del" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Send Ctrl+Alt+Del"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Надіслати Ctrl+Alt+Del"
+          }
+        }
+      }
+    },
+    "Отправить Ctrl+Alt+Del на «%@»?" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Send Ctrl+Alt+Del to “%@”?"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Надіслати Ctrl+Alt+Del на «%@»?"
+          }
+        }
+      }
+    },
+    "Отправить в открытый сеанс через меню самой программы" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Send to the open session using the app’s own menu"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Надіслати у відкритий сеанс через меню самої програми"
           }
         }
       }
@@ -19809,6 +19996,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Постійний пароль %@"
+          }
+        }
+      }
+    },
+    "Потом — пароль" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Then the password"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Потім — пароль"
           }
         }
       }

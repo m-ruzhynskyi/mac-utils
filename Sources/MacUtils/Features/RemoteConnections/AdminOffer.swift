@@ -20,12 +20,19 @@ struct AdminOfferContent: Equatable {
     var title: String
     var detail: String
     var hint: String?
-    /// Есть кнопка «Ввести пароль».
+    /// Надпись кнопки; nil — «Ввести пароль».
+    var button: String?
+    /// Есть кнопка.
     var canType = false
     var warning = false
 
     /// `prompt == nil` — экран не виден («Запись экрана» не разрешена), предложение сразу после подключения.
     static func offer(_ prompt: PasswordPrompt?, record: ConnectionRecord, window: String, exact: Bool) -> AdminOfferContent {
+        if prompt?.kind == .secureAttention {
+            let question = exact ? nil : L("В заголовке «%@» нет ID. Это тот компьютер?", window)
+            return AdminOfferContent(title: L("Windows ждёт Ctrl+Alt+Del"), detail: question ?? "\(record.name) · \(record.displayID)",
+                                     hint: L("Потом — пароль"), button: "Ctrl+Alt+Del", canType: true, warning: !exact)
+        }
         if prompt?.user == .empty {
             return AdminOfferContent(title: L("Сначала введите имя"), detail: L("%@ · поле имени пустое", record.name), warning: true)
         }
@@ -50,7 +57,7 @@ struct AdminOfferContent: Equatable {
         switch prompt?.kind {
         case .signIn: return AdminOfferContent(title: L("Войти в Windows?"), detail: who, hint: L("Курсор — в поле «Пароль»"), canType: true)
         case .elevation: return AdminOfferContent(title: L("Нужен пароль админа"), detail: who, hint: L("Курсор — в поле «Пароль»"), canType: true)
-        case nil: return AdminOfferContent(title: L("Понадобится пароль админа?"), detail: who, hint: L("Когда появится запрос"), canType: true)
+        case .secureAttention, nil: return AdminOfferContent(title: L("Понадобится пароль админа?"), detail: who, hint: L("Когда появится запрос"), canType: true)
         }
     }
 }
@@ -87,6 +94,7 @@ final class AdminOffer {
     var recognize: @Sendable (CGImage) async -> [ScreenLine] = { image in
         await Task.detached(priority: .utility) { TextRecognizer.lines(image).map { ScreenLine($0.text, $0.box) } }.value
     }
+    var logger: RemoteLogger = RemoteConnectionsLog()
     var canCapture: () -> Bool = { Permissions.screenRecording }
     var now: () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }
     /// Рамка окна в координатах Accessibility (от верхнего левого угла).
@@ -120,6 +128,9 @@ final class AdminOffer {
     private var expires: TimeInterval?
     private var isTyping = false
     private var turn = 0
+    /// ✕ на просьбе Ctrl+Alt+Del. Отдельно от `memories`: следующий за ней вход — уже другой запрос.
+    private var isAttentionHidden = false
+    private var logged = ""
     private var latest: CGImage?
     private var isLooking = false
     private var lastLook: TimeInterval = -.infinity
@@ -234,6 +245,7 @@ final class AdminOffer {
         leave()
         guard case .success(let session) = center.adminTyper.frontSession(quietly: true), let (record, exact) = record(for: session),
               record.hasAccountPassword else {
+            log("unbound")
             refused = (front.window, front.title, now() + 5)
             return
         }
@@ -263,6 +275,7 @@ final class AdminOffer {
         turn += 1
         target = nil
         prompt = nil
+        isAttentionHidden = false
         latest = nil
         isFallback = false
         expires = nil
@@ -288,6 +301,7 @@ final class AdminOffer {
     /// Б: экран не виден — предложить один раз на окно, потом ключик.
     private func fallBack() {
         guard let target else { return }
+        log("fallback")
         isFallback = true
         if fallbackWindows.contains(where: { $0.isSame(as: target.session.window) }) { return phase = .pill }
         fallbackWindows = fallbackWindows.suffix(7) + [target.session.window]
@@ -319,23 +333,58 @@ final class AdminOffer {
                 guard let image = self.latest else { break }
                 self.latest = nil
                 let turn = self.turn
-                let lines = await self.recognize(image)
+                let seen = await self.read(image)
                 self.lastLook = self.now()
-                if turn == self.turn { self.apply(lines) }
+                if turn == self.turn { self.apply(seen.prompt, isRejected: seen.isRejected) }
             }
             self?.isLooking = false
         }
     }
 
-    private func apply(_ lines: [ScreenLine]) {
+    /// Сначала — сам удалённый экран без полей вокруг. Границы могли определиться неверно (тёмные обои) — тогда всё окно.
+    private func read(_ image: CGImage) async -> (prompt: PasswordPrompt?, isRejected: Bool) {
+        let recognize = recognize, top = target.map(chrome) ?? 0
+        var isRejected = false
+        if let screen = RemotePicture.cut(image) {
+            let lines = await recognize(screen)
+            isRejected = PasswordPromptDetector.isRejection(lines)
+            if let prompt = PasswordPromptDetector.find(in: lines) { return (prompt, isRejected) }
+        }
+        let lines = await recognize(image)
+        return (PasswordPromptDetector.find(in: lines, top: top), isRejected || PasswordPromptDetector.isRejection(lines))
+    }
+
+    /// Только код и только когда сменился.
+    private func log(_ state: String) {
+        guard state != logged else { return }
+        logged = state
+        logger.log(.adminOffer(state: state))
+    }
+
+    private static func code(_ prompt: PasswordPrompt?) -> String {
+        switch prompt?.kind {
+        case nil: return "noprompt"
+        case .signIn: return "signin"
+        case .elevation: return "elevation"
+        case .secureAttention: return "ctrlaltdel"
+        }
+    }
+
+    private func apply(_ found: PasswordPrompt?, isRejected: Bool) {
         guard let target, !isTyping, !isFallback else { return }
-        let found = PasswordPromptDetector.find(in: lines, top: chrome(target))
         prompt = found
         camera.closely = found != nil
         var memory = memory(of: target.session.window)
-        if PasswordPromptDetector.isRejection(lines) { memory.rejected(at: now()) }
+        if isRejected { memory.rejected(at: now()) }
         var allowed = false
-        if found != nil { allowed = memory.seen(at: now()) } else { memory.gone(at: now()) }
+        if found?.kind == .secureAttention {
+            memory.gone(at: now())
+            allowed = !isAttentionHidden
+        } else {
+            isAttentionHidden = false
+            if found != nil { allowed = memory.seen(at: now()) } else { memory.gone(at: now()) }
+        }
+        log(Self.code(found) + (found != nil && !allowed ? "_quiet" : ""))
         remember(memory, target.session.window)
         if let found, allowed {
             expires = nil
@@ -349,7 +398,7 @@ final class AdminOffer {
     private func chrome(_ target: Target) -> CGFloat {
         guard let frame = frameOf(target.session.window), frame.height > 0,
               !NSScreen.screens.contains(where: { $0.frame.size == frame.size }) else { return 0 }
-        return min(0.2, 64 / frame.height)
+        return min(0.2, 96 / frame.height)
     }
 
     private func memory(of window: AXNode) -> PasswordOfferMemory {
@@ -367,7 +416,9 @@ final class AdminOffer {
     func dismiss() {
         expires = nil
         if isFallback { return phase = .pill }
-        if let window = target?.session.window, case .offer = phase {
+        if prompt?.kind == .secureAttention {
+            isAttentionHidden = true
+        } else if let window = target?.session.window, case .offer = phase {
             var memory = memory(of: window)
             memory.dismissed()
             remember(memory, window)
@@ -388,6 +439,7 @@ final class AdminOffer {
         expires = nil
         let asked = prompt
         phase = .hidden
+        if asked?.kind == .secureAttention { return sendCtrlAltDel(asked, target) }
         work = Task { [weak self] in
             guard let self else { return }
             // Подсказка с вопросом показала и запись, и заголовок окна — щелчок по ней и есть подтверждение.
@@ -408,6 +460,21 @@ final class AdminOffer {
         }
     }
 
+    /// Экран «Нажмите Ctrl+Alt+Del»: после отправки Windows покажет вход, и подсказка предложит пароль.
+    private func sendCtrlAltDel(_ asked: PasswordPrompt?, _ target: Target) {
+        work = Task { [weak self] in
+            guard let self else { return }
+            let failure = await self.center.sendOfferedCtrlAltDel(into: target.session, record: target.record, confirmed: !target.exact,
+                                                                  stillAsked: { [weak self] in await self?.isStillThere(asked, target) ?? false })
+            self.isTyping = false
+            guard let failure else { return }
+            let c = RemoteHUDContent.ctrlAltDel(failure, record: target.record)
+            self.expires = self.now() + 10
+            self.phase = .result(AdminOfferContent(title: c.title, detail: c.detail ?? "", warning: true))
+            if self.timer == nil { self.hideResultLater(10) }
+        }
+    }
+
     /// Опрос уже остановлен (впереди другая программа) — погасить самим.
     private func hideResultLater(_ seconds: Double) {
         Task { [weak self] in
@@ -420,8 +487,7 @@ final class AdminOffer {
     private func isStillThere(_ asked: PasswordPrompt?, _ target: Target) async -> Bool {
         guard let asked else { return isFallback }
         guard let image = await camera.snapshot() else { return false }
-        let now = PasswordPromptDetector.find(in: await recognize(image), top: chrome(target))
-        return now.map { $0.isSame(as: asked) } ?? false
+        return await read(image).prompt.map { $0.isSame(as: asked) } ?? false
     }
 
     private static func result(_ failure: AdminPasswordFailure?, _ record: ConnectionRecord) -> AdminOfferContent {

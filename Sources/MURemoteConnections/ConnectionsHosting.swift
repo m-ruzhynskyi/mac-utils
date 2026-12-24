@@ -14,6 +14,10 @@ public enum RemoteLogEvent: Equatable, Sendable {
     case trace(stage: String, fields: [String])
     /// «Ввести пароль админа»: только код исхода и длительность.
     case adminPassword(result: String, milliseconds: Int)
+    /// Ctrl+Alt+Del действием самой программы: код исхода и длительность.
+    case ctrlAltDel(result: String, milliseconds: Int)
+    /// Подсказка «Ввести пароль»: почему появилась или нет — только код.
+    case adminOffer(state: String)
 
     /// Строка для журнала приложения.
     public var message: String {
@@ -28,6 +32,10 @@ public enum RemoteLogEvent: Equatable, Sendable {
             return "connect result=\(result) typed=\(typed ? 1 : 0) ms=\(ms)"
         case let .adminPassword(result, ms):
             return "adminpassword result=\(result) ms=\(ms)"
+        case let .ctrlAltDel(result, ms):
+            return "ctrlaltdel result=\(result) ms=\(ms)"
+        case let .adminOffer(state):
+            return "adminoffer state=\(state)"
         case let .trace(stage, fields):
             return (["connect stage=\(stage)"] + fields).joined(separator: " ")
         }

@@ -82,6 +82,11 @@ final class SystemAXNode: AXNode {
         return (attribute(kAXValueAttribute) as? NSNumber).map { $0.intValue == 1 }
     }
 
+    var identifier: String? { attribute(kAXIdentifierAttribute) as? String }
+    var isEnabled: Bool { (attribute(kAXEnabledAttribute) as? NSNumber)?.boolValue ?? true }
+
+    func cancel() -> Bool { AXUIElementPerformAction(element, kAXCancelAction as CFString) == .success }
+
     var defaultButton: AXNode? { element(kAXDefaultButtonAttribute).map(SystemAXNode.init) }
 
     func isSame(as other: AXNode) -> Bool {
@@ -141,6 +146,8 @@ final class SystemAXAccess: AXAccess {
     func focusedElement(ofProcess pid: Int32) -> AXNode? { element(kAXFocusedUIElementAttribute, ofProcess: pid) }
 
     func focusedWindow(ofProcess pid: Int32) -> AXNode? { element(kAXFocusedWindowAttribute, ofProcess: pid) }
+
+    func menuBar(ofProcess pid: Int32) -> AXNode? { element(kAXMenuBarAttribute, ofProcess: pid) }
 
     private func element(_ name: String, ofProcess pid: Int32) -> AXNode? {
         var value: CFTypeRef?

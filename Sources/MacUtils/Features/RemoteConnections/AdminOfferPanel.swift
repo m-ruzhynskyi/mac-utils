@@ -52,7 +52,7 @@ struct AdminOfferCard: View {
             }
             if c.canType {
                 HStack(spacing: DS.Space.s) {
-                    Button(L("Ввести пароль"), action: onType).buttonStyle(.graphite(.primary, size: .compact))
+                    Button(c.button ?? L("Ввести пароль"), action: onType).buttonStyle(.graphite(.primary, size: .compact))
                     if let hint = c.hint {
                         Text(hint).font(DS.Font.rowSub).foregroundStyle(.dsMute).fixedSize(horizontal: false, vertical: true)
                     }

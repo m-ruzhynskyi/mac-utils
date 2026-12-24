@@ -1,4 +1,5 @@
 import AppKit
+import MURemoteConnections
 
 /// Выдуманный экран Windows: рисуется в память, настоящий экран не снимается.
 enum RemoteScreenDrawing {
@@ -152,6 +153,47 @@ enum RemoteScreenDrawing {
             text("Пароль", 830, 500, 14, .gray)
             text("ОК", 800, 590, 14, .black)
             text("Отмена", 1000, 590, 14, .black)
+        }
+    }
+
+    /// «Нажмите Ctrl+Alt+Del» перед входом.
+    static func secureAttention(_ l: Lang) -> CGImage {
+        let ask = [Lang.ru: "Нажмите CTRL+ALT+DELETE, чтобы разблокировать", .uk: "Натисніть Ctrl+Alt+Delete, щоб розблокувати",
+                   .en: "Press Ctrl+Alt+Delete to unlock"][l]!
+        return draw {
+            text("10:24", 960, 250, 120, center: true)
+            text("24.12", 960, 400, 40, center: true)
+            text(ask, 960, 700, 24, center: true)
+        }
+    }
+
+    /// Вход с кнопкой «Сменить пользователя», языком и значками в углу.
+    static func signInSwitchUser(_ l: Lang, user: String) -> CGImage {
+        let t = words(l)
+        return draw {
+            box(870, 330, 180, 180, NSColor(white: 0.8, alpha: 1))
+            text(user, 960, 530, 40, center: true)
+            box(815, 610, 290, 36, .white)
+            text(t.password, 827, 618, 15, .darkGray)
+            text(t.switchUser, 960, 700, 15, center: true)
+            text(l == .uk ? "УКР" : l == .ru ? "РУС" : "ENG", 1690, 1020, 15)
+            NSColor.white.setStroke()
+            for x in [1770, 1830] as [CGFloat] { NSBezierPath(ovalIn: NSRect(x: x, y: 1020, width: 20, height: 20)).stroke() }
+        }
+    }
+
+    /// Окно программы больше картинки: вокруг неё ровные поля, сверху — панель самой программы.
+    static func windowed(_ screen: CGImage, _ program: RemoteProgram, width: CGFloat = 2400, height: CGFloat = 1500, scale: CGFloat = 0.85) -> CGImage {
+        let back = program == .teamViewer ? NSColor.black : NSColor(white: 0.12, alpha: 1)
+        return draw(width, height, back: back) {
+            box(0, 0, width, 56, NSColor(white: 0.9, alpha: 1))
+            text("KASSA-2", width / 2, 18, 15, .black, center: true)
+            let labels = ["Действия", "Просмотр", "Общение", "Файлы"]
+            if program == .anyDesk { box(0, 56, width, 44, NSColor(white: 0.85, alpha: 1)) }
+            for (i, label) in labels.enumerated() { text(label, width / 2 - 200 + CGFloat(i) * 110, 68, 15, program == .anyDesk ? .black : .white) }
+            let w = CGFloat(screen.width) * scale, h = CGFloat(screen.height) * scale
+            let rect = NSRect(x: (width - w) / 2, y: (height - h) / 2 + 28, width: w, height: h)
+            NSImage(cgImage: screen, size: rect.size).draw(in: rect, from: .zero, operation: .copy, fraction: 1, respectFlipped: true, hints: nil)
         }
     }
 

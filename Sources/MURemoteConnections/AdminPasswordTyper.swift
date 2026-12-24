@@ -45,6 +45,8 @@ public enum AdminPasswordFailure: Equatable, Sendable {
     case untrustedProgram(RemoteProgram)
     /// Подсказка: к моменту ввода запроса пароля на экране уже нет.
     case promptGone
+    /// В программе не нашлось её пункта «Отправить Ctrl+Alt+Del», или он не нажимается.
+    case noCtrlAltDel(RemoteProgram)
     case notInFile
     /// Окно называет другое подключение, не то, что выбрали.
     case otherSession
@@ -66,6 +68,7 @@ public enum AdminPasswordFailure: Equatable, Sendable {
         case .needsConfirmation: return "confirm"
         case .untrustedProgram: return "untrusted"
         case .promptGone: return "promptgone"
+        case .noCtrlAltDel: return "noctrlaltdel"
         case .notInFile: return "notinfile"
         case .otherSession: return "othersession"
         case .noPassword: return "nopassword"
@@ -104,11 +107,11 @@ public final class AdminPasswordTyper {
         let focus: AXNode?
     }
 
-    private let ax: AXAccess
-    private let launcher: AppLauncher
+    let ax: AXAccess
+    let launcher: AppLauncher
     private let keyboard: SessionKeyboard
-    private let clock: RemoteClock
-    private let logger: RemoteLogger?
+    let clock: RemoteClock
+    let logger: RemoteLogger?
     public var timing = Timing()
 
     public init(ax: AXAccess, launcher: AppLauncher, keyboard: SessionKeyboard, clock: RemoteClock = SystemClock(),
@@ -270,7 +273,7 @@ public final class AdminPasswordTyper {
     private func canType(_ session: Session) -> Bool { isIntact(session) && !keyboard.modifiersHeld }
 
     /// Впереди тот же процесс, у него то же окно с тем же заголовком (вкладку не сменили) и тот же фокус.
-    private func isIntact(_ session: Session) -> Bool {
+    func isIntact(_ session: Session) -> Bool {
         guard launcher.frontmostProcess == session.pid,
               launcher.bundleID(ofProcess: session.pid) == session.program.bundleID,
               let window = ax.focusedWindow(ofProcess: session.pid), window.isSame(as: session.window),
@@ -282,11 +285,11 @@ public final class AdminPasswordTyper {
         }
     }
 
-    private func isGenuine(_ pid: Int32, _ program: RemoteProgram) -> Bool {
+    func isGenuine(_ pid: Int32, _ program: RemoteProgram) -> Bool {
         launcher.bundleID(ofProcess: pid) == program.bundleID && launcher.teamID(ofProcess: pid) == program.teamID
     }
 
-    private func wait(_ limit: Int, until ready: () -> Bool) async -> Bool {
+    func wait(_ limit: Int, until ready: () -> Bool) async -> Bool {
         let start = clock.milliseconds
         while !ready() {
             guard clock.milliseconds - start < limit else { return false }
