@@ -161,6 +161,12 @@ struct RemoteSettingsPage: View {
                 systemImage: "key") {
                 Keycap(action: .adminPassword)
             }
+            ToggleRow(L("Предлагать пароль админа"),
+                      subtitle: Permissions.screenRecording
+                          ? L("Когда в сеансе появится вход в Windows или запрос прав. Без вашего щелчка ничего не вводится")
+                          : L("Сразу после подключения. С разрешением «Запись экрана» — именно когда Windows просит пароль"),
+                      systemImage: "key.viewfinder",
+                      isOn: Binding(get: { center.offersAdminPassword }, set: { center.offersAdminPassword = $0; AdminOffer.shared.sync() }))
             Row(L("Ждать окно пароля"), subtitle: L("Если окно не появилось — считаем автологином"), systemImage: "timer") {
                 Segmented(selection: Binding(get: { center.timeoutSeconds }, set: { center.timeoutSeconds = $0 }),
                           options: [10, 20, 40].map { ($0, L("%@ с", "\($0)")) })

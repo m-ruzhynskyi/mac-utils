@@ -66,6 +66,19 @@ extension RemoteConnectionsCenter {
         if notifySuccess { showHUD(.adminPasswordTyped(record)) }
     }
 
+    /// Из подсказки (`AdminOffer`) после щелчка человека: те же проверки, что и по кнопке.
+    func typeOfferedPassword(into session: AdminPasswordTyper.Session, record: ConnectionRecord, confirmed: Bool,
+                             stillAsked: @escaping () async -> Bool) async -> AdminPasswordFailure? {
+        guard adminTask == nil else { return .interrupted(partial: false) }
+        var failure: AdminPasswordFailure?
+        runAdmin { center in
+            failure = await center.adminTyper.type(into: session, record: record, among: center.snapshot.records, confirmed: confirmed,
+                                                   stillAsked: stillAsked) { try await center.lookupAdminPassword(for: record) }
+        }
+        await adminTask?.value
+        return failure
+    }
+
     /// Список может ещё читаться: сочетание нажали сразу после запуска.
     private func recordsReady() async -> Bool {
         start()
@@ -118,6 +131,9 @@ extension RemoteHUDContent {
             return RemoteHUDContent(tone: .danger, title: L("Подпись %@ не подтверждена", program.title),
                                     detail: L("Пароль не введён: запущенная программа подписана не разработчиком %@.", program.title),
                                     actions: [.close])
+        case .promptGone:
+            return RemoteHUDContent(tone: .warning, title: L("Запроса пароля уже нет"),
+                                    detail: L("Экран изменился, пока вы нажимали. Ничего не введено."), actions: [.close])
         case .notInFile:
             return RemoteHUDContent(tone: .warning, title: L("Этого подключения нет в файле"),
                                     detail: L("Пароль не введён. Добавьте компьютер с этим ID в файл подключений."),

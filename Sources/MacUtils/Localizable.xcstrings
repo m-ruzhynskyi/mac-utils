@@ -103,6 +103,23 @@
         }
       }
     },
+    "%@ · поле имени пустое" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ · user name field is empty"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ · поле імені порожнє"
+          }
+        }
+      }
+    },
     "%@ · правка — в Excel" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -3642,6 +3659,23 @@
         }
       }
     },
+    "В заголовке «%@» нет ID. Это тот компьютер?" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The title “%@” has no ID. Is this the right computer?"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "У заголовку «%@» немає ID. Це той комп’ютер?"
+          }
+        }
+      }
+    },
     "В заголовке окна «%@» нет точного ID этой записи. Убедитесь, что открыт тот самый компьютер." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -4199,6 +4233,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Введіть пароль вручну"
+          }
+        }
+      }
+    },
+    "Ввести пароль" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Type Password"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ввести пароль"
           }
         }
       }
@@ -5238,6 +5289,23 @@
         }
       }
     },
+    "Войти в Windows?" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sign in to Windows?"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Увійти у Windows?"
+          }
+        }
+      }
+    },
     "Восемь своих зимних картин; ставятся только кнопкой в окне обоев" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -5676,6 +5744,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Уся розшифровка йде в ChatGPT або Claude. Без цього звіт — за кнопкою біля зустрічі."
+          }
+        }
+      }
+    },
+    "Всё равно от «%@»" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Use “%@” anyway"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Усе одно від «%@»"
           }
         }
       }
@@ -6887,6 +6972,23 @@
         }
       }
     },
+    "Да, это он" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Yes, that’s it"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Так, це він"
+          }
+        }
+      }
+    },
     "Два дефиса превращаются в тире." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -7410,6 +7512,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Інше %@"
+          }
+        }
+      }
+    },
+    "Другой пользователь" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Different user"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Інший користувач"
           }
         }
       }
@@ -8702,6 +8821,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Запам’ятати зараз"
+          }
+        }
+      }
+    },
+    "Запроса пароля уже нет" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The password prompt is gone"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Запиту пароля вже немає"
           }
         }
       }
@@ -10429,6 +10565,23 @@
         }
       }
     },
+    "Когда в сеансе появится вход в Windows или запрос прав. Без вашего щелчка ничего не вводится" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "When Windows sign-in or an admin prompt appears in a session. Nothing is typed until you click"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Коли в сеансі з’явиться вхід у Windows або запит прав. Без вашого клацання нічого не вводиться"
+          }
+        }
+      }
+    },
     "Когда голова сильно повёрнута" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -10442,6 +10595,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Коли голову сильно повернуто"
+          }
+        }
+      }
+    },
+    "Когда появится запрос" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "When the prompt appears"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Коли з’явиться запит"
           }
         }
       }
@@ -10816,6 +10986,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Курсив"
+          }
+        }
+      }
+    },
+    "Курсор — в поле «Пароль»" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cursor in the password field"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Курсор — у полі «Пароль»"
           }
         }
       }
@@ -11989,6 +12176,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "На титрах у кінці серії, якщо в плейлисті є наступний файл"
+          }
+        }
+      }
+    },
+    "На экране «%@», в подключении — «%@»." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The screen shows “%@”, the connection has “%@”."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "На екрані «%@», у підключенні — «%@»."
           }
         }
       }
@@ -13791,6 +13995,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Потрібен дозвіл «Універсальний доступ»"
+          }
+        }
+      }
+    },
+    "Нужен пароль админа" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Admin password needed"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Потрібен пароль адміна"
           }
         }
       }
@@ -16409,6 +16630,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Пароль не введено: запущену програму підписав не розробник %@."
+          }
+        }
+      }
+    },
+    "Пароль от «%@»?" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Password for “%@”?"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Пароль від «%@»?"
           }
         }
       }
@@ -19252,6 +19490,23 @@
         }
       }
     },
+    "Понадобится пароль админа?" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Will you need the admin password?"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Знадобиться пароль адміна?"
+          }
+        }
+      }
+    },
     "Поправка плавно выключается, чтобы глаза не выглядели странно" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -19673,6 +19928,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Мініатюра кожного вікна"
+          }
+        }
+      }
+    },
+    "Предлагать пароль админа" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Offer the admin password"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Пропонувати пароль адміна"
           }
         }
       }
@@ -23383,6 +23655,23 @@
         }
       }
     },
+    "Сначала введите имя" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enter the user name first"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Спочатку введіть ім’я"
+          }
+        }
+      }
+    },
     "Сначала включите «Взгляд в камеру»" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -24144,6 +24433,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Запитає: %@"
+          }
+        }
+      }
+    },
+    "Сразу после подключения. С разрешением «Запись экрана» — именно когда Windows просит пароль" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Right after connecting. With Screen Recording allowed, exactly when Windows asks for the password"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Одразу після підключення. З дозволом «Запис екрана» — саме коли Windows просить пароль"
           }
         }
       }
@@ -27527,6 +27833,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Екран для панелі"
+          }
+        }
+      }
+    },
+    "Экран изменился, пока вы нажимали. Ничего не введено." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The screen changed while you were clicking. Nothing was typed."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Екран змінився, поки ви натискали. Нічого не введено."
           }
         }
       }

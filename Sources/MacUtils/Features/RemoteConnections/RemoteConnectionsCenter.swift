@@ -22,6 +22,8 @@ enum RemotePref {
     static let timeout = "remoteConnectionsTimeout"
     /// Показывать HUD «Подключено» (ошибки показываются всегда).
     static let notify = "remoteConnectionsNotify"
+    /// Самому предлагать пароль админа, когда Windows на той стороне его просит.
+    static let offerPassword = "remoteConnectionsOfferPassword"
     /// Вкладка «Удалённые» уже добавлена в панель 🔧 (один раз при обновлении).
     static let panelTabAdded = "panelTabsRemoteAdded"
 }
@@ -269,6 +271,15 @@ final class RemoteConnectionsCenter: ObservableObject {
         set { defaults.set(newValue, forKey: RemotePref.notify); objectWillChange.send() }
     }
 
+    /// Подсказка «Ввести пароль» у окна сеанса (`AdminOffer`). Без щелчка ничего не вводится.
+    var offersAdminPassword: Bool {
+        get { defaults.object(forKey: RemotePref.offerPassword) as? Bool ?? true }
+        set { defaults.set(newValue, forKey: RemotePref.offerPassword); objectWillChange.send() }
+    }
+
+    /// Сеанс открылся. В тестах подменяется.
+    var onConnected: (ConnectionRecord, RemoteProgram) -> Void = { AdminOffer.shared.connected($0, $1) }
+
     // MARK: Подключение
 
     private lazy var launcher = WorkspaceLauncher()
@@ -348,6 +359,7 @@ final class RemoteConnectionsCenter: ObservableObject {
             if opened, outcome.isSuccess {
                 ConnectionLists.noteConnected(record, in: self.prefs)
                 self.recents = self.prefs.recentIDs
+                self.onConnected(record, program)
             }
             if outcome == .failed(.entryGone) { self.store.reload() }
             // Запасной путь — вставить ID вручную. Только ID: пароль в буфер обмена не попадает никогда.
