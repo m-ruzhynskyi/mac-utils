@@ -285,8 +285,9 @@ public final class WindowParking {
             Log.hiddenScreen.info("окно \(id) за угол экрана не ставится: беру запасной дисплей")
             guard await display.open(for: window.frame) else { return .notMoved }
             settleLayout()
-            // Пока дисплей появлялся, окно могли закрыть или свернуть.
-            guard let window = visible(id, pid) else { return .notHere }
+            // Пока дисплей появлялся, окно могли закрыть или свернуть. Рамку отсюда не берём: macOS ещё может отдавать место за краем
+            // после пробы, и оно записалось бы как место, куда вернуть окно.
+            guard visible(id, pid) != nil else { return .notHere }
             guard putOnDisplay(window) else { return .notMoved }
         }
         Log.hiddenScreen.info("окно \(id) убрано с экрана, всего \(self.parked.count)")

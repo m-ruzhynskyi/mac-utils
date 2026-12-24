@@ -32,6 +32,9 @@ final class WindowParkingTests: XCTestCase {
     /// Столько вопросов подряд macOS ещё отдаёт прежнюю рамку.
     private var lag = 0
     private var stale: (id: CGWindowID, frame: CGRect, left: Int)?
+    /// То же для списка всех окон, после обычного переноса.
+    private var listLag = 0
+    private var listStale: (id: CGWindowID, frame: CGRect, left: Int)?
     private let main = CGRect(x: 0, y: 0, width: 1710, height: 1112), side = CGRect(x: -1135, y: 0, width: 1135, height: 789)
     private var screens: [CGRect] = []
     private var windows: [HiddenWindowInfo] = []
@@ -64,7 +67,12 @@ final class WindowParkingTests: XCTestCase {
     private func parking() -> WindowParking {
         var system = ParkingSystem()
         system.physical = { self.screens }
-        system.windows = { self.windows.filter { !self.away.contains($0.id) } }
+        system.windows = {
+            let listed = self.windows.filter { !self.away.contains($0.id) }
+            guard let late = self.listStale, late.left > 0 else { return listed }
+            self.listStale?.left -= 1
+            return listed.map { $0.id == late.id ? self.window($0.id, pid: $0.pid, late.frame) : $0 }
+        }
         system.find = { id in
             guard let found = self.windows.first(where: { $0.id == id }), let stale = self.stale, stale.id == id, stale.left > 0 else { return self.windows.first { $0.id == id } }
             self.stale?.left -= 1
@@ -86,7 +94,8 @@ final class WindowParkingTests: XCTestCase {
         system.isSecret = { $0.map(self.secret.contains) ?? !self.secret.isEmpty }
         system.handOver = { self.handed[$0] = $1 }
         system.move = { window, origin, size in
-            guard !self.stuck.contains(window.id), self.frame(window.id) != nil else { return false }
+            guard !self.stuck.contains(window.id), let before = self.frame(window.id) else { return false }
+            self.listStale = (window.id, before, self.listLag)
             self.place(window.id, CGRect(origin: origin, size: size))
             return true
         }
@@ -229,6 +238,20 @@ final class WindowParkingTests: XCTestCase {
         now += WarmDisplayRules.idleLimit
         parking.check()
         XCTAssertTrue(hosts[0].isClosed)
+    }
+
+    /// Дисплей уже открыт, а macOS ещё отдаёт место за краем после пробы: вернуть надо туда, где окно стояло.
+    func testLateFrameIsNotHome() async {
+        let parking = parking(), home = frame(20)
+        shift = 40
+        do { let failure = await parking.park(10, pid: 5); XCTAssertNil(failure) }
+        listLag = 1
+        do { let failure = await parking.park(20, pid: 6); XCTAssertNil(failure) }
+        XCTAssertEqual(hosts.count, 1)
+        XCTAssertEqual(parking.homes[20], home)
+        XCTAssertEqual(saved.first { $0.id == 20 }?.home, home)
+        XCTAssertTrue(parking.unpark(20))
+        XCTAssertEqual(frame(20), home)
     }
 
     func testDisplayLostAndQuitReturnWindows() async {
