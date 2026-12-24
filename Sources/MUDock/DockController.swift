@@ -1102,11 +1102,7 @@ package final class DockPanel: NSPanel {
             pressedAt = nil
             guard isDragging else { break }
             isDragging = false
-            // Содержимому — «отпустили далеко в стороне»: нажатие кнопки отменяется.
-            if let away = NSEvent.mouseEvent(with: .leftMouseUp, location: CGPoint(x: -100_000, y: -100_000), modifierFlags: [], timestamp: event.timestamp,
-                                             windowNumber: windowNumber, context: nil, eventNumber: event.eventNumber, clickCount: 1, pressure: 0) {
-                super.sendEvent(away)
-            }
+            if let away = event.releasedAway(in: self) { super.sendEvent(away) }
             _ = onDrag(.ended(point))
             return
         default: break

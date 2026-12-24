@@ -503,12 +503,25 @@ package final class DockWidgetsCenter: ObservableObject, DockWidgets {
         let start = card.target != nil ? CGPoint(x: card.frame.midX, y: card.frame.minY + 40) : NSEvent.mouseLocation
         closeCard()
         out.insert(id)
-        let popout = MiniWindowPopout(tile: tile, aspect: aspect(tile), center: start, open: { [weak self] in self?.open(tile) },
-                                      back: { [weak self] in self?.putBack(id) })
+        let popout = MiniWindowPopout(tile: tile, aspect: aspect(tile), center: start, areas: system.areas, saved: settings.popouts[id.uuidString] ?? [:],
+                                      open: { [weak self] in self?.open(tile) }, back: { [weak self] in self?.putBack(id) },
+                                      placed: { [weak self] in self?.place(id, on: $0, $1) })
         popouts[id] = popout
         popout.show(veil())
         noteWindows()
         refreshPanel()
+    }
+
+    /// Окно подвинули: в следующий раз на этом экране оно встанет туда же.
+    private func place(_ id: UUID, on screen: String, _ frame: CGRect) {
+        let known = Set(settings.windows.map(\.id.uuidString))
+        var next = settings.popouts.filter { known.contains($0.key) }
+        next[id.uuidString, default: [:]][screen] = frame
+        isQuiet = true
+        settings.popouts = next
+        isQuiet = false
+        // Другой размер — другая чёткость картинки.
+        lastTick = 0
     }
 
     package func putBack(_ id: UUID) {
@@ -521,6 +534,7 @@ package final class DockWidgetsCenter: ObservableObject, DockWidgets {
     /// Звонок на «Скрытом экране»: панели нет — вытащенных окон тоже. Кончился — они там же.
     private func syncPopouts() {
         let isHidden = system.isPanelAway()
+        for popout in popouts.values where popout.isShown { popout.keepInside() }
         let wrong = popouts.values.filter { $0.isShown == isHidden }
         guard !wrong.isEmpty else { return }
         for popout in wrong { isHidden ? popout.hide() : popout.show(veil()) }
@@ -528,6 +542,7 @@ package final class DockWidgetsCenter: ObservableObject, DockWidgets {
     }
 
     /// Для тестов: сколько вытащенных окон на экране.
+    func popout(_ id: UUID) -> MiniWindowPopout? { popouts[id] }
     var shownPopouts: Int { popouts.values.filter(\.isShown).count }
 
     private func closePopouts() {

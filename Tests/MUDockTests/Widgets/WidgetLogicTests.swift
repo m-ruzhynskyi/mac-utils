@@ -106,6 +106,39 @@ final class WidgetLogicTests: XCTestCase {
         XCTAssertEqual(MiniWindowMatch.find(untitled, in: [window(7, pid: 20, title: ""), window(8, pid: 20, title: "")]), .missing)
     }
 
+    // MARK: Вытащенное окно
+
+    func testPopoutGrip() {
+        let frame = CGRect(x: 0, y: 0, width: 300, height: 200)
+        for (point, x, y) in [(CGPoint(x: 150, y: 100), 0, 0), (CGPoint(x: 290, y: 10), 1, -1), (CGPoint(x: 5, y: 190), -1, 1), (CGPoint(x: 298, y: 100), 1, 0),
+                              (CGPoint(x: 150, y: 2), 0, -1), (CGPoint(x: 290, y: 100), 0, 0)] {
+            XCTAssertEqual(PopoutPlace.grip(at: point, in: frame), PopoutPlace.Grip(x: CGFloat(x), y: CGFloat(y)), "\(point)")
+        }
+    }
+
+    /// Любой угол и край, любой размах: окно на экране, пропорции прежние, закреплённая сторона стоит.
+    func testPopoutResizeStaysOnScreen() {
+        let area = CGRect(x: 0, y: 50, width: 1000, height: 700), bar: CGFloat = 40
+        for start in [CGRect(x: 300, y: 300, width: 320, height: 240), CGRect(x: 0, y: 50, width: 360, height: 76), CGRect(x: 700, y: 400, width: 240, height: 300)] {
+            for x in [-1, 0, 1] { for y in [-1, 0, 1] where x != 0 || y != 0 { for move in [-2000, -30, 0, 30, 2000] {
+                let grip = PopoutPlace.Grip(x: CGFloat(x), y: CGFloat(y)), note = "\(start) \(x) \(y) \(move)"
+                let next = PopoutPlace.resized(start, grip, by: CGSize(width: move, height: move), in: area, bar: bar)
+                XCTAssertTrue(area.contains(next), note)
+                XCTAssertEqual(x < 0 ? next.maxX : next.minX, x < 0 ? start.maxX : start.minX, note)
+                XCTAssertEqual(y > 0 ? next.minY : next.maxY, y > 0 ? start.minY : start.maxY, note)
+                XCTAssertEqual(next.height - bar, next.width / (start.width / (start.height - bar)), accuracy: 1.01, note)
+                XCTAssertGreaterThanOrEqual(next.width, min(start.width, PopoutPlace.minWidth), note)
+            } } }
+        }
+    }
+
+    func testPopoutPlacesSurviveDamage() throws {
+        var settings = DockWidgetSettings()
+        settings.popouts = ["t": ["good": CGRect(x: 1, y: 2, width: 300, height: 200), "bad": CGRect(x: 0, y: 0, width: 0, height: 0)]]
+        XCTAssertEqual(try JSONDecoder().decode(DockWidgetSettings.self, from: JSONEncoder().encode(settings)).popouts, ["t": ["good": CGRect(x: 1, y: 2, width: 300, height: 200)]])
+        XCTAssertEqual(try JSONDecoder().decode(DockWidgetSettings.self, from: Data(#"{"music":true,"popouts":7}"#.utf8)).popouts, [:])
+    }
+
     // MARK: Захват
 
     func testPlanTakesOnlyThePartAtTileSize() {

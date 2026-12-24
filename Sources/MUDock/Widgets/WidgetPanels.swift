@@ -173,30 +173,38 @@ final class WidgetEdgeMark {
     func close() { panel.orderOut(nil); panel.contentView = nil }
 }
 
-/// Вытащенная плитка (W8): маленькое окно поверх всех, двигается за любое место, размер — за край.
+/// Вытащенная плитка (W8): маленькое окно поверх всех, двигается за любое место, размер — за угол или край.
+/// Тянем сами: системное перетаскивание за фон в окне с содержимым SwiftUI не срабатывает.
 @MainActor
 final class MiniWindowPopout {
     static let bar: CGFloat = 40
-    private let panel: NSPanel
+    let panel: PopoutPanel
+    private let areas: @MainActor () -> [PopoutPlace.Area]
 
-    init(tile: MiniWindowTile, aspect: CGFloat, center: CGPoint, open: @escaping () -> Void, back: @escaping () -> Void) {
+    /// `saved` — места на экранах, от угла видимой части; `placed` — человек подвинул окно или сменил размер.
+    init(tile: MiniWindowTile, aspect: CGFloat, center: CGPoint, areas: @escaping @MainActor () -> [PopoutPlace.Area], saved: [String: CGRect],
+         open: @escaping () -> Void, back: @escaping () -> Void, placed: @escaping @MainActor (String, CGRect) -> Void) {
+        self.areas = areas
         let picture = WidgetCard.picture(aspect: aspect, most: CGSize(width: 360, height: 260))
         let size = CGSize(width: max(picture.width, 240), height: picture.height + Self.bar)
-        panel = PopoutPanel(contentRect: CGRect(x: center.x - size.width / 2, y: center.y, width: size.width, height: size.height),
-                            styleMask: [.borderless, .resizable, .nonactivatingPanel], backing: .buffered, defer: true)
+        var frame = CGRect(x: center.x - size.width / 2, y: center.y, width: size.width, height: size.height)
+        if let area = PopoutPlace.area(at: center, in: areas()) {
+            if let place = saved[area.key] { frame = place.offsetBy(dx: area.frame.minX, dy: area.frame.minY) }
+            frame = PopoutPlace.inside(frame, area.frame)
+        }
+        panel = PopoutPanel(contentRect: frame, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)
         panel.isOpaque = false
         panel.backgroundColor = .clear
         panel.hasShadow = true
         panel.isReleasedWhenClosed = false
         panel.hidesOnDeactivate = false
         panel.level = .floating
-        panel.isMovableByWindowBackground = true
-        panel.minSize = CGSize(width: 200, height: 120)
+        panel.isMovable = false
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle]
         panel.contentView = FirstMouseHostingView(rootView: MiniWindowPopoutView(tile: tile, open: open, back: back))
-        if let area = (NSScreen.screens.first { $0.frame.contains(center) } ?? .main)?.visibleFrame {
-            panel.setFrameOrigin(CGPoint(x: min(max(panel.frame.minX, area.minX), area.maxX - size.width), y: min(max(panel.frame.minY, area.minY), area.maxY - size.height)))
-        }
+        panel.setFrame(frame, display: false)
+        panel.areas = areas
+        panel.placed = placed
     }
 
     var windowNumber: Int { panel.windowNumber }
@@ -209,13 +217,93 @@ final class MiniWindowPopout {
     /// Пока окна не было, трансляция могла начаться: каждый раз — как новое.
     func show(_ veil: DockVeil) {
         isShown = true
+        keepInside()
         veil.reveal(panel, isNew: true) { panel.orderFrontRegardlessOnScreen("Dock: вытащенное мини-окно") }
     }
     func close() { panel.orderOut(nil); panel.contentView = nil }
 
-    private final class PopoutPanel: NSPanel {
-        override var canBecomeKey: Bool { false }
-        override var canBecomeMain: Bool { false }
+    /// Монитор отключили или сменили разрешение: окно не остаётся за экраном.
+    func keepInside() {
+        let frame = panel.frame
+        guard !panel.isDragging, let area = PopoutPlace.area(at: CGPoint(x: frame.midX, y: frame.midY), in: areas()) else { return }
+        let next = PopoutPlace.inside(frame, area.frame)
+        if next != frame { panel.setFrame(next, display: true) }
+    }
+}
+
+/// Перетаскивание ловим до содержимого, как в `DockPanel`: иначе отпущенная кнопка сработала бы как клик.
+final class PopoutPanel: NSPanel {
+    var areas: @MainActor () -> [PopoutPlace.Area] = { [] }
+    var placed: @MainActor (String, CGRect) -> Void = { _, _ in }
+    /// Место курсора на экране: у события оно считается от окна, а окно под ним едет.
+    var pointer: @MainActor (NSEvent) -> CGPoint = { _ in NSEvent.mouseLocation }
+    private var pressed: (point: CGPoint, frame: CGRect, grip: PopoutPlace.Grip)?
+    private(set) var isDragging = false
+
+    override var canBecomeKey: Bool { false }
+    override var canBecomeMain: Bool { false }
+
+    override func sendEvent(_ event: NSEvent) {
+        switch event.type {
+        case .leftMouseDown:
+            let point = pointer(event)
+            isDragging = false
+            pressed = event.modifierFlags.contains(.control) ? nil : (point, frame, PopoutPlace.grip(at: point, in: frame))
+        case .leftMouseDragged:
+            guard let pressed else { break }
+            let point = pointer(event), move = CGSize(width: point.x - pressed.point.x, height: point.y - pressed.point.y)
+            if !isDragging { isDragging = hypot(move.width, move.height) >= DockDrag.threshold }
+            guard isDragging else { break }
+            drag(pressed.frame, pressed.grip, by: move, to: point)
+            return
+        case .leftMouseUp:
+            pressed = nil
+            guard isDragging else { break }
+            isDragging = false
+            if let away = event.releasedAway(in: self) { super.sendEvent(away) }
+            if let area = PopoutPlace.area(at: CGPoint(x: frame.midX, y: frame.midY), in: areas()) {
+                placed(area.key, frame.offsetBy(dx: -area.frame.minX, dy: -area.frame.minY))
+            }
+            return
+        default: break
+        }
+        super.sendEvent(event)
+    }
+
+    private func drag(_ start: CGRect, _ grip: PopoutPlace.Grip, by move: CGSize, to point: CGPoint) {
+        // Двигаем — на экран под курсором, размер меняем — на том, где окно стоит.
+        let anchor = grip.isMove ? point : CGPoint(x: start.midX, y: start.midY)
+        guard let area = PopoutPlace.area(at: anchor, in: areas())?.frame else { return }
+        if grip.isMove {
+            setFrame(PopoutPlace.inside(start.offsetBy(dx: move.width, dy: move.height), area), display: true)
+        } else {
+            setFrame(PopoutPlace.resized(start, grip, by: move, in: area, bar: MiniWindowPopout.bar), display: true)
+            invalidateShadow()
+        }
+    }
+}
+
+extension NSEvent {
+    /// Содержимому — «отпустили далеко в стороне»: нажатие кнопки под курсором отменяется.
+    @MainActor
+    func releasedAway(in window: NSWindow) -> NSEvent? {
+        NSEvent.mouseEvent(with: .leftMouseUp, location: CGPoint(x: -100_000, y: -100_000), modifierFlags: [], timestamp: timestamp,
+                           windowNumber: window.windowNumber, context: nil, eventNumber: eventNumber, clickCount: 1, pressure: 0)
+    }
+}
+
+/// Уголок «размер меняется здесь».
+private struct PopoutCorner: View {
+    var body: some View {
+        Path { path in
+            for step in [CGFloat(0), 4] {
+                path.move(to: CGPoint(x: 8, y: step))
+                path.addLine(to: CGPoint(x: step, y: 8))
+            }
+        }
+        .stroke(Color.dsMute, style: StrokeStyle(lineWidth: 1.5, lineCap: .round))
+        .frame(width: 8, height: 8).padding(5)
+        .allowsHitTesting(false).accessibilityHidden(true)
     }
 }
 
@@ -254,5 +342,6 @@ struct MiniWindowPopoutView: View {
         .background(Color.dsPanel)
         .clipShape(shape)
         .overlay(shape.strokeBorder(Color.dsLine, lineWidth: 1))
+        .overlay(alignment: .bottomTrailing) { PopoutCorner() }
     }
 }

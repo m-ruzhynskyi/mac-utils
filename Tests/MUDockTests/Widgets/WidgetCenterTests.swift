@@ -50,6 +50,7 @@ final class WidgetCenterTests: XCTestCase {
     private var isAway = false
     private var frontPID: pid_t?
     private var pressedAt: TimeInterval = 0
+    private var areas = [PopoutPlace.Area(key: "a", frame: CGRect(x: 0, y: 0, width: 1000, height: 700)), PopoutPlace.Area(key: "b", frame: CGRect(x: 1000, y: 100, width: 800, height: 600))]
     private var homes: [CGWindowID: CGRect] = [:]
     private var parkFailure: DockParking.Failure?
     private var isRunning = true
@@ -83,6 +84,7 @@ final class WidgetCenterTests: XCTestCase {
         system.onScreen = { self.windows.filter(\.isOnScreen).map { ($0.id, $0.frame) } }
         system.canCapture = { self.canCapture }
         system.requestCapture = { self.asked += 1 }
+        system.areas = { self.areas }
         system.sincePress = { self.now - self.pressedAt }
         system.frontPID = { self.frontPID }
         system.isAway = { self.isAway }
@@ -569,6 +571,60 @@ final class WidgetCenterTests: XCTestCase {
         center.update([strip(center)], cursor: .zero)
         XCTAssertEqual(center.shownPopouts, 1)
         XCTAssertEqual(center.out, [id])
+    }
+
+    /// Вытащенное окно тянется мышью, помнит место на каждом экране и за экран не уходит.
+    func testPopoutIsDragged() throws {
+        let center = center()
+        let id = try XCTUnwrap(center.add(window(1)))
+        center.update([strip(center)], cursor: .zero)
+        center.pull(id)
+        var panel = try XCTUnwrap(center.popout(id)).panel, at = CGPoint.zero
+        func send(_ type: NSEvent.EventType, _ point: CGPoint) throws {
+            at = point
+            panel.pointer = { _ in at }
+            panel.sendEvent(try XCTUnwrap(NSEvent.mouseEvent(with: type, location: panel.convertPoint(fromScreen: point), modifierFlags: [], timestamp: 0,
+                                                             windowNumber: panel.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)))
+        }
+        func drag(_ from: CGPoint, _ to: CGPoint) throws {
+            try send(.leftMouseDown, from)
+            try send(.leftMouseDragged, to)
+            try send(.leftMouseUp, to)
+        }
+        panel.setFrame(CGRect(x: 100, y: 100, width: 320, height: 240), display: false)
+        // Дрогнула рука — это клик, а не перетаскивание.
+        try drag(CGPoint(x: 200, y: 200), CGPoint(x: 201, y: 201))
+        XCTAssertEqual(panel.frame.origin, CGPoint(x: 100, y: 100))
+        XCTAssertTrue(center.settings.popouts.isEmpty)
+        // За картинку и за полосу с названием.
+        try drag(CGPoint(x: 200, y: 250), CGPoint(x: 260, y: 300))
+        XCTAssertEqual(panel.frame, CGRect(x: 160, y: 150, width: 320, height: 240))
+        try drag(CGPoint(x: 200, y: 165), CGPoint(x: 210, y: 175))
+        XCTAssertEqual(panel.frame.origin, CGPoint(x: 170, y: 160))
+        XCTAssertTrue(shown.isEmpty, "кнопка с названием при перетаскивании не нажимается")
+        // За край экрана — упирается.
+        try drag(CGPoint(x: 300, y: 300), CGPoint(x: 5, y: 2))
+        XCTAssertEqual(panel.frame.origin, .zero)
+        // На другой экран.
+        try drag(CGPoint(x: 100, y: 100), CGPoint(x: 1300, y: 400))
+        XCTAssertEqual(panel.frame, CGRect(x: 1200, y: 300, width: 320, height: 240))
+        // За угол: пропорции картинки прежние, левый верхний угол стоит.
+        try drag(CGPoint(x: 1518, y: 302), CGPoint(x: 1598, y: 302))
+        XCTAssertEqual(panel.frame, CGRect(x: 1200, y: 250, width: 400, height: 290))
+        // Перестановка панель не перестраивает, но записана — для каждого экрана своя.
+        XCTAssertEqual(DockWidgetStore(defaults).load().popouts[id.uuidString], ["a": CGRect(x: 0, y: 0, width: 320, height: 240), "b": CGRect(x: 200, y: 150, width: 400, height: 290)])
+
+        // Вернули и вытащили снова у второго экрана — там же.
+        center.putBack(id)
+        XCTAssertNil(center.popout(id))
+        center.pull(id)
+        panel = try XCTUnwrap(center.popout(id)).panel
+        XCTAssertTrue([CGRect(x: 0, y: 0, width: 320, height: 240), CGRect(x: 1200, y: 250, width: 400, height: 290)].contains(panel.frame), "\(panel.frame)")
+        // Экран отключили: окно на оставшемся.
+        panel.setFrame(CGRect(x: 1200, y: 250, width: 400, height: 290), display: false)
+        areas.removeLast()
+        center.update([strip(center)], cursor: .zero)
+        XCTAssertEqual(panel.frame, CGRect(x: 600, y: 250, width: 400, height: 290))
     }
 
     /// Карточку, открытую кликом, закрывает клик по остальному Dock и своим окнам, но не по ней самой и не по виджету.

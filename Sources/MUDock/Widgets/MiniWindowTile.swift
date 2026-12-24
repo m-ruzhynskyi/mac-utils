@@ -37,6 +37,10 @@ package struct MiniWindowSystem {
     package var displays: @MainActor () -> [DockDisplay] = { DockController.widgetDisplays() }
     package var panels: @MainActor () -> [CGDirectDisplayID] = { DockController.shared.panelDisplays() }
     package var displayKey: @MainActor (CGDirectDisplayID) -> String = { DockController.uuid(of: $0) }
+    /// Экраны для вытащенных окон: свои виртуальные дисплеи человек не видит.
+    package var areas: @MainActor () -> [PopoutPlace.Area] = {
+        NSScreen.visibleToUser.compactMap { screen in screen.displayID.map { PopoutPlace.Area(key: DockController.uuid(of: $0), frame: screen.visibleFrame) } }
+    }
     package var show: @MainActor (DockWidgetWindow) -> Void = { DockController.shared.show(window: $0) }
     package var capture: @MainActor (CGWindowID, MiniWindowPlan, @escaping Frame, @escaping @MainActor (Bool) -> Void) async throws -> MiniWindowCapture = {
         try await LiveCapture($0, $1, onFrame: $2, onStop: $3)

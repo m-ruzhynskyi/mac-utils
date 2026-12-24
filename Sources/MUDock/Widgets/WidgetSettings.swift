@@ -128,6 +128,8 @@ package struct DockWidgetSettings: Codable, Equatable, Sendable {
     package var windows: [MiniWindowConfig] = []
     package var monitor = MonitorConfig()
     package var music = false
+    /// Где на каждом экране (UUID) стояло вытащенное окно плитки: от угла видимой части экрана.
+    package var popouts: [String: [String: CGRect]] = [:]
 
     package init() {}
 
@@ -137,6 +139,12 @@ package struct DockWidgetSettings: Codable, Equatable, Sendable {
         windows = Array(((try? box.decodeIfPresent([Safe<MiniWindowConfig>].self, forKey: .windows)) ?? []).compactMap(\.value).prefix(Self.maxWindows))
         monitor = (try? box.decodeIfPresent(MonitorConfig.self, forKey: .monitor)) ?? MonitorConfig()
         music = (try? box.decodeIfPresent(Bool.self, forKey: .music)) ?? false
+        popouts = ((try? box.decodeIfPresent([String: [String: CGRect]].self, forKey: .popouts)) ?? [:]).mapValues { $0.filter { Self.isPlace($0.value) } }
+    }
+
+    /// Испорченный размер не должен дать окно, которого не видно.
+    private static func isPlace(_ rect: CGRect) -> Bool {
+        [rect.minX, rect.minY, rect.width, rect.height].allSatisfy(\.isFinite) && rect.width >= 100 && rect.height >= MiniWindowPopout.bar + 10
     }
 
     private struct Safe<T: Decodable>: Decodable {
