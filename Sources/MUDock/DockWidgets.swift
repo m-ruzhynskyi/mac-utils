@@ -71,7 +71,28 @@ package struct DockWidgetWindow: Equatable, Sendable, Identifiable {
     }
 }
 
+/// Убранные с экрана окна. Подключает приложение: как именно их прячут, Dock не знает.
+@MainActor
+package struct DockParking {
+    package enum Failure: Equatable { case noAccess, notHere, failed }
+
+    /// Убранные окна и места, где они стояли (координаты CG).
+    package var homes: @MainActor () -> [CGWindowID: CGRect] = { [:] }
+    package var park: @MainActor (CGWindowID, pid_t) async -> Failure? = { _, _ in .failed }
+    package var unpark: @MainActor (CGWindowID) -> Void = { _ in }
+    /// Дисплей, на котором они стоят. На нём ничего тайного нет, в отличие от «Скрытого экрана».
+    package var isDisplay: (CGDirectDisplayID) -> Bool = { _ in false }
+
+    package nonisolated init() {}
+}
+
 package enum DockWidgetWindows {
+    /// Убранное окно для Dock — как свёрнутое, на своём прежнем месте.
+    package static func settingAside(_ homes: [CGWindowID: CGRect], in windows: [DockWindow]) -> [DockWindow] {
+        guard !homes.isEmpty else { return windows }
+        return windows.map { window in homes[window.id].map { DockWindow(id: window.id, pid: window.pid, frame: $0, isAway: true) } ?? window }
+    }
+
     /// Без «Универсального доступа» свёрнутые окна и окна скрытых программ в список не попадают. Окно плитки, которое ещё
     /// существует, — не закрыто, а только не видно (W6).
     package static func adding(_ known: [CGWindowEntry], to windows: [DockWindow], apps: Set<pid_t>) -> [DockWindow] {

@@ -188,6 +188,23 @@
         }
       }
     },
+    "В мини-окне есть изменения" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mini window has changed"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "У мінівікні є зміни"
+          }
+        }
+      }
+    },
     "Вернуть в Dock" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -201,6 +218,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Повернути в Dock"
+          }
+        }
+      }
+    },
+    "Вернуть окно на место" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Put Window Back"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Повернути вікно на місце"
           }
         }
       }
@@ -473,6 +507,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Додати міні-вікно"
+          }
+        }
+      }
+    },
+    "Если Dock спрятан" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "When Dock is hidden"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Якщо Dock схований"
           }
         }
       }
@@ -953,23 +1004,6 @@
         }
       }
     },
-    "Красная точка, если картинка" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Red dot when the picture"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Червона крапка, якщо картинка"
-          }
-        }
-      }
-    },
     "Краснеет" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1034,6 +1068,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Малий"
+          }
+        }
+      }
+    },
+    "Метка у края" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mark at edge"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Мітка біля краю"
           }
         }
       }
@@ -1276,6 +1327,23 @@
         }
       }
     },
+    "Не реагировать на это место" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ignore This Spot"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не реагувати на це місце"
+          }
+        }
+      }
+    },
     "Не удалось очистить корзину" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1361,6 +1429,23 @@
         }
       }
     },
+    "Ничего" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nothing"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Нічого"
+          }
+        }
+      }
+    },
     "Ничего не играет" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1408,6 +1493,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "ОЗП"
+          }
+        }
+      }
+    },
+    "Обведите только то, что важно, например счётчик. Часы и рекламу не берите." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Frame only what matters, such as a counter. Leave out clocks and ads."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Обведіть лише важливе, наприклад лічильник. Годинник і рекламу не беріть."
+          }
+        }
+      }
+    },
+    "Область, за которой следить" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Area to watch"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Область, за якою стежити"
           }
         }
       }
@@ -1527,6 +1646,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Вікно недоступне"
+          }
+        }
+      }
+    },
+    "Окно переедет на невидимый экран. Вернёт его клик по плитке." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The window moves to an invisible display. Click the tile to bring it back."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Вікно переїде на невидимий екран. Поверне його клац по плитці."
           }
         }
       }
@@ -1905,6 +2041,23 @@
         }
       }
     },
+    "Плитка краснеет, если картинка" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tile turns red when the picture"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Плитка червоніє, якщо картинка"
+          }
+        }
+      }
+    },
     "По клику" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1969,6 +2122,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Показ зупинено. Натисніть, щоб продовжити"
+          }
+        }
+      }
+    },
+    "Показывать" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Показувати"
           }
         }
       }
@@ -2245,6 +2415,40 @@
         }
       }
     },
+    "Само окно" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The window itself"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Саме вікно"
+          }
+        }
+      }
+    },
+    "Сбросить" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Clear"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Скинути"
+          }
+        }
+      }
+    },
     "Сеть и Windows-ПК" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2381,6 +2585,23 @@
         }
       }
     },
+    "Следить" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Watch"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Стежити"
+          }
+        }
+      }
+    },
     "Следующий" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2479,6 +2700,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Температура"
+          }
+        }
+      }
+    },
+    "Убрать можно окно, которое сейчас видно: не свёрнутое, не на весь экран и на этом рабочем столе" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Only a window you can see now can be put away: not minimized, not full screen, and on this desktop"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Прибрати можна вікно, яке зараз видно: не згорнуте, не на весь екран і на цьому робочому столі"
+          }
+        }
+      }
+    },
+    "Убрать окно с экрана" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Put Window Out of Sight"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Прибрати вікно з екрана"
           }
         }
       }
@@ -2585,6 +2840,23 @@
         }
       }
     },
+    "Чтобы убрать окно с экрана, нужен «Универсальный доступ»" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Putting a window out of sight needs Accessibility access"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Щоб прибрати вікно з екрана, потрібен «Універсальний доступ»"
+          }
+        }
+      }
+    },
     "Экономно" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2619,6 +2891,23 @@
         }
       }
     },
+    "Это окно убрать не получилось. Оно осталось на месте" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This window could not be put away. It stayed where it was"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Це вікно прибрати не вдалося. Воно лишилося на місці"
+          }
+        }
+      }
+    },
     "Этого окна сейчас нет. Выберите другое в списке." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2636,19 +2925,36 @@
         }
       }
     },
-    "есть сигнал" : {
+    "есть изменения" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "has a signal"
+            "value" : "changed"
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "є сигнал"
+            "value" : "є зміни"
+          }
+        }
+      }
+    },
+    "окно убрано с экрана" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "window is out of sight"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "вікно прибрано з екрана"
           }
         }
       }

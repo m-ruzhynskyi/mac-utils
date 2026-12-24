@@ -47,6 +47,14 @@ package final class DockWidgetsCenter: ObservableObject, DockWidgets {
     package var noteWindows: @MainActor () -> Void = { DockController.shared.noteWindows() }
     package var openEditor: @MainActor (UUID?) -> Void = { DockWidgetsWindow.shared.show(selecting: $0) }
     package var openTab: @MainActor (WidgetsEditorModel.Tab) -> Void = { DockWidgetsWindow.shared.show(tab: $0) }
+    /// Окна, убранные с экрана. Подключает приложение.
+    package var parking = DockParking()
+    package var requestAccess: @MainActor () -> Void = {
+        guard ScreenOutput.mayShow("Dock: запрос «Универсального доступа»") else { return }
+        Permissions.requestAccessibility()
+        Permissions.open(.accessibility)
+    }
+    private var marks: [CGDirectDisplayID: WidgetEdgeMark] = [:]
     package var editorNumber: @MainActor () -> Int = { DockWidgetsWindow.shared.windowNumber }
 
     package init(store: DockWidgetStore = DockWidgetStore(), system: MiniWindowSystem = MiniWindowSystem()) {
@@ -91,6 +99,8 @@ package final class DockWidgetsCenter: ObservableObject, DockWidgets {
         if card.target?.element == .music, !settings.music { closeCard() }
         if card.target?.element == .monitor, readings.isEmpty { closeCard() }
         syncMusic()
+        syncParking()
+        syncMarks()
         refreshPanel()
     }
 
@@ -136,7 +146,7 @@ package final class DockWidgetsCenter: ObservableObject, DockWidgets {
     package var busyDisplay: CGDirectDisplayID? { card.target?.display }
 
     package var windowNumbers: Set<Int> {
-        Set((popouts.values.map(\.windowNumber) + [card.windowNumber, notice.windowNumber, editorNumber()]).filter { $0 > 0 })
+        Set((popouts.values.map(\.windowNumber) + marks.values.map(\.windowNumber) + [card.windowNumber, notice.windowNumber, editorNumber()]).filter { $0 > 0 })
     }
 
     package func update(_ strips: [DockWidgetStrip], cursor: CGPoint) {
@@ -146,8 +156,9 @@ package final class DockWidgetsCenter: ObservableObject, DockWidgets {
         if let target = card.target, let was = self.strips.first(where: { $0.display == target.display }),
            let next = strips.first(where: { $0.display == target.display }), was.placement != next.placement { closeCard() }
         self.strips = strips
-        if !isDockRunning() { closePopouts(); notice.hide() }
+        if !isDockRunning() { closePopouts(); notice.hide(); syncParking() }
         syncPopouts()
+        syncMarks()
         syncTimer()
         syncMusic()
         updateCard(cursor)
@@ -176,7 +187,7 @@ package final class DockWidgetsCenter: ObservableObject, DockWidgets {
 
     /// Свой таймер идёт, только пока есть на что смотреть. Экран заблокирован — стоит; снова запустит его панель своим `update`.
     var needsTimer: Bool {
-        isUsed && isDockRunning() && !system.isAway() && (strips.contains(where: \.isShown) || !popouts.isEmpty && !system.isPanelAway() || editorWatches)
+        isUsed && isDockRunning() && !system.isAway() && (strips.contains(where: \.isShown) || settings.windows.contains(where: isWatched) || !popouts.isEmpty && !system.isPanelAway() || editorWatches)
     }
 
     private func syncTimer() {
@@ -189,6 +200,16 @@ package final class DockWidgetsCenter: ObservableObject, DockWidgets {
         timer.tolerance = 0.15
         RunLoop.main.add(timer, forMode: .common)
         self.timer = timer
+    }
+
+    /// За областью следим и при спрятанной панели (об этом просит настройка), но не за заблокированным экраном.
+    package func isWatched(_ config: MiniWindowConfig) -> Bool {
+        config.signal == .changed && isDockRunning() && !system.isAway() && (config.watchesHidden || isTileVisible(config))
+    }
+
+    private func isTileVisible(_ config: MiniWindowConfig) -> Bool {
+        if out.contains(config.id) { return !system.isPanelAway() }
+        return strips.contains { strip in strip.isShown && layout(for: strip).places.contains { $0.element == .tile(config.id) } }
     }
 
     /// Кому и в каком размере нужна картинка плитки; nil — никому, захват остановлен (W9).
@@ -212,15 +233,22 @@ package final class DockWidgetsCenter: ObservableObject, DockWidgets {
         let isAway = system.isAway()
         if isAway { closeCard() }
         let wanted = settings.windows.compactMap { config in target(config).map { (config.id, $0) } }
-        let ids = Set(wanted.map(\.0))
+        let watched = Set(settings.windows.filter(isWatched).map(\.id)), ids = Set(wanted.map(\.0)).union(watched)
         for (id, tile) in tiles where !ids.contains(id) { tile.stop() }
-        if !wanted.isEmpty {
+        if !ids.isEmpty {
             // Без разрешения список окон не нужен.
             let windows = system.canCapture() ? system.windows(settings.windows.map { tiles[$0.id]?.config.windowID ?? $0.windowID }) : [], onScreen = system.canCapture() ? system.onScreen() : []
             let scale = NSScreen.screens.map(\.backingScaleFactor).max() ?? 2
             let concealed = system.canCapture() ? system.concealed() : []
-            for (id, size) in wanted { tiles[id]?.tick(windows: windows, onScreen: onScreen, concealed: concealed, target: size, scale: scale) }
+            let sizes = Dictionary(wanted, uniquingKeysWith: { first, _ in first }), homes = parking.homes()
+            for id in ids {
+                guard let tile = tiles[id] else { continue }
+                tile.tick(windows: windows, onScreen: onScreen, concealed: concealed, target: sizes[id], scale: scale, watches: watched.contains(id),
+                          isParked: homes[tile.config.windowID] != nil)
+            }
         }
+        syncParking()
+        syncMarks()
         if timer != nil, !needsTimer { timer?.invalidate(); timer = nil }
         rememberWindows()
         syncMusic()
@@ -386,6 +414,84 @@ package final class DockWidgetsCenter: ObservableObject, DockWidgets {
         tile.clearDot()
         system.show(window)
     }
+
+    // MARK: Убрать само окно
+
+    package func isParked(_ id: UUID) -> Bool { (tiles[id]?.config.windowID).map { parking.homes()[$0] != nil } ?? false }
+
+    /// Убрать окно с экрана: остаётся только плитка.
+    package func park(_ id: UUID) async {
+        guard let tile = tiles[id], isDockRunning() else { return }
+        let failure = await parking.park(tile.config.windowID, tile.config.pid)
+        // Пока ждали, плитку могли убрать или выключить Dock.
+        syncParking()
+        parkingChanged()
+        guard let failure else { return }
+        notice.show(WidgetNotice.Message(failure), on: strips.first?.display ?? system.displays().first?.id, veil: veil()) { [weak self] in self?.requestAccess() }
+        noteWindows()
+    }
+
+    package func togglePark(_ id: UUID) {
+        if isParked(id) { unpark(id) } else { Task { await park(id) } }
+    }
+
+    package func unpark(_ id: UUID) {
+        guard let window = tiles[id]?.config.windowID else { return }
+        parking.unpark(window)
+        parkingChanged()
+    }
+
+    /// Окно убрали или оно вернулось само: плитка узнаёт сразу.
+    package func parkingChanged() {
+        objectWillChange.send()
+        if isDockRunning() { tick() }
+        changed()
+    }
+
+    /// Без плитки, которая его показывает, окно убранным не остаётся.
+    private func syncParking() {
+        let isRunning = isDockRunning()
+        for window in parking.homes().keys where !isRunning || !tiles.values.contains(where: { $0.config.windowID == window && !$0.status.isGone }) { parking.unpark(window) }
+    }
+
+    /// Просмотрено, не открывая окно.
+    package func reset(_ id: UUID) {
+        tiles[id]?.clearDot()
+        syncMarks()
+    }
+
+    /// Место последней перемены больше не замечать.
+    package func ignorePlace(_ id: UUID) {
+        guard let place = tiles[id]?.changedPlace, !place.isEmpty, let index = settings.windows.firstIndex(where: { $0.id == id }) else { return }
+        settings.windows[index].ignored = Set(settings.windows[index].ignored).union(place).sorted()
+    }
+
+    /// Красная метка у края: панель спрятана, а плитка на ней покраснела.
+    private func syncMarks() {
+        let isOff = !isDockRunning() || system.isAway() || system.isPanelAway()
+        var needed: [CGDirectDisplayID: DockWidgetStrip] = [:]
+        for strip in strips where !isOff && !strip.isShown {
+            if layout(for: strip).places.contains(where: { place in
+                guard case .tile(let id) = place.element, let tile = tiles[id] else { return false }
+                return tile.hasDot && tile.config.watchesHidden
+            }) { needed[strip.display] = strip }
+        }
+        for (display, mark) in marks where needed[display] == nil {
+            mark.close()
+            marks[display] = nil
+            noteWindows()
+        }
+        for (display, strip) in needed where marks[display]?.placement != strip.placement {
+            marks[display]?.close()
+            let mark = WidgetEdgeMark(display: display, placement: strip.placement)
+            marks[display] = mark
+            mark.show(veil())
+            noteWindows()
+        }
+    }
+
+    /// Для тестов: на каких экранах метка.
+    var markedDisplays: Set<CGDirectDisplayID> { Set(marks.keys) }
 
     /// Вытащить плитку: маленькое окно поверх всех (W8).
     package func pull(_ id: UUID) {

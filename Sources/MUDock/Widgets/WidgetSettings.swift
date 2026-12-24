@@ -21,6 +21,12 @@ package struct MiniWindowConfig: Codable, Equatable, Identifiable, Sendable {
     package var isSmooth = false
     package var click = Click.open
     package var signal = Signal.none
+    /// За чем следить при «Изменилась», в долях окна; nil — за тем же, что на плитке.
+    package var watch: CGRect?
+    /// Клетки области, перемены в которых не замечаем: их указал человек. Это места, а не картинка.
+    package var ignored: [Int] = []
+    /// Панель спрятана — следим дальше, а о перемене говорит метка у края.
+    package var watchesHidden = true
     /// Экран (UUID), на панели которого стоит плитка; nil — на всех.
     package var display: String?
 
@@ -41,8 +47,10 @@ package struct MiniWindowConfig: Codable, Equatable, Identifiable, Sendable {
         windowID = value(.windowID, 0)
         pid = value(.pid, 0)
         // Рамка вне окна — испорченная. Хорошую не пересчитываем: доли сдвигались бы при каждой загрузке.
-        let part = value(.crop, Self.whole), smallest = MiniWindowCrop.minSide / 2
-        crop = Self.whole.insetBy(dx: -0.001, dy: -0.001).contains(part) && part.width >= smallest && part.height >= smallest ? part : Self.whole
+        crop = Self.part(value(.crop, Self.whole)) ?? Self.whole
+        watch = value(.watch, CGRect?.none).flatMap(Self.part)
+        ignored = value(.ignored, [])
+        watchesHidden = value(.watchesHidden, true)
         size = value(.size, .medium)
         isSmooth = value(.isSmooth, false)
         click = value(.click, .open)
@@ -50,7 +58,13 @@ package struct MiniWindowConfig: Codable, Equatable, Identifiable, Sendable {
         display = value(.display, nil)
     }
 
+    private static func part(_ part: CGRect) -> CGRect? {
+        let smallest = MiniWindowCrop.minSide / 2
+        return whole.insetBy(dx: -0.001, dy: -0.001).contains(part) && part.width >= smallest && part.height >= smallest ? part : nil
+    }
+
     package var name: String { title.isEmpty ? appName : title }
+    package var watched: CGRect { watch ?? crop }
 }
 
 /// Показания «Монитора» (раздел 9 ТЗ). Порядок — порядок в настройках.

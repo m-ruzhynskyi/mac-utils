@@ -116,22 +116,9 @@ final class WidgetLogicTests: XCTestCase {
 
     // MARK: Сигнал (W7)
 
-    func testChangedSignal() {
-        var signal = MiniWindowSignal(.changed)
-        signal.change(now: 1, isWatched: true)
-        XCTAssertFalse(signal.isOn)
-        signal.change(now: 2, isWatched: false)
-        XCTAssertTrue(signal.isOn)
-        signal.clear()
-        XCTAssertFalse(signal.isOn)
-        var none = MiniWindowSignal(.none)
-        none.change(now: 1, isWatched: false)
-        XCTAssertFalse(none.isOn)
-    }
-
     func testFrozenAfterTenSecondsOfSilence() {
         var signal = MiniWindowSignal(.frozen)
-        for now in 1...4 { signal.change(now: TimeInterval(now), isWatched: false) }
+        for now in 1...4 { signal.change(now: TimeInterval(now)) }
         signal.tick(now: 13.9, isVisible: true, isWatched: false)
         XCTAssertFalse(signal.isOn)
         signal.tick(now: 14, isVisible: true, isWatched: false)
@@ -140,12 +127,12 @@ final class WidgetLogicTests: XCTestCase {
 
     func testFrozenIgnoresHiddenWindowsAndSingleChange() {
         var hidden = MiniWindowSignal(.frozen)
-        for now in 1...4 { hidden.change(now: TimeInterval(now), isWatched: false) }
+        for now in 1...4 { hidden.change(now: TimeInterval(now)) }
         hidden.tick(now: 5, isVisible: false, isWatched: false)
         hidden.tick(now: 40, isVisible: true, isWatched: false)
         XCTAssertFalse(hidden.isOn)
         var once = MiniWindowSignal(.frozen)
-        once.change(now: 1, isWatched: false)
+        once.change(now: 1)
         once.tick(now: 30, isVisible: true, isWatched: false)
         XCTAssertFalse(once.isOn)
     }

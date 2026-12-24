@@ -25,8 +25,10 @@ package struct MiniWindowPlan: Equatable {
     package let width: Int
     package let height: Int
     package let fps: Int
+    /// Кадр нужен только для сравнения.
+    package let isWatch: Bool
 
-    package init(window: CGSize, crop: CGRect, target: CGSize, scale: CGFloat, isSmooth: Bool) {
+    package init(window: CGSize, crop: CGRect, target: CGSize, scale: CGFloat, isSmooth: Bool, isWatch: Bool = false) {
         let whole = CGRect(origin: .zero, size: window)
         let part = CGRect(x: crop.minX * window.width, y: crop.minY * window.height, width: crop.width * window.width, height: crop.height * window.height)
             .intersection(whole)
@@ -34,7 +36,14 @@ package struct MiniWindowPlan: Equatable {
         let ratio = min(1, min(target.width / max(source.width, 1), target.height / max(source.height, 1)))
         width = max(2, Int((source.width * ratio * scale).rounded()))
         height = max(2, Int((source.height * ratio * scale).rounded()))
-        fps = isSmooth ? 15 : 1
+        // Следим дважды в секунду: при одном кадре мигающий курсор ввода выглядел бы то постоянным, то пропавшим.
+        fps = isWatch ? 2 : isSmooth ? 15 : 1
+        self.isWatch = isWatch
+    }
+
+    /// Область, за которой следят: мелко, но так, чтобы была видна одна сменившаяся цифра.
+    package static func watching(_ area: CGRect, of window: CGSize) -> MiniWindowPlan {
+        MiniWindowPlan(window: window, crop: area, target: CGSize(width: 240, height: 160), scale: 2, isSmooth: false, isWatch: true)
     }
 }
 
@@ -73,7 +82,7 @@ package enum MiniWindowPrint {
     }
 }
 
-/// Точка на плитке (W7).
+/// «Картинка замерла» (W7). «Изменилась» считает `WatchDetector`.
 package struct MiniWindowSignal: Equatable {
     package static let frozenAfter: TimeInterval = 10
     /// Одно изменение — это открыли меню; «менялась» — когда их несколько подряд.
@@ -86,11 +95,10 @@ package struct MiniWindowSignal: Equatable {
 
     package init(_ kind: MiniWindowConfig.Signal) { self.kind = kind }
 
-    /// Картинка изменилась. `isWatched` — человек и так работает в этом окне.
-    package mutating func change(now: TimeInterval, isWatched: Bool) {
+    /// Картинка изменилась.
+    package mutating func change(now: TimeInterval) {
         if let lastChange, now - lastChange < Self.frozenAfter { changes += 1 } else { changes = 1 }
         lastChange = now
-        if kind == .changed, !isWatched { isOn = true }
     }
 
     /// `isVisible` false — окно в другом Space, свёрнуто, закрыто другим или плитка не захватывается: тишина ничего не значит.

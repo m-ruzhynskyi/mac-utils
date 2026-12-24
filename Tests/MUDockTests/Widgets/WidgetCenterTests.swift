@@ -48,6 +48,9 @@ final class WidgetCenterTests: XCTestCase {
     private var asked = 0
     private var canCapture = true
     private var isAway = false
+    private var frontPID: pid_t?
+    private var homes: [CGWindowID: CGRect] = [:]
+    private var parkFailure: DockParking.Failure?
     private var isRunning = true
     private var shown: [CGWindowID] = []
     private var edited: [UUID?] = []
@@ -79,7 +82,7 @@ final class WidgetCenterTests: XCTestCase {
         system.onScreen = { self.windows.filter(\.isOnScreen).map { ($0.id, $0.frame) } }
         system.canCapture = { self.canCapture }
         system.requestCapture = { self.asked += 1 }
-        system.frontPID = { nil }
+        system.frontPID = { self.frontPID }
         system.isAway = { self.isAway }
         system.now = { self.now }
         system.show = { self.shown.append($0.id) }
@@ -234,36 +237,161 @@ final class WidgetCenterTests: XCTestCase {
         XCTAssertEqual(captures.count, 1)
     }
 
-    /// Картинка сменилась, пока панель была спрятана, — точка есть.
-    func testChangeBehindHiddenPanelGivesDot() async throws {
-        let center = center()
+    private func watchPrint(_ value: UInt8) -> [UInt8] { [UInt8](repeating: value, count: WatchPrint.columns * WatchPrint.rows * 3) }
+
+    /// Плитка следит, первые секунды прошли; `watch` — захват области.
+    private func watching(_ center: DockWidgetsCenter, isShown: Bool = true) async throws -> (id: UUID, watch: Capture) {
         let id = try XCTUnwrap(center.add(window(1)))
         center.settings.windows[0].signal = .changed
-        center.update([strip(center)], cursor: .zero)
+        center.settings.windows[0].watch = CGRect(x: 0, y: 0, width: 0.25, height: 0.25)
+        center.update([strip(center, isShown: isShown)], cursor: .zero)
         await settle()
-        captures[0].frame(try surface(), [10])
-        center.update([strip(center, isShown: false)], cursor: .zero)
-        center.update([strip(center)], cursor: .zero)
-        await settle()
-        XCTAssertEqual(captures.count, 2)
-        captures[1].frame(try surface(), [90])
-        XCTAssertTrue(try XCTUnwrap(center.tiles[id]).hasDot)
+        let watch = try XCTUnwrap(captures.last { $0.plans[0].isWatch })
+        watch.frame(try surface(), watchPrint(10))
+        pass(10, center)
+        return (id, watch)
     }
 
-    func testDotAppearsAndClickClearsItAndOpensWindow() async throws {
+    private func pass(_ seconds: Int, _ center: DockWidgetsCenter) { for _ in 0..<seconds { now += 1; center.tick() } }
+
+    /// Следим и при спрятанной панели: картинку не снимаем, у края — метка; панель выехала — метки нет, а красное осталось.
+    func testWatchesBehindHiddenPanel() async throws {
         let center = center()
-        let id = try XCTUnwrap(center.add(window(1)))
-        center.settings.windows[0].signal = .changed
+        let (id, watch) = try await watching(center, isShown: false)
+        XCTAssertTrue(center.needsTimer)
+        XCTAssertTrue(captures.allSatisfy { $0.plans[0].isWatch }, "картинку никто не видит")
+        XCTAssertEqual(watch.plans[0].source, CGRect(x: 0, y: 0, width: 200, height: 100))
+        watch.frame(try surface(), watchPrint(90))
+        pass(1, center)
+        XCTAssertEqual(center.markedDisplays, [])
+        pass(3, center)
+        XCTAssertTrue(try XCTUnwrap(center.tiles[id]).hasDot)
+        XCTAssertEqual(center.markedDisplays, [1])
         center.update([strip(center)], cursor: .zero)
+        XCTAssertEqual(center.markedDisplays, [])
+        XCTAssertTrue(try XCTUnwrap(center.tiles[id]).hasDot)
+        // Экран заблокирован — не следим.
+        isAway = true
+        center.tick()
         await settle()
-        let capture = try XCTUnwrap(captures.last)
-        capture.frame(try surface(), [10])
-        XCTAssertFalse(try XCTUnwrap(center.tiles[id]).hasDot)
-        capture.frame(try surface(), [90])
+        XCTAssertTrue(watch.isStopped)
+    }
+
+    func testCanWatchOnlyVisiblePanel() async throws {
+        let center = center()
+        _ = try await watching(center)
+        center.settings.windows[0].watchesHidden = false
+        center.update([strip(center, isShown: false)], cursor: .zero)
+        await settle()
+        XCTAssertFalse(center.needsTimer)
+        XCTAssertTrue(captures.allSatisfy(\.isStopped))
+    }
+
+    func testRedStaysUntilClickAndClickOpensWindow() async throws {
+        let center = center()
+        let (id, watch) = try await watching(center)
+        watch.frame(try surface(), watchPrint(90))
+        pass(3, center)
+        watch.frame(try surface(), watchPrint(10))
+        pass(5, center)
         XCTAssertTrue(try XCTUnwrap(center.tiles[id]).hasDot)
         center.click(.tile(id), on: 1)
         XCTAssertFalse(try XCTUnwrap(center.tiles[id]).hasDot)
         XCTAssertEqual(shown, [1])
+        // Та же перемена после просмотра — снова новость.
+        watch.frame(try surface(), watchPrint(90))
+        pass(3, center)
+        XCTAssertTrue(try XCTUnwrap(center.tiles[id]).hasDot)
+        center.reset(id)
+        XCTAssertFalse(try XCTUnwrap(center.tiles[id]).hasDot)
+        XCTAssertEqual(shown, [1])
+    }
+
+    /// Человек сам перешёл в окно — красное гаснет; другое окно той же программы не считается.
+    func testGoingToWindowClearsRed() async throws {
+        let center = center()
+        let (id, watch) = try await watching(center)
+        watch.frame(try surface(), watchPrint(90))
+        pass(3, center)
+        windows = [window(2, title: "Other"), window(1)]
+        frontPID = 10
+        pass(1, center)
+        XCTAssertTrue(try XCTUnwrap(center.tiles[id]).hasDot)
+        windows = [window(1), window(2, title: "Other")]
+        pass(1, center)
+        XCTAssertFalse(try XCTUnwrap(center.tiles[id]).hasDot)
+        watch.frame(try surface(), watchPrint(200))
+        pass(5, center)
+        XCTAssertFalse(try XCTUnwrap(center.tiles[id]).hasDot, "пока он в окне")
+    }
+
+    func testIgnoredPlaceIsRemembered() async throws {
+        let center = center()
+        let (id, watch) = try await watching(center)
+        var print = watchPrint(10)
+        print[0] = 200
+        watch.frame(try surface(), print)
+        pass(3, center)
+        center.ignorePlace(id)
+        XCTAssertEqual(center.settings.windows[0].ignored, [0, 1, WatchPrint.columns, WatchPrint.columns + 1])
+        XCTAssertFalse(try XCTUnwrap(center.tiles[id]).hasDot)
+    }
+
+    // MARK: Убранное окно
+
+    private func connectParking(_ center: DockWidgetsCenter) {
+        center.parking.homes = { self.homes }
+        center.parking.park = { id, _ in
+            if self.parkFailure == nil { self.homes[id] = CGRect(x: 0, y: 0, width: 800, height: 400) }
+            return self.parkFailure
+        }
+        center.parking.unpark = { self.homes[$0] = nil }
+    }
+
+    func testParkedWindowReturnsWithoutTile() async throws {
+        let center = center()
+        connectParking(center)
+        func park() async throws -> UUID {
+            isRunning = true
+            now += 1
+            let id = try XCTUnwrap(center.settings.windows.first?.id ?? center.add(window(1)))
+            center.update([strip(center)], cursor: .zero)
+            await center.park(id)
+            XCTAssertTrue(center.isParked(id))
+            XCTAssertTrue(try XCTUnwrap(center.tiles[id]).isParked)
+            return id
+        }
+        // Плитку убрали.
+        center.remove(try await park())
+        XCTAssertEqual(homes, [:])
+        // Dock выключили.
+        _ = try await park()
+        isRunning = false
+        center.update([], cursor: .zero)
+        XCTAssertEqual(homes, [:])
+        // Забрали «Запись экрана»: показать окно больше нечем.
+        _ = try await park()
+        canCapture = false
+        center.tick()
+        XCTAssertEqual(homes, [:])
+        canCapture = true
+        // Попросили сами.
+        let id = try await park()
+        center.unpark(id)
+        XCTAssertFalse(center.isParked(id))
+        XCTAssertFalse(try XCTUnwrap(center.tiles[id]).isParked)
+    }
+
+    func testParkingFailureOffersAccess() async throws {
+        let center = center()
+        connectParking(center)
+        parkFailure = .noAccess
+        let id = try XCTUnwrap(center.add(window(1)))
+        center.update([strip(center)], cursor: .zero)
+        await center.park(id)
+        XCTAssertFalse(center.isParked(id))
+        XCTAssertNotNil(WidgetNotice.Message(DockParking.Failure.noAccess).button)
+        XCTAssertNil(WidgetNotice.Message(DockParking.Failure.notHere).button)
     }
 
     func testFailedCaptureIsRetriedLater() async {

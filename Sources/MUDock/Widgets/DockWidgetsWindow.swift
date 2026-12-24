@@ -183,6 +183,8 @@ package struct WidgetsEditorView: View {
 private struct MiniWindowEditor: View {
     @ObservedObject var model: WidgetsEditorModel
     @ObservedObject var center: DockWidgetsCenter
+    /// Двигаем рамку «Следить», а не «Показывать».
+    @State private var watches = true
 
     var body: some View {
         let tiles = center.settings.windows
@@ -210,7 +212,7 @@ private struct MiniWindowEditor: View {
             HStack(alignment: .top, spacing: DS.Space.l) {
                 column("1. " + L("Какое окно")) { list }.frame(width: 270)
                 column("2. " + L("Какая часть")) { crop }.frame(maxWidth: .infinity)
-                column("3. " + L("Как показывать")) { options }.frame(width: 250)
+                column("3. " + L("Как показывать")) { ScrollView { options }.scrollBounceBehavior(.basedOnSize) }.frame(width: 250)
             }
         }
     }
@@ -266,18 +268,33 @@ private struct MiniWindowEditor: View {
     @ViewBuilder private var crop: some View {
         if let config = model.config {
             if let preview = model.preview {
-                HStack {
-                    Text(L("Потяните рамку за углы, как на снимке экрана.")).font(DS.Font.rowSub).foregroundStyle(.dsMute)
-                    Spacer(minLength: DS.Space.s)
-                    Button(L("Всё окно")) { model.update { $0.crop = MiniWindowConfig.whole } }.buttonStyle(.graphite(.secondary, size: .compact)).fixedSize()
-                        .disabled(config.crop == MiniWindowConfig.whole)
+                let isWatch = config.signal == .changed && watches, area = isWatch ? config.watched : config.crop
+                if config.signal == .changed {
+                    ToolsSegmented(selection: $watches, options: [(false, L("Показывать")), (true, L("Следить"))]).frame(width: 240)
                 }
-                CropView(image: preview, crop: config.crop) { crop in model.update { $0.crop = crop } }
+                HStack {
+                    Text(isWatch ? L("Обведите только то, что важно, например счётчик. Часы и рекламу не берите.") : L("Потяните рамку за углы, как на снимке экрана."))
+                        .font(DS.Font.rowSub).foregroundStyle(.dsMute).fixedSize(horizontal: false, vertical: true)
+                    Spacer(minLength: DS.Space.s)
+                    Button(L("Всё окно")) { set(MiniWindowConfig.whole, isWatch) }.buttonStyle(.graphite(.secondary, size: .compact)).fixedSize()
+                        .disabled(area == MiniWindowConfig.whole)
+                }
+                CropView(image: preview, crop: area, other: config.signal == .changed ? (isWatch ? config.crop : config.watched) : nil, isWatch: isWatch) { set($0, isWatch) }
+                    .id(isWatch)
             } else {
                 hint(model.windows.contains { $0.id == config.windowID } ? L("Снимаю окно…") : L("Этого окна сейчас нет. Выберите другое в списке."))
             }
         } else {
             hint(L("Сначала выберите окно слева."))
+        }
+    }
+
+    private func set(_ area: CGRect, _ isWatch: Bool) {
+        model.update { config in
+            // Клетки, которые просили не замечать, считались от прежней области.
+            let before = config.watched
+            if isWatch { config.watch = area } else { config.crop = area }
+            if config.watched != before { config.ignored = [] }
         }
     }
 
@@ -292,8 +309,18 @@ private struct MiniWindowEditor: View {
                 choice(L("Размер в Dock"), config.size, [(.small, L("Малый")), (.medium, L("Средний")), (.large, L("Большой"))]) { value in model.update { $0.size = value } }
                 choice(L("Картинка"), config.isSmooth, [(false, L("Экономно")), (true, L("Плавно"))]) { value in model.update { $0.isSmooth = value } }
                 choice(L("По клику"), config.click, [(.open, L("К окну")), (.zoom, L("Увеличить"))]) { value in model.update { $0.click = value } }
-                choice(L("Красная точка, если картинка"), config.signal, [(.changed, L("Изменилась")), (.frozen, L("Замерла")), (.none, L("Нет"))]) { value in
+                choice(L("Плитка краснеет, если картинка"), config.signal, [(.changed, L("Изменилась")), (.frozen, L("Замерла")), (.none, L("Нет"))]) { value in
                     model.update { $0.signal = value }
+                }
+                if config.signal == .changed {
+                    choice(L("Если Dock спрятан"), config.watchesHidden, [(true, L("Метка у края")), (false, L("Ничего"))]) { value in model.update { $0.watchesHidden = value } }
+                }
+                let isParked = center.isParked(config.id)
+                VStack(alignment: .leading, spacing: DS.Space.xs) {
+                    Text(L("Само окно")).font(DS.Font.bodyStrong).foregroundStyle(.dsText)
+                    Button(isParked ? L("Вернуть окно на место") : L("Убрать окно с экрана")) { center.togglePark(config.id) }
+                        .buttonStyle(.graphite(.secondary, size: .compact))
+                    Text(L("Окно переедет на невидимый экран. Вернёт его клик по плитке.")).font(DS.Font.rowSub).foregroundStyle(.dsMute).fixedSize(horizontal: false, vertical: true)
                 }
                 Text(L("«Экономно» — один кадр в секунду, «Плавно» — до пятнадцати.")).font(DS.Font.rowSub).foregroundStyle(.dsMute)
                     .fixedSize(horizontal: false, vertical: true)
@@ -317,6 +344,9 @@ private struct MiniWindowEditor: View {
 private struct CropView: View {
     let image: CGImage
     let crop: CGRect
+    /// Вторая рамка: видна, но не двигается.
+    var other: CGRect?
+    var isWatch = false
     let set: (CGRect) -> Void
     @State private var draft: CGRect?
 
@@ -333,21 +363,28 @@ private struct CropView: View {
         let rect = CGRect(x: now.minX * size.width, y: now.minY * size.height, width: now.width * size.width, height: now.height * size.height)
         return ZStack(alignment: .topLeading) {
             Path { $0.addRect(CGRect(origin: .zero, size: size)); $0.addRect(rect) }.fill(Color.black.opacity(0.5), style: FillStyle(eoFill: true))
-            Rectangle().strokeBorder(Color.dsAcc, lineWidth: 2).contentShape(Rectangle())
+            if let other {
+                Rectangle().strokeBorder(isWatch ? Color.dsAcc : .dsRec, style: StrokeStyle(lineWidth: 2, dash: isWatch ? [] : [5, 4])).opacity(0.7)
+                    .frame(width: other.width * size.width, height: other.height * size.height).offset(x: other.minX * size.width, y: other.minY * size.height)
+                    .allowsHitTesting(false)
+            }
+            Rectangle().strokeBorder(tint, style: StrokeStyle(lineWidth: 2, dash: isWatch ? [5, 4] : [])).contentShape(Rectangle())
                 .frame(width: rect.width, height: rect.height).offset(x: rect.minX, y: rect.minY)
                 .gesture(drag { MiniWindowCrop.move(crop, by: CGSize(width: $0.translation.width / size.width, height: $0.translation.height / size.height)) })
             ForEach(MiniWindowCrop.Corner.allCases, id: \.self) { corner in
                 let point = CGPoint(x: corner == .topLeft || corner == .bottomLeft ? rect.minX : rect.maxX, y: corner == .topLeft || corner == .topRight ? rect.minY : rect.maxY)
-                Circle().fill(Color.dsAcc).frame(width: 12, height: 12).padding(8).contentShape(Rectangle())
+                Circle().fill(tint).frame(width: 12, height: 12).padding(8).contentShape(Rectangle())
                     .position(point)
                     .gesture(drag { MiniWindowCrop.drag(crop, corner, to: CGPoint(x: $0.location.x / size.width, y: $0.location.y / size.height)) })
             }
         }
         .coordinateSpace(name: "crop")
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(L("Видимая часть окна"))
+        .accessibilityLabel(isWatch ? L("Область, за которой следить") : L("Видимая часть окна"))
         .accessibilityValue(L("%lld %% ширины, %lld %% высоты", Int((now.width * 100).rounded()), Int((now.height * 100).rounded())))
     }
+
+    private var tint: Color { isWatch ? .dsRec : .dsAcc }
 
     private func drag(_ next: @escaping (DragGesture.Value) -> CGRect) -> some Gesture {
         DragGesture(minimumDistance: 1, coordinateSpace: .named("crop")).onChanged { draft = next($0) }.onEnded { set(next($0)); draft = nil }

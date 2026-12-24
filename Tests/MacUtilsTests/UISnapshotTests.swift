@@ -684,6 +684,17 @@ final class UISnapshotTests: XCTestCase {
         bothThemes("dock-widgets-editor-empty", size: NSSize(width: 980, height: 640)) { WidgetsEditorView(model: editor, center: center) }
         editor.demo(windows: windows, pictures: [1: image, 2: image], preview: image, selected: first)
         bothThemes("dock-widgets-editor", size: NSSize(width: 980, height: 640)) { WidgetsEditorView(model: editor, center: center) }
+        // Слежение: две рамки, красная плитка, окно убрано с экрана.
+        editor.update { $0.signal = .changed; $0.watch = CGRect(x: 0.15, y: 0.2, width: 0.2, height: 0.15) }
+        for (name, isRed, isParked) in [("red", true, false), ("parked", false, true), ("red-parked", true, true)] {
+            tile.demo(isRed: isRed, isParked: isParked)
+            for placement in [DockPlacement.bottom, .left] {
+                bothThemes("dock-widgets-\(name)-\(placement.rawValue)", size: placement == .bottom ? NSSize(width: 560, height: 90) : NSSize(width: 90, height: 420)) {
+                    center.view(display: 1, placement: placement, baseSize: 48, iconSize: 48, hasTrash: true, hidesTips: false).padding(8).background(Color.dsPanel)
+                }
+            }
+        }
+        bothThemes("dock-widgets-editor-watch", size: NSSize(width: 980, height: 640)) { WidgetsEditorView(model: editor, center: center) }
         editor.tab = .monitor
         bothThemes("dock-widgets-editor-monitor", size: NSSize(width: 980, height: 640)) { WidgetsEditorView(model: editor, center: center) }
         editor.tab = .music

@@ -62,6 +62,8 @@ package final class DockController: ObservableObject {
     package var openSettings: () -> Void = {}
     /// Виджеты: подключает `DockWidgetsGlue`.
     package weak var widgets: DockWidgets?
+    /// Окна, убранные с экрана мини-окном.
+    package var parking = DockParking()
     /// Окна «Скрытого экрана» из последнего `widgetWindows`.
     private(set) var concealedWindows: Set<CGWindowID> = []
     /// Окна панелей или выбора появились либо исчезли: трансляции пора обновить, что она скрывает.
@@ -301,7 +303,7 @@ package final class DockController: ObservableObject {
     }
 
     /// Запрос к WindowServer — доли миллисекунды, поэтому на главном потоке; Accessibility каталог читает в фоне.
-    private static func snapshot(environment: DockEnvironment, settings: DockSettings, catalog: DockWindowCatalog, list: [DockAppList.Entry], trash: DockTrashState?,
+    private static func snapshot(environment: DockEnvironment, homes: [CGWindowID: CGRect], settings: DockSettings, catalog: DockWindowCatalog, list: [DockAppList.Entry], trash: DockTrashState?,
                                  holds: inout [pid_t: DockHold], installed: (String) -> String?) -> Snapshot {
         let own = ProcessInfo.processInfo.processIdentifier
         let ownWindows = environment.ownWindows()
@@ -335,6 +337,7 @@ package final class DockController: ObservableObject {
         for (pid, hold) in holds {
             if let held = hold.apply(to: windows, now: now) { windows = held } else { holds[pid] = nil }
         }
+        windows = DockWidgetWindows.settingAside(homes, in: windows)
         let front = NSWorkspace.shared.frontmostApplication?.processIdentifier
         let active = windows.first { $0.pid == front && !$0.isAway && !$0.isElsewhere }?.id
         let states = DockComposer.panels(windows: windows, apps: apps, displays: displays, settings: settings, hidden: hidden, chosen: chosen,
@@ -355,7 +358,7 @@ package final class DockController: ObservableObject {
         refreshedAt = now
         guard !isScreenLocked() else { return }
         var holds = holds
-        let snapshot = Self.snapshot(environment: environment, settings: settings, catalog: catalog, list: apps.list(now: now),
+        let snapshot = Self.snapshot(environment: environment, homes: parking.homes(), settings: settings, catalog: catalog, list: apps.list(now: now),
                                      trash: settings.showsTrash ? trash.state() : nil, holds: &holds, installed: { [weak self] in self?.name($0) })
         self.holds = holds
         // «Скрытый экран» убирает Dock на время звонка — нашей панели тоже нет.
@@ -711,6 +714,11 @@ package final class DockController: ObservableObject {
         // Действует последний клик: прежний подъём не должен вернуть фокус своему окну.
         raising?.cancel()
         if pid == ProcessInfo.processInfo.processIdentifier { return raiseOwn(id) }
+        // Убранное с экрана сначала возвращаем на место: поднимать там, где его не видно, незачем.
+        if parking.homes()[id] != nil {
+            parking.unpark(id)
+            refresh()
+        }
         if windows[id]?.isAway == true {
             // Спрятанная программа возвращает все свои окна, свёрнутое — только одно.
             let isHidden = NSRunningApplication(processIdentifier: pid)?.isHidden ?? false
@@ -850,8 +858,9 @@ extension DockController {
         let listed = catalog.everywhere(visible: entries, apps: apps.mapValues(\.isHidden))
         let windows = Permissions.accessibility ? listed
             : DockWidgetWindows.adding(CGWindowEntry.described(known), to: listed, apps: Set(apps.keys))
-        let displays = Self.widgetDisplays()
-        let open = DockWidgetWindows.open(windows, displays: displays, hidden: Set(displays.map(\.id).filter(environment.isHiddenDisplay)),
+        let displays = Self.widgetDisplays(), homes = parking.homes()
+        let hidden = Set(displays.map(\.id).filter { environment.isHiddenDisplay($0) && !parking.isDisplay($0) })
+        let open = DockWidgetWindows.open(windows, displays: displays, hidden: hidden,
                                           isChosen: { [environment] in environment.isChosenHidden(apps[$0]?.app.bundleID) })
         concealedWindows = Set(windows.map(\.id)).subtracting(open.map(\.id))
         let titles = CGWindowEntry.titles(open.map(\.id))
@@ -859,7 +868,8 @@ extension DockController {
             guard let app = apps[window.pid]?.app, let bundleID = app.bundleID else { return nil }
             let title = titles[window.id].flatMap { $0.isEmpty ? nil : $0 } ?? catalog.title(window.id, pid: window.pid)
             return DockWidgetWindow(id: window.id, pid: window.pid, bundleID: bundleID, appName: app.name, title: title,
-                                    frame: window.frame, isOnScreen: !window.isAway && !window.isElsewhere)
+                                    frame: homes[window.id].map { CGRect(origin: $0.origin, size: window.frame.size) } ?? window.frame,
+                                    isOnScreen: !window.isAway && !window.isElsewhere)
         }
     }
 

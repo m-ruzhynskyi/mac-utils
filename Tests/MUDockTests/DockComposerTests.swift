@@ -125,4 +125,17 @@ final class DockComposerTests: XCTestCase {
         panel.setShown(false)
         XCTAssertFalse(panel.isVisible)
     }
+
+    /// Убранное мини-окном: программа остаётся на панели своего экрана, окно — как свёрнутое.
+    func testParkedWindowLooksPutAway() {
+        let displays = [DockDisplay(id: 1, frame: CGRect(x: 0, y: 0, width: 1000, height: 800)), DockDisplay(id: 9, frame: CGRect(x: 1000, y: 760, width: 1000, height: 800))]
+        let parked = DockWindow(id: 5, pid: 7, frame: CGRect(x: 1100, y: 800, width: 400, height: 300)), home = CGRect(x: 100, y: 40, width: 400, height: 300)
+        let windows = DockWidgetWindows.settingAside([5: home], in: [parked])
+        XCTAssertEqual([windows[0].frame], [home])
+        XCTAssertTrue(windows[0].isAway)
+        let app = DockApp(pid: 7, name: "A", bundleID: "a.b")
+        let panels = DockComposer.panels(windows: windows, apps: [app], displays: displays, hidden: [9])
+        XCTAssertEqual(panels.map(\.displayID), [1])
+        XCTAssertEqual(panels[0].items.first { $0.pid == 7 }?.windows, [5])
+    }
 }

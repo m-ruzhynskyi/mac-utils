@@ -95,6 +95,16 @@ final class WidgetNotice {
             case .off: (text, symbol) = (L("Dock выключен"), "dock.rectangle")
             }
         }
+
+        init(_ failure: DockParking.Failure) {
+            isProblem = true
+            symbol = "macwindow"
+            switch failure {
+            case .noAccess: (text, button) = (L("Чтобы убрать окно с экрана, нужен «Универсальный доступ»"), L("Разрешить"))
+            case .notHere: text = L("Убрать можно окно, которое сейчас видно: не свёрнутое, не на весь экран и на этом рабочем столе")
+            case .failed: text = L("Это окно убрать не получилось. Оно осталось на месте")
+            }
+        }
     }
 
     private let panel = DockPickerPanel()
@@ -132,6 +142,35 @@ final class WidgetNotice {
         panel.orderOut(nil)
         panel.contentView = nil
     }
+}
+
+/// Короткая красная полоска у края, где стоит спрятанная панель. Кликов не берёт, зрителям трансляции не видна.
+@MainActor
+final class WidgetEdgeMark {
+    static let size = CGSize(width: 120, height: 5)
+    let placement: DockPlacement
+    private let panel = DockPickerPanel()
+
+    init(display: CGDirectDisplayID, placement: DockPlacement) {
+        self.placement = placement
+        panel.ignoresMouseEvents = true
+        panel.hasShadow = false
+        let strip = Capsule().fill(Color.dsRec).accessibilityLabel(L("В мини-окне есть изменения"))
+        panel.contentView = NSHostingView(rootView: strip)
+        if let screen = NSScreen.screens.first(where: { $0.displayID == display })?.frame { panel.setFrame(Self.frame(in: screen, placement), display: false) }
+    }
+
+    static func frame(in screen: CGRect, _ placement: DockPlacement) -> CGRect {
+        switch placement {
+        case .left: return CGRect(x: screen.minX, y: screen.midY - size.width / 2, width: size.height, height: size.width)
+        case .right: return CGRect(x: screen.maxX - size.height, y: screen.midY - size.width / 2, width: size.height, height: size.width)
+        default: return CGRect(x: screen.midX - size.width / 2, y: screen.minY, width: size.width, height: size.height)
+        }
+    }
+
+    var windowNumber: Int { panel.windowNumber }
+    func show(_ veil: DockVeil) { veil.reveal(panel, isNew: true) { panel.orderFrontRegardlessOnScreen("Dock: метка мини-окна") } }
+    func close() { panel.orderOut(nil); panel.contentView = nil }
 }
 
 /// Вытащенная плитка (W8): маленькое окно поверх всех, двигается за любое место, размер — за край.

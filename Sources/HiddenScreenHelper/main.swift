@@ -35,9 +35,9 @@ func finish(hiding: Bool) -> Never {
 
 func handle(_ command: HelperCommand) {
     switch command {
-    case let .open(width, height):
+    case let .open(width, height, isParking):
         guard display == nil else { return }
-        let created = HiddenDisplay(pointSize: CGSize(width: width, height: height))
+        let created = HiddenDisplay(pointSize: CGSize(width: width, height: height), isParking: isParking)
         do {
             try created.open {
                 // Система сама сняла дисплей: окна уже переезжают — прячем и сообщаем.

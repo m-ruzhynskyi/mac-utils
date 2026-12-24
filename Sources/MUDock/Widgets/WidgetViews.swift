@@ -42,6 +42,8 @@ struct WidgetStripView: View {
                 case .tile(let id):
                     if let tile = center.tiles[id] {
                         MiniWindowTileView(tile: tile, size: size, hidesTips: hidesTips, click: { center.click(place.element, on: display) },
+                                           reset: { center.reset(id) }, ignore: { center.ignorePlace(id) },
+                                           park: { center.togglePark(id) },
                                            pull: { center.pull(id) }, edit: { center.openEditor(id) }, remove: { center.remove(id) })
                     }
                 case .monitor:
@@ -80,6 +82,9 @@ struct MiniWindowTileView: View {
     let size: CGSize
     let hidesTips: Bool
     let click: () -> Void
+    var reset: () -> Void = {}
+    var ignore: () -> Void = {}
+    var park: () -> Void = {}
     let pull: () -> Void
     let edit: () -> Void
     let remove: () -> Void
@@ -93,18 +98,37 @@ struct MiniWindowTileView: View {
                 if let symbol { Image(systemName: symbol).font(.system(size: 14, weight: .semibold)).foregroundStyle([.paused, .stopped].contains(tile.status) ? Color.dsText : .dsMute) }
             }
             .frame(width: size.width, height: size.height)
+            .overlay { if tile.hasDot { Color.dsRec.opacity(0.22) } }
+            .overlay(alignment: .bottomTrailing) {
+                if tile.isParked, !isGone {
+                    Image(systemName: "eye.slash.fill").font(.system(size: 8, weight: .bold)).foregroundStyle(.white).padding(3)
+                        .background(Color.black.opacity(0.65), in: RoundedRectangle(cornerRadius: 4, style: .continuous)).padding(3)
+                }
+            }
             .clipShape(shape)
-            .overlay(shape.strokeBorder(Color.dsLine, lineWidth: 1))
+            .overlay(shape.strokeBorder(tile.hasDot ? Color.dsRec : .dsLine, lineWidth: tile.hasDot ? 3 : 1))
+            // Не только цветом: красное различают не все.
             .overlay(alignment: .topTrailing) {
-                if tile.hasDot { Circle().fill(Color.dsRec).frame(width: 9, height: 9).overlay(Circle().strokeBorder(Color.dsPanel, lineWidth: 1)).padding(3) }
+                if tile.hasDot {
+                    Image(systemName: "exclamationmark.circle.fill").font(.system(size: 15, weight: .bold)).symbolRenderingMode(.palette)
+                        .foregroundStyle(Color.dsPanel, Color.dsRec).background(Circle().fill(Color.dsPanel).padding(-1)).offset(x: 5, y: -5)
+                }
             }
             .contentShape(shape)
         }
         .buttonStyle(.plain)
         .accessibilityLabel(L("Мини-окно: %@", tile.name))
-        .accessibilityValue([MiniWindowText.status(tile.status), tile.hasDot ? L("есть сигнал") : nil].compactMap { $0 }.joined(separator: ", "))
+        .accessibilityValue([MiniWindowText.status(tile.status), tile.isParked ? L("окно убрано с экрана") : nil, tile.hasDot ? L("есть изменения") : nil].compactMap { $0 }.joined(separator: ", "))
         .widgetMenu(isHidden: hidesTips) {
-            if !isGone { Button(L("Вытащить"), action: pull) }
+            if tile.hasDot {
+                Button(L("Сбросить"), action: reset)
+                if tile.config.signal == .changed { Button(L("Не реагировать на это место"), action: ignore) }
+                Divider()
+            }
+            if !isGone {
+                Button(tile.isParked ? L("Вернуть окно на место") : L("Убрать окно с экрана"), action: park)
+                Button(L("Вытащить"), action: pull)
+            }
             Button(isGone ? L("Выбрать другое окно…") : L("Настроить…"), action: edit)
             Divider()
             Button(L("Убрать с панели"), action: remove)

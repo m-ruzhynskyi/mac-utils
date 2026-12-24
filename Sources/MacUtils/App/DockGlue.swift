@@ -33,6 +33,23 @@ final class DockGlue {
             DockEdge(rawValue: edge.rawValue).flatMap { DockEdgeGuard.clamp(point, edge: $0, displays: displays, neighbours: neighbours) }
         })
 
+    /// Место для окон, которые мини-окно убирает с экрана: виртуальный дисплей тем же способом, что у «Скрытого экрана».
+    static func parking(_ place: WindowParking = .shared) -> DockParking {
+        var parking = DockParking()
+        parking.homes = { place.homes }
+        parking.isDisplay = VirtualDisplay.isParking
+        parking.unpark = { place.unpark($0) }
+        parking.park = { id, pid in
+            switch await place.park(id, pid: pid) {
+            case nil: return nil
+            case .noAccess: return .noAccess
+            case .notHere: return .notHere
+            case .display, .notMoved: return .failed
+            }
+        }
+        return parking
+    }
+
     /// Свои обычные окна по тем же правилам, что у переключателя: панели и оверлеи не попадают.
     static func ownWindows(_ windows: [NSWindow]) -> [DockOwnWindow] {
         let height = CGDisplayBounds(CGMainDisplayID()).height
@@ -69,13 +86,19 @@ final class DockGlue {
         return id.map { .window($0, pid) } ?? .none
     }
 
-    func shutdown() { DockController.shared.stop() }
+    func shutdown() {
+        DockController.shared.stop()
+        WindowParking.shared.shutdown()
+    }
 
     private func connect() {
         guard !connected else { return }
         connected = true
         let dock = DockController.shared
         dock.environment = Self.environment
+        dock.parking = Self.parking()
+        DockWidgetsCenter.shared.parking = dock.parking
+        WindowParking.shared.onChange = { DockWidgetsCenter.shared.parkingChanged() }
         dock.openSettings = { SettingsWindowController.shared.show(section: .dock) }
         DockWidgetsGlue.shared.connect()
         // Зрителям панель не показываем; окна, которые уже скрывают другие («Зима»), остаются скрытыми.
