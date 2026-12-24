@@ -168,8 +168,9 @@ package final class WindowMemory: ObservableObject {
     }
 
     private func store(_ windows: [WindowRef], signature: String) {
-        // Окно, убранное на виртуальный дисплей, стоит там временно: такое место запоминать нельзя.
-        let away = VirtualDisplay.frames(), windows = windows.filter { window in !away.contains { $0.contains(CGPoint(x: window.frame.midX, y: window.frame.midY)) } }
+        // Окно на своём виртуальном дисплее или убранное мини-окном за край (видно не больше 3 pt) стоит там временно: такое место запоминать нельзя.
+        let screens = VirtualDisplay.active().filter { !VirtualDisplay.isOwn($0) }.map(CGDisplayBounds)
+        let windows = windows.filter { window in screens.contains { $0.intersection(window.frame).width > 3 } }
         let frames = Dictionary(windows.map { ($0.key, Frame($0.frame)) }, uniquingKeysWith: { $1 })
         guard !frames.isEmpty else { return }
         // Окна закрытых программ не забываем — вдруг их откроют снова.

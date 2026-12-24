@@ -44,6 +44,7 @@ struct WidgetStripView: View {
                         MiniWindowTileView(tile: tile, size: size, hidesTips: hidesTips, click: { center.click(place.element, on: display) },
                                            reset: { center.reset(id) }, ignore: { center.ignorePlace(id) },
                                            park: { center.togglePark(id) },
+                                           area: { center.pickArea(id) }, areaShortcut: center.areaShortcut(),
                                            pull: { center.pull(id) }, edit: { center.openEditor(id) }, remove: { center.remove(id) })
                     }
                 case .monitor:
@@ -85,6 +86,8 @@ struct MiniWindowTileView: View {
     var reset: () -> Void = {}
     var ignore: () -> Void = {}
     var park: () -> Void = {}
+    var area: () -> Void = {}
+    var areaShortcut = ""
     let pull: () -> Void
     let edit: () -> Void
     let remove: () -> Void
@@ -127,6 +130,7 @@ struct MiniWindowTileView: View {
             }
             if !isGone {
                 Button(tile.isParked ? L("Вернуть окно на место") : L("Убрать окно с экрана"), action: park)
+                Button([L("Выбрать область для слежения"), areaShortcut].filter { !$0.isEmpty }.joined(separator: "  "), action: area)
                 Button(L("Вытащить"), action: pull)
             }
             Button(isGone ? L("Выбрать другое окно…") : L("Настроить…"), action: edit)

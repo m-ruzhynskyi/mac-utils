@@ -65,6 +65,8 @@ package struct MiniWindowConfig: Codable, Equatable, Identifiable, Sendable {
 
     package var name: String { title.isEmpty ? appName : title }
     package var watched: CGRect { watch ?? crop }
+    /// Что видно на плитке. «Показывать» не обведено (всё окно), а «Следить» обведено — показываем то, за чем следим.
+    package var shown: CGRect { signal == .changed && crop == Self.whole ? watched : crop }
 }
 
 /// Показания «Монитора» (раздел 9 ТЗ). Порядок — порядок в настройках.

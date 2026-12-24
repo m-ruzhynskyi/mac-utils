@@ -111,6 +111,8 @@ public final class HiddenScreenEngine {
     private var cursorMonitors: [Any] = []
     /// Рамки окон до переноса — чтобы при выключении вернуть их туда, где были.
     private var remembered: [CGWindowID: CGRect] = [:]
+    /// Куда вернуть окно при выключении, если до «Скрытого экрана» его уже убрало мини-окно Dock.
+    func setHome(_ frame: CGRect, of id: CGWindowID) { remembered[id] = frame }
     private var lastWindows: [HiddenWindowInfo] = []
 
     private var stream: WindowStream?

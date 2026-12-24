@@ -19,6 +19,8 @@ package enum PopoutPlace {
     package static let corner: CGFloat = 16
     package static let edge: CGFloat = 5
     package static let minWidth: CGFloat = 200
+    /// Вытащенное окно сначала не уже этого.
+    package static let startWidth: CGFloat = 360
     package static let minPicture: CGFloat = 80
 
     package static func grip(at point: CGPoint, in frame: CGRect) -> Grip {
@@ -41,6 +43,21 @@ package enum PopoutPlace {
         let size = CGSize(width: min(frame.width, area.width), height: min(frame.height, area.height))
         return CGRect(x: min(max(frame.minX, area.minX), area.maxX - size.width), y: min(max(frame.minY, area.minY), area.maxY - size.height),
                       width: size.width, height: size.height)
+    }
+
+    /// Размер картинки при вытаскивании: область один к одному, а совсем маленькая — до `minWidth`. Больше 80 % экрана — меньше.
+    package static func picture(_ part: CGSize, in area: CGSize, bar: CGFloat) -> CGSize {
+        let part = CGSize(width: max(1, part.width), height: max(1, part.height))
+        let most = min(area.width * 0.8 / part.width, max(1, area.height * 0.8 - bar) / part.height)
+        let ratio = min(max(1, startWidth / part.width), most)
+        return CGSize(width: max(minWidth, (part.width * ratio).rounded()), height: (part.height * ratio).rounded())
+    }
+
+    /// Та же ширина и верхний край, высота — по пропорциям картинки: область сменили или окно растянули.
+    package static func fitted(_ frame: CGRect, aspect: CGFloat, in area: CGRect, bar: CGFloat) -> CGRect {
+        let width = min(frame.width, max(minWidth, (area.height - bar) * aspect)).rounded(.down), height = (width / aspect).rounded() + bar
+        guard abs(height - frame.height) > 2 || width < frame.width else { return frame }
+        return inside(CGRect(x: frame.minX, y: frame.maxY - height, width: width, height: height), area)
     }
 
     /// Новый размер: противоположный край стоит, пропорции картинки прежние, за экран не выходит. `bar` — полоса с названием.

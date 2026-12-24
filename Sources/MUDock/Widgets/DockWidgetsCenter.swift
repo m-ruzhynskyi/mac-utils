@@ -26,6 +26,18 @@ package final class DockWidgetsCenter: ObservableObject, DockWidgets {
     private var popouts: [UUID: MiniWindowPopout] = [:]
     private lazy var card = WidgetCard()
     private lazy var notice = WidgetNotice()
+    private let areaPicker = WatchAreaPicker()
+    /// Показать рамку выбора поверх окна (в тестах — подмена). Рамка окна — в координатах CG, ответ — в долях окна.
+    package lazy var askArea: @MainActor (CGRect, @escaping @MainActor (CGRect?) -> Void) -> Void = { [unowned self] frame, done in
+        let height = CGDisplayBounds(CGMainDisplayID()).height
+        areaPicker.open(over: CGRect(x: frame.minX, y: height - frame.maxY, width: frame.width, height: frame.height), veil: veil(), noteWindows: noteWindows) { [weak self] in
+            done($0)
+            self?.noteWindows()
+        }
+    }
+    /// Сочетание для подписи в меню плитки. Подключает приложение.
+    package var areaShortcut: @MainActor () -> String = { "" }
+    private var areaWait: Task<Void, Never>?
     private var strips: [DockWidgetStrip] = []
     private var hover = DockHover()
     /// Плитка под курсором: панель в покое опрашивает редко, поэтому о задержке курсора узнаём сами.
@@ -146,7 +158,7 @@ package final class DockWidgetsCenter: ObservableObject, DockWidgets {
     package var busyDisplay: CGDirectDisplayID? { card.target?.display }
 
     package var windowNumbers: Set<Int> {
-        Set((popouts.values.map(\.windowNumber) + marks.values.map(\.windowNumber) + [card.windowNumber, notice.windowNumber, editorNumber()]).filter { $0 > 0 })
+        Set((popouts.values.map(\.windowNumber) + marks.values.map(\.windowNumber) + [card.windowNumber, notice.windowNumber, areaPicker.windowNumber, editorNumber()]).filter { $0 > 0 })
     }
 
     package func update(_ strips: [DockWidgetStrip], cursor: CGPoint) {
@@ -340,7 +352,9 @@ package final class DockWidgetsCenter: ObservableObject, DockWidgets {
         case .tile(let id):
             guard let tile = tiles[id] else { return }
             let most = isSticky ? CGSize(width: 640, height: 420) : CGSize(width: 304, height: 200)
-            picture = WidgetCard.picture(aspect: aspect(tile), most: CGSize(width: min(most.width, limit.width), height: min(most.height, limit.height)))
+            // Крупнее, чем вдвое, маленькую область не растягиваем: дальше только размытие.
+            let part = part(tile), full = CGSize(width: max(part.width * 2, 120), height: max(part.height * 2, 40))
+            picture = WidgetCard.picture(aspect: aspect(tile), most: CGSize(width: min(most.width, limit.width, full.width), height: min(most.height, limit.height, full.height)))
             content = AnyView(MiniWindowCardView(tile: tile, picture: picture, pull: { [weak self] in self?.pull(id) },
                                                  choose: { [weak self] in self?.closeCard(); self?.openEditor(id) }))
         case .monitor:
@@ -364,8 +378,14 @@ package final class DockWidgetsCenter: ObservableObject, DockWidgets {
     }
 
     package func aspect(_ tile: MiniWindowTile) -> CGFloat {
-        let size = tile.window?.frame.size ?? CGSize(width: 16, height: 10), crop = tile.config.crop
-        return max(0.1, min(10, size.width * crop.width / max(1, size.height * crop.height)))
+        let part = part(tile)
+        return max(0.1, min(10, part.width / max(1, part.height)))
+    }
+
+    /// Видимая на плитке часть окна, в точках.
+    private func part(_ tile: MiniWindowTile) -> CGSize {
+        let size = tile.window?.frame.size ?? CGSize(width: 640, height: 400), crop = tile.config.shown
+        return CGSize(width: size.width * crop.width, height: size.height * crop.height)
     }
 
     package func closeCard() {
@@ -504,7 +524,7 @@ package final class DockWidgetsCenter: ObservableObject, DockWidgets {
         let start = card.target != nil ? CGPoint(x: card.frame.midX, y: card.frame.minY + 40) : NSEvent.mouseLocation
         closeCard()
         out.insert(id)
-        let popout = MiniWindowPopout(tile: tile, aspect: aspect(tile), center: start, areas: system.areas, saved: settings.popouts[id.uuidString] ?? [:],
+        let popout = MiniWindowPopout(tile: tile, part: part(tile), center: start, areas: system.areas, saved: settings.popouts[id.uuidString] ?? [:],
                                       open: { [weak self] in self?.open(tile) }, back: { [weak self] in self?.putBack(id) },
                                       placed: { [weak self] in self?.place(id, on: $0, $1) })
         popouts[id] = popout
@@ -535,7 +555,11 @@ package final class DockWidgetsCenter: ObservableObject, DockWidgets {
     /// Звонок на «Скрытом экране»: панели нет — вытащенных окон тоже. Кончился — они там же.
     private func syncPopouts() {
         let isHidden = system.isPanelAway()
-        for popout in popouts.values where popout.isShown { popout.keepInside() }
+        for (id, popout) in popouts where popout.isShown {
+            popout.keepInside()
+            // Окна нет — размер неизвестен, пропорции не трогаем.
+            if let tile = tiles[id], tile.window != nil { popout.fit(aspect: aspect(tile)) }
+        }
         let wrong = popouts.values.filter { $0.isShown == isHidden }
         guard !wrong.isEmpty else { return }
         for popout in wrong { isHidden ? popout.hide() : popout.show(veil()) }
@@ -555,7 +579,7 @@ package final class DockWidgetsCenter: ObservableObject, DockWidgets {
 
     // MARK: Сочетание
 
-    package enum Toggled: Equatable { case added, removed, noWindow, ownWindow, unavailable, noPermission, full, noPanel, off }
+    package enum Toggled: Equatable { case added, removed, watching, noWindow, ownWindow, unavailable, noPermission, full, noPanel, off }
     /// Окно, с которым сейчас работают.
     package enum Focused: Equatable { case none, own, window(CGWindowID, pid_t) }
 
@@ -571,12 +595,7 @@ package final class DockWidgetsCenter: ObservableObject, DockWidgets {
         guard !system.panels().isEmpty else { return .noPanel }
         guard system.canCapture() else { return .noPermission }
         // Служебных окон и окон «Скрытого экрана» в списке нет.
-        let windows = system.windows([id] + settings.windows.map(\.windowID))
-        // Программу перезапустили, пока панель была спрятана: плитка ещё помнит прежний номер окна.
-        let found = settings.windows.filter { config in
-            guard case .found(let window) = tiles[config.id]?.match(in: windows) ?? MiniWindowMatch.find(config, in: windows) else { return false }
-            return window.id == id && window.pid == pid
-        }.map(\.id)
+        let windows = system.windows([id] + settings.windows.map(\.windowID)), found = tileIDs(of: id, pid, in: windows)
         if !found.isEmpty {
             settings.windows.removeAll { found.contains($0.id) }
             return .removed
@@ -589,7 +608,76 @@ package final class DockWidgetsCenter: ObservableObject, DockWidgets {
 
     /// То же по сочетанию клавиш: с сообщением, которое зрителям трансляции не видно.
     package func toggleFromKeyboard(_ focused: Focused) {
-        let result = toggle(focused)
+        say(toggle(focused), focused)
+    }
+
+    /// Плитки этого окна. Программу перезапустили, пока панель была спрятана: плитка ещё помнит прежний номер окна.
+    private func tileIDs(of id: CGWindowID, _ pid: pid_t, in windows: [DockWidgetWindow]) -> [UUID] {
+        settings.windows.filter { config in
+            guard case .found(let window) = tiles[config.id]?.match(in: windows) ?? MiniWindowMatch.find(config, in: windows) else { return false }
+            return window.id == id && window.pid == pid
+        }.map(\.id)
+    }
+
+    /// Обвести на окне область, за которой следить. Плитки у окна нет — появится сама. nil — рамка показана, иначе причина.
+    package func requestArea(_ focused: Focused) -> Toggled? {
+        guard isDockRunning() else { return .off }
+        guard case .window(let id, let pid) = focused else { return focused == .own ? .ownWindow : .noWindow }
+        guard !system.panels().isEmpty else { return .noPanel }
+        guard system.canCapture() else { return .noPermission }
+        let windows = system.windows([id] + settings.windows.map(\.windowID))
+        // Окно на экране, и мы его не убирали: иначе обводить нечего.
+        guard let window = windows.first(where: { $0.id == id && $0.pid == pid }), parking.homes()[id] == nil,
+              let frame = system.onScreen().first(where: { $0.id == id })?.frame else { return .unavailable }
+        guard settings.windows.count < DockWidgetSettings.maxWindows || !tileIDs(of: id, pid, in: windows).isEmpty else { return .full }
+        closeCard()
+        askArea(frame) { [weak self] area in
+            guard let self, let area else { return }
+            // Пока обводили, плитку могли добавить или убрать.
+            guard let tile = tileIDs(of: id, pid, in: windows).first
+                    ?? add(window, display: DockComposer.display(of: window.frame, in: system.displays()).map(system.displayKey)) else { return say(.full, focused) }
+            watch(area, tile)
+            say(.watching, focused)
+        }
+        return nil
+    }
+
+    /// Обвели одно место — его и показываем, и за ним следим.
+    private func watch(_ area: CGRect, _ id: UUID) {
+        guard let index = settings.windows.firstIndex(where: { $0.id == id }) else { return }
+        var next = settings.windows[index]
+        (next.crop, next.watch) = (area, nil)
+        // Клетки «не замечать» относились к прежней области.
+        next.ignored = []
+        next.signal = .changed
+        settings.windows[index] = next
+        tiles[id]?.clearDot()
+        tick()
+    }
+
+    /// То же по сочетанию клавиш.
+    package func pickArea(_ focused: Focused) {
+        areaWait?.cancel()
+        if areaPicker.isOpen { return areaPicker.finish(nil) }
+        if let problem = requestArea(focused) { say(problem, focused) }
+    }
+
+    /// Из меню плитки: сначала показываем само окно, рамка — когда оно вышло вперёд.
+    package func pickArea(_ id: UUID) {
+        guard let window = tiles[id]?.window else { return openEditor(id) }
+        areaWait?.cancel()
+        system.show(window)
+        areaWait = Task { [weak self] in
+            for _ in 0..<20 {
+                try? await Task.sleep(for: .milliseconds(100))
+                guard let self, !Task.isCancelled else { return }
+                if system.frontPID() == window.pid, system.onScreen().contains(where: { $0.id == window.id }), parking.homes()[window.id] == nil { break }
+            }
+            self?.pickArea(.window(window.id, window.pid))
+        }
+    }
+
+    private func say(_ result: Toggled, _ focused: Focused) {
         // Экран окна спрашиваем до сообщения: плитки могло и не быть.
         var frame: CGRect?
         if case .window(let id, _) = focused { frame = system.onScreen().first { $0.id == id }?.frame }

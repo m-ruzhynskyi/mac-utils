@@ -281,6 +281,12 @@ private struct MiniWindowEditor: View {
                 }
                 CropView(image: preview, crop: area, other: config.signal == .changed ? (isWatch ? config.crop : config.watched) : nil, isWatch: isWatch) { set($0, isWatch) }
                     .id(isWatch)
+                if config.signal == .changed {
+                    Text(config.crop == MiniWindowConfig.whole
+                         ? L("В плитке видно то, за чем следите. Другую часть можно обвести в «Показывать».")
+                         : L("В плитке видно то, что обведено в «Показывать»."))
+                        .font(DS.Font.rowSub).foregroundStyle(.dsMute).fixedSize(horizontal: false, vertical: true)
+                }
             } else {
                 hint(model.windows.contains { $0.id == config.windowID } ? L("Снимаю окно…") : L("Этого окна сейчас нет. Выберите другое в списке."))
             }

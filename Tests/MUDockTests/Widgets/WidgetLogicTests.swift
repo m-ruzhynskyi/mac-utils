@@ -275,4 +275,23 @@ final class WidgetLogicTests: XCTestCase {
         let left = strip(.left, CGRect(x: 0, y: 100, width: 60, height: layout.length))
         XCTAssertEqual(layout.place(at: CGPoint(x: 30, y: 100 + layout.length - layout.places[0].start - 1), in: left)?.element, layout.places[0].element)
     }
+
+    /// Вытащили — область один к одному, маленькая крупнее, на экран помещается всегда; пропорции прежние.
+    func testPopoutStartsReadable() {
+        let screen = CGSize(width: 1710, height: 1000)
+        XCTAssertEqual(PopoutPlace.picture(CGSize(width: 700, height: 300), in: screen, bar: 40), CGSize(width: 700, height: 300))
+        XCTAssertEqual(PopoutPlace.picture(CGSize(width: 180, height: 60), in: screen, bar: 40), CGSize(width: 360, height: 120))
+        let huge = PopoutPlace.picture(CGSize(width: 3000, height: 1500), in: screen, bar: 40)
+        XCTAssertLessThanOrEqual(huge.height, 760)
+        XCTAssertEqual(huge.width / huge.height, 2, accuracy: 0.01)
+    }
+
+    func testPopoutKeepsProportions() {
+        let area = CGRect(x: 0, y: 0, width: 1710, height: 1000), frame = CGRect(x: 100, y: 300, width: 400, height: 240)
+        XCTAssertEqual(PopoutPlace.fitted(frame, aspect: 2, in: area, bar: 40), frame)
+        XCTAssertEqual(PopoutPlace.fitted(frame, aspect: 4, in: area, bar: 40), CGRect(x: 100, y: 400, width: 400, height: 140))
+        let tall = PopoutPlace.fitted(frame, aspect: 0.25, in: area, bar: 40)
+        XCTAssertTrue(area.contains(tall))
+        XCTAssertEqual(tall.width / (tall.height - 40), 0.25, accuracy: 0.01)
+    }
 }

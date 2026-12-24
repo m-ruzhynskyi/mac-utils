@@ -475,6 +475,109 @@ final class WidgetCenterTests: XCTestCase {
         XCTAssertEqual(asked, [])
     }
 
+    // MARK: Область для слежения
+
+    func testPickedAreaMakesWatchingTile() throws {
+        let center = center()
+        var frame: CGRect?, answer: (@MainActor (CGRect?) -> Void)?
+        center.askArea = { frame = $0; answer = $1 }
+        // Esc — ничего не изменилось.
+        XCTAssertNil(center.requestArea(.window(1, 10)))
+        XCTAssertEqual(frame, window(1).frame)
+        answer?(nil)
+        XCTAssertTrue(center.settings.windows.isEmpty)
+        // Обвели — плитка сама, показывает это место и следит за ним.
+        let area = CGRect(x: 0.1, y: 0.2, width: 0.3, height: 0.4), other = CGRect(x: 0.5, y: 0.5, width: 0.2, height: 0.2)
+        XCTAssertNil(center.requestArea(.window(1, 10)))
+        answer?(area)
+        let tile = try XCTUnwrap(center.settings.windows.first)
+        XCTAssertEqual(tile.crop, area)
+        XCTAssertEqual(tile.watched, area)
+        XCTAssertEqual(tile.signal, .changed)
+        XCTAssertEqual(tile.display, "D1")
+        // Ещё раз — та же плитка, новое место.
+        center.settings.windows[0].ignored = [1]
+        XCTAssertNil(center.requestArea(.window(1, 10)))
+        answer?(other)
+        XCTAssertEqual(center.settings.windows.count, 1)
+        XCTAssertEqual(center.settings.windows[0].crop, other)
+        XCTAssertEqual(center.settings.windows[0].watched, other)
+        XCTAssertEqual(center.settings.windows[0].ignored, [])
+    }
+
+    /// «Показывать» не обведено — на плитке то, за чем следим, и каждый кадр «Плавно» доходит до картинки.
+    func testTileShowsWatchedArea() async throws {
+        let center = center(), id = try XCTUnwrap(center.add(window(1))), area = CGRect(x: 0.5, y: 0.5, width: 0.25, height: 0.1)
+        center.settings.windows[0].isSmooth = true
+        center.settings.windows[0].signal = .changed
+        center.update([strip(center)], cursor: .zero)
+        await settle()
+        center.settings.windows[0].watch = area
+        center.tick()
+        await settle()
+        let tile = try XCTUnwrap(center.tiles[id]), shown = try XCTUnwrap(captures.first { $0.plans.last?.isWatch == false })
+        XCTAssertEqual(shown.plans.last?.source, CGRect(x: 400, y: 200, width: 200, height: 40))
+        XCTAssertEqual(shown.plans.last?.fps, 15)
+        XCTAssertEqual(center.aspect(tile), 5, accuracy: 0.001)
+        for _ in 0..<3 {
+            let next = try surface()
+            shown.frame(next, watchPrint(10))
+            XCTAssertTrue(tile.picture.surface === next)
+        }
+        // Обвели и «Показывать» — видно его.
+        center.settings.windows[0].crop = CGRect(x: 0, y: 0, width: 0.5, height: 0.5)
+        center.tick()
+        await settle()
+        XCTAssertEqual(shown.plans.last?.source, CGRect(x: 0, y: 0, width: 400, height: 200))
+        // Не следим — всё окно, как раньше.
+        center.settings.windows[0].crop = MiniWindowConfig.whole
+        center.settings.windows[0].signal = .none
+        XCTAssertEqual(center.settings.windows[0].shown, MiniWindowConfig.whole)
+    }
+
+    func testAreaIsNotAskedInVain() {
+        let center = center()
+        connectParking(center)
+        center.askArea = { _, _ in XCTFail("рамке здесь не место") }
+        XCTAssertEqual(center.requestArea(.none), .noWindow)
+        XCTAssertEqual(center.requestArea(.own), .ownWindow)
+        XCTAssertEqual(center.requestArea(.window(9, 10)), .unavailable)
+        homes = [1: .zero]
+        XCTAssertEqual(center.requestArea(.window(1, 10)), .unavailable)
+        homes = [:]
+        canCapture = false
+        XCTAssertEqual(center.requestArea(.window(1, 10)), .noPermission)
+        canCapture = true
+        panels = []
+        XCTAssertEqual(center.requestArea(.window(1, 10)), .noPanel)
+        panels = nil
+        for id in 2...4 { center.add(window(CGWindowID(id), title: "\(id)")) }
+        windows = (1...4).map { window($0, title: "\($0)") }
+        XCTAssertEqual(center.requestArea(.window(1, 10)), .full)
+        isRunning = false
+        XCTAssertEqual(center.requestArea(.window(1, 10)), .off)
+    }
+
+    func testAreaFromMouse() throws {
+        let size = CGSize(width: 1000, height: 500), whole = MiniWindowConfig.whole
+        XCTAssertNil(MiniWindowCrop.area(from: CGPoint(x: 10, y: 10), to: CGPoint(x: 12, y: 11), in: size))
+        // В любую сторону и за край окна.
+        XCTAssertEqual(MiniWindowCrop.area(from: CGPoint(x: 600, y: 400), to: CGPoint(x: -50, y: 100), in: size), CGRect(x: 0, y: 0.2, width: 0.6, height: 0.6000000000000001))
+        let small = try XCTUnwrap(MiniWindowCrop.area(from: CGPoint(x: 995, y: 495), to: CGPoint(x: 1000, y: 500), in: size))
+        XCTAssertEqual(small.width, MiniWindowCrop.minSide)
+        XCTAssertTrue(whole.insetBy(dx: -0.001, dy: -0.001).contains(small))
+        let view = WatchAreaView(frame: CGRect(origin: .zero, size: size))
+        var picked: [CGRect] = []
+        view.onPick = { picked.append($0) }
+        view.press(CGPoint(x: 100, y: 100))
+        view.release(CGPoint(x: 100, y: 100))
+        XCTAssertEqual(picked, [])
+        view.press(CGPoint(x: 100, y: 100))
+        view.drag(CGPoint(x: 300, y: 300))
+        view.release(CGPoint(x: 500, y: 350))
+        XCTAssertEqual(picked, [CGRect(x: 0.1, y: 0.2, width: 0.4, height: 0.49999999999999994)])
+    }
+
     func testParkingFailureOffersAccess() async throws {
         let center = center()
         connectParking(center)
@@ -596,6 +699,7 @@ final class WidgetCenterTests: XCTestCase {
 
     /// Вытащенное окно тянется мышью, помнит место на каждом экране и за экран не уходит.
     func testPopoutIsDragged() throws {
+        windows = [DockWidgetWindow(id: 1, pid: 10, bundleID: "com.example.build", appName: "Build", title: "Build", frame: CGRect(x: 0, y: 0, width: 800, height: 500), isOnScreen: true)]
         let center = center()
         let id = try XCTUnwrap(center.add(window(1)))
         center.update([strip(center)], cursor: .zero)
@@ -692,6 +796,13 @@ final class WidgetCenterTests: XCTestCase {
         XCTAssertEqual(center.out, [id])
         XCTAssertTrue(center.span(display: 1, placement: .bottom, iconSize: 48, hasTrash: true).isEmpty)
         XCTAssertNotNil(center.target(center.settings.windows[0]))
+        // Обвели другую область — у вытащенного окна её пропорции.
+        center.tick()
+        center.settings.windows[0].signal = .changed
+        center.settings.windows[0].watch = CGRect(x: 0, y: 0, width: 0.5, height: 0.25)
+        center.update([strip(center)], cursor: .zero)
+        let picture = try XCTUnwrap(center.popout(id)).pictureSize
+        XCTAssertEqual(picture.width / picture.height, 4, accuracy: 0.05)
         center.putBack(id)
         XCTAssertTrue(center.out.isEmpty)
         XCTAssertFalse(center.span(display: 1, placement: .bottom, iconSize: 48, hasTrash: true).isEmpty)

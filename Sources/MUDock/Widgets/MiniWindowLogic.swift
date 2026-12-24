@@ -166,6 +166,18 @@ package enum MiniWindowCrop {
         return CGRect(x: left, y: top, width: right - left, height: bottom - top)
     }
 
+    /// Обведённое мышью — в долях окна. nil — клик без рамки. Слишком маленькое расширяем до наименьшего, не выходя за окно.
+    package static func area(from a: CGPoint, to b: CGPoint, in size: CGSize) -> CGRect? {
+        guard size.width > 0, size.height > 0, max(abs(a.x - b.x), abs(a.y - b.y)) >= 4 else { return nil }
+        func side(_ a: CGFloat, _ b: CGFloat, _ length: CGFloat) -> (CGFloat, CGFloat) {
+            let low = min(max(min(a, b) / length, 0), 1), high = min(max(max(a, b) / length, 0), 1)
+            guard high - low < minSide else { return (low, high - low) }
+            return (min(max(0, (low + high - minSide) / 2), 1 - minSide), minSide)
+        }
+        let (x, width) = side(a.x, b.x, size.width), (y, height) = side(a.y, b.y, size.height)
+        return CGRect(x: x, y: y, width: width, height: height)
+    }
+
     package static func move(_ crop: CGRect, by offset: CGSize) -> CGRect {
         CGRect(x: min(max(crop.minX + offset.width, 0), 1 - crop.width), y: min(max(crop.minY + offset.height, 0), 1 - crop.height),
                width: crop.width, height: crop.height)

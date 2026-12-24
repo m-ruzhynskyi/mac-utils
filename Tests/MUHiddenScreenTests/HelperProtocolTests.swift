@@ -4,7 +4,7 @@ import XCTest
 /// Строки между Mac Utils и процессом-помощником (без запуска помощника).
 final class HelperProtocolTests: XCTestCase {
     func testCommandsRoundTrip() {
-        for command in [HelperCommand.open(width: 1440, height: 900), .open(width: 1710, height: 1112, isParking: true), .apps(["com.anthropic.claudefordesktop", "com.openai.codex"]),
+        for command in [HelperCommand.open(width: 1440, height: 900), .apps(["com.anthropic.claudefordesktop", "com.openai.codex"]),
                         .apps([]), .quit, .hideAndQuit] {
             XCTAssertEqual(HelperCommand(line: command.line), command, command.line)
         }
@@ -14,7 +14,6 @@ final class HelperProtocolTests: XCTestCase {
         XCTAssertNil(HelperCommand(line: ""))
         XCTAssertNil(HelperCommand(line: "open 10 10"), "слишком маленький дисплей")
         XCTAssertNil(HelperCommand(line: "open 1440"))
-        XCTAssertNil(HelperCommand(line: "open 1440 900 other"))
         XCTAssertNil(HelperCommand(line: "rm -rf /"))
         XCTAssertEqual(HelperCommand(line: "apps a, ,b\n"), .apps(["a", "b"]))
     }

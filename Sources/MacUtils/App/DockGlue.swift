@@ -33,19 +33,18 @@ final class DockGlue {
             DockEdge(rawValue: edge.rawValue).flatMap { DockEdgeGuard.clamp(point, edge: $0, displays: displays, neighbours: neighbours) }
         })
 
-    /// Место для окон, которые мини-окно убирает с экрана: виртуальный дисплей тем же способом, что у «Скрытого экрана».
+    /// Место для окон, которые мини-окно убирает с экрана: угол экрана, видна полоска в 1 pt.
     static func parking(_ place: WindowParking = .shared) -> DockParking {
         var parking = DockParking()
         parking.homes = { place.homes }
         parking.isHeld = { place.isHeld($0) }
-        parking.isDisplay = VirtualDisplay.isParking
         parking.unpark = { place.unpark($0) }
         parking.park = { id, pid in
-            switch await place.park(id, pid: pid) {
+            switch place.park(id, pid: pid) {
             case nil: return nil
             case .noAccess: return .noAccess
             case .notHere: return .notHere
-            case .display, .notMoved: return .failed
+            case .notMoved: return .failed
             }
         }
         return parking
@@ -67,16 +66,20 @@ final class DockGlue {
         connect()
         let isOn = UserDefaults.standard.bool(forKey: Pref.dock)
         if !isOn, !recovered { DockController.shared.recoverSystemDock() }
+        // Mac Utils упала, пока окна были убраны: возвращаем, даже если Dock теперь выключен.
+        if !recovered { WindowParking.shared.recover() }
         recovered = true
         DockController.shared.sync(isOn: isOn)
         syncHotKey(isOn: isOn)
     }
 
-    /// Сочетание занято, только пока Dock включён.
+    /// Сочетания заняты, только пока Dock включён.
     func syncHotKey(isOn: Bool, center: HotKeyCenter = .shared) {
-        guard isOn else { return center.unregister(id: HotKeyID.dockMiniWindow) }
-        let combo = HotKeyAction.dockMiniWindow.defaultCombo
-        center.register(id: HotKeyID.dockMiniWindow, keyCode: combo.keyCode, modifiers: combo.modifiers) { AppAction(hotKey: .dockMiniWindow).run() }
+        for action in [HotKeyAction.dockMiniWindow, .dockWatchArea] {
+            guard isOn else { center.unregister(id: action.hotKeyID); continue }
+            let combo = action.defaultCombo
+            center.register(id: action.hotKeyID, keyCode: combo.keyCode, modifiers: combo.modifiers) { AppAction(hotKey: action).run() }
+        }
     }
 
     /// Окно, с которым работает человек. Без «Универсального доступа» — первое окно передней программы.
@@ -99,11 +102,17 @@ final class DockGlue {
         dock.environment = Self.environment
         dock.parking = Self.parking()
         DockWidgetsCenter.shared.parking = dock.parking
-        WindowParking.shared.onChange = { DockWidgetsCenter.shared.parkingChanged() }
+        WindowParking.shared.onChange = {
+            DockWidgetsCenter.shared.parkingChanged()
+            if ScreenShare.shared.isLive { ScreenShare.shared.refreshVideoFilter() }
+        }
+        DockWidgetsCenter.shared.areaShortcut = { HotKeyRegistry.combo(for: .dockWatchArea).title }
         dock.openSettings = { SettingsWindowController.shared.show(section: .dock) }
         DockWidgetsGlue.shared.connect()
         // Зрителям панель видна, только если человек разрешил; окна, которые уже скрывают другие («Зима»), остаются скрытыми.
         AppRouter.shared.hideFromShare { DockController.shared.windowNumbers }
+        // И полоску убранного окна у края экрана.
+        AppRouter.shared.hideFromShare { Set(WindowParking.shared.homes.keys.map(Int.init)) }
         dock.onWindowsChange = { if ScreenShare.shared.isLive { ScreenShare.shared.refreshVideoFilter() } }
     }
 }

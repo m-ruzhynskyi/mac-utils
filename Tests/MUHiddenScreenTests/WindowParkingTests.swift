@@ -2,47 +2,27 @@ import CoreGraphics
 import XCTest
 @testable import MUHiddenScreen
 
-/// Окна, убранные мини-окном: всегда возвращаются. Ни дисплеев, ни чужих окон тесты не трогают.
+/// Окна, убранные мини-окном за край экрана: видна только полоска, и они всегда возвращаются. Чужих окон тесты не трогают.
 @MainActor
 final class WindowParkingTests: XCTestCase {
-    private final class Host: DisplayHosting {
-        let name = "test"
-        var size = CGSize.zero
-        var isClosed = false
-        var ready: ((Result<CGDirectDisplayID, Error>) -> Void)?
-        var lost: (() -> Void)?
-        let fails: Bool
-        init(fails: Bool) { self.fails = fails }
-        func open(size: CGSize, apps: [String], onReady: @escaping (Result<CGDirectDisplayID, Error>) -> Void, onLost: @escaping () -> Void) {
-            self.size = size
-            XCTAssertEqual(apps, [], "помощник при падении Mac Utils не должен прятать программы")
-            lost = onLost
-            onReady(fails ? .failure(DisplayHostError.helperMissing) : .success(77))
-        }
-        func update(apps: [String]) {}
-        func close(hiding: Bool) { isClosed = true; XCTAssertFalse(hiding) }
-    }
-
     private let main = CGRect(x: 0, y: 0, width: 1710, height: 1112), side = CGRect(x: -1135, y: 0, width: 1135, height: 789)
-    private let hidden = CGRect(x: 1710, y: 1072, width: 1710, height: 1112)
     private var screens: [CGRect] = []
     private var windows: [HiddenWindowInfo] = []
-    private var hosts: [Host] = []
-    private var fails = false
     private var stuck: Set<CGWindowID> = []
+    /// Программа ставит окно левее, чем просили.
+    private var shift: CGFloat = 0
     private var front: pid_t = 1
     private var focused: CGWindowID?
     private var activated: [pid_t] = []
-    private var pointer = CGPoint(x: 5, y: 5)
     private var isLocked = false
     private var canMove = true
     private var now: TimeInterval = 0
     /// Окна, которых сейчас нет на экране: свёрнутые, спрятанные, на другом рабочем столе.
     private var away: Set<CGWindowID> = []
     private var secret: Set<String> = []
-    private var concealed: [pid_t] = []
-    /// Все места, где окно побывало.
-    private var path: [CGWindowID: [CGRect]] = [:]
+    private var handed: [CGWindowID: CGRect] = [:]
+    private var saved: [ParkedWindow] = []
+    private var isGuarded = false
 
     override func setUp() async throws {
         screens = [main, side]
@@ -51,353 +31,282 @@ final class WindowParkingTests: XCTestCase {
 
     private func window(_ id: CGWindowID, pid: pid_t, _ frame: CGRect) -> HiddenWindowInfo { HiddenWindowInfo(id: id, pid: pid, bundleID: "a.\(pid)", frame: frame, layer: 0) }
     private func frame(_ id: CGWindowID) -> CGRect? { windows.first { $0.id == id }?.frame }
+    private func place(_ id: CGWindowID, _ frame: CGRect) { windows = windows.map { $0.id == id ? window(id, pid: $0.pid, frame) : $0 } }
+    private func isTucked(_ id: CGWindowID) -> Bool { frame(id).map { ParkingRules.isTucked($0, physical: screens) } ?? false }
 
     private func parking() -> WindowParking {
         var system = ParkingSystem()
-        system.host = { let host = Host(fails: self.fails); self.hosts.append(host); return host }
-        system.settle = { _ in self.hidden }
         system.physical = { self.screens }
         system.windows = { self.windows.filter { !self.away.contains($0.id) } }
         system.find = { id in self.windows.first { $0.id == id } }
-        system.bounds = { _ in self.hidden }
         system.isSecret = { $0.map(self.secret.contains) ?? !self.secret.isEmpty }
-        system.hide = { pid in self.concealed.append(pid); self.away.formUnion(self.windows.filter { $0.pid == pid }.map(\.id)) }
+        system.handOver = { self.handed[$0] = $1 }
         system.move = { window, origin, size in
-            guard !self.stuck.contains(window.id), let index = self.windows.firstIndex(where: { $0.id == window.id }) else { return false }
-            self.windows[index].frame = CGRect(origin: origin, size: size)
-            self.path[window.id, default: []].append(self.windows[index].frame)
+            guard !self.stuck.contains(window.id), self.frame(window.id) != nil else { return false }
+            self.place(window.id, CGRect(origin: CGPoint(x: origin.x - self.shift, y: origin.y), size: size))
             return true
         }
         system.focused = { _ in self.focused }
         system.front = { self.front }
         system.activate = { self.activated.append($0) }
-        system.pointer = { self.pointer }
-        system.warp = { self.pointer = $0 }
         system.isLocked = { self.isLocked }
         system.canMove = { self.canMove }
         system.now = { self.now }
         system.usesTimer = false
+        system.load = { self.saved }
+        system.save = { self.saved = $0 }
+        system.guardWindows = { self.isGuarded = $0 }
         return WindowParking(system: system)
     }
 
-    func testParkAndReturnExactly() async {
+    func testParkAndReturnExactly() {
         let parking = parking(), home = frame(10)
-        let failure = await parking.park(10, pid: 5)
-        XCTAssertNil(failure)
+        XCTAssertNil(parking.park(10, pid: 5))
         XCTAssertEqual(parking.homes, [10: home])
-        XCTAssertTrue(hidden.contains(frame(10) ?? .zero), "на настоящих экранах не осталось ни полоски")
-        XCTAssertEqual(hosts[0].size, main.size)
+        XCTAssertEqual(frame(10), CGRect(x: 1709, y: 1052, width: 900, height: 700), "в углу видна полоска 1 pt")
+        XCTAssertEqual(saved.map(\.id), [10])
+        XCTAssertTrue(isGuarded)
+        parking.check()
+        XCTAssertEqual(parking.homes, [10: home])
         XCTAssertTrue(parking.unpark(10))
         XCTAssertEqual(frame(10), home)
         XCTAssertEqual(parking.homes, [:])
+        XCTAssertEqual(saved, [])
+        XCTAssertFalse(isGuarded)
     }
 
-    /// Дисплей не создаётся заново при каждом «убрать»: экран не мигает. Долго не нужен — снимается.
-    func testDisplayStaysWarmThenGoes() async {
+    /// На соседний монитор окно не выходит, где бы тот ни стоял.
+    func testSpotsNeverReachOtherDisplay() {
+        let size = CGSize(width: 900, height: 700), right = CGRect(x: 1710, y: 0, width: 1920, height: 1080), below = CGRect(x: 0, y: 1112, width: 1710, height: 900)
+        for screens in [[main], [main, side], [main, side, right], [main, below], [main, right, below]] {
+            for home in screens {
+                let spots = ParkingRules.spots(for: CGRect(origin: home.origin, size: size), physical: screens)
+                XCTAssertFalse(spots.isEmpty, "\(screens)")
+                for spot in spots { XCTAssertTrue(ParkingRules.isTucked(CGRect(origin: spot, size: size), physical: screens)) }
+            }
+        }
+        XCTAssertFalse(ParkingRules.isTucked(CGRect(x: 1700, y: 1052, width: 900, height: 700), physical: [main]))
+    }
+
+    /// Два окна не закрывают полоски друг друга, а закрытая другим окном полоска переезжает.
+    func testStripStaysVisible() {
         let parking = parking()
-        _ = await parking.park(10, pid: 5)
-        parking.unpark(10)
-        _ = await parking.park(20, pid: 6)
-        parking.unpark(20)
-        XCTAssertEqual(hosts.count, 1)
+        _ = parking.park(10, pid: 5)
+        _ = parking.park(20, pid: 6)
+        XCTAssertNotEqual(frame(10)?.minX, frame(20)?.minX)
+        XCTAssertTrue(isTucked(10) && isTucked(20))
+        windows.insert(window(30, pid: 7, main), at: 0)
         parking.check()
-        XCTAssertFalse(hosts[0].isClosed)
-        now = ParkingRules.idleLimit
+        for id in [CGWindowID(10), 20] {
+            XCTAssertFalse(ParkingRules.isCovered(frame(id) ?? .zero, by: [main], physical: screens))
+            XCTAssertTrue(isTucked(id))
+        }
+        XCTAssertEqual(parking.homes.count, 2)
+        // Закрыто всё — окно остаётся убранным и по углам не бегает.
+        windows.insert(window(31, pid: 7, side), at: 0)
+        let before = [frame(10), frame(20)]
         parking.check()
-        XCTAssertTrue(hosts[0].isClosed)
-        XCTAssertFalse(parking.isOpen)
+        XCTAssertEqual([frame(10), frame(20)], before)
     }
 
-    func testShutdownReturnsEverything() async {
-        let parking = parking(), homes = [frame(10), frame(20)]
-        _ = await parking.park(10, pid: 5)
-        _ = await parking.park(20, pid: 6)
-        parking.shutdown()
-        XCTAssertEqual([frame(10), frame(20)], homes)
-        XCTAssertTrue(hosts[0].isClosed)
-    }
-
-    /// Помощник умер или macOS сняла дисплей: окна она уже перенесла куда придётся, ставим точно.
-    func testLostDisplayReturnsWindows() async {
-        let parking = parking(), home = frame(10)
-        var changes = 0
-        _ = await parking.park(10, pid: 5)
-        parking.onChange = { changes += 1 }
-        windows[0].frame.origin = CGPoint(x: 700, y: 300)
-        hosts[0].lost?()
-        XCTAssertEqual(frame(10), home)
-        XCTAssertEqual(parking.homes, [:])
-        XCTAssertGreaterThan(changes, 0)
-    }
-
-    /// Окно само не вернулось — снимаем дисплей, и его возвращает macOS.
-    func testStuckWindowReleasesDisplay() async {
-        let parking = parking()
-        _ = await parking.park(10, pid: 5)
-        stuck = [10]
-        XCTAssertFalse(parking.unpark(10))
-        XCTAssertTrue(hosts[0].isClosed)
-    }
-
-    func testFailuresLeaveWindowInPlace() async {
+    func testFailuresLeaveWindowInPlace() {
         let parking = parking(), home = frame(10)
         canMove = false
-        var failure = await parking.park(10, pid: 5)
-        XCTAssertEqual(failure, .noAccess)
+        XCTAssertEqual(parking.park(10, pid: 5), .noAccess)
         canMove = true
-        failure = await parking.park(99, pid: 5)
-        XCTAssertEqual(failure, .notHere)
-        XCTAssertEqual(hosts.count, 0, "дисплей зря не создаём")
-        fails = true
-        failure = await parking.park(10, pid: 5)
-        XCTAssertEqual(failure, .display)
-        fails = false
+        XCTAssertEqual(parking.park(99, pid: 5), .notHere)
         stuck = [10]
-        failure = await parking.park(10, pid: 5)
-        XCTAssertEqual(failure, .notMoved)
+        XCTAssertEqual(parking.park(10, pid: 5), .notMoved)
+        // Программа оставляет на экране больше полоски: так не прячем.
+        (stuck, shift) = ([], 40)
+        XCTAssertEqual(parking.park(10, pid: 5), .notMoved)
+        shift = 0
+        place(10, main)
+        XCTAssertEqual(parking.park(10, pid: 5), .notHere, "на весь экран")
+        place(10, home ?? .zero)
+        secret = ["a.5"]
+        XCTAssertEqual(parking.park(10, pid: 5), .notHere)
+        XCTAssertEqual(frame(10), home)
+        XCTAssertEqual(parking.homes, [:])
+        XCTAssertEqual(saved, [])
+        XCTAssertFalse(isGuarded)
+    }
+
+    /// Выход: всё на месте, сторож снят раньше. Не отдала программа — запись остаётся, и окно вернётся при следующем запуске.
+    func testShutdownReturnsEverything() {
+        let parking = parking(), homes = [frame(10), frame(20)]
+        _ = parking.park(10, pid: 5)
+        _ = parking.park(20, pid: 6)
+        stuck = [20]
+        parking.shutdown()
+        XCTAssertEqual(frame(10), homes[0])
+        XCTAssertEqual(saved.map(\.id), [20])
+        XCTAssertFalse(isGuarded)
+        parking.shutdown()
+        XCTAssertEqual(saved.map(\.id), [20])
         stuck = []
-        windows[0].frame = main
-        failure = await parking.park(10, pid: 5)
-        XCTAssertEqual(failure, .notHere, "полноэкранное")
-        windows[0].frame = home ?? .zero
-        XCTAssertEqual(parking.homes, [:])
+        self.parking().recover()
+        XCTAssertEqual(frame(20), homes[1])
+        XCTAssertEqual(saved, [])
     }
 
-    /// Монитор, где стояло окно, отключили: возвращаем на главный, а не в пустоту.
-    func testMonitorGone() async {
-        windows[0].frame = CGRect(x: -1000, y: 50, width: 600, height: 400)
-        let parking = parking()
-        _ = await parking.park(10, pid: 5)
-        screens = [main]
-        parking.check()
-        parking.check()
-        XCTAssertEqual(parking.homes.count, 1, "миг перестройки — ещё не смена мониторов")
-        parking.check()
-        XCTAssertEqual(parking.homes, [:])
-        XCTAssertTrue(main.contains(frame(10)?.origin ?? .zero))
-        XCTAssertTrue(hosts[0].isClosed)
-    }
-
-    func testLockedScreenIsLeftAlone() async {
-        let parking = parking()
-        _ = await parking.park(10, pid: 5)
+    /// Упали: новый запуск возвращает окна по файлу. Экран заблокирован — после разблокировки.
+    func testRecoversAfterCrash() {
+        let home = frame(10)
+        _ = parking().park(10, pid: 5)
+        saved.append(ParkedWindow(id: 99, pid: 5, bundleID: "a.5", home: .zero))
+        let next = parking()
         isLocked = true
-        windows = []
-        screens = []
-        for _ in 0..<5 { parking.check() }
-        XCTAssertEqual(parking.homes.count, 1)
+        next.recover()
+        XCTAssertTrue(isTucked(10))
+        isLocked = false
+        next.check()
+        XCTAssertEqual(frame(10), home)
+        XCTAssertEqual(next.homes, [:])
+        XCTAssertEqual(saved, [])
     }
 
-    /// Человек сам перешёл в убранное окно (⌘Tab): возвращаем. Сразу после «убрать» — нет: сначала он должен из него уйти.
-    func testGoingToWindowReturnsIt() async {
+    func testFileKeepsPlaces() {
+        let url = FileManager.default.temporaryDirectory.appending(path: "\(UUID().uuidString)/parked.json")
+        defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
+        let window = ParkedWindow(id: 10, pid: 5, bundleID: nil, home: main)
+        XCTAssertEqual(ParkingFile.load(url), [])
+        ParkingFile.save([window], to: url)
+        XCTAssertEqual(ParkingFile.load(url), [window])
+        ParkingFile.save([], to: url)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: url.path))
+    }
+
+    func testMonitorsChanged() {
         let parking = parking(), home = frame(10)
-        (front, focused) = (5, 10)
-        _ = await parking.park(10, pid: 5)
-        XCTAssertEqual(activated, [6], "клавиши не уходят в невидимое окно")
-        parking.check()
-        XCTAssertEqual(parking.homes.count, 1)
-        front = 6
-        parking.check()
-        front = 5
+        _ = parking.park(10, pid: 5)
+        screens = [main]
+        for _ in 0..<2 { parking.check() }
+        XCTAssertTrue(isTucked(10), "миг перестройки")
         parking.check()
         XCTAssertEqual(frame(10), home)
         XCTAssertEqual(parking.homes, [:])
     }
 
-    /// Впереди другое окно той же программы: убранное остаётся.
-    func testOtherWindowOfSameAppDoesNotReturnIt() async {
+    func testMonitorGoneReturnsToMain() {
         let parking = parking()
-        _ = await parking.park(10, pid: 5)
-        (front, focused) = (5, 11)
-        parking.check()
-        parking.check()
-        XCTAssertEqual(parking.homes.count, 1)
+        place(10, CGRect(x: -1000, y: 80, width: 800, height: 600))
+        _ = parking.park(10, pid: 5)
+        XCTAssertTrue(isTucked(10))
+        screens = [main]
+        parking.unpark(10)
+        XCTAssertTrue(main.contains(frame(10) ?? .zero))
     }
 
-    /// Программа открыла рядом новое окно: на невидимом дисплее его не оставляем.
-    func testStrayWindowComesBack() async {
-        let parking = parking()
-        _ = await parking.park(10, pid: 5)
-        windows.append(window(30, pid: 5, CGRect(x: hidden.minX + 50, y: hidden.minY + 50, width: 300, height: 200)))
+    /// Переход в убранное окно — просьба вернуть; другое окно той же программы — нет.
+    func testGoingToWindowReturnsIt() {
+        let parking = parking(), home = frame(10)
+        (front, focused) = (5, 10)
+        _ = parking.park(10, pid: 5)
+        XCTAssertEqual(activated, [6], "клавиши не уходят в невидимое")
         parking.check()
-        XCTAssertTrue(main.contains(frame(30) ?? .zero))
-        XCTAssertEqual(Array(parking.homes.keys), [10])
-    }
-
-    func testClosedWindowIsForgotten() async {
-        let parking = parking()
-        _ = await parking.park(10, pid: 5)
-        windows.removeAll { $0.id == 10 }
+        XCTAssertTrue(isTucked(10), "ещё не успели уйти")
+        focused = 11
         parking.check()
+        XCTAssertTrue(isTucked(10))
+        focused = 10
+        parking.check()
+        XCTAssertEqual(frame(10), home)
         XCTAssertEqual(parking.homes, [:])
+    }
+
+    func testMovedAndClosedWindowsAreForgotten() {
+        let parking = parking()
+        _ = parking.park(10, pid: 5)
+        _ = parking.park(20, pid: 6)
+        windows.removeAll { $0.id == 20 }
+        let own = CGRect(x: 300, y: 200, width: 900, height: 700)
+        place(10, own)
+        for _ in 0..<3 { parking.check() }
+        XCTAssertEqual(parking.homes, [:])
+        XCTAssertEqual(frame(10), own, "вернули сами — не двигаем")
     }
 
     // MARK: Звонок со «Скрытым экраном»
 
-    private func wasOnRealScreen(_ id: CGWindowID) -> Bool { (path[id] ?? []).contains { place in screens.contains { $0.intersects(place) } } }
-
-    /// Чем бы ни было вызвано возвращение, во время звонка тайное окно на настоящий монитор не выходит, а после — на своём месте.
-    func testSecretWindowWaitsForEndOfCall() async {
-        let parking = parking(), home = frame(10)
-        _ = await parking.park(10, pid: 5)
+    /// Чем бы ни было вызвано возвращение, во время звонка тайное окно не трогаем, а после — на своём месте.
+    func testSecretWindowWaitsForEndOfCall() {
+        let parking = parking(), home = frame(10), hidden = CGRect(x: 1710, y: 1072, width: 900, height: 700)
+        _ = parking.park(10, pid: 5)
         secret = ["a.5"]
+        // «Скрытый экран» забрал его к себе.
+        place(10, hidden)
         XCTAssertTrue(parking.isHeld(10))
         XCTAssertFalse(parking.unpark(10))
-        // Человек сам перешёл в окно.
         front = 6
         parking.check()
         (front, focused) = (5, 10)
         parking.check()
-        // Подключили монитор.
         screens = [main]
         for _ in 0..<4 { parking.check() }
-        XCTAssertFalse(wasOnRealScreen(10))
+        XCTAssertEqual(frame(10), hidden)
         XCTAssertEqual(parking.homes, [10: home])
-        XCTAssertFalse(hosts[0].isClosed)
         secret = []
         parking.check()
         XCTAssertEqual(frame(10), home)
         XCTAssertEqual(parking.homes, [:])
     }
 
-    /// Обычное окно рядом с тайным возвращается, тайное — нет.
-    func testMonitorsChangedDuringCall() async {
-        let parking = parking(), home = frame(20)
-        _ = await parking.park(10, pid: 5)
-        _ = await parking.park(20, pid: 6)
-        secret = ["a.5"]
-        screens = [main]
-        for _ in 0..<3 { parking.check() }
-        XCTAssertEqual(frame(20), home)
-        XCTAssertEqual(Array(parking.homes.keys), [10])
-        XCTAssertFalse(wasOnRealScreen(10))
-    }
-
-    /// Дисплея не станет, а звонок идёт: программу прячем целиком до того, как macOS выложит её окна.
-    func testSecretAppIsHiddenWhenDisplayGoes() async {
-        for isLost in [false, true] {
-            (away, concealed, secret, path) = ([], [], [], [:])
-            let parking = parking(), home = frame(20)
-            _ = await parking.park(10, pid: 5)
-            _ = await parking.park(20, pid: 6)
-            secret = ["a.5"]
-            if isLost { hosts.last?.lost?() } else { parking.shutdown() }
-            XCTAssertEqual(concealed, [5])
-            XCTAssertFalse(wasOnRealScreen(10))
-            XCTAssertEqual(frame(20), home)
-            XCTAssertFalse(parking.isOpen)
-            windows[0].frame = CGRect(x: 100, y: 80, width: 900, height: 700)
-        }
-    }
-
-    /// Новое окно тайной программы на невидимом дисплее остаётся там, и дисплей из-за него не снимаем.
-    func testSecretStrayStays() async {
+    /// Просьбы не было — после звонка окно снова в углу и остаётся убранным.
+    func testWindowStaysParkedAfterCall() throws {
         let parking = parking()
-        _ = await parking.park(20, pid: 6)
-        windows.append(window(30, pid: 5, CGRect(x: hidden.minX + 50, y: hidden.minY + 50, width: 300, height: 200)))
+        _ = parking.park(10, pid: 5)
+        let corner = try XCTUnwrap(frame(10)), hidden = CGRect(x: 1710, y: 1072, width: 900, height: 700)
         secret = ["a.5"]
-        parking.unpark(20)
-        now = ParkingRules.idleLimit * 2
-        parking.check()
-        XCTAssertFalse(wasOnRealScreen(30))
-        XCTAssertFalse(hosts[0].isClosed)
+        place(10, hidden)
+        for _ in 0..<5 { parking.check() }
         secret = []
-        parking.check()
-        XCTAssertTrue(main.contains(frame(30) ?? .zero))
+        place(10, corner)
+        for _ in 0..<5 { parking.check() }
+        XCTAssertEqual(parking.homes.count, 1)
+        XCTAssertEqual(frame(10), corner)
     }
 
-    func testSecretWindowIsNotParked() async {
-        let parking = parking()
+    func testSecretWindowIsHandedOverOnQuit() {
+        let parking = parking(), home = frame(10)
+        _ = parking.park(10, pid: 5)
         secret = ["a.5"]
-        let failure = await parking.park(10, pid: 5)
-        XCTAssertEqual(failure, .notHere)
-        XCTAssertEqual(hosts.count, 0)
+        let corner = frame(10)
+        parking.shutdown()
+        XCTAssertEqual(handed, [10: home ?? .zero])
+        XCTAssertEqual(frame(10), corner)
+        XCTAssertEqual(saved, [])
     }
 
     // MARK: Окна нет на экране
 
-    /// Свернули, спрятали или перешли на другой рабочий стол: место не забыто.
-    func testAwayWindowKeepsItsHome() async {
+    /// Свернули, спрятали или перешли на другой рабочий стол: место не забыто. Свёрнутое двигается и так.
+    func testAwayWindowKeepsItsHome() {
         let parking = parking(), home = frame(10)
-        _ = await parking.park(10, pid: 5)
+        _ = parking.park(10, pid: 5)
         away = [10]
-        now = ParkingRules.idleLimit * 2
+        now = ParkingRules.awayLimit * 2
         parking.check()
         XCTAssertEqual(parking.homes, [10: home])
-        // Свёрнутое двигается и так.
         XCTAssertTrue(parking.unpark(10))
         XCTAssertEqual(frame(10), home)
     }
 
-    /// Сейчас не сдвинуть — вернём, когда появится.
-    func testAwayWindowReturnsLater() async {
+    /// Сейчас не сдвинуть — вернём, когда получится. Закрытое, но оставленное в памяти, не держим вечно.
+    func testStuckWindowReturnsLater() {
         let parking = parking(), home = frame(10)
-        _ = await parking.park(10, pid: 5)
-        (away, stuck) = ([10], [10])
+        _ = parking.park(10, pid: 5)
+        _ = parking.park(20, pid: 6)
+        (away, stuck) = ([20], [10, 20])
         XCTAssertFalse(parking.unpark(10))
-        XCTAssertFalse(hosts[0].isClosed, "дисплей из-за него не снимаем")
+        XCTAssertFalse(parking.unpark(20))
         parking.check()
-        XCTAssertEqual(parking.homes, [10: home])
-        (away, stuck) = ([], [])
+        XCTAssertEqual(parking.homes.count, 2)
+        stuck = [20]
         parking.check()
         XCTAssertEqual(frame(10), home)
-        XCTAssertEqual(parking.homes, [:])
-    }
-
-    /// Закрытое окно, которое программа держит в памяти, дисплей навсегда не занимает.
-    func testWindowKeptInMemoryIsForgotten() async {
-        let parking = parking()
-        _ = await parking.park(10, pid: 5)
-        (away, stuck) = ([10], [10])
-        parking.unpark(10)
-        parking.check()
-        now = ParkingRules.idleLimit
+        now = ParkingRules.awayLimit
         parking.check()
         XCTAssertEqual(parking.homes, [:])
-        now *= 2
-        parking.check()
-        XCTAssertTrue(hosts[0].isClosed)
-    }
-
-    /// Одно не вернулось — остальные ставим на их места до того, как снять дисплей.
-    func testOthersReturnWhenOneIsStuck() async {
-        let parking = parking(), home = frame(20)
-        _ = await parking.park(10, pid: 5)
-        _ = await parking.park(20, pid: 6)
-        stuck = [10]
-        XCTAssertFalse(parking.unpark(10))
-        XCTAssertEqual(frame(20), home)
-        XCTAssertTrue(hosts[0].isClosed)
-        XCTAssertEqual(parking.homes, [:])
-    }
-
-    func testFloatingStrayComesBack() async {
-        let parking = parking()
-        _ = await parking.park(10, pid: 5)
-        var panel = window(30, pid: 5, CGRect(x: hidden.minX + 50, y: hidden.minY + 50, width: 300, height: 200))
-        panel.layer = 3
-        windows.append(panel)
-        parking.check()
-        XCTAssertTrue(main.contains(frame(30) ?? .zero))
-    }
-
-    func testPointerIsKeptOut() async {
-        let parking = parking()
-        _ = await parking.park(10, pid: 5)
-        pointer = CGPoint(x: hidden.minX + 10, y: hidden.minY + 10)
-        parking.guardPointer()
-        XCTAssertTrue(main.contains(pointer))
-    }
-
-    func testSizeCoversWindowAndItsScreen() {
-        XCTAssertEqual(ParkingRules.displaySize(for: CGRect(x: 0, y: 0, width: 2000, height: 500), physical: [main]), CGSize(width: 2000, height: 1112))
-        XCTAssertEqual(ParkingRules.displaySize(for: CGRect(x: -900, y: 0, width: 400, height: 300), physical: [main, side]), CGSize(width: 1135, height: 789))
-    }
-
-    func testTwoOwnDisplaysDoNotOverlap() {
-        let size = CGSize(width: 1440, height: 900), first = CGRect(origin: HiddenScreenGeometry.cornerOrigin(size: size, beside: [main]), size: size)
-        let second = CGRect(origin: HiddenScreenGeometry.cornerOrigin(size: size, beside: [main], others: [first]), size: size)
-        XCTAssertFalse(first.intersects(second))
-        XCTAssertGreaterThan(HiddenScreenGeometry.sharedEdgeLength(first, second), 0)
     }
 }

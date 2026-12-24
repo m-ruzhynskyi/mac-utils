@@ -37,4 +37,6 @@ package enum HotKeyID {
     package static let shareBar: UInt32 = 48
     /// ⌃⌥⌘D — активное окно на панель Dock или обратно. 49 занят веткой «Ввести пароль админа».
     package static let dockMiniWindow: UInt32 = 50
+    /// Рамка на активном окне: за чем следить мини-окну (⌃⌥⌘S). 51 — папка Finder.
+    package static let dockWatchArea: UInt32 = 52
 }

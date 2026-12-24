@@ -105,6 +105,8 @@ enum AppAction: Equatable {
     case copilotToggle, copilotAnswer, copilotScreen, copilotPanel
     /// Активное окно — на панель Dock мини-окном или обратно (⌃⌥⌘D).
     case dockMiniWindow
+    /// Обвести на активном окне область, за которой следить (⌃⌥⌘S).
+    case dockWatchArea
     case dollarsRemove(path: String, skipFirst: Int?)
     case dollarsFind(path: String)
     case convertEncoding(path: String, TextEncoding, from: TextEncoding?)
@@ -144,6 +146,7 @@ enum AppAction: Equatable {
         case .connectPC: self = .connectPC
         case .shareBar: self = .shareBar
         case .dockMiniWindow: self = .dockMiniWindow
+        case .dockWatchArea: self = .dockWatchArea
         }
     }
 
@@ -214,6 +217,7 @@ enum AppAction: Equatable {
         case .connectPC: PCRemoteCenter.connectPrimary()
         case .shareBar: ShareBar.shared.toggle()
         case .dockMiniWindow: DockWidgetsCenter.shared.toggleFromKeyboard(DockGlue.focusedWindow())
+        case .dockWatchArea: DockWidgetsCenter.shared.pickArea(DockGlue.focusedWindow())
         case .hiddenScreenToggle:
             let c = HiddenScreenUI.controller
             c.setEnabled(!c.state.isEnabled)

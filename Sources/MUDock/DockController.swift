@@ -886,7 +886,7 @@ extension DockController {
         let windows = Permissions.accessibility ? listed
             : DockWidgetWindows.adding(CGWindowEntry.described(known), to: listed, apps: Set(apps.keys))
         let displays = Self.widgetDisplays(), homes = parking.homes()
-        let hidden = Set(displays.map(\.id).filter { environment.isHiddenDisplay($0) && !parking.isDisplay($0) })
+        let hidden = Set(displays.map(\.id).filter { environment.isHiddenDisplay($0) })
         let open = DockWidgetWindows.open(windows, displays: displays, hidden: hidden,
                                           isChosen: { [environment] in environment.isChosenHidden(apps[$0]?.app.bundleID) })
         concealedWindows = Set(windows.map(\.id)).subtracting(open.map(\.id))

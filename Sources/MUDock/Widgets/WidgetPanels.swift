@@ -82,10 +82,11 @@ final class WidgetNotice {
         var button: String?
 
         init(_ result: DockWidgetsCenter.Toggled) {
-            isProblem = result != .added && result != .removed
+            isProblem = ![.added, .removed, .watching].contains(result)
             switch result {
             case .added: (text, symbol) = (L("Окно добавлено в Dock"), "macwindow.badge.plus")
             case .removed: (text, symbol) = (L("Окно убрано из Dock"), "macwindow")
+            case .watching: (text, symbol) = (L("Слежу за этой областью. Изменится — плитка покраснеет"), "viewfinder")
             case .noWindow: (text, symbol) = (L("Нет активного окна"), "macwindow")
             case .ownWindow: (text, symbol) = (L("Окно Mac Utils так показать нельзя. Перейдите в другую программу"), "macwindow")
             case .unavailable: (text, symbol) = (L("Это окно показать в Dock нельзя"), "macwindow")
@@ -182,14 +183,17 @@ final class MiniWindowPopout {
     private let areas: @MainActor () -> [PopoutPlace.Area]
 
     /// `saved` — места на экранах, от угла видимой части; `placed` — человек подвинул окно или сменил размер.
-    init(tile: MiniWindowTile, aspect: CGFloat, center: CGPoint, areas: @escaping @MainActor () -> [PopoutPlace.Area], saved: [String: CGRect],
+    init(tile: MiniWindowTile, part: CGSize, center: CGPoint, areas: @escaping @MainActor () -> [PopoutPlace.Area], saved: [String: CGRect],
          open: @escaping () -> Void, back: @escaping () -> Void, placed: @escaping @MainActor (String, CGRect) -> Void) {
         self.areas = areas
-        let picture = WidgetCard.picture(aspect: aspect, most: CGSize(width: 360, height: 260))
-        let size = CGSize(width: max(picture.width, 240), height: picture.height + Self.bar)
+        let space = PopoutPlace.area(at: center, in: areas())?.frame ?? CGRect(x: 0, y: 0, width: 1280, height: 800)
+        let picture = PopoutPlace.picture(part, in: space.size, bar: Self.bar)
+        let size = CGSize(width: picture.width, height: picture.height + Self.bar)
         var frame = CGRect(x: center.x - size.width / 2, y: center.y, width: size.width, height: size.height)
         if let area = PopoutPlace.area(at: center, in: areas()) {
-            if let place = saved[area.key] { frame = place.offsetBy(dx: area.frame.minX, dy: area.frame.minY) }
+            if let place = saved[area.key] {
+                frame = PopoutPlace.fitted(place.offsetBy(dx: area.frame.minX, dy: area.frame.minY), aspect: part.width / max(1, part.height), in: area.frame, bar: Self.bar)
+            }
             frame = PopoutPlace.inside(frame, area.frame)
         }
         panel = PopoutPanel(contentRect: frame, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)
@@ -221,6 +225,16 @@ final class MiniWindowPopout {
         veil.reveal(panel, isNew: true) { panel.orderFrontRegardlessOnScreen("Dock: вытащенное мини-окно") }
     }
     func close() { panel.orderOut(nil); panel.contentView = nil }
+
+    /// Область сменили или само окно растянули: пропорции картинки — без полей и без растяжения.
+    func fit(aspect: CGFloat) {
+        let frame = panel.frame
+        guard !panel.isDragging, let area = PopoutPlace.area(at: CGPoint(x: frame.midX, y: frame.midY), in: areas()) else { return }
+        let next = PopoutPlace.fitted(frame, aspect: aspect, in: area.frame, bar: Self.bar)
+        guard next != frame else { return }
+        panel.setFrame(next, display: true)
+        panel.invalidateShadow()
+    }
 
     /// Монитор отключили или сменили разрешение: окно не остаётся за экраном.
     func keepInside() {

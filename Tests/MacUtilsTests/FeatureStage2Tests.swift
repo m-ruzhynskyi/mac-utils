@@ -147,7 +147,7 @@ final class FeatureStage2Tests: XCTestCase {
             .warmPreview, .warmToggle, .keepAwake(.on), .sortDownloads, .openDownloads, .shareStart(screen: true), .shareStop,
             .shareToggle(screen: false), .shareBar, .watch(code: "1"), .viewerMonitor(1), .player, .playerOpen(path: "/a"),
             .playerTogglePlay, .playerContinue, .remoteConnections, .pcDesktop, .hiddenScreenToggle, .hiddenScreenWindow,
-            .openOnPC, .connectPC, .copilotToggle, .copilotAnswer, .copilotScreen, .copilotPanel, .dockMiniWindow,
+            .openOnPC, .connectPC, .copilotToggle, .copilotAnswer, .copilotScreen, .copilotPanel, .dockMiniWindow, .dockWatchArea,
             .dollarsRemove(path: "/a", skipFirst: nil), .dollarsFind(path: "/a"),
         ]
         for action in samples {

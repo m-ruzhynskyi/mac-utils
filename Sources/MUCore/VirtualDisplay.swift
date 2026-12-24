@@ -1,17 +1,15 @@
 import AppKit
 import CoreGraphics
 
-/// Свои виртуальные дисплеи («Скрытый экран» и место для убранных окон). Человек их не видит: в списках мониторов, раскладках
-/// окон и трансляции их быть не должно.
+/// Свой виртуальный дисплей («Скрытый экран»). Человек его не видит: в списках мониторов, раскладках
+/// окон и трансляции его быть не должно.
 package enum VirtualDisplay {
     /// Производитель «MU» в описании дисплея.
     package static let vendorID: UInt32 = 0x4D55
-    /// Модель: «HS» — «Скрытый экран», «HP» — окна, убранные мини-окном.
+    /// Модель: «HS».
     package static let hiddenScreenModel: UInt32 = 0x4853
-    package static let parkingModel: UInt32 = 0x4850
 
     package static func isOwn(_ id: CGDirectDisplayID) -> Bool { CGDisplayVendorNumber(id) == vendorID }
-    package static func isParking(_ id: CGDirectDisplayID) -> Bool { isOwn(id) && CGDisplayModelNumber(id) == parkingModel }
 
     /// Активные дисплеи; первый — главный.
     package static func active() -> [CGDirectDisplayID] {

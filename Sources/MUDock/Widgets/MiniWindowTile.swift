@@ -69,6 +69,9 @@ private final class LiveCapture: MiniWindowCapture {
         config.width = plan.width
         config.height = plan.height
         config.pixelFormat = kCVPixelFormatType_32BGRA
+        // Область берём из полной картинки Retina, а не из уменьшенного окна.
+        config.captureResolution = .best
+        config.preservesAspectRatio = true
         config.showsCursor = false
         config.capturesAudio = false
         config.minimumFrameInterval = CMTime(value: 1, timescale: CMTimeScale(plan.fps))
@@ -234,7 +237,7 @@ package final class MiniWindowTile: ObservableObject {
                 signal.tick(now: now, isVisible: false, isWatched: false)
                 return showSignal()
             }
-            let plan = MiniWindowPlan(window: found.frame.size, crop: config.crop, target: target, scale: scale, isSmooth: config.isSmooth)
+            let plan = MiniWindowPlan(window: found.frame.size, crop: config.shown, target: target, scale: scale, isSmooth: config.isSmooth)
             if printOf?.window != found.id || printOf?.source != plan.source { (print, printOf) = ([], (found.id, plan.source)) }
             feed.run(found.id, plan, now: now)
             // Закрытое другим окно может и не рисовать: тишина от него — не «замерла».

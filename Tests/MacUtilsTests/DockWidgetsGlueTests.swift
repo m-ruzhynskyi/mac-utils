@@ -35,16 +35,16 @@ final class DockWidgetsGlueTests: XCTestCase {
     func testMiniWindowHotKeyLivesWithDock() {
         let center = HotKeyCenter()
         center.carbonRegister = { _, _ in (OSStatus(eventHotKeyExistsErr), nil) }
-        DockGlue.shared.syncHotKey(isOn: false, center: center)
-        XCTAssertFalse(center.isRequested(id: HotKeyID.dockMiniWindow))
-        DockGlue.shared.syncHotKey(isOn: true, center: center)
-        XCTAssertTrue(center.isRequested(id: HotKeyID.dockMiniWindow))
-        DockGlue.shared.syncHotKey(isOn: false, center: center)
-        XCTAssertFalse(center.isRequested(id: HotKeyID.dockMiniWindow))
-        let combo = HotKeyAction.dockMiniWindow.defaultCombo
-        XCTAssertNil(HotKeyConflicts.system(combo))
-        XCTAssertEqual(HotKeyAction.allCases.filter { $0.defaultCombo == combo }, [.dockMiniWindow])
-        XCTAssertEqual(AppAction.dockMiniWindow.gate { $0 != "dock" }, .offerEnable("dock"))
+        let actions: [(HotKeyAction, AppAction)] = [(.dockMiniWindow, .dockMiniWindow), (.dockWatchArea, .dockWatchArea)]
+        for isOn in [false, true, false] {
+            DockGlue.shared.syncHotKey(isOn: isOn, center: center)
+            for (key, _) in actions { XCTAssertEqual(center.isRequested(id: key.hotKeyID), isOn) }
+        }
+        for (key, action) in actions {
+            XCTAssertNil(HotKeyConflicts.system(key.defaultCombo))
+            XCTAssertEqual(HotKeyAction.allCases.filter { $0.defaultCombo == key.defaultCombo }, [key])
+            XCTAssertEqual(action.gate { $0 != "dock" }, .offerEnable("dock"))
+        }
     }
 
     /// Плеер занят один раз и освобождается; до первого показа его вовсе нет.

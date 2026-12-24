@@ -5969,6 +5969,23 @@
         }
       }
     },
+    "Выбрать область для слежения" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Select area to watch"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Вибрати область для стеження"
+          }
+        }
+      }
+    },
     "Выбрать самому" : {
       "extractionState" : "manual",
       "localizations" : {

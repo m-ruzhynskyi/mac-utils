@@ -222,6 +222,40 @@
         }
       }
     },
+    "В плитке видно то, за чем следите. Другую часть можно обвести в «Показывать»." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The tile shows the area you watch. To show another part, select it under Show."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "У плитці видно те, за чим стежите. Іншу частину можна обвести в «Показувати»."
+          }
+        }
+      }
+    },
+    "В плитке видно то, что обведено в «Показывать»." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The tile shows the area selected under Show."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "У плитці видно те, що обведено в «Показувати»."
+          }
+        }
+      }
+    },
     "Вернуть в Dock" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -405,6 +439,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Вибрати інше вікно…"
+          }
+        }
+      }
+    },
+    "Выбрать область для слежения" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Select area to watch"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Вибрати область для стеження"
           }
         }
       }
@@ -1918,6 +1969,23 @@
         }
       }
     },
+    "Обведите мышью, за чем следить. Esc — отмена" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Drag to select what to watch. Esc to cancel"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Обведіть мишею, за чим стежити. Esc — скасувати"
+          }
+        }
+      }
+    },
     "Обведите только то, что важно, например счётчик. Часы и рекламу не берите." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -3172,6 +3240,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Наступний"
+          }
+        }
+      }
+    },
+    "Слежу за этой областью. Изменится — плитка покраснеет" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Watching this area. The tile turns red when it changes"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Стежу за цією областю. Зміниться — плитка почервоніє"
           }
         }
       }

@@ -4,8 +4,7 @@ import Foundation
 /// Помощник держит скрытый дисплей: дисплей живёт, пока жив создавший его процесс, а помощник переживает падение Mac Utils.
 public enum HelperCommand: Equatable, Sendable {
     /// Создать дисплей (точки, HiDPI ×2).
-    /// `isParking` — место для окон, убранных мини-окном Dock.
-    case open(width: Int, height: Int, isParking: Bool = false)
+    case open(width: Int, height: Int)
     /// Какие программы прятать, если Mac Utils пропадёт (bundle id).
     case apps([String])
     /// Обычное завершение: Mac Utils уже вернула или спрятала окна сама.
@@ -15,7 +14,7 @@ public enum HelperCommand: Equatable, Sendable {
 
     public var line: String {
         switch self {
-        case let .open(width, height, isParking): return "open \(width) \(height)\(isParking ? " parking" : "")"
+        case let .open(width, height): return "open \(width) \(height)"
         case let .apps(ids): return "apps \(ids.joined(separator: ","))"
         case .quit: return "quit"
         case .hideAndQuit: return "hide-quit"
@@ -27,10 +26,9 @@ public enum HelperCommand: Equatable, Sendable {
         guard let head = parts.first else { return nil }
         switch head {
         case "open":
-            let words = (parts.count > 1 ? parts[1] : "").split(separator: " "), isParking = words.last == "parking"
-            let numbers = words.compactMap { Int($0) }
-            guard numbers.count == 2, words.count == (isParking ? 3 : 2), (320...7680).contains(numbers[0]), (240...4320).contains(numbers[1]) else { return nil }
-            self = .open(width: numbers[0], height: numbers[1], isParking: isParking)
+            let numbers = (parts.count > 1 ? parts[1] : "").split(separator: " ").compactMap { Int($0) }
+            guard numbers.count == 2, (320...7680).contains(numbers[0]), (240...4320).contains(numbers[1]) else { return nil }
+            self = .open(width: numbers[0], height: numbers[1])
         case "apps":
             let ids = (parts.count > 1 ? parts[1] : "").split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
             self = .apps(ids)

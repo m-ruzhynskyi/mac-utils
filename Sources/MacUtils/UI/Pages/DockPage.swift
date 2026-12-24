@@ -69,6 +69,7 @@ struct DockPage: View {
                     Button(L("Настроить")) { DockWidgetsWindow.shared.show() }.buttonStyle(.graphite(.secondary, size: .compact))
                 }
                 HotKeyRecorderRow(action: .dockMiniWindow, title: L("Активное окно — в Dock или обратно"))
+                HotKeyRecorderRow(action: .dockWatchArea, title: L("Выбрать область для слежения"))
             }
             .disabled(!enabled)
             if let problem = dock.systemProblem {
