@@ -26,9 +26,13 @@ final class DockComposerTests: XCTestCase {
     func testEachDisplayShowsOnlyItsOwnAppsAndCounts() {
         let result = panels([window(1, 10, 100), window(2, 10, 200), window(3, 10, 2000), window(4, 20, 2100)], active: 2)
         XCTAssertEqual(result.map(\.displayID), [1, 2])
-        XCTAssertEqual(result[0].items, [DockItem(pid: 10, name: "Browser", windows: [1, 2], isActive: true)])
-        XCTAssertEqual(result[1].items, [DockItem(pid: 10, name: "Browser", windows: [3], isActive: false),
-                                         DockItem(pid: 20, name: "Chat", windows: [4], isActive: false)])
+        func item(_ index: Int, _ windows: [CGWindowID], isActive: Bool) -> DockItem {
+            var item = DockItem(pid: apps[index].pid, name: apps[index].name, windows: windows, isActive: isActive)
+            item.launched = apps[index].launched
+            return item
+        }
+        XCTAssertEqual(result[0].items, [item(1, [1, 2], isActive: true)])
+        XCTAssertEqual(result[1].items, [item(1, [3], isActive: false), item(2, [4], isActive: false)])
     }
 
     func testWindowBelongsToDisplayWithLargerPart() {

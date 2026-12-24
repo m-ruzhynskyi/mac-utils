@@ -132,7 +132,7 @@ package final class ScreenAnnotator: ObservableObject {
         // Для трансляции — прозрачной, пока окно не исключено из картинки для зрителей.
         if forShare { bar.alphaValue = 0 }
         bar.orderFrontRegardlessOnScreen()
-        if forShare { AppRouter.shared.hideFromViewers { [weak bar] in bar?.alphaValue = 1 } }
+        if forShare { AppRouter.shared.hideFromViewers { [weak bar] _ in bar?.alphaValue = 1 } }
     }
 
     package func stop() {

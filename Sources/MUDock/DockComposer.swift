@@ -66,6 +66,8 @@ package struct DockItem: Equatable, Identifiable, Sendable {
     package var pin: DockPinInfo?
     /// Закреплена, но её окна на «Скрытом экране» (D10): клик ничего не делает.
     package let isConcealed: Bool
+    /// Когда запущена: у программы без кода только так видно, что процесс всё тот же.
+    package var launched: Date?
     package var id: String { isPinned ? "pin-\(bundleID ?? "")" : "pid-\(pid ?? 0)" }
     package var windowCount: Int { windows.count }
 
@@ -78,7 +80,10 @@ package struct DockItem: Equatable, Identifiable, Sendable {
 
 extension DockItem {
     /// Программа без окон — для значка и команд.
-    init(_ app: DockApp) { self.init(pid: app.pid, bundleID: app.bundleID, name: app.name, windows: [], isActive: false) }
+    init(_ app: DockApp) {
+        self.init(pid: app.pid, bundleID: app.bundleID, name: app.name, windows: [], isActive: false)
+        launched = app.launched
+    }
 }
 
 /// Что делает клик по иконке (A1).
@@ -189,8 +194,10 @@ package enum DockComposer {
             }
             func item(_ app: DockApp, pinned: Bool) -> DockItem {
                 let ids = here[app.pid] ?? []
-                return DockItem(pid: app.pid, bundleID: app.bundleID, name: app.name, windows: ids, outside: ids.isEmpty ? outside[app.pid] : nil,
-                                isActive: activeWindow.map(ids.contains) ?? false, isPinned: pinned)
+                var item = DockItem(pid: app.pid, bundleID: app.bundleID, name: app.name, windows: ids, outside: ids.isEmpty ? outside[app.pid] : nil,
+                                    isActive: activeWindow.map(ids.contains) ?? false, isPinned: pinned)
+                item.launched = app.launched
+                return item
             }
             let running = apps.sorted(by: isBefore)
             var used = Set<pid_t>()
