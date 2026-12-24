@@ -29,6 +29,10 @@ struct AdminOfferContent: Equatable {
         if prompt?.user == .empty {
             return AdminOfferContent(title: L("Сначала введите имя"), detail: L("%@ · поле имени пустое", record.name), warning: true)
         }
+        // Пустое поле имени распознавание тоже могло не прочитать: курсор тогда в нём, и пароль был бы виден.
+        if prompt?.user == .unknown {
+            return AdminOfferContent(title: L("Не видно имени пользователя"), detail: L("%@ · проверьте поле имени", record.name), warning: true)
+        }
         var other: String?
         if let prompt, case .shown(let name) = prompt.user, prompt.match(account: record.account) == .different {
             other = L("На экране «%@», в подключении — «%@».", name, record.account)
@@ -88,6 +92,10 @@ final class AdminOffer {
     /// Рамка окна в координатах Accessibility (от верхнего левого угла).
     var frameOf: (AXNode) -> CGRect? = { ($0 as? SystemAXNode).flatMap { WindowTiler.frame(of: $0.element) } }
     var show: (Phase, CGRect?) -> Void = { AdminOfferPanel.shared.show($0, near: $1) }
+    /// Номер окна; номера не повторяются, пока Mac включён.
+    var numberOf: (AXNode) -> CGWindowID? = { ($0 as? SystemAXNode).flatMap { AXWindowID.of($0.element) } }
+    /// Все окна программы, и с других рабочих столов тоже (Accessibility их не отдаёт). nil — узнать не удалось.
+    var openWindows: (RemoteProgram) -> Set<CGWindowID>? = AdminOffer.windowNumbers
     /// Окно создаётся до первой подсказки, чтобы трансляция успела его исключить.
     var prepare: () -> Void = { AdminOfferPanel.shared.prepare() }
 
@@ -101,7 +109,10 @@ final class AdminOffer {
     private var target: Target?
     /// Окно, с которым делать нечего: полный обход его элементов — не каждую секунду.
     private var refused: (window: AXNode, title: String, until: TimeInterval)?
-    private var connected: (record: ConnectionRecord, program: RemoteProgram, at: TimeInterval, window: AXNode?)?
+    /// Подключение Mac Utils: `before` — окна программы, открытые до него, в них чужие сеансы.
+    private var connected: (record: ConnectionRecord, program: RemoteProgram, at: TimeInterval, before: Set<CGWindowID>,
+                            window: AXNode?, title: String)?
+    private var before: (program: RemoteProgram, windows: Set<CGWindowID>)?
     private var memories: [(window: AXNode, memory: PasswordOfferMemory)] = []
     private var fallbackWindows: [AXNode] = []
     private var isFallback = false
@@ -137,6 +148,7 @@ final class AdminOffer {
             stopTimer()
             leave()
             connected = nil
+            before = nil
             memories = []
             fallbackWindows = []
             refused = nil
@@ -184,10 +196,27 @@ final class AdminOffer {
 
     // MARK: Чьё окно впереди
 
-    /// Mac Utils сам подключился к этой записи: следующее окно этой программы — её.
+    /// Перед открытием сеанса: запомнить уже открытые окна программы.
+    func connecting(_ program: RemoteProgram) {
+        connected = nil
+        before = isOn ? openWindows(program).map { (program, $0) } : nil
+    }
+
+    private nonisolated static func windowNumbers(of program: RemoteProgram) -> Set<CGWindowID>? {
+        let pids = Set(NSRunningApplication.runningApplications(withBundleIdentifier: program.bundleID).map(\.processIdentifier))
+        guard !pids.isEmpty else { return [] }
+        guard let list = CGWindowListCopyWindowInfo(.optionAll, kCGNullWindowID) as? [[String: Any]] else { return nil }
+        return Set(list.compactMap { info in
+            guard let pid = info[kCGWindowOwnerPID as String] as? pid_t, pids.contains(pid) else { return nil }
+            return info[kCGWindowNumber as String] as? CGWindowID
+        })
+    }
+
+    /// Mac Utils сам подключился к этой записи: следующее новое окно этой программы — её.
     func connected(_ record: ConnectionRecord, _ program: RemoteProgram) {
         guard isOn else { return }
-        connected = (record, program, now(), nil)
+        connected = before.flatMap { $0.program == program ? (record, program, now(), $0.windows, nil, "") : nil }
+        before = nil
         refused = nil
         leave()
         appChanged()
@@ -213,16 +242,20 @@ final class AdminOffer {
         begin()
     }
 
-    /// Запись точно названа заголовком — или к ней только что подключился сам Mac Utils, и заголовок этому не противоречит.
+    /// Запись точно названа заголовком — или к ней только что подключился сам Mac Utils, окно открылось после этого и заголовок
+    /// этому не противоречит. Позже минуты сменился заголовок — в окне уже может быть другой сеанс.
     private func record(for session: AdminPasswordTyper.Session) -> (ConnectionRecord, Bool)? {
         center.start()
         let records = center.snapshot.records
         if case .one(let record) = SessionTitle.match(session.title, program: session.program, records: records) { return (record, true) }
         guard let link = connected, link.program == session.program, records.contains(link.record),
-              link.window.map({ $0.isSame(as: session.window) }) ?? (now() - link.at < 60),
+              let number = numberOf(session.window), !link.before.contains(number),
+              link.window.map({ $0.isSame(as: session.window) }) ?? true,
+              now() - link.at < 60 || (link.window != nil && link.title == session.title),
               SessionTitle.permission(session.title, program: session.program, record: link.record, among: records) == .askFirst
         else { return nil }
         connected?.window = session.window
+        connected?.title = session.title
         return (link.record, false)
     }
 

@@ -277,6 +277,8 @@ final class RemoteConnectionsCenter: ObservableObject {
         set { defaults.set(newValue, forKey: RemotePref.offerPassword); objectWillChange.send() }
     }
 
+    /// Сейчас программа откроет сеанс: какие её окна уже есть. В тестах подменяется.
+    var onConnecting: (RemoteProgram) -> Void = { AdminOffer.shared.connecting($0) }
     /// Сеанс открылся. В тестах подменяется.
     var onConnected: (ConnectionRecord, RemoteProgram) -> Void = { AdminOffer.shared.connected($0, $1) }
 
@@ -343,6 +345,7 @@ final class RemoteConnectionsCenter: ObservableObject {
             // Прежнее подключение сначала заканчивается: у них общие окна программы и общий `connector`.
             await previous?.value
             guard !Task.isCancelled else { return }
+            self?.onConnecting(program)
             var opened = false
             let outcome = await self?.connector.connect(request, provider: provider, password: {
                 try await store.lookupPassword(for: record)

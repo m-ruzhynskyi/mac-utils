@@ -141,7 +141,7 @@ public enum PasswordPromptDetector {
                   column.contains(where: { (yes.contains($0.key) || no.contains($0.key)) && $0.box.minY > field.box.maxY })
             else { continue }
             let above = column.filter { $0.box.midY < field.box.minY }
-            if above.contains(where: { userName.contains($0.key) }) { return PasswordPrompt(kind: .elevation, user: .empty) }
+            if above.contains(where: { isLike($0.key, userName) }) { return PasswordPrompt(kind: .elevation, user: .empty) }
             // Имя вплотную над полем: одно слово или `ПК\имя`. Иначе это конец пояснения.
             let near = above.filter { field.box.minY - $0.box.maxY < 0.05 && abs($0.box.minX - field.box.minX) < 0.02 }.max { $0.box.midY < $1.box.midY }
             guard let near, near.key.contains("\\") || !near.text.contains(where: { $0 == " " || $0 == "." || $0 == "," }) else {
@@ -174,8 +174,31 @@ public enum PasswordPromptDetector {
         // Язык ввода слабее надписи — с ним кроме имени и поля не должно быть ничего.
         guard known ? extra.count <= 3 : extra.isEmpty && items.contains(where: isInputLanguage) else { return nil }
 
-        if userName.contains(name.key) || otherUser.contains(name.key) { return PasswordPrompt(kind: .signIn, user: .empty) }
+        if isLike(name.key, userName) || isLike(name.key, otherUser) { return PasswordPrompt(kind: .signIn, user: .empty) }
         return PasswordPrompt(kind: .signIn, user: .shown(name.text))
+    }
+
+    /// Надпись с парой неверно прочитанных букв («Usemame»): принять её за имя пользователя нельзя — поле на деле пустое.
+    private static func isLike(_ key: String, _ words: Set<String>) -> Bool {
+        words.contains { word in
+            let limit = max(1, word.count / 4)
+            return abs(word.count - key.count) <= limit && distance(Array(word), Array(key)) <= limit
+        }
+    }
+
+    /// Расстояние Левенштейна.
+    private static func distance(_ a: [Character], _ b: [Character]) -> Int {
+        var row = Array(0...b.count)
+        for i in a.indices {
+            var diagonal = row[0]
+            row[0] = i + 1
+            for j in b.indices {
+                let next = min(row[j] + 1, row[j + 1] + 1, diagonal + (a[i] == b[j] ? 0 : 1))
+                diagonal = row[j + 1]
+                row[j + 1] = next
+            }
+        }
+        return row[b.count]
     }
 
     private static func isSignInOnly(_ key: String) -> Bool {

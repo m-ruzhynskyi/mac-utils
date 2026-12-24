@@ -154,6 +154,23 @@
         }
       }
     },
+    "%@ · проверьте поле имени" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ · check the user name field"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ · перевірте поле імені"
+          }
+        }
+      }
+    },
     "%@ · сейчас работает" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -12890,6 +12907,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Не більше трьох; перетягується мишею"
+          }
+        }
+      }
+    },
+    "Не видно имени пользователя" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "User name not visible"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не видно імені користувача"
           }
         }
       }

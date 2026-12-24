@@ -7,6 +7,7 @@ import XCTest
 private final class OfferNode: AXNode {
     let role: String?, subrole: String? = nil, processID: Int32? = 70
     var label: String?
+    var number: CGWindowID? = 2
     init(_ role: String, _ label: String? = nil) { self.role = role; self.label = label }
     var children: [AXNode] { [] }
     var valueLength: Int? { nil }
@@ -93,6 +94,8 @@ final class AdminOfferTests: XCTestCase {
         offer.canCapture = { true }
         offer.now = { [unowned self] in time }
         offer.frameOf = { _ in nil }
+        offer.numberOf = { ($0 as? OfferNode)?.number }
+        offer.openWindows = { _ in [1] }
         offer.show = { _, _ in }
         offer.prepare = {}
     }
@@ -218,6 +221,7 @@ final class AdminOfferTests: XCTestCase {
     func testUnnamedWindowAfterOwnConnection() async {
         system.window = OfferNode("AXWindow", "Касса — AnyDesk")
         await start()
+        offer.connecting(.anyDesk)
         offer.connected(center.snapshot.records[0], .anyDesk)
         await offer.work?.value
         await frame(signIn())
@@ -230,6 +234,65 @@ final class AdminOfferTests: XCTestCase {
         time += 100
         offer.tick()
         XCTAssertFalse(camera.isRunning, "второе окно — уже неизвестно чьё")
+    }
+
+    /// Впереди старый сеанс другого компьютера: пароль нового подключения к нему не привязывается.
+    func testWindowOpenBeforeConnectionIsNotOurs() async {
+        for old in [1, nil] as [CGWindowID?] {
+            system.window = OfferNode("AXWindow", "Касса — AnyDesk")
+            system.window.number = old
+            await start()
+            offer.connecting(.anyDesk)
+            offer.connected(center.snapshot.records[0], .anyDesk)
+            await offer.work?.value
+            await frame(signIn())
+            XCTAssertEqual(camera.starts, 0)
+            XCTAssertNil(card)
+        }
+        // Новое окно вышло вперёд — оно и есть наше.
+        system.window = OfferNode("AXWindow", "Касса 2 — AnyDesk")
+        offer.tick()
+        await offer.work?.value
+        await frame(signIn())
+        XCTAssertEqual(card?.title, "Пароль от «Север»?")
+        // Через минуту в том же окне другой заголовок — может быть другая вкладка.
+        time += 100
+        offer.tick()
+        XCTAssertNotNil(card)
+        system.window.label = "Офис — AnyDesk"
+        offer.tick()
+        XCTAssertNil(card)
+        XCTAssertFalse(camera.isRunning)
+    }
+
+    /// Список открытых окон до подключения неизвестен — не привязывать ни к чему.
+    func testUnknownOpenWindowsBindNothing() async {
+        system.window = OfferNode("AXWindow", "Касса — AnyDesk")
+        await start()
+        offer.connected(center.snapshot.records[0], .anyDesk)
+        XCTAssertEqual(camera.starts, 0)
+        offer.openWindows = { _ in nil }
+        offer.connecting(.anyDesk)
+        offer.connected(center.snapshot.records[0], .anyDesk)
+        await offer.work?.value
+        XCTAssertEqual(camera.starts, 0)
+        XCTAssertEqual(offer.phase, .hidden)
+    }
+
+    /// Запрос прав, имени не видно: поле может быть пустым, и курсор — в нём.
+    func testElevationWithoutVisibleNameHasNoButton() async {
+        let prompt = [ScreenLine("User Account Control", CGRect(x: 0.4, y: 0.2, width: 0.1, height: 0.015)),
+                      ScreenLine("Password", CGRect(x: 0.405, y: 0.53, width: 0.03, height: 0.015)),
+                      ScreenLine("No", CGRect(x: 0.55, y: 0.65, width: 0.02, height: 0.015))]
+        await start()
+        await frame(prompt)
+        XCTAssertEqual(card?.title, "Не видно имени пользователя")
+        XCTAssertEqual(card?.canType, false)
+        offer.accept()
+        await offer.work?.value
+        XCTAssertEqual(system.typed, "")
+        await frame(prompt + [ScreenLine("Admin", CGRect(x: 0.405, y: 0.5, width: 0.03, height: 0.015))])
+        XCTAssertEqual(card?.canType, true)
     }
 
     /// Б: без «Записи экрана» — один раз после подключения, потом ключик.

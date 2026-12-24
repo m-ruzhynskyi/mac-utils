@@ -54,6 +54,19 @@ final class PasswordPromptTests: XCTestCase {
         XCTAssertNil(PasswordPromptDetector.find(in: lines.filter { $0.text != "No" }))
     }
 
+    /// Серую надпись в пустом поле прочитало с ошибкой или не прочитало вовсе.
+    func testMisreadEmptyUserName() {
+        func user(_ name: String?) -> PasswordPrompt.User? {
+            PasswordPromptDetector.find(in: [line("User Account Control", 0.4, 0.2), line("Password", 0.405, 0.53), line("No", 0.55, 0.65)]
+                + (name.map { [line($0, 0.405, 0.5)] } ?? []))?.user
+        }
+        for name in ["Usemame", "Имя пользоватепя", "м'я користувачя", "User narne"] { XCTAssertEqual(user(name), .empty, name) }
+        XCTAssertEqual(user(nil), .unknown)
+        XCTAssertEqual(user("Admin"), .shown("Admin"))
+        XCTAssertEqual(PasswordPromptDetector.find(in: signIn([options], name: "м'я користувачя"))?.user, .empty)
+        XCTAssertEqual(PasswordPromptDetector.find(in: signIn([options], name: "Kassa user"))?.user, .shown("Kassa user"))
+    }
+
     func testUserMatch() {
         func match(_ screen: String, _ account: String) -> PasswordPrompt.UserMatch {
             PasswordPrompt(kind: .signIn, user: .shown(screen)).match(account: account)
