@@ -10,8 +10,17 @@ public enum ParkingRules {
     static let height: CGFloat = 60
     /// Полоски нескольких окон рядом: одно не закрывает другое целиком.
     static let widest: CGFloat = 3
-    /// Просили вернуть, а окно всё не появляется на экране: программа закрыла его, но держит в памяти.
+    /// Окна всё нет на экране: пробуем вернуть уже не каждую секунду. Запись держим, пока окно существует.
     static let awayLimit: TimeInterval = 60
+    static let awayPause: TimeInterval = 10
+    /// Сторож запускает Mac Utils не чаще: падает раз за разом — пусть решает человек.
+    static let restartLimit = 2
+    static let restartPeriod: TimeInterval = 300
+
+    /// Недавние запуски сторожем (секунды от 1970, по одному в строке).
+    static func recentRestarts(_ log: String, now: TimeInterval) -> [Int] {
+        log.split(whereSeparator: \.isNewline).compactMap { Int($0) }.filter { abs(now - TimeInterval($0)) < restartPeriod }
+    }
     /// Набор мониторов другой столько проверок подряд — это не миг перестройки.
     static let changedChecks = 3
 
@@ -115,7 +124,9 @@ struct ParkingSystem {
 @MainActor
 enum ParkingFile {
     nonisolated static let url = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appending(path: "Mac Utils/parked-windows.json")
+    nonisolated static let restarts = url.deletingLastPathComponent().appending(path: "parked-restarts.txt")
     private static var watcher: Process?
+    private static var isTired = false
 
     static func load(_ url: URL = url) -> [ParkedWindow] {
         (try? Data(contentsOf: url)).flatMap { try? JSONDecoder().decode([ParkedWindow].self, from: $0) } ?? []
@@ -140,15 +151,24 @@ enum ParkingFile {
             return
         }
         guard watcher?.isRunning != true, !AppEnvironment.isRunningTests else { return }
+        let recent = ParkingRules.recentRestarts((try? String(contentsOf: restarts, encoding: .utf8)) ?? "", now: Date().timeIntervalSince1970)
+        guard recent.count < ParkingRules.restartLimit else {
+            if !isTired { Log.hiddenScreen.error("Mac Utils падала несколько раз подряд: сторож убранных окон её больше не запускает") }
+            isTired = true
+            return
+        }
+        isTired = false
+        try? recent.map { "\($0)\n" }.joined().write(to: restarts, atomically: true, encoding: .utf8)
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/bin/sh")
-        process.arguments = ["-c", script, Bundle.main.bundlePath, url.path]
+        process.arguments = ["-c", script, Bundle.main.bundlePath, url.path, restarts.path]
         process.standardInput = Pipe()
         do { try process.run() } catch { return Log.hiddenScreen.error("сторож убранных окон не запущен: \(error.localizedDescription, privacy: .public)") }
         watcher = process
     }
 
-    static let script = "read -r _; sleep 1; [ -e \"$1\" ] && exec /usr/bin/open -g \"$0\""
+    /// `build.sh --install` узнаёт сторожа по имени файла и снимает его до замены программы.
+    static let script = "read -r _; sleep 1; [ -e \"$1\" ] && date +%s >> \"$2\" && exec /usr/bin/open -g \"$0\""
 }
 
 /// Окна, убранные с экрана мини-окном Dock: стоят за углом экрана, видна полоска в 1 pt. Поэтому macOS и сама программа считают
@@ -166,8 +186,11 @@ public final class WindowParking {
         var isLeft = false
         /// Просили вернуть, но сейчас нельзя (звонок) или нечем (окна нет на экране): вернём, как только станет можно.
         var wantsBack = false
-        /// С какого времени окна нет на экране.
+        /// С какого времени окна нет на экране и когда его последний раз пробовали вернуть.
         var awaySince: TimeInterval?
+        var triedAt: TimeInterval?
+        /// Из файла: окно могло уже встать на место без нас.
+        var isRecovered = false
         /// Столько проверок подряд окно стоит не там, куда его убрали.
         var misses = 0
     }
@@ -252,24 +275,28 @@ public final class WindowParking {
         return isBack ? .done : seen == nil ? .away : .failed
     }
 
-    /// Выход: окна на место. Тайные отдаём «Скрытому экрану» — он сам решает, когда их показать. Не вернулось — останется в файле.
+    /// Выход: окна на место. Тайные отдаём «Скрытому экрану» — он сам решает, когда их показать. Но вернёт он не всякое (ещё
+    /// запускался, окно было свёрнуто), поэтому они, как и невернувшиеся, остаются в файле до следующего запуска.
     public func shutdown() {
         guard !parked.isEmpty else { return }
         system.guardWindows(false)
         var left: [ParkedWindow] = []
         for item in parked.values.map(\.window) {
-            if system.isSecret(item.bundleID) { system.handOver(item.id, item.home) } else if [.away, .failed].contains(bringBack(item)) { left.append(item) }
+            if system.isSecret(item.bundleID) {
+                system.handOver(item.id, item.home)
+                left.append(item)
+            } else if [.away, .failed].contains(bringBack(item)) { left.append(item) }
         }
         parked = [:]
         timer?.invalidate()
         timer = nil
-        system.save(left)
+        system.save(left.sorted { $0.id < $1.id })
         onChange()
     }
 
     /// После падения: окна из файла — на место.
     public func recover() {
-        for item in system.load() where parked[item.id] == nil { parked[item.id] = Parked(window: item, wantsBack: true) }
+        for item in system.load() where parked[item.id] == nil { parked[item.id] = Parked(window: item, wantsBack: true, isRecovered: true) }
         guard !parked.isEmpty else { return }
         layout = system.physical()
         changed()
@@ -343,19 +370,23 @@ public final class WindowParking {
     }
 
     private func look(_ id: CGWindowID, _ item: Parked, _ windows: [HiddenWindowInfo], _ physical: [CGRect], _ now: TimeInterval) {
-        guard let index = windows.firstIndex(where: { $0.id == id && $0.pid == item.window.pid }) else {
-            guard system.find(id)?.pid == item.window.pid else { return forget(id) }
-            // Свёрнуто, спрятано или на другом рабочем столе: место помним.
+        let index = windows.firstIndex { $0.id == id && $0.pid == item.window.pid }, isSecret = system.isSecret(item.window.bundleID)
+        guard let window = index.map({ windows[$0] }) ?? system.find(id), window.pid == item.window.pid else { return forget(id) }
+        // После прошлого запуска окно уже стоит там, где его видно: «Скрытый экран», macOS или человек поставили его сами.
+        if item.isRecovered, !isSecret, !ParkingRules.isTucked(window.frame, physical: physical) { return forget(id) }
+        guard let index else {
+            // Свёрнуто, спрятано или на другом рабочем столе: место помним. Просили вернуть — двигаем и невидимое.
             let since = item.awaySince ?? now
             parked[id]?.awaySince = since
-            if item.wantsBack, now - since >= ParkingRules.awayLimit { forget(id) }
+            guard item.wantsBack, !isSecret, now - since < ParkingRules.awayLimit || now - (item.triedAt ?? since) >= ParkingRules.awayPause else { return }
+            parked[id]?.triedAt = now
+            _ = giveBack(id, item)
             return
         }
         parked[id]?.awaySince = nil
         // Сейчас окном распоряжается «Скрытый экран».
-        if system.isSecret(item.window.bundleID) { return }
+        if isSecret { return }
         if item.wantsBack { _ = giveBack(id, item); return }
-        let window = windows[index]
         guard ParkingRules.isTucked(window.frame, physical: physical) else {
             // Человек или программа вернули окно сами. Не с первого раза: «Скрытый экран» мог ещё не закончить возврат.
             parked[id]?.misses += 1

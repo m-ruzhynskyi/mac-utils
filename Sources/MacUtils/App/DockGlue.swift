@@ -75,11 +75,14 @@ final class DockGlue {
 
     /// Сочетания заняты, только пока Dock включён.
     func syncHotKey(isOn: Bool, center: HotKeyCenter = .shared) {
-        for action in [HotKeyAction.dockMiniWindow, .dockWatchArea] {
-            guard isOn else { center.unregister(id: action.hotKeyID); continue }
-            let combo = action.defaultCombo
-            center.register(id: action.hotKeyID, keyCode: combo.keyCode, modifiers: combo.modifiers) { AppAction(hotKey: action).run() }
+        guard isOn else {
+            center.unregister(id: HotKeyID.dockMiniWindow)
+            center.unregister(id: HotKeyID.dockWatchArea)
+            return
         }
+        let tile = HotKeyAction.dockMiniWindow.defaultCombo, area = HotKeyAction.dockWatchArea.defaultCombo
+        center.register(id: HotKeyID.dockMiniWindow, keyCode: tile.keyCode, modifiers: tile.modifiers) { AppAction(hotKey: .dockMiniWindow).run() }
+        center.register(id: HotKeyID.dockWatchArea, keyCode: area.keyCode, modifiers: area.modifiers) { AppAction(hotKey: .dockWatchArea).run() }
     }
 
     /// Окно, с которым работает человек. Без «Универсального доступа» — первое окно передней программы.

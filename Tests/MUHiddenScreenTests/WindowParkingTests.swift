@@ -275,6 +275,26 @@ final class WindowParkingTests: XCTestCase {
         parking.shutdown()
         XCTAssertEqual(handed, [10: home ?? .zero])
         XCTAssertEqual(frame(10), corner)
+        // «Скрытый экран» окно не вернул: следующий запуск поставит его на место.
+        XCTAssertEqual(saved.map(\.id), [10])
+        secret = []
+        self.parking().recover()
+        XCTAssertEqual(frame(10), home)
+        XCTAssertEqual(saved, [])
+    }
+
+    /// Вернул — и человек уже подвинул окно: второй раз не двигаем.
+    func testReturnedWindowIsLeftAlone() {
+        let parking = parking(), own = CGRect(x: 300, y: 200, width: 900, height: 700)
+        _ = parking.park(10, pid: 5)
+        secret = ["a.5"]
+        parking.shutdown()
+        secret = []
+        place(10, own)
+        let next = self.parking()
+        next.recover()
+        XCTAssertEqual(frame(10), own)
+        XCTAssertEqual(next.homes, [:])
         XCTAssertEqual(saved, [])
     }
 
@@ -292,7 +312,59 @@ final class WindowParkingTests: XCTestCase {
         XCTAssertEqual(frame(10), home)
     }
 
-    /// Сейчас не сдвинуть — вернём, когда получится. Закрытое, но оставленное в памяти, не держим вечно.
+    /// После падения окно свёрнуто, спрятано или на другом рабочем столе: возвращаем и такое, а запись держим, пока не вышло.
+    func testRecoversAwayWindow() {
+        let home = frame(10)
+        _ = parking().park(10, pid: 5)
+        away = [10]
+        parking().recover()
+        XCTAssertEqual(frame(10), home)
+        XCTAssertEqual(saved, [])
+
+        away = []
+        _ = parking().park(10, pid: 5)
+        (away, stuck) = ([10], [10])
+        let next = parking()
+        next.recover()
+        for _ in 0..<30 { now += ParkingRules.awayLimit; next.check() }
+        XCTAssertEqual(saved.map(\.id), [10])
+        // Долго не выходит — пробуем реже, но пробуем.
+        stuck = []
+        now += 1
+        next.check()
+        XCTAssertTrue(isTucked(10))
+        now += ParkingRules.awayPause
+        next.check()
+        XCTAssertEqual(frame(10), home)
+        XCTAssertEqual(saved, [])
+    }
+
+    /// Падения подряд: после двух запусков за пять минут сторож останавливается.
+    func testRestartsAreLimited() throws {
+        XCTAssertEqual(ParkingRules.recentRestarts("", now: 1000), [])
+        XCTAssertEqual(ParkingRules.recentRestarts("600\n800\nмусор\n950\n", now: 1000), [800, 950])
+        XCTAssertEqual(ParkingRules.restartLimit, 2)
+        // Сам скрипт: пишет время запуска, а без убранных окон молчит. Программу здесь не открываем.
+        let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString), file = folder.appending(path: "parked.json"), log = folder.appending(path: "restarts.txt")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        XCTAssertTrue(ParkingFile.script.contains("/usr/bin/open -g"))
+        func run() throws {
+            let process = Process()
+            process.executableURL = URL(fileURLWithPath: "/bin/sh")
+            process.arguments = ["-c", ParkingFile.script.replacingOccurrences(of: "/usr/bin/open -g", with: "/usr/bin/true"), "app", file.path, log.path]
+            process.standardInput = FileHandle.nullDevice
+            try process.run()
+            process.waitUntilExit()
+        }
+        try run()
+        XCTAssertFalse(FileManager.default.fileExists(atPath: log.path))
+        try Data().write(to: file)
+        try run()
+        XCTAssertEqual(ParkingRules.recentRestarts(try String(contentsOf: log, encoding: .utf8), now: Date().timeIntervalSince1970).count, 1)
+    }
+
+    /// Сейчас не сдвинуть — вернём, когда получится. Пока окно существует, не забываем.
     func testStuckWindowReturnsLater() {
         let parking = parking(), home = frame(10)
         _ = parking.park(10, pid: 5)
@@ -305,7 +377,10 @@ final class WindowParkingTests: XCTestCase {
         stuck = [20]
         parking.check()
         XCTAssertEqual(frame(10), home)
-        now = ParkingRules.awayLimit
+        now = ParkingRules.awayLimit * 5
+        parking.check()
+        XCTAssertEqual(Array(parking.homes.keys), [20])
+        windows.removeAll { $0.id == 20 }
         parking.check()
         XCTAssertEqual(parking.homes, [:])
     }
