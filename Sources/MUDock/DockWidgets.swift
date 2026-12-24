@@ -82,6 +82,8 @@ package struct DockParking {
     package var homes: @MainActor () -> [CGWindowID: CGRect] = { [:] }
     package var park: @MainActor (CGWindowID, pid_t) async -> Failure? = { _, _ in .failed }
     package var unpark: @MainActor (CGWindowID) -> Void = { _ in }
+    /// Вернуть сейчас нельзя: программу прячет включённый «Скрытый экран».
+    package var isHeld: @MainActor (CGWindowID) -> Bool = { _ in false }
     /// Дисплей, на котором они стоят. На нём ничего тайного нет, в отличие от «Скрытого экрана».
     package var isDisplay: (CGDirectDisplayID) -> Bool = { _ in false }
 

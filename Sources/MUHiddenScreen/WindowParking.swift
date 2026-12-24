@@ -42,7 +42,15 @@ struct ParkingSystem {
     /// Поставить дисплей за угол раскладки; рамка — где он встал.
     var settle: (CGDirectDisplayID) -> CGRect = { HiddenScreenLayout.place($0, origin: HiddenScreenLayout.cornerOrigin($0)).rect }
     var physical: () -> [CGRect] = { HiddenDisplay.physicalDisplays(excluding: kCGNullDirectDisplay) }
+    var bounds: (CGDirectDisplayID) -> CGRect = { CGDisplayBounds($0) }
+    /// Окна на экране.
     var windows: () -> [HiddenWindowInfo] = { WindowMover().allWindows() }
+    /// Окно, даже если на экране его сейчас нет; nil — закрыто.
+    var find: (CGWindowID) -> HiddenWindowInfo? = { WindowMover().window($0) }
+    /// Программа выбрана в «Скрытом экране», и он включён: на настоящем мониторе её окон быть не должно. nil — программа неизвестна.
+    var isSecret: (String?) -> Bool = { ParkingSystem.isSecret($0) }
+    /// Спрятать программу и дождаться, пока её окна уйдут с экрана.
+    var hide: (pid_t) -> Void = { ParkingSystem.hide($0) }
     /// Поставить окно и вернуть ему размер. false — не вышло.
     var move: (HiddenWindowInfo, CGPoint, CGSize) -> Bool = { ParkingSystem.move($0, to: $1, size: $2) }
     /// Окно, которое у программы в фокусе.
@@ -55,6 +63,18 @@ struct ParkingSystem {
     var isLocked: () -> Bool = { ScreenLock.isLocked }
     var now: () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }
     var usesTimer = true
+
+    private static func isSecret(_ bundleID: String?) -> Bool {
+        let engine = HiddenScreenEngine.shared
+        guard [.on, .starting].contains(engine.phase) else { return false }
+        return bundleID == nil || engine.options.apps.contains { $0.matches(bundleID: bundleID) }
+    }
+
+    private static func hide(_ pid: pid_t) {
+        NSRunningApplication(processIdentifier: pid)?.hide()
+        let end = ProcessInfo.processInfo.systemUptime + 0.5
+        while !WindowMover().windows(pids: [pid]).isEmpty, ProcessInfo.processInfo.systemUptime < end { usleep(10_000) }
+    }
 
     private static func move(_ window: HiddenWindowInfo, to origin: CGPoint, size: CGSize) -> Bool {
         let mover = WindowMover()
@@ -86,11 +106,18 @@ public final class WindowParking {
 
     private struct Parked {
         let pid: pid_t
+        let bundleID: String?
         /// Где окно стояло.
         let home: CGRect
         /// Человек уже ушёл из этого окна: следующий переход в него — просьба вернуть.
         var isLeft = false
+        /// Просили вернуть, но сейчас нельзя (звонок) или нечем (окна нет на экране): вернём, как только станет можно.
+        var wantsBack = false
+        /// С какого времени окна нет на экране.
+        var awaySince: TimeInterval?
     }
+
+    private enum Back { case done, gone, away, failed }
 
     /// Состав изменился: окно вернулось само, пропало или дисплей сняли.
     public var onChange: () -> Void = {}
@@ -105,11 +132,15 @@ public final class WindowParking {
     private var idleSince: TimeInterval?
     private var layout: [CGRect] = []
     private var layoutMisses = 0
+    /// Плавающие окна, которые сдвинуть не вышло: каждую секунду не пробуем.
+    private var stuckStrays: Set<CGWindowID> = []
 
     init(system: ParkingSystem? = nil) { self.system = system ?? ParkingSystem() }
 
     /// Убранные окна и места, где они стояли (координаты CG).
     public var homes: [CGWindowID: CGRect] { parked.mapValues(\.home) }
+    /// Окно остаётся убранным: его программу прячет включённый «Скрытый экран».
+    public func isHeld(_ id: CGWindowID) -> Bool { parked[id].map { system.isSecret($0.bundleID) } ?? false }
     var isOpen: Bool { displayID != kCGNullDirectDisplay }
 
     // MARK: Убрать и вернуть
@@ -118,11 +149,12 @@ public final class WindowParking {
         guard parked[id] == nil else { return nil }
         guard system.canMove() else { return .noAccess }
         // Свёрнутое, на другом рабочем столе, спрятанное: программа его сейчас не рисует, и двигать его нечем.
-        guard let window = system.windows().first(where: { $0.id == id && $0.pid == pid }) else { return .notHere }
+        // Окно с дисплея «Скрытого экрана» не трогаем: его старого места на настоящем мониторе нет.
+        guard let window = system.windows().first(where: { $0.id == id && $0.pid == pid }), !system.isSecret(window.bundleID) else { return .notHere }
         guard await open(for: window.frame) else { return .display }
         // Пока дисплей появлялся, окно могли закрыть, свернуть или уже убрать.
         guard parked[id] == nil else { return nil }
-        guard let window = system.windows().first(where: { $0.id == id && $0.pid == pid }) else { idle(); return .notHere }
+        guard let window = system.windows().first(where: { $0.id == id && $0.pid == pid }), !system.isSecret(window.bundleID) else { idle(); return .notHere }
         let home = window.frame, physical = system.physical()
         // Полноэкранное окно занимает свой рабочий стол целиком: с него его не унести.
         if physical.contains(home) { idle(); return .notHere }
@@ -131,7 +163,7 @@ public final class WindowParking {
             idle()
             return .notMoved
         }
-        parked[id] = Parked(pid: pid, home: home)
+        parked[id] = Parked(pid: pid, bundleID: window.bundleID, home: home)
         idleSince = nil
         Log.hiddenScreen.info("окно \(id) убрано с экрана, всего \(self.parked.count)")
         giveFocusAway(from: pid)
@@ -139,34 +171,68 @@ public final class WindowParking {
         return nil
     }
 
-    /// Вернуть на место. Не вышло — снимаем дисплей: тогда окна вернёт macOS.
+    /// Вернуть на место. false — ещё не вернулось: сейчас нельзя, окна нет на экране или пришлось снять дисплей, и его вернёт macOS.
     @discardableResult
     public func unpark(_ id: CGWindowID) -> Bool {
-        guard let item = parked.removeValue(forKey: id) else { return false }
-        let isBack = bringBack(id, item)
-        if !isBack { release("окно не вернулось само") }  // l10n: data — причина для журнала
-        idle()
-        onChange()
-        return isBack
+        guard let item = parked[id], !item.wantsBack else { return false }
+        guard !system.isSecret(item.bundleID) else {
+            parked[id]?.wantsBack = true
+            Log.hiddenScreen.info("окно \(id) остаётся убранным: включён «Скрытый экран»")
+            return false
+        }
+        return giveBack(id, item)
+    }
+
+    private func giveBack(_ id: CGWindowID, _ item: Parked) -> Bool {
+        switch bringBack(id, item) {
+        case .done, .gone:
+            parked[id] = nil
+            idle()
+            onChange()
+            return true
+        case .away:
+            parked[id]?.wantsBack = true
+            return false
+        case .failed:
+            // Снять дисплей — значит показать на настоящем мониторе и остальные. Тайные ждут, и это окно подождёт вместе с ними.
+            if parked.contains(where: { $0.key != id && system.isSecret($0.value.bundleID) }) || !secretStrays(system.windows()).isEmpty {
+                parked[id]?.wantsBack = true
+                return false
+            }
+            parked[id] = nil
+            release("окно не вернулось само")  // l10n: data — причина для журнала
+            onChange()
+            return false
+        }
     }
 
     /// Выход и выключение: сначала окна на место, потом дисплей.
     public func shutdown() {
         guard host != nil else { return }
-        let items = parked
-        parked = [:]
-        for (id, item) in items { _ = bringBack(id, item) }
         release("выключение")  // l10n: data — причина для журнала
-        if !items.isEmpty { onChange() }
     }
 
-    private func bringBack(_ id: CGWindowID, _ item: Parked) -> Bool {
-        // Окно закрыли — возвращать нечего.
-        guard let window = system.windows().first(where: { $0.id == id && $0.pid == item.pid }) else { return true }
-        guard let origin = ParkingRules.home(item.home, physical: system.physical()) else { return false }
+    /// Дисплея сейчас не станет, и macOS выложит его окна на настоящий монитор. Тайные программы прячем целиком, остальные окна — на место.
+    private func evacuate(_ items: [CGWindowID: Parked]) {
+        let secret = Set(items.values.filter { system.isSecret($0.bundleID) }.map(\.pid) + secretStrays(system.windows()).map(\.pid))
+        for pid in secret { system.hide(pid) }
+        for (id, item) in items where !secret.contains(item.pid) { _ = bringBack(id, item) }
+    }
+
+    private func strays(_ windows: [HiddenWindowInfo]) -> [HiddenWindowInfo] {
+        ParkingRules.strays(windows, on: hidden, parked: Set(parked.keys), selfPID: getpid())
+    }
+
+    private func secretStrays(_ windows: [HiddenWindowInfo]) -> [HiddenWindowInfo] { strays(windows).filter { system.isSecret($0.bundleID) } }
+
+    private func bringBack(_ id: CGWindowID, _ item: Parked) -> Back {
+        let seen = system.windows().first { $0.id == id && $0.pid == item.pid }
+        // Свёрнутое и спрятанное тоже двигаем: развернётся оно уже на своём месте.
+        guard let window = seen ?? system.find(id), window.pid == item.pid else { return .gone }
+        guard let origin = ParkingRules.home(item.home, physical: system.physical()) else { return .failed }
         let isBack = system.move(window, origin, item.home.size)
         Log.hiddenScreen.info("окно \(id) возвращено: \(isBack ? "да" : "нет", privacy: .public)")
-        return isBack
+        return isBack ? .done : seen == nil ? .away : .failed
     }
 
     /// Убрали окно, с которым работали: клавиши не должны уходить в невидимое.
@@ -220,26 +286,22 @@ public final class WindowParking {
     }
 
     /// Дисплей пропал не по нашей воле: окна уже на экране (их перенесла macOS), остаётся поставить их точно на место.
-    private func lost() {
-        let items = parked
-        parked = [:]
-        release("дисплей пропал")  // l10n: data — причина для журнала
-        for (id, item) in items { _ = bringBack(id, item) }
-        onChange()
-    }
+    private func lost() { release("дисплей пропал") }  // l10n: data — причина для журнала
 
     private func release(_ reason: String) {
         timer?.invalidate()
         timer = nil
         monitors.forEach(NSEvent.removeMonitor)
         monitors = []
-        let isChanged = !parked.isEmpty
-        (parked, displayID, hidden, idleSince) = ([:], kCGNullDirectDisplay, .null, nil)
+        let items = parked
+        parked = [:]
+        if isOpen { evacuate(items) }
+        (displayID, hidden, idleSince, stuckStrays) = (kCGNullDirectDisplay, .null, nil, [])
         host?.close(hiding: false)
         host = nil
         finishOpening(false)
         Log.hiddenScreen.info("место для убранных окон снято: \(reason, privacy: .public)")
-        if isChanged { onChange() }
+        if !items.isEmpty { onChange() }
     }
 
     private func idle() { if parked.isEmpty, isOpen { idleSince = system.now() } }
@@ -270,19 +332,29 @@ public final class WindowParking {
         guard isOpen, !system.isLocked() else { return }
         let physical = system.physical()
         layoutMisses = Set(physical.map(\.debugDescription)) == Set(layout.map(\.debugDescription)) ? 0 : layoutMisses + 1
-        guard layoutMisses < ParkingRules.changedChecks else {
-            // Мониторы подключили или отключили: места уже другие, прятать дальше ненадёжно.
-            Log.hiddenScreen.info("мониторы изменились: возвращаю убранные окна")
-            return shutdown()
-        }
+        guard layoutMisses < ParkingRules.changedChecks else { return monitorsChanged(physical) }
+        // Другой виртуальный дисплей («Скрытый экран») мог сдвинуть наш.
+        let bounds = system.bounds(displayID)
+        if !bounds.isEmpty { hidden = bounds }
         guardPointer()
-        let windows = system.windows(), before = parked.count
+        // Мониторы перестраиваются: рамки сейчас ни о чём не говорят.
+        guard layoutMisses == 0 else { return }
+        let windows = system.windows(), mine = Set(parked.keys), now = system.now()
         for (id, item) in parked {
-            // Закрыто, свёрнуто или само ушло с нашего дисплея: больше не наше.
-            guard let window = windows.first(where: { $0.id == id && $0.pid == item.pid }), window.frame.intersects(hidden) else {
+            if let window = windows.first(where: { $0.id == id && $0.pid == item.pid }) {
+                parked[id]?.awaySince = nil
+                // Само ушло с нашего дисплея: больше не наше.
+                if !window.frame.intersects(hidden) { parked[id] = nil } else if item.wantsBack, !system.isSecret(item.bundleID) { _ = giveBack(id, item) }
+            } else if system.find(id)?.pid != item.pid {
                 parked[id] = nil
-                continue
+            } else {
+                // Свёрнуто, спрятано или на другом рабочем столе: место помним. Просили вернуть, а оно всё не появляется — программа
+                // закрыла окно, но держит его в памяти.
+                let since = item.awaySince ?? now
+                parked[id]?.awaySince = since
+                if item.wantsBack, now - since >= ParkingRules.idleLimit { parked[id] = nil }
             }
+            guard isOpen else { return }
         }
         if let front = system.front(), parked.values.contains(where: { $0.pid == front }) {
             let focused = system.focused(front)
@@ -293,15 +365,27 @@ public final class WindowParking {
             for id in parked.keys { parked[id]?.isLeft = true }
         }
         guard isOpen else { return }
-        for stray in ParkingRules.strays(windows, on: hidden, parked: Set(parked.keys), selfPID: getpid()) where stray.layer == 0 {
-            guard let origin = ParkingRules.home(CGRect(origin: CGPoint(x: -1e6, y: -1e6), size: .zero), physical: physical) else { continue }
+        var hasSecret = false
+        // Только что возвращённое в этом списке ещё на старом месте: оно не чужое.
+        for stray in strays(windows) where stray.layer >= 0 && !mine.contains(stray.id) && !stuckStrays.contains(stray.id) {
+            if system.isSecret(stray.bundleID) { hasSecret = true; continue }
+            guard let origin = ParkingRules.home(CGRect(origin: CGPoint(x: -1e6, y: -1e6), size: .zero), physical: physical),
+                  !system.move(stray, origin, stray.frame.size) else { continue }
             // Не сдвинулось — снимаем дисплей, только если на нём нет нужных окон.
-            if !system.move(stray, origin, stray.frame.size), parked.isEmpty { return release("на нём чужое окно") }  // l10n: data — причина для журнала
+            if stray.layer != 0 { stuckStrays.insert(stray.id) } else if parked.isEmpty, secretStrays(windows).isEmpty { return release("на нём чужое окно") }  // l10n: data — причина для журнала
         }
-        if parked.count != before {
+        if parked.count != mine.count {
             idle()
             onChange()
         }
-        if parked.isEmpty, let idleSince, system.now() - idleSince >= ParkingRules.idleLimit { release("давно не нужно") }  // l10n: data — причина для журнала
+        if parked.isEmpty, !hasSecret, let idleSince, now - idleSince >= ParkingRules.idleLimit { release("давно не нужно") }  // l10n: data — причина для журнала
+    }
+
+    /// Мониторы подключили или отключили: места уже другие, прятать дальше ненадёжно. Но тайным окнам на настоящий монитор нельзя.
+    private func monitorsChanged(_ physical: [CGRect]) {
+        Log.hiddenScreen.info("мониторы изменились: возвращаю убранные окна")
+        guard parked.values.contains(where: { system.isSecret($0.bundleID) }) || !secretStrays(system.windows()).isEmpty else { return shutdown() }
+        (layout, layoutMisses) = (physical, 0)
+        for (id, item) in parked where !item.wantsBack && !system.isSecret(item.bundleID) { _ = giveBack(id, item) }
     }
 }

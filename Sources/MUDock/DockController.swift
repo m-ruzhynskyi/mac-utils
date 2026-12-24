@@ -177,7 +177,7 @@ package final class DockController: ObservableObject {
     }
 
     package var veil: DockVeil {
-        DockVeil(isLive: environment.isLive, hideFromViewers: { [environment] done in environment.hideFromViewers { _ in done() } })
+        DockVeil(isLive: environment.isLive, hideFromViewers: { [environment] in DockVeil.insist(isLive: environment.isLive, hide: environment.hideFromViewers, done: $0) })
     }
 
     package func noteWindows() {
@@ -740,6 +740,8 @@ package final class DockController: ObservableObject {
         if pid == ProcessInfo.processInfo.processIdentifier { return raiseOwn(id) }
         // Убранное с экрана сначала возвращаем на место: поднимать там, где его не видно, незачем.
         if parking.homes()[id] != nil {
+            // Во время звонка окно остаётся невидимым, и клавиши в него уходить не должны.
+            if parking.isHeld(id) { return Log.window.info("Dock: убранное окно не показано, включён «Скрытый экран»") }
             parking.unpark(id)
             refresh()
         }
@@ -1220,6 +1222,19 @@ package struct DockVeil {
 
     package init(isLive: @escaping () -> Bool = { false }, hideFromViewers: @escaping @MainActor (@escaping @MainActor () -> Void) -> Void = { $0() }) {
         self.isLive = isLive; self.hideFromViewers = hideFromViewers
+    }
+
+    /// Не вышло убрать из картинки — окно остаётся прозрачным, просим снова, пока не выйдет или не кончится эфир.
+    package static func insist(isLive: @escaping () -> Bool, hide: @escaping @MainActor (@escaping @MainActor (Bool) -> Void) -> Void,
+                               later: @escaping @MainActor (@escaping @MainActor () -> Void) -> Void = DockVeil.afterPause, done: @escaping @MainActor () -> Void) {
+        hide { isHidden in
+            if isHidden || !isLive() { return done() }
+            later { isLive() ? insist(isLive: isLive, hide: hide, later: later, done: done) : done() }
+        }
+    }
+
+    package static let afterPause: @MainActor (@escaping @MainActor () -> Void) -> Void = { again in
+        DispatchQueue.main.asyncAfter(deadline: .now() + DockExposure.retry) { MainActor.assumeIsolated { again() } }
     }
 
     /// Окна, которые трансляция ещё не убрала, и номер последней просьбы о каждом.

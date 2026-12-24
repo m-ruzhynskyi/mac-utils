@@ -16,7 +16,16 @@ public final class WindowMover {
         guard let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] else {
             return []
         }
-        return list.compactMap { info in
+        return Self.parse(list, pids: pids)
+    }
+
+    /// Окно с этим номером, даже если его сейчас нет на экране: свёрнутое, спрятанное, на другом рабочем столе. nil — его больше нет.
+    public func window(_ id: CGWindowID) -> HiddenWindowInfo? {
+        Self.parse(CGWindowListCopyWindowInfo([.optionIncludingWindow], id) as? [[String: Any]] ?? [], pids: nil).first { $0.id == id }
+    }
+
+    private static func parse(_ list: [[String: Any]], pids: Set<pid_t>?) -> [HiddenWindowInfo] {
+        list.compactMap { info in
             guard let pid = info[kCGWindowOwnerPID as String] as? pid_t, pids?.contains(pid) ?? true,
                   let id = info[kCGWindowNumber as String] as? CGWindowID,
                   let boundsDict = info[kCGWindowBounds as String] as? NSDictionary,

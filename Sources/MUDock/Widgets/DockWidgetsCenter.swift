@@ -452,10 +452,11 @@ package final class DockWidgetsCenter: ObservableObject, DockWidgets {
         changed()
     }
 
-    /// Без плитки, которая его показывает, окно убранным не остаётся.
+    /// Без плитки, которая его показывает, окно убранным не остаётся. Ушедшее на «Скрытый экран» не возвращаем: на настоящем мониторе
+    /// его увидели бы зрители, а убранного не видит никто.
     private func syncParking() {
         let isRunning = isDockRunning()
-        for window in parking.homes().keys where !isRunning || !tiles.values.contains(where: { $0.config.windowID == window && !$0.status.isGone }) { parking.unpark(window) }
+        for window in parking.homes().keys where !isRunning || !tiles.values.contains(where: { $0.config.windowID == window && (!$0.status.isGone || $0.status == .concealed) }) { parking.unpark(window) }
     }
 
     /// Просмотрено, не открывая окно.

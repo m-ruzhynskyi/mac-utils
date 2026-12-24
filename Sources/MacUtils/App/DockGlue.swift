@@ -37,6 +37,7 @@ final class DockGlue {
     static func parking(_ place: WindowParking = .shared) -> DockParking {
         var parking = DockParking()
         parking.homes = { place.homes }
+        parking.isHeld = { place.isHeld($0) }
         parking.isDisplay = VirtualDisplay.isParking
         parking.unpark = { place.unpark($0) }
         parking.park = { id, pid in

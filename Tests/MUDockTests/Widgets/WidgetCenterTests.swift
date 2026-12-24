@@ -454,6 +454,27 @@ final class WidgetCenterTests: XCTestCase {
         XCTAssertFalse(try XCTUnwrap(center.tiles[id]).isParked)
     }
 
+    /// Программу забрал «Скрытый экран»: убранное окно остаётся невидимым, а не выходит на монитор, который видят зрители.
+    func testConcealedWindowStaysParked() async throws {
+        let center = center()
+        connectParking(center)
+        var asked: [CGWindowID] = []
+        center.parking.unpark = { asked.append($0); self.homes[$0] = nil }
+        let id = try XCTUnwrap(center.add(window(1)))
+        center.update([strip(center)], cursor: .zero)
+        await center.park(id)
+        (windows, concealed) = ([], [1])
+        pass(5, center)
+        XCTAssertEqual(center.tiles[id]?.status, .concealed)
+        XCTAssertEqual(asked, [])
+        XCTAssertTrue(center.isParked(id))
+        // Звонок кончился: плитка снова показывает убранное окно.
+        (windows, concealed) = ([window(1)], [])
+        pass(1, center)
+        XCTAssertTrue(try XCTUnwrap(center.tiles[id]).isParked)
+        XCTAssertEqual(asked, [])
+    }
+
     func testParkingFailureOffersAccess() async throws {
         let center = center()
         connectParking(center)

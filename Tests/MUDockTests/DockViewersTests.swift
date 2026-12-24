@@ -141,6 +141,25 @@ final class DockViewersTests: XCTestCase {
         XCTAssertEqual(controller.exposure.phase, .hidden)
     }
 
+    /// Фильтр не встал: карточку не открываем, просим снова; кончился эфир — показываем.
+    func testVeilInsistsUntilHidden() {
+        var live = true, answers = [false, false, true], asked = 0, isDone = false, again: (@MainActor () -> Void)?
+        func ask() { DockVeil.insist(isLive: { live }, hide: { asked += 1; $0(answers.removeFirst()) }, later: { again = $0 }, done: { isDone = true }) }
+        ask()
+        XCTAssertFalse(isDone)
+        again?()
+        XCTAssertFalse(isDone)
+        again?()
+        XCTAssertTrue(isDone)
+        XCTAssertEqual(asked, 3)
+        (answers, isDone) = ([false], false)
+        ask()
+        live = false
+        again?()
+        XCTAssertTrue(isDone)
+        XCTAssertEqual(asked, 4)
+    }
+
     /// Карточку показали снова, пока трансляция её ещё не убрала: прозрачной она и остаётся.
     func testRepeatedShowDoesNotLiftVeil() {
         let window = NSPanel(contentRect: CGRect(x: 0, y: 0, width: 10, height: 10), styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)
