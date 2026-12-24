@@ -96,6 +96,9 @@ package struct DockSettings: Codable, Equatable, Sendable {
     /// По UUID экрана (D5); нет записи — снизу.
     package var placements: [String: DockPlacement] = [:]
     package var pins = [DockPin(bundleID: DockSettings.finder)]
+    /// Программы, чей значок не показываем ни на одной панели: сами программы работают как работали. Закрепления остаются —
+    /// вернули значок, и он на прежнем месте.
+    package private(set) var hiddenApps: [String] = []
 
     package init() {}
 
@@ -114,11 +117,19 @@ package struct DockSettings: Codable, Equatable, Sendable {
         // Повреждённая или незнакомая запись теряется одна, соседние остаются.
         placements = read(.placements, [String: Lossy<DockPlacement>]()).compactMapValues(\.value)
         pins = (try? box.decodeIfPresent([Lossy<DockPin>].self, forKey: .pins)).flatMap { $0 }?.compactMap(\.value) ?? base.pins
+        hiddenApps = read(.hiddenApps, [Lossy<String>]()).compactMap(\.value)
     }
 
     private struct Lossy<Value: Decodable>: Decodable {
         let value: Value?
         init(from decoder: Decoder) throws { value = try? Value(from: decoder) }
+    }
+
+    package func isHidden(_ bundleID: String?) -> Bool { bundleID.map(hiddenApps.contains) ?? false }
+
+    package mutating func setHidden(_ isHidden: Bool, _ bundleID: String) {
+        hiddenApps.removeAll { $0 == bundleID }
+        if isHidden { hiddenApps.append(bundleID) }
     }
 
     package func placement(_ display: String) -> DockPlacement { placements[display] ?? .bottom }
@@ -202,7 +213,7 @@ package struct DockSettings: Codable, Equatable, Sendable {
     package func pinned(at place: DockPlace) -> [String] {
         guard showsPins else { return [] }
         var ids: [String] = []
-        for pin in pins where pin.isVisible(at: place) && !ids.contains(pin.bundleID) { ids.append(pin.bundleID) }
+        for pin in pins where pin.isVisible(at: place) && !ids.contains(pin.bundleID) && !isHidden(pin.bundleID) { ids.append(pin.bundleID) }
         return ids.filter { $0 == Self.finder } + ids.filter { $0 != Self.finder }
     }
 

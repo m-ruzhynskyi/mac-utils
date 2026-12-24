@@ -8077,19 +8077,19 @@
         }
       }
     },
-    "Закрепить программу в панели — правый клик по её значку." : {
+    "Закрепить программу или убрать её значок — правый клик по значку в панели." : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "To pin an app, right-click its icon."
+            "value" : "To pin an app or hide its icon, right-click the icon in the panel."
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Закріпити програму на панелі — правий клік по її значку."
+            "value" : "Закріпити програму або прибрати її значок — клацніть правою кнопкою по значку на панелі."
           }
         }
       }
@@ -12992,6 +12992,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Не передавати паролі"
+          }
+        }
+      }
+    },
+    "Не показываются в Dock" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not Shown in Dock"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не показуються в Dock"
           }
         }
       }
@@ -18912,6 +18929,23 @@
         }
       }
     },
+    "Показывать" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Показувати"
+          }
+        }
+      }
+    },
     "Показывать «Разбудить»" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -18942,6 +18976,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Показувати в Dock"
+          }
+        }
+      }
+    },
+    "Показывать в Dock: %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show in Dock: %@"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Показувати в Dock: %@"
           }
         }
       }
@@ -21696,6 +21747,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "З"
+          }
+        }
+      }
+    },
+    "Сами программы работают дальше. В системном Dock и при переключении программ они остаются." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The apps keep running. They stay in the system Dock and in the app switcher."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Самі програми працюють далі. У системному Dock і під час перемикання програм вони залишаються."
           }
         }
       }
