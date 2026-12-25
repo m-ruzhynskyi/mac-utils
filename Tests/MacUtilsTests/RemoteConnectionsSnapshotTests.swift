@@ -101,6 +101,7 @@ final class RemoteConnectionsSnapshotTests: XCTestCase {
         await render(RemoteConnectionsPanel(center: try await center("<hosts/>")), size: panel, name: "rc07-corrupt")
         let columns = try await center("<connections/>", name: "c.xlsx")
         await render(RemoteConnectionsPanel(center: columns), size: panel, name: "rc08-bad-xlsx")
+        await render(RemoteConnectionsPanel(center: try await center("<connections/>", name: "c.numbers")), size: panel, name: "rc08-bad-numbers")
 
         // HUD подключения (m06/m07).
         let north = ConnectionRecord(sourceRow: 2, name: "Лаборатория Север", id: "123456789", hasPassword: true)
@@ -135,6 +136,8 @@ final class RemoteConnectionsSnapshotTests: XCTestCase {
         let book = try await center(nil)
         book.setFile(work.appendingPathComponent("connections.xlsx"))
         await render(RemoteEditSheet(center: book, record: eastEntry), size: NSSize(width: 480, height: 640), name: "rc19-view-xlsx")
+        book.setFile(work.appendingPathComponent("connections.numbers"))
+        await render(RemoteEditSheet(center: book, record: eastEntry), size: NSSize(width: 480, height: 640), name: "rc19-view-numbers")
         // Задачи 3–5: метки, VPN/RDP, учётка, подробности (макет .audit/rc-tags-design).
         let labs = try await center("""
             <connections>
@@ -198,5 +201,20 @@ final class RemoteConnectionsSnapshotTests: XCTestCase {
                    name: "rc17-hud-\(language.rawValue)")
             await render(RemoteSettingsPage(center: full), size: NSSize(width: 820, height: 1500), name: "rc18-settings-\(language.rawValue)")
         }
+    }
+
+    /// Подсказка «Ввести пароль» у окна сеанса.
+    func testRenderAdminOffer() async throws {
+        let record = ConnectionRecord(sourceRow: 2, name: "Склад, касса 2", id: "123456789", account: "Admin", hasAccountPassword: true)
+        func offer(_ prompt: PasswordPrompt?, exact: Bool = true) -> AdminOffer.Phase {
+            .offer(.offer(prompt, record: record, window: "Касса — AnyDesk", exact: exact))
+        }
+        let admin = PasswordPrompt.User.shown("Admin")
+        let phases = [offer(PasswordPrompt(kind: .signIn, user: admin)), offer(PasswordPrompt(kind: .signIn, user: .shown("Kassa"))),
+                      offer(PasswordPrompt(kind: .signIn, user: .empty)), offer(PasswordPrompt(kind: .elevation, user: admin)), offer(PasswordPrompt(kind: .elevation, user: .unknown)),
+                      offer(PasswordPrompt(kind: .elevation, user: .shown("Kassa")), exact: false), offer(PasswordPrompt(kind: .secureAttention, user: .unknown)), offer(nil), .pill]
+        await render(VStack(alignment: .trailing, spacing: 12) {
+            ForEach(Array(phases.enumerated()), id: \.offset) { _, phase in AdminOfferCard(phase: phase) }
+        }.padding(20).frame(maxHeight: .infinity, alignment: .top), size: NSSize(width: 400, height: 1080), name: "rc18-admin-offer")
     }
 }

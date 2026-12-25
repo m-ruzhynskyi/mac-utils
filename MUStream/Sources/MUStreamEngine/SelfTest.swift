@@ -1,5 +1,6 @@
 import CMoonlight
 import Foundation
+import Metal
 import MUStreamCore
 import VideoToolbox
 
@@ -17,6 +18,7 @@ public enum SelfTest {
             Check(name: "файл зв’язування: запис і читання", ok: store()),
             Check(name: "Opus: декодер звуку", ok: AudioPlayer(rate: 48000, channels: 2, streams: 1, coupled: 1, mapping: [0, 1]) != nil),
             Check(name: "HEVC: апаратний декодер", ok: VTIsHardwareDecodeSupported(kCMVideoCodecType_HEVC)),
+            Check(name: "чітке масштабування: Metal", ok: CubicEngine() != nil || MTLCreateSystemDefaultDevice() == nil),
             Check(name: "H.264: апаратний декодер", ok: VTIsHardwareDecodeSupported(kCMVideoCodecType_H264)),
         ]
     }

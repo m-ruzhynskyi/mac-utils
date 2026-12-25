@@ -749,6 +749,23 @@
         }
       }
     },
+    "На весь экран программы Mac остаются прежнего размера, а картинка ПК чуть мягче. Действует со следующего подключения" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In full screen, Mac apps keep their size and the PC picture is slightly softer. Applies from the next connection"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "На весь екран програми Mac лишаються того самого розміру, а картинка ПК трохи м’якша. Діє з наступного підключення"
+          }
+        }
+      }
+    },
     "На другой монитор" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -813,6 +830,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Не закриває Moonlight — налаштовується в «Клавіатурі Mac у Moonlight»"
+          }
+        }
+      }
+    },
+    "Не менять масштаб Mac" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keep Mac scale"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не змінювати масштаб Mac"
           }
         }
       }

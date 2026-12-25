@@ -15,7 +15,7 @@ function page({ live = true, switches = true } = {}) {
     window: { mu: { barState: (s) => states.push(JSON.parse(JSON.stringify(s))), onBarCommand: (cb) => { command = cb; }, setMuted: (m) => calls.push(['muted', [...m]]) } },
     capture: live ? {} : null, liveViewers: [{ name: 'Саша', id: '1' }], requests: [{}], useHelperAudio: true, hostMonitors: { switching: false, note: 'x' },
     store: { get: (_k, d) => d, set: (k, v) => calls.push([k, [...v]]) }, canSwitchMonitors: () => true, $: () => ({ style: {} }), showMutePanel() {},
-    stopHost: (m) => calls.push(['stop', m]), switchCapture: async (n) => { calls.push(['switch', n]); return switches; }, announceDisplays: async () => {}, renderLiveText() {}, Date, Number, String,
+    passing() {}, stopHost: (m, show) => calls.push(['stop', m, show === world.passing]), switchCapture: async (n) => { calls.push(['switch', n]); return switches; }, announceDisplays: async () => {}, renderLiveText() {}, Date, Number, String,
   };
   const tellBar = vm.runInNewContext(`${block}; tellBar`, world);
   return { states, calls, tellBar, command: (c) => command(c) };
@@ -33,7 +33,7 @@ test('кнопки: завершить, звук программ, экран; �
   await p.command({ type: 'stop' });
   await p.command({ type: 'mute', muted: ['a.exe'] });
   await p.command({ type: 'monitor', n: 2 });
-  assert.deepEqual(p.calls, [['stop', 'Трансляция остановлена'], ['mu-muted-apps', ['a.exe']], ['muted', ['a.exe']], ['switch', 2]]);
+  assert.deepEqual(p.calls, [['stop', 'Трансляция остановлена', true], ['mu-muted-apps', ['a.exe']], ['muted', ['a.exe']], ['switch', 2]]);
   assert.equal(p.states.at(-1).switched, 2);
   const bad = page({ switches: false }); await bad.command({ type: 'monitor', n: 2 });
   assert.equal(bad.states.at(-1).switched, 0);

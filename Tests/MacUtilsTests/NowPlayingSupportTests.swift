@@ -7,6 +7,15 @@ import XCTest
 final class NowPlayingSupportTests: XCTestCase {
     private func strings(_ lines: [Data]) -> [String] { lines.map { String(decoding: $0, as: UTF8.self) } }
 
+    /// Помощник, который отвечает и сразу падает, больше трёх раз подряд не запускаем; долго работавший — снова с первого.
+    @MainActor
+    func testHelperRestartsAreLimited() {
+        XCTAssertEqual(NowPlaying.nextRestart(after: 0, ranFor: 1), 1)
+        XCTAssertEqual(NowPlaying.nextRestart(after: 2, ranFor: 1), 3)
+        XCTAssertNil(NowPlaying.nextRestart(after: 3, ranFor: NowPlaying.steady - 1))
+        XCTAssertEqual(NowPlaying.nextRestart(after: 3, ranFor: NowPlaying.steady), 1)
+    }
+
     func testLineSplitInTheMiddleAcrossChunks() {
         var buffer = LineBuffer()
         XCTAssertEqual(strings(buffer.feed(Data(#"{"title":"A"#.utf8))), [])

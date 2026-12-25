@@ -22,6 +22,8 @@ enum RemotePref {
     static let timeout = "remoteConnectionsTimeout"
     /// Показывать HUD «Подключено» (ошибки показываются всегда).
     static let notify = "remoteConnectionsNotify"
+    /// Самому предлагать пароль админа, когда Windows на той стороне его просит.
+    static let offerPassword = "remoteConnectionsOfferPassword"
     /// Вкладка «Удалённые» уже добавлена в панель 🔧 (один раз при обновлении).
     static let panelTabAdded = "panelTabsRemoteAdded"
 }
@@ -60,7 +62,13 @@ final class DefaultsRemoteStore: ConnectionsSettingsStore, RemotePreferencesStor
 /// Журнал модуля: события уже без ID, имён и путей — только числа и коды.
 final class RemoteConnectionsLog: RemoteLogger {
     private let logger = Logger(subsystem: "com.mruzhynskyi.macutils", category: "remote")
-    func log(_ event: RemoteLogEvent) { logger.info("\(event.message, privacy: .public)") }
+    func log(_ event: RemoteLogEvent) {
+        switch event {
+        // Редкие и нужные для разбора позже: уровень info в журнале не хранится.
+        case .adminOffer, .ctrlAltDel: logger.notice("\(event.message, privacy: .public)")
+        default: logger.info("\(event.message, privacy: .public)")
+        }
+    }
 }
 
 /// Состояние «Удалённых подключений» для вкладки панели и палитры (⌃⌥⌘A). Вся логика — в модуле MURemoteConnections.
@@ -127,8 +135,9 @@ final class RemoteConnectionsCenter: ObservableObject {
         set { defaults.set(newValue, forKey: RemotePref.timeout); objectWillChange.send() }
     }
 
-    func listing(query: String, filter: ProgramFilter, tags: Set<String> = []) -> ConnectionListing {
-        ConnectionListBuilder.build(search: search, query: query, filter: filter, defaultProgram: defaultProgram,
+    /// `assuming` — программа строк без программы, если не та, что в настройках (выбор записи для открытого сеанса).
+    func listing(query: String, filter: ProgramFilter, tags: Set<String> = [], assuming program: RemoteProgram? = nil) -> ConnectionListing {
+        ConnectionListBuilder.build(search: search, query: query, filter: filter, defaultProgram: program ?? defaultProgram,
                                     favorites: favorites, recents: recents, tags: tags)
     }
 
@@ -165,12 +174,6 @@ final class RemoteConnectionsCenter: ObservableObject {
         objectWillChange.send()
     }
 
-    /// Листы книги для выбора в настройках; у .xml — пусто.
-    static func sheetNames(of url: URL) -> [String] {
-        guard ["xlsx", "xlsm"].contains(url.pathExtension.lowercased()) else { return [] }
-        return (try? ConnectionsFileStore.sheetNames(url: url)) ?? []
-    }
-
     /// «Создать шаблон»: таблица с колонками и строкой-примером, права 600; затем — выбрать её файлом подключений.
     func createTemplate(xlsx: Bool) {
         let panel = NSSavePanel()
@@ -191,11 +194,19 @@ final class RemoteConnectionsCenter: ObservableObject {
 
     // MARK: Правка записей (.xml)
 
-    /// Записи можно добавлять и править только в .xml; .xlsx правится в Excel.
-    var canEdit: Bool { fileURL?.pathExtension.lowercased() == "xml" }
+    var fileFormat: ConnectionsFileFormat? { fileURL.flatMap(ConnectionsFileFormat.init) }
 
-    /// Запись можно открыть в карточке: в .xml — править, в .xlsx/.xlsm — только смотреть (правка — в Excel).
-    var canView: Bool { ["xml", "xlsx", "xlsm"].contains(fileURL?.pathExtension.lowercased() ?? "") }
+    /// Записи можно добавлять и править только в .xml; таблица правится в своей программе.
+    var canEdit: Bool { fileFormat == .xml }
+
+    /// Запись можно открыть в карточке: в .xml — править, в таблице — только смотреть.
+    var canView: Bool { fileFormat != nil }
+
+    /// Где править таблицу. nil — программу заранее не знаем (.csv, .tsv, .ods).
+    var tableApp: String? {
+        guard let fileFormat else { return nil }
+        return fileFormat.isExcel ? "Excel" : fileFormat == .numbers ? "Numbers" : nil
+    }
 
     /// Добавить (`record == nil`) или изменить запись. Файл читается заново, меняются только байты этой записи,
     /// перед записью — `.bak` с теми же правами.
@@ -203,6 +214,12 @@ final class RemoteConnectionsCenter: ObservableObject {
         try edit { data in
             if let record { return try XMLConnectionsEditor.update(record, with: draft, in: data) }
             return try XMLConnectionsEditor.add(draft, to: data)
+        }
+        // ID исправили — звезда и «Недавние» остаются за записью.
+        if let record {
+            ConnectionLists.rename(record.favoriteKey, to: draft.favoriteKey, in: prefs)
+            favorites = prefs.favoriteIDs
+            recents = prefs.recentIDs
         }
     }
 
@@ -217,7 +234,7 @@ final class RemoteConnectionsCenter: ObservableObject {
     private func edit(_ change: (Data) throws -> Data) throws {
         guard canEdit, let url = fileURL else { throw XMLEditError.unsupported }
         let data: Data
-        do { data = try Data(contentsOf: url) } catch { throw XMLEditError.writeFailed }
+        do { data = try Data(contentsOf: url) } catch { throw XMLEditError.readFailed }
         try XMLConnectionsEditor.write(try change(data), to: url)
         store.reload()
     }
@@ -226,8 +243,8 @@ final class RemoteConnectionsCenter: ObservableObject {
     func chooseFile() {
         let panel = NSOpenPanel()
         panel.title = L("Файл подключений")
-        panel.message = L("Таблица .xlsx или .xml со списком компьютеров")
-        panel.allowedContentTypes = [UTType(filenameExtension: "xlsx"), UTType(filenameExtension: "xlsm"), .xml].compactMap { $0 }
+        panel.message = L("Таблица или .xml со списком компьютеров: %@", ConnectionsFileFormat.list)
+        panel.allowedContentTypes = Self.contentTypes
         panel.allowsMultipleSelection = false
         panel.canChooseDirectories = false
         ScreenOutput.activateApp(ignoringOtherApps: true)
@@ -235,7 +252,26 @@ final class RemoteConnectionsCenter: ObservableObject {
         setFile(url)
     }
 
-    /// «Excel»: открыть таблицу в программе по умолчанию.
+    /// Типы для окна выбора. Документ Numbers бывает и файлом, и папкой-пакетом — у них разные типы.
+    static let contentTypes: [UTType] = ConnectionsFileFormat.allCases.flatMap { format in
+        [UTType(filenameExtension: format.rawValue), format == .numbers ? UTType(filenameExtension: format.rawValue, conformingTo: .package) : nil]
+            .compactMap { $0 }
+    }
+
+    /// Файл перетащили на раздел. Неподходящий не заменяет уже выбранный.
+    @discardableResult
+    func drop(_ urls: [URL]) -> Bool {
+        guard let url = urls.first(where: \.isFileURL) else { return false }
+        guard ConnectionsFileFormat(url) != nil else {
+            Toast.show(L("Этот формат не подходит. Нужен один из: %@", ConnectionsFileFormat.list),
+                       symbol: "xmark.octagon.fill", tint: .red)
+            return false
+        }
+        setFile(url)
+        return true
+    }
+
+    /// Открыть таблицу в программе по умолчанию.
     func openFile() {
         guard let url = fileURL else { return chooseFile() }
         NSWorkspace.shared.open(url)
@@ -262,31 +298,74 @@ final class RemoteConnectionsCenter: ObservableObject {
         set { defaults.set(newValue, forKey: RemotePref.notify); objectWillChange.send() }
     }
 
+    /// Подсказка «Ввести пароль» у окна сеанса (`AdminOffer`). Без щелчка ничего не вводится.
+    var offersAdminPassword: Bool {
+        get { defaults.object(forKey: RemotePref.offerPassword) as? Bool ?? true }
+        set { defaults.set(newValue, forKey: RemotePref.offerPassword); objectWillChange.send() }
+    }
+
+    /// Сейчас программа откроет сеанс: какие её окна уже есть. В тестах подменяется.
+    var onConnecting: (RemoteProgram) -> Void = { AdminOffer.shared.connecting($0) }
+    /// Сеанс открылся. В тестах подменяется.
+    var onConnected: (ConnectionRecord, RemoteProgram) -> Void = { AdminOffer.shared.connected($0, $1) }
+
     // MARK: Подключение
 
     private lazy var launcher = WorkspaceLauncher()
-    private lazy var connector = RemoteConnector(ax: SystemAXAccess(), launcher: launcher, keyboard: ProcessKeyboard(),
-                                                 logger: RemoteConnectionsLog())
-    private var connection: Task<Void, Never>?
+    /// Окна, процессы и нажатия в тестах — двойники.
+    lazy var connector = RemoteConnector(ax: SystemAXAccess(), launcher: launcher, keyboard: ProcessKeyboard(),
+                                         logger: RemoteConnectionsLog())
+    private(set) var connection: Task<Void, Never>?
+    /// Номер подключения: сообщения и итог прежнего, уже отменённого, не показываются и новому не мешают.
+    private var connectionNumber = 0
+    /// HUD хода подключения; nil — убрать. В тестах подменяется.
+    var showProgress: (RemoteHUDContent?, RemoteProgram, _ waiting: Bool) -> Void = { content, program, waiting in
+        if let content { RemoteHUDController.shared.show(content, program: program, waiting: waiting) }
+        else { RemoteHUDController.shared.dismiss() }
+    }
+    /// Ввод пароля администратора; окна, процессы и нажатия в тестах — двойники.
+    lazy var adminTyper = AdminPasswordTyper(ax: SystemAXAccess(), launcher: launcher, keyboard: SessionProcessKeyboard(),
+                                             logger: RemoteConnectionsLog())
+    var adminTask: Task<Void, Never>?
+    /// Окно и запись, про которые спросили «Отправить Ctrl+Alt+Del на …?».
+    var ctrlAltDelPending: (AdminPasswordTyper.Session, ConnectionRecord)?
+    /// Надписи пункта Ctrl+Alt+Del — из установленной программы. В тестах подменяется.
+    lazy var ctrlAltDelLabels: (RemoteProgram) -> CtrlAltDelLabels = { [launcher] program in
+        launcher.appURL(bundleID: program.bundleID).map { .load(appURL: $0, program: program) } ?? .builtIn(program)
+    }
+    /// Окно и запись, про которые спросили «Ввести пароль админа от …?».
+    var adminPending: (session: AdminPasswordTyper.Session, record: ConnectionRecord)?
+    var pickAdminRecord: (String, RemoteProgram, @escaping (ConnectionRecord) -> Void) -> Void = {
+        RemotePaletteController.shared.pick(query: $0, program: $1, $2)
+    }
     private var last: (record: ConnectionRecord, program: RemoteProgram, withPassword: Bool)?
     @Published private(set) var isConnecting = false
+
+    /// ↩ на записи открывает подробности, а не подключение: VPN, «Другое», RDP без адреса.
+    static func opensDetails(_ record: ConnectionRecord) -> Bool {
+        guard let method = record.method else { return false }
+        return !(method == .rdp && RDPLink.isValidHost(record.id))
+    }
 
     /// Подключиться: пароль — из файла в момент подключения, ввод — в окно программы (HUD показывает ход).
     /// `withPassword: false` — ⌘↩, только открыть программу на этом ID.
     func connect(_ record: ConnectionRecord, withPassword: Bool = true, program chosen: RemoteProgram? = nil,
                  retry: Bool = false) {
         // RDP — в Windows App; VPN и «Другое» — подробности: AnyDesk/TeamViewer здесь ни при чём.
-        if let method = record.method {
-            if method == .rdp, RDPLink.isValidHost(record.id) { openRDP(record) } else { detailsRecord = record }
+        if record.method != nil {
+            if Self.opensDetails(record) { detailsRecord = record } else { openRDP(record) }
             return
         }
-        connection?.cancel()
-        let hud = RemoteHUDController.shared
-        hud.onAction = { [weak self] action in self?.handle(action) }
+        let previous = connection
+        previous?.cancel()
+        connectionNumber += 1
+        let number = connectionNumber
+        RemoteHUDController.shared.onAction = { [weak self] action in self?.handle(action) }
         let ambiguous = snapshot.diagnostics.ambiguousProgramRows.contains(record.sourceRow)
         guard let program = chosen ?? record.resolvedProgram(default: defaultProgramSetting, ambiguous: ambiguous) else {
             last = (record, .anyDesk, withPassword)
-            hud.show(.finished(.failed(.programNotSpecified)), program: .anyDesk, record: record)
+            isConnecting = false
+            showProgress(.make(.finished(.failed(.programNotSpecified)), program: .anyDesk, record: record), .anyDesk, false)
             return
         }
         last = (record, program, withPassword)
@@ -296,6 +375,10 @@ final class RemoteConnectionsCenter: ObservableObject {
         let store = self.store
         isConnecting = true
         connection = Task { [weak self] in
+            // Прежнее подключение сначала заканчивается: у них общие окна программы и общий `connector`.
+            await previous?.value
+            guard !Task.isCancelled else { return }
+            self?.onConnecting(program)
             var opened = false
             let outcome = await self?.connector.connect(request, provider: provider, password: {
                 try await store.lookupPassword(for: record)
@@ -303,25 +386,51 @@ final class RemoteConnectionsCenter: ObservableObject {
                 try await store.lookupSecret(.accountPassword, for: record)
             }, progress: { [weak self] phase in
                 if phase == .opening { opened = true }
-                if case .finished(let outcome) = phase, outcome.isSuccess, self?.notifySuccess == false { return hud.dismiss() }
-                // Не подтвердилось или сеанс не выбран — «Диагностика»: роли окон программы и ключи надписей, без текстов.
-                if case .finished = phase, let lines = self?.connector.lastDiagnostics, !lines.isEmpty {
-                    return hud.show(RemoteHUDContent.make(phase, program: program, record: record).withDiagnostics(lines),
-                                    program: program)
-                }
-                hud.show(phase, program: program, record: record)
+                guard let self, number == self.connectionNumber else { return }
+                self.show(phase, program: program, record: record)
             })
-            guard let self, let outcome else { return }
+            guard let self, let outcome, number == self.connectionNumber else { return }
             self.isConnecting = false
             // В «Недавние» — только то, что открылось: «не подтверждено» и «сеанс закрыт» туда не попадают.
             if opened, outcome.isSuccess {
                 ConnectionLists.noteConnected(record, in: self.prefs)
                 self.recents = self.prefs.recentIDs
             }
+            // «Не подтверждено» — обычный итог TeamViewer, хотя сеанс открыт: подсказка сама проверит окно и спросит.
+            if opened, Self.mayHaveSession(outcome) { self.onConnected(record, program) }
             if outcome == .failed(.entryGone) { self.store.reload() }
             // Запасной путь — вставить ID вручную. Только ID: пароль в буфер обмена не попадает никогда.
             if outcome == .unconfirmed(copyID: true) { self.writePlain(record.id) }
         }
+    }
+
+    static func mayHaveSession(_ outcome: ConnectionOutcome) -> Bool {
+        switch outcome {
+        case .submitted, .unconfirmed: return true
+        default: return outcome.isSuccess
+        }
+    }
+
+    private func show(_ phase: ConnectionPhase, program: RemoteProgram, record: ConnectionRecord) {
+        var waiting = false
+        switch phase {
+        case .waiting: waiting = true
+        case .finished(.cancelled): return showProgress(nil, program, false)
+        case .finished(let outcome) where outcome.isSuccess && !notifySuccess: return showProgress(nil, program, false)
+        default: break
+        }
+        var content = RemoteHUDContent.make(phase, program: program, record: record)
+        // Не подтвердилось или сеанс не выбран — «Диагностика»: роли окон программы и ключи надписей, без текстов.
+        if case .finished = phase { content = content.withDiagnostics(connector.lastDiagnostics) }
+        showProgress(content, program, waiting)
+    }
+
+    /// «Отмена»: сразу, без итога отменённого подключения («Ввод прерван» после своей же отмены сбивает с толку).
+    private func cancelConnection() {
+        connection?.cancel()
+        connectionNumber += 1
+        isConnecting = false
+        showProgress(nil, last?.program ?? .anyDesk, false)
     }
 
     func appURL(_ program: RemoteProgram) -> URL? { launcher.appURL(bundleID: program.bundleID) }
@@ -333,24 +442,33 @@ final class RemoteConnectionsCenter: ObservableObject {
 
     /// `host`/`account` — из записи или из разобранного «Доступа» (запись AnyDesk с RDP в «Доступе»).
     func openRDP(_ record: ConnectionRecord, host: String, account: String) {
-        let hud = RemoteHUDController.shared
         guard let contents = RDPLink.file(host: host, account: account) else { detailsRecord = record; return }
         let who = "\(record.name) · \(host)"
-        if let app = RDPLink.bundleIDs.lazy.compactMap({ NSWorkspace.shared.urlForApplication(withBundleIdentifier: $0) }).first,
-           let file = Self.writeRDPFile(contents, name: record.name) {
-            NSWorkspace.shared.open([file], withApplicationAt: app, configuration: NSWorkspace.OpenConfiguration())
-            ConnectionLists.noteConnected(record, in: prefs)
-            recents = prefs.recentIDs
-            if notifySuccess { hud.show(RemoteHUDContent(tone: .success, title: L("Открываю %@…", "Windows App"), detail: who)) }
-        } else {
-            writePlain(host)
-            hud.show(RemoteHUDContent(tone: .neutral, title: L("Windows App не установлен — адрес скопирован"),
-                                      detail: L("Вставьте адрес в программу удалённого рабочего стола."), actions: [.close]))
+        guard let app = RDPLink.bundleIDs.lazy.compactMap({ self.dialer.appURL(bundleID: $0) }).first else {
+            return copyRDPHost(host, title: L("Windows App не установлен — адрес скопирован"))
         }
+        guard let file = Self.writeRDPFile(contents, name: record.name) else {
+            return copyRDPHost(host, title: L("Windows App не открылся — адрес скопирован"))
+        }
+        if notifySuccess { showHUD(RemoteHUDContent(tone: .success, title: L("Открываю %@…", "Windows App"), detail: who)) }
+        dialer.open(file, withApplicationAt: app) { [weak self] ok in
+            guard let self else { return }
+            guard ok else { return self.copyRDPHost(host, title: L("Windows App не открылся — адрес скопирован")) }
+            ConnectionLists.noteConnected(record, in: self.prefs)
+            self.recents = self.prefs.recentIDs
+        }
+    }
+
+    /// Запасной путь для RDP: адрес — в буфер, причина — в заголовке.
+    private func copyRDPHost(_ host: String, title: String) {
+        writePlain(host)
+        showHUD(RemoteHUDContent(tone: .neutral, title: title,
+                                 detail: L("Вставьте адрес в программу удалённого рабочего стола."), actions: [.close]))
     }
 
     /// `.rdp` во временной папке только для владельца; через минуту удаляется (Windows App его уже прочитал).
     private static func writeRDPFile(_ contents: Data, name: String) -> URL? {
+        removeOldRDPFiles(in: FileManager.default.temporaryDirectory)
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent("mu-rdp-\(UUID().uuidString)", isDirectory: true)
         do {
             try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
@@ -363,6 +481,17 @@ final class RemoteConnectionsCenter: ObservableObject {
         }
     }
 
+    /// Остались от прошлого запуска, если Mac Utils закрыли раньше, чем через минуту: в них адрес и логин.
+    static func removeOldRDPFiles(in dir: URL, now: Date = Date()) {
+        let fm = FileManager.default
+        for url in (try? fm.contentsOfDirectory(at: dir, includingPropertiesForKeys: [.creationDateKey])) ?? []
+        where url.lastPathComponent.hasPrefix("mu-rdp-") {
+            guard let made = try? url.resourceValues(forKeys: [.creationDateKey]).creationDate,
+                  now.timeIntervalSince(made) > 60 else { continue }
+            try? fm.removeItem(at: url)
+        }
+    }
+
     func copyAddress(_ record: ConnectionRecord) { copyPlain(record.id, title: L("Адрес скопирован")) }
 
     /// HUD и обычная запись в буфер — подменяются в тестах (тесты ничего не показывают и буфер не трогают).
@@ -371,7 +500,7 @@ final class RemoteConnectionsCenter: ObservableObject {
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(text, forType: .string)
     }
-    /// Звонки — через UniTalk; в тестах двойник.
+    /// Звонки — через UniTalk, `.rdp` — через Windows App; в тестах двойник.
     var dialer: RemoteDialer = WorkspaceDialer()
 
     /// Не секрет (адрес, телефон) — обычной строкой.
@@ -405,6 +534,24 @@ final class RemoteConnectionsCenter: ObservableObject {
         try? await store.lookupSecret(field, for: record).secret
     }
 
+    /// Почему секрет не прочитался: записи уже нет (файл поменяли) — так и сказать и обновить список; иначе — про файл.
+    private func explainMissingSecret(_ field: ConnectionField, of record: ConnectionRecord) async {
+        if case .entryGone? = try? await store.lookupSecret(field, for: record) {
+            store.reload()
+            showHUD(RemoteHUDContent(tone: .warning, title: L("Записи больше нет в файле"),
+                                     detail: L("Файл изменился — запись не найдена. Список обновлён."), actions: [.close]))
+        } else {
+            showReadFailure()
+        }
+    }
+
+    /// Пароль учётной записи Windows — из файла сейчас; затирает `AdminPasswordTyper`.
+    func lookupAdminPassword(for record: ConnectionRecord) async throws -> PasswordLookup {
+        let found = try await store.lookupSecret(.accountPassword, for: record)
+        if case .entryGone = found { store.reload() }
+        return found
+    }
+
     func showReadFailure() {
         showHUD(RemoteHUDContent(tone: .warning, title: L("Не удалось прочитать файл"),
                                  detail: L("Проверьте, что файл на месте, и повторите."), actions: [.close]))
@@ -421,7 +568,7 @@ final class RemoteConnectionsCenter: ObservableObject {
     /// То же с ответом; `title` nil — без HUD (подпись показывает карточка). false — файл не прочитался.
     func copySecretValue(_ field: ConnectionField, of record: ConnectionRecord, title: String? = nil) async -> Bool {
         guard let secret = await readSecret(field, of: record) else {
-            showReadFailure()
+            await explainMissingSecret(field, of: record)
             return false
         }
         defer { secret.wipe() }
@@ -454,12 +601,11 @@ final class RemoteConnectionsCenter: ObservableObject {
         return ProviderTexts.load(appURL: url, keys: RemoteProviders.keys(for: program))
     }
 
-    private func handle(_ action: RemoteHUDAction) {
+    func handle(_ action: RemoteHUDAction) {
         let hud = RemoteHUDController.shared
         switch action {
         case .cancel:
-            connection?.cancel()
-            hud.dismiss()
+            cancelConnection()
         case .close:
             hud.dismiss()
         case .openAccessibility:
@@ -478,20 +624,33 @@ final class RemoteConnectionsCenter: ObservableObject {
         case .retry:
             guard let last else { return hud.dismiss() }
             connect(last.record, withPassword: last.withPassword, program: last.program, retry: true)
+        case .typeAdminPassword:
+            hud.dismiss()
+            confirmAdminPassword()
+        case .sendCtrlAltDel:
+            hud.dismiss()
+            confirmCtrlAltDel()
         case .choose(let program):
             guard let last else { return hud.dismiss() }
             connect(last.record, withPassword: last.withPassword, program: program)
         }
     }
 
-    /// Глобальная клавиша палитры — только когда выбран файл подключений: без него функция не нужна,
+    /// Глобальные клавиши палитры и пароля администратора — только когда выбран файл подключений: без него функция не нужна,
     /// а зарегистрированная клавиша отнимала бы сочетание у всех программ. Вызывается на каждую смену настроек.
     static func syncHotKey(defaults: UserDefaults = .standard) {
         let hotKeys = HotKeyCenter.shared
-        guard hasFile(defaults: defaults) else { return hotKeys.unregister(id: HotKeyID.remoteConnections) }
-        let combo = HotKeyAction.remoteConnections.defaultCombo
-        hotKeys.register(id: HotKeyID.remoteConnections, keyCode: combo.keyCode, modifiers: combo.modifiers) {
+        guard hasFile(defaults: defaults) else {
+            hotKeys.unregister(id: HotKeyID.remoteConnections)
+            hotKeys.unregister(id: HotKeyID.adminPassword)
+            return
+        }
+        let palette = HotKeyAction.remoteConnections.defaultCombo, password = HotKeyAction.adminPassword.defaultCombo
+        hotKeys.register(id: HotKeyID.remoteConnections, keyCode: palette.keyCode, modifiers: palette.modifiers) {
             AppRouter.shared.runHotKey(HotKeyID.remoteConnections)
+        }
+        hotKeys.register(id: HotKeyID.adminPassword, keyCode: password.keyCode, modifiers: password.modifiers) {
+            AppRouter.shared.runHotKey(HotKeyID.adminPassword)
         }
     }
 

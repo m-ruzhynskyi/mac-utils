@@ -136,7 +136,7 @@ package final class WindowPin: ObservableObject {
 
 /// Одна закреплённая копия окна.
 @MainActor
-package final class PinnedWindow: NSObject, ObservableObject, Identifiable, SCStreamOutput, SCStreamDelegate {
+package final class PinnedWindow: NSObject, ObservableObject, Identifiable {
     package let windowID: CGWindowID
     package let element: AXUIElement
     package let app: NSRunningApplication
@@ -146,7 +146,7 @@ package final class PinnedWindow: NSObject, ObservableObject, Identifiable, SCSt
         didSet { panel?.alphaValue = opacity }
     }
 
-    private var stream: SCStream?
+    private var stream: WindowStream?
     private var panel: NSPanel?
     private let layer = CALayer()
     private var poll: Timer?
@@ -156,7 +156,6 @@ package final class PinnedWindow: NSObject, ObservableObject, Identifiable, SCSt
     private var isHiddenCopy = false
     private var lastFrame: CGRect = .zero
     private var observer: Any?
-    private let queue = DispatchQueue(label: "macutils.pin")
 
     package init(windowID: CGWindowID, element: AXUIElement, app: NSRunningApplication) {
         self.windowID = windowID
@@ -172,17 +171,19 @@ package final class PinnedWindow: NSObject, ObservableObject, Identifiable, SCSt
     }
 
     package func start() async throws {
-        let content = try await SCShareableContent.excludingDesktopWindows(true, onScreenWindowsOnly: false)
+        let found = try await WindowStream.window(windowID)
         guard !isStopped else { throw CancellationError() }
-        guard let window = content.windows.first(where: { $0.windowID == windowID }),
-              let frame = WindowTiler.frame(of: element) else { throw CocoaError(.featureUnsupported) }
+        guard let window = found, let frame = WindowTiler.frame(of: element) else { throw CocoaError(.featureUnsupported) }
         lastFrame = frame
-        let filter = SCContentFilter(desktopIndependentWindow: window)
-        let stream = SCStream(filter: filter, configuration: configuration(for: frame), delegate: self)
-        try stream.addStreamOutput(self, type: .screen, sampleHandlerQueue: queue)
-        try await stream.startCapture()
+        let stream = try WindowStream(window: window, configuration: configuration(for: frame), onFrame: { [weak self] surface, _ in
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            self?.layer.contents = surface
+            CATransaction.commit()
+        }, onStop: { [weak self] _ in if let self { WindowPin.shared.unpin(self) } })
+        try await stream.start()
         guard !isStopped else {
-            try? await stream.stopCapture()
+            await stream.stop()
             throw CancellationError()
         }
         self.stream = stream
@@ -207,7 +208,7 @@ package final class PinnedWindow: NSObject, ObservableObject, Identifiable, SCSt
         observer = nil
         let stream = self.stream
         self.stream = nil
-        Task { try? await stream?.stopCapture() }
+        Task { await stream?.stop() }
         panel?.orderOut(nil)
         panel = nil
     }
@@ -231,7 +232,7 @@ package final class PinnedWindow: NSObject, ObservableObject, Identifiable, SCSt
             isHiddenCopy = hidden
             if let stream {
                 let config = configuration(for: lastFrame)
-                Task { try? await stream.updateConfiguration(config) }
+                Task { await stream.update(config) }
             }
         }
     }
@@ -252,7 +253,7 @@ package final class PinnedWindow: NSObject, ObservableObject, Identifiable, SCSt
         panel?.setFrame(Self.cocoaRect(frame), display: true)
         if resized, let stream {
             let config = configuration(for: frame)
-            Task { try? await stream.updateConfiguration(config) }
+            Task { await stream.update(config) }
         }
     }
 
@@ -319,38 +320,6 @@ package final class PinnedWindow: NSObject, ObservableObject, Identifiable, SCSt
         let height = NSScreen.screens.first?.frame.height ?? 0
         return NSRect(x: rect.minX, y: height - rect.maxY, width: rect.width, height: rect.height)
     }
-
-    // MARK: - SCStream
-
-    package nonisolated func stream(_ stream: SCStream, didOutputSampleBuffer sampleBuffer: CMSampleBuffer, of type: SCStreamOutputType) {
-        guard type == .screen, sampleBuffer.isValid,
-              let attachments = CMSampleBufferGetSampleAttachmentsArray(sampleBuffer, createIfNecessary: false) as? [[SCStreamFrameInfo: Any]],
-              let raw = attachments.first?[.status] as? Int, SCFrameStatus(rawValue: raw) == .complete,
-              let buffer = CMSampleBufferGetImageBuffer(sampleBuffer),
-              let surface = CVPixelBufferGetIOSurface(buffer)?.takeUnretainedValue() else { return }
-        let box = SurfaceBox(surface: surface)
-        DispatchQueue.main.async { [weak self] in
-            MainActor.assumeIsolated {
-                CATransaction.begin()
-                CATransaction.setDisableActions(true)
-                self?.layer.contents = box.surface
-                CATransaction.commit()
-            }
-        }
-    }
-
-    package nonisolated func stream(_ stream: SCStream, didStopWithError error: Error) {
-        DispatchQueue.main.async { [weak self] in
-            MainActor.assumeIsolated {
-                guard let self else { return }
-                WindowPin.shared.unpin(self)
-            }
-        }
-    }
-}
-
-private struct SurfaceBox: @unchecked Sendable {
-    package let surface: IOSurface
 }
 
 private final class PinPanel: NSPanel {

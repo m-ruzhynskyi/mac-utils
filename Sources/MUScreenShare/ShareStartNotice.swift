@@ -126,7 +126,7 @@ package final class ShareStartNotice: ObservableObject {
         // Имя человека: прозрачной, пока окно не исключено из картинки для зрителей своей трансляции.
         if isNew { panel.alphaValue = 0 }
         panel.orderFrontRegardlessOnScreen()
-        if isNew { ScreenShare.shared.hideFromViewers { [weak panel] in panel?.alphaValue = 1 } }
+        if isNew { ScreenShare.shared.hideFromViewers { [weak panel] _ in panel?.alphaValue = 1 } }
     }
 }
 

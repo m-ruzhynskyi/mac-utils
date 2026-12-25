@@ -1,5 +1,6 @@
 import AppKit
 import MUCore
+import MUDock
 import MUDesign
 import MUFocus
 import MUWellbeing
@@ -83,6 +84,8 @@ enum MeetingCommand: String, CaseIterable, Sendable {
 /// `macutils://` может открыть любая программа или страница.
 enum AppAction: Equatable {
     case settings, tools, featureSearch
+    /// Новое окно Finder (⌘E).
+    case openFinder
     case editor(path: String?)
     case screenshot, recognizeText, screenshotsFolder, qr, qrScreen, annotate
     case snap(WindowPlacement)
@@ -95,13 +98,19 @@ enum AppAction: Equatable {
     case watch(code: String)
     case viewerMonitor(Int)
     case player, playerOpen(path: String), playerTogglePlay, playerContinue
-    case remoteConnections, pcDesktop
+    case remoteConnections, adminPassword, pcDesktop
     case hiddenScreenToggle, hiddenScreenWindow
     /// Открыть выделенную ссылку на ПК (MOON-5).
     case openOnPC
     /// «Подключиться» к первому ПК по RDP (этап ③, ⌃⌥⌘R).
     case connectPC
     case copilotToggle, copilotAnswer, copilotScreen, copilotPanel
+    /// Активное окно — на панель Dock мини-окном или обратно (⌃⌥⌘D).
+    case dockMiniWindow
+    /// Обвести на активном окне область, за которой следить (⌃⌥⌘S).
+    case dockWatchArea
+    /// Убрать плитку слежения (⌃⌥⌘X).
+    case dockRemoveArea
     case dollarsRemove(path: String, skipFirst: Int?)
     case dollarsFind(path: String)
     case convertEncoding(path: String, TextEncoding, from: TextEncoding?)
@@ -130,6 +139,7 @@ enum AppAction: Equatable {
         case .textEditor: self = .editor(path: nil)
         case .videoPlayer: self = .player
         case .remoteConnections: self = .remoteConnections
+        case .adminPassword: self = .adminPassword
         case .copilot: self = .copilotToggle
         case .copilotAnswer: self = .copilotAnswer
         case .copilotScreen: self = .copilotScreen
@@ -140,6 +150,10 @@ enum AppAction: Equatable {
         case .openOnPC: self = .openOnPC
         case .connectPC: self = .connectPC
         case .shareBar: self = .shareBar
+        case .dockMiniWindow: self = .dockMiniWindow
+        case .openFinder: self = .openFinder
+        case .dockWatchArea: self = .dockWatchArea
+        case .dockRemoveArea: self = .dockRemoveArea
         }
     }
 
@@ -152,6 +166,7 @@ enum AppAction: Equatable {
         case .settings: SettingsWindowController.shared.show()
         case .tools: ToolsWindowController.shared.show()
         case .featureSearch: FeaturePaletteWindow.shared.toggle()
+        case .openFinder: FinderOpener.open()
         case .editor(let path):
             if let path, !path.isEmpty {
                 EditorWindowController.shared.openFromLink(URL(fileURLWithPath: (path as NSString).expandingTildeInPath))
@@ -201,6 +216,7 @@ enum AppAction: Equatable {
         case .viewerMonitor(let n): ShareViewer.shared.requestDisplay(n)
         case .player: PlayerWindowController.show()
         case .remoteConnections: RemotePaletteController.shared.toggle()
+        case .adminPassword: RemoteConnectionsCenter.shared.typeAdminPassword()
         case .pcDesktop: PCDesktopCenter.hotKey()
         case .copilotToggle: CopilotGlue.shared.toggle()
         case .copilotAnswer: CopilotGlue.shared.answer()
@@ -209,6 +225,9 @@ enum AppAction: Equatable {
         case .openOnPC: PCLinksGlue.openSelection()
         case .connectPC: PCRemoteCenter.connectPrimary()
         case .shareBar: ShareBar.shared.toggle()
+        case .dockMiniWindow: DockWidgetsCenter.shared.toggleFromKeyboard(DockGlue.focusedWindow())
+        case .dockWatchArea: DockWidgetsCenter.shared.pickArea(DockGlue.focusedWindow())
+        case .dockRemoveArea: DockWidgetsCenter.shared.removeAreaFromKeyboard(DockGlue.focusedWindow())
         case .hiddenScreenToggle:
             let c = HiddenScreenUI.controller
             c.setEnabled(!c.state.isEnabled)

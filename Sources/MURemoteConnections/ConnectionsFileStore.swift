@@ -177,10 +177,19 @@ public final class ConnectionsFileStore {
         try ConnectionsSources.source(for: url, sheet: sheet).load(try readData(url))
     }
 
-    /// Имена листов книги — для выбора в настройках. У XML листов нет.
+    /// Имена листов (в Numbers — и таблиц) для выбора в настройках. У .xml, .csv и .tsv листов нет.
     public nonisolated static func sheetNames(url: URL) throws -> [String] {
-        guard ["xlsx", "xlsm"].contains(url.pathExtension.lowercased()) else { return [] }
-        return try XLSXSource.sheetNames(in: readData(url))
+        guard let format = ConnectionsFileFormat(url), format.hasSheets else { return [] }
+        return try format.sheetNames(in: readData(url))
+    }
+
+    /// То же в фоне: для имён листов Numbers, .ods и .xls разбирается весь документ. Не читается — пусто.
+    public nonisolated static func loadSheetNames(url: URL, reader: @escaping @Sendable (URL) throws -> [String] = {
+        try ConnectionsFileStore.sheetNames(url: $0)
+    }) async -> [String] {
+        await withCheckedContinuation { done in
+            DispatchQueue.global(qos: .userInitiated).async { done.resume(returning: (try? reader(url)) ?? []) }
+        }
     }
 
     nonisolated static func readData(_ url: URL) throws -> Data {
@@ -194,11 +203,12 @@ public final class ConnectionsFileStore {
             }
             throw ConnectionsError.unavailable
         }
-        let values = try? url.resourceValues(forKeys: [.isUbiquitousItemKey, .ubiquitousItemDownloadingStatusKey, .fileSizeKey])
+        let values = try? url.resourceValues(forKeys: [.isDirectoryKey, .isUbiquitousItemKey, .ubiquitousItemDownloadingStatusKey, .fileSizeKey])
         if values?.isUbiquitousItem == true, let status = values?.ubiquitousItemDownloadingStatus, status != .current {
             try? fm.startDownloadingUbiquitousItem(at: url)
             throw ConnectionsError.cloudNotDownloaded
         }
+        if values?.isDirectory == true { return try NumbersSource.readPackage(url) }
         if let size = values?.fileSize, size > ConnectionsSources.maxFileSize { throw ConnectionsError.tooLarge }
         do {
             return try Data(contentsOf: url)

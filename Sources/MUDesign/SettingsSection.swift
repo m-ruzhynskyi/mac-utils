@@ -2,7 +2,7 @@ import Foundation
 import MUCore
 
 package enum SettingsSection: String, CaseIterable, Identifiable {
-    case general, hotKeys, exclusions, panel, music, share, hiddenScreen, copilot, focus, textInput, cutPaste, winKeys, smoothScroll, switcher, screenshot, windows, volume, layout, shelf, cheatSheet, downloads, qr,
+    case general, hotKeys, exclusions, panel, music, share, hiddenScreen, copilot, focus, textInput, cutPaste, winKeys, smoothScroll, switcher, dock, screenshot, windows, volume, layout, shelf, cheatSheet, downloads, qr,
          annotate, wellbeing, meetings, gaze, ai,
          uninstaller, monitor, tasks, cleanup, shots, textEditor, videoPlayer, remote, pc, homeLight, winter,
          features
@@ -29,6 +29,7 @@ package enum SettingsSection: String, CaseIterable, Identifiable {
         case .hiddenScreen: return L("Скрытый")
         case .smoothScroll: return L("Прокрутка")
         case .switcher: return L("Переключатель")
+        case .dock: return "Dock"
         case .screenshot: return L("Скриншоты")
         case .windows: return L("Окна")
         case .volume: return L("Громкость")
@@ -71,6 +72,7 @@ package enum SettingsSection: String, CaseIterable, Identifiable {
         case .hiddenScreen: return L("Скрытый экран")
         case .smoothScroll: return L("Плавная прокрутка")
         case .switcher: return L("Переключатель приложений")
+        case .dock: return "Dock"
         case .screenshot: return L("Снимки экрана")
         case .windows: return L("Окна")
         case .volume: return L("Громкость")
@@ -115,6 +117,7 @@ package enum SettingsSection: String, CaseIterable, Identifiable {
         case .hiddenScreen: return "eye.slash"
         case .smoothScroll: return "computermouse"
         case .switcher: return "rectangle.on.rectangle"
+        case .dock: return "dock.rectangle"
         case .screenshot: return "camera.viewfinder"
         case .windows: return "rectangle.split.2x2"
         case .volume: return "speaker.wave.2"

@@ -18,7 +18,7 @@ enum FeatureList {
     static let legacyDefaults: [String: Bool] = [
         Pref.screenshot: true, Pref.screenshotLibrary: true, Pref.qr: true,
         Pref.switcher: true, Pref.windowSnap: true, Pref.windowPin: true, Pref.windowMemory: true, Pref.layoutFix: true,
-        Pref.smoothScroll: true, Pref.cutPaste: true, Pref.winKeys: false, Pref.cheatSheet: true,
+        Pref.dock: false, Pref.smoothScroll: true, Pref.cutPaste: true, Pref.winKeys: false, Pref.cheatSheet: true,
         Pref.dropShelf: true, Pref.downloadsSort: false, Pref.appVolume: true,
         Pref.meetings: true, Pref.annotate: true, Pref.focus: true, Pref.ai: true, Pref.moonlightKeys: true,
     ]
@@ -53,6 +53,10 @@ enum FeatureList {
         F(id: "switcher", section: .switcher, title: LK("Переключатель ⌥Tab"),
           summary: LK("Переключение между окнами с превью, как в Windows."), symbol: "rectangle.on.rectangle",
           category: .windowsInput, keys: [Pref.switcher], permissions: [.accessibility]),
+        F(id: "dock", section: .dock, title: "Dock",
+          summary: LK("Своя панель на каждом экране: только программы с окнами на нём, превью окон и корзина."), symbol: "dock.rectangle",
+          category: .windowsInput, keys: [Pref.dock], freshDefault: false,
+          hotKeyIDs: ids(.dockMiniWindow, .dockWatchArea, .dockRemoveArea), permissions: [.accessibility]),
         F(id: "windows", section: .windows, title: LK("Окна"),
           summary: LK("К краю — половина экрана, к углу — четверть. Окно поверх всех, память расположения."),
           symbol: "rectangle.split.2x2", category: .windowsInput, keys: [Pref.windowSnap, Pref.windowPin, Pref.windowMemory],
@@ -152,7 +156,7 @@ enum FeatureList {
           worksWith: ["pc"], requires: ["pc"], personal: true, keywords: "moonlight"),
         F(id: "remote", section: .remote, title: LK("Удалённые подключения"),
           summary: LK("AnyDesk и TeamViewer из своей таблицы: набрали имя — Enter."), symbol: "display.2",
-          category: .remote, keys: own("remote"), ownsKey: true, freshDefault: false, hotKeyIDs: ids(.remoteConnections),
+          category: .remote, keys: own("remote"), ownsKey: true, freshDefault: false, hotKeyIDs: ids(.remoteConnections, .adminPassword),
           permissions: [.accessibility], personal: true, keywords: LK("anydesk teamviewer удалённый доступ")),
 
         // Особое

@@ -25,6 +25,7 @@ extension SettingsSection {
         case .winKeys: return L("клавиши windows ctrl c ctrl v ctrl x копировать вставить вырезать контрол")
         case .smoothScroll: return L("плавная прокрутка колесо мыши скорость инерция")
         case .switcher: return L("переключатель приложений ⌘tab окна превью")
+        case .dock: return L("dock док панель программ на каждом экране монитор превью окон автоскрытие корзина закрепить")
         case .screenshot: return L("снимок скриншот разметка распознать текст ocr запись экрана видео gif длинный снимок шаги коллаж папка буфер")
         case .windows: return L("окна раскладка половины четверти прилипание поверх всех закрепить мониторы")
         case .volume: return L("громкость приложений звук микшер")
@@ -48,7 +49,7 @@ extension SettingsSection {
         case .pc: return L("windows пк компьютер moonlight tailscale mu link связать сопряжение код mac utils share аптайм пинг клавиатура ctrl win ⌘c ⌘v копировать вставить строка меню значок точка sunshine свет пропал снова в сети подключить пресет адрес переименовать")
         case .winter: return L("зима снег снегопад сугробы гирлянда огни новый год праздник ёлка атмосфера метель декор")
         case .homeLight: return L("свет электричество отключения график yasno дтек дбж роутер лампа pi raspberry power-bot токен tailscale уведомления")
-        case .remote: return L("удалённые подключения anydesk teamviewer удалённый доступ компьютеры id пароль таблица xlsx xml excel ⌃⌥⌘a")
+        case .remote: return L("удалённые подключения anydesk teamviewer удалённый доступ компьютеры id пароль таблица xlsx xls xml csv ods excel numbers ⌃⌥⌘a")
         }
     }
 

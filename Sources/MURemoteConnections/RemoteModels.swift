@@ -21,6 +21,11 @@ public enum RemoteProgram: String, Codable, CaseIterable, Sendable {
         }
     }
 
+    /// Требование к подписи работающей программы — одним целым: выдана Apple этому разработчику именно для этой программы.
+    public var signatureRequirement: String {
+        "anchor apple generic and identifier \"\(bundleID)\" and certificate leaf[subject.OU] = \"\(teamID)\""
+    }
+
     public var title: String {
         switch self {
         case .anyDesk: return "AnyDesk"
@@ -245,10 +250,12 @@ public enum ConnectionsError: Error, Equatable, Sendable {
     /// Нет обязательных колонок: в ошибке — заголовки, которые нашлись, чтобы пользователь увидел, что не так.
     case missingColumns(found: [String])
     case corrupt(String)
+    /// Файл цел, но прочитать его нельзя (пароль на открытие, старая версия, внутри другой формат): причина для пользователя.
+    case unreadable(String)
 
     /// Код для журнала: без имён листов, заголовков и причин из файла.
     public enum Code: String, Sendable {
-        case noFile, unavailable, cloud, locked, type, tooLarge, noSheet, missingColumns, corrupt
+        case noFile, unavailable, cloud, locked, type, tooLarge, noSheet, missingColumns, corrupt, unreadable
     }
 
     public var code: Code {
@@ -262,6 +269,7 @@ public enum ConnectionsError: Error, Equatable, Sendable {
         case .noSheet: return .noSheet
         case .missingColumns: return .missingColumns
         case .corrupt: return .corrupt
+        case .unreadable: return .unreadable
         }
     }
 }

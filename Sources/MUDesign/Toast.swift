@@ -152,6 +152,12 @@ package struct ToastCard: View {
     package var secondaryTitle: String?
     package var secondaryAction: (@MainActor () -> Void)?
 
+    package init(text: String, symbol: String, tint: Color, actionTitle: String? = nil, action: (@MainActor () -> Void)? = nil,
+                 detail: String? = nil, secondaryTitle: String? = nil, secondaryAction: (@MainActor () -> Void)? = nil) {
+        (self.text, self.symbol, self.tint, self.actionTitle, self.action) = (text, symbol, tint, actionTitle, action)
+        (self.detail, self.secondaryTitle, self.secondaryAction) = (detail, secondaryTitle, secondaryAction)
+    }
+
     /// Лайм для ИИ-уведомлений (фиолетовый в Graphite не используется), остальное — по цвету вызова.
     private var tone: DS.Tone { tint == .purple ? .success : DS.Tone.from(tint: tint) }
 

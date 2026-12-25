@@ -15,6 +15,8 @@ package final class LinkClient: ObservableObject, @unchecked Sendable {
         case otherPC
         /// ПК не знает этот Mac (там забыли пару или переустановили Share) — нужно связать заново.
         case forgotten
+        /// ПК новее и старую версию Mac Utils не пускает (`update-required`).
+        case updateMac
         /// Ошибка протокола или подписи.
         case protocolError(String)
         /// Ответ по старому протоколу там, где ждали v2: с меткой «умею v2» — в соединение вмешались; без неё — ПК стал старше
@@ -27,6 +29,7 @@ package final class LinkClient: ObservableObject, @unchecked Sendable {
             case .unreachable: return L("%@ на ПК не отвечает: брандмауэр или Norton", PCAppName.current)
             case .otherPC: return L("По этому адресу другой ПК")
             case .forgotten: return L("ПК не знает этот Mac — свяжите заново")
+            case .updateMac: return L("ПК не пускает эту версию — обновите Mac Utils")
             case .protocolError(let message): return L("Ошибка связи: %@", message)
             case .downgraded(tampered: true): return L("Связь прервана: похоже, кто-то вмешивается в соединение")
             case .downgraded(tampered: false):
@@ -1102,6 +1105,10 @@ package final class LinkClient: ObservableObject, @unchecked Sendable {
             }
             oldKeyOnce = false
             return fail(.forgotten, detail: nil)
+        }
+        if case .error("update-required", _, _)? = lastError {
+            log("ПК просит обновить Mac Utils")
+            return fail(.updateMac, detail: nil)
         }
         let reason: Reason = code == LinkWire.Close.replaced ? .protocolError(L("подключился другой экземпляр")) : .unreachable(error)
         log(wasReady ? "связь потеряна (код \(code.map(String.init) ?? "—"), \(error ?? "без ошибки сети"))" : "не подключиться: \(error ?? "закрыто")")

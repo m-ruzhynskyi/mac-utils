@@ -40,7 +40,8 @@ package enum ShareDisplays {
     /// Мониторы этого Mac сейчас.
     @MainActor package static func screens() -> [Screen] {
         let main = NSScreen.screens.first?.displayID
-        return NSScreen.screens.compactMap { screen in
+        // Виртуального дисплея у зрителей в списке нет: на нём спрятанные окна.
+        return NSScreen.visibleToUser.compactMap { screen in
             guard let id = screen.displayID else { return nil }
             let scale = screen.backingScaleFactor
             let mode = CGDisplayCopyDisplayMode(id)

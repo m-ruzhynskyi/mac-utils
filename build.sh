@@ -177,6 +177,8 @@ fi
 echo "Готово: $APP ($(du -sh "$APP" | cut -f1))"
 
 if (( INSTALL )); then
+    # Сторож убранных окон принял бы замену программы за падение и запустил бы её посреди копирования.
+    pkill -f "Mac Utils/parked-windows.json" 2>/dev/null || true
     pkill -x "$EXECUTABLE" 2>/dev/null || true
     # Ждём, пока старый процесс завершится: иначе `open` падает с ошибкой -600.
     for _ in {1..50}; do pgrep -x "$EXECUTABLE" >/dev/null || break; sleep 0.1; done

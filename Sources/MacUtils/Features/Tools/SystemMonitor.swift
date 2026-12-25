@@ -5,8 +5,8 @@ import MUCore
 import MUDesign
 import MUTextEditor
 
-/// «Монитор системы»: процессор, память, диск, сеть, батарея — раз в секунду,
-/// пока вкладка открыта.
+/// «Монитор системы»: процессор, память, диск, сеть, батарея — раз в секунду, пока вкладка открыта.
+/// Те же счётчики читает «Монитор» на панели Dock (`DockWidgetsGlue`).
 @MainActor
 final class SystemMonitorModel: ObservableObject {
     static let shared = SystemMonitorModel()
@@ -23,6 +23,8 @@ final class SystemMonitorModel: ObservableObject {
     @Published private(set) var uploadHistory: [Double] = []
     @Published private(set) var battery: SystemStats.Battery?
     @Published private(set) var thermal = ProcessInfo.processInfo.thermalState
+    @Published private(set) var gpu: Double?
+    @Published private(set) var temperature: Double?
 
     let cores = ProcessInfo.processInfo.activeProcessorCount
 
@@ -46,60 +48,129 @@ final class SystemMonitorModel: ObservableObject {
         return model
     }
 
+    /// Что считать. Дорогое (видеокарта, датчики) — только когда его кто-то показывает.
+    enum Metric: CaseIterable { case cpu, memory, disk, network, battery, thermal, gpu, temperature, clock }
+    static let tabMetrics: Set<Metric> = [.cpu, .memory, .disk, .network, .battery, .thermal]
+    private struct Watcher { let metrics: Set<Metric>; let period: TimeInterval; let onChange: @MainActor () -> Void; var last: TimeInterval }
+
+    private var watchers: [String: Watcher] = [:]
     private var timer: Timer?
     private var lastTicks: [SystemStats.CPUTicks] = []
     private var lastNetwork: (received: UInt64, sent: UInt64) = (0, 0)
-    private var lastSample = Date()
+    private var lastSample: [Metric: TimeInterval] = [:]
+    private var ready: Set<Metric> = []
     private var users = 0
+    private var readsTemperature = false
+
+    /// Общее для вкладок и панели Dock: период — самый частый из нужных, считается только то, что показывают.
+    var metrics: Set<Metric> { watchers.values.reduce(into: []) { $0.formUnion($1.metrics) } }
+    var period: TimeInterval? { watchers.values.map(\.period).min() }
+    var isSampling: Bool { timer != nil }
+    /// Было ли настоящее значение: нагрузка и скорость — разница двух снимков. После паузы, до первой выборки, остаётся последнее.
+    func isReady(_ metric: Metric) -> Bool { ready.contains(metric) }
 
     /// Вкладки включают выборку, пока они на экране (`onScreen`: и закрытие окна тоже выключает).
     func start() {
-        guard !isDemo else { return }
         users += 1
-        guard timer == nil else { return }
-        lastTicks = SystemStats.cpuTicks()
-        lastNetwork = SystemStats.networkBytes()
-        lastSample = Date()
-        sample()
-        let timer = Timer(timeInterval: 1, repeats: true) { _ in
-            MainActor.assumeIsolated { SystemMonitorModel.shared.sample() }
-        }
-        timer.tolerance = 0.1
+        if users == 1 { watch("tabs", Self.tabMetrics, period: 1) }
+    }
+
+    func stop() {
+        users = max(users - 1, 0)
+        if users == 0 { watch("tabs", [], period: 1) }
+    }
+
+    /// Пустой набор — больше не нужно. `onChange` — не чаще своего периода.
+    func watch(_ name: String, _ wanted: Set<Metric>, period: TimeInterval, onChange: @escaping @MainActor () -> Void = {}) {
+        guard !isDemo else { return }
+        let before = metrics, oldPeriod = self.period
+        watchers[name] = wanted.isEmpty ? nil : Watcher(metrics: wanted, period: period, onChange: onChange, last: Self.now)
+        let fresh = metrics.subtracting(before)
+        if fresh.contains(.cpu) { lastTicks = SystemStats.cpuTicks() }
+        if fresh.contains(.network) { lastNetwork = SystemStats.networkBytes() }
+        for metric in fresh { lastSample[metric] = Self.now }
+        if !fresh.isEmpty { sample(fresh) }
+        guard self.period != oldPeriod || (timer == nil) != watchers.isEmpty else { return }
+        timer?.invalidate()
+        timer = nil
+        guard let period = self.period else { return }
+        let timer = Timer(timeInterval: period, repeats: true) { [weak self] _ in MainActor.assumeIsolated { self?.tick() } }
+        timer.tolerance = period / 10
         RunLoop.main.add(timer, forMode: .common)
         self.timer = timer
     }
 
-    func stop() {
-        guard !isDemo else { return }
-        users = max(users - 1, 0)
-        guard users == 0 else { return }
-        timer?.invalidate()
-        timer = nil
+    private static var now: TimeInterval { ProcessInfo.processInfo.systemUptime }
+
+    func tick() {
+        sample(metrics)
+        let now = Self.now
+        for (name, watcher) in watchers where now - watcher.last >= watcher.period * 0.8 {
+            watchers[name]?.last = now
+            watcher.onChange()
+        }
     }
 
-    private func sample() {
-        let now = Date()
-        let seconds = now.timeIntervalSince(lastSample)
-        lastSample = now
-
-        let ticks = SystemStats.cpuTicks()
-        if !lastTicks.isEmpty { cpu = SystemStats.cpuUsage(previous: lastTicks, current: ticks) }
-        lastTicks = ticks
+    private func sample(_ metrics: Set<Metric>) {
+        let now = Self.now
+        // Сразу после включения разницы ещё нет.
+        func elapsed(_ metric: Metric) -> TimeInterval? {
+            let seconds = now - (lastSample[metric] ?? now)
+            guard seconds > 0.2 else { return nil }
+            lastSample[metric] = now
+            ready.insert(metric)
+            return seconds
+        }
+        if metrics.contains(.cpu), elapsed(.cpu) != nil {
+            let ticks = SystemStats.cpuTicks()
+            if !lastTicks.isEmpty { cpu = SystemStats.cpuUsage(previous: lastTicks, current: ticks) }
+            lastTicks = ticks
+        }
+        if metrics.contains(.memory) { memory = SystemStats.memory() }
+        if metrics.contains(.disk) { disk = SystemStats.disk() }
+        if metrics.contains(.network), let seconds = elapsed(.network) {
+            let network = SystemStats.networkBytes()
+            download = SystemStats.rate(previous: lastNetwork.received, current: network.received, seconds: seconds)
+            upload = SystemStats.rate(previous: lastNetwork.sent, current: network.sent, seconds: seconds)
+            lastNetwork = network
+        }
+        if metrics.contains(.battery) { battery = SystemStats.battery() }
+        if metrics.contains(.thermal) { thermal = ProcessInfo.processInfo.thermalState }
+        if metrics.contains(.gpu) { gpu = SystemStats.gpuUsage() }
+        if metrics.contains(.temperature) { readTemperature() }
+        // Графики вкладок: точка в секунду, пока их видно.
+        guard users > 0 else { return }
         Self.push(cpu, to: &cpuHistory)
-
-        memory = SystemStats.memory()
         Self.push(memory?.fraction ?? 0, to: &memoryHistory)
-        disk = SystemStats.disk()
-
-        let network = SystemStats.networkBytes()
-        download = SystemStats.rate(previous: lastNetwork.received, current: network.received, seconds: seconds)
-        upload = SystemStats.rate(previous: lastNetwork.sent, current: network.sent, seconds: seconds)
-        lastNetwork = network
         Self.push(download, to: &downloadHistory)
         Self.push(upload, to: &uploadHistory)
+    }
 
-        battery = SystemStats.battery()
-        thermal = ProcessInfo.processInfo.thermalState
+    /// Датчиков десятки, опрос не мгновенный — не на главном потоке.
+    private func readTemperature() {
+        guard !readsTemperature else { return }
+        readsTemperature = true
+        Task {
+            let value = await Task.detached(priority: .utility) { ChipTemperature.read() }.value
+            readsTemperature = false
+            temperature = value
+        }
+    }
+
+    static func text(_ thermal: ProcessInfo.ThermalState) -> String {
+        switch thermal {
+        case .nominal: return L("норма")
+        case .fair: return L("повышенный")
+        case .serious: return L("высокий")
+        case .critical: return L("критический")
+        @unknown default: return "—"
+        }
+    }
+
+    static var uptime: String {
+        let seconds = Int(ProcessInfo.processInfo.systemUptime)
+        let days = seconds / 86_400, hours = seconds % 86_400 / 3600, minutes = seconds % 3600 / 60
+        return days > 0 ? L("%lld д %lld ч", days, hours) : L("%lld ч %lld мин", hours, minutes)
     }
 
     private static func push(_ value: Double, to history: inout [Double]) {
@@ -161,8 +232,8 @@ struct SystemMonitorView: View {
                 line(L("Батарея %lld %%", battery.percent) + power,
                      symbol: battery.charging ? "battery.100.bolt" : "battery.75")
             }
-            line(L("Нагрев: %@", thermalText), symbol: "thermometer.medium")
-            line(L("Работает %@", uptime), symbol: "clock")
+            line(L("Нагрев: %@", SystemMonitorModel.text(model.thermal)), symbol: "thermometer.medium")
+            line(L("Работает %@", SystemMonitorModel.uptime), symbol: "clock")
         }
     }
 
@@ -173,22 +244,6 @@ struct SystemMonitorView: View {
             Text(text).font(DS.Font.bodyStrong).foregroundStyle(.dsText)
         }
         .accessibilityElement(children: .combine)
-    }
-
-    private var thermalText: String {
-        switch model.thermal {
-        case .nominal: return L("норма")
-        case .fair: return L("повышенный")
-        case .serious: return L("высокий")
-        case .critical: return L("критический")
-        @unknown default: return "—"
-        }
-    }
-
-    private var uptime: String {
-        let seconds = Int(ProcessInfo.processInfo.systemUptime)
-        let days = seconds / 86_400, hours = seconds % 86_400 / 3600, minutes = seconds % 3600 / 60
-        return days > 0 ? L("%lld д %lld ч", days, hours) : L("%lld ч %lld мин", hours, minutes)
     }
 }
 

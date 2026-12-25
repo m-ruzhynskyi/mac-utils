@@ -698,6 +698,23 @@
         }
       }
     },
+    "ПК не пускает эту версию — обновите Mac Utils" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The PC doesn’t accept this version — update Mac Utils"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ПК не приймає цю версію — оновіть Mac Utils"
+          }
+        }
+      }
+    },
     "ПК сейчас связывается с другим Mac. Попробуйте ещё раз" : {
       "extractionState" : "manual",
       "localizations" : {

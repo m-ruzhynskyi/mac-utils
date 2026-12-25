@@ -142,17 +142,17 @@ final class FeatureStage2Tests: XCTestCase {
 
     func testEveryActionBelongsToExistingFeature() {
         let samples: [AppAction] = [
-            .settings, .tools, .featureSearch, .editor(path: nil), .screenshot, .recognizeText, .screenshotsFolder, .qr, .qrScreen, .annotate,
+            .settings, .tools, .featureSearch, .openFinder, .editor(path: nil), .screenshot, .recognizeText, .screenshotsFolder, .qr, .qrScreen, .annotate,
             .snap(.left), .pinWindow, .focus, .shelf, .appVolume, .layoutFix, .fixText, .meeting(.toggle), .breakNow,
             .warmPreview, .warmToggle, .keepAwake(.on), .sortDownloads, .openDownloads, .shareStart(screen: true), .shareStop,
             .shareToggle(screen: false), .shareBar, .watch(code: "1"), .viewerMonitor(1), .player, .playerOpen(path: "/a"),
-            .playerTogglePlay, .playerContinue, .remoteConnections, .pcDesktop, .hiddenScreenToggle, .hiddenScreenWindow,
-            .openOnPC, .connectPC, .copilotToggle, .copilotAnswer, .copilotScreen, .copilotPanel,
+            .playerTogglePlay, .playerContinue, .remoteConnections, .adminPassword, .pcDesktop, .hiddenScreenToggle, .hiddenScreenWindow,
+            .openOnPC, .connectPC, .copilotToggle, .copilotAnswer, .copilotScreen, .copilotPanel, .dockMiniWindow, .dockWatchArea, .dockRemoveArea,
             .dollarsRemove(path: "/a", skipFirst: nil), .dollarsFind(path: "/a"),
         ]
         for action in samples {
             guard let id = action.featureID else {
-                XCTAssertTrue([.settings, .tools, .featureSearch].contains(action), "\(action)")
+                XCTAssertTrue([.settings, .tools, .featureSearch, .openFinder].contains(action), "\(action)")
                 continue
             }
             XCTAssertNotNil(FeatureGlue.catalog.feature(id), "\(action) → \(id)")
