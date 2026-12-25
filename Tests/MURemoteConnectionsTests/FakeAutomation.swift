@@ -79,6 +79,8 @@ final class FakeAX: AXAccess {
 
     func windows(ofProcess pid: Int32) -> [AXNode] { windows[pid] ?? [] }
     func focusedElement(ofProcess pid: Int32) -> AXNode? { focused[pid] }
+    var focusedWindows: [Int32: FakeNode] = [:]
+    func focusedWindow(ofProcess pid: Int32) -> AXNode? { focusedWindows[pid] }
 
     func show(_ window: FakeNode, pid: Int32) {
         for node in window.descendants() { node.ax = self; node.processID = node.processID ?? pid }

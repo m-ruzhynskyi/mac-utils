@@ -19,6 +19,8 @@ public struct ConnectionSearch: Sendable {
     private struct Entry: Sendable {
         let record: ConnectionRecord
         let name: String
+        /// Слова названия — заранее, а не на каждую букву запроса.
+        let words: [Substring]
         let id: String
         let rest: String
     }
@@ -27,7 +29,8 @@ public struct ConnectionSearch: Sendable {
 
     public init(_ records: [ConnectionRecord]) {
         entries = records.map { r in
-            Entry(record: r, name: Self.fold(r.name), id: r.id,
+            let name = Self.fold(r.name)
+            return Entry(record: r, name: name, words: name.split(whereSeparator: { !$0.isLetter && !$0.isNumber }), id: r.id,
                   rest: Self.fold(([r.group] + r.tags + r.tags.map(ConnectionTag.display) + [r.note, r.account])
                       .joined(separator: "\u{1F}")))
         }
@@ -68,7 +71,7 @@ public struct ConnectionSearch: Sendable {
     /// Чем меньше, тем выше: начало названия, начало слова в названии, часть названия, начало ID, остальное.
     private static func score(_ e: Entry, folded: String, first: String, compact: String) -> Int {
         if e.name.hasPrefix(folded) { return 0 }
-        if e.name.split(whereSeparator: { !$0.isLetter && !$0.isNumber }).contains(where: { $0.hasPrefix(first) }) { return 1 }
+        if e.words.contains(where: { $0.hasPrefix(first) }) { return 1 }
         if e.name.contains(first) { return 2 }
         if !compact.isEmpty, e.id.hasPrefix(compact) { return 3 }
         return 4

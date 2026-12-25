@@ -12,6 +12,8 @@ public enum RemoteLogEvent: Equatable, Sendable {
     /// Шаг подключения для разбора отказа: этап и поля «имя=число|код» (процессы, окна, узлы, ключи надписей программы,
     /// состояние). Собирает только `RemoteConnector` из чисел и кодов.
     case trace(stage: String, fields: [String])
+    /// «Ввести пароль админа»: только код исхода и длительность.
+    case adminPassword(result: String, milliseconds: Int)
 
     /// Строка для журнала приложения.
     public var message: String {
@@ -24,6 +26,8 @@ public enum RemoteLogEvent: Equatable, Sendable {
             return "connections retry=\(code.rawValue) attempt=\(attempt)"
         case let .connection(result, typed, ms):
             return "connect result=\(result) typed=\(typed ? 1 : 0) ms=\(ms)"
+        case let .adminPassword(result, ms):
+            return "adminpassword result=\(result) ms=\(ms)"
         case let .trace(stage, fields):
             return (["connect stage=\(stage)"] + fields).joined(separator: " ")
         }

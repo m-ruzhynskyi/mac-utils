@@ -155,7 +155,7 @@ enum FeatureList {
           worksWith: ["pc"], requires: ["pc"], personal: true, keywords: "moonlight"),
         F(id: "remote", section: .remote, title: LK("Удалённые подключения"),
           summary: LK("AnyDesk и TeamViewer из своей таблицы: набрали имя — Enter."), symbol: "display.2",
-          category: .remote, keys: own("remote"), ownsKey: true, freshDefault: false, hotKeyIDs: ids(.remoteConnections),
+          category: .remote, keys: own("remote"), ownsKey: true, freshDefault: false, hotKeyIDs: ids(.remoteConnections, .adminPassword),
           permissions: [.accessibility], personal: true, keywords: LK("anydesk teamviewer удалённый доступ")),
 
         // Особое

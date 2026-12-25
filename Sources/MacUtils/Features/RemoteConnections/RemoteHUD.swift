@@ -8,7 +8,7 @@ import MUTextEditor
 
 /// Кнопка в HUD подключения.
 enum RemoteHUDAction: Hashable {
-    case cancel, close, openAccessibility, download, diagnostics, openFile, retry
+    case cancel, close, openAccessibility, download, diagnostics, openFile, retry, typeAdminPassword
     case choose(RemoteProgram)
 
     func title(_ program: RemoteProgram) -> String {
@@ -20,6 +20,7 @@ enum RemoteHUDAction: Hashable {
         case .diagnostics: return L("Диагностика")
         case .openFile: return L("Открыть файл")
         case .retry: return L("Повторить попытку")
+        case .typeAdminPassword: return L("Ввести пароль админа")
         case .choose(let p): return p.title
         }
     }
@@ -165,6 +166,7 @@ struct RemoteHUDContent: Equatable {
         case .fileUnavailable(let code):
             return RemoteHUDContent(tone: .danger, title: L("Файл подключений не прочитан"),
                                     detail: code == .locked ? L("Файл занят другой программой — попробуйте ещё раз.")
+                                        : code == .cloud ? L("Файл ещё скачивается")
                                                             : L("Проверьте, что файл на месте, и повторите."),
                                     actions: [.retry, .close])
         }
@@ -281,7 +283,8 @@ private struct RemoteHUDView: View {
 final class RemoteHUDController {
     static let shared = RemoteHUDController()
 
-    var onAction: ((RemoteHUDAction) -> Void)?
+    /// Кнопки карточки. Работают и у сообщений без подключения (RDP, копирование, «не удалось прочитать файл»).
+    var onAction: ((RemoteHUDAction) -> Void)? = { RemoteConnectionsCenter.shared.handle($0) }
     private var panel: NSPanel?
     private var model: RemoteHUDModel?
     private var generation = 0
