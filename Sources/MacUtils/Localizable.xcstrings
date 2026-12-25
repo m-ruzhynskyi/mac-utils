@@ -1472,6 +1472,23 @@
         }
       }
     },
+    "Dock работает" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dock is running"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dock працює"
+          }
+        }
+      }
+    },
     "GIF: 15 кадров в секунду, ширина до 960 px, без звука, повтор по кругу." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1621,6 +1638,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "MU Stream — відкрита програма (GPLv3): вихідний код — Параметри → «Windows-ПК» → «Робочий стіл ПК» → «Про компонент»"
+          }
+        }
+      }
+    },
+    "Mac Utils включил его автоскрытие" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mac Utils turned on its auto-hide"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mac Utils увімкнув його автоприховування"
+          }
+        }
+      }
+    },
+    "Mac Utils включит автоскрытие системного Dock — ту же настройку, что ⌥⌘D. Другие настройки Dock не меняются, он не перезапускается. macOS один раз спросит, можно ли управлять System Events." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mac Utils will turn on auto-hide for the system Dock, the same setting as ⌥⌘D. No other Dock settings change, and the Dock doesn’t restart. macOS will ask once for permission to control System Events."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mac Utils увімкне автоприховування системного Dock — те саме налаштування, що ⌥⌘D. Інші налаштування Dock не змінюються, він не перезапускається. macOS один раз запитає, чи можна керувати System Events."
           }
         }
       }
@@ -1999,6 +2050,23 @@
         }
       }
     },
+    "System Events не ответил. Можно переключить автоскрытие самому: ⌥⌘D" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "System Events didn’t respond. You can switch auto-hide yourself: ⌥⌘D"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "System Events не відповів. Можна перемкнути автоприховування самостійно: ⌥⌘D"
+          }
+        }
+      }
+    },
     "UniTalk не найден — номер скопирован" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2199,6 +2267,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "claude chatgpt невидимий демонстрація"
+          }
+        }
+      }
+    },
+    "dock док панель программ на каждом экране монитор превью окон автоскрытие корзина закрепить" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "dock panel apps each display monitor window previews auto-hide trash pin"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "dock док панель програм на кожному екрані монітор прев'ю вікон автоприховування смітник кошик закріпити"
           }
         }
       }
@@ -2998,6 +3083,23 @@
         }
       }
     },
+    "Автоскрытие системного Dock у вас уже включено: эта настройка не изменится, разрешение не понадобится." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Auto-hide is already on for your system Dock. This setting won’t change, and no permission is needed."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Автоприховування системного Dock у вас уже ввімкнено: це налаштування не зміниться, дозвіл не знадобиться."
+          }
+        }
+      }
+    },
     "Автосохранение черновиков" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -3232,6 +3334,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Без дозволів"
+          }
+        }
+      }
+    },
+    "Без разрешения «Запись экрана» вместо картинок окон будет список" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Without Screen Recording permission you’ll see a list instead of window previews"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Без дозволу «Запис екрана» замість зображень вікон буде список"
           }
         }
       }
@@ -4250,6 +4369,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Повернути розмір вікна"
+          }
+        }
+      }
+    },
+    "Вернуть системный Dock" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Restore System Dock"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Повернути системний Dock"
           }
         }
       }
@@ -6258,6 +6394,23 @@
         }
       }
     },
+    "Где показывать" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Where to show"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Де показувати"
+          }
+        }
+      }
+    },
     "Где стоит панель" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -7329,6 +7482,23 @@
         }
       }
     },
+    "Если столько дней программу не открывали. Сами ничего не закрываем" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "If an app hasn’t been opened for this long. Nothing closes by itself"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Якщо стільки днів програму не відкривали. Самі нічого не закриваємо"
+          }
+        }
+      }
+    },
     "Есть в файле" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -7869,6 +8039,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Закріпити активне вікно поверх усіх або відкріпити його."
+          }
+        }
+      }
+    },
+    "Закрепить программу или убрать её значок — правый клик по значку в панели." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "To pin an app or hide its icon, right-click the icon in the panel."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Закріпити програму або прибрати її значок — клацніть правою кнопкою по значку на панелі."
           }
         }
       }
@@ -8855,6 +9042,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Значок 🔧 у рядку меню"
+          }
+        }
+      }
+    },
+    "Зрители увидят значки. Окна, превью, меню и программы «Скрытого экрана» — нет" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Viewers see the icons, but not windows, previews, menus or Hidden Screen apps"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Глядачі побачать значки. Вікна, прев’ю, меню та програми «Прихованого екрана» — ні"
           }
         }
       }
@@ -10106,6 +10310,23 @@
         }
       }
     },
+    "Клик открывает окно на том же экране, а не на соседнем. Наведите курсор на программу — появятся её окна, выберите нужное" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Clicking opens the window on the same display, not the one next to it. Point at an app to see its windows and pick the one you need"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Клік відкриває вікно на тому самому екрані, а не на сусідньому. Наведіть курсор на програму — з’являться її вікна, виберіть потрібне"
+          }
+        }
+      }
+    },
     "Клик по значку — панель с вкладками прямо под ним (или %@)." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -10221,6 +10442,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Коли"
+          }
+        }
+      }
+    },
+    "Когда вы выключите это или выйдете из Mac Utils, прежнее значение вернётся. Если удалить Mac Utils, не выключив, Dock останется скрытым: нажмите ⌥⌘D." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "When you turn this off or quit Mac Utils, the previous setting comes back. If you delete Mac Utils without turning this off, the Dock stays hidden: press ⌥⌘D."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Коли ви вимкнете це або вийдете з Mac Utils, попереднє значення повернеться. Якщо видалити Mac Utils, не вимкнувши, Dock лишиться прихованим: натисніть ⌥⌘D."
           }
         }
       }
@@ -11194,6 +11432,23 @@
         }
       }
     },
+    "Место Dock: %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dock position: %@"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Місце Dock: %@"
+          }
+        }
+      }
+    },
     "Метель" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -11836,6 +12091,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Набрали «ghbdsn»? Одна комбінація — і буде «привіт»."
+          }
+        }
+      }
+    },
+    "Наведите курсор на программу и выберите нужное окно" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Point at an app and pick the window you need"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Наведіть курсор на програму й виберіть потрібне вікно"
           }
         }
       }
@@ -12690,6 +12962,40 @@
         }
       }
     },
+    "Не показываются в Dock" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not Shown in Dock"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не показуються в Dock"
+          }
+        }
+      }
+    },
+    "Не предлагать закрыть" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Don’t Suggest Closing"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не пропонувати закрити"
+          }
+        }
+      }
+    },
     "Не работают: %@" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -13213,6 +13519,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Немає прав: процес належить системі або іншому користувачеві"
+          }
+        }
+      }
+    },
+    "Нет разрешения управлять System Events. Можно включить автоскрытие самому: ⌥⌘D" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No permission to control System Events. You can turn on auto-hide yourself: ⌥⌘D"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Немає дозволу керувати System Events. Можна ввімкнути автоприховування самостійно: ⌥⌘D"
           }
         }
       }
@@ -14386,6 +14709,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Залишилося %lld, позначено %lld"
+          }
+        }
+      }
+    },
+    "Останется только эта панель. При выключении всё вернётся, как было" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Only this panel stays. Turning this off puts everything back"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Залишиться лише ця панель. Після вимкнення все повернеться, як було"
           }
         }
       }
@@ -15716,6 +16056,23 @@
         }
       }
     },
+    "Панель выезжает, когда курсор у её края экрана" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The panel slides out when the pointer reaches its screen edge"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Панель виїжджає, коли курсор біля її краю екрана"
+          }
+        }
+      }
+    },
     "Панель громкости" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -15729,6 +16086,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Панель гучності"
+          }
+        }
+      }
+    },
+    "Панель умеет прятаться сама, а в конце стоит обычная системная корзина: на неё можно перетащить файлы" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The Dock can hide automatically, and the regular system Trash sits at the end: you can drag files onto it"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Панель уміє ховатися сама, а в кінці стоїть звичайний системний смітник: на нього можна перетягнути файли"
           }
         }
       }
@@ -17055,6 +17429,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Плейлист, субтитри, пропуск інтро"
+          }
+        }
+      }
+    },
+    "Плитка в конце панели: что запущено, но окон не имеет" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A tile at the end of the panel: apps that run without windows"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Плитка в кінці панелі: що запущено, але не має вікон"
           }
         }
       }
@@ -18521,6 +18912,40 @@
         }
       }
     },
+    "Показывать" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Показувати"
+          }
+        }
+      }
+    },
+    "Показывать Dock в трансляции" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show Dock in the screen share"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Показувати Dock у трансляції"
+          }
+        }
+      }
+    },
     "Показывать «Разбудить»" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -18551,6 +18976,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Показувати в Dock"
+          }
+        }
+      }
+    },
+    "Показывать в Dock: %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show in Dock: %@"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Показувати в Dock: %@"
           }
         }
       }
@@ -19248,6 +19690,74 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Мініатюра кожного вікна"
+          }
+        }
+      }
+    },
+    "Превью окон при наведении" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show window previews on hover"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Прев'ю вікон при наведенні"
+          }
+        }
+      }
+    },
+    "Предлагать" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Suggest"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Пропонувати"
+          }
+        }
+      }
+    },
+    "Предлагать закрыть" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Suggest closing"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Пропонувати закрити"
+          }
+        }
+      }
+    },
+    "Предлагать закрыть: %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Suggest closing: %@"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Пропонувати закрити: %@"
           }
         }
       }
@@ -20013,6 +20523,57 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Прямі лапки замінюються на типографські."
+          }
+        }
+      }
+    },
+    "Прятать" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hide"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ховати"
+          }
+        }
+      }
+    },
+    "Прятать системный Dock" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hide the system Dock"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ховати системний Dock"
+          }
+        }
+      }
+    },
+    "Прятать системный Dock?" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hide the system Dock?"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ховати системний Dock?"
           }
         }
       }
@@ -21241,6 +21802,23 @@
         }
       }
     },
+    "Сами программы работают дальше. В системном Dock и при переключении программ они остаются." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The apps keep running. They stay in the system Dock and in the app switcher."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Самі програми працюють далі. У системному Dock і під час перемикання програм вони залишаються."
+          }
+        }
+      }
+    },
     "Самое частое: после точки сам ставится пробел — его даёт «Точка по двойному пробелу»." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -21445,6 +22023,23 @@
         }
       }
     },
+    "Свой Dock: панель на каждом экране, в ней только программы, у которых на этом экране есть окна. Включается в «Функции» → «Dock»" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A Dock of its own: a panel on each display showing only the apps with windows there. Turn it on in Features → Dock"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Свій Dock: панель на кожному екрані, у ній лише програми, які мають вікна на цьому екрані. Вмикається у «Функції» → «Dock»"
+          }
+        }
+      }
+    },
     "Свой Night Shift: вечером экран плавно желтеет и синий свет приглушается. Для встроенного экрана и внешних мониторов — своя сила." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -21492,6 +22087,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Своя гучність і вимкнення звуку для кожної програми."
+          }
+        }
+      }
+    },
+    "Своя панель на каждом экране: только программы с окнами на нём, превью окон и корзина." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A panel on each display: only the apps with windows there, window previews, and Trash."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Своя панель на кожному екрані: лише програми з вікнами на ньому, прев'ю вікон і смітник."
           }
         }
       }
@@ -21768,6 +22380,23 @@
         }
       }
     },
+    "Сейчас панели нет ни на одном мониторе." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The panel isn’t shown on any display right now."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Зараз панелі немає на жодному моніторі."
+          }
+        }
+      }
+    },
     "Сейчас по расписанию" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -22019,6 +22648,74 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Система"
+          }
+        }
+      }
+    },
+    "Системная: открывается в Finder, файлы можно перетащить на неё" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The system Trash: opens in Finder, and you can drag files onto it"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Системний: відкривається у Finder, файли можна перетягнути на нього"
+          }
+        }
+      }
+    },
+    "Системный Dock можно спрятать на странице «Dock»: Mac Utils спросит согласие и вернёт всё, как было, когда вы это выключите" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You can hide the system Dock on the Dock page: Mac Utils asks first and puts everything back when you turn it off"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Системний Dock можна сховати на сторінці «Dock»: Mac Utils запитає згоду й поверне все, як було, коли ви це вимкнете"
+          }
+        }
+      }
+    },
+    "Системный Dock не изменён" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "System Dock not changed"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Системний Dock не змінено"
+          }
+        }
+      }
+    },
+    "Системный Dock спрятан" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "System Dock is hidden"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Системний Dock приховано"
           }
         }
       }
@@ -22550,6 +23247,23 @@
         }
       }
     },
+    "Скрывать автоматически" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hide automatically"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Приховувати автоматично"
+          }
+        }
+      }
+    },
     "Скрыта" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -22699,6 +23413,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Сховати подробиці"
+          }
+        }
+      }
+    },
+    "Слева" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Left"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ліворуч"
           }
         }
       }
@@ -23090,6 +23821,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Снігопад"
+          }
+        }
+      }
+    },
+    "Снизу" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bottom"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Знизу"
           }
         }
       }
@@ -23634,6 +24382,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Список"
+          }
+        }
+      }
+    },
+    "Справа" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Right"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Праворуч"
           }
         }
       }
@@ -26324,6 +27089,23 @@
         }
       }
     },
+    "Фоновые программы" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Background apps"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Фонові програми"
+          }
+        }
+      }
+    },
     "Формат" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -26779,6 +27561,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Що це за процес?"
+          }
+        }
+      }
+    },
+    "Чтобы Dock не выезжал поверх панели, курсор будет останавливаться чуть раньше края экрана с Dock. В полноэкранных программах и под стримом курсор свободен." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "To keep the Dock from sliding over this panel, the pointer stops just short of the display edge where the Dock is. It moves freely in full-screen apps and streams."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Щоб Dock не виїжджав поверх панелі, курсор зупинятиметься трохи раніше від краю екрана з Dock. У повноекранних програмах і під стримом курсор вільний."
           }
         }
       }
