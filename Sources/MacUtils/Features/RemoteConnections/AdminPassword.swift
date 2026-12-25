@@ -66,6 +66,65 @@ extension RemoteConnectionsCenter {
         if notifySuccess { showHUD(.adminPasswordTyped(record)) }
     }
 
+    /// Из подсказки (`AdminOffer`) после щелчка человека: те же проверки, что и по кнопке.
+    func typeOfferedPassword(into session: AdminPasswordTyper.Session, record: ConnectionRecord, confirmed: Bool,
+                             stillAsked: @escaping () async -> Bool) async -> AdminPasswordFailure? {
+        guard adminTask == nil else { return .interrupted(partial: false) }
+        var failure: AdminPasswordFailure?
+        runAdmin { center in
+            failure = await center.adminTyper.type(into: session, record: record, among: center.snapshot.records, confirmed: confirmed,
+                                                   stillAsked: stillAsked) { try await center.lookupAdminPassword(for: record) }
+        }
+        await adminTask?.value
+        return failure
+    }
+
+    // MARK: Ctrl+Alt+Del
+
+    /// Кнопка в карточке записи: действием самой программы, в её открытый сеанс.
+    func sendCtrlAltDel(to record: ConnectionRecord) {
+        guard adminTask == nil else { return }
+        RemoteHUDController.shared.onAction = { [weak self] in self?.handle($0) }
+        ctrlAltDelPending = nil
+        runAdmin { center in
+            switch await center.adminTyper.session(of: record.program(default: center.defaultProgram)) {
+            case .success(let session): await center.sendCtrlAltDel(session, record)
+            case .failure(let error): center.showHUD(.ctrlAltDel(error.failure, record: record))
+            }
+        }
+    }
+
+    func confirmCtrlAltDel() {
+        guard adminTask == nil, let (session, record) = ctrlAltDelPending else { return }
+        ctrlAltDelPending = nil
+        runAdmin { await $0.sendCtrlAltDel(session, record, confirmed: true) }
+    }
+
+    private func sendCtrlAltDel(_ session: AdminPasswordTyper.Session, _ record: ConnectionRecord, confirmed: Bool = false) async {
+        let failure = await adminTyper.sendCtrlAltDel(into: session, record: record, among: snapshot.records,
+                                                      labels: ctrlAltDelLabels(session.program), confirmed: confirmed)
+        if failure == .needsConfirmation {
+            ctrlAltDelPending = (session, record)
+            return showHUD(.ctrlAltDelQuestion(record, window: session.title))
+        }
+        if let failure { return showHUD(.ctrlAltDel(failure, record: record)) }
+        if notifySuccess { showHUD(.ctrlAltDelSent(record)) }
+    }
+
+    /// Из подсказки (`AdminOffer`) после щелчка человека.
+    func sendOfferedCtrlAltDel(into session: AdminPasswordTyper.Session, record: ConnectionRecord, confirmed: Bool,
+                               stillAsked: @escaping () async -> Bool) async -> AdminPasswordFailure? {
+        guard adminTask == nil else { return .interrupted(partial: false) }
+        var failure: AdminPasswordFailure?
+        runAdmin { center in
+            failure = await center.adminTyper.sendCtrlAltDel(into: session, record: record, among: center.snapshot.records,
+                                                             labels: center.ctrlAltDelLabels(session.program), confirmed: confirmed,
+                                                             stillAsked: stillAsked)
+        }
+        await adminTask?.value
+        return failure
+    }
+
     /// Список может ещё читаться: сочетание нажали сразу после запуска.
     private func recordsReady() async -> Bool {
         start()
@@ -93,6 +152,34 @@ extension RemoteHUDContent {
                          actions: [.typeAdminPassword, .close])
     }
 
+    static func ctrlAltDelSent(_ record: ConnectionRecord) -> RemoteHUDContent {
+        RemoteHUDContent(tone: .success, title: L("Ctrl+Alt+Del отправлен"), detail: record.name)
+    }
+
+    static func ctrlAltDelQuestion(_ record: ConnectionRecord, window: String) -> RemoteHUDContent {
+        RemoteHUDContent(tone: .warning, title: L("Отправить Ctrl+Alt+Del на «%@»?", record.name),
+                         detail: L("В заголовке окна «%@» нет точного ID этой записи. Убедитесь, что открыт тот самый компьютер.", window),
+                         actions: [.sendCtrlAltDel, .close])
+    }
+
+    static func ctrlAltDel(_ failure: AdminPasswordFailure, record: ConnectionRecord) -> RemoteHUDContent {
+        let title = L("Ctrl+Alt+Del не отправлен")
+        switch failure {
+        case .noAccessibility:
+            return RemoteHUDContent(tone: .warning, title: title, detail: L("Нет доступа «Универсальный доступ»."), actions: [.openAccessibility, .close])
+        case .noSession, .mainWindow, .notRemoteScreen:
+            return RemoteHUDContent(tone: .warning, title: title, detail: L("Откройте окно сеанса, щёлкните по удалённому экрану и повторите."), actions: [.close])
+        case .otherSession:
+            return RemoteHUDContent(tone: .warning, title: title, detail: L("Впереди не «%@».", record.name), actions: [.close])
+        case .noCtrlAltDel(let program):
+            return RemoteHUDContent(tone: .warning, title: title, detail: L("Не удалось нажать этот пункт в %@. Выберите его сами в меню «Действия» окна сеанса.", program.title),
+                                    actions: [.close])
+        case .untrustedProgram: return adminPassword(failure, record: record)
+        default:
+            return RemoteHUDContent(tone: .warning, title: title, detail: L("Окно или экран сменились. Повторите."), actions: [.close])
+        }
+    }
+
     static func adminPassword(_ failure: AdminPasswordFailure, record: ConnectionRecord?) -> RemoteHUDContent {
         let name = record?.name ?? ""
         switch failure {
@@ -118,6 +205,10 @@ extension RemoteHUDContent {
             return RemoteHUDContent(tone: .danger, title: L("Подпись %@ не подтверждена", program.title),
                                     detail: L("Пароль не введён: запущенная программа подписана не разработчиком %@.", program.title),
                                     actions: [.close])
+        case .promptGone:
+            return RemoteHUDContent(tone: .warning, title: L("Запроса пароля уже нет"),
+                                    detail: L("Экран изменился, пока вы нажимали. Ничего не введено."), actions: [.close])
+        case .noCtrlAltDel: return RemoteHUDContent(tone: .warning, title: L("Ctrl+Alt+Del не отправлен"), actions: [.close])
         case .notInFile:
             return RemoteHUDContent(tone: .warning, title: L("Этого подключения нет в файле"),
                                     detail: L("Пароль не введён. Добавьте компьютер с этим ID в файл подключений."),

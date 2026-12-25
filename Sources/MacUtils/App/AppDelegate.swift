@@ -482,6 +482,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         FocusBlur.shared.sync()
         AppStatusItem.shared.sync()
         RemoteConnectionsCenter.syncHotKey()
+        AdminOffer.shared.sync()
         syncDock()
     }
 

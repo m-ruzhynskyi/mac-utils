@@ -31,12 +31,20 @@ public protocol AXNode: AnyObject {
     var detail: String? { get }
     /// Записать в обычное поле не секретный текст (ID компьютера).
     func setText(_ text: String) -> Bool
+    /// `AXIdentifier`: имя, которое элементу дал разработчик программы.
+    var identifier: String? { get }
+    var isEnabled: Bool { get }
+    /// Закрыть меню (`AXCancel`).
+    func cancel() -> Bool
 }
 
 extension AXNode {
     public var placeholder: String? { nil }
     public var detail: String? { nil }
     public func setText(_ text: String) -> Bool { false }
+    public var identifier: String? { nil }
+    public var isEnabled: Bool { true }
+    public func cancel() -> Bool { false }
 }
 
 /// Доступ к дереву интерфейса («Универсальный доступ»).
@@ -50,10 +58,13 @@ public protocol AXAccess: AnyObject {
     func focusedWindow(ofProcess pid: Int32) -> AXNode?
     /// Код ошибки AX при чтении окон процесса (`AXError.rawValue`); nil — прочитались.
     func windowsError(ofProcess pid: Int32) -> Int32?
+    /// Строка меню программы.
+    func menuBar(ofProcess pid: Int32) -> AXNode?
 }
 
 extension AXAccess {
     public func windowsError(ofProcess pid: Int32) -> Int32? { nil }
+    public func menuBar(ofProcess pid: Int32) -> AXNode? { nil }
 }
 
 /// Программы на компьютере: есть ли, открыть ссылку, какой процесс впереди.

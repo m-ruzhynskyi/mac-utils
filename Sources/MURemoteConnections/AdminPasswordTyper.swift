@@ -43,6 +43,10 @@ public enum AdminPasswordFailure: Equatable, Sendable {
     /// Заголовок окна не называет эту запись точно — сначала спросить человека.
     case needsConfirmation
     case untrustedProgram(RemoteProgram)
+    /// Подсказка: к моменту ввода запроса пароля на экране уже нет.
+    case promptGone
+    /// В программе не нашлось её пункта «Отправить Ctrl+Alt+Del», или он не нажимается.
+    case noCtrlAltDel(RemoteProgram)
     case notInFile
     /// Окно называет другое подключение, не то, что выбрали.
     case otherSession
@@ -63,6 +67,8 @@ public enum AdminPasswordFailure: Equatable, Sendable {
         case .mainWindow: return "mainwindow"
         case .needsConfirmation: return "confirm"
         case .untrustedProgram: return "untrusted"
+        case .promptGone: return "promptgone"
+        case .noCtrlAltDel: return "noctrlaltdel"
         case .notInFile: return "notinfile"
         case .otherSession: return "othersession"
         case .noPassword: return "nopassword"
@@ -97,15 +103,15 @@ public final class AdminPasswordTyper {
         public let program: RemoteProgram
         public let title: String
         let pid: Int32
-        let window: AXNode
+        public let window: AXNode
         let focus: AXNode?
     }
 
-    private let ax: AXAccess
-    private let launcher: AppLauncher
+    let ax: AXAccess
+    let launcher: AppLauncher
     private let keyboard: SessionKeyboard
-    private let clock: RemoteClock
-    private let logger: RemoteLogger?
+    let clock: RemoteClock
+    let logger: RemoteLogger?
     public var timing = Timing()
 
     public init(ax: AXAccess, launcher: AppLauncher, keyboard: SessionKeyboard, clock: RemoteClock = SystemClock(),
@@ -120,11 +126,29 @@ public final class AdminPasswordTyper {
     // MARK: - Окно
 
     /// Сеанс, который сейчас впереди.
-    public func frontSession() -> Result<Session, AdminPasswordError> {
-        guard ax.isTrusted else { return fail(.noAccessibility) }
+    /// `quietly` — без записи в журнал: подсказка проверяет окно сама, а не по нажатию человека.
+    public func frontSession(quietly: Bool = false) -> Result<Session, AdminPasswordError> {
+        let result = findFrontSession()
+        if case .failure(let error) = result, !quietly { return fail(error.failure) }
+        return result
+    }
+
+    private func findFrontSession() -> Result<Session, AdminPasswordError> {
+        guard ax.isTrusted else { return .failure(AdminPasswordError(failure: .noAccessibility)) }
+        guard let (program, pid) = frontProgram() else { return .failure(AdminPasswordError(failure: .noSession)) }
+        return find(program, pid)
+    }
+
+    private func frontProgram() -> (RemoteProgram, Int32)? {
         guard let pid = launcher.frontmostProcess, let bundle = launcher.bundleID(ofProcess: pid),
-              let program = RemoteProgram.allCases.first(where: { $0.bundleID == bundle }) else { return fail(.noSession) }
-        return session(program, pid)
+              let program = RemoteProgram.allCases.first(where: { $0.bundleID == bundle }) else { return nil }
+        return (program, pid)
+    }
+
+    /// Окно AnyDesk/TeamViewer впереди — дёшево, без обхода его элементов и проверки подписи.
+    public func frontWindow() -> (window: AXNode, title: String)? {
+        guard ax.isTrusted, let (_, pid) = frontProgram(), let window = ax.focusedWindow(ofProcess: pid) else { return nil }
+        return (window, window.label ?? "")
     }
 
     /// Сеанс программы записи: из панели Mac Utils окно сначала выводится вперёд.
@@ -140,10 +164,17 @@ public final class AdminPasswordTyper {
     }
 
     private func session(_ program: RemoteProgram, _ pid: Int32) -> Result<Session, AdminPasswordError> {
-        guard isGenuine(pid, program) else { return fail(.untrustedProgram(program)) }
-        guard let window = ax.focusedWindow(ofProcess: pid), window.processID == pid else { return fail(.noSession) }
+        let result = find(program, pid)
+        if case .failure(let error) = result { return fail(error.failure) }
+        return result
+    }
+
+    private func find(_ program: RemoteProgram, _ pid: Int32) -> Result<Session, AdminPasswordError> {
+        func refuse(_ failure: AdminPasswordFailure) -> Result<Session, AdminPasswordError> { .failure(AdminPasswordError(failure: failure)) }
+        guard isGenuine(pid, program) else { return refuse(.untrustedProgram(program)) }
+        guard let window = ax.focusedWindow(ofProcess: pid), window.processID == pid else { return refuse(.noSession) }
         let focus = ax.focusedElement(ofProcess: pid)
-        if let problem = Self.problem(window, focus, program) { return fail(problem) }
+        if let problem = Self.problem(window, focus, program) { return refuse(problem) }
         return .success(Session(program: program, title: window.label ?? "", pid: pid, window: window, focus: focus))
     }
 
@@ -180,15 +211,17 @@ public final class AdminPasswordTyper {
     /// `password` вызывается один раз, после всех проверок. nil — пароль набран и Enter нажат. Без вопроса — только в окно,
     /// заголовок которого точно называет запись; иначе `.needsConfirmation`, и `confirmed` — ответ человека.
     /// Заголовок называет другое подключение — отказ и с подтверждением. `records` — весь список.
+    /// `stillAsked` — последний взгляд на экран перед чтением пароля; false — запроса уже нет.
     public func type(into session: Session, record: ConnectionRecord, among records: [ConnectionRecord], confirmed: Bool = false,
-                     password: () async throws -> PasswordLookup) async -> AdminPasswordFailure? {
+                     stillAsked: (() async -> Bool)? = nil, password: () async throws -> PasswordLookup) async -> AdminPasswordFailure? {
         let started = clock.milliseconds
-        let failure = await run(session, record, records, confirmed, password)
+        let failure = await run(session, record, records, confirmed, stillAsked, password)
         logger?.log(.adminPassword(result: failure?.code ?? "typed", milliseconds: clock.milliseconds - started))
         return failure
     }
 
     private func run(_ session: Session, _ record: ConnectionRecord, _ records: [ConnectionRecord], _ confirmed: Bool,
+                     _ stillAsked: (() async -> Bool)?,
                      _ password: () async throws -> PasswordLookup) async -> AdminPasswordFailure? {
         guard ax.isTrusted else { return .noAccessibility }
         switch SessionTitle.permission(session.title, program: session.program, record: record, among: records) {
@@ -201,6 +234,9 @@ public final class AdminPasswordTyper {
         guard isGenuine(session.pid, session.program) else { return .untrustedProgram(session.program) }
         guard await wait(timing.release, until: { !self.keyboard.modifiersHeld }) else { return .modifiersHeld }
         guard !keyboard.capsLockOn else { return .capsLock }
+        if let stillAsked {
+            guard await stillAsked() else { return .promptGone }
+        }
 
         let secret: SecretBuffer
         do {
@@ -237,7 +273,7 @@ public final class AdminPasswordTyper {
     private func canType(_ session: Session) -> Bool { isIntact(session) && !keyboard.modifiersHeld }
 
     /// Впереди тот же процесс, у него то же окно с тем же заголовком (вкладку не сменили) и тот же фокус.
-    private func isIntact(_ session: Session) -> Bool {
+    func isIntact(_ session: Session) -> Bool {
         guard launcher.frontmostProcess == session.pid,
               launcher.bundleID(ofProcess: session.pid) == session.program.bundleID,
               let window = ax.focusedWindow(ofProcess: session.pid), window.isSame(as: session.window),
@@ -249,11 +285,11 @@ public final class AdminPasswordTyper {
         }
     }
 
-    private func isGenuine(_ pid: Int32, _ program: RemoteProgram) -> Bool {
+    func isGenuine(_ pid: Int32, _ program: RemoteProgram) -> Bool {
         launcher.bundleID(ofProcess: pid) == program.bundleID && launcher.teamID(ofProcess: pid) == program.teamID
     }
 
-    private func wait(_ limit: Int, until ready: () -> Bool) async -> Bool {
+    func wait(_ limit: Int, until ready: () -> Bool) async -> Bool {
         let start = clock.milliseconds
         while !ready() {
             guard clock.milliseconds - start < limit else { return false }

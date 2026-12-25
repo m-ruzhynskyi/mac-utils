@@ -22,6 +22,8 @@ enum RemotePref {
     static let timeout = "remoteConnectionsTimeout"
     /// Показывать HUD «Подключено» (ошибки показываются всегда).
     static let notify = "remoteConnectionsNotify"
+    /// Самому предлагать пароль админа, когда Windows на той стороне его просит.
+    static let offerPassword = "remoteConnectionsOfferPassword"
     /// Вкладка «Удалённые» уже добавлена в панель 🔧 (один раз при обновлении).
     static let panelTabAdded = "panelTabsRemoteAdded"
 }
@@ -60,7 +62,13 @@ final class DefaultsRemoteStore: ConnectionsSettingsStore, RemotePreferencesStor
 /// Журнал модуля: события уже без ID, имён и путей — только числа и коды.
 final class RemoteConnectionsLog: RemoteLogger {
     private let logger = Logger(subsystem: "com.mruzhynskyi.macutils", category: "remote")
-    func log(_ event: RemoteLogEvent) { logger.info("\(event.message, privacy: .public)") }
+    func log(_ event: RemoteLogEvent) {
+        switch event {
+        // Редкие и нужные для разбора позже: уровень info в журнале не хранится.
+        case .adminOffer, .ctrlAltDel: logger.notice("\(event.message, privacy: .public)")
+        default: logger.info("\(event.message, privacy: .public)")
+        }
+    }
 }
 
 /// Состояние «Удалённых подключений» для вкладки панели и палитры (⌃⌥⌘A). Вся логика — в модуле MURemoteConnections.
@@ -269,6 +277,17 @@ final class RemoteConnectionsCenter: ObservableObject {
         set { defaults.set(newValue, forKey: RemotePref.notify); objectWillChange.send() }
     }
 
+    /// Подсказка «Ввести пароль» у окна сеанса (`AdminOffer`). Без щелчка ничего не вводится.
+    var offersAdminPassword: Bool {
+        get { defaults.object(forKey: RemotePref.offerPassword) as? Bool ?? true }
+        set { defaults.set(newValue, forKey: RemotePref.offerPassword); objectWillChange.send() }
+    }
+
+    /// Сейчас программа откроет сеанс: какие её окна уже есть. В тестах подменяется.
+    var onConnecting: (RemoteProgram) -> Void = { AdminOffer.shared.connecting($0) }
+    /// Сеанс открылся. В тестах подменяется.
+    var onConnected: (ConnectionRecord, RemoteProgram) -> Void = { AdminOffer.shared.connected($0, $1) }
+
     // MARK: Подключение
 
     private lazy var launcher = WorkspaceLauncher()
@@ -287,6 +306,12 @@ final class RemoteConnectionsCenter: ObservableObject {
     lazy var adminTyper = AdminPasswordTyper(ax: SystemAXAccess(), launcher: launcher, keyboard: SessionProcessKeyboard(),
                                              logger: RemoteConnectionsLog())
     var adminTask: Task<Void, Never>?
+    /// Окно и запись, про которые спросили «Отправить Ctrl+Alt+Del на …?».
+    var ctrlAltDelPending: (AdminPasswordTyper.Session, ConnectionRecord)?
+    /// Надписи пункта Ctrl+Alt+Del — из установленной программы. В тестах подменяется.
+    lazy var ctrlAltDelLabels: (RemoteProgram) -> CtrlAltDelLabels = { [launcher] program in
+        launcher.appURL(bundleID: program.bundleID).map { .load(appURL: $0, program: program) } ?? .builtIn(program)
+    }
     /// Окно и запись, про которые спросили «Ввести пароль админа от …?».
     var adminPending: (session: AdminPasswordTyper.Session, record: ConnectionRecord)?
     var pickAdminRecord: (String, RemoteProgram, @escaping (ConnectionRecord) -> Void) -> Void = {
@@ -332,6 +357,7 @@ final class RemoteConnectionsCenter: ObservableObject {
             // Прежнее подключение сначала заканчивается: у них общие окна программы и общий `connector`.
             await previous?.value
             guard !Task.isCancelled else { return }
+            self?.onConnecting(program)
             var opened = false
             let outcome = await self?.connector.connect(request, provider: provider, password: {
                 try await store.lookupPassword(for: record)
@@ -349,9 +375,18 @@ final class RemoteConnectionsCenter: ObservableObject {
                 ConnectionLists.noteConnected(record, in: self.prefs)
                 self.recents = self.prefs.recentIDs
             }
+            // «Не подтверждено» — обычный итог TeamViewer, хотя сеанс открыт: подсказка сама проверит окно и спросит.
+            if opened, Self.mayHaveSession(outcome) { self.onConnected(record, program) }
             if outcome == .failed(.entryGone) { self.store.reload() }
             // Запасной путь — вставить ID вручную. Только ID: пароль в буфер обмена не попадает никогда.
             if outcome == .unconfirmed(copyID: true) { self.writePlain(record.id) }
+        }
+    }
+
+    static func mayHaveSession(_ outcome: ConnectionOutcome) -> Bool {
+        switch outcome {
+        case .submitted, .unconfirmed: return true
+        default: return outcome.isSuccess
         }
     }
 
@@ -571,6 +606,9 @@ final class RemoteConnectionsCenter: ObservableObject {
         case .typeAdminPassword:
             hud.dismiss()
             confirmAdminPassword()
+        case .sendCtrlAltDel:
+            hud.dismiss()
+            confirmCtrlAltDel()
         case .choose(let program):
             guard let last else { return hud.dismiss() }
             connect(last.record, withPassword: last.withPassword, program: program)

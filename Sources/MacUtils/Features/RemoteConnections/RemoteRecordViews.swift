@@ -427,6 +427,11 @@ struct RemoteDetailsView: View {
                     .buttonStyle(.graphite(.secondary, size: .compact))
                     .help(L("В открытый сеанс: сначала поставьте курсор в поле пароля на удалённом экране"))
             }
+            if record.method == nil {
+                Button("Ctrl+Alt+Del") { center.sendCtrlAltDel(to: record) }
+                    .buttonStyle(.graphite(.secondary, size: .compact))
+                    .help(L("Отправить в открытый сеанс через меню самой программы"))
+            }
             if numbered {
                 Text(L("В файле несколько пар «Логин · Пароль» — показаны все, по порядку."))
                     .font(DS.Font.manrope(12, .regular, relativeTo: .caption)).foregroundStyle(.dsMute)
