@@ -159,6 +159,8 @@ package enum Pref {
     package static let shareAllowMarks = "shareAllowMarks"
     /// Перед первым скрытием плашки трансляции уже показано, как её вернуть.
     package static let shareBarHideExplained = "shareBarHideExplained"
+    /// Куда ведущий перетащил плашку трансляции (JSON `ShareBarPlace`); нет — сверху по центру.
+    package static let shareBarPlace = "shareBarPlace"
     /// Зрители сами переключают, какой монитор ведущего транслируется (без вопроса; ведущему — уведомление).
     /// По умолчанию выключено (приватность): ведущий включает один раз в настройках трансляции.
     package static let shareAllowMonitorSwitch = "shareAllowMonitorSwitch"
