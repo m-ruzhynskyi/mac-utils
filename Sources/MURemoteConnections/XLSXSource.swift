@@ -197,11 +197,11 @@ private final class SheetParser: NSObject, XMLParserDelegate {
     func parser(_ parser: XMLParser, didStartElement element: String, namespaceURI: String?, qualifiedName: String?, attributes a: [String: String]) {
         switch localName(element) {
         case "row":
-            rowNumber = a["r"].flatMap(Int.init) ?? (rowNumber + 1)
+            rowNumber = SheetReference.row(a["r"], after: rowNumber)
             cells = []
             if rows.count >= XLSXSource.maxRows { overflow = true; parser.abortParsing() }
         case "c":
-            column = a["r"].map(Self.columnIndex) ?? cells.count
+            column = a["r"].map(SheetReference.column) ?? cells.count
             type = a["t"] ?? ""
             value = ""
         case "v": inValue = true
@@ -241,14 +241,24 @@ private final class SheetParser: NSObject, XMLParserDelegate {
         while cells.count <= column { cells.append("") }
         cells[column] = text
     }
+}
 
-    /// «AB12» → 27 (с нуля).
-    static func columnIndex(_ ref: String) -> Int {
+/// Номера ячеек и строк листа. В повреждённом файле там может быть что угодно — числа не должны переполняться.
+enum SheetReference {
+    /// «AB12» → 27 (с нуля). Длиннее, чем бывает в Excel, — колонка за пределом `maxColumns` (не читается).
+    static func column(_ ref: String) -> Int {
         var n = 0
         for ch in ref.unicodeScalars {
             guard ch.value >= 65 && ch.value <= 90 || ch.value >= 97 && ch.value <= 122 else { break }
             n = n * 26 + Int(ch.value & 0x1F)
+            if n > XLSXSource.maxColumns { return n }
         }
         return max(n - 1, 0)
+    }
+
+    /// Номер строки из файла; нет или невозможный (в Excel их не больше 1 048 576) — следующий по порядку.
+    static func row(_ ref: String?, after previous: Int) -> Int {
+        guard let n = ref.flatMap(Int.init), (1...1_048_576).contains(n) else { return previous + 1 }
+        return n
     }
 }

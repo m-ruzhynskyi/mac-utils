@@ -249,21 +249,22 @@ public final class RemoteConnector {
         interrupted = nil
         let known = watching ? secureFields(bundleID).filter { f in !(retry.map { $0.field.isSame(as: f) } ?? false) } : []
         let before = watching ? uiProcess(bundleID)?.windows ?? [] : []
+        let leftovers = Leftovers(before, provider.texts)
         trace("start", ["typing=\(typing ? 1 : 0)", "watching=\(watching ? 1 : 0)", "secret=\(hasSecret ? 1 : 0)",
                         "processes=\(processes(bundleID).count)", "windows=\(before.count)", "known=\(known.count)"])
         guard launcher.open(url) else { return .failed(.launchFailed) }
         let unconfirmed = ConnectionOutcome.unconfirmed(copyID: provider.copiesIDWhenUnconfirmed)
         guard request.withPassword else {
-            return watching ? await openOnly(.userChoice, request, provider, known, before, progress) : .openedWithoutPassword(.userChoice)
+            return watching ? await openOnly(.userChoice, request, provider, known, before, leftovers, progress) : .openedWithoutPassword(.userChoice)
         }
         guard trusted else { return .failed(.noAccessibility) }
         guard hasSecret || accountPassword != nil else {
-            return provider.fillsConnectForm ? await openOnly(.notInFile, request, provider, known, before, progress)
+            return provider.fillsConnectForm ? await openOnly(.notInFile, request, provider, known, before, leftovers, progress)
                                              : .openedWithoutPassword(.notInFile)
         }
 
         let target: Target
-        let waited = await waitForField(request, provider, known: known, before: before, expectsPassword: true, progress)
+        let waited = await waitForField(request, provider, known: known, before: before, leftovers, expectsPassword: true, progress)
         trace("waited", ["result=\(waited.code)"])
         switch waited {
         case .found(let t): target = t
@@ -308,7 +309,7 @@ public final class RemoteConnector {
         } else {
             typed.wipe()
             progress(.entered)
-            outcome = await confirm(target, provider, request.record, known: known, before: before)
+            outcome = await confirm(target, provider, request.record, known: known, before: before, leftovers)
         }
         if outcome == .failed(.focusLost) {
             interrupted = (request.record.id, provider.program, target.pid, target.field)
@@ -335,8 +336,9 @@ public final class RemoteConnector {
 
     /// Без ввода пароля, но с проверкой, что программа открылась на этом ID (иначе — вписать его самим).
     private func openOnly(_ reason: ConnectionOutcome.NoPasswordReason, _ request: ConnectRequest, _ provider: RemoteProvider,
-                          _ known: [AXNode], _ before: [AXNode], _ progress: (ConnectionPhase) -> Void) async -> ConnectionOutcome {
-        let waited = await waitForField(request, provider, known: known, before: before, expectsPassword: false, progress)
+                          _ known: [AXNode], _ before: [AXNode], _ leftovers: Leftovers,
+                          _ progress: (ConnectionPhase) -> Void) async -> ConnectionOutcome {
+        let waited = await waitForField(request, provider, known: known, before: before, leftovers, expectsPassword: false, progress)
         trace("waited", ["result=\(waited.code)"])
         switch waited {
         case .found, .noField: return .openedWithoutPassword(reason)
@@ -457,7 +459,7 @@ public final class RemoteConnector {
     /// ещё соединяться, ничего не показывая, а окно пароля придёт позже. Сеанс — только надпись программы
     /// («Waiting for image») или, к концу таймаута, спокойное новое окно с ID в заголовке.
     private func waitForField(_ request: ConnectRequest, _ provider: RemoteProvider, known: [AXNode], before: [AXNode],
-                              expectsPassword: Bool, _ progress: (ConnectionPhase) -> Void) async -> Wait {
+                              _ leftovers: Leftovers, expectsPassword: Bool, _ progress: (ConnectionPhase) -> Void) async -> Wait {
         let bundleID = provider.program.bundleID
         let texts = provider.texts
         let timeout = max(request.timeoutSeconds, 1) * 1000
@@ -490,6 +492,7 @@ public final class RemoteConnector {
                 let firstSeen = processSince ?? now
                 processSince = firstSeen
                 let windows = ui.windows
+                let fresh = leftovers.drop(from: windows, texts)
                 var bare: AXNode?
                 var blocked = false
                 var prompted = false
@@ -518,7 +521,8 @@ public final class RemoteConnector {
                         watch.track(window)
                         continue
                     }
-                    if texts.shows(texts.sessionTexts, in: window) != nil { return .session }
+                    let isLeftover = !fresh.contains { $0.isSame(as: window) }
+                    if !isLeftover, texts.shows(texts.sessionTexts, in: window) != nil { return .session }
                     if texts.shows(texts.progressTexts, in: window) != nil {
                         watch.track(window)
                         blocked = true
@@ -526,6 +530,7 @@ public final class RemoteConnector {
                         continue
                     }
                     if texts.shows(texts.closedTexts, in: window) != nil || texts.isRejection(window) {
+                        if isLeftover { continue }   // осталось от прошлой попытки — не про это подключение
                         blocked = true   // сеанс не открылся — ждём до таймаута, успехом не считаем
                         continue
                     }
@@ -555,7 +560,7 @@ public final class RemoteConnector {
 
                 // Окно этого подключения открыто и без диалогов — сеанс (пока ждём пароль — только окно с ID в заголовке).
                 let calm = !blocked && bare == nil
-                    && windows.contains { w in watch.isTracked(w) && (!expectsPassword || watch.isTitled(w)) }
+                    && fresh.contains { w in watch.isTracked(w) && (!expectsPassword || watch.isTitled(w)) }
                 if calm {
                     let since = calmSince ?? now
                     calmSince = since
@@ -628,13 +633,38 @@ public final class RemoteConnector {
         return window.children.contains { $0.role == "AXSheet" }
     }
 
-    /// Заголовок окна называет этот компьютер: цифры ID (пробелы не в счёт) или алиас.
+    /// Заголовок окна называет этот компьютер: ID (группы цифр через пробел или дефис) или алиас — целиком.
+    /// 234 567 890 внутри «1 234 567 890» — другой компьютер: иначе чужое окно сошло бы за открытый сеанс.
     static func title(of window: AXNode, matches record: ConnectionRecord) -> Bool {
         guard let title = window.label?.lowercased(), !title.isEmpty else { return false }
         let id = record.id.lowercased()
-        if record.isAlias { return title.contains(id) }
-        let digits = id.filter(\.isNumber)
-        return digits.count >= 6 && title.filter(\.isNumber).contains(digits)
+        if record.isAlias {
+            return title.split { !($0.isLetter || $0.isNumber || "._-@".contains($0)) }.contains { $0 == id }
+        }
+        guard id.count >= 6, id.allSatisfy(\.isNumber) else { return false }
+        let grouped = id.map(String.init).joined(separator: #"[\s\-]?"#)
+        let pattern = #"(?<!\d)(?:"# + id + #"|(?<!\d[\s\-])"# + grouped + #")(?!\d)"#
+        return title.range(of: pattern, options: .regularExpression) != nil
+    }
+
+    /// Окна с отказом, «сеанс закрыт» или «жду изображение», открытые ещё до ссылки (от прошлой попытки): об этом
+    /// подключении они ничего не говорят. Надпись из окна ушла — окно снова обычное.
+    private final class Leftovers {
+        private var windows: [AXNode]
+
+        init(_ before: [AXNode], _ texts: ProviderTexts) { windows = before.filter { Self.speaks($0, texts) } }
+
+        private static func speaks(_ window: AXNode, _ texts: ProviderTexts) -> Bool {
+            texts.isRejection(window) || texts.shows(texts.closedTexts, in: window) != nil
+                || texts.shows(texts.sessionTexts, in: window) != nil
+        }
+
+        /// Окна, чьим надписям об отказе и сеансе можно верить: `current` без оставшихся.
+        func drop(from current: [AXNode], _ texts: ProviderTexts) -> [AXNode] {
+            guard !windows.isEmpty else { return current }
+            windows = windows.compactMap { old in current.first { $0.isSame(as: old) } }.filter { Self.speaks($0, texts) }
+            return current.filter { w in !windows.contains { $0.isSame(as: w) } }
+        }
     }
 
     /// «Terminal Session»: всегда «Console» (нажать, если он не выбран), затем «Connect».
@@ -952,7 +982,7 @@ public final class RemoteConnector {
     /// После «ОК»: подключено — только при признаке сеанса (надпись «Waiting for image» или спокойное окно этого
     /// подключения 5 с). Отказ в пароле — неверный пароль; иной «сеанс закрыт» — свой исход; ничего — «не подтверждён».
     private func confirm(_ target: Target, _ provider: RemoteProvider, _ record: ConnectionRecord, known: [AXNode],
-                         before: [AXNode]) async -> ConnectionOutcome {
+                         before: [AXNode], _ leftovers: Leftovers) async -> ConnectionOutcome {
         switch submit(target, provider.texts, provider.program.bundleID) {
         case .pressed: break
         case .notFront:
@@ -974,9 +1004,10 @@ public final class RemoteConnector {
             do { try await clock.sleep(milliseconds: timing.poll) } catch { return .submitted }
             let now = clock.milliseconds
             let windows = ax.windows(ofProcess: target.pid)
-            if windows.contains(where: texts.isRejection) { return .failed(.wrongPassword) }
-            if windows.contains(where: { texts.shows(texts.sessionTexts, in: $0) != nil }) { return .connected }
-            if windows.contains(where: { texts.shows(texts.closedTexts, in: $0) != nil }) { return .sessionClosed }
+            let fresh = leftovers.drop(from: windows, texts)
+            if fresh.contains(where: texts.isRejection) { return .failed(.wrongPassword) }
+            if fresh.contains(where: { texts.shows(texts.sessionTexts, in: $0) != nil }) { return .connected }
+            if fresh.contains(where: { texts.shows(texts.closedTexts, in: $0) != nil }) { return .sessionClosed }
             // После пароля бывает «Terminal Session» или ожидание той стороны — это ещё не подключено; ждём дольше.
             var busy = false
             var blocked = false
@@ -1013,7 +1044,7 @@ public final class RemoteConnector {
                 return .failed(.wrongPassword)
             }
             // Окно пароля-диалог (TeamViewer, отдельное окно AnyDesk) — не сеанс; окно сеанса, в котором был диалог пароля, — да.
-            let calm = !busy && !blocked && windows.contains { w in
+            let calm = !busy && !blocked && fresh.contains { w in
                 watch.isTracked(w) && !(w.isSame(as: target.window) && Self.isDialog(w))
             }
             if calm {

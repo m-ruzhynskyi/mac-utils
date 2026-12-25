@@ -35,6 +35,8 @@ package enum HotKeyID {
     package static let connectPC: UInt32 = 47
     /// ⌃⌥B — скрыть и вернуть плашку трансляции (только пока идёт эфир).
     package static let shareBar: UInt32 = 48
+    /// ⌃⌥⌘U — пароль администратора в открытый сеанс AnyDesk/TeamViewer.
+    package static let adminPassword: UInt32 = 49
     /// ⌘E — новое окно Finder (как Win+E).
-    package static let openFinder: UInt32 = 49
+    package static let openFinder: UInt32 = 51
 }

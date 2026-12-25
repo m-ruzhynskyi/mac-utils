@@ -29,8 +29,13 @@ package struct CGWindowEntry: Equatable, Sendable {
     }
 
     /// Обычные окна видимых Space всех экранов, спереди назад. Быстро (около 1 мс), без Accessibility.
-    package static func onScreen() -> [CGWindowEntry] {
-        let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? []
+    package static func onScreen() -> [CGWindowEntry] { list([.optionOnScreenOnly, .excludeDesktopElements]) }
+
+    /// Записи всех Space. Здесь много служебных и давно закрытых окон — что из этого настоящее, решает вызывающий.
+    package static func all() -> [CGWindowEntry] { list([.optionAll, .excludeDesktopElements]) }
+
+    private static func list(_ options: CGWindowListOption) -> [CGWindowEntry] {
+        let list = CGWindowListCopyWindowInfo(options, kCGNullWindowID) as? [[String: Any]] ?? []
         return list.compactMap(CGWindowEntry.init(info:))
     }
 }

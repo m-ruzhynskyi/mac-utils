@@ -33,7 +33,7 @@ package enum SettingsGroup: String, CaseIterable, Identifiable {
         switch self {
         case .general: return [.general, .features, .hotKeys, .exclusions, .panel]
         case .capture: return [.screenshot, .shots, .qr]
-        case .windowsInput: return [.switcher, .windows, .layout, .textInput, .smoothScroll, .cutPaste, .winKeys, .cheatSheet]
+        case .windowsInput: return [.switcher, .dock, .windows, .layout, .textInput, .smoothScroll, .cutPaste, .winKeys, .cheatSheet]
         case .files: return [.shelf, .downloads, .textEditor]
         case .system: return [.uninstaller, .cleanup, .monitor, .tasks]
         case .media: return [.volume, .videoPlayer, .music]
@@ -71,6 +71,7 @@ extension SettingsSection {
         case .copilot: return L("Слушает звонок и подсказывает ответы в невидимой панели")
         case .hiddenScreen: return L("Claude и ChatGPT не видны в демонстрации экрана ни в одной программе")
         case .winKeys: return L("Ctrl+C, Ctrl+V и Ctrl+X работают как ⌘C, ⌘V и ⌘X.")
+        case .dock: return L("Своя панель на каждом экране: в ней программы, у которых на этом экране есть окна.")
         case .smoothScroll: return L("Колесо обычной мыши прокручивает плавно, как трекпад.")
         case .windows: return L("Как в Windows: перетащите окно за заголовок к краю экрана — оно займёт половину, к углу — четверть, к верхнему краю — весь экран.")
         case .volume: return L("Своя громкость (0–150 %) и выключение звука для каждой программы.")

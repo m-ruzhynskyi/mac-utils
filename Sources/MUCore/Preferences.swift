@@ -55,6 +55,9 @@ package enum Pref {
     package static let smoothSpeed = "smoothScrollSpeed"
     package static let smoothDuration = "smoothScrollDuration"
 
+    /// Свой Dock (MUDock): главный выключатель, по умолчанию выключен.
+    package static let dock = "dockEnabled"
+
     package static let switcher = "appSwitcherEnabled"
     /// "option" — ⌥Tab, "command" — заменить системный ⌘Tab.
     package static let switcherModifier = "appSwitcherModifier"
@@ -357,6 +360,7 @@ package enum Pref {
             smoothScroll: true,
             smoothSpeed: 1.0,
             smoothDuration: 0.35,
+            dock: false,
             switcher: true,
             switcherModifier: "option",
             switcherPreviews: true,

@@ -1,5 +1,5 @@
 /* macOS permission prompts in English. Keys match Resources/Info.plist. */
-"NSAppleEventsUsageDescription" = "Mac Utils controls Finder to get the selected files and the open folder when you cut and paste, and to open a new window with a shortcut.";
+"NSAppleEventsUsageDescription" = "Mac Utils controls Finder to get the selected files and the open folder when you cut and paste, to open a new window with a shortcut and to empty the Trash when you ask, and System Events to hide the system Dock if you ask for it.";
 "NSAudioCaptureUsageDescription" = "Mac Utils changes the volume of individual apps and sends system audio to a screen share without muted apps (such as a call). Nothing is recorded.";
 "NSCameraUsageDescription" = "Eye Contact: Mac Utils takes the camera image, corrects the direction of your gaze and passes it to OBS. The camera is on only while the feature is on; the image is never sent anywhere.";
 "NSLocalNetworkUsageDescription" = "Mac Utils checks whether your Windows PC is reachable for Moonlight when its address is on your home network, and wakes the PC with Wake-on-LAN when you click Wake. It only connects to the Moonlight port and sends a wake packet, no data.";

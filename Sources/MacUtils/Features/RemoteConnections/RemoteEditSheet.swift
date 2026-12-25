@@ -162,9 +162,8 @@ struct RemoteEditSheet: View {
         guard !readOnly else { return }
         showProblems = true
         guard problems.isEmpty else { return }
-        var draft = self.draft
-        draft.program = program
-        if removePassword { draft.password = "" } else if !password.isEmpty { draft.password = password }
+        // Программу пишем, только если её выбрали: пустая в файле так и остаётся «по умолчанию».
+        let draft = self.draft.withPassword(password, remove: removePassword)
         perform { try center.save(draft, replacing: record) }
     }
 
@@ -190,6 +189,7 @@ struct RemoteEditSheet: View {
         case .entryNotFound: return L("Записи больше нет в файле — список обновлён")
         case .unsupported: return L("Этот файл нельзя править без потерь: нужен .xml в UTF-8 с корнем <connections>")
         case .corrupt: return L("После правки файл не читался бы — ничего не записано")
+        case .readFailed: return L("Не удалось прочитать файл")
         case .writeFailed: return L("Файл не записан: нет прав или места. Исходный файл не тронут")
         }
     }

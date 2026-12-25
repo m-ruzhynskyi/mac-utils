@@ -393,6 +393,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         CopilotGlue.shared.shutdown()
         HiddenScreenEngine.shared.shutdown()
         WinterGlue.shared.shutdown()
+        DockGlue.shared.shutdown()
         WarmScreen.shared.shutdown()
         KeepAwake.shared.shutdown()
         AppSwitcher.shared.shutdown()
@@ -460,6 +461,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         HiddenScreenGlue.shared.sync()
         ShareStartNotice.shared.sync(enabled: FeatureGlue.isOn("share"))
         WinterGlue.shared.sync()
+        DockGlue.shared.sync()
         SmoothScroll.shared.sync()
         AppSwitcher.shared.sync()
         ScreenshotService.shared.sync()
@@ -482,6 +484,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         FocusBlur.shared.sync()
         AppStatusItem.shared.sync()
         RemoteConnectionsCenter.syncHotKey()
+        AdminOffer.shared.sync()
         syncDock()
     }
 

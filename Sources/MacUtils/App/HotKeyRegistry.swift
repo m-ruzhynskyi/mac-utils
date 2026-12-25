@@ -12,7 +12,7 @@ import MUTextEditor
 enum HotKeyAction: String, CaseIterable, Identifiable {
     case settings, tools, featureSearch, screenshot, screenshotOCR, dropShelf, annotate, windowPin, fixText, meeting, focus, qr,
          appVolume, layoutFix, textEditor, videoPlayer, remoteConnections, hiddenScreen, hiddenScreenWindow, copilot, copilotAnswer, copilotScreen, copilotPanel,
-         pcDesktop, openOnPC, connectPC, shareBar, openFinder
+         pcDesktop, openOnPC, connectPC, shareBar, adminPassword, openFinder
 
     var id: String { rawValue }
 
@@ -45,6 +45,7 @@ enum HotKeyAction: String, CaseIterable, Identifiable {
         case .openOnPC: return HotKeyID.openOnPC
         case .connectPC: return HotKeyID.connectPC
         case .shareBar: return HotKeyID.shareBar
+        case .adminPassword: return HotKeyID.adminPassword
         case .openFinder: return HotKeyID.openFinder
         }
     }
@@ -78,6 +79,7 @@ enum HotKeyAction: String, CaseIterable, Identifiable {
         case .openOnPC: return L("Открыть выделенную ссылку на ПК")
         case .connectPC: return PCRemoteText.hotKeyTitle
         case .shareBar: return L("Плашка трансляции: скрыть и показать")
+        case .adminPassword: return L("Ввести пароль админа")
         case .openFinder: return L("Открыть Finder")
         }
     }
@@ -98,7 +100,7 @@ enum HotKeyAction: String, CaseIterable, Identifiable {
         case .layoutFix: return .layout
         case .textEditor: return .textEditor
         case .videoPlayer: return .videoPlayer
-        case .remoteConnections: return .remote
+        case .remoteConnections, .adminPassword: return .remote
         case .copilot, .copilotAnswer, .copilotScreen, .copilotPanel: return .copilot
         case .hiddenScreen, .hiddenScreenWindow: return .hiddenScreen
         case .pcDesktop: return .pc
@@ -145,6 +147,8 @@ enum HotKeyAction: String, CaseIterable, Identifiable {
         case .connectPC: return LayoutHotKey(keyCode: kVK_ANSI_R, modifiers: cmdKey | optionKey | controlKey)
         // Регистрируется, только пока идёт трансляция.
         case .shareBar: return LayoutHotKey(keyCode: kVK_ANSI_B, modifiers: controlKey | optionKey)
+        // ⌃⌥⌘U свободна (⌃⌥U — раскладка окон, это другое сочетание). Регистрируется, только когда выбран файл подключений.
+        case .adminPassword: return LayoutHotKey(keyCode: kVK_ANSI_U, modifiers: cmdKey | optionKey | controlKey)
         // Как Win+E. Перекрывает ⌘E программ — об этом сказано у переключателя (`HotKeysPage`).
         case .openFinder: return LayoutHotKey(keyCode: kVK_ANSI_E, modifiers: cmdKey)
         }
