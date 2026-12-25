@@ -339,7 +339,7 @@ final class UISnapshotTests: XCTestCase {
         let saved = MUL10n.language, savedLocalize = FeatureText.localize
         defer { MUL10n.language = saved; FeatureText.localize = savedLocalize }
         FeatureText.localize = { MUL10n.text($0, bundle: "MacUtils_MacUtils") }
-        let pages: [(SettingsSection, CGFloat)] = [(.general, 1400), (.screenshot, 1500), (.wellbeing, 1300), (.layout, 1000)]
+        let pages: [(SettingsSection, CGFloat)] = [(.general, 1400), (.screenshot, 1500), (.wellbeing, 1300), (.layout, 1000), (.dock, 700)]
         for language in [AppLanguage.uk, .en] {
             MUL10n.language = language
             for (section, height) in pages {
@@ -403,6 +403,11 @@ final class UISnapshotTests: XCTestCase {
         bothThemes("pc-links-card-linked", size: NSSize(width: 760, height: 300)) {
             ScrollView { PCLinksCard(service: linked).padding(32) }.background(Color.dsBg)
         }
+    }
+
+    /// Горячие клавиши целиком: внизу — переключатель «Открывать Finder сочетанием ⌘E» с подсказкой.
+    func testHotKeysPage() {
+        bothThemes("settings-hotKeys-full", size: NSSize(width: 760, height: 3000)) { HotKeysPage() }
     }
 
     /// «Windows-ПК → Клавиатура» целиком (тест 321925a): ⌘Q → Alt+F4, ⌘Tab → программы Mac, ⌥Tab → Alt+Tab на ПК.

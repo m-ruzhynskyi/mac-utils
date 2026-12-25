@@ -18,6 +18,10 @@ final class FakeNode: AXNode {
     var reportsLength = true
     var focusable = true
     var isChecked: Bool?
+    var identifier: String?
+    var isEnabled = true
+    var onCancel: (() -> Void)?
+    func cancel() -> Bool { onCancel?(); return onCancel != nil }
     var onPress: (() -> Void)?
     weak var defaultButtonNode: FakeNode?
     weak var ax: FakeAX?
@@ -76,9 +80,13 @@ final class FakeAX: AXAccess {
     var isTrusted = true
     var windows: [Int32: [FakeNode]] = [:]
     var focused: [Int32: FakeNode] = [:]
+    var menuBars: [Int32: FakeNode] = [:]
+    func menuBar(ofProcess pid: Int32) -> AXNode? { menuBars[pid] }
 
     func windows(ofProcess pid: Int32) -> [AXNode] { windows[pid] ?? [] }
     func focusedElement(ofProcess pid: Int32) -> AXNode? { focused[pid] }
+    var focusedWindows: [Int32: FakeNode] = [:]
+    func focusedWindow(ofProcess pid: Int32) -> AXNode? { focusedWindows[pid] }
 
     func show(_ window: FakeNode, pid: Int32) {
         for node in window.descendants() { node.ax = self; node.processID = node.processID ?? pid }

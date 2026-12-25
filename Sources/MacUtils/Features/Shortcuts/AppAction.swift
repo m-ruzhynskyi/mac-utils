@@ -83,6 +83,8 @@ enum MeetingCommand: String, CaseIterable, Sendable {
 /// `macutils://` может открыть любая программа или страница.
 enum AppAction: Equatable {
     case settings, tools, featureSearch
+    /// Новое окно Finder (⌘E).
+    case openFinder
     case editor(path: String?)
     case screenshot, recognizeText, screenshotsFolder, qr, qrScreen, annotate
     case snap(WindowPlacement)
@@ -95,7 +97,7 @@ enum AppAction: Equatable {
     case watch(code: String)
     case viewerMonitor(Int)
     case player, playerOpen(path: String), playerTogglePlay, playerContinue
-    case remoteConnections, pcDesktop
+    case remoteConnections, adminPassword, pcDesktop
     case hiddenScreenToggle, hiddenScreenWindow
     /// Открыть выделенную ссылку на ПК (MOON-5).
     case openOnPC
@@ -130,6 +132,7 @@ enum AppAction: Equatable {
         case .textEditor: self = .editor(path: nil)
         case .videoPlayer: self = .player
         case .remoteConnections: self = .remoteConnections
+        case .adminPassword: self = .adminPassword
         case .copilot: self = .copilotToggle
         case .copilotAnswer: self = .copilotAnswer
         case .copilotScreen: self = .copilotScreen
@@ -140,6 +143,7 @@ enum AppAction: Equatable {
         case .openOnPC: self = .openOnPC
         case .connectPC: self = .connectPC
         case .shareBar: self = .shareBar
+        case .openFinder: self = .openFinder
         }
     }
 
@@ -152,6 +156,7 @@ enum AppAction: Equatable {
         case .settings: SettingsWindowController.shared.show()
         case .tools: ToolsWindowController.shared.show()
         case .featureSearch: FeaturePaletteWindow.shared.toggle()
+        case .openFinder: FinderOpener.open()
         case .editor(let path):
             if let path, !path.isEmpty {
                 EditorWindowController.shared.openFromLink(URL(fileURLWithPath: (path as NSString).expandingTildeInPath))
@@ -201,6 +206,7 @@ enum AppAction: Equatable {
         case .viewerMonitor(let n): ShareViewer.shared.requestDisplay(n)
         case .player: PlayerWindowController.show()
         case .remoteConnections: RemotePaletteController.shared.toggle()
+        case .adminPassword: RemoteConnectionsCenter.shared.typeAdminPassword()
         case .pcDesktop: PCDesktopCenter.hotKey()
         case .copilotToggle: CopilotGlue.shared.toggle()
         case .copilotAnswer: CopilotGlue.shared.answer()

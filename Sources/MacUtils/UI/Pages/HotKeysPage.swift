@@ -14,10 +14,21 @@ struct HotKeyStatus: Equatable {
     let level: Level
     let text: String
 
+    /// Кому «Открыть Finder» уступил своё сочетание.
+    static var finderOwner: HotKeyAction? {
+        HotKeyRegistry.yieldsTo(.openFinder, allowed: { FeatureGlue.catalog.allowsHotKey($0.hotKeyID) })
+    }
+
     @MainActor
     static func of(_ action: HotKeyAction, combo: LayoutHotKey, entries: [HotKeyRegistry.Entry], center: HotKeyCenter) -> HotKeyStatus {
         if action == .featureSearch, let owner = HotKeyRegistry.featureSearchOwner() {
             return HotKeyStatus(level: .warning, text: L("%@ уже у «%@» — поиск функций не работает, выберите ему другое", combo.title, owner.title))
+        }
+        if action == .openFinder {
+            if !HotKeyRegistry.isSwitchedOn(action) { return HotKeyStatus(level: .off, text: L("Функция выключена")) }
+            if let owner = finderOwner {
+                return HotKeyStatus(level: .warning, text: L("%@ уже у «%@» — Finder не открывается, выберите другое", combo.title, owner.title))
+            }
         }
         let duplicates = HotKeyConflicts.duplicates(of: combo, excluding: .action(action), in: entries)
         if let other = duplicates.first {
@@ -57,6 +68,7 @@ struct HotKeysPage: View {
     @ObservedObject private var prefs = HotKeyPrefs.shared
     @ObservedObject private var center = HotKeyCenter.shared
     @AppStorage(Pref.windowSnap) private var windowSnap = true
+    @AppStorage(Pref.finderHotKey) private var finderHotKey = true
     @AppStorage(Pref.windowSnapModifier) private var snapModifier = WindowSnapModifier.controlOption.rawValue
 
     /// Сочетания выключенных функций не показываются и не считаются занятыми (каталог «Функции»).
@@ -95,6 +107,14 @@ struct HotKeysPage: View {
                     }
                     .buttonStyle(.graphite(.secondary))
                 }
+            }
+            GroupLabel("Finder")
+            ListCard {
+                ToggleRow(L("Открывать Finder сочетанием %@", HotKeyRegistry.combo(for: .openFinder).title),
+                          subtitle: L("Новое окно Finder, как Win+E в Windows"), systemImage: "folder", isOn: $finderHotKey)
+            }
+            if !HotKeyRegistry.isCustomized(.openFinder), HotKeyStatus.finderOwner == nil {
+                Footnote(L("Пока включено, ⌘E не доходит до других программ: не сработают поиск выделенного, экспорт и «Извлечь» диск в Finder. Мешает — выберите выше другое сочетание или выключите. В Moonlight, MU Stream, Windows App и нашем текстовом редакторе ⌘E работает как раньше."))
             }
             GroupLabel(L("Раскладка окон"))
             ListCard {

@@ -21,6 +21,11 @@ public enum RemoteProgram: String, Codable, CaseIterable, Sendable {
         }
     }
 
+    /// Требование к подписи работающей программы — одним целым: выдана Apple этому разработчику именно для этой программы.
+    public var signatureRequirement: String {
+        "anchor apple generic and identifier \"\(bundleID)\" and certificate leaf[subject.OU] = \"\(teamID)\""
+    }
+
     public var title: String {
         switch self {
         case .anyDesk: return "AnyDesk"

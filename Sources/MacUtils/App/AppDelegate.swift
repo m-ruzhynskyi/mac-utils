@@ -78,6 +78,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         KeepAwake.shared.observeWake()
         BusyRegistry.shared.installDefaultProviders()
         observeSystemShutdown()
+        FinderOpener.watchFront()
         PanelTabs.migrate()
         hiddenScreenDebug = HiddenScreenDebugSession.startIfRequested()
         // Клавиатура Mac в Moonlight (MOON-2). Все горячие клавиши Mac Utils (снимок экрана, настройки и другие) — текущие
@@ -392,6 +393,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         CopilotGlue.shared.shutdown()
         HiddenScreenEngine.shared.shutdown()
         WinterGlue.shared.shutdown()
+        DockGlue.shared.shutdown()
         WarmScreen.shared.shutdown()
         KeepAwake.shared.shutdown()
         AppSwitcher.shared.shutdown()
@@ -447,6 +449,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func syncFeatures() {
         syncFeatureSearchHotKey()
+        FinderOpener.syncHotKey()
         FinderCutPaste.shared.sync()
         WinKeys.shared.sync()
         MoonlightKeysService.shared.sync()
@@ -458,6 +461,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         HiddenScreenGlue.shared.sync()
         ShareStartNotice.shared.sync(enabled: FeatureGlue.isOn("share"))
         WinterGlue.shared.sync()
+        DockGlue.shared.sync()
         SmoothScroll.shared.sync()
         AppSwitcher.shared.sync()
         ScreenshotService.shared.sync()
@@ -480,6 +484,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         FocusBlur.shared.sync()
         AppStatusItem.shared.sync()
         RemoteConnectionsCenter.syncHotKey()
+        AdminOffer.shared.sync()
         syncDock()
     }
 

@@ -351,6 +351,7 @@ struct SettingsSectionPage: View {
             case .hiddenScreen: HiddenScreenPage()
             case .smoothScroll: SmoothScrollPage()
             case .switcher: SwitcherPage()
+            case .dock: DockPage()
             case .screenshot: ScreenshotPage()
             case .windows: WindowsPage()
             case .volume: VolumePage()

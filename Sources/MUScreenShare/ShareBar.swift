@@ -146,7 +146,7 @@ package final class ShareBar: NSObject, ObservableObject {
                 // Прозрачной — пока окно не исключено из картинки для зрителей.
                 panel.alphaValue = 0
                 panel.orderFrontRegardlessOnScreen()
-                ScreenShare.shared.hideFromViewers { [weak panel] in panel?.alphaValue = 1 }
+                ScreenShare.shared.hideFromViewers { [weak panel] _ in panel?.alphaValue = 1 }
             }
         } else if panel.isVisible {
             panel.orderOut(nil)

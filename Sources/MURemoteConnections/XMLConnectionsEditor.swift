@@ -57,6 +57,20 @@ public struct ConnectionDraft: Equatable, Sendable {
         return out
     }
 
+    /// Ключ избранного записи, которая получится из черновика (`ConnectionRecord.favoriteKey`).
+    public var favoriteKey: String {
+        ConnectionRecord(sourceRow: 0, name: name.trimmingCharacters(in: .whitespacesAndNewlines), id: normalizedID).favoriteKey
+    }
+
+    /// Черновик для записи в файл с новыми паролями из окна правки. Пробелы по краям пароля читатель `.xml` отбрасывает —
+    /// пишем сразу без них (их приносит вставка), а пароль из одних пробелов — «не меняли», а не «убрать».
+    public func withPassword(_ typed: String, remove: Bool) -> ConnectionDraft {
+        var draft = self
+        let password = typed.trimmingCharacters(in: .whitespacesAndNewlines)
+        if remove { draft.password = "" } else if !password.isEmpty { draft.password = password }
+        return draft
+    }
+
     /// ID в том виде, как он пишется в файл: цифры без пробелов или алиас.
     var normalizedID: String { method == nil ? ConnectionID.normalize(id)?.value ?? id : ConnectionsBuilder.idKey(id) }
 }
@@ -68,6 +82,8 @@ public enum XMLEditError: Error, Equatable, Sendable {
     /// Файл не XML, не UTF-8 или устроен так, что правку без потерь не сделать.
     case unsupported
     case corrupt
+    /// Файл не прочитался перед правкой (диск отключён, занят): ничего не менялось.
+    case readFailed
     /// Не записалось (права, диск); исходный файл не тронут.
     case writeFailed
 }
@@ -295,7 +311,7 @@ public enum XMLConnectionsEditor {
         let matches = records.filter {
             $0.id == draft.normalizedID && $0.name == trimmed(draft.name) && $0.group == trimmed(draft.group)
                 && $0.tags == ConnectionsBuilder.splitTags(draft.tags) && $0.note == trimmed(draft.note)
-                && $0.program == draft.program && $0.method == draft.method && $0.account == trimmed(draft.account)
+                && $0.program == (draft.method == nil ? draft.program : nil) && $0.method == draft.method && $0.account == trimmed(draft.account)
         }
         guard !matches.isEmpty else { throw XMLEditError.corrupt }
         for (field, value) in [(ConnectionField.password, draft.password), (.accountPassword, draft.accountPassword)] {

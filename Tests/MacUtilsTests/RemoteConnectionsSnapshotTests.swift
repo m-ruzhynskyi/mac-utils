@@ -202,4 +202,19 @@ final class RemoteConnectionsSnapshotTests: XCTestCase {
             await render(RemoteSettingsPage(center: full), size: NSSize(width: 820, height: 1500), name: "rc18-settings-\(language.rawValue)")
         }
     }
+
+    /// Подсказка «Ввести пароль» у окна сеанса.
+    func testRenderAdminOffer() async throws {
+        let record = ConnectionRecord(sourceRow: 2, name: "Склад, касса 2", id: "123456789", account: "Admin", hasAccountPassword: true)
+        func offer(_ prompt: PasswordPrompt?, exact: Bool = true) -> AdminOffer.Phase {
+            .offer(.offer(prompt, record: record, window: "Касса — AnyDesk", exact: exact))
+        }
+        let admin = PasswordPrompt.User.shown("Admin")
+        let phases = [offer(PasswordPrompt(kind: .signIn, user: admin)), offer(PasswordPrompt(kind: .signIn, user: .shown("Kassa"))),
+                      offer(PasswordPrompt(kind: .signIn, user: .empty)), offer(PasswordPrompt(kind: .elevation, user: admin)), offer(PasswordPrompt(kind: .elevation, user: .unknown)),
+                      offer(PasswordPrompt(kind: .elevation, user: .shown("Kassa")), exact: false), offer(PasswordPrompt(kind: .secureAttention, user: .unknown)), offer(nil), .pill]
+        await render(VStack(alignment: .trailing, spacing: 12) {
+            ForEach(Array(phases.enumerated()), id: \.offset) { _, phase in AdminOfferCard(phase: phase) }
+        }.padding(20).frame(maxHeight: .infinity, alignment: .top), size: NSSize(width: 400, height: 1080), name: "rc18-admin-offer")
+    }
 }

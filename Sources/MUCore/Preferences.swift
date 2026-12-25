@@ -55,6 +55,9 @@ package enum Pref {
     package static let smoothSpeed = "smoothScrollSpeed"
     package static let smoothDuration = "smoothScrollDuration"
 
+    /// Свой Dock (MUDock): главный выключатель, по умолчанию выключен.
+    package static let dock = "dockEnabled"
+
     package static let switcher = "appSwitcherEnabled"
     /// "option" — ⌥Tab, "command" — заменить системный ⌘Tab.
     package static let switcherModifier = "appSwitcherModifier"
@@ -88,6 +91,8 @@ package enum Pref {
     package static let recordingFolder = "recordingFolder"
     package static let recordingCopy = "recordingCopy"
 
+    /// ⌘E — открыть Finder (переключатель на странице «Горячие клавиши»).
+    package static let finderHotKey = "finderHotKeyEnabled"
     package static let windowSnap = "windowSnapEnabled"
     package static let windowSnapDrag = "windowSnapDrag"
     /// Отступ между окнами: 0, 4 или 8 pt.
@@ -355,6 +360,7 @@ package enum Pref {
             smoothScroll: true,
             smoothSpeed: 1.0,
             smoothDuration: 0.35,
+            dock: false,
             switcher: true,
             switcherModifier: "option",
             switcherPreviews: true,
@@ -375,6 +381,7 @@ package enum Pref {
             recordingAudio: false,
             recordingMicrophone: false,
             recordingCopy: true,
+            finderHotKey: true,
             windowSnap: true,
             windowSnapDrag: true,
             windowSnapGap: 0,
