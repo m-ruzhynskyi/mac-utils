@@ -738,6 +738,7 @@ package final class ScreenShare: NSObject, ObservableObject {
                 try? await stream.updateContentFilter(filter)
                 try? await stream.updateConfiguration(config)
                 self.switchingDisplay = false
+                self.refreshVideoFilter()
                 // Экран или окно — зрители видят или теряют мониторы; метки — на новом экране.
                 ShareMarksOverlay.shared.attach(to: filter, display: self.videoDisplayID)
                 ShareRequestQueue.shared.screenChanged()
@@ -915,6 +916,7 @@ package final class ScreenShare: NSObject, ObservableObject {
                 ShareMarksOverlay.shared.attach(to: filter, display: display.displayID)
                 sender.requestKeyFrame()
                 self.recoveringCapture = false
+                self.refreshVideoFilter()
                 self.announceDisplays()
                 return
             }
@@ -1001,6 +1003,8 @@ package final class ScreenShare: NSObject, ObservableObject {
         ShareMarksOverlay.shared.store.clear()
         ShareMarksOverlay.shared.attach(to: filter, display: id)
         ShareRequestQueue.shared.screenChanged()
+        // Пока монитор менялся, список скрытых окон мог измениться.
+        refreshVideoFilter()
         return noticeHidden
     }
 
@@ -1016,27 +1020,28 @@ package final class ScreenShare: NSObject, ObservableObject {
     }
 
     /// Появилось или пропало служебное окно — обновляем, что исключено из картинки.
-    package func refreshVideoFilter() { hideFromViewers {} }
+    package func refreshVideoFilter() { hideFromViewers { _ in } }
 
     /// Обновить фильтр и сообщить, когда он встал: до этого своё окно держим прозрачным, чтобы оно не мелькнуло у зрителей.
     /// Обновления идут по очереди: иначе старый список окон мог лечь поверх нового. Фильтр не встал — сообщаем всё равно
-    /// (окно нужно ведущему), ошибка — в журнал.
-    package func hideFromViewers(then done: @escaping @MainActor () -> Void) {
+    /// (окно нужно ведущему), ошибка — в журнал. Ответ false: зрители ещё могут видеть то, что просили убрать.
+    package func hideFromViewers(then done: @escaping @MainActor (_ isHidden: Bool) -> Void) {
         let before = filterUpdate
         filterUpdate = Task {
             await before?.value
             // Система не ответила — не ждём: иначе плашка осталась бы прозрачной, а следующие обновления встали бы за этим.
-            if await !Self.finishes(within: 3, { await self.updateVideoFilter() }) { Log.capture.error("Трансляция: фильтр окон не обновился за 3 с") }
-            done()
+            let isHidden = await Self.finishes(within: 3) { await self.updateVideoFilter() }
+            if !isHidden { Log.capture.error("Трансляция: фильтр окон не встал") }
+            done(isHidden)
         }
     }
 
-    /// Дождаться работы, но не дольше срока; false — не успела (она может закончиться и позже).
-    package static func finishes(within seconds: Double, _ work: @escaping @MainActor () async -> Void) async -> Bool {
+    /// Дождаться ответа работы, но не дольше срока; не успела — false (она может закончиться и позже).
+    package static func finishes(within seconds: Double, _ work: @escaping @MainActor () async -> Bool) async -> Bool {
         let once = FirstAnswer()
         return await withCheckedContinuation { continuation in
             once.continuation = continuation
-            Task { await work(); once.answer(true) }
+            Task { once.answer(await work()) }
             Task { try? await Task.sleep(for: .seconds(seconds)); once.answer(false) }
         }
     }
@@ -1051,16 +1056,29 @@ package final class ScreenShare: NSObject, ObservableObject {
 
     private var filterUpdate: Task<Void, Never>?
 
-    private func updateVideoFilter() async {
-        guard let id = videoDisplayID, let stream else { return }
+    /// Картинку меняют мимо очереди: монитор, источник или весь захват. Их фильтр мог быть собран раньше нашего и лечь позже.
+    private var isSourceMoving: Bool { switchingDisplay || recoveringCapture }
+
+    /// true — в картинке зрителей точно нет окон, которые сейчас прячем.
+    private func updateVideoFilter() async -> Bool {
+        guard isLive else { return true }
+        // Потока нет, но эфир идёт — захват пересоздаётся. Показывают одно окно или программу — наших окон там нет.
+        guard let stream else { return false }
+        guard let id = videoDisplayID else { return !isSourceMoving }
+        let wasMoving = isSourceMoving
         filterTurn += 1
         let turn = filterTurn
         do {
             let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: false)
-            guard turn == filterTurn, videoDisplayID == id, let display = content.displays.first(where: { $0.displayID == id }) else { return }
+            guard turn == filterTurn, videoDisplayID == id, let display = content.displays.first(where: { $0.displayID == id }) else { return false }
+            let hidden = Self.hiddenWindowNumbers
             try await stream.updateContentFilter(Self.displayFilter(display, content: content))
+            // Опоздали и могли лечь поверх нового фильтра, или список успел измениться — ставим ещё раз.
+            if turn != filterTurn { refreshVideoFilter(); return false }
+            return !wasMoving && !isSourceMoving && self.stream === stream && videoDisplayID == id && hidden.isSuperset(of: Self.hiddenWindowNumbers)
         } catch {
             Log.capture.error("Трансляция: фильтр окон не обновился, код \((error as NSError).code)")
+            return false
         }
     }
 

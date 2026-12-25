@@ -1820,6 +1820,23 @@
         }
       }
     },
+    "Своя панель на каждом экране: в ней программы, у которых на этом экране есть окна." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A separate Dock on each display, showing the apps that have windows there."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Своя панель на кожному екрані: у ній програми, які мають вікна на цьому екрані."
+          }
+        }
+      }
+    },
     "Связь с %@ на Windows-ПК напрямую через Tailscale" : {
       "extractionState" : "manual",
       "localizations" : {

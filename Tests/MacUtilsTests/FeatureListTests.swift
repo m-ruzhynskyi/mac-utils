@@ -121,7 +121,7 @@ final class FeatureListTests: XCTestCase {
             let catalog = FeatureCatalog(features: FeatureList.all, defaults: defaults)
             catalog.registerDefaults()
             XCTAssertFalse(FeatureGlue.existingInstall(defaults))
-            XCTAssertEqual(catalog.migrateIfNeeded(existingInstall: false, persistedKeys: []), [Pref.moonlightKeys])
+            XCTAssertEqual(catalog.migrateIfNeeded(existingInstall: false, persistedKeys: []), [Pref.dock, Pref.moonlightKeys])
             XCTAssertFalse(defaults.bool(forKey: Pref.moonlightKeys), "перехват клавиш Moonlight на чистой установке выключен")
             XCTAssertFalse(catalog.isOn("moonlightKeys"))
             for id in ["pc", "remote", "hiddenScreen", "copilot", "homeLight", "winter", "gaze"] {

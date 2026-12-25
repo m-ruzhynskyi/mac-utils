@@ -94,18 +94,20 @@ final class ShareBarTests: XCTestCase {
     func testHideFromViewersAlwaysReports() async {
         var order: [Int] = []
         await withCheckedContinuation { done in
-            ScreenShare.shared.hideFromViewers { order.append(1) }
-            ScreenShare.shared.hideFromViewers { order.append(2); done.resume() }
+            ScreenShare.shared.hideFromViewers { order.append($0 ? 1 : -1) }
+            ScreenShare.shared.hideFromViewers { order.append($0 ? 2 : -2); done.resume() }
         }
         XCTAssertEqual(order, [1, 2])
     }
 
     /// Система зависла — плашка всё равно появится, очередь идёт дальше.
     func testFilterUpdateHasTimeLimit() async {
-        let late = await ScreenShare.finishes(within: 0.05) { try? await Task.sleep(for: .seconds(1)) }
+        let late = await ScreenShare.finishes(within: 0.05) { try? await Task.sleep(for: .seconds(1)); return true }
         XCTAssertFalse(late)
-        let quick = await ScreenShare.finishes(within: 5) {}
+        let quick = await ScreenShare.finishes(within: 5) { true }
         XCTAssertTrue(quick)
+        let failed = await ScreenShare.finishes(within: 5) { false }
+        XCTAssertFalse(failed, "ошибка системы — не «убрано»")
     }
 
     /// Подсказка `.help` — отдельное окно, которого нет в списке скрытых от зрителей.

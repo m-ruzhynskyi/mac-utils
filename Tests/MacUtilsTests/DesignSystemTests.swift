@@ -36,7 +36,7 @@ final class DesignSystemTests: XCTestCase {
                        ["Общие", "Функции", "Горячие клавиши", "Исключённые программы", "Панель в строке меню"])
         XCTAssertEqual(SettingsGroup.capture.sections.map(\.title), ["Снимки экрана", "Мои снимки", "QR-коды"])
         XCTAssertEqual(SettingsGroup.windowsInput.sections.map(\.title),
-                       ["Переключатель приложений", "Окна", "Раскладка", "Ввод текста", "Плавная прокрутка", "Вырезать и вставить",
+                       ["Переключатель приложений", "Dock", "Окна", "Раскладка", "Ввод текста", "Плавная прокрутка", "Вырезать и вставить",
                         "Клавиши Windows", "Шпаргалка"])
         XCTAssertEqual(SettingsGroup.files.sections.map(\.title), ["Полка", "Загрузки", "Текстовый редактор"])
         XCTAssertEqual(SettingsGroup.system.sections.map(\.title), ["Удаление программ", "Очистка диска", "Монитор системы", "Диспетчер задач"])

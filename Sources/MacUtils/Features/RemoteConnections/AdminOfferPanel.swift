@@ -100,7 +100,7 @@ final class AdminOfferPanel {
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary]
         self.panel = panel
         guard ScreenShare.shared.isLive else { return isHiddenFromViewers = true }
-        ScreenShare.shared.hideFromViewers { [weak self] in
+        ScreenShare.shared.hideFromViewers { [weak self] _ in
             self?.isHiddenFromViewers = true
             self?.update()
         }
