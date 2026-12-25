@@ -1,5 +1,6 @@
 import CoreGraphics
 import Foundation
+import MUCore
 
 // Закрытый API CoreGraphics для виртуальных дисплеев (как в DeskPad/BetterDisplay; объявления — по DeskPad, MIT,
 // https://github.com/Stengo/DeskPad, CGVirtualDisplayPrivate.h). Заголовков в SDK нет, классы есть в CoreGraphics.tbd.
@@ -46,14 +47,17 @@ public final class HiddenDisplay {
     }
 
     /// Производитель «MU» в описании дисплея: по нему скрытый дисплей узнаётся среди активных.
-    public static let vendorID: UInt32 = 0x4D55
+    public static let vendorID = VirtualDisplay.vendorID
 
     public let pointSize: CGSize
     public let hiDPI: Bool
+    /// Место для окон, убранных мини-окном Dock: другая модель, чтобы macOS не путала его со «Скрытым экраном».
+    public let isParking: Bool
     private var display: VirtualDisplayAPI?
     public var displayID: CGDirectDisplayID { display?.displayID ?? kCGNullDirectDisplay }
 
-    public init(pointSize: CGSize = CGSize(width: 1440, height: 900), hiDPI: Bool = true) {
+    public init(pointSize: CGSize = CGSize(width: 1440, height: 900), hiDPI: Bool = true, isParking: Bool = false) {
+        self.isParking = isParking
         self.pointSize = pointSize
         self.hiDPI = hiDPI
     }
@@ -80,7 +84,7 @@ public final class HiddenDisplay {
         // ~110 точек на дюйм: macOS считает дисплей обычным, а не телевизором.
         descriptor.sizeInMillimeters = CGSize(width: pointSize.width / 110 * 25.4, height: pointSize.height / 110 * 25.4)
         descriptor.vendorID = Self.vendorID   // «MU»
-        descriptor.productID = 0x4853  // «HS»
+        descriptor.productID = isParking ? VirtualDisplay.parkingModel : VirtualDisplay.hiddenScreenModel
         descriptor.serialNum = 1
         descriptor.terminationHandler = { _, _ in onTerminate() }
         guard let display = displayType.init(descriptor: descriptor) else { throw Failure.createFailed }
@@ -110,10 +114,7 @@ public final class HiddenDisplay {
     }
 
     public static func physicalDisplays(excluding hidden: CGDirectDisplayID) -> [CGRect] {
-        var count: UInt32 = 0
-        guard CGGetActiveDisplayList(0, nil, &count) == .success, count > 0 else { return [] }
-        var ids = [CGDirectDisplayID](repeating: 0, count: Int(count))
-        guard CGGetActiveDisplayList(count, &ids, &count) == .success else { return [] }
-        return ids.prefix(Int(count)).filter { $0 != hidden }.map(CGDisplayBounds)
+        // Второй свой дисплей — тоже не настоящий: ни курсор, ни окна туда возвращать нельзя.
+        VirtualDisplay.active().filter { $0 != hidden && !VirtualDisplay.isOwn($0) }.map(CGDisplayBounds)
     }
 }

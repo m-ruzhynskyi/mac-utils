@@ -1,5 +1,6 @@
 import AppKit
 import MUCore
+import MUDock
 import MUDesign
 import MUFocus
 import MUWellbeing
@@ -104,6 +105,12 @@ enum AppAction: Equatable {
     /// «Подключиться» к первому ПК по RDP (этап ③, ⌃⌥⌘R).
     case connectPC
     case copilotToggle, copilotAnswer, copilotScreen, copilotPanel
+    /// Активное окно — на панель Dock мини-окном или обратно (⌃⌥⌘D).
+    case dockMiniWindow
+    /// Обвести на активном окне область, за которой следить (⌃⌥⌘S).
+    case dockWatchArea
+    /// Убрать плитку слежения (⌃⌥⌘X).
+    case dockRemoveArea
     case dollarsRemove(path: String, skipFirst: Int?)
     case dollarsFind(path: String)
     case convertEncoding(path: String, TextEncoding, from: TextEncoding?)
@@ -143,7 +150,10 @@ enum AppAction: Equatable {
         case .openOnPC: self = .openOnPC
         case .connectPC: self = .connectPC
         case .shareBar: self = .shareBar
+        case .dockMiniWindow: self = .dockMiniWindow
         case .openFinder: self = .openFinder
+        case .dockWatchArea: self = .dockWatchArea
+        case .dockRemoveArea: self = .dockRemoveArea
         }
     }
 
@@ -215,6 +225,9 @@ enum AppAction: Equatable {
         case .openOnPC: PCLinksGlue.openSelection()
         case .connectPC: PCRemoteCenter.connectPrimary()
         case .shareBar: ShareBar.shared.toggle()
+        case .dockMiniWindow: DockWidgetsCenter.shared.toggleFromKeyboard(DockGlue.focusedWindow())
+        case .dockWatchArea: DockWidgetsCenter.shared.pickArea(DockGlue.focusedWindow())
+        case .dockRemoveArea: DockWidgetsCenter.shared.removeAreaFromKeyboard(DockGlue.focusedWindow())
         case .hiddenScreenToggle:
             let c = HiddenScreenUI.controller
             c.setEnabled(!c.state.isEnabled)

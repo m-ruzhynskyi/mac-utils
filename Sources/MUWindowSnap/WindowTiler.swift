@@ -181,9 +181,9 @@ package final class WindowTiler: ObservableObject {
             var screen = Self.screen(containing: frame)
             var targetFrame = Self.frame(for: target, on: screen, window: frame)
             // Повтор той же половины — на следующий монитор.
-            if target != .center, Self.isClose(frame, targetFrame), NSScreen.screens.count > 1,
-               let index = NSScreen.screens.firstIndex(of: screen) {
-                screen = NSScreen.screens[(index + 1) % NSScreen.screens.count]
+            if target != .center, Self.isClose(frame, targetFrame), NSScreen.visibleToUser.count > 1,
+               let index = NSScreen.visibleToUser.firstIndex(of: screen) {
+                screen = NSScreen.visibleToUser[(index + 1) % NSScreen.visibleToUser.count]
                 targetFrame = Self.frame(for: target, on: screen, window: frame)
             }
             remember(frame, of: window)
@@ -319,7 +319,7 @@ package final class WindowTiler: ObservableObject {
 
     private func updateDragTarget() {
         guard let point = dragPoint else { return }
-        let screens = NSScreen.screens
+        let screens = NSScreen.visibleToUser
         let frames = screens.map(\.frame)
         let mouse = Self.cocoaPoint(fromAX: point)
         guard let index = WindowDragRules.screenIndex(containing: mouse, frames: frames) else {

@@ -40,6 +40,8 @@ package struct DockPanelActions {
     /// Открыть или закрыть список фоновых программ.
     var background: () -> Void = {}
     let settings: () -> Void
+    /// Полоса виджетов при этой стороне значка; nil — виджетов нет.
+    var widgets: ((CGFloat) -> AnyView)?
     /// Запрос «Универсального доступа» из меню; nil — уже выдан.
     let allowWindows: (() -> Void)?
 
@@ -102,6 +104,7 @@ package struct DockPanelView: View {
                     }
             }
             if shown < state.items.count { rest.modifier(DockPointedStyle(pointed: pointed, slot: .rest(shown))) }
+            if !state.widgets.isEmpty, let widgets = actions.widgets { widgets(iconSize) }
             if let background = state.background {
                 DockBackgroundTileView(tile: background, size: iconSize, icon: actions.icon, pointed: pointed, open: actions.background)
             }

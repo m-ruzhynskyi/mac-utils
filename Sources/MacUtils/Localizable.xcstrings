@@ -1085,6 +1085,23 @@
         }
       }
     },
+    "%lld мс" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld ms"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld мс"
+          }
+        }
+      }
+    },
     "%lld процессов" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -3355,6 +3372,23 @@
         }
       }
     },
+    "Активное окно — в Dock или обратно" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Active window to the Dock or back"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Активне вікно — у Dock або назад"
+          }
+        }
+      }
+    },
     "Алиас «%@» у TeamViewer — нужен числовой ID" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -4932,6 +4966,40 @@
         }
       }
     },
+    "Виджеты" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Widgets"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Віджети"
+          }
+        }
+      }
+    },
+    "Виджеты в Dock: «Мини-окно» показывает живую картинку окна или его части, «Монитор» — нагрузку на Mac, «Музыка» управляет «Музыкой» и Spotify. Добавляются на странице «Dock»" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dock widgets: Mini Window shows a live picture of a window or part of it, Monitor shows the load on your Mac, Music controls Music and Spotify. Add them on the Dock page"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Віджети в Dock: «Міні-вікно» показує живе зображення вікна або його частини, «Монітор» — навантаження на Mac, «Музика» керує «Музикою» та Spotify. Додаються на сторінці «Dock»"
+          }
+        }
+      }
+    },
     "Виртуальные машины и удалённые рабочие столы: Ctrl уходит в Windows как есть." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -6305,6 +6373,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Вибрати інший"
+          }
+        }
+      }
+    },
+    "Выбрать область для слежения" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Select area to watch"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Вибрати область для стеження"
           }
         }
       }
@@ -12078,6 +12163,23 @@
         }
       }
     },
+    "Мини-окно с кусочком другой программы, монитор нагрузки и музыка" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A mini window with a piece of another app, a load monitor and music"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Міні-вікно зі шматочком іншої програми, монітор навантаження й музика"
+          }
+        }
+      }
+    },
     "Много" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -15168,6 +15270,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Вікно ШІ поверх усіх вікон"
+          }
+        }
+      }
+    },
+    "Окно в Dock: добавить или убрать" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Window in the Dock: add or remove"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Вікно в Dock: додати або прибрати"
           }
         }
       }
@@ -18789,6 +18908,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Підключення через віддалений робочий стіл"
+          }
+        }
+      }
+    },
+    "Подключения: когда Windows в AnyDesk или TeamViewer просит пароль, у окна появляется подсказка «Ввести пароль». Без вашего клика ничего не вводится" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Connections: when Windows asks for a password in AnyDesk or TeamViewer, a Type Password prompt appears by the window. Nothing is typed until you click"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Підключення: коли Windows в AnyDesk або TeamViewer просить пароль, біля вікна з’являється підказка «Ввести пароль». Без вашого кліку нічого не вводиться"
+          }
+        }
+      }
+    },
+    "Подключения: список компьютеров можно взять и из файлов Numbers, .xls, .ods, .csv и .tsv" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Connections: the list of computers can also come from Numbers, .xls, .ods, .csv, and .tsv files"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Підключення: список комп’ютерів можна взяти й з файлів Numbers, .xls, .ods, .csv і .tsv"
           }
         }
       }
@@ -26681,6 +26834,23 @@
         }
       }
     },
+    "Трансляция: плашка поверх экрана помнит, куда вы её перетащили, и не выходит за край экрана" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Screen sharing: the bar on top of the screen remembers where you dragged it and stays within the screen edges"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Трансляція: плашка поверх екрана пам’ятає, куди ви її перетягнули, і не виходить за край екрана"
+          }
+        }
+      }
+    },
     "Трансляция: плашка поверх экрана — кто смотрит, «Рисовать», «Сменить экран», «Звук», «Завершить». Мешает — «Скрыть», вернуть можно через ⌃⌥B или значок «Эфир» в строке меню" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -27051,6 +27221,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Прибрати зі списку"
+          }
+        }
+      }
+    },
+    "Убрать область слежения" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remove watched area"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Прибрати область стеження"
           }
         }
       }
@@ -30081,6 +30268,23 @@
         }
       }
     },
+    "нет связи" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "offline"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "немає зв’язку"
+          }
+        }
+      }
+    },
     "ничего не убрано" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -31352,6 +31556,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "⌘C, ⌘V і ⌘Tab у Moonlight працюють на ПК як Ctrl і Alt."
+          }
+        }
+      }
+    },
+    "⌘E открывает новое окно Finder, как Win+E в Windows. Сменить сочетание или выключить его можно на странице «Горячие клавиши»" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "⌘E opens a new Finder window, like Win+E on Windows. Change or turn off the shortcut on the Keyboard Shortcuts page"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "⌘E відкриває нове вікно Finder, як Win+E у Windows. Змінити комбінацію або вимкнути її можна на сторінці «Гарячі клавіші»"
           }
         }
       }

@@ -37,6 +37,12 @@ package enum HotKeyID {
     package static let shareBar: UInt32 = 48
     /// ⌃⌥⌘U — пароль администратора в открытый сеанс AnyDesk/TeamViewer.
     package static let adminPassword: UInt32 = 49
+    /// ⌃⌥⌘D — активное окно на панель Dock или обратно.
+    package static let dockMiniWindow: UInt32 = 50
     /// ⌘E — новое окно Finder (как Win+E).
     package static let openFinder: UInt32 = 51
+    /// Рамка на активном окне: за чем следить мини-окну (⌃⌥⌘S).
+    package static let dockWatchArea: UInt32 = 52
+    /// Убрать плитку слежения (⌃⌥⌘X).
+    package static let dockRemoveArea: UInt32 = 53
 }

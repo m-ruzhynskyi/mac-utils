@@ -54,7 +54,8 @@ package final class NowPlaying: NSObject, ObservableObject {
             track.bundle = saved["bundle"] as? String ?? ""
             if !track.title.isEmpty { last = track }
         }
-        lastArtwork = NSImage(contentsOf: Self.lastArtworkURL)
+        // Последний трек был без обложки — в файле осталась чужая.
+        if UserDefaults.standard.dictionary(forKey: Pref.musicLast)?["artwork"] as? Bool != false { lastArtwork = NSImage(contentsOf: Self.lastArtworkURL) }
     }
 
     private static let artworkQueue = DispatchQueue(label: "macutils.nowplaying.artwork", qos: .utility)
@@ -62,11 +63,17 @@ package final class NowPlaying: NSObject, ObservableObject {
     /// Хеш обложки, лежащей в `last-artwork.png` (или показанной как «последняя»).
     private var storedArtworkHash: String?
 
+    private static func save(_ track: Track, hasArtwork: Bool) {
+        UserDefaults.standard.set(["title": track.title, "artist": track.artist, "app": track.app, "bundle": track.bundle, "artwork": hasArtwork],
+                                  forKey: Pref.musicLast)
+    }
+
     private func remember(_ track: Track, artwork: NSImage?, artworkHash: String?, artworkData: Data?) {
         if last?.title != track.title || last?.artist != track.artist {
-            UserDefaults.standard.set(["title": track.title, "artist": track.artist, "app": track.app, "bundle": track.bundle],
-                                      forKey: Pref.musicLast)
+            Self.save(track, hasArtwork: artwork != nil)
             last = track
+            // Обложка прошлого трека — могла быть от другой программы.
+            if artwork == nil { (lastArtwork, storedArtworkHash) = (nil, nil) }
         }
         // Обложка приходит с каждым событием помощника: на диск пишем, только если изменилось содержимое,
         // и не на главном потоке.
@@ -74,6 +81,7 @@ package final class NowPlaying: NSObject, ObservableObject {
               ArtworkFingerprint.shouldStore(newHash: artworkHash, lastStoredHash: storedArtworkHash) else { return }
         storedArtworkHash = artworkHash
         lastArtwork = artwork
+        Self.save(track, hasArtwork: true)
         let url = Self.lastArtworkURL
         // Одна очередь по порядку и атомарная запись: две быстрые смены обложки не перепутаются, недописанный файл не прочитается.
         Self.artworkQueue.async {
@@ -122,8 +130,21 @@ package final class NowPlaying: NSObject, ObservableObject {
 
     private var process: Process?
     private var input: FileHandle?
-    private var users = 0
+    package private(set) var users = 0
     private var stopWork: DispatchWorkItem?
+    /// Перезапуски подряд без единого ответа: помощник, который не загружается вовсе, не дёргаем бесконечно.
+    private var restarts = 0
+    private static let maxRestarts = 3
+    /// Проработал столько — следующее падение считаем новым. По первому ответу нельзя: тот, что падает сразу после него,
+    /// перезапускался бы вечно.
+    static let steady: TimeInterval = 60
+    private var startedAt: TimeInterval = 0
+
+    /// Который это перезапуск подряд; nil — хватит.
+    static func nextRestart(after restarts: Int, ranFor: TimeInterval) -> Int? {
+        let next = (ranFor >= steady ? 0 : restarts) + 1
+        return next <= maxRestarts ? next : nil
+    }
     private var lines = LineBuffer()
     private var outputHandle: FileHandle?
     /// Хеш данных обложки текущего трека: по нему решаем, пересоздавать ли NSImage.
@@ -147,6 +168,13 @@ package final class NowPlaying: NSObject, ObservableObject {
         }
         stopWork = work
         DispatchQueue.main.asyncAfter(deadline: .now() + 60, execute: work)
+    }
+
+    /// Остановить помощника сразу, без минуты ожидания, если плеер больше никому не нужен.
+    package func stopIfUnused() {
+        guard users == 0 else { return }
+        stopWork?.cancel()
+        stop()
     }
 
     private func start() {
@@ -195,6 +223,7 @@ package final class NowPlaying: NSObject, ObservableObject {
         do {
             try process.run()
             self.process = process
+            startedAt = ProcessInfo.processInfo.systemUptime
             self.input = input.fileHandleForWriting
             outputHandle = output.fileHandleForReading
             lines.reset()
@@ -222,6 +251,12 @@ package final class NowPlaying: NSObject, ObservableObject {
         artwork = nil
         artworkHash = nil
         failed = true
+        // Пока плеер на экране, пробуем снова: на панели Dock он виден всегда, и сам бы не ожил.
+        guard users > 0, let next = Self.nextRestart(after: restarts, ranFor: ProcessInfo.processInfo.systemUptime - startedAt) else { return }
+        restarts = next
+        DispatchQueue.main.asyncAfter(deadline: .now() + Double(restarts) * 5) { [weak self] in
+            MainActor.assumeIsolated { if let self, self.users > 0 { self.start() } }
+        }
     }
 
     private func receive(_ data: Data) {
@@ -268,6 +303,8 @@ package final class NowPlaying: NSObject, ObservableObject {
     }
 
     package func toggle() {
+        // Время до паузы уже прошло: иначе линия прыгнула бы назад до ответа плеера.
+        if let now = track?.position() { track?.elapsed = now; track?.receivedAt = Date() }
         track?.playing.toggle()
         send("toggle")
     }

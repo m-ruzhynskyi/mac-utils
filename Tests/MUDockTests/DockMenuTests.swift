@@ -91,6 +91,38 @@ final class DockMenuTests: XCTestCase {
         }
     }
 
+    /// Правый клик и Control + клик по самой панели: меню открывает она, а не SwiftUI — на кнопке macOS 27 его теряет.
+    func testPanelOpensMenuItself() throws {
+        let state = DockPanelState(displayID: 1, items: [item(7), item(8, "b")], isCovered: false, space: DockSpaceKey(uuid: "1", display: "D"), trash: .full, displayUUID: "D")
+        for isLive in [false, true] {
+            let panel = DockPanel(), visible = CGRect(x: 0, y: 0, width: 800, height: 600)
+            panel.update(state, visible: visible, actions: DockPanelActions(hidesTips: isLive, icon: { _ in NSImage() }, app: control()))
+            panel.setShown(true)
+            var log: [String] = []
+            panel.onMenu = { log.append("closed") }
+            panel.popUp = { menu, _, view in
+                menu.delegate?.menuNeedsUpdate?(menu)
+                log.append(menu.items.contains { $0.title == L("Скрыть") } ? "app" : menu.items.contains { $0.title == L("Очистить Корзину") } ? "trash" : "panel")
+            }
+            func click(_ type: NSEvent.EventType, _ flags: NSEvent.ModifierFlags = [], x: CGFloat) throws -> [String] {
+                log = []
+                let at = panel.convertPoint(fromScreen: CGPoint(x: x, y: panel.dockFrame.midY))
+                panel.sendEvent(try XCTUnwrap(NSEvent.mouseEvent(with: type, location: at, modifierFlags: flags, timestamp: 0, windowNumber: panel.windowNumber,
+                                                                 context: nil, eventNumber: 0, clickCount: 1, pressure: 1)))
+                return log
+            }
+            let size = DockMetrics.fit(state, visible: visible).iconSize
+            func x(_ slot: DockSlot) -> CGFloat { DockMetrics.center(slot, iconSize: size, state: state, panel: panel.dockFrame).x }
+            for (slot, menu) in [(DockSlot.item(0), "app"), (.item(1), "app"), (.trash, "trash")] {
+                // Во время эфира меню нет, но превью правый клик всё равно убирает.
+                XCTAssertEqual(try click(.rightMouseDown, x: x(slot)), isLive ? ["closed"] : ["closed", menu], "\(slot)")
+                XCTAssertEqual(try click(.leftMouseDown, .control, x: x(slot)), isLive ? ["closed"] : ["closed", menu], "\(slot), Control")
+            }
+            XCTAssertEqual(try click(.rightMouseDown, x: panel.dockFrame.minX + 4), isLive ? ["closed"] : ["closed", "panel"])
+            panel.orderOut(nil)
+        }
+    }
+
     private var pinTitles: [String] { [L("Закрепить на этом мониторе"), L("Закрепить на всех мониторах"), L("Закрепить в этом Space")] }
 
     /// Только пункты самой программы: общие настройки — в меню пустого места.

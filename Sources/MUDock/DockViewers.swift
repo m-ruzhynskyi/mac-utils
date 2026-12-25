@@ -61,9 +61,11 @@ package struct DockExposure: Equatable, Sendable {
 }
 
 extension DockPanelState {
-    /// Для зрителей: без программ, выбранных в «Скрытом экране». `isChosen` nil — неизвестно, тоже убираем.
+    /// Для зрителей: без программ, выбранных в «Скрытом экране» (`isChosen` nil — неизвестно, тоже убираем), и без всей полосы виджетов:
+    /// на мини-окнах и в «Музыке» — содержимое чужих окон, «Монитор» называет самую тяжёлую программу.
     package func cleaned(_ isChosen: (String?) -> Bool?) -> DockPanelState {
         var state = self
+        state.widgets = .none
         state.items = items.filter { isChosen($0.bundleID) == false }
         state.background = background.map { DockBackgroundTile(apps: $0.apps.filter { isChosen($0.bundleID) == false }, suggested: $0.suggested) }
         return state

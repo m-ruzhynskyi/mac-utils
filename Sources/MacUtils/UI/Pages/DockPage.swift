@@ -65,6 +65,12 @@ struct DockPage: View {
                           systemImage: "eye.slash", isOn: Binding(
                               get: { dock.settings.hidesSystemDock },
                               set: { if $0 { asksConsent = true } else { dock.setHidesSystemDock(false) } }))
+                Row(L("Виджеты"), subtitle: L("Мини-окно с кусочком другой программы, монитор нагрузки и музыка"), systemImage: "square.grid.2x2") {
+                    Button(L("Настроить")) { DockWidgetsWindow.shared.show() }.buttonStyle(.graphite(.secondary, size: .compact))
+                }
+                HotKeyRecorderRow(action: .dockMiniWindow, title: L("Активное окно — в Dock или обратно"))
+                HotKeyRecorderRow(action: .dockWatchArea, title: L("Выбрать область для слежения"))
+                HotKeyRecorderRow(action: .dockRemoveArea, title: L("Убрать область слежения"))
             }
             .disabled(!enabled)
             if let problem = dock.systemProblem {

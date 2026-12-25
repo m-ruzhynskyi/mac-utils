@@ -12,7 +12,7 @@ import MUTextEditor
 enum HotKeyAction: String, CaseIterable, Identifiable {
     case settings, tools, featureSearch, screenshot, screenshotOCR, dropShelf, annotate, windowPin, fixText, meeting, focus, qr,
          appVolume, layoutFix, textEditor, videoPlayer, remoteConnections, hiddenScreen, hiddenScreenWindow, copilot, copilotAnswer, copilotScreen, copilotPanel,
-         pcDesktop, openOnPC, connectPC, shareBar, adminPassword, openFinder
+         pcDesktop, openOnPC, connectPC, shareBar, adminPassword, dockMiniWindow, openFinder, dockWatchArea, dockRemoveArea
 
     var id: String { rawValue }
 
@@ -46,7 +46,10 @@ enum HotKeyAction: String, CaseIterable, Identifiable {
         case .connectPC: return HotKeyID.connectPC
         case .shareBar: return HotKeyID.shareBar
         case .adminPassword: return HotKeyID.adminPassword
+        case .dockMiniWindow: return HotKeyID.dockMiniWindow
         case .openFinder: return HotKeyID.openFinder
+        case .dockWatchArea: return HotKeyID.dockWatchArea
+        case .dockRemoveArea: return HotKeyID.dockRemoveArea
         }
     }
 
@@ -80,7 +83,10 @@ enum HotKeyAction: String, CaseIterable, Identifiable {
         case .connectPC: return PCRemoteText.hotKeyTitle
         case .shareBar: return L("Плашка трансляции: скрыть и показать")
         case .adminPassword: return L("Ввести пароль админа")
+        case .dockMiniWindow: return L("Окно в Dock: добавить или убрать")
         case .openFinder: return L("Открыть Finder")
+        case .dockWatchArea: return L("Выбрать область для слежения")
+        case .dockRemoveArea: return L("Убрать область слежения")
         }
     }
 
@@ -107,6 +113,7 @@ enum HotKeyAction: String, CaseIterable, Identifiable {
         case .openOnPC: return .pc
         case .connectPC: return .pc
         case .shareBar: return .share
+        case .dockMiniWindow, .dockWatchArea, .dockRemoveArea: return .dock
         }
     }
 
@@ -149,8 +156,14 @@ enum HotKeyAction: String, CaseIterable, Identifiable {
         case .shareBar: return LayoutHotKey(keyCode: kVK_ANSI_B, modifiers: controlKey | optionKey)
         // ⌃⌥⌘U свободна (⌃⌥U — раскладка окон, это другое сочетание). Регистрируется, только когда выбран файл подключений.
         case .adminPassword: return LayoutHotKey(keyCode: kVK_ANSI_U, modifiers: cmdKey | optionKey | controlKey)
+        // ⌃⌥⌘D свободна: ⌃⌥D — «Полка», ⌥⌘D — системный Dock. Регистрируется, только пока Dock включён (`DockGlue`).
+        case .dockMiniWindow: return LayoutHotKey(keyCode: kVK_ANSI_D, modifiers: cmdKey | optionKey | controlKey)
         // Как Win+E. Перекрывает ⌘E программ — об этом сказано у переключателя (`HotKeysPage`).
         case .openFinder: return LayoutHotKey(keyCode: kVK_ANSI_E, modifiers: cmdKey)
+        // ⌃⌥⌘W занята: «Рабочий стол ПК». ⌃⌥⌘S свободна; ⌥⇧S — «Подсказчик», это другое сочетание.
+        case .dockWatchArea: return LayoutHotKey(keyCode: kVK_ANSI_S, modifiers: cmdKey | optionKey | controlKey)
+        // ⌃⌥⌘X свободна: ⇧⌘X и ⌥⇧⌘X — снимок экрана, это другие сочетания.
+        case .dockRemoveArea: return LayoutHotKey(keyCode: kVK_ANSI_X, modifiers: cmdKey | optionKey | controlKey)
         }
     }
 

@@ -1,5 +1,6 @@
 import Darwin
 import Foundation
+import IOKit
 import IOKit.ps
 import MUTextEditor
 
@@ -84,6 +85,27 @@ enum SystemStats {
                       purgeablePages: UInt64(stats.purgeable_count), wiredPages: UInt64(stats.wire_count),
                       compressedPages: UInt64(stats.compressor_page_count),
                       total: ProcessInfo.processInfo.physicalMemory)
+    }
+
+    // MARK: - Видеокарта
+
+    /// Доля занятости (0…1) самой загруженной видеокарты — то же число, что в «Мониторинге системы».
+    static func gpuUsage() -> Double? {
+        var iterator: io_iterator_t = 0
+        guard IOServiceGetMatchingServices(kIOMainPortDefault, IOServiceMatching("IOAccelerator"), &iterator) == KERN_SUCCESS else { return nil }
+        defer { IOObjectRelease(iterator) }
+        var most: Double?
+        while case let service = IOIteratorNext(iterator), service != 0 {
+            defer { IOObjectRelease(service) }
+            guard let stats = IORegistryEntryCreateCFProperty(service, "PerformanceStatistics" as CFString, kCFAllocatorDefault, 0)?
+                .takeRetainedValue() as? [String: Any], let value = gpuUsage(stats) else { continue }
+            most = max(most ?? 0, value)
+        }
+        return most
+    }
+
+    static func gpuUsage(_ stats: [String: Any]) -> Double? {
+        (stats["Device Utilization %"] as? NSNumber).map { min(max($0.doubleValue / 100, 0), 1) }
     }
 
     // MARK: - Диск

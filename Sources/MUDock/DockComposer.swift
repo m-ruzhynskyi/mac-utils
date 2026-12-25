@@ -121,6 +121,8 @@ package struct DockPanelState: Equatable, Sendable {
     package let spaceNumber: Int?
     /// Корзина в конце панели; nil — выключена.
     package let trash: DockTrashState?
+    /// Место виджетов; состав о них не знает, ставит `DockController`.
+    package var widgets = DockWidgetSpan.none
     /// Плитка «Фоновые» перед корзиной; nil — выключена.
     package var background: DockBackgroundTile?
     /// Мест после программ: плитка и корзина занимают их, как ещё одна иконка.
@@ -252,10 +254,11 @@ package enum DockMetrics {
     /// Иконки сначала уменьшаются до `minIconSize`, а что не поместилось и так — уходит под «+N» (она занимает одно место).
     /// `length` — сторона экрана, вдоль которой стоит панель.
     package static func fit(count: Int, length: CGFloat, state: DockPanelState) -> (iconSize: CGFloat, shown: Int) {
-        guard count > 0 else { return (state.iconSize, 0) }
+        let most = min(state.iconSize, state.widgets.iconSize)
+        guard count > 0 else { return (most, 0) }
         let extra = state.placement.isVertical ? dots : 0
-        let room = length - 2 * (padding + gap) + spacing - (state.spaceNumber == nil ? 0 : number + spacing)
-        let size = min(state.iconSize, (room / CGFloat(count + state.tail) - spacing - extra).rounded(.down))
+        let room = length - 2 * (padding + gap) + spacing - (state.spaceNumber == nil ? 0 : number + spacing) - state.widgets.room
+        let size = min(most, (room / CGFloat(count + state.tail) - spacing - extra).rounded(.down))
         if size >= minIconSize { return (size, count) }
         return (minIconSize, min(count, max(0, Int(room / (minIconSize + spacing + extra)) - 1 - state.tail)))
     }

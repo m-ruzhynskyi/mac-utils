@@ -391,6 +391,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Плеер: место запоминается и при выходе с открытым окном.
         for controller in PlayerWindowController.windows { controller.model.savePosition() }
         CopilotGlue.shared.shutdown()
+        // До «Скрытого экрана»: пока он включён, известно, какие окна показывать нельзя.
+        WindowParking.shared.shutdown()
         HiddenScreenEngine.shared.shutdown()
         WinterGlue.shared.shutdown()
         DockGlue.shared.shutdown()

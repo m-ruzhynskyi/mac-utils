@@ -79,6 +79,8 @@ final class DockWindowCatalog {
     let spaces = DockSpaces()
     private typealias Elsewhere = (seen: Set<CGWindowID>, at: TimeInterval, windows: [DockWindow])
     private var elsewhere: Elsewhere = ([], -1000, [])
+    /// Своя у виджетов: программы и окна у них другие, общая память сбивала бы панель.
+    private var widgetElsewhere: Elsewhere = ([], -1000, [])
     private var single: Elsewhere = ([], -1000, [])
     var changed: () -> Void = {}
 
@@ -153,11 +155,24 @@ final class DockWindowCatalog {
         return self[keyPath: cache].windows.filter { apps[$0.pid] == false }
     }
 
+    /// Окна всех Space и свёрнутые для виджетов. Память не меняет и программы не опрашивает.
+    func everywhere(visible: [CGWindowEntry], apps: [pid_t: Bool]) -> [DockWindow] {
+        let ids = Set(visible.map(\.id))
+        let away = memory.filter { apps[$0.key] != nil }.sorted { $0.key < $1.key }.flatMap { pid, memory in
+            memory.away(appHidden: apps[pid] ?? false, visible: ids).map { DockWindow(id: $0.id, pid: pid, frame: $0.frame, isAway: true) }
+        }
+        let awayIDs = Set(away.map(\.id))
+        let shown = visible.filter { apps[$0.pid] != nil }.map(DockWindow.init)
+        let others = elsewhere(visible: ids, apps: apps, cache: \.widgetElsewhere).filter { !awayIDs.contains($0.id) }
+        return (shown + others).filter { memory[$0.pid]?.isService($0.id) != true } + away
+    }
+
     /// Dock выключили: заголовки чужих окон не держим.
     func forget() {
         generation += 1
         memory = [:]
         elsewhere = ([], -1000, [])
+        widgetElsewhere = ([], -1000, [])
     }
 
     func title(_ id: CGWindowID, pid: pid_t) -> String { memory[pid]?.facts[id]?.title ?? "" }
