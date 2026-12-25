@@ -32,7 +32,7 @@ final class HotKeyRegistryTests: XCTestCase {
             .videoPlayer: "⌃⌥⌘P (З)", .remoteConnections: "⌃⌥⌘A",
             .copilot: "⌥⇧M", .copilotAnswer: "⌥⇧A", .copilotScreen: "⌥⇧S", .copilotPanel: "⌥⇧P (З)",
             .hiddenScreen: "⌥⇧H", .hiddenScreenWindow: "⌥Пробел", .pcDesktop: "⌃⌥⌘W", .openOnPC: "⌃⌥⌘O", .connectPC: "⌃⌥⌘R",
-            .shareBar: "⌃⌥B", .dockMiniWindow: "⌃⌥⌘D", .dockWatchArea: "⌃⌥⌘S", .dockRemoveArea: "⌃⌥⌘X",
+            .shareBar: "⌃⌥B", .adminPassword: "⌃⌥⌘U", .dockMiniWindow: "⌃⌥⌘D", .openFinder: "⌘E", .dockWatchArea: "⌃⌥⌘S", .dockRemoveArea: "⌃⌥⌘X",
         ]
         for action in HotKeyAction.allCases {
             XCTAssertEqual(HotKeyRegistry.combo(for: action, defaults: defaults).title, expected[action], action.rawValue)
@@ -153,9 +153,9 @@ final class HotKeyRegistryTests: XCTestCase {
         XCTAssertNotNil(HotKeyConflicts.system(combo(kVK_UpArrow, controlKey)), "Mission Control")
         XCTAssertNil(HotKeyConflicts.system(combo(kVK_ANSI_D, controlKey | optionKey)))
         XCTAssertNil(HotKeyConflicts.system(combo(kVK_ANSI_X, cmdKey | shiftKey)), "⌘⇧X не считается стандартной командой")
-        // Из сочетаний по умолчанию системное перекрывает только ⌘] Раскладки (о нём и раньше предупреждали).
+        // Из сочетаний по умолчанию системное перекрывают ⌘] Раскладки и ⌘E «Открыть Finder» (о нём сказано у переключателя).
         let flagged = HotKeyAction.allCases.filter { HotKeyConflicts.system($0.defaultCombo) != nil }
-        XCTAssertEqual(flagged, [.layoutFix])
+        XCTAssertEqual(flagged, [.layoutFix, .openFinder])
     }
 }
 

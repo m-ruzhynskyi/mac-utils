@@ -51,6 +51,9 @@ enum StatusMenu {
             Entry(feature: "wellbeing") { [keepAwake()] },
             Entry(feature: "focus") { [action(L("Фокус"), "scope", .focus, key: .focus)] },
             Entry(feature: "remote") { [action(L("Удалённые подключения"), "network", .remoteConnections, key: .remoteConnections)] },
+            Entry(feature: "remote", primary: false) {
+                RemoteConnectionsCenter.hasFile() ? [action(L("Ввести пароль админа"), "key", .adminPassword, key: .adminPassword)] : []
+            },
             Entry(feature: "pc") { [action(L("Рабочий стол ПК"), "pc", .pcDesktop, key: .pcDesktop)] },
             Entry(feature: "hiddenScreen") { trimmed(HiddenScreenGlue.shared.menuItems()) },
             Entry(feature: "copilot") { [copilot()] },
@@ -65,9 +68,11 @@ enum StatusMenu {
         let plan = FeatureMenu.plan(entries, catalog: FeatureGlue.catalog, favorites: favorites,
                                     feature: \.feature, primary: \.primary)
         for section in plan {
+            let items = section.entries.flatMap { $0.make() }
+            guard !items.isEmpty else { continue }
             if !menu.items.isEmpty { menu.addItem(.separator()) }
             menu.addItem(.sectionHeader(title: section.title))
-            for entry in section.entries { entry.make().forEach(menu.addItem) }
+            items.forEach(menu.addItem)
         }
         if !menu.items.isEmpty { menu.addItem(.separator()) }
         menu.addItem(action(L("Открыть панель"), "wrench.and.screwdriver", .tools, key: .tools) { AppStatusItem.shared.openPanelOrWindow() })

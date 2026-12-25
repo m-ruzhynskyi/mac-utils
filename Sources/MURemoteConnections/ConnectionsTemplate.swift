@@ -110,6 +110,9 @@ public enum ConnectionsFilePermissions {
 
     /// «Поставить 600» — только по нажатию пользователя.
     public static func restrict(_ url: URL) throws {
-        try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
+        // Документ Numbers бывает папкой: без права входа (700) её не открыл бы и сам владелец.
+        var isDirectory: ObjCBool = false
+        FileManager.default.fileExists(atPath: url.path, isDirectory: &isDirectory)
+        try FileManager.default.setAttributes([.posixPermissions: isDirectory.boolValue ? 0o700 : 0o600], ofItemAtPath: url.path)
     }
 }

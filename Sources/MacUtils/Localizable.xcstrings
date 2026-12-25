@@ -103,19 +103,36 @@
         }
       }
     },
-    "%@ · правка — в Excel" : {
+    "%@ · поле имени пустое" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@ · edit it in Excel"
+            "value" : "%@ · user name field is empty"
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@ · редагування — в Excel"
+            "value" : "%@ · поле імені порожнє"
+          }
+        }
+      }
+    },
+    "%@ · правка — в %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ · edit it in %@"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ · редагування — в %@"
           }
         }
       }
@@ -133,6 +150,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%@ · зміни одразу записуються у файл"
+          }
+        }
+      }
+    },
+    "%@ · проверьте поле имени" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ · check the user name field"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ · перевірте поле імені"
           }
         }
       }
@@ -167,6 +201,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%@ · запитає %@"
+          }
+        }
+      }
+    },
+    "%@ · только просмотр" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ · view only"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ · лише перегляд"
           }
         }
       }
@@ -511,6 +562,23 @@
         }
       }
     },
+    "%@ уже у «%@» — Finder не открывается, выберите другое" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ is already used by “%@” — Finder won’t open, choose another one"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ уже має «%@» — Finder не відкривається, виберіть іншу"
+          }
+        }
+      }
+    },
     "%@ уже у «%@» — поиск функций не работает, выберите ему другое" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -596,6 +664,23 @@
         }
       }
     },
+    "%@. Во время сеанса поставьте курсор в поле пароля на удалённом экране и нажмите: пароль учётной записи из файла введётся сам" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@. During a session, place the cursor in the password field on the remote screen and press it: the account password from the file is typed for you"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@. Під час сеансу поставте курсор у поле пароля на віддаленому екрані й натисніть: пароль облікового запису з файлу введеться сам"
+          }
+        }
+      }
+    },
     "%@. Всё выше собрано из них; пароли скрыты" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -609,6 +694,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%@. Усе вище зібрано з них; паролі приховано"
+          }
+        }
+      }
+    },
+    "%@. Не подошёл? Включите на том компьютере английскую раскладку." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@. Not accepted? Switch that computer to the English keyboard layout."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@. Не підійшов? Увімкніть на тому комп’ютері англійську розкладку."
           }
         }
       }
@@ -1455,6 +1557,40 @@
         }
       }
     },
+    "Ctrl+Alt+Del не отправлен" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ctrl+Alt+Del not sent"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ctrl+Alt+Del не надіслано"
+          }
+        }
+      }
+    },
+    "Ctrl+Alt+Del отправлен" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ctrl+Alt+Del sent"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ctrl+Alt+Del надіслано"
+          }
+        }
+      }
+    },
     "Ctrl+C, Ctrl+V и Ctrl+X работают как ⌘C, ⌘V и ⌘X." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2186,6 +2322,23 @@
         }
       }
     },
+    "Windows App не открылся — адрес скопирован" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Windows App didn’t open — address copied"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Windows App не відкрився — адресу скопійовано"
+          }
+        }
+      }
+    },
     "Windows App не установлен — адрес скопирован" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2199,6 +2352,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Windows App не встановлено — адресу скопійовано"
+          }
+        }
+      }
+    },
+    "Windows ждёт Ctrl+Alt+Del" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Windows is waiting for Ctrl+Alt+Del"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Windows чекає на Ctrl+Alt+Del"
           }
         }
       }
@@ -3744,6 +3914,40 @@
         }
       }
     },
+    "В заголовке «%@» нет ID. Это тот компьютер?" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The title “%@” has no ID. Is this the right computer?"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "У заголовку «%@» немає ID. Це той комп’ютер?"
+          }
+        }
+      }
+    },
+    "В заголовке окна «%@» нет точного ID этой записи. Убедитесь, что открыт тот самый компьютер." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The window title “%@” doesn’t show this entry’s exact ID. Make sure the right computer is open."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "У заголовку вікна «%@» немає точного ID цього запису. Переконайтеся, що відкрито саме той комп’ютер."
+          }
+        }
+      }
+    },
     "В звонке взгляд направлен в камеру, даже когда вы смотрите на экран." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -3965,6 +4169,23 @@
         }
       }
     },
+    "В открытый сеанс: сначала поставьте курсор в поле пароля на удалённом экране" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Into the open session: first place the cursor in the password field on the remote screen"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "У відкритий сеанс: спершу поставте курсор у поле пароля на віддаленому екрані"
+          }
+        }
+      }
+    },
     "В папках: %lld" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -3995,6 +4216,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "У папку"
+          }
+        }
+      }
+    },
+    "В пароле есть символы, которых нет на английской раскладке. Ничего не введено." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The password has characters missing from the English layout. Nothing was typed."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "У паролі є символи, яких немає на англійській розкладці. Нічого не введено."
           }
         }
       }
@@ -4250,6 +4488,57 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Введіть пароль вручну"
+          }
+        }
+      }
+    },
+    "Ввести пароль" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Type Password"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ввести пароль"
+          }
+        }
+      }
+    },
+    "Ввести пароль админа" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Type Admin Password"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ввести пароль адміна"
+          }
+        }
+      }
+    },
+    "Ввести пароль админа от «%@»?" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Type the admin password for “%@”?"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ввести пароль адміна від «%@»?"
           }
         }
       }
@@ -5289,6 +5578,23 @@
         }
       }
     },
+    "Войти в Windows?" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sign in to Windows?"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Увійти у Windows?"
+          }
+        }
+      }
+    },
     "Восемь своих зимних картин; ставятся только кнопкой в окне обоев" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -5319,6 +5625,57 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Відновлювати вкладки"
+          }
+        }
+      }
+    },
+    "Впереди главное окно %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The main %@ window is in front"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Попереду головне вікно %@"
+          }
+        }
+      }
+    },
+    "Впереди не «%@» — пароль не введён." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%@” is not the window in front. The password was not typed."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Попереду не «%@» — пароль не введено."
+          }
+        }
+      }
+    },
+    "Впереди не «%@»." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The front window isn’t “%@”."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Попереду не «%@»."
           }
         }
       }
@@ -5697,6 +6054,23 @@
         }
       }
     },
+    "Всё равно от «%@»" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Use “%@” anyway"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Усе одно від «%@»"
+          }
+        }
+      }
+    },
     "Вход и выход — плавно, в течение часа. Системный Night Shift лучше выключить, чтобы они не складывались." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -5761,6 +6135,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Виберіть Console і натисніть Connect у вікні %@."
+          }
+        }
+      }
+    },
+    "Выберите или перетащите сюда таблицу со своими компьютерами (AnyDesk, TeamViewer): Excel, Numbers, .ods, .csv или .xml — Mac Utils её только читает." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choose or drop a spreadsheet with your computers (AnyDesk, TeamViewer): Excel, Numbers, .ods, .csv or .xml — Mac Utils only reads it."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Виберіть або перетягніть сюди таблицю зі своїми комп’ютерами (AnyDesk, TeamViewer): Excel, Numbers, .ods, .csv або .xml — Mac Utils її лише читає."
           }
         }
       }
@@ -6288,6 +6679,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Вимкнули прихований екран — вікна Claude і ChatGPT повертаються на ваш екран туди, де були."
+          }
+        }
+      }
+    },
+    "Выключите Caps Lock" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Turn off Caps Lock"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Вимкніть Caps Lock"
           }
         }
       }
@@ -6921,6 +7329,23 @@
         }
       }
     },
+    "Да, это он" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Yes, that’s it"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Так, це він"
+          }
+        }
+      }
+    },
     "Два дефиса превращаются в тире." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -7448,6 +7873,23 @@
         }
       }
     },
+    "Другой пользователь" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Different user"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Інший користувач"
+          }
+        }
+      }
+    },
     "Его могут прочитать другие учётные записи этого Mac. Права 600 оставят доступ только вам." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -7495,6 +7937,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Якщо у стовпці «Програма» порожньо. «Питати» — вибір під час підключення, коли у файлі є обидві програми"
+          }
+        }
+      }
+    },
+    "Если в файле несколько листов или таблиц" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "If the file has several sheets or tables"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Якщо у файлі кілька аркушів або таблиць"
           }
         }
       }
@@ -8621,6 +9080,23 @@
         }
       }
     },
+    "Заполните «Пароль учётной записи» для «%@»." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fill in “Account password” for “%@”."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Заповніть «Пароль облікового запису» для «%@»."
+          }
+        }
+      }
+    },
     "Запоминать место" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -8753,6 +9229,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Запам’ятати зараз"
+          }
+        }
+      }
+    },
+    "Запроса пароля уже нет" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The password prompt is gone"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Запиту пароля вже немає"
           }
         }
       }
@@ -10514,6 +11007,23 @@
         }
       }
     },
+    "Когда в сеансе появится вход в Windows или запрос прав. Без вашего щелчка ничего не вводится" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "When Windows sign-in or an admin prompt appears in a session. Nothing is typed until you click"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Коли в сеансі з’явиться вхід у Windows або запит прав. Без вашого клацання нічого не вводиться"
+          }
+        }
+      }
+    },
     "Когда вы выключите это или выйдете из Mac Utils, прежнее значение вернётся. Если удалить Mac Utils, не выключив, Dock останется скрытым: нажмите ⌥⌘D." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -10544,6 +11054,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Коли голову сильно повернуто"
+          }
+        }
+      }
+    },
+    "Когда появится запрос" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "When the prompt appears"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Коли з’явиться запит"
           }
         }
       }
@@ -10918,6 +11445,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Курсив"
+          }
+        }
+      }
+    },
+    "Курсор — в поле «Пароль»" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cursor in the password field"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Курсор — у полі «Пароль»"
           }
         }
       }
@@ -12129,6 +12673,23 @@
         }
       }
     },
+    "На экране «%@», в подключении — «%@»." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The screen shows “%@”, the connection has “%@”."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "На екрані «%@», у підключенні — «%@»."
+          }
+        }
+      }
+    },
     "Наберите название или что нужно сделать: «запись», «окна», «pdf»." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -12843,6 +13404,23 @@
         }
       }
     },
+    "Не видно имени пользователя" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "User name not visible"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не видно імені користувача"
+          }
+        }
+      }
+    },
     "Не включился" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -12992,6 +13570,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Не змінюється"
+          }
+        }
+      }
+    },
+    "Не могу прочитать файл" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Can’t Read the File"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не можу прочитати файл"
           }
         }
       }
@@ -13179,6 +13774,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Не вдалося завершити процес (%@)"
+          }
+        }
+      }
+    },
+    "Не удалось нажать этот пункт в %@. Выберите его сами в меню «Действия» окна сеанса." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn’t press this item in %@. Choose it yourself in the session window’s Actions menu."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не вдалося натиснути цей пункт у %@. Виберіть його самі в меню «Дії» вікна сеансу."
           }
         }
       }
@@ -13489,6 +14101,23 @@
         }
       }
     },
+    "Нет доступа «Универсальный доступ»." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Accessibility access is missing."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Немає доступу «Універсальний доступ»."
+          }
+        }
+      }
+    },
     "Нет доступа «Универсальный доступ». Введите пароль вручную." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -13587,6 +14216,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Немає назви — запис пропущено"
+          }
+        }
+      }
+    },
+    "Нет открытого сеанса" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No open session"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Немає відкритого сеансу"
           }
         }
       }
@@ -13829,6 +14475,23 @@
         }
       }
     },
+    "Новое окно Finder, как Win+E в Windows" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "New Finder window, like Win+E in Windows"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Нове вікно Finder, як Win+E у Windows"
+          }
+        }
+      }
+    },
     "Новое окно или документ" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -13982,6 +14645,23 @@
         }
       }
     },
+    "Нужен пароль админа" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Admin password needed"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Потрібен пароль адміна"
+          }
+        }
+      }
+    },
     "Нужен файл на диске, а не содержимое" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -14046,23 +14726,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Потрібна macOS 14.2 або новіша."
-          }
-        }
-      }
-    },
-    "Нужна таблица .xlsx или файл .xml. Сохраните список в одном из этих форматов." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "An .xlsx spreadsheet or an .xml file is needed. Save the list in one of these formats."
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Потрібна таблиця .xlsx або файл .xml. Збережіть список в одному з цих форматів."
           }
         }
       }
@@ -14628,6 +15291,57 @@
         }
       }
     },
+    "Окно или фокус сменились. Enter не нажат — сотрите в поле начало пароля и повторите." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The window or focus changed. Enter was not pressed. Clear the partial password from the field and try again."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Вікно або фокус змінилися. Enter не натиснуто — зітріть у полі початок пароля й повторіть."
+          }
+        }
+      }
+    },
+    "Окно или фокус сменились. Ничего не введено." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The window or focus changed. Nothing was typed."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Вікно або фокус змінилися. Нічого не введено."
+          }
+        }
+      }
+    },
+    "Окно или экран сменились. Повторите." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The window or screen changed. Try again."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Вікно або екран змінилися. Повторіть."
+          }
+        }
+      }
+    },
     "Окно к краю или в четверть" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -15087,6 +15801,40 @@
         }
       }
     },
+    "Откройте окно сеанса AnyDesk или TeamViewer, поставьте курсор в поле пароля и повторите." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open the AnyDesk or TeamViewer session window, place the cursor in the password field and try again."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Відкрийте вікно сеансу AnyDesk або TeamViewer, поставте курсор у поле пароля й повторіть."
+          }
+        }
+      }
+    },
+    "Откройте окно сеанса, щёлкните по удалённому экрану и повторите." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open the session window, click the remote screen and try again."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Відкрийте вікно сеансу, клацніть віддалений екран і повторіть."
+          }
+        }
+      }
+    },
     "Открывает окно поиска из любого приложения. Работает, когда выбран файл подключений" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -15100,6 +15848,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Відкриває вікно пошуку з будь-якої програми. Працює, коли вибрано файл підключень"
+          }
+        }
+      }
+    },
+    "Открывать Finder сочетанием %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open Finder with %@"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Відкривати Finder комбінацією %@"
           }
         }
       }
@@ -15138,6 +15903,23 @@
         }
       }
     },
+    "Открыт другой сеанс" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A different session is open"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Відкрито інший сеанс"
+          }
+        }
+      }
+    },
     "Открыть" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -15151,6 +15933,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Відкрити"
+          }
+        }
+      }
+    },
+    "Открыть Finder" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open Finder"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Відкрити Finder"
           }
         }
       }
@@ -15189,19 +15988,19 @@
         }
       }
     },
-    "Открыть в Excel" : {
+    "Открыть в %@" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Open in Excel"
+            "value" : "Open in %@"
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Відкрити в Excel"
+            "value" : "Відкрити в %@"
           }
         }
       }
@@ -15665,6 +16464,57 @@
         }
       }
     },
+    "Отправить Ctrl+Alt+Del" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Send Ctrl+Alt+Del"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Надіслати Ctrl+Alt+Del"
+          }
+        }
+      }
+    },
+    "Отправить Ctrl+Alt+Del на «%@»?" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Send Ctrl+Alt+Del to “%@”?"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Надіслати Ctrl+Alt+Del на «%@»?"
+          }
+        }
+      }
+    },
+    "Отправить в открытый сеанс через меню самой программы" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Send to the open session using the app’s own menu"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Надіслати у відкритий сеанс через меню самої програми"
+          }
+        }
+      }
+    },
     "Отправить снимок экрана в ИИ?" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -15678,6 +16528,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Надіслати знімок екрана в ШІ?"
+          }
+        }
+      }
+    },
+    "Отпустите клавиши и повторите" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Release the keys and try again"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Відпустіть клавіші й повторіть"
           }
         }
       }
@@ -16362,6 +17229,57 @@
         }
       }
     },
+    "Пароль админа введён" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Admin password typed"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Пароль адміна введено"
+          }
+        }
+      }
+    },
+    "Пароль админа какого подключения ввести?" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Type the admin password for which connection?"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Пароль адміна якого підключення ввести?"
+          }
+        }
+      }
+    },
+    "Пароль берётся из вашего файла подключений — выберите его." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The password comes from your connections file. Choose the file first."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Пароль береться з вашого файлу підключень — виберіть його."
+          }
+        }
+      }
+    },
     "Пароль введу после" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -16481,6 +17399,40 @@
         }
       }
     },
+    "Пароль не введён" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Password not typed"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Пароль не введено"
+          }
+        }
+      }
+    },
+    "Пароль не введён. Добавьте компьютер с этим ID в файл подключений." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The password was not typed. Add the computer with this ID to the connections file."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Пароль не введено. Додайте комп’ютер із цим ID у файл підключень."
+          }
+        }
+      }
+    },
     "Пароль не введён: запущенная программа подписана не разработчиком %@." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -16494,6 +17446,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Пароль не введено: запущену програму підписав не розробник %@."
+          }
+        }
+      }
+    },
+    "Пароль от «%@»?" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Password for “%@”?"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Пароль від «%@»?"
           }
         }
       }
@@ -16528,6 +17497,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Пароль облікового запису"
+          }
+        }
+      }
+    },
+    "Пароля админа нет в файле" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No admin password in the file"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Пароля адміна немає у файлі"
           }
         }
       }
@@ -18402,6 +19388,23 @@
         }
       }
     },
+    "Подходят %@. Сохраните список в одном из этих форматов." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Supported formats: %@. Save the list in one of them."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Підходять %@. Збережіть список в одному з цих форматів."
+          }
+        }
+      }
+    },
     "Подчёркнутый" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -18687,6 +19690,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Поки Finder активний, панель показує вирізані файли."
+          }
+        }
+      }
+    },
+    "Пока включено, ⌘E не доходит до других программ: не сработают поиск выделенного, экспорт и «Извлечь» диск в Finder. Мешает — выберите выше другое сочетание или выключите. В Moonlight, MU Stream, Windows App и нашем текстовом редакторе ⌘E работает как раньше." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "While this is on, ⌘E doesn’t reach other apps: finding the selection, exporting, and ejecting a disk in Finder won’t work. If it gets in the way, choose another shortcut above or turn this off. In Moonlight, MU Stream, Windows App, and our text editor, ⌘E works as before."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Поки ввімкнено, ⌘E не доходить до інших програм: не спрацюють пошук виділеного, експорт і «Вийняти» диск у Finder. Заважає — виберіть вище іншу комбінацію або вимкніть. У Moonlight, MU Stream, Windows App і нашому текстовому редакторі ⌘E працює як раніше."
+          }
+        }
+      }
+    },
+    "Пока зажаты Control, Option, Command или Shift, пароль вводить нельзя." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The password can’t be typed while Control, Option, Command or Shift is held down."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Поки затиснуто Control, Option, Command або Shift, пароль вводити не можна."
           }
         }
       }
@@ -19371,6 +20408,23 @@
         }
       }
     },
+    "Понадобится пароль админа?" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Will you need the admin password?"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Знадобиться пароль адміна?"
+          }
+        }
+      }
+    },
     "Поправка плавно выключается, чтобы глаза не выглядели странно" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -19643,6 +20697,23 @@
         }
       }
     },
+    "Потом — пароль" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Then the password"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Потім — пароль"
+          }
+        }
+      }
+    },
     "Потяните мышью, чтобы выделить область. Клик без перетаскивания снимает окно под курсором (или весь экран)." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -19762,19 +20833,19 @@
         }
       }
     },
-    "Правка — в Excel: изменения в таблице появятся здесь сами." : {
+    "Правьте саму таблицу: изменения появятся здесь сами." : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Edit in Excel: changes to the spreadsheet show up here automatically."
+            "value" : "Edit the spreadsheet itself: changes show up here automatically."
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Редагування — в Excel: зміни в таблиці з’являться тут самі."
+            "value" : "Редагуйте саму таблицю: зміни з’являться тут самі."
           }
         }
       }
@@ -19860,6 +20931,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Пропонувати закрити: %@"
+          }
+        }
+      }
+    },
+    "Предлагать пароль админа" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Offer the admin password"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Пропонувати пароль адміна"
           }
         }
       }
@@ -21904,6 +22992,23 @@
         }
       }
     },
+    "С ним пароль введётся неверно. Ничего не введено." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The password would be typed incorrectly with it on. Nothing was typed."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "З ним пароль введеться неправильно. Нічого не введено."
+          }
+        }
+      }
+    },
     "Сами программы работают дальше. В системном Dock и при переключении программ они остаются." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -22444,6 +23549,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Зараз увімкнено: %lld %%"
+          }
+        }
+      }
+    },
+    "Сейчас впереди поле или окно самого %@. Поставьте курсор в поле пароля на удалённом экране и повторите." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A field or window of %@ itself is in front. Place the cursor in the password field on the remote screen and try again."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Зараз попереду поле або вікно самого %@. Поставте курсор у поле пароля на віддаленому екрані й повторіть."
           }
         }
       }
@@ -23757,6 +24879,23 @@
         }
       }
     },
+    "Сначала введите имя" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enter the user name first"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Спочатку введіть ім’я"
+          }
+        }
+      }
+    },
     "Сначала включите «Взгляд в камеру»" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -24556,6 +25695,23 @@
         }
       }
     },
+    "Сразу после подключения. С разрешением «Запись экрана» — именно когда Windows просит пароль" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Right after connecting. With Screen Recording allowed, exactly when Windows asks for the password"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Одразу після підключення. З дозволом «Запис екрана» — саме коли Windows просить пароль"
+          }
+        }
+      }
+    },
     "Ссылка macutils:// просит включить запись звука встречи." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -25066,19 +26222,19 @@
         }
       }
     },
-    "Таблица .xlsx или .xml со списком компьютеров" : {
+    "Таблица или .xml со списком компьютеров: %@" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "An .xlsx or .xml spreadsheet listing your computers"
+            "value" : "A spreadsheet or .xml listing your computers: %@"
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Таблиця .xlsx або .xml зі списком комп’ютерів"
+            "value" : "Таблиця або .xml зі списком комп’ютерів: %@"
           }
         }
       }
@@ -25351,23 +26507,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Термінали"
-          }
-        }
-      }
-    },
-    "Только для .xlsx" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : ".xlsx only"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Лише для .xlsx"
           }
         }
       }
@@ -26405,23 +27544,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Вкажіть назву"
-          }
-        }
-      }
-    },
-    "Укажите таблицу .xlsx или .xml со своими компьютерами (AnyDesk, TeamViewer) — Mac Utils её только читает." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Choose an .xlsx or .xml spreadsheet with your computers (AnyDesk, TeamViewer) — Mac Utils only reads it."
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Вкажіть таблицю .xlsx або .xml зі своїми комп’ютерами (AnyDesk, TeamViewer) — Mac Utils її лише читає."
           }
         }
       }
@@ -27939,6 +29061,23 @@
         }
       }
     },
+    "Щёлкните по удалённому экрану" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Click the remote screen"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Клацніть по віддаленому екрану"
+          }
+        }
+      }
+    },
     "Экран больше не моргает: MU Stream не меняет разрешение Mac, когда вы щёлкаете по другому монитору, делаете скриншот или на секунду переходите в другую программу" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -27969,6 +29108,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Екран для панелі"
+          }
+        }
+      }
+    },
+    "Экран изменился, пока вы нажимали. Ничего не введено." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The screen changed while you were clicking. Nothing was typed."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Екран змінився, поки ви натискали. Нічого не введено."
           }
         }
       }
@@ -28024,6 +29180,23 @@
         }
       }
     },
+    "Это не сеанс — пароль не введён. Откройте окно подключения, поставьте курсор в поле пароля и повторите." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This isn’t a session, so the password wasn’t typed. Open the connection window, click the password field, and try again."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Це не сеанс — пароль не введено. Відкрийте вікно підключення, поставте курсор у поле пароля й повторіть."
+          }
+        }
+      }
+    },
     "Это нужно для виртуальных машин (Parallels, VMware, UTM) и удалённых рабочих столов (Общий экран, Microsoft Remote Desktop, TeamViewer, AnyDesk): они сами передают клавиатуру в другую систему, и перехват Mac Utils им мешает. Если таких программ у вас нет, здесь ничего менять не нужно." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -28037,6 +29210,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Це потрібно для віртуальних машин (Parallels, VMware, UTM) і віддалених робочих столів (Спільний екран, Microsoft Remote Desktop, TeamViewer, AnyDesk): вони самі передають клавіатуру в іншу систему, і перехоплення Mac Utils їм заважає. Якщо таких програм у вас немає, тут нічого змінювати не треба."
+          }
+        }
+      }
+    },
+    "Этого подключения нет в файле" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This connection is not in the file"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Цього підключення немає у файлі"
           }
         }
       }
@@ -28088,6 +29278,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Цей формат не підходить"
+          }
+        }
+      }
+    },
+    "Этот формат не подходит. Нужен один из: %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This format isn’t supported. Use one of: %@"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Цей формат не підходить. Потрібен один із: %@"
           }
         }
       }
@@ -28326,6 +29533,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "важливе"
+          }
+        }
+      }
+    },
+    "ввести пароль" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "type password"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ввести пароль"
           }
         }
       }
@@ -29469,6 +30693,23 @@
         }
       }
     },
+    "поиск выделенного и экспорт в программах, «Извлечь» в Finder" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "find selection and export in apps, Eject in Finder"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "пошук виділеного й експорт у програмах, «Вийняти» у Finder"
+          }
+        }
+      }
+    },
     "показать или скрыть Dock" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -30013,19 +31254,19 @@
         }
       }
     },
-    "удалённые подключения anydesk teamviewer удалённый доступ компьютеры id пароль таблица xlsx xml excel ⌃⌥⌘a" : {
+    "удалённые подключения anydesk teamviewer удалённый доступ компьютеры id пароль таблица xlsx xls xml csv ods excel numbers ⌃⌥⌘a" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "remote connections anydesk teamviewer remote access computers id password spreadsheet table xlsx xml excel ⌃⌥⌘a"
+            "value" : "remote connections anydesk teamviewer remote access computers id password spreadsheet table xlsx xls xml csv ods excel numbers ⌃⌥⌘a"
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "віддалені підключення anydesk teamviewer віддалений доступ комп’ютери id пароль таблиця xlsx xml excel ⌃⌥⌘a"
+            "value" : "віддалені підключення anydesk teamviewer віддалений доступ комп’ютери id пароль таблиця xlsx xls xml csv ods excel numbers ⌃⌥⌘a"
           }
         }
       }

@@ -2,6 +2,7 @@
 import Carbon.HIToolbox
 import MURemoteConnections
 import SwiftUI
+import UniformTypeIdentifiers
 import XCTest
 import MUCore
 import MUL10n
@@ -220,15 +221,33 @@ final class RemoteConnectionsAppTests: XCTestCase {
         XCTAssertEqual(height(tagged), height(short), "длинная заметка — одной строкой с обрезкой")
     }
 
-    /// .xlsx: карточка записи открывается только для просмотра, правка — в Excel.
-    func testExcelRecordsOpenReadOnly() {
+    /// Таблица: карточка записи открывается только для просмотра, правка — в своей программе.
+    func testTableRecordsOpenReadOnly() {
         let center = RemoteConnectionsCenter(defaults: defaults)
         XCTAssertFalse(center.canView)
-        for (ext, edit) in [("xlsx", false), ("xlsm", false), ("XML", true)] {
+        let formats: [(String, Bool, String?)] = [("xlsx", false, "Excel"), ("xlsm", false, "Excel"), ("xls", false, "Excel"), ("numbers", false, "Numbers"),
+                                                  ("ods", false, nil), ("csv", false, nil), ("tsv", false, nil), ("XML", true, nil)]
+        for (ext, edit, app) in formats {
             center.setFile(FileManager.default.temporaryDirectory.appendingPathComponent("mu-rc-view-\(UUID().uuidString).\(ext)"))
             XCTAssertTrue(center.canView, ext)
             XCTAssertEqual(center.canEdit, edit, ext)
+            XCTAssertEqual(center.tableApp, app, ext)
         }
+        center.setFile(nil)
+    }
+
+    /// Окно выбора и перетаскивание принимают все форматы, которые читаются.
+    func testPickerAndDropAcceptEveryFormat() {
+        for format in ConnectionsFileFormat.allCases {
+            let type = UTType(filenameExtension: format.rawValue)
+            XCTAssertNotNil(type, format.rawValue)
+            XCTAssertTrue(type.map(RemoteConnectionsCenter.contentTypes.contains) ?? false, format.rawValue)
+        }
+        let center = RemoteConnectionsCenter(defaults: defaults)
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("mu-rc-drop-\(UUID().uuidString).numbers")
+        XCTAssertFalse(center.drop([]))
+        XCTAssertTrue(center.drop([url]))
+        XCTAssertEqual(center.fileURL?.path, url.path)
         center.setFile(nil)
     }
 

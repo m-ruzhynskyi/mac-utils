@@ -12,7 +12,7 @@ import MUTextEditor
 enum HotKeyAction: String, CaseIterable, Identifiable {
     case settings, tools, featureSearch, screenshot, screenshotOCR, dropShelf, annotate, windowPin, fixText, meeting, focus, qr,
          appVolume, layoutFix, textEditor, videoPlayer, remoteConnections, hiddenScreen, hiddenScreenWindow, copilot, copilotAnswer, copilotScreen, copilotPanel,
-         pcDesktop, openOnPC, connectPC, shareBar, dockMiniWindow, dockWatchArea, dockRemoveArea
+         pcDesktop, openOnPC, connectPC, shareBar, adminPassword, dockMiniWindow, openFinder, dockWatchArea, dockRemoveArea
 
     var id: String { rawValue }
 
@@ -45,7 +45,9 @@ enum HotKeyAction: String, CaseIterable, Identifiable {
         case .openOnPC: return HotKeyID.openOnPC
         case .connectPC: return HotKeyID.connectPC
         case .shareBar: return HotKeyID.shareBar
+        case .adminPassword: return HotKeyID.adminPassword
         case .dockMiniWindow: return HotKeyID.dockMiniWindow
+        case .openFinder: return HotKeyID.openFinder
         case .dockWatchArea: return HotKeyID.dockWatchArea
         case .dockRemoveArea: return HotKeyID.dockRemoveArea
         }
@@ -80,7 +82,9 @@ enum HotKeyAction: String, CaseIterable, Identifiable {
         case .openOnPC: return L("Открыть выделенную ссылку на ПК")
         case .connectPC: return PCRemoteText.hotKeyTitle
         case .shareBar: return L("Плашка трансляции: скрыть и показать")
+        case .adminPassword: return L("Ввести пароль админа")
         case .dockMiniWindow: return L("Окно в Dock: добавить или убрать")
+        case .openFinder: return L("Открыть Finder")
         case .dockWatchArea: return L("Выбрать область для слежения")
         case .dockRemoveArea: return L("Убрать область слежения")
         }
@@ -89,7 +93,7 @@ enum HotKeyAction: String, CaseIterable, Identifiable {
     /// Раздел настроек, где включается функция.
     var section: SettingsSection {
         switch self {
-        case .settings, .tools, .featureSearch: return .general
+        case .settings, .tools, .featureSearch, .openFinder: return .general
         case .screenshot, .screenshotOCR: return .screenshot
         case .dropShelf: return .shelf
         case .annotate: return .annotate
@@ -102,7 +106,7 @@ enum HotKeyAction: String, CaseIterable, Identifiable {
         case .layoutFix: return .layout
         case .textEditor: return .textEditor
         case .videoPlayer: return .videoPlayer
-        case .remoteConnections: return .remote
+        case .remoteConnections, .adminPassword: return .remote
         case .copilot, .copilotAnswer, .copilotScreen, .copilotPanel: return .copilot
         case .hiddenScreen, .hiddenScreenWindow: return .hiddenScreen
         case .pcDesktop: return .pc
@@ -150,8 +154,12 @@ enum HotKeyAction: String, CaseIterable, Identifiable {
         case .connectPC: return LayoutHotKey(keyCode: kVK_ANSI_R, modifiers: cmdKey | optionKey | controlKey)
         // Регистрируется, только пока идёт трансляция.
         case .shareBar: return LayoutHotKey(keyCode: kVK_ANSI_B, modifiers: controlKey | optionKey)
+        // ⌃⌥⌘U свободна (⌃⌥U — раскладка окон, это другое сочетание). Регистрируется, только когда выбран файл подключений.
+        case .adminPassword: return LayoutHotKey(keyCode: kVK_ANSI_U, modifiers: cmdKey | optionKey | controlKey)
         // ⌃⌥⌘D свободна: ⌃⌥D — «Полка», ⌥⌘D — системный Dock. Регистрируется, только пока Dock включён (`DockGlue`).
         case .dockMiniWindow: return LayoutHotKey(keyCode: kVK_ANSI_D, modifiers: cmdKey | optionKey | controlKey)
+        // Как Win+E. Перекрывает ⌘E программ — об этом сказано у переключателя (`HotKeysPage`).
+        case .openFinder: return LayoutHotKey(keyCode: kVK_ANSI_E, modifiers: cmdKey)
         // ⌃⌥⌘W занята: «Рабочий стол ПК». ⌃⌥⌘S свободна; ⌥⇧S — «Подсказчик», это другое сочетание.
         case .dockWatchArea: return LayoutHotKey(keyCode: kVK_ANSI_S, modifiers: cmdKey | optionKey | controlKey)
         // ⌃⌥⌘X свободна: ⇧⌘X и ⌥⇧⌘X — снимок экрана, это другие сочетания.
@@ -199,9 +207,24 @@ enum HotKeyRegistry {
     /// «Поиск функций» появился позже остальных: если человек уже отдал ⌃⌥⌘K своему действию Mac Utils, палитра
     /// уступает (не регистрируется), пока ей не выберут другое сочетание. Его клавиша после обновления работает как раньше.
     static func featureSearchOwner(defaults: UserDefaults = .standard) -> HotKeyAction? {
-        guard override(for: .featureSearch, defaults: defaults) == nil else { return nil }
-        let wanted = HotKeyAction.featureSearch.defaultCombo
-        return HotKeyAction.allCases.first { $0 != .featureSearch && combo(for: $0, defaults: defaults) == wanted }
+        yieldsTo(.featureSearch, defaults: defaults)
+    }
+
+    /// Кому уступает действие, появившееся позже остальных («Поиск функций», «Открыть Finder»): его сочетание по умолчанию
+    /// человек уже отдал другому действию. Выбрал своё — уступать некому.
+    /// `allowed` — включена ли функция другого действия: выключенная своё сочетание не занимает.
+    static func yieldsTo(_ action: HotKeyAction, defaults: UserDefaults = .standard,
+                         allowed: (HotKeyAction) -> Bool = { _ in true }) -> HotKeyAction? {
+        guard override(for: action, defaults: defaults) == nil else { return nil }
+        let wanted = action.defaultCombo
+        return HotKeyAction.allCases.first {
+            $0 != action && allowed($0) && isSwitchedOn($0, defaults: defaults) && combo(for: $0, defaults: defaults) == wanted
+        }
+    }
+
+    /// У «Открыть Finder» свой переключатель на странице «Горячие клавиши»: выключено — сочетание свободно для других.
+    static func isSwitchedOn(_ action: HotKeyAction, defaults: UserDefaults = .standard) -> Bool {
+        action != .openFinder || defaults.object(forKey: Pref.finderHotKey) as? Bool ?? true
     }
 
     static func override(for action: HotKeyAction, defaults: UserDefaults = .standard) -> LayoutHotKey? {
@@ -259,8 +282,12 @@ enum HotKeyRegistry {
 
     /// Все сочетания Mac Utils. Клавиши раскладки окон — только если она включена (её модификатор выбирается в «Окнах»).
     @MainActor
-    static func entries(defaults: UserDefaults = .standard, windowSnap: WindowSnapModifier? = nil) -> [Entry] {
-        var list = HotKeyAction.allCases.map { Entry(owner: .action($0), combo: combo(for: $0, defaults: defaults)) }
+    static func entries(defaults: UserDefaults = .standard, windowSnap: WindowSnapModifier? = nil,
+                        allowed: (HotKeyAction) -> Bool = { _ in true }) -> [Entry] {
+        // Уступившее действие сочетания не занимает: иначе у того, кому уступили, было бы ложное «Совпадает».
+        let yielded = [HotKeyAction.openFinder].filter { yieldsTo($0, defaults: defaults, allowed: allowed) != nil }
+            + (featureSearchOwner(defaults: defaults) == nil ? [] : [.featureSearch])
+        var list = HotKeyAction.allCases.filter { isSwitchedOn($0, defaults: defaults) && !yielded.contains($0) }.map { Entry(owner: .action($0), combo: combo(for: $0, defaults: defaults)) }
         if let modifier = windowSnap {
             list += WindowTiler.bindings.map {
                 Entry(owner: .windowSnap($0.title), combo: LayoutHotKey(keyCode: $0.keyCode, modifiers: modifier.carbon))
@@ -318,6 +345,7 @@ enum HotKeyConflicts {
             (ctrl, kVK_LeftArrow, L("переход между рабочими столами")),
             (ctrl, kVK_RightArrow, L("переход между рабочими столами")),
             (cmd, kVK_ANSI_RightBracket, L("«Вперёд» в Safari и Finder, сдвиг вправо в редакторах кода")),
+            (cmd, kVK_ANSI_E, L("поиск выделенного и экспорт в программах, «Извлечь» в Finder")),
             (cmd, kVK_ANSI_LeftBracket, L("«Назад» в Safari и Finder")),
         ]
         if let hit = known.first(where: { $0.0 == m && $0.1 == k }) { return hit.2 }

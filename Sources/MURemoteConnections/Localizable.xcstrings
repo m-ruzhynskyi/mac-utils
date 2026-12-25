@@ -35,6 +35,23 @@
         }
       }
     },
+    "В документе Numbers нет таблиц" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The Numbers document has no tables"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "У документі Numbers немає таблиць"
+          }
+        }
+      }
+    },
     "В книге нет листов" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -52,6 +69,40 @@
         }
       }
     },
+    "В строке %@ не закрыта кавычка" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unclosed quotation mark in row %@"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "У рядку %@ не закрито лапки"
+          }
+        }
+      }
+    },
+    "Внутри .xls — веб-страница, а не книга. Откройте файл и сохраните его как .xlsx" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This .xls contains a web page, not a workbook. Open the file and save it as .xlsx"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Усередині .xls — вебсторінка, а не книга. Відкрийте файл і збережіть його як .xlsx"
+          }
+        }
+      }
+    },
     "Группа" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -65,6 +116,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Група"
+          }
+        }
+      }
+    },
+    "Документ сохранён старой версией Numbers. Откройте его в Numbers и сохраните заново" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The document was saved by an old version of Numbers. Open it in Numbers and save it again"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Документ збережено старою версією Numbers. Відкрийте його в Numbers і збережіть знову"
           }
         }
       }
@@ -116,6 +184,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Примітка"
+          }
+        }
+      }
+    },
+    "Книга слишком старого Excel. Откройте её и сохраните как .xlsx" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The workbook is from a very old Excel. Open it and save it as .xlsx"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Книга надто старого Excel. Відкрийте її та збережіть як .xlsx"
           }
         }
       }
@@ -201,6 +286,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Не вдалося розпакувати дані"
+          }
+        }
+      }
+    },
+    "Незнакомый вид ячеек Numbers. Сохраните таблицу как .xlsx: «Файл» → «Экспортировать в» → «Excel»" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unknown Numbers cell format. Save the spreadsheet as .xlsx: File → Export To → Excel"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Незнайомий вид клітинок Numbers. Збережіть таблицю як .xlsx: «Файл» → «Експортувати в» → «Excel»"
           }
         }
       }
@@ -307,6 +409,23 @@
         }
       }
     },
+    "Повреждена книга Excel" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The Excel workbook is damaged"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Пошкоджено книгу Excel"
+          }
+        }
+      }
+    },
     "Повреждены данные листа" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -375,6 +494,23 @@
         }
       }
     },
+    "Повреждён документ Numbers" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The Numbers document is damaged"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Пошкоджено документ Numbers"
+          }
+        }
+      }
+    },
     "Повреждён заголовок файла в архиве" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -405,6 +541,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Пошкоджено каталог архіву"
+          }
+        }
+      }
+    },
+    "Повреждён текст в UTF-8. Сохраните таблицу заново в формате CSV UTF-8" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The UTF-8 text is damaged. Save the spreadsheet again as CSV UTF-8"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Пошкоджено текст в UTF-8. Збережіть таблицю знову у форматі CSV UTF-8"
           }
         }
       }
@@ -545,6 +698,40 @@
         }
       }
     },
+    "Файл обрезан" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The file is truncated"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Файл обрізано"
+          }
+        }
+      }
+    },
+    "Это не документ Numbers" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not a Numbers document"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Це не документ Numbers"
+          }
+        }
+      }
+    },
     "Это не книга Excel" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -558,6 +745,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Це не книга Excel"
+          }
+        }
+      }
+    },
+    "Это не таблица OpenDocument" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not an OpenDocument spreadsheet"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Це не таблиця OpenDocument"
+          }
+        }
+      }
+    },
+    "Это не текстовая таблица" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not a text spreadsheet"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Це не текстова таблиця"
           }
         }
       }
