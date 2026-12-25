@@ -79,6 +79,12 @@ package final class DockWidgetsCenter: ObservableObject, DockWidgets {
         settings = store.load()
         rebuild()
         music.changed = { [weak self] in self?.fitMusicCard() }
+        music.runningChanged = { [weak self] in
+            guard let self, settings.music else { return }
+            if card.target?.element == .music, !hasMusic { closeCard() }
+            syncMusic()
+            refreshPanel()
+        }
     }
 
     // MARK: Состав
@@ -96,7 +102,7 @@ package final class DockWidgetsCenter: ObservableObject, DockWidgets {
     package var readings: [MonitorReading] { monitor.shown(settings.monitor) }
 
     package func layout(on display: CGDirectDisplayID, iconSize: CGFloat, isVertical: Bool, hasTrash: Bool, limit: CGFloat = .infinity) -> WidgetLayout {
-        WidgetLayout(tiles: docked(on: display), readings: readings, hasMusic: settings.music, iconSize: iconSize, isVertical: isVertical, hasTrash: hasTrash, limit: limit)
+        WidgetLayout(tiles: docked(on: display), readings: readings, hasMusic: hasMusic, iconSize: iconSize, isVertical: isVertical, hasTrash: hasTrash, limit: limit)
     }
 
     private func rebuild() {
@@ -113,7 +119,7 @@ package final class DockWidgetsCenter: ObservableObject, DockWidgets {
             tiles[config.id] = MiniWindowTile(config, system: system)
         }
         if case .tile(let id)? = card.target?.element, !ids.contains(id) { closeCard() }
-        if card.target?.element == .music, !settings.music { closeCard() }
+        if card.target?.element == .music, !hasMusic { closeCard() }
         if card.target?.element == .monitor, readings.isEmpty { closeCard() }
         syncMusic()
         syncParking()
@@ -193,11 +199,14 @@ package final class DockWidgetsCenter: ObservableObject, DockWidgets {
 
     // MARK: Захват и сбор показаний
 
-    private var isUsed: Bool { !settings.windows.isEmpty || !settings.monitor.readings.isEmpty || settings.music || editorWatches }
+    private var isUsed: Bool { !settings.windows.isEmpty || !settings.monitor.readings.isEmpty || hasMusic || editorWatches }
+
+    /// Включена, и плеер открыт: закрытый места на панели не занимает.
+    private var hasMusic: Bool { settings.music && music.isRunning }
 
     /// Помощник «Музыки» — отдельный процесс: работает, только пока виджет на видимой панели.
     private func syncMusic() {
-        guard settings.music, isDockRunning() else { return music.watch(.off) }
+        guard hasMusic, isDockRunning() else { return music.watch(.off) }
         music.watch(strips.contains(where: \.isShown) && !system.isAway() ? .on : .idle)
     }
 

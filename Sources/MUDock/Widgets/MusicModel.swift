@@ -42,10 +42,14 @@ package struct MusicState: Equatable, Sendable {
 /// Откуда берётся музыка: подключает приложение, модуль Dock о плеере не знает.
 @MainActor
 package protocol MusicSource: AnyObject {
+    /// Музыкальный плеер открыт. Закрыт — плитки на панели нет.
+    var isRunning: Bool { get }
+    /// Плеер открыли или закрыли.
+    func watchPlayer(_ onChange: @escaping @MainActor () -> Void)
     var state: MusicState { get }
     var artwork: NSImage? { get }
     func watch(_ mode: MusicModel.Mode, onChange: @escaping @MainActor () -> Void)
-    /// Пауза, продолжить, вернуть прошлое или открыть плеер — смотря что сейчас.
+    /// Пауза, продолжить, вернуть прошлое или показать окно плеера — смотря что сейчас. Закрытый плеер не запускает.
     func press()
     func previous()
     func next()
@@ -62,8 +66,16 @@ package final class MusicModel: ObservableObject {
     @Published package private(set) var artwork: NSImage?
     /// Панель видна: линия трека движется, только пока на неё можно посмотреть.
     @Published package private(set) var mode = Mode.off
-    package weak var source: MusicSource?
+    package private(set) var isRunning = false
+    package weak var source: MusicSource? {
+        didSet {
+            source?.watchPlayer { [weak self] in self?.readPlayer() }
+            readPlayer()
+        }
+    }
     var changed: @MainActor () -> Void = {}
+    /// Плеер открыли или закрыли: плитка появляется или уходит.
+    var runningChanged: @MainActor () -> Void = {}
 
     package init() {}
 
@@ -72,6 +84,15 @@ package final class MusicModel: ObservableObject {
         mode = next
         source.watch(next) { [weak self] in self?.read() }
         if next == .on { read() }
+    }
+
+    private func readPlayer() {
+        let next = source?.isRunning == true
+        guard next != isRunning else { return }
+        isRunning = next
+        // Откроют снова — прошлый трек не мелькнёт.
+        if !next { (state, artwork) = (MusicState(), nil) }
+        runningChanged()
     }
 
     private func read() {

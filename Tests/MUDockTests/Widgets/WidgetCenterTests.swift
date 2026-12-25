@@ -35,6 +35,9 @@ final class WidgetCenterTests: XCTestCase {
         var modes: [MusicModel.Mode] = []
         var changed: @MainActor () -> Void = {}
         var pressed = 0
+        var isRunning = true { didSet { playerChanged() } }
+        var playerChanged: @MainActor () -> Void = {}
+        func watchPlayer(_ onChange: @escaping @MainActor () -> Void) { playerChanged = onChange }
         func watch(_ mode: MusicModel.Mode, onChange: @escaping @MainActor () -> Void) { modes.append(mode); changed = onChange }
         func press() { pressed += 1 }
         func previous() {}
@@ -1097,6 +1100,31 @@ final class WidgetCenterTests: XCTestCase {
         center.update([strip(center)], cursor: .zero)
         center.settings.music = false
         XCTAssertEqual(source.modes.suffix(2), [.on, .off])
+    }
+
+    /// Плеер закрыт — места на панели нет, помощник стоит; открыли — плитка появилась сама.
+    func testMusicHidesWithClosedPlayer() throws {
+        let center = center(), source = Music()
+        source.isRunning = false
+        center.music.source = source
+        center.settings.music = true
+        XCTAssertTrue(center.span(display: 1, placement: .bottom, iconSize: 48, hasTrash: true).isEmpty)
+        center.update([strip(center)], cursor: .zero)
+        XCTAssertEqual(source.modes, [])
+        XCTAssertFalse(center.needsTimer)
+        let before = redrawn
+        source.isRunning = true
+        XCTAssertGreaterThan(redrawn, before)
+        XCTAssertEqual(source.modes, [.on])
+        let strip = strip(center), place = try XCTUnwrap(center.layout(on: 1, iconSize: 48, isVertical: false, hasTrash: true).places.first)
+        for _ in 0..<5 { center.update([strip], cursor: CGPoint(x: strip.frame.minX + place.start + 5, y: strip.frame.midY)); now += 0.5 }
+        XCTAssertEqual(center.busyDisplay, 1)
+        source.isRunning = false
+        XCTAssertNil(center.busyDisplay)
+        XCTAssertEqual(source.modes.last, .off)
+        XCTAssertEqual(center.music.state, MusicState())
+        XCTAssertTrue(center.span(display: 1, placement: .bottom, iconSize: 48, hasTrash: true).isEmpty)
+        XCTAssertTrue(center.settings.music, "выключатель не трогаем")
     }
 
     /// Клик — пауза; карточка от наведения остаётся и сменяется, когда трек кончился.

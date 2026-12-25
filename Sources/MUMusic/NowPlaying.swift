@@ -54,7 +54,8 @@ package final class NowPlaying: NSObject, ObservableObject {
             track.bundle = saved["bundle"] as? String ?? ""
             if !track.title.isEmpty { last = track }
         }
-        lastArtwork = NSImage(contentsOf: Self.lastArtworkURL)
+        // Последний трек был без обложки — в файле осталась чужая.
+        if UserDefaults.standard.dictionary(forKey: Pref.musicLast)?["artwork"] as? Bool != false { lastArtwork = NSImage(contentsOf: Self.lastArtworkURL) }
     }
 
     private static let artworkQueue = DispatchQueue(label: "macutils.nowplaying.artwork", qos: .utility)
@@ -62,11 +63,17 @@ package final class NowPlaying: NSObject, ObservableObject {
     /// Хеш обложки, лежащей в `last-artwork.png` (или показанной как «последняя»).
     private var storedArtworkHash: String?
 
+    private static func save(_ track: Track, hasArtwork: Bool) {
+        UserDefaults.standard.set(["title": track.title, "artist": track.artist, "app": track.app, "bundle": track.bundle, "artwork": hasArtwork],
+                                  forKey: Pref.musicLast)
+    }
+
     private func remember(_ track: Track, artwork: NSImage?, artworkHash: String?, artworkData: Data?) {
         if last?.title != track.title || last?.artist != track.artist {
-            UserDefaults.standard.set(["title": track.title, "artist": track.artist, "app": track.app, "bundle": track.bundle],
-                                      forKey: Pref.musicLast)
+            Self.save(track, hasArtwork: artwork != nil)
             last = track
+            // Обложка прошлого трека — могла быть от другой программы.
+            if artwork == nil { (lastArtwork, storedArtworkHash) = (nil, nil) }
         }
         // Обложка приходит с каждым событием помощника: на диск пишем, только если изменилось содержимое,
         // и не на главном потоке.
@@ -74,6 +81,7 @@ package final class NowPlaying: NSObject, ObservableObject {
               ArtworkFingerprint.shouldStore(newHash: artworkHash, lastStoredHash: storedArtworkHash) else { return }
         storedArtworkHash = artworkHash
         lastArtwork = artwork
+        Self.save(track, hasArtwork: true)
         let url = Self.lastArtworkURL
         // Одна очередь по порядку и атомарная запись: две быстрые смены обложки не перепутаются, недописанный файл не прочитается.
         Self.artworkQueue.async {

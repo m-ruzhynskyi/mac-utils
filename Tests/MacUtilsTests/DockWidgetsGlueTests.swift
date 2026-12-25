@@ -51,7 +51,7 @@ final class DockWidgetsGlueTests: XCTestCase {
     func testMusicHoldsPlayerOnlyWhileShown() {
         let player = NowPlaying()
         var made = 0
-        let glue = DockMusicGlue { made += 1; return player }
+        let glue = DockMusicGlue(player: { made += 1; return player })
         glue.watch(.off) {}
         XCTAssertEqual(made, 0)
         glue.watch(.on) {}
@@ -72,16 +72,50 @@ final class DockWidgetsGlueTests: XCTestCase {
         player.stopIfUnused()
     }
 
+    /// Только «Музыка» и Spotify: браузер, видео и мессенджеры для виджета — тишина.
     func testMusicStates() {
+        let music = "com.apple.Music"
+        func state(_ track: NowPlaying.Track?, last: NowPlaying.Track? = nil, running: [String] = [music]) -> MusicState { DockMusicGlue.state(track: track, last: last, running: running) }
         var track = NowPlaying.Track()
-        (track.title, track.app, track.duration, track.playing) = ("Song", "Browser", 100, true)
-        XCTAssertEqual(DockMusicGlue.state(track: track, last: nil).kind, .playing)
-        XCTAssertEqual(DockMusicGlue.state(track: track, last: nil).subtitle, "Browser")
+        (track.title, track.app, track.bundle, track.duration, track.playing) = ("Song", "Music", music, 100, true)
+        XCTAssertEqual(state(track).kind, .playing)
+        XCTAssertEqual(state(track).subtitle, "Music")
         (track.artist, track.playing) = ("Band", false)
-        XCTAssertEqual(DockMusicGlue.state(track: track, last: nil).kind, .paused)
-        XCTAssertEqual(DockMusicGlue.state(track: track, last: nil).subtitle, "Band")
-        XCTAssertEqual(DockMusicGlue.state(track: nil, last: track).kind, .last)
-        XCTAssertEqual(DockMusicGlue.state(track: nil, last: nil), MusicState())
+        XCTAssertEqual(state(track).kind, .paused)
+        XCTAssertEqual(state(track).subtitle, "Band")
+        XCTAssertEqual(state(nil, last: track).kind, .last)
+        XCTAssertEqual(state(nil), MusicState())
+        // Прошлый плеер закрыт: «продолжить» запустило бы его.
+        XCTAssertEqual(state(nil, last: track, running: ["com.spotify.client"]), MusicState())
+        for bundle in ["com.apple.Safari", "ru.keepcoder.Telegram", ""] {
+            track.bundle = bundle
+            XCTAssertEqual(state(track), MusicState(), bundle)
+            XCTAssertEqual(state(nil, last: track), MusicState(), bundle)
+        }
+        track.bundle = "com.spotify.client"
+        XCTAssertEqual(state(track, running: ["com.spotify.client"]).kind, .paused)
+    }
+
+    /// Клик показывает окно открытого плеера; закрытый не запускается.
+    func testMusicNeverLaunchesPlayer() {
+        var running: [String] = [], shown: [String] = []
+        let player = NowPlaying(), glue = DockMusicGlue(running: { running }, show: { shown.append($0) }, player: { player })
+        XCTAssertFalse(glue.isRunning)
+        glue.press()
+        XCTAssertEqual(shown, [])
+        running = ["com.spotify.client"]
+        XCTAssertTrue(glue.isRunning)
+        if glue.state.kind == .empty { glue.press(); XCTAssertEqual(shown, ["com.spotify.client"]) }
+    }
+
+    /// Плитка приходит и уходит по сообщениям macOS о своих плеерах, а не о любых программах.
+    func testMusicWatchesOnlyPlayers() async {
+        var changes = 0
+        let glue = DockMusicGlue(running: { [] }, show: { _ in })
+        glue.watchPlayer { changes += 1 }
+        NSWorkspace.shared.notificationCenter.post(name: NSWorkspace.didLaunchApplicationNotification, object: nil, userInfo: [NSWorkspace.applicationUserInfoKey: NSRunningApplication.current])
+        try? await Task.sleep(for: .milliseconds(50))
+        XCTAssertEqual(changes, 0)
     }
 
     func testInternetIsPingedOnlyWhenChosen() async {

@@ -702,6 +702,8 @@ final class UISnapshotTests: XCTestCase {
     }
 
     private final class DemoMusicSource: MusicSource {
+        var isRunning: Bool { true }
+        func watchPlayer(_ onChange: @escaping @MainActor () -> Void) {}
         private(set) var state = MusicState()
         var artwork: NSImage?
         private var onChange: @MainActor () -> Void = {}

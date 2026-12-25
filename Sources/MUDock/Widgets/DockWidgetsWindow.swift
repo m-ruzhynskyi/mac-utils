@@ -404,7 +404,7 @@ private struct MusicEditor: View {
 
     var body: some View {
         ListCard {
-            ToggleRow(L("Музыка на панели"), subtitle: L("Обложка того, что играет: клик — пауза или продолжить, при наведении — название, перемотка и кнопки"),
+            ToggleRow(L("Музыка на панели"), subtitle: L("Что играет в «Музыке» или Spotify: клик — пауза или продолжить, при наведении — название, перемотка и кнопки. Плеер закрыт — плитки на панели нет"),
                       systemImage: "music.note", isOn: $center.settings.music)
         }
     }

@@ -2054,23 +2054,6 @@
         }
       }
     },
-    "Обложка того, что играет: клик — пауза или продолжить, при наведении — название, перемотка и кнопки" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Artwork of what’s playing: click to pause or resume, hover for the title, seeking and controls"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Обкладинка того, що грає: клік — пауза або продовжити, при наведенні — назва, перемотування й кнопки"
-          }
-        }
-      }
-    },
     "Обновлять" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -3529,6 +3512,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Чип"
+          }
+        }
+      }
+    },
+    "Что играет в «Музыке» или Spotify: клик — пауза или продолжить, при наведении — название, перемотка и кнопки. Плеер закрыт — плитки на панели нет" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "What’s playing in Music or Spotify: click to pause or resume, hover for the title, seeking and controls. When the player is closed, the tile isn’t shown"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Що грає в «Музиці» або Spotify: клік — пауза або продовжити, при наведенні — назва, перемотування й кнопки. Плеєр закрито — плитки на панелі немає"
           }
         }
       }
