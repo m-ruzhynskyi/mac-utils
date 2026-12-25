@@ -21,8 +21,8 @@ final class WatchAreaPicker {
         // Сначала номер окна — трансляции, потом показ: зрители рамку не видят.
         noteWindows()
         veil.reveal(panel, isNew: true) { [weak panel, weak view] in
-            guard let panel, ScreenOutput.mayShow("Dock: выбор области") else { return }
-            panel.makeKeyAndOrderFront(nil)
+            guard let panel else { return }
+            panel.makeKeyAndOrderFrontOnScreen("Dock: выбор области")
             panel.makeFirstResponder(view)
         }
     }
