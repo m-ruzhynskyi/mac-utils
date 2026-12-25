@@ -16,6 +16,7 @@ struct RemoteSettingsPage: View {
     /// Сочетание в подписи — словами; после переназначения — новое.
     @ObservedObject private var changes = DefaultsChanges.shared
     @State private var sheets: [String] = []
+    @State private var sheetsTask: Task<Void, Never>?
     @State private var shared = false
     @State private var diagnosticsExpanded = false
     @State private var adding: RemoteEditTarget?
@@ -60,13 +61,21 @@ struct RemoteSettingsPage: View {
         }
         .sheet(item: $adding) { RemoteEditSheet(center: center, record: $0.record) }
         .onAppear(perform: refresh)
-        .onChange(of: center.fileURL) { _, _ in refresh() }
+        .onChange(of: center.fileURL) { _, _ in sheets = []; refresh() }
         .onChange(of: center.state) { _, _ in refresh() }
     }
 
     private func refresh() {
         center.start()
-        sheets = center.fileURL.map { RemoteConnectionsCenter.sheetNames(of: $0) } ?? []
+        sheetsTask?.cancel()
+        if let url = center.fileURL {
+            sheetsTask = Task {
+                let names = await ConnectionsFileStore.loadSheetNames(url: url)
+                if !Task.isCancelled { sheets = names }
+            }
+        } else {
+            sheets = []
+        }
         shared = center.fileURL.map(ConnectionsFilePermissions.isShared) ?? false
     }
 
@@ -88,7 +97,7 @@ struct RemoteSettingsPage: View {
                     }
                     Button(L("Выбрать…")) { center.chooseFile() }.buttonStyle(.graphite(.secondary, size: .compact))
                     if let url = center.fileURL {
-                        Button { center.openFile() } label: { Label("Excel", systemImage: "tablecells") }
+                        Button { center.openFile() } label: { Label(center.tableApp ?? L("Открыть"), systemImage: "tablecells") }
                             .buttonStyle(.graphite(.secondary, size: .compact))
                             .help(L("Открыть файл подключений"))
                         IconButton(L("Показать в Finder"), systemImage: "folder", compact: true) {
@@ -97,7 +106,8 @@ struct RemoteSettingsPage: View {
                     }
                 }
             }
-            Row(L("Лист"), subtitle: L("Только для .xlsx"), systemImage: "tablecells") {
+            .dropDestination(for: URL.self) { urls, _ in center.drop(urls) }
+            Row(L("Лист"), subtitle: L("Если в файле несколько листов или таблиц"), systemImage: "tablecells") {
                 Picker(L("Лист"), selection: Binding(get: { center.sheetName ?? "" },
                                                       set: { center.setSheet($0.isEmpty ? nil : $0) })) {
                     Text(L("Первый")).tag("")

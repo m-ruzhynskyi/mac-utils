@@ -174,12 +174,6 @@ final class RemoteConnectionsCenter: ObservableObject {
         objectWillChange.send()
     }
 
-    /// Листы книги для выбора в настройках; у .xml — пусто.
-    static func sheetNames(of url: URL) -> [String] {
-        guard ["xlsx", "xlsm"].contains(url.pathExtension.lowercased()) else { return [] }
-        return (try? ConnectionsFileStore.sheetNames(url: url)) ?? []
-    }
-
     /// «Создать шаблон»: таблица с колонками и строкой-примером, права 600; затем — выбрать её файлом подключений.
     func createTemplate(xlsx: Bool) {
         let panel = NSSavePanel()
@@ -200,11 +194,19 @@ final class RemoteConnectionsCenter: ObservableObject {
 
     // MARK: Правка записей (.xml)
 
-    /// Записи можно добавлять и править только в .xml; .xlsx правится в Excel.
-    var canEdit: Bool { fileURL?.pathExtension.lowercased() == "xml" }
+    var fileFormat: ConnectionsFileFormat? { fileURL.flatMap(ConnectionsFileFormat.init) }
 
-    /// Запись можно открыть в карточке: в .xml — править, в .xlsx/.xlsm — только смотреть (правка — в Excel).
-    var canView: Bool { ["xml", "xlsx", "xlsm"].contains(fileURL?.pathExtension.lowercased() ?? "") }
+    /// Записи можно добавлять и править только в .xml; таблица правится в своей программе.
+    var canEdit: Bool { fileFormat == .xml }
+
+    /// Запись можно открыть в карточке: в .xml — править, в таблице — только смотреть.
+    var canView: Bool { fileFormat != nil }
+
+    /// Где править таблицу. nil — программу заранее не знаем (.csv, .tsv, .ods).
+    var tableApp: String? {
+        guard let fileFormat else { return nil }
+        return fileFormat.isExcel ? "Excel" : fileFormat == .numbers ? "Numbers" : nil
+    }
 
     /// Добавить (`record == nil`) или изменить запись. Файл читается заново, меняются только байты этой записи,
     /// перед записью — `.bak` с теми же правами.
@@ -241,8 +243,8 @@ final class RemoteConnectionsCenter: ObservableObject {
     func chooseFile() {
         let panel = NSOpenPanel()
         panel.title = L("Файл подключений")
-        panel.message = L("Таблица .xlsx или .xml со списком компьютеров")
-        panel.allowedContentTypes = [UTType(filenameExtension: "xlsx"), UTType(filenameExtension: "xlsm"), .xml].compactMap { $0 }
+        panel.message = L("Таблица или .xml со списком компьютеров: %@", ConnectionsFileFormat.list)
+        panel.allowedContentTypes = Self.contentTypes
         panel.allowsMultipleSelection = false
         panel.canChooseDirectories = false
         ScreenOutput.activateApp(ignoringOtherApps: true)
@@ -250,7 +252,26 @@ final class RemoteConnectionsCenter: ObservableObject {
         setFile(url)
     }
 
-    /// «Excel»: открыть таблицу в программе по умолчанию.
+    /// Типы для окна выбора. Документ Numbers бывает и файлом, и папкой-пакетом — у них разные типы.
+    static let contentTypes: [UTType] = ConnectionsFileFormat.allCases.flatMap { format in
+        [UTType(filenameExtension: format.rawValue), format == .numbers ? UTType(filenameExtension: format.rawValue, conformingTo: .package) : nil]
+            .compactMap { $0 }
+    }
+
+    /// Файл перетащили на раздел. Неподходящий не заменяет уже выбранный.
+    @discardableResult
+    func drop(_ urls: [URL]) -> Bool {
+        guard let url = urls.first(where: \.isFileURL) else { return false }
+        guard ConnectionsFileFormat(url) != nil else {
+            Toast.show(L("Этот формат не подходит. Нужен один из: %@", ConnectionsFileFormat.list),
+                       symbol: "xmark.octagon.fill", tint: .red)
+            return false
+        }
+        setFile(url)
+        return true
+    }
+
+    /// Открыть таблицу в программе по умолчанию.
     func openFile() {
         guard let url = fileURL else { return chooseFile() }
         NSWorkspace.shared.open(url)

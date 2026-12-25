@@ -10,8 +10,8 @@ struct RemoteEditTarget: Identifiable {
     var id: String { record?.identity ?? "new" }
 }
 
-/// «Правка записи» и «Добавить запись» (m16/m17). Для .xml правки сразу пишутся в файл; для .xlsx/.xlsm —
-/// та же карточка только для просмотра: правка — в Excel, в книгу ничего не пишется.
+/// «Правка записи» и «Добавить запись» (m16/m17). Для .xml правки сразу пишутся в файл; для таблицы —
+/// та же карточка только для просмотра: правка — в её программе, в таблицу ничего не пишется.
 /// Пароль существующей записи не читается и не показывается: поле пустое — пароль в файле не меняется.
 struct RemoteEditSheet: View {
     let center: RemoteConnectionsCenter
@@ -33,7 +33,7 @@ struct RemoteEditSheet: View {
         _draft = State(initialValue: draft)
     }
 
-    /// Таблица Excel: смотреть можно, записывать — нет.
+    /// Таблица: смотреть можно, записывать — нет.
     private var readOnly: Bool { !center.canEdit }
     private var program: RemoteProgram { draft.program ?? center.defaultProgram }
     private var problems: [ConnectionDraft.Problem] { draft.problems }
@@ -46,7 +46,7 @@ struct RemoteEditSheet: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(readOnly ? L("Запись") : record == nil ? L("Добавить запись") : L("Правка записи"))
                         .font(DS.Font.dialogTitle).foregroundStyle(.dsText).accessibilityAddTraits(.isHeader)
-                    Text(readOnly ? L("%@ · правка — в Excel", "\(fileName)") : L("%@ · правки записываются сразу в файл", "\(fileName)"))
+                    Text(readOnly ? center.tableApp.map { L("%@ · правка — в %@", fileName, $0) } ?? L("%@ · только просмотр", fileName) : L("%@ · правки записываются сразу в файл", "\(fileName)"))
                         .font(DS.Font.rowSub).foregroundStyle(.dsMute)
                 }
             }
@@ -90,15 +90,15 @@ struct RemoteEditSheet: View {
         }
     }
 
-    /// .xlsx: подсказка и «Открыть в Excel»; записи в книгу нет.
+    /// Таблица: подсказка и «Открыть в …»; записи в неё нет.
     private var viewerFooter: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Label(L("Правка — в Excel: изменения в таблице появятся здесь сами."), systemImage: "tablecells")
+            Label(L("Правьте саму таблицу: изменения появятся здесь сами."), systemImage: "tablecells")
                 .font(DS.Font.rowSub).foregroundStyle(.dsMute)
             HStack(spacing: DS.Space.s) {
                 Spacer()
                 Button(L("Закрыть")) { close() }.buttonStyle(.graphite(.secondary)).keyboardShortcut(.cancelAction)
-                Button(L("Открыть в Excel")) { center.openFile(); close() }
+                Button(center.tableApp.map { L("Открыть в %@", $0) } ?? L("Открыть файл")) { center.openFile(); close() }
                     .buttonStyle(.graphite(.primary)).keyboardShortcut(.defaultAction)
             }
         }
