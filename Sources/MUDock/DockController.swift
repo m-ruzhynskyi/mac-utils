@@ -404,6 +404,7 @@ package final class DockController: ObservableObject {
             // Меню — отдельное окно системы: началась трансляция — закрываем, чтобы его не увидели.
             if environment.isLive() { panel.closeMenu() }
             panel.onPointer = { [weak self] in self?.wake(); self?.point() }
+            panel.onMenu = { [weak self] in self?.menuOpens() }
             panel.onDrag = { [weak self] in self?.drag($0, on: state.displayID) ?? false }
             panel.update(state, visible: screen.visibleFrame, actions: actions(state))
             let frames = snapshot.windows.filter { !$0.isAway && !$0.isElsewhere }.map { Self.cocoa($0.frame) }
@@ -638,6 +639,13 @@ package final class DockController: ObservableObject {
         ghost.hide()
         label.hide()
         panels.values.forEach { $0.drag.set(nil, .none) }
+    }
+
+    /// Правый клик по панели: превью и подпись закрыли бы меню или остались под ним.
+    private func menuOpens() {
+        hover.spend()
+        picker.close()
+        label.hide()
     }
 
     private func emptyTrash() {
@@ -1053,6 +1061,10 @@ package final class DockPanel: NSPanel {
     var onDrag: (DragStep) -> Bool = { _ in false }
     private var pressedAt: CGPoint?
     private var isDragging = false
+    /// Правый клик по панели: превью и подпись уступают место меню.
+    var onMenu: () -> Void = {}
+    /// Подменяется в тестах: настоящее меню вышло бы на экран.
+    var popUp: (NSMenu, NSEvent, NSView) -> Void = { NSMenu.popUpContextMenu($0, with: $1, for: $2) }
     private var host: FirstMouseHostingView<DockPanelView>?
     /// Панель без запаса у края экрана; окно шире на этот просвет, чтобы она уходила за край, а не обрезалась раньше.
     private(set) var dockFrame: CGRect = .zero
@@ -1095,10 +1107,14 @@ package final class DockPanel: NSPanel {
     package override func sendEvent(_ event: NSEvent) {
         let point = convertPoint(toScreen: event.locationInWindow)
         switch event.type {
+        case .rightMouseDown:
+            if showMenu(event) { return }
+        case .leftMouseDown where event.modifierFlags.contains(.control):
+            (isDragging, pressedAt) = (false, nil)
+            if showMenu(event) { return }
         case .leftMouseDown:
             isDragging = false
-            // С Control это правый клик.
-            pressedAt = event.modifierFlags.contains(.control) ? nil : point
+            pressedAt = point
         case .leftMouseDragged:
             if !isDragging, let start = pressedAt, hypot(point.x - start.x, point.y - start.y) >= DockDrag.threshold {
                 isDragging = onDrag(.began(start))
@@ -1115,6 +1131,15 @@ package final class DockPanel: NSPanel {
         default: break
         }
         super.sendEvent(event)
+    }
+
+    /// Меню открываем сами: в macOS 27 `contextMenu` на кнопке SwiftUI правый клик теряет — кнопка забирает его себе, а меню
+    /// есть, но не показывается. false — меню здесь нет (идёт трансляция), клик идёт обычным путём.
+    private func showMenu(_ event: NSEvent) -> Bool {
+        onMenu()
+        guard let host, clip.hitTest(event.locationInWindow) === host, let menu = host.menu(for: event) else { return false }
+        popUp(menu, event, host)
+        return true
     }
 
     /// Открыто меню панели: пока его не закроют, она не прячется.
