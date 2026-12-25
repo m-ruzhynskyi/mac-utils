@@ -405,6 +405,11 @@ final class UISnapshotTests: XCTestCase {
         }
     }
 
+    /// Горячие клавиши целиком: внизу — переключатель «Открывать Finder сочетанием ⌘E» с подсказкой.
+    func testHotKeysPage() {
+        bothThemes("settings-hotKeys-full", size: NSSize(width: 760, height: 3000)) { HotKeysPage() }
+    }
+
     /// «Windows-ПК → Клавиатура» целиком (тест 321925a): ⌘Q → Alt+F4, ⌘Tab → программы Mac, ⌥Tab → Alt+Tab на ПК.
     func testMoonlightKeysPage() {
         // Языки, этап 6b: MU_SNAPSHOT_LANG=uk|en — та же страница на другом языке (подписи замен из MUMoonlightKeys).

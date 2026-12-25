@@ -269,7 +269,12 @@ package enum FinderScript {
         }
     }
 
+    /// NSAppleScript не рассчитан на одновременную работу из разных потоков (⌘X/⌘V и ⌘E — на своих очередях).
+    private static let lock = NSLock()
+
     private static func runDescriptor(_ source: String) -> Result<NSAppleEventDescriptor> {
+        lock.lock()
+        defer { lock.unlock() }
         guard let script = NSAppleScript(source: source) else { return .failure(L("Ошибка AppleScript")) }
         var error: NSDictionary?
         let output = script.executeAndReturnError(&error)
@@ -303,6 +308,21 @@ package enum FinderScript {
         switch runDescriptor(source) {
         case .failure(let message): return .failure(message)
         case .success(let list): return .success(Self.paths(from: list))
+        }
+    }
+
+    /// Новое окно (папка — из настроек Finder) и Finder вперёд. Сначала окно, потом `activate`: иначе при одних свёрнутых
+    /// окнах Finder развернул бы одно из них.
+    package static func newWindow() -> Result<Void> {
+        let source = """
+        tell application "Finder"
+            make new Finder window
+            activate
+        end tell
+        """
+        switch runDescriptor(source) {
+        case .failure(let message): return .failure(message)
+        case .success: return .success(())
         }
     }
 

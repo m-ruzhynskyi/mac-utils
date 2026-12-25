@@ -545,6 +545,23 @@
         }
       }
     },
+    "%@ уже у «%@» — Finder не открывается, выберите другое" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ is already used by “%@” — Finder won’t open, choose another one"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ уже має «%@» — Finder не відкривається, виберіть іншу"
+          }
+        }
+      }
+    },
     "%@ уже у «%@» — поиск функций не работает, выберите ему другое" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -14305,6 +14322,23 @@
         }
       }
     },
+    "Новое окно Finder, как Win+E в Windows" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "New Finder window, like Win+E in Windows"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Нове вікно Finder, як Win+E у Windows"
+          }
+        }
+      }
+    },
     "Новое окно или документ" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -15665,6 +15699,23 @@
         }
       }
     },
+    "Открывать Finder сочетанием %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open Finder with %@"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Відкривати Finder комбінацією %@"
+          }
+        }
+      }
+    },
     "Открывать при входе в систему" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -15729,6 +15780,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Відкрити"
+          }
+        }
+      }
+    },
+    "Открыть Finder" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open Finder"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Відкрити Finder"
           }
         }
       }
@@ -19452,6 +19520,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Поки Finder активний, панель показує вирізані файли."
+          }
+        }
+      }
+    },
+    "Пока включено, ⌘E не доходит до других программ: не сработают поиск выделенного, экспорт и «Извлечь» диск в Finder. Мешает — выберите выше другое сочетание или выключите. В Moonlight, MU Stream, Windows App и нашем текстовом редакторе ⌘E работает как раньше." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "While this is on, ⌘E doesn’t reach other apps: finding the selection, exporting, and ejecting a disk in Finder won’t work. If it gets in the way, choose another shortcut above or turn this off. In Moonlight, MU Stream, Windows App, and our text editor, ⌘E works as before."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Поки ввімкнено, ⌘E не доходить до інших програм: не спрацюють пошук виділеного, експорт і «Вийняти» диск у Finder. Заважає — виберіть вище іншу комбінацію або вимкніть. У Moonlight, MU Stream, Windows App і нашому текстовому редакторі ⌘E працює як раніше."
           }
         }
       }
@@ -30417,6 +30502,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "пошук у Finder"
+          }
+        }
+      }
+    },
+    "поиск выделенного и экспорт в программах, «Извлечь» в Finder" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "find selection and export in apps, Eject in Finder"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "пошук виділеного й експорт у програмах, «Вийняти» у Finder"
           }
         }
       }

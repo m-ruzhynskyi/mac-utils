@@ -83,6 +83,8 @@ enum MeetingCommand: String, CaseIterable, Sendable {
 /// `macutils://` может открыть любая программа или страница.
 enum AppAction: Equatable {
     case settings, tools, featureSearch
+    /// Новое окно Finder (⌘E).
+    case openFinder
     case editor(path: String?)
     case screenshot, recognizeText, screenshotsFolder, qr, qrScreen, annotate
     case snap(WindowPlacement)
@@ -141,6 +143,7 @@ enum AppAction: Equatable {
         case .openOnPC: self = .openOnPC
         case .connectPC: self = .connectPC
         case .shareBar: self = .shareBar
+        case .openFinder: self = .openFinder
         }
     }
 
@@ -153,6 +156,7 @@ enum AppAction: Equatable {
         case .settings: SettingsWindowController.shared.show()
         case .tools: ToolsWindowController.shared.show()
         case .featureSearch: FeaturePaletteWindow.shared.toggle()
+        case .openFinder: FinderOpener.open()
         case .editor(let path):
             if let path, !path.isEmpty {
                 EditorWindowController.shared.openFromLink(URL(fileURLWithPath: (path as NSString).expandingTildeInPath))
